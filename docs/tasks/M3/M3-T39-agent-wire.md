@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -89,3 +89,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 7 on PR #276. The stream accepts conflicting decisions for one reviewed term and invisible corrections.
 
 - changes_requested — Rewritten task fix 2 assigned at b2262da. Enforce T24 review identity and action-specific visible corrections with shared validators. Test projection and both sides of the stream for answers and drafts. Preserve all previous evidence and boundary tests.
+
+- in_review — PR #276 at f0c2935. Hosted run 51510467099 passed. Independent review assigned. Round 8 checks reviewed term identity and corrections in answers and drafts.
