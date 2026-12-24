@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T93-assistant-output-store |
 | Base | milestone/M3 |
 | Depends on | T17, T28, T39, T60, T74, T78 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T28 round 1 exposed a size gap between the 64 KiB journal checkpoint and the 128 KiB wire frame. Bind larger frames to the existing tool-result journal.
+
+- in_progress — Implement T28 encrypted output retrieval under T78. Verify purpose and immutable identity after restart, large partial and complete results, capacity and ambiguous delivery. Keep T66 limits intact.
