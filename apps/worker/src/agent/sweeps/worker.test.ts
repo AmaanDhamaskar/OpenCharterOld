@@ -8,7 +8,10 @@ import {
   protectedRowId,
   rowId,
   scope,
+  secondRowId,
+  targetBatch,
 } from "../../../../../packages/agent/src/sweeps/integrity/integrity.fixture.ts";
+import type { EquitySweepItem } from "../invocations/sweep-facts-schema.ts";
 import { complianceFacts, decisionIds, id } from "./detector-inputs.fixture.ts";
 import { sweepWorkerFixture } from "./worker.fixture.ts";
 
@@ -20,8 +23,37 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
+function equityItems(): EquitySweepItem[] {
+  const { objects, postedEvidence } = targetBatch().ledger.snapshot;
+  return objects.map((row, index) => {
+    const evidence = postedEvidence[index - 2];
+    const protectedSource = row.id === protectedRowId;
+    return {
+      row: { ...row, source: "native" },
+      transaction: evidence
+        ? {
+            selected: row.id !== offTargetRowId,
+            consent_linked: row.id === secondRowId,
+            instrument_status: protectedSource ? "unavailable" : "current",
+            suppress_instrument_finding: protectedSource,
+            instrument: protectedSource
+              ? null
+              : row.id === secondRowId
+                ? { document_id: id(60), document_version_id: id(61) }
+                : evidence.instrument,
+            review_available: row.id === rowId,
+          }
+        : null,
+    };
+  });
+}
+
 async function fixture(workspace: "equity" | "compliance" = "compliance") {
-  const f = await sweepWorkerFixture(workspace);
+  const f = await sweepWorkerFixture(
+    workspace,
+    { scope, instrument },
+    workspace === "equity" ? equityItems() : [],
+  );
   cleanups.push(f.close);
   return f;
 }

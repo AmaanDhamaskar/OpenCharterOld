@@ -2,15 +2,6 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import type { SweepAdapters } from "@opencharter/agent";
-import {
-  instrument,
-  offTargetRowId,
-  protectedRowId,
-  rowId,
-  scope,
-  secondRowId,
-  targetBatch,
-} from "../../../../../packages/agent/src/sweeps/integrity/integrity.fixture.ts";
 import { invocationDatabase } from "../invocations/fixture.ts";
 import type {
   ComplianceSweepItem,
@@ -25,16 +16,9 @@ import {
 } from "./detector-inputs.fixture.ts";
 import { createWorkerSweepRunner } from "./index.ts";
 
-const { companyId, userId, membershipId, membershipUpdatedAt } = scope;
 const runId = id(41);
 const jobId = id(42);
 const revision = "a".repeat(64);
-const claims = {
-  role: "authenticated",
-  sub: userId,
-  is_anonymous: false,
-  session_id: id(43),
-};
 
 function token(role: string) {
   return [
@@ -48,31 +32,6 @@ function send(response: ServerResponse, body: unknown, status = 200) {
   response
     .writeHead(status, { "Content-Type": "application/json" })
     .end(JSON.stringify(body));
-}
-
-function equityItems(): EquitySweepItem[] {
-  const { objects, postedEvidence } = targetBatch().ledger.snapshot;
-  return objects.map((row, index) => {
-    const evidence = postedEvidence[index - 2];
-    const protectedSource = row.id === protectedRowId;
-    return {
-      row: { ...row, source: "native" },
-      transaction: evidence
-        ? {
-            selected: row.id !== offTargetRowId,
-            consent_linked: row.id === secondRowId,
-            instrument_status: protectedSource ? "unavailable" : "current",
-            suppress_instrument_finding: protectedSource,
-            instrument: protectedSource
-              ? null
-              : row.id === secondRowId
-                ? { document_id: id(60), document_version_id: id(61) }
-                : evidence.instrument,
-            review_available: row.id === rowId,
-          }
-        : null,
-    };
-  });
 }
 
 type Fact = Parameters<SweepAdapters["preview"]>[0];
@@ -113,7 +72,19 @@ type Filing = {
   severity: "medium" | "high";
 };
 
-export async function sweepWorkerFixture(workspace: "equity" | "compliance") {
+export async function sweepWorkerFixture(
+  workspace: "equity" | "compliance",
+  source: Parameters<typeof encryptedReview>[0],
+  ledgerItems: EquitySweepItem[],
+) {
+  const { scope } = source;
+  const { companyId, userId, membershipId, membershipUpdatedAt } = scope;
+  const claims = {
+    role: "authenticated",
+    sub: userId,
+    is_anonymous: false,
+    session_id: id(43),
+  };
   const equity = workspace === "equity";
   const kind = equity ? "record_integrity_sweep" : "compliance_sweep";
   const db = invocationDatabase(companyId, runId, claims);
@@ -129,14 +100,14 @@ export async function sweepWorkerFixture(workspace: "equity" | "compliance") {
   } as const;
   db.registerClaim(claim);
 
-  const { companyKeys, receipts } = encryptedReview({ scope, instrument });
+  const { companyKeys, receipts } = encryptedReview(source);
   const journalKey = Buffer.alloc(32, 4);
   const wrappedKey = companyKeys.wrapCompanyKey(companyId, journalKey);
   journalKey.fill(0);
 
   const compliance = complianceFacts(scope);
   const items: (EquitySweepItem | ComplianceSweepItem)[] = equity
-    ? equityItems()
+    ? ledgerItems
     : compliance.items;
   const targets: SweepPage["targets"] = equity
     ? [{ kind: "equity_posting", id: id(50) }]
