@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T57-sweep-facts |
 | Base | milestone/M3 |
 | Depends on | T31, T32, T56 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #326 at 8e4b5a0. Hosted run 51620028907 passed. Independent review assigned. Round 2 covers protected links, redacted suppression with valid consent filings and precise review denials for unselected instruments.
 
 - in_review — APPROVE. Hosted run 51620028907 passed. Round 2 approved. Migration 05100 pins eligible facts and guards Vault reviews. Protected links allow unrelated consent filings. T111–T113 integrate both detectors.
+
+- done — PR #326 squash-merged at 262e39c. Round 2 approved. Migration 05100 pins eligible facts and guards Vault reviews. Protected links allow unrelated consent filings. T111–T113 integrate both detectors.
