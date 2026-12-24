@@ -83,7 +83,8 @@ type BindSweepBudget = (
 ) => Promise<OwnedSweepBudget | undefined>;
 type Authority =
   | { kind: "interactive"; session: AgentJournalSession }
-  | { kind: "job"; claim: unknown };
+  | { kind: "job"; claim: unknown }
+  | { kind: "verifiedJob"; claim: unknown; onWorkAbort: () => void };
 type Work<Result> = (ownership: RunInvocationOwnership) => Promise<Result>;
 type Finish<Result> = (result: Result) => RunStatus | undefined;
 type DurableDecision<Result> = (result: Result) => DecisionLineage | undefined;
@@ -201,13 +202,35 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     }
 
     async function bind() {
-      if (authority.kind === "job") {
+      if (authority.kind !== "interactive") {
         const job = agentJobClaimSchema.parse(authority.claim);
         if (
           completion.durableResult !== undefined &&
           job.kind !== "action_resume"
         ) {
           throw unavailable();
+        }
+        if (authority.kind === "verifiedJob") {
+          const confirmed = await request((signal, check) =>
+            post(
+              {
+                operation: "verifyJobClaim",
+                args: {
+                  p_company_id: job.company_id,
+                  p_run_id: job.run_id,
+                  p_job_id: job.job_id,
+                  p_lease_token: job.lease_token,
+                  p_kind: job.kind,
+                  p_decision_id: job.decision_id,
+                  p_attempt: job.attempt,
+                  p_lease_expires_at: job.lease_expires_at,
+                },
+              },
+              signal,
+              check,
+            ),
+          );
+          if (confirmed !== true) throw unavailable();
         }
         return {
           job,
@@ -692,9 +715,14 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
         if (decisionJob) decisionReaders.set(ownership, decisionJob.read);
         if (bindSweepBudget) sweepBudgets.set(ownership, bindSweepBudget);
         if (sweepReader) sweepReaders.set(ownership, sweepReader);
+        const onWorkAbort =
+          authority.kind === "verifiedJob" ? authority.onWorkAbort : undefined;
         try {
+          if (onWorkAbort)
+            signal.addEventListener("abort", onWorkAbort, { once: true });
           result = await work(ownership);
         } finally {
+          if (onWorkAbort) signal.removeEventListener("abort", onWorkAbort);
           callbackActive = false;
           journals.delete(ownership);
           decisionReaders.delete(ownership);
@@ -768,6 +796,23 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
       const read = decisionReaders.get(ownership);
       if (!read) throw unavailable();
       return read(signal);
+    },
+    verifiedJob<Result>(
+      claim: unknown,
+      signal: AbortSignal,
+      work: Work<Result>,
+      completion: Completion<Result>,
+    ): Promise<{ result: Result; settlement: DecisionOutcome | "released" }> {
+      return new Promise((resolve, reject) => {
+        // The invocation still observes the callback and checks ownership before cleanup.
+        const onWorkAbort = () => reject(unavailable());
+        void own(
+          { kind: "verifiedJob", claim, onWorkAbort },
+          signal,
+          work,
+          completion,
+        ).then(resolve, reject);
+      });
     },
     decisionJob<Result>(
       claim: unknown,

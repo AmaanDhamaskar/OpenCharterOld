@@ -3,9 +3,18 @@
 Use `createAgentJobAdapters` from the private worker with the T78 guard and
 the existing company key wrapper and wrapped-key resolver. Supply the full
 T30 claim from the configured company and the worker's cancellation signal.
-The adapter snapshots the claim before dispatch. T78 independently verifies
-committed ownership before either job callback runs and bounds requests by
-its monotonic deadline. It also rechecks ownership before settlement.
+The adapter snapshots the claim and requires a JSON boolean `true` from
+[the T117 claim check](agent-job-claims.md) before acquiring an invocation.
+It passes the original lease expiration timestamp, including its offset and
+fractional seconds, along with the other claim fields. T78 independently
+verifies committed ownership before either callback runs, bounds requests by
+its monotonic deadline and rechecks ownership before settlement.
+
+If the owner signal aborts while either callback is pending, the adapter
+rejects the caller with `AGENT_INVOCATION_UNAVAILABLE`. T78 still observes the
+callback through completion and checks the fence before cleanup. Cancellation
+or expiry bars further protected work and settlement under that owner. The
+database slot remains fenced until its expiry.
 
 ## Sweeps
 

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
+import { setImmediate } from "node:timers/promises";
 import { loadMasterKey } from "@opencharter/signing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { requestModelJson } from "../../../../../packages/agent/src/models/transport/index.ts";
@@ -9,6 +10,7 @@ import {
   describeNote,
   explanationRequest,
 } from "../../../../../packages/agent/src/sweeps/graphs/explanation.ts";
+import type { RunInvocationOwnership } from "../checkpoints/invoke.ts";
 import { invocationDatabase } from "../invocations/fixture.ts";
 import { createAgentInvocationGuard } from "../invocations/index.ts";
 import { createAgentJobAdapters } from "../jobs/index.ts";
@@ -431,17 +433,20 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
     activeAttempt = attempt;
     const token = randomUUID();
     const expiry = Date.now() + 60_000;
-    invocation.state.jobs.set(job, { token, expiry });
-    return {
+    const claim = {
       company_id: company,
       run_id: run,
       job_id: job,
       lease_token: token,
-      lease_expires_at: new Date(expiry).toISOString(),
+      lease_expires_at: new Date(expiry)
+        .toISOString()
+        .replace("Z", "123+00:00"),
       kind,
       attempt,
       decision_id: null,
     };
+    invocation.registerClaim(claim);
+    return claim;
   }
   function binding(attempt = 1) {
     const { task, workspace } = detectors[kind];
@@ -1270,6 +1275,120 @@ it("never dispatches a second provider attempt after an ambiguous checkpoint wri
   expect(reservations.length).toBeGreaterThan(3);
   expect(new Set(reservations.map(({ args }) => args.p_call_id)).size).toBe(1);
 }, 20_000);
+
+it.each(["attempt", "later expiry", "one microsecond"] as const)(
+  "denies a sweep claim with a substituted %s before acquiring",
+  async (substitution) => {
+    const f = await fixture("compliance_sweep");
+    const committed = f.lease();
+    const claim = {
+      ...committed,
+      ...(substitution === "attempt"
+        ? { attempt: 2 }
+        : {
+            lease_expires_at:
+              substitution === "later expiry"
+                ? new Date(
+                    Date.parse(committed.lease_expires_at) + 1_000,
+                  ).toISOString()
+                : committed.lease_expires_at.replace("123+00:00", "124+00:00"),
+          }),
+    };
+    const bind = vi.fn<BindSweepOperations>();
+    await expect(
+      f.newJobAdapters().runSweep(claim, f.signal, bind),
+    ).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
+    expect(f.invocation.claimChecks).toEqual([
+      {
+        p_company_id: claim.company_id,
+        p_run_id: claim.run_id,
+        p_job_id: claim.job_id,
+        p_lease_token: claim.lease_token,
+        p_kind: claim.kind,
+        p_decision_id: null,
+        p_attempt: claim.attempt,
+        p_lease_expires_at: claim.lease_expires_at,
+      },
+    ]);
+    expect(f.invocation.calls).toEqual([]);
+    expect(bind).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  ["false", false],
+  ["a string", "true"],
+  ["an array", [true]],
+  ["null", null],
+] as const)(
+  "requires a JSON boolean true claim receipt, rejecting %s",
+  async (_description, reply) => {
+    const f = await fixture("record_integrity_sweep");
+    f.invocation.claimReply = reply;
+    const bind = vi.fn<BindSweepOperations>();
+    await expect(
+      f.newJobAdapters().runSweep(f.lease(), f.signal, bind),
+    ).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
+    expect(f.invocation.claimChecks).toHaveLength(1);
+    expect(f.invocation.calls).toEqual([]);
+    expect(bind).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["caller cancellation", "owner expiry"] as const)(
+  "bounds a stalled sweep callback on %s without settling it",
+  async (stop) => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "Date", "performance"],
+    });
+    const f = await fixture("compliance_sweep");
+    f.invocation.durationMs = 1_000;
+    const claim = f.lease();
+    const caller = new AbortController();
+    const entered = deferred();
+    const stall = deferred();
+    let owner: RunInvocationOwnership | undefined;
+    const driver = f.newJobAdapters();
+    const result = driver.runSweep(claim, caller.signal, async (context) => {
+      owner = context.ownership;
+      entered.resolve();
+      await stall.promise;
+      if (stop === "owner expiry") throw new Error("Late callback failure");
+      return sweepOperations().bind(context);
+    });
+    const outcome = result.catch((error: unknown) => error);
+    const operations = () => f.invocation.calls.map(({ operation }) => operation);
+
+    try {
+      await Promise.race([entered.promise, result]);
+      if (stop === "caller cancellation") {
+        caller.abort();
+      } else {
+        vi.advanceTimersByTime(999);
+        expect(owner?.signal.aborted).toBe(false);
+        vi.advanceTimersByTime(1);
+      }
+      expect(owner?.signal.aborted).toBe(true);
+      await expect(
+        Promise.race([outcome, setImmediate()]),
+      ).resolves.toMatchObject({ message: "AGENT_INVOCATION_UNAVAILABLE" });
+      if (stop === "caller cancellation") {
+        const contender = vi.fn<BindSweepOperations>();
+        await expect(
+          driver.runSweep(claim, f.signal, contender),
+        ).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
+        expect(contender).not.toHaveBeenCalled();
+      }
+      expect(operations()).not.toContain("release");
+    } finally {
+      stall.resolve();
+      await setImmediate();
+    }
+    expect(f.invocation.terminal).toBeUndefined();
+    expect(operations()).not.toContain("release");
+    expect(provider).not.toHaveBeenCalled();
+  },
+);
 
 it.each([
   "wrong tenant",

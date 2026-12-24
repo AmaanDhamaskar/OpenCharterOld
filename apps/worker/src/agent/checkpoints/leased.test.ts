@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
+import { setImmediate } from "node:timers/promises";
 import {
   closureApprovalGraphData,
   closureApprovalInputSchema,
@@ -100,8 +101,17 @@ function send(response: ServerResponse, value: unknown) {
     .end(JSON.stringify(value));
 }
 
+function deferred() {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   for (const close of cleanups.splice(0)) await close();
   vi.unstubAllEnvs();
@@ -117,17 +127,13 @@ async function fixture(kind: JobKind = "compliance_sweep") {
     kind,
     decision_id: isAction ? decisionId : null,
     lease_token: randomUUID(),
-    lease_expires_at: new Date(Date.now() + 60_000).toISOString(),
+    lease_expires_at: new Date(Date.now() + 60_000)
+      .toISOString()
+      .replace("Z", "123+00:00"),
     attempt: 1,
   };
 
-  function registerLease() {
-    db.state.jobs.set(jobId, {
-      token: claim.lease_token,
-      expiry: Date.parse(claim.lease_expires_at),
-    });
-  }
-  registerLease();
+  db.registerClaim(claim);
 
   vi.stubEnv("APP_ENCRYPTION_KEY", Buffer.alloc(32, 1).toString("base64"));
   const companyKeys = loadMasterKey();
@@ -391,7 +397,7 @@ async function fixture(kind: JobKind = "compliance_sweep") {
     reclaim() {
       claim.lease_token = randomUUID();
       claim.attempt++;
-      registerLease();
+      db.registerClaim(claim);
     },
     own<Result>(work: (storage: Storage) => Promise<Result>) {
       const guard = worker();
@@ -1055,6 +1061,109 @@ it("resumes a restricted decision from a separate encrypted pause", async () => 
   expect(execute).not.toHaveBeenCalled();
   expect(JSON.stringify(f.rows)).not.toContain(f.claim.lease_token);
 }, 20_000);
+
+it.each(["attempt", "later expiry", "one microsecond"] as const)(
+  "denies a decision claim with a substituted %s before acquiring",
+  async (substitution) => {
+    const f = await fixture("action_resume");
+    const driver = createAgentJobAdapters({
+      guard: f.worker(),
+      journal: f.options,
+    });
+    const claim = {
+      ...f.claim,
+      ...(substitution === "attempt"
+        ? { attempt: 2 }
+        : {
+            lease_expires_at:
+              substitution === "later expiry"
+                ? new Date(
+                    Date.parse(f.claim.lease_expires_at) + 1_000,
+                  ).toISOString()
+                : f.claim.lease_expires_at.replace("123+00:00", "124+00:00"),
+          }),
+    };
+    const callback = vi.fn();
+
+    await expect(driver.runDecision(claim, f.signal, callback)).rejects.toThrow(
+      "AGENT_INVOCATION_UNAVAILABLE",
+    );
+    expect(f.db.state.claimChecks).toEqual([
+      {
+        p_company_id: claim.company_id,
+        p_run_id: claim.run_id,
+        p_job_id: claim.job_id,
+        p_lease_token: claim.lease_token,
+        p_kind: claim.kind,
+        p_decision_id: claim.decision_id,
+        p_attempt: claim.attempt,
+        p_lease_expires_at: claim.lease_expires_at,
+      },
+    ]);
+    expect(f.db.state.calls).toEqual([]);
+    expect(callback).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["caller cancellation", "owner expiry"] as const)(
+  "bounds a stalled decision callback on %s without settling it",
+  async (stop) => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "Date", "performance"],
+    });
+    const f = await fixture("action_resume");
+    f.db.state.durationMs = 1_000;
+    f.state.decisionStatus = "rejected";
+    const guard = f.worker();
+    const driver = createAgentJobAdapters({ guard, journal: f.options });
+    const caller = new AbortController();
+    const entered = deferred();
+    const stall = deferred();
+    let owner: RunInvocationOwnership | undefined;
+    const result = driver.runDecision(
+      f.claim,
+      caller.signal,
+      async ({ lineage, ownership }) => {
+        owner = ownership;
+        entered.resolve();
+        await stall.promise;
+        return { result: null, durableLineage: lineage };
+      },
+    );
+    const outcome = result.catch((error: unknown) => error);
+    const operations = () => f.db.state.calls.map(({ operation }) => operation);
+
+    try {
+      await Promise.race([entered.promise, result]);
+      if (stop === "caller cancellation") {
+        caller.abort();
+      } else {
+        vi.advanceTimersByTime(999);
+        expect(owner?.signal.aborted).toBe(false);
+        vi.advanceTimersByTime(1);
+      }
+      expect(owner?.signal.aborted).toBe(true);
+      await expect(
+        Promise.race([outcome, setImmediate()]),
+      ).resolves.toMatchObject({ message: "AGENT_INVOCATION_UNAVAILABLE" });
+      if (stop === "caller cancellation") {
+        const contender = vi.fn(async () => {});
+        await expect(
+          f.worker().job(f.claim, f.signal, contender),
+        ).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
+        expect(contender).not.toHaveBeenCalled();
+      }
+      expect(f.state.settlements).toEqual([]);
+      expect(operations()).not.toContain("release");
+    } finally {
+      stall.resolve();
+      await setImmediate();
+    }
+    expect(f.state.settlements).toEqual([]);
+    expect(f.db.state.terminal).toBeUndefined();
+    expect(operations()).not.toContain("release");
+  },
+);
 
 it("rejects mixed job kinds and never retries an ambiguous decision settlement", async () => {
   const f = await fixture("action_resume");

@@ -89,7 +89,7 @@ export function createAgentJobAdapters({
         claim.kind === "record_integrity_sweep"
           ? createRecordIntegritySweepGraph
           : createComplianceSweepGraph;
-      return guard.job(
+      const { result } = await guard.verifiedJob(
         claim,
         signal,
         async (ownership) => {
@@ -144,8 +144,9 @@ export function createAgentJobAdapters({
           await verify(signal);
           return result;
         },
-        () => "succeeded",
+        { finish: () => "succeeded" },
       );
+      return result;
     },
 
     async runDecision<Result>(
@@ -158,7 +159,7 @@ export function createAgentJobAdapters({
         throw new Error("AGENT_INVOCATION_UNAVAILABLE");
       }
 
-      const { result, settlement } = await guard.decisionJob(
+      const { result, settlement } = await guard.verifiedJob(
         claim,
         signal,
         async (ownership) => {
@@ -179,7 +180,7 @@ export function createAgentJobAdapters({
           await verify(signal);
           return { result, durableLineage };
         },
-        ({ durableLineage }) => durableLineage,
+        { durableResult: ({ durableLineage }) => durableLineage },
       );
       return { result: result.result, settlement };
     },
