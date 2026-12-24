@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T35-sweep-graphs |
 | Base | milestone/M3 |
 | Depends on | T22, T27, T32, T33, T34, T95 |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Keep findings useful with providers disabled.
 
 - todo — Also depends on M3-T95. Use T95 for all detector-to-filing requests, including recovery and deduplication.
+
+- in_progress — Use T94 after authority waits. Recheck current inputs through T95 before T32 operations. Refresh exact source versions, full manifests and severity on duplicate or dismissed reruns without extra model calls. Preserve material dismissal and bound history.
