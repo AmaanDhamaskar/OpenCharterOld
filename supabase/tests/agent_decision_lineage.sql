@@ -116,6 +116,7 @@ begin
         media_type, size_bytes, content_sha256, encrypted_payload, created_by)
       values (home, versions[i], documents[i], 1, 'application/pdf', 0, repeat('0', 64), evidence_envelope, reviewer);
     end loop;
+    perform set_config('request.jwt.claims', review_claims::text, true);
     insert into public.obligations (company_id, id, title, kind, due_on, owner_id, rule_reference,
       source_citation, last_reviewed_on, created_at, updated_at, created_by)
     values (home, target, 'Fictional filing', 'deadline', date '2028-06-01', reviewer,
