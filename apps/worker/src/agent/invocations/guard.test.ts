@@ -38,7 +38,7 @@ const session: AgentJournalSession = {
     companyId: company,
     userId: user,
     membershipId: other,
-    membershipUpdatedAt: "2026-12-01T00:00:00Z",
+    membershipUpdatedAt: "2026-12-01T00:00:00.000001Z",
   },
   runId: run,
   accessToken: token({ ...claims, exp: 4_000_000_000 }),
@@ -252,7 +252,10 @@ it("signals expiry in a callback and prevents stale cleanup", async () => {
     },
     () => "cancelled",
   );
-  const rejected = expect(original).rejects.toThrow(unavailable);
+  const settled = original.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
   try {
     await Promise.race([entered.promise, original]);
     vi.advanceTimersByTime(2_001);
@@ -261,13 +264,14 @@ it("signals expiry in a callback and prevents stale cleanup", async () => {
       f.signal,
       async (owner) => {
         finishOld.resolve();
-        await rejected;
+        expect(await settled).toMatchObject({ message: unavailable });
         await owner.verify(f.signal);
       },
       () => "succeeded",
     );
   } finally {
     finishOld.resolve();
+    await settled;
   }
 
   expect(f.state.terminal).toBe("succeeded");
