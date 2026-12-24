@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T72-sweep-events |
 | Base | milestone/M3 |
 | Depends on | T31 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #308. Guest role missing from new RLS tests.
 
 - changes_requested — Fix 1 assigned at 215d8b6. Add a genuinely unaffiliated invited guest and exercise all four operations on both tables. Retain separate outsider and cross-tenant coverage.
+
+- in_review — PR #308 at 240a888. Hosted run 51563193137 passed. Independent review assigned. Round 2 verifies invited guest role denials and the complete transactional event migration.
