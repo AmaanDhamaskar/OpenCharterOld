@@ -184,16 +184,13 @@ export async function verifyInvocationGateway({
       "The invocation account did not have the expected tenant isolation under RLS.",
     );
 
-    const decisionScope = {
+    const actorScope = {
       p_company_id: companyId,
       p_actor_id: userId,
       p_membership_id: membershipId,
       p_membership_updated_at: membershipUpdatedAt,
     };
-    const scope = {
-      ...decisionScope,
-      p_workspace_scope: "compliance",
-    } as const;
+    const scope = { ...actorScope, p_workspace_scope: "compliance" } as const;
 
     type ComplianceTask = "compliance_obligations" | "compliance_close";
     async function interactive(
@@ -925,7 +922,7 @@ export async function verifyInvocationGateway({
           serviceKey,
           "Could not create the fictional decision proposal.",
           {
-            ...decisionScope,
+            ...actorScope,
             p_run_id: runId,
             p_verified_claims: claims,
             p_request_id: requestId,
@@ -936,14 +933,13 @@ export async function verifyInvocationGateway({
           },
         ),
       );
+      const rootId: unknown = proposal?.action_id;
       requireCheck(
-        typeof proposal?.action_id === "string" &&
-          uuid.test(proposal.action_id),
+        typeof rootId === "string" && uuid.test(rootId),
         "The fictional decision proposal is invalid.",
       );
-      const rootId: string = proposal.action_id;
       async function decide(actionId: string, choice: "edit" | "reject") {
-        const args = { ...decisionScope, p_action_id: actionId };
+        const args = { ...actorScope, p_action_id: actionId };
         const reviewed = await json(
           "/rest/v1/rpc/review_agent_action",
           accessToken,
@@ -964,24 +960,24 @@ export async function verifyInvocationGateway({
             }),
           },
         );
+        const id: unknown = decision?.decision_id;
         requireCheck(
-          typeof decision?.decision_id === "string" &&
-            uuid.test(decision.decision_id),
+          typeof id === "string" && uuid.test(id),
           "The fictional action decision is invalid.",
         );
-        return decision;
+        return { id, replacement: decision?.replacement_action_id };
       }
 
       const edited = await decide(rootId, "edit");
       requireCheck(
-        typeof edited.replacement_action_id === "string" &&
-          uuid.test(edited.replacement_action_id),
+        typeof edited.replacement === "string" &&
+          uuid.test(edited.replacement),
         "The edit did not create a fictional replacement action.",
       );
-      const replacementId: string = edited.replacement_action_id;
+      const replacementId: string = edited.replacement;
       const rejected = await decide(replacementId, "reject");
-      const rootDecision: string = edited.decision_id;
-      const replacementDecision: string = rejected.decision_id;
+      const rootDecision: string = edited.id;
+      const replacementDecision: string = rejected.id;
       if (mode === "replacement-first") {
         await query(
           `update opencharter_private.agent_jobs
@@ -1014,6 +1010,7 @@ export async function verifyInvocationGateway({
       const reverse = mode === "replacement-first";
       const initial = await claim(reverse ? replacementDecision : rootDecision);
       const sibling = await claim(reverse ? rootDecision : replacementDecision);
+      const siblingId = sibling.job_id;
       for (const [index, job] of [initial, sibling].entries()) {
         const remaining = index === 0;
         const isRoot = job.decision_id === rootDecision;
@@ -1021,7 +1018,7 @@ export async function verifyInvocationGateway({
         const expected = remaining ? "intermediate" : "succeeded";
 
         if (mode === "rollback") {
-          const acquisition = {
+          const args = {
             p_company_id: companyId,
             p_run_id: runId,
             p_job_id: job.job_id,
@@ -1032,12 +1029,9 @@ export async function verifyInvocationGateway({
             "/rest/v1/rpc/acquire_agent_invocation",
             serviceKey,
             "Could not acquire the decision rollback probe.",
-            acquisition,
+            args,
           );
-          const owner = {
-            ...acquisition,
-            p_invocation_id: grant?.invocation_id,
-          };
+          const owner = { ...args, p_invocation_id: grant?.invocation_id };
           const verifiedGrant = await json(
             "/rest/v1/rpc/verify_agent_invocation_timed",
             serviceKey,
@@ -1090,29 +1084,27 @@ export async function verifyInvocationGateway({
             "The decision rollback acknowledgement was ambiguous.",
           );
         } else {
-          const adapter = remaining ? first : second;
-          const settle = adapter.decisionJob(
+          const guard = remaining ? first : second;
+          const settle = guard.decisionJob(
             job,
             deadline,
             async (owner) => {
-              const lineage = await adapter.decisionLineage(
-                owner,
-                owner.signal,
-              );
+              const lineage = await guard.decisionLineage(owner, owner.signal);
+              const expectedStatus = isRoot ? "edited" : "rejected";
+              const evidenceVersion = versions[isRoot ? 0 : 1];
+              const grantTime = Date.parse(lineage.membership_updated_at);
               requireCheck(
                 lineage.decision.decision_id === job.decision_id &&
                   lineage.decision.action_id === actionId &&
-                  lineage.decision.status === (isRoot ? "edited" : "rejected") &&
+                  lineage.decision.status === expectedStatus &&
                   lineage.root.action_id === rootId &&
                   lineage.root.request_id === requestId &&
                   lineage.root.evidence_document_version_id === versions[0] &&
-                  lineage.evidence_document_version_id ===
-                    versions[isRoot ? 0 : 1] &&
+                  lineage.evidence_document_version_id === evidenceVersion &&
                   lineage.has_remaining_decision_work === remaining &&
                   lineage.actor_id === userId &&
                   lineage.membership_id === membershipId &&
-                  Date.parse(lineage.membership_updated_at) ===
-                    Date.parse(membershipUpdatedAt),
+                  grantTime === Date.parse(membershipUpdatedAt),
                 "The worker returned the wrong fictional decision lineage.",
               );
               if (mode === "stale") {
@@ -1122,7 +1114,7 @@ export async function verifyInvocationGateway({
                     set status = 'cancelled', terminal_code = 'authority_revoked',
                       lease_expires_at = null, lease_digest = null, finished_at = clock_timestamp()
                     where company_id = '${companyId}' and run_id = '${runId}'
-                      and id = '${sibling.job_id}' and status = 'leased';`,
+                      and id = '${siblingId}' and status = 'leased';`,
                   deadline,
                 );
               }
@@ -1139,9 +1131,7 @@ export async function verifyInvocationGateway({
             );
             const committed = await state(scenario);
             const current = committed.jobs.find(({ id }) => id === job.job_id);
-            const cancelled = committed.jobs.find(
-              ({ id }) => id === sibling.job_id,
-            );
+            const cancelled = committed.jobs.find(({ id }) => id === siblingId);
             requireCheck(
               unavailable &&
                 committed.run?.status === "running" &&
@@ -1159,9 +1149,7 @@ export async function verifyInvocationGateway({
         }
         const committed = await state(scenario);
         const done = committed.jobs.find((item) => item.id === job.job_id);
-        const pending = committed.jobs.find(
-          (item) => item.id === sibling.job_id,
-        );
+        const pending = committed.jobs.find(({ id }) => id === siblingId);
         requireCheck(
           committed.run?.status === (remaining ? "running" : "succeeded") &&
             committed.slot === null &&
@@ -1180,15 +1168,10 @@ export async function verifyInvocationGateway({
       await rollbackPreference(await create(), "finish");
     }
     await reviewGateway();
-    const modes = [
-      "root-first",
-      "replacement-first",
-      "rollback",
-      "stale",
-    ] as const;
-    for (const mode of modes) {
-      await decisionGateway(mode);
-    }
+    await decisionGateway("root-first");
+    await decisionGateway("replacement-first");
+    await decisionGateway("rollback");
+    await decisionGateway("stale");
     return;
   } catch (error) {
     if (error instanceof CheckFailure) throw error;

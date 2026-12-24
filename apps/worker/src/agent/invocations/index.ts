@@ -203,7 +203,10 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     async function bind() {
       if (authority.kind === "job") {
         const job = jobSchema.parse(authority.claim);
-        if (completion.durableResult !== undefined && job.kind !== "action_resume") {
+        if (
+          completion.durableResult !== undefined &&
+          job.kind !== "action_resume"
+        ) {
           throw unavailable();
         }
         return {
