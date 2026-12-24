@@ -379,15 +379,15 @@ export async function verifyInvocationGateway({
         `Unexpected committed ${scenario.kind} run or job state after ${step}.`,
       );
       const slot = actual.slot;
+      const matchesOwner =
+        slot &&
+        uuid.test(slot.id) &&
+        Date.parse(slot.expiresAt) > Date.now() &&
+        slot.sessionId === sessionId &&
+        slot.jobId === (job?.id ?? null) &&
+        slot.attempt === (job?.attempt ?? null);
       requireCheck(
-        ownsSlot
-          ? slot &&
-            uuid.test(slot.id) &&
-            Date.parse(slot.expiresAt) > Date.now() &&
-            slot.sessionId === sessionId &&
-            slot.jobId === (job?.id ?? null) &&
-            slot.attempt === (job?.attempt ?? null)
-          : slot === null,
+        ownsSlot ? matchesOwner : slot === null,
         `Unexpected committed ${scenario.kind} slot after ${step}.`,
       );
       return slot;
