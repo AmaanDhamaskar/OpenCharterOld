@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 215d8b6. Add a genuinely unaffiliated invited guest and exercise all four operations on both tables. Retain separate outsider and cross-tenant coverage.
 
 - in_review — PR #308 at 240a888. Hosted run 51563193137 passed. Independent review assigned. Round 2 verifies invited guest role denials and the complete transactional event migration.
+
+- in_review — APPROVE. Hosted run 51563193137 passed. Round 2 approved. Migration 04750 coalesces up to 16 eligible references per enrollment, then scans the scope. Invited guest denials verified. M4 must exclude newly sealed sources at admission and read.
