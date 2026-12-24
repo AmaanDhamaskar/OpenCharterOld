@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T71-sweep-enrollment |
 | Base | milestone/M3 |
 | Depends on | T30, T68, T76 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #298 at 1a1dfcb. Hosted run 51534946715 passed. Independent review assigned. Migration 04655 supports admin-approved enrollment, pause and reschedule. T83 now covers job authorization before T31 tick dispatch.
 
 - in_review — APPROVE. Hosted run 51534946715 passed. Round 1 approved. Migration 04655 protects opt-in Equity and Compliance schedules. Admin approval and the exact version are required for enrollment, pause and cadence changes from 1 to 10,080 minutes.
+
+- done — PR #298 squash-merged at 466b880. Round 1 approved. Migration 04655 protects opt-in Equity and Compliance schedules. Admin approval and the exact version are required for enrollment, pause and cadence changes from 1 to 10,080 minutes.
