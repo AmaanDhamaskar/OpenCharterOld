@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T40-worker-agent-route |
 | Base | milestone/M3 |
 | Depends on | T28, T29, T36, T39, T78, T82, T84, T88, T91, T116 |
@@ -60,3 +60,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Also depends on M3-T116. Replace T07 registration replay with exact read-only confirmation and test that mismatches create no run. Document the 15-minute limit.
 
 - changes_requested — Fix 1 assigned at f37f957. Use T116 for the preflight check without creating a run on rejected requests. Exercise a valid run with a new request ID and document the retry limit.
+
+- in_review — PR #332 at d2a47f4. Hosted run 51643434202 passed. Independent review assigned. Round 2 verifies T116 read-only confirmation and the fresh request ID regression.
