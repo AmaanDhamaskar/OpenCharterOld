@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T81-assistant-skills |
 | Base | milestone/M3 |
 | Depends on | T05, T23, T24, T25, T36, T39 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #301 at b67e65e. Hosted run 51549875585 passed. Independent review assigned. Round 3 checks empty drafts, oversized partial results and server-only metadata for failed attempts.
 
 - in_review — APPROVE. Hosted run 51549875585 passed. Round 3 approved. T39 command and selection bound to T05 grant and T36 readers. Lumen 10,000,000 fully diluted and 5,325,000 founder shares confirmed. Incomplete results preserve coverage and server-only tool history.
+
+- done — PR #301 squash-merged at 0a14eb6. Round 3 approved. T39 command and selection bound to T05 grant and T36 readers. Lumen 10,000,000 fully diluted and 5,325,000 founder shares confirmed. Incomplete results preserve coverage and server-only tool history.
