@@ -63,6 +63,7 @@ test.each([
   expect(result.stderr).toBe("");
 });
 
+// Building the real TypeScript program can exceed the default timeout under CI load.
 test("the worker typechecks against the installed Node export", () => {
   const config = join(worker, "tsconfig.json");
   const parsed = ts.getParsedCommandLineOfConfigFile(config, undefined, {
@@ -111,4 +112,4 @@ test("the worker typechecks against the installed Node export", () => {
     ts.sys,
   );
   expect(browserResolution.resolvedModule).toBeUndefined();
-});
+}, 15_000);
