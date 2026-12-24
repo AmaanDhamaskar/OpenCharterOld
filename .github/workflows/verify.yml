@@ -64,6 +64,9 @@ jobs:
       - name: Test concurrent agent job claims and recovery
         timeout-minutes: 4
         run: bash scripts/db/agent_run_authority_race.sh --jobs
+      - name: Test concurrent run invocations and expiry
+        timeout-minutes: 4
+        run: bash scripts/db/agent_run_authority_race.sh --invocations
 
   secrets:
     runs-on: ubuntu-24.04

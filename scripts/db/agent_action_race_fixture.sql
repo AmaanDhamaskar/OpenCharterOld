@@ -6,7 +6,8 @@ revoke all on schema action_race from public, anon, authenticated, service_role;
 create view action_race.cases with (security_invoker = true) as
 select a.company_id, fixture.name, a.obligation_id, a.run_id, a.id as action_id,
   r.id as review_id, d.id as decision_id
-from (values ('repeat'), ('human'), ('rejected'), ('expiry'), ('revoked')) as fixture(name)
+from (values ('repeat'), ('human'), ('rejected'), ('expiry'), ('revoked'),
+  ('finish-owner'), ('decision-first'), ('finish-first')) as fixture(name)
 join opencharter_private.agent_actions as a
   on a.company_id = md5('tenant')::uuid and a.obligation_id = md5(fixture.name || '-obligation')::uuid
 join opencharter_private.agent_action_reviews as r
@@ -71,7 +72,7 @@ begin
 end;
 $$;
 
-create function action_race.seed(p_name text)
+create function action_race.seed(p_name text, p_run_id uuid default null)
 returns void language plpgsql as $$
 declare
   tenant constant uuid := md5('tenant')::uuid;
@@ -82,7 +83,7 @@ declare
   document constant uuid := md5('evidence')::uuid;
   version constant uuid := md5('evidence-1')::uuid;
   member_claims constant jsonb := action_race.claims('member');
-  run_id uuid;
+  run_id uuid := p_run_id;
   action_id uuid;
   review_id uuid;
   expiry timestamptz;
@@ -93,11 +94,13 @@ begin
   values (target, tenant, 'Fictional filing', 'deadline', '2028-06-01', approver,
     'Example rule 1', 'Fictional handbook', '2026-01-01', now(), now(), approver);
 
-  perform set_config('request.jwt.claims', member_claims::text, true);
-  set local role authenticated;
-  select r.run_id into strict run_id from public.create_agent_run(tenant, proposer, md5('member-grant')::uuid,
-    grant_version, 'compliance', 'compliance_close', gen_random_uuid()) as r;
-  reset role;
+  if run_id is null then
+    perform set_config('request.jwt.claims', member_claims::text, true);
+    set local role authenticated;
+    select r.run_id into strict run_id from public.create_agent_run(tenant, proposer, md5('member-grant')::uuid,
+      grant_version, 'compliance', 'compliance_close', gen_random_uuid()) as r;
+    reset role;
+  end if;
 
   if p_name = 'expiry' then
     -- Backdate only this fixture's immutable records to exercise the real 24-hour boundary.
@@ -125,7 +128,7 @@ begin
     review_id := (public.review_agent_action(tenant, approver, md5('admin-grant')::uuid, grant_version,
       action_id) ->> 'review_id')::uuid;
     reset role;
-    if p_name <> 'rejected' then
+    if p_name not in ('rejected', 'decision-first', 'finish-first') then
       perform action_race.decide(action_id, review_id, 'approve');
     end if;
   end if;

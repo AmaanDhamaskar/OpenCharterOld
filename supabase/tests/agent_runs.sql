@@ -104,6 +104,7 @@ begin
   perform pg_temp.agent_run_assert(fixture.id is not null and isfinite(fixture.created_at)
     and fixture.actor_id = member_grant.user_id and fixture.membership_id = member_grant.id
     and fixture.membership_updated_at = member_grant.updated_at and fixture.status = 'queued'
+    and fixture.invocation_session_id is null
     and fixture.input_tokens = 0 and fixture.output_tokens = 0 and fixture.cost_usd_micros = 0,
     'database issues the identity, creation time and zeroed usage counters');
   perform pg_temp.agent_run_assert(fixture.reserved_input_tokens = 0 and fixture.reserved_output_tokens = 0
@@ -117,7 +118,8 @@ begin
   ) = array['company_id', 'id', 'workspace_scope', 'run_kind', 'actor_id', 'membership_id',
     'membership_updated_at', 'created_at', 'status', 'input_tokens', 'output_tokens', 'cost_usd_micros',
     'task', 'request_id', 'reserved_input_tokens', 'reserved_output_tokens', 'reserved_cost_usd_micros',
-    'input_token_limit', 'output_token_limit', 'cost_limit_usd_micros', 'model_budget_halted'],
+    'input_token_limit', 'output_token_limit', 'cost_limit_usd_micros', 'model_budget_halted',
+    'invocation_session_id'],
     'registry contains only the declared metadata');
 
   perform pg_temp.agent_run_denied(pg_temp.agent_run_insert_sql(
@@ -170,7 +172,8 @@ begin
     'id = gen_random_uuid()', 'workspace_scope = ''record''', 'run_kind = ''record_integrity_sweep''',
     format('actor_id = %L', home.user_id), format('membership_id = %L', home.id),
     'membership_updated_at = membership_updated_at + interval ''1 microsecond''',
-    'created_at = created_at + interval ''1 second''', 'status = ''unbounded'''
+    'created_at = created_at + interval ''1 second''', 'invocation_session_id = gen_random_uuid()',
+    'status = ''unbounded'''
   ] loop
     perform pg_temp.agent_run_denied('update opencharter_private.agent_runs set ' || assignment || target,
       '23514', 'immutable snapshot or invalid status');
