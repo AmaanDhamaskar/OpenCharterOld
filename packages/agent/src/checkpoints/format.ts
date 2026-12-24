@@ -1,4 +1,6 @@
+import { Buffer } from "node:buffer";
 import { isDeepStrictEqual, types } from "node:util";
+import type { Checkpoint, CheckpointMetadata } from "@langchain/langgraph";
 import { z } from "zod";
 
 export const MAX_RECORDS = 128;
@@ -121,6 +123,24 @@ const record = z.discriminatedUnion("kind", [
 
 export type RecordV1 = z.infer<typeof record>;
 
+export function checkpointRecord(
+  thread: string,
+  parent: string | null,
+  checkpoint: Checkpoint,
+  metadata: CheckpointMetadata,
+) {
+  return {
+    version: 1,
+    position: 0,
+    kind: "checkpoint",
+    thread,
+    namespace: "",
+    parent,
+    checkpoint,
+    metadata,
+  };
+}
+
 export type GraphData = {
   channels: Readonly<Record<string, z.ZodType>>;
   nodes: readonly string[];
@@ -138,7 +158,10 @@ export function getInterruptId(value: unknown): string {
   return parsed(interruptWrite, value)[0].id;
 }
 
-function validateValue(schema: z.ZodType, value: unknown) {
+function validateValue<Value>(
+  schema: z.ZodType<Value>,
+  value: unknown,
+): asserts value is Value {
   if (!isDeepStrictEqual(parsed(schema, value), value)) invalid();
 }
 
@@ -248,6 +271,46 @@ export function graphFormat(data: GraphData) {
 
   return {
     validate,
+    snapshotInput<Input extends Record<string, unknown>>(
+      value: unknown,
+      schema: z.ZodType<Input>,
+      thread: string,
+    ): Input {
+      if (
+        value === null ||
+        typeof value !== "object" ||
+        types.isProxy(value) ||
+        Object.getPrototypeOf(value) !== Object.prototype
+      ) {
+        invalid();
+      }
+      // Model the pinned root StateGraph's step -1 on an empty journal.
+      // The generated ID and timestamp have the same encoded widths as these.
+      const item = validate(
+        checkpointRecord(
+          thread,
+          null,
+          {
+            v: 4,
+            id: "00000000-0000-6000-ffff-000000000000",
+            ts: "2000-01-01T00:00:00.000Z",
+            channel_values: { __start__: value, __pregel_tasks: [] },
+            channel_versions: { __start__: 1 },
+            versions_seen: { __input__: {} },
+          },
+          { source: "input", step: -1, parents: {} },
+        ),
+      );
+      if (
+        item.kind !== "checkpoint" ||
+        Buffer.byteLength(JSON.stringify(item)) > MAX_RECORD_BYTES
+      ) {
+        invalid();
+      }
+      const snapshot = item.checkpoint.channel_values.__start__;
+      validateValue(schema, snapshot);
+      return snapshot;
+    },
     decode(payload: string): RecordV1 {
       let value: unknown;
       try {

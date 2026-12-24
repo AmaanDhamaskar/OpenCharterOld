@@ -7,10 +7,13 @@ import {
   type Checkpoint,
   type CheckpointMetadata,
   type CheckpointTuple,
+  type StateSnapshot,
 } from "@langchain/langgraph";
+import type { z } from "zod";
 import { runWithAgentPrivacy } from "../privacy/runtime.ts";
 import {
   checkpointIdSchema,
+  checkpointRecord,
   getInterruptId,
   type GraphData,
   graphFormat,
@@ -48,6 +51,14 @@ type ResumeGraph<Output> = {
   checkpointer?: BaseCheckpointSaver | boolean;
   config?: RunnableConfig;
   invoke(input: null, options: InvocationConfig): Promise<Output>;
+};
+
+export type CheckpointGraph<Input, Output> = Omit<
+  ResumeGraph<Output>,
+  "invoke"
+> & {
+  getState(config: InvocationConfig): Promise<StateSnapshot>;
+  invoke(input: Input | null, options: InvocationConfig): Promise<Output>;
 };
 
 function interrupts(snapshot: Snapshot) {
@@ -170,8 +181,38 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
     this.#format = graphFormat(data);
   }
 
+  static snapshotInput<Input extends Record<string, unknown>>(
+    input: unknown,
+    schema: z.ZodType<Input>,
+    data: GraphData,
+    runId: string,
+  ): Input {
+    return graphFormat(data).snapshotInput(input, schema, runId);
+  }
+
   invocationConfig(): InvocationConfig {
     return { ...this.#config(), durability: "sync" };
+  }
+
+  async recover<Output>(
+    graph: ResumeGraph<Output>,
+    checkpointId: string,
+    signal: AbortSignal,
+  ): Promise<Output> {
+    if (graph.checkpointer !== this) invalid();
+    const { current } = await this.#read();
+    if (
+      !current ||
+      current.item.checkpoint.id !== checkpointId ||
+      interrupts(current).length > 0
+    ) {
+      invalid();
+    }
+    return runWithAgentPrivacy(graph, "invoke", null, {
+      ...this.#config(checkpointId),
+      durability: "sync",
+      signal,
+    });
   }
 
   async resume<Output>(
@@ -179,6 +220,7 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
     checkpointId: string,
     interruptId: string,
     decision: unknown,
+    signal?: AbortSignal,
   ): Promise<Output> {
     if (graph.checkpointer !== this) invalid();
     await this.#commit((current) => {
@@ -205,6 +247,7 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
       runWithAgentPrivacy(graph, "invoke", null, {
         ...this.#config(checkpointId),
         durability: "sync",
+        signal,
       }),
     );
   }
@@ -391,16 +434,7 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
   ): Promise<RunnableConfig> {
     const parent = this.#address(config) ?? null;
     const item = await this.#append(
-      {
-        version: 1,
-        position: 0,
-        kind: "checkpoint",
-        thread: this.#runId,
-        namespace: "",
-        parent,
-        checkpoint,
-        metadata,
-      },
+      checkpointRecord(this.#runId, parent, checkpoint, metadata),
       (item) => {
         if (
           item.kind !== "checkpoint" ||

@@ -4,6 +4,11 @@ import { createServer, type ServerResponse } from "node:http";
 import { loadMasterKey } from "@opencharter/signing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  checkpointGraphData,
+  checkpointInputSchema,
+  compileCheckpointFixture,
+} from "../../../../../packages/agent/src/checkpoints/fixtures/interactive.ts";
+import {
   MAX_HISTORY_BYTES,
   MAX_RECORD_BYTES,
   MAX_RECORDS,
@@ -17,6 +22,10 @@ import {
   type PreparedAgentEvent,
 } from "../journal/index.ts";
 import { createInteractiveCheckpointJournal } from "./index.ts";
+import {
+  createInteractiveCheckpointInvoker,
+  type ExclusiveRunInvocation,
+} from "./invoke.ts";
 
 const companyId = "00000000-0000-4000-8000-000000000001";
 const userId = "00000000-0000-4000-8000-000000000002";
@@ -257,7 +266,16 @@ async function fixture() {
       rows.push(...batch.map(row));
     }
   }
-  return { journal, bind, cancellation, prepare, rows, seed, state };
+  return {
+    journal,
+    newJournal,
+    bind,
+    cancellation,
+    prepare,
+    rows,
+    seed,
+    state,
+  };
 }
 
 describe("encrypted checkpoint journal", () => {
@@ -542,5 +560,477 @@ describe("encrypted checkpoint journal", () => {
     expect(revision).toBe(1);
     expect(records).toHaveLength(1);
     expect(["writer one", "writer two"]).toContain(records[0]);
+  });
+});
+
+function deferred() {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { resolve, promise };
+}
+
+const input = { topic: "private synthetic checkpoint topic" };
+
+async function invocationFixture() {
+  for (const name of Object.keys(process.env)) {
+    if (/^(LANGCHAIN_|LANGGRAPH_|LANGSMITH_|OTEL_)/i.test(name)) {
+      vi.stubEnv(name, undefined);
+    }
+  }
+  const store = await fixture();
+  const active = new Map<string, AbortController>();
+  const acquire = vi.fn();
+  const summary = vi.fn();
+  const modelCalled = vi.fn();
+  const beforeModel = vi.fn(async () => {});
+  const compile = vi.fn(compileCheckpointFixture);
+  const verifyDecision = vi.fn(async () => true);
+  const own: () => ExclusiveRunInvocation<AgentJournalSession> =
+    () => async (binding, _signal, work) => {
+      acquire();
+      const key = [binding.run.companyId, binding.runId].join("/");
+      if (active.has(key)) throw new Error("SYNTHETIC_RUN_BUSY");
+      const owner = new AbortController();
+      active.set(key, owner);
+      try {
+        return await work({
+          signal: owner.signal,
+          async verify() {
+            if (active.get(key) !== owner || owner.signal.aborted)
+              throw new Error("SYNTHETIC_OWNER_LOST");
+          },
+        });
+      } finally {
+        active.delete(key);
+      }
+    };
+
+  const worker = (binding = session) =>
+    createInteractiveCheckpointInvoker({
+      journal: store.newJournal(),
+      session: binding,
+      exclusive: own(),
+      data: checkpointGraphData,
+      inputSchema: checkpointInputSchema,
+      compile: (saver, context) =>
+        compile(saver, summary, modelCalled, async () => {
+          await context.verify();
+          await beforeModel();
+          await context.verify();
+        }),
+      verifyDecision,
+    });
+  const { signal } = store.cancellation;
+
+  async function pause() {
+    await expect(worker().start(input, signal)).resolves.toMatchObject({
+      __interrupt__: [{ value: { proposal: "synthetic draft" } }],
+    });
+    const pause = await worker().readPause(signal);
+    if (!pause) throw new Error("Expected a committed pause");
+    return pause;
+  }
+
+  return {
+    ...store,
+    acquire,
+    active,
+    beforeModel,
+    compile,
+    modelCalled,
+    pause,
+    signal,
+    summary,
+    verifyDecision,
+    worker,
+  };
+}
+
+describe("exclusive encrypted checkpoint invocation", () => {
+  it("rejects invalid input before acquiring ownership", async () => {
+    const f = await invocationFixture();
+    const getter = vi.fn(() => "synthetic value");
+    const accessor = {
+      ...input,
+      detail: {
+        get note() {
+          return getter();
+        },
+      },
+    };
+    const unsafeInputs = [
+      accessor,
+      {},
+      { topic: 4 },
+      { ...input, approved: true },
+      { topic: "x".repeat(8193) },
+      { ...input, detail: new Proxy({ note: "synthetic value" }, {}) },
+    ];
+    const worker = f.worker();
+    for (const unsafe of unsafeInputs) {
+      expect(() => worker.start(unsafe as typeof input, f.signal)).toThrow(
+        "AGENT_CHECKPOINT_INVOCATION_INVALID",
+      );
+    }
+    expect(getter).not.toHaveBeenCalled();
+    expect(f.acquire).not.toHaveBeenCalled();
+    expect(f.rows).toHaveLength(0);
+  });
+
+  it("checks UTF-8 bytes for the full initial checkpoint", async () => {
+    const f = await invocationFixture();
+    const worker = f.worker();
+    const topic = "\0".repeat(8192);
+    const nearLimit = { topic, detail: { note: "\0".repeat(2725) } };
+
+    expect(Buffer.byteLength(JSON.stringify(nearLimit))).toBe(
+      MAX_RECORD_BYTES - 1,
+    );
+    expect(() => worker.start(nearLimit, f.signal)).toThrow(
+      "AGENT_CHECKPOINT_INVOCATION_INVALID",
+    );
+    expect(f.acquire).not.toHaveBeenCalled();
+    expect(f.compile).not.toHaveBeenCalled();
+    expect(f.summary).not.toHaveBeenCalled();
+    expect(f.modelCalled).not.toHaveBeenCalled();
+    expect(f.verifyDecision).not.toHaveBeenCalled();
+    expect(f.rows).toHaveLength(0);
+
+    const bounded = { topic, detail: { note: "\0".repeat(2500) } };
+    await expect(worker.start(bounded, f.signal)).resolves.toMatchObject({
+      ...bounded,
+      __interrupt__: [{ value: { proposal: "synthetic draft" } }],
+    });
+    const { records } = await f.bind().read();
+    const bytes = Buffer.byteLength(records[0]);
+    expect(bytes).toBeLessThan(MAX_RECORD_BYTES);
+    expect(JSON.parse(records[0])).toMatchObject({
+      checkpoint: { channel_values: { __start__: bounded } },
+    });
+
+    // One more encoded byte than the limit, using the actual record overhead.
+    const note = bounded.detail.note + "x".repeat(MAX_RECORD_BYTES - bytes + 1);
+    expect(() => worker.start({ topic, detail: { note } }, f.signal)).toThrow(
+      "AGENT_CHECKPOINT_INVOCATION_INVALID",
+    );
+    expect(f.acquire).toHaveBeenCalledTimes(1);
+    expect(f.compile).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts initial checkpoint fields toward structural limits", async () => {
+    const f = await invocationFixture();
+    const worker = f.worker();
+    // Each sample fits the plain-data bounds before adding the checkpoint.
+    let deep: unknown[] = [];
+    for (let level = 0; level < 12; level++) deep = [deep];
+    const dense = Array.from({ length: 32 }, () =>
+      Array<boolean>(126).fill(false),
+    );
+    dense.push(Array<boolean>(20).fill(false));
+
+    for (const samples of [deep, dense]) {
+      expect(() =>
+        worker.start(
+          { ...input, detail: { note: "synthetic", samples } },
+          f.signal,
+        ),
+      ).toThrow("AGENT_CHECKPOINT_INVOCATION_INVALID");
+    }
+    expect(f.acquire).not.toHaveBeenCalled();
+    expect(f.compile).not.toHaveBeenCalled();
+    expect(f.rows).toHaveLength(0);
+  });
+
+  it("snapshots input before asynchronous work", async () => {
+    const f = await invocationFixture();
+    const original = { ...input, detail: { note: "synthetic original" } };
+    const result = f.worker().start(original, f.signal);
+    original.topic = "synthetic replacement";
+    original.detail.note = "synthetic replacement";
+
+    await expect(result).resolves.toMatchObject({
+      ...input,
+      detail: { note: "synthetic original" },
+      __interrupt__: [{ value: { proposal: "synthetic draft" } }],
+    });
+    const { records } = await f.bind().read();
+    expect(JSON.parse(records[0])).toMatchObject({
+      checkpoint: {
+        channel_values: {
+          __start__: { ...input, detail: { note: "synthetic original" } },
+        },
+      },
+    });
+  });
+
+  it.each([1, 2])(
+    "recovers before the first pause with %i durable records",
+    async (durable) => {
+      const f = await invocationFixture();
+      await expect(f.worker().recover(f.signal)).rejects.toThrow(
+        "AGENT_CHECKPOINT_INVOCATION_INVALID",
+      );
+      f.state.appendModes.push(
+        ...Array.from({ length: durable }, () => "normal" as const),
+        "refuse",
+      );
+      await expect(f.worker().start(input, f.signal)).rejects.toThrow(
+        "AGENT_CHECKPOINT_UNAVAILABLE",
+      );
+      expect(f.rows).toHaveLength(durable);
+      await expect(f.worker().start(input, f.signal)).rejects.toThrow(
+        "AGENT_CHECKPOINT_INVOCATION_INVALID",
+      );
+      await expect(f.worker().readPause(f.signal)).resolves.toBeUndefined();
+
+      vi.stubEnv("LANGSMITH_TRACING", "true");
+      await expect(f.worker().recover(f.signal)).rejects.toThrow(
+        "AGENT_RUNTIME_UNSAFE_ENVIRONMENT",
+      );
+      vi.stubEnv("LANGSMITH_TRACING", undefined);
+      f.state.revoked = true;
+      await expect(f.worker().recover(f.signal)).rejects.toThrow(
+        "AGENT_CHECKPOINT_UNAVAILABLE",
+      );
+      f.state.revoked = false;
+      expect(f.rows).toHaveLength(durable);
+
+      await expect(f.worker().recover(f.signal)).resolves.toMatchObject({
+        __interrupt__: [{ value: { proposal: "synthetic draft" } }],
+      });
+      const pause = await f.worker().readPause(f.signal);
+      if (!pause) throw new Error("Expected a committed pause");
+      const pausedCount = f.rows.length;
+      await expect(f.worker().recover(f.signal)).rejects.toThrow(
+        "AGENT_CHECKPOINT_INVOCATION_INVALID",
+      );
+      expect(f.rows).toHaveLength(pausedCount);
+      expect(f.modelCalled).not.toHaveBeenCalled();
+      expect(f.verifyDecision).not.toHaveBeenCalled();
+
+      await expect(f.worker().resume(pause, f.signal)).resolves.toMatchObject({
+        ...input,
+        approved: true,
+      });
+      const completedCount = f.rows.length;
+      await expect(f.worker().recover(f.signal)).rejects.toThrow(
+        "AGENT_CHECKPOINT_INVOCATION_INVALID",
+      );
+      expect(f.rows).toHaveLength(completedCount);
+      expect(f.summary).toHaveBeenCalledTimes(1);
+      expect(f.modelCalled).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("restores a compiled graph and pending writes from a fresh worker", async () => {
+    const f = await invocationFixture();
+    await f.seed([{ purpose: "input", payload: "synthetic input audit" }]);
+    const pause = await f.pause();
+    const resumed = f.worker();
+    await expect(resumed.start(input, f.signal)).rejects.toThrow(
+      "AGENT_CHECKPOINT_INVOCATION_INVALID",
+    );
+    await expect(resumed.resume(pause, f.signal)).resolves.toEqual({
+      ...input,
+      summary: "Synthetic summary",
+      approved: true,
+    });
+    await expect(f.worker().readPause(f.signal)).resolves.toBeUndefined();
+    await expect(f.worker().resume(pause, f.signal)).rejects.toThrow(
+      "AGENT_CHECKPOINT_INVOCATION_INVALID",
+    );
+
+    expect(f.verifyDecision).toHaveBeenCalledExactlyOnceWith(
+      pause,
+      expect.objectContaining({ binding: { run: session.run, runId } }),
+    );
+    expect(f.summary).toHaveBeenCalledTimes(1);
+    expect(f.modelCalled).toHaveBeenCalledTimes(1);
+    expect(f.state.sentPlaintext).toBe(false);
+    const { revision, records } = await f.bind().read();
+    expect(revision).toBe(records.length + 1);
+    const { accessToken } = session;
+    expect(records.some((record) => record.includes(accessToken))).toBe(false);
+    expect(
+      records
+        .map((record) => JSON.parse(record))
+        .filter((record) => record.kind === "checkpoint")
+        .map((record) => record.metadata.step),
+    ).toEqual([-1, 0, 1]);
+  });
+
+  it("serializes competing workers through verification and dispatch", async () => {
+    const f = await invocationFixture();
+    const pause = await f.pause();
+    const count = f.rows.length;
+    const verifying = deferred();
+    const dispatch = deferred();
+    const running = deferred();
+    const finish = deferred();
+    f.verifyDecision.mockImplementationOnce(async () => {
+      verifying.resolve();
+      await dispatch.promise;
+      return true;
+    });
+    f.beforeModel.mockImplementationOnce(async () => {
+      running.resolve();
+      await finish.promise;
+    });
+
+    const result = f.worker().resume(pause, f.signal);
+    try {
+      await Promise.race([verifying.promise, result]);
+      const reads = f.state.manifestReads;
+      await expect(f.worker().resume(pause, f.signal)).rejects.toThrow(
+        "SYNTHETIC_RUN_BUSY",
+      );
+      expect(f.state.manifestReads).toBe(reads);
+      expect(f.rows).toHaveLength(count);
+
+      dispatch.resolve();
+      await Promise.race([running.promise, result]);
+      await expect(f.worker().resume(pause, f.signal)).rejects.toThrow(
+        "SYNTHETIC_RUN_BUSY",
+      );
+      expect(f.rows).toHaveLength(count + 1);
+      expect(f.verifyDecision).toHaveBeenCalledTimes(1);
+    } finally {
+      dispatch.resolve();
+      finish.resolve();
+      await expect(result).resolves.toMatchObject({ approved: true });
+    }
+    expect(f.modelCalled).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops dispatch when the decision append fails and replays durable completion", async () => {
+    const f = await invocationFixture();
+    const pause = await f.pause();
+    const count = f.rows.length;
+
+    f.verifyDecision.mockRejectedValueOnce(new Error("fixture denial"));
+    await expect(f.worker().resume(pause, f.signal)).rejects.toThrow(
+      "AGENT_CHECKPOINT_DECISION_DENIED",
+    );
+    expect(f.rows).toHaveLength(count);
+    expect(f.modelCalled).not.toHaveBeenCalled();
+
+    f.state.appendModes.push("refuse");
+    await expect(f.worker().resume(pause, f.signal)).rejects.toThrow(
+      "AGENT_CHECKPOINT_UNAVAILABLE",
+    );
+    expect(f.rows).toHaveLength(count);
+    expect(f.modelCalled).not.toHaveBeenCalled();
+
+    f.state.appendModes.push("drop-after", "normal", "refuse");
+    await expect(f.worker().resume(pause, f.signal)).rejects.toThrow(
+      "AGENT_CHECKPOINT_UNAVAILABLE",
+    );
+    expect(f.rows).toHaveLength(count + 2);
+    expect(f.modelCalled).toHaveBeenCalledTimes(1);
+
+    f.verifyDecision.mockResolvedValueOnce(false);
+    await expect(f.worker().resume(pause, f.signal)).rejects.toThrow(
+      "AGENT_CHECKPOINT_INVALID",
+    );
+    await expect(f.worker().resume(pause, f.signal)).resolves.toMatchObject({
+      approved: true,
+    });
+    expect(f.rows).toHaveLength(count + 3);
+    expect(f.modelCalled).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a wrong run or pause, revoked membership and corrupted history", async () => {
+    const f = await invocationFixture();
+    const pause = await f.pause();
+    const count = f.rows.length;
+    await expect(
+      f.worker({ ...session, runId: otherId }).resume(pause, f.signal),
+    ).rejects.toThrow("AGENT_CHECKPOINT_UNAVAILABLE");
+    await expect(
+      f.worker().resume({ ...pause, taskId: otherId }, f.signal),
+    ).rejects.toThrow("AGENT_CHECKPOINT_INVOCATION_INVALID");
+
+    f.state.revoked = true;
+    await expect(f.worker().resume(pause, f.signal)).rejects.toThrow(
+      "AGENT_CHECKPOINT_UNAVAILABLE",
+    );
+    f.state.revoked = false;
+    f.rows[0].envelope = f.rows[1].envelope;
+    await expect(f.worker().resume(pause, f.signal)).rejects.toThrow(
+      "AGENT_CHECKPOINT_UNAVAILABLE",
+    );
+    expect(f.rows).toHaveLength(count);
+    expect(f.verifyDecision).not.toHaveBeenCalled();
+    expect(f.modelCalled).not.toHaveBeenCalled();
+  });
+
+  it("rejects an authenticated checkpoint with a constructor payload", async () => {
+    const f = await invocationFixture();
+    await f.pause();
+    const { records } = await f.bind().read();
+    const record = JSON.parse(records[0]);
+    record.checkpoint.channel_values.__start__ = {
+      topic: { type: "constructor", id: ["Private", "Capability"] },
+    };
+    f.rows[0] = row(await f.prepare(1, JSON.stringify(record)));
+    await expect(f.worker().readPause(f.signal)).rejects.toThrow(
+      "AGENT_CHECKPOINT_INVALID",
+    );
+    expect(f.verifyDecision).not.toHaveBeenCalled();
+    expect(f.modelCalled).not.toHaveBeenCalled();
+  });
+
+  it("requires ownership to survive asynchronous decision verification", async () => {
+    const f = await invocationFixture();
+    const pause = await f.pause();
+    const count = f.rows.length;
+    f.verifyDecision.mockImplementationOnce(async () => {
+      await Promise.resolve();
+      for (const owner of f.active.values()) owner.abort();
+      return true;
+    });
+    await expect(f.worker().resume(pause, f.signal)).rejects.toThrow(
+      "AGENT_CHECKPOINT_INVOCATION_CANCELLED",
+    );
+    expect(f.rows).toHaveLength(count);
+    expect(f.modelCalled).not.toHaveBeenCalled();
+    await expect(f.worker().resume(pause, f.signal)).resolves.toMatchObject({
+      approved: true,
+    });
+  });
+
+  it("denies ambient tracing before dispatch, including on a restarted worker", async () => {
+    const f = await invocationFixture();
+    vi.stubEnv("LANGSMITH_TRACING", "true");
+    await expect(f.worker().start(input, f.signal)).rejects.toThrow(
+      "AGENT_RUNTIME_UNSAFE_ENVIRONMENT",
+    );
+    expect(f.rows).toHaveLength(0);
+    expect(f.summary).not.toHaveBeenCalled();
+    vi.stubEnv("LANGSMITH_TRACING", undefined);
+    const pause = await f.pause();
+    const count = f.rows.length;
+    vi.stubEnv("LANGSMITH_TRACING", "true");
+    await expect(f.worker().resume(pause, f.signal)).rejects.toThrow(
+      "AGENT_RUNTIME_UNSAFE_ENVIRONMENT",
+    );
+    expect(f.verifyDecision).not.toHaveBeenCalled();
+    expect(f.rows).toHaveLength(count);
+
+    vi.stubEnv("LANGSMITH_TRACING", undefined);
+    f.verifyDecision.mockImplementationOnce(async () => {
+      vi.stubEnv("LANGSMITH_TRACING", "true");
+      return true;
+    });
+    await expect(f.worker().resume(pause, f.signal)).rejects.toThrow(
+      "AGENT_RUNTIME_UNSAFE_ENVIRONMENT",
+    );
+    expect(f.modelCalled).not.toHaveBeenCalled();
+    vi.stubEnv("LANGSMITH_TRACING", undefined);
+    await expect(f.worker().resume(pause, f.signal)).resolves.toMatchObject({
+      approved: true,
+    });
   });
 });
