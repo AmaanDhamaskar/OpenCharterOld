@@ -65,12 +65,44 @@ const grant = {
   workspace_scopes: ["equity", "compliance"],
 };
 let memberships: unknown;
+let databaseSessionNotAfter: number;
 const requestGrant = vi.fn(async (url: URL, init: RequestInit) => {
   expect(url.pathname).toBe("/rest/v1/memberships");
   expect(url.searchParams.get("company_id")).toBe("eq." + companyId);
   expect(url.searchParams.get("user_id")).toBe("eq." + userId);
   expect(init.headers).toMatchObject({ Authorization: bearer });
   return Response.json(memberships);
+});
+const obligationRun = {
+  run_id: runId,
+  workspace_scope: "compliance",
+  task: "compliance_obligations",
+  status: "succeeded",
+  created_at: timestamp,
+};
+const requestRun = vi.fn(async (url: URL, init: RequestInit) => {
+  expect(url.pathname).toBe("/rest/v1/rpc/read_agent_run");
+  expect(init.method).toBe("POST");
+  expect(init.headers).toMatchObject({ Authorization: bearer });
+  expect(init.cache).toBe("no-store");
+  const scope = JSON.parse(String(init.body));
+  expect(scope).toMatchObject({
+    p_company_id: companyId,
+    p_actor_id: userId,
+    p_membership_id: membershipId,
+    p_membership_updated_at: timestamp,
+    p_run_id: runId,
+  });
+  if (Date.now() >= databaseSessionNotAfter)
+    return new Response(null, { status: 403 });
+  return Response.json([
+    {
+      ...obligationRun,
+      workspace_scope: scope.p_workspace_scope,
+      task: scope.p_task,
+      status: scope.p_task === "compliance_close" ? "running" : "succeeded",
+    },
+  ]);
 });
 
 function released(workspace: WorkspaceScope, command: Command, result: Result) {
@@ -271,8 +303,13 @@ function open(context: ReturnType<typeof released>, locator: unknown) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.stubGlobal("fetch", requestGrant);
+  vi.stubGlobal("fetch", (url: URL, init: RequestInit) =>
+    url.pathname === "/rest/v1/memberships"
+      ? requestGrant(url, init)
+      : requestRun(url, init),
+  );
   memberships = [grant];
+  databaseSessionNotAfter = Date.now() + 60_000;
   mocks.session.mockResolvedValue({ ...session, expiry: Date.now() + 60_000 });
   mocks.obligation.mockResolvedValue(obligationRow);
   mocks.version.mockResolvedValue(currentVersion);
@@ -297,6 +334,19 @@ it("reads the exact ledger posting through T115", async () => {
     expect.any(AbortSignal),
   );
   expect(requestGrant).toHaveBeenCalledTimes(2);
+  expect(requestRun).toHaveBeenCalledTimes(2);
+  const { run } = ledgerResult.request.binding;
+  for (const [, { body }] of requestRun.mock.calls) {
+    expect(JSON.parse(String(body))).toEqual({
+      p_company_id: run.companyId,
+      p_actor_id: run.userId,
+      p_membership_id: run.membershipId,
+      p_membership_updated_at: run.membershipUpdatedAt,
+      p_workspace_scope: run.workspace,
+      p_task: run.task,
+      p_run_id: runId,
+    });
+  }
 
   for (const forged of [
     { revision: "4" },
@@ -448,6 +498,59 @@ it.each([
     expect(mocks.review).not.toHaveBeenCalled();
   },
 );
+
+it.each(["before", "during"] as const)(
+  "denies the source when the database session expires %s the read",
+  async (timing) => {
+    if (timing === "before") {
+      databaseSessionNotAfter = Date.now();
+    } else {
+      mocks.obligation.mockImplementationOnce(async () => {
+        expect(requestRun).toHaveBeenCalledTimes(1);
+        databaseSessionNotAfter = Date.now();
+        return obligationRow;
+      });
+    }
+
+    await expect(open(obligationResult, obligation)).resolves.toBeNull();
+    const reads = timing === "before" ? 0 : 1;
+    expect(mocks.obligation).toHaveBeenCalledTimes(reads);
+    expect(requestGrant).toHaveBeenCalledTimes(reads + 1);
+    expect(requestRun).toHaveBeenCalledTimes(reads + 1);
+  },
+);
+
+it.each([
+  { run_id: id(91) },
+  { workspace_scope: "legal" },
+  { task: "vault_read" },
+  { status: "queued" },
+  { status: "running" },
+  { status: "failed" },
+  { status: "cancelled" },
+])("denies a mismatched or unreleased run %o", async (change) => {
+  requestRun.mockResolvedValueOnce(
+    Response.json([{ ...obligationRun, ...change }]),
+  );
+  await expect(open(obligationResult, obligation)).resolves.toBeNull();
+  expect(requestRun).toHaveBeenCalledTimes(1);
+  expect(mocks.obligation).not.toHaveBeenCalled();
+});
+
+it.each([
+  { created_at: "2026-12-01T00:00:00.000002Z" },
+  { status: "cancelled" },
+])("discards the source after the run receipt changes %o", async (change) => {
+  mocks.obligation.mockImplementationOnce(async () => {
+    requestRun.mockResolvedValueOnce(
+      Response.json([{ ...obligationRun, ...change }]),
+    );
+    return obligationRow;
+  });
+  await expect(open(obligationResult, obligation)).resolves.toBeNull();
+  expect(mocks.obligation).toHaveBeenCalledTimes(1);
+  expect(requestRun).toHaveBeenCalledTimes(2);
+});
 
 it("discards evidence after revocation or cancellation", async () => {
   mocks.obligation.mockImplementationOnce(async () => {

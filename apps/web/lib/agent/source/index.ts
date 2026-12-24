@@ -18,6 +18,7 @@ import {
   AgentRunError,
   openAgentRunSession,
   readAgentRunGrant,
+  readReleasedAgentRun,
   validateAgentRunRequest,
   withAgentRunDeadline,
 } from "../run/index.ts";
@@ -39,6 +40,7 @@ type ReleasedResult = Readonly<{
 async function checkAuthority(
   { request: { binding }, bearer }: ReleasedResult,
   activity: RunActivity,
+  expectedCreatedAt?: string,
 ) {
   const { run } = binding;
   if (run.kind !== "interactive") throw new AgentRunError("forbidden");
@@ -57,6 +59,13 @@ async function checkAuthority(
   );
   if (!matchesAgentBinding(binding, { ...binding, run: grant }))
     throw new AgentRunError("forbidden");
+  return readReleasedAgentRun(
+    session,
+    run,
+    binding.runId,
+    activity,
+    expectedCreatedAt,
+  );
 }
 
 async function readVersion(
@@ -233,10 +242,10 @@ export async function readAssistantSource(
       const result = structuredClone(released.result);
       if (!encodeAgentFrame(request, 0, { type: "final", result })) return null;
       const context = { request, result, bearer: released.bearer };
-      await checkAuthority(context, activity);
+      const createdAt = await checkAuthority(context, activity);
       const source = await resolve(context, locator.data, activity.signal);
       if (!source) return null;
-      await checkAuthority(context, activity);
+      await checkAuthority(context, activity, createdAt);
       return source;
     });
   } catch {

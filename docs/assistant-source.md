@@ -9,21 +9,23 @@ changes. The key controls only local component state. Closing the dialog
 returns keyboard focus to the citation. Closing or changing context
 cancels a pending read and discards late replies.
 
-The viewer calls its `loadSource(locator, signal)` prop on demand. The
-authenticated transport in T43 should send the typed locator in a request
-body and keep the response out of caches. Resolve it with
-`readAssistantSource(released, locator, signal)` from
-`apps/web/lib/agent/source`. Provide `released` from trusted server
-state for the active result. It contains the original registered T39
-request, the final result after T115 evidence and T82 access checks, and
-the original verified bearer. Keep that state on the server, associate it
-with the exact released result and current panel context, and discard it
-when the result is invalidated. The browser supplies only locator data.
-Forward request cancellation and return only the display projection or
+The viewer calls its `loadSource(locator, signal)` prop on demand. T43
+uses the authenticated transport from T119 to submit the opaque result
+reference and typed locator in an uncached request. T119 keeps the
+original registered T39 request, the final result released after T115
+and T82 checks, and only a digest of the original bearer in its private
+handoff. It verifies the bearer for each source request and compares it
+with that digest before calling `readAssistantSource(released, locator,
+signal)` from `apps/web/lib/agent/source`. The reader receives the
+freshly verified bearer for that call alongside the trusted request and
+result. Forward cancellation and return only the display projection or
 the fixed unavailable state.
 
-Each read verifies the original company, actor, bearer and exact live
-workspace grant before reading the cited record and again before release.
+Before opening a source and again before showing it, the reader verifies
+the original company, actor, bearer and exact live workspace grant. T82's
+read-only `read_agent_run` check enforces the database session cutoff and
+confirms the exact interactive run. It must have succeeded or be a
+running closure proposal awaiting the human decision.
 The typed locator must exactly identify a citation in the released
 result. Ledger citations use T115's bound snapshot reader and the
 original inclusive cutoff. They show the exact OCF row with its posting
