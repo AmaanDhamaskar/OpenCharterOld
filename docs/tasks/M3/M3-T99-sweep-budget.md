@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T99-sweep-budget |
 | Base | milestone/M3 |
-| Depends on | T18, T22, T56, T62, T78, T110 |
+| Depends on | T18, T22, T56, T62, T78, T102, T110 |
 | Requirements | AG-3, AG-7, AG-9 |
 | Security-sensitive | yes |
 

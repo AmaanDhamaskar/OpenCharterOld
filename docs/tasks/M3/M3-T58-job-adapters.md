@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T58-job-adapters |
 | Base | milestone/M3 |
-| Depends on | T17, T18, T27, T55, T56, T98, T99 |
+| Depends on | T17, T18, T27, T35, T55, T56, T98, T99 |
 | Requirements | AG-3, AG-5, AG-7, AG-9 |
 | Security-sensitive | yes |
 
