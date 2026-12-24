@@ -6,7 +6,7 @@
 | State | changes_requested |
 | Branch | task/M3-T78-invocation-guard |
 | Base | milestone/M3 |
-| Depends on | T17, T27, T30, T77 |
+| Depends on | T17, T27, T30, T77, T85 |
 | Requirements | AG-1, AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #299 at d49f443. Hosted run 51538919549 passed. Independent review assigned. T27 ownership now uses T77. The private guard requires a verified commit-only gateway. T84 tests the disposable deployment.
 
 - changes_requested — Round 1 on PR #299. A slow worker clock could leave dispatch active after database expiry. Fix 1 queued after T85 provides a verified PostgreSQL time sample. T77 currently returns only an absolute expiry.
+
+- changes_requested — Also depends on M3-T85. Fix 1 must consume the timed verification before dispatch and during work. Use independent clocks and delayed replies to prove early cancellation. The same invocation cannot gain time.

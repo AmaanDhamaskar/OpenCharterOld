@@ -381,6 +381,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T82](M3/M3-T82-web-agent-run.md) | Register and confirm the exact interactive run on the web server | todo | `task/M3-T82-web-agent-run` | 0 | Split authenticated registration from T41 transport. T39 requires a run ID before the private request is encoded. |
 | [M3-T83](M3/M3-T83-sweep-job-authority.md) | Bind sweep jobs to the exact active enrollment | in_review | `task/M3-T83-sweep-job-authority` | 0 | PR #300 at 003b08a. Hosted run 51539551073 passed. Independent review assigned. Migration 04660 adds immutable schedule bindings for dispatch through settlement. All checks passed after an image registry rate limit. |
 | [M3-T84](M3/M3-T84-invocation-gateway.md) | Verify graph ownership through the disposable gateway | todo | `task/M3-T84-invocation-gateway` | 0 | T77 release and finish return no body. Confirm both the actual gateway response and durable state under T78 in the isolated stack. |
+| [M3-T85](M3/M3-T85-invocation-server-time.md) | Return PostgreSQL time with verified invocation ownership | todo | `task/M3-T85-invocation-server-time` | 0 | T78 round 1 found that worker clock lag could let callbacks continue after the database reclaimed ownership. T77 returns an absolute expiry without server time. |
 
 ## Local verification environment
 
