@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #317 at 73618e8. Hosted run 51589409263 passed. Independent review assigned. Verify exact proposal and historical edited evidence under current admin and grant, even after independent replacement decision.
 
 - changes_requested — Round 1 on PR #317. Confirmed the isolated inbox race harness stops before 04820.
+
+- changes_requested — Fix 1 assigned at 73618e8. Run inbox races through 04820. Exercise both legacy outcome and complete receipt against rollback, overlapping commit and execution. Keep other suites intact and serialize harness changes before T90.
