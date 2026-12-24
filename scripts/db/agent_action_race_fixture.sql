@@ -73,7 +73,7 @@ end;
 $$;
 
 create function action_race.seed(p_name text, p_run_id uuid default null)
-returns void language plpgsql as $$
+returns jsonb language plpgsql as $$
 declare
   tenant constant uuid := md5('tenant')::uuid;
   proposer constant uuid := md5('member')::uuid;
@@ -86,6 +86,7 @@ declare
   run_id uuid := p_run_id;
   action_id uuid;
   review_id uuid;
+  review_snapshot jsonb;
   expiry timestamptz;
 begin
   perform set_config('request.jwt.claims', action_race.claims('admin')::text, true);
@@ -125,13 +126,13 @@ begin
     reset role;
     perform set_config('request.jwt.claims', action_race.claims('admin')::text, true);
     set local role authenticated;
-    review_id := (public.review_agent_action(tenant, approver, md5('admin-grant')::uuid, grant_version,
-      action_id) ->> 'review_id')::uuid;
+    review_snapshot := public.review_agent_action(tenant, approver, md5('admin-grant')::uuid, grant_version, action_id);
     reset role;
     if p_name not in ('rejected', 'decision-first', 'finish-first', 'inbox') then
-      perform action_race.decide(action_id, review_id, 'approve');
+      perform action_race.decide(action_id, (review_snapshot ->> 'review_id')::uuid, 'approve');
     end if;
   end if;
+  return review_snapshot;
 end;
 $$;
 
