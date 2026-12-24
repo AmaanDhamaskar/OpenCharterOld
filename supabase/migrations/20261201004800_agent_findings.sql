@@ -109,8 +109,10 @@ declare
 begin
   perform opencharter_private.require_agent_job_worker();
   fact.workspace_scope := p_fact ->> 'workspace';
-  if jsonb_typeof(p_fact) is distinct from 'object' or octet_length(p_fact::text) > 16384
-    or p_fact - array['workspace', 'source_id', 'kind', 'term_field', 'fact_key', 'fact_version',
+  if jsonb_typeof(p_fact) is distinct from 'object' or octet_length(p_fact::text) > 16384 then
+    raise exception 'Invalid sweep finding' using errcode = '22023';
+  end if;
+  if p_fact - array['workspace', 'source_id', 'kind', 'term_field', 'fact_key', 'fact_version',
       'deadline_state', 'ledger_revision', 'review_decision_ids'] <> '{}'::jsonb
     or coalesce(fact.workspace_scope, '') not in ('compliance', 'equity')
     or coalesce(p_fact ->> 'source_id', '') !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
@@ -295,15 +297,22 @@ as $$
 declare
   fact opencharter_private.verified_sweep_finding;
   disposition text;
+  current_fact_version jsonb;
 begin
   fact := opencharter_private.verify_sweep_finding(p_company_id, p_run_id, p_job_id, p_lease_token, p_fact);
-  select case when f.dismissed_at is null then 'duplicate' else 'dismissed' end into disposition
+  select case when f.dismissed_at is null then 'duplicate' else 'dismissed' end, v.fact_version
+  into disposition, current_fact_version
   from opencharter_private.agent_findings as f
   join opencharter_private.agent_finding_versions as v
     on (v.company_id, v.finding_id, v.version) = (f.company_id, f.id, f.version)
   where f.company_id = p_company_id and f.workspace_scope = fact.workspace_scope
-    and f.fact_key = fact.fact_key and v.fact_version = fact.fact_version;
-  return coalesce(disposition, 'new');
+    and f.fact_key = fact.fact_key;
+  if jsonb_typeof(current_fact_version -> 5) = 'array'
+    and not ((fact.fact_version -> 5) @> (current_fact_version -> 5)) then
+    raise exception 'Sweep finding unavailable' using errcode = 'P0002';
+  end if;
+  if fact.fact_version is distinct from current_fact_version then return 'new'; end if;
+  return disposition;
 end;
 $$;
 
