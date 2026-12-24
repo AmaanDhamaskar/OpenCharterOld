@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T115-assistant-evidence |
 | Base | milestone/M3 |
 | Depends on | T39, T79, T82, T88, T91, T114 |
@@ -66,3 +66,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #338 at c6f6dfc. Hosted run 51667898474 passed. Independent review assigned. Round 4 checks production commit-only gateway verification and rollback denial before key unwrap for each audited read.
 
 - in_review — APPROVE. Hosted run 51667898474 passed. Round 4 approved. Verified exact grant and session, 9,175,000 dated Lumen shares, T114 proposals, current audited Vault reads and cross-page decisions. T41 must recheck T82 after evidence verification.
+
+- done — PR #338 squash-merged at 85cfb48. Round 4 approved. Verified exact grant and session, 9,175,000 dated Lumen shares, T114 proposals, current audited Vault reads and cross-page decisions. T41 must recheck T82 after evidence verification.
