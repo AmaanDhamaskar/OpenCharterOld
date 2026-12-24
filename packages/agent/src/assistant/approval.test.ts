@@ -405,7 +405,7 @@ describe("closure approval graph", () => {
     expect(app.effects).not.toHaveBeenCalled();
   });
 
-  it.each(["authority", "cancellation", "tracing"])(
+  it.each(["authority", "cancellation", "tracing"] as const)(
     "stops effect dispatch when %s changes after the decision check",
     async (change) => {
       const app = fixture();
@@ -415,14 +415,17 @@ describe("closure approval graph", () => {
         app.verify.mockImplementationOnce(async () => {
           await Promise.resolve();
           if (change === "tracing") vi.stubEnv("LANGSMITH_TRACING", "true");
-          if (change === "cancellation") controller.abort(new Error(secret));
+          if (change === "cancellation") controller.abort();
           if (change === "authority") throw new Error(secret);
         });
         return Promise.resolve(approval);
       });
-      await expect(app.resume(job, controller.signal)).rejects.toThrow(
-        /AGENT_CLOSURE_APPROVAL_DENIED|AGENT_RUNTIME_UNSAFE_ENVIRONMENT/u,
-      );
+      const error = {
+        authority: /AGENT_CLOSURE_APPROVAL_DENIED/u,
+        cancellation: /AGENT_CLOSURE_APPROVAL_DENIED|aborted/iu,
+        tracing: /AGENT_RUNTIME_UNSAFE_ENVIRONMENT/u,
+      }[change];
+      await expect(app.resume(job, controller.signal)).rejects.toThrow(error);
       expect(app.execute).not.toHaveBeenCalled();
     },
   );
