@@ -124,6 +124,17 @@ for deployment logging requirements.
 For local browser tests that exercise worker authorization, encryption and document inspection,
 enable the [disposable vault worker](docs/vault-browser-testing.md).
 
+The hosted workflow prepares the pinned PostgreSQL image separately from the six concurrency
+checks. It checks the local Docker socket for `public.ecr.aws/supabase/postgres:17.12.0.006` before
+the inbox check and again after the database and browser suites. If the image is missing, the
+helper allows three pull attempts and waits 5 and 10 seconds after transient registry failures.
+Each pull has a 90-second timeout, each local inspection has a 10-second timeout, and each
+preparation step has a six-minute limit. Setup fails if a command times out, the pull fails
+permanently or exhausts retries, or the image is absent after a successful pull. Docker output
+stays out of the diagnostics. Run the isolated helper tests with
+`python3 .github/ci/test_prepare_race_image.py`. The helper uses the existing runner tools and
+the Python standard library.
+
 ## Licence
 
 OpenCharter code and documentation, including the investor database schemas and tools, are licensed
