@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T58-job-adapters |
 | Base | milestone/M3 |
-| Depends on | T17, T18, T27, T55, T56 |
+| Depends on | T17, T18, T27, T55, T56, T98, T99 |
 | Requirements | AG-3, AG-5, AG-7, AG-9 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Support background graph checkpoints, audit and sweep metering using the job-spe
 
 ## Scope
 
-Worker agent journal, checkpoints, budget and job adapters with tests and docs/agent-job-adapters.md. No polling loop, worker startup, web changes or new grants.
+Private worker checkpoint invocation and job adapters using T98 storage and T99 metering with tests and docs/agent-job-adapters.md. No polling loop, worker startup, web changes or new grants.
 
 ## May touch
 
@@ -40,3 +40,9 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Reuse interactive safety checks and avoid saving user sessions for background jobs.
+
+- todo — Also depends on M3-T98. Use the leased journal and checkpoint storage for both job kinds.
+
+- todo — Also depends on M3-T99. Use the verified sweep budget guard for explanations only.
+
+- todo — T58 owns verified job orchestration and integration tests. Keep exact T78 ownership across graph recovery, decision checks and settlement.

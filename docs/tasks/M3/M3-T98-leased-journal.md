@@ -1,0 +1,42 @@
+# M3-T98 Bind encrypted history and checkpoint storage to a verified job
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T98-leased-journal |
+| Base | milestone/M3 |
+| Depends on | T17, T55, T60, T74, T78 |
+| Requirements | AG-3, AG-5, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Restore an exact sweep or action continuation from encrypted history without a stored user bearer.
+
+## Scope
+
+Private apps/worker/src/agent job journal and checkpoint storage, existing internal journal helpers where necessary, tests and docs/leased-journal.md. No invocation control, polling, model access, permission changes or database work.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Under T78 job ownership use the committed T55 binding and preserve T17, T60 and T74 limits, authenticated metadata, session separation, exact event identity, company key handling and independent confirmation. Refresh authority around asynchronous operations, respect deadlines and erase owned plaintext. Use only the allowed job purposes for each kind.
+- [ ] Test encrypted restart for each permitted job type, a lost write response, exact retry, changed grant, wrong run or tenant, substituted decision, stale lease, missing or corrupt pages, capacity, rejected rollback, cancellation and attempts to substitute interactive access. Keep existing interactive journal tests green.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Review the T55 encrypted storage boundary independently of graph invocation and metering.
