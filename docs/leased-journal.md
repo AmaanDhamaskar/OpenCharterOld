@@ -23,6 +23,8 @@ journal sequence and the ordered records for its purpose. T35 verifies the
 recovery record's job, attempt, workspace and receipt data. Each purpose has
 a limit of 128 records, 64 KiB per UTF-8 record and 2 MiB total. Both views count
 toward the shared T60 limit of 256 events and 64 MiB of encoded ciphertext.
+The transport bounds each page by the remaining ciphertext allowance before
+decoding the response.
 
 Append with the full revision from `read`. The worker reserves space for
 the proposed record while verifying the prefix, seals it for the exact

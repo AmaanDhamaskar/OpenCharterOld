@@ -516,6 +516,25 @@ it("enforces checkpoint and output capacity against the authenticated prefix", a
   expect(f.appends).toHaveLength(0);
 });
 
+it("limits the response body before decoding a leased history page", async () => {
+  const f = await fixture();
+  f.add("tool-result", "x".repeat(2_048));
+  const guard = f.worker();
+  await guard.job(f.claim, f.signal, async (owner) => {
+    const request = guard.jobJournal(owner);
+    const read = {
+      operation: "read",
+      args: { p_after_sequence: 0, p_limit: 1 },
+    } as const;
+    await expect(request(read, owner.signal, 0)).rejects.toThrow(
+      "AGENT_INVOCATION_UNAVAILABLE",
+    );
+    await expect(request(read, owner.signal)).resolves.toMatchObject({
+      rows: f.rows,
+    });
+  });
+});
+
 it("rechecks changed grant and cancellation after async key lookup", async () => {
   const f = await fixture();
   f.add("checkpoint", "prior checkpoint");

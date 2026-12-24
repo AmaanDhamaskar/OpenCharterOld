@@ -293,7 +293,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
             return value;
           }
 
-          journalRequest = async (input, parent) => {
+          journalRequest = async (input, parent, ciphertextAllowance) => {
             if (!journalActive) throw unavailable();
             outstandingJournalRequests++;
             try {
@@ -301,6 +301,10 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
               const call = jobJournalOperation.parse(input);
               const payload = JSON.stringify(call.args);
               if (
+                (ciphertextAllowance !== undefined &&
+                  (call.operation !== "read" ||
+                    !Number.isSafeInteger(ciphertextAllowance) ||
+                    ciphertextAllowance < 0)) ||
                 (job.kind === "action_resume" &&
                   call.operation === "append" &&
                   call.args.p_purpose !== "checkpoint" &&
@@ -346,6 +350,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
                       p_decision_id: job.decision_id,
                     },
                     maxRows,
+                    ciphertextAllowance,
                   },
                   signal,
                   checkDispatch,
