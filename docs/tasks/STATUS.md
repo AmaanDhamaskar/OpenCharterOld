@@ -384,6 +384,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T85](M3/M3-T85-invocation-server-time.md) | Return PostgreSQL time with verified invocation ownership | done | `task/M3-T85-invocation-server-time` | 2 | PR #303 squash-merged at 94b1112. Round 2 approved. Migration 04670 returns PostgreSQL time under the T77 lock. Controlled rollback test proves denial exactly at expiry after T77 accepts the live owner. |
 | [M3-T86](M3/M3-T86-assistant-results.md) | Render cited answers, drafts and pending proposals | todo | `task/M3-T86-assistant-results` | 0 | Separate the final result views and citation controls from the T42 panel state, streaming and keyboard interactions. |
 | [M3-T87](M3/M3-T87-race-image-retry.md) | Bound retries for the isolated PostgreSQL race image | todo | `task/M3-T87-race-image-retry` | 0 | The image pull in the inbox step has interrupted hosted runs including T81 job 159308553854. Only retry transient setup failures, never a failed race assertion. |
+| [M3-T88](M3/M3-T88-worker-assistant-graph.md) | Run the assistant graph under the private worker’s verified owner | todo | `task/M3-T88-worker-assistant-graph` | 0 | T36 readers require active runs while T82 releases read results only after success. Verify this ordering independently of the HTTP route. |
 
 ## Local verification environment
 
