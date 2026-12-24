@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T111-sweep-target-sets |
 | Base | milestone/M3 |
 | Depends on | T33, T35, T57, T72, T95 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Follow T57 review round 1. Carry its redacted instrument eligibility through T33, T95 and T35. Suppress unsupported instrument findings before preview without losing other eligible findings. Verify an unrelated finding can still file.
 
 - in_progress — Implement exact T57 selections and respect protected instrument eligibility in T33, T95 and T35. Keep other eligible findings.
+
+- in_review — PR #331 at 03d79e6. Hosted run 51634432597 passed. Independent review assigned. Verify T57 multi-target and empty selections, protected instruments, independent consent findings and changed targets at recovery.
