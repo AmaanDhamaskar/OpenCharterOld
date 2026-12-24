@@ -29,8 +29,9 @@ Existing reads, encrypted history and T30 and T68 operations continue to use the
    settles the exact T30 job in the same transaction. Success completes the job. Failure or
    cancellation fails the job. Failure and cancellation return SQLSTATE `55000` while another
    decision job on the run is queued or leased, including a lease awaiting expiry recovery.
-   Release the invocation and use T30 to settle its job so the other continuation can recover.
-   Use release for an intermediate action decision when the same run still has work.
+   Release the invocation for retryable work. To settle a durable decision outcome, use the
+   [atomic decision settlement RPC](decision-lineage.md#settle-the-current-job). It rechecks
+   remaining decision work before releasing or finishing the run.
 
 ## Worker deadlines
 

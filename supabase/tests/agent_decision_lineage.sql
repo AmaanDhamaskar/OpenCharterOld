@@ -29,6 +29,47 @@ exception when others then
 end;
 $$;
 
+create function pg_temp.settle_decision_job(p_binding uuid[], p_outcome text)
+returns void language sql as $$
+  select public.settle_agent_decision_job(
+    p_binding[1], p_binding[2], p_binding[3], p_binding[4],
+    p_binding[5], p_binding[6], p_binding[7], p_binding[8], p_outcome);
+$$;
+
+create function pg_temp.deny_decision_settlement(
+  p_binding uuid[], p_outcome text, p_code text, p_label text
+)
+returns void language plpgsql as $$
+begin
+  perform pg_temp.settle_decision_job(p_binding, p_outcome);
+  raise exception 'Agent decision settlement unexpectedly succeeded' using errcode = 'OC107';
+exception when others then
+  if sqlstate <> p_code then
+    raise exception 'Agent decision settlement test failed: % (expected %, got %)', p_label, p_code, sqlstate;
+  end if;
+end;
+$$;
+
+-- Inject a T30 failure after the T77 delete on one job in this rollback fixture.
+create function pg_temp.fail_decision_job_completion()
+returns trigger language plpgsql as $$
+begin
+  if new.status = 'succeeded' and new.id::text = current_setting('decision_test.fail_job', true) then
+    if exists (
+      select 1 from opencharter_private.agent_run_invocations as i
+      where i.company_id = old.company_id and i.run_id = old.run_id
+    ) then
+      raise exception 'Expected the invocation to be released before the job write';
+    end if;
+    raise exception 'Injected job completion failure' using errcode = 'OC108';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger fail_decision_job_completion before update on opencharter_private.agent_jobs
+for each row execute function pg_temp.fail_decision_job_completion();
+
 do $$
 declare
   mode text;
@@ -252,14 +293,20 @@ begin
           invalid[field] := case field when 1 then away when 7 then actions[1]
             when 8 then decisions[1] else gen_random_uuid() end;
           perform pg_temp.deny_decision_lineage(invalid, 'P0002', 'substituted binding field ' || field);
+          perform pg_temp.deny_decision_settlement(invalid, 'intermediate', 'P0002',
+            'substituted binding field ' || field);
         end loop;
         invalid := binding;
         invalid[8] := null;
         perform pg_temp.deny_decision_lineage(invalid, 'P0002', 'decision required');
+        perform pg_temp.deny_decision_settlement(invalid, 'intermediate', 'P0002', 'decision required');
+        perform pg_temp.deny_decision_settlement(binding, null, '22023', 'outcome required');
+        perform pg_temp.deny_decision_settlement(binding, 'retry', '22023', 'outcome must be a success mode');
 
         reset role;
         set local role anon;
         perform pg_temp.deny_decision_lineage(binding, '42501', 'anonymous caller');
+        perform pg_temp.deny_decision_settlement(binding, 'intermediate', '42501', 'anonymous caller');
         reset role;
         foreach app_role in array array['admin', 'member', 'counsel', 'finance', 'advisor', 'guest'] loop
           app_user := case app_role when 'admin' then reviewer when 'member' then actor else gen_random_uuid() end;
@@ -279,9 +326,12 @@ begin
             'sub', app_user, 'is_anonymous', false, 'session_id', app_session)::text, true);
           set local role authenticated;
           perform pg_temp.deny_decision_lineage(binding, '42501', app_role || ' session cannot call worker RPC');
+          perform pg_temp.deny_decision_settlement(binding, 'intermediate', '42501',
+            app_role || ' session cannot settle a decision job');
           reset role;
         end loop;
         perform pg_temp.deny_decision_lineage(binding, '42501', 'owner without worker role');
+        perform pg_temp.deny_decision_settlement(binding, 'intermediate', '42501', 'owner without worker role');
 
         -- The vault normally makes this classification immutable. Model
         -- withdrawn root evidence without changing the recorded action.
@@ -291,6 +341,7 @@ begin
         alter table public.documents enable trigger documents_enforce_privilege;
         set local role service_role;
         perform pg_temp.deny_decision_lineage(binding, 'P0002', 'ineligible root evidence');
+        perform pg_temp.deny_decision_settlement(binding, 'intermediate', 'P0002', 'ineligible root evidence');
         reset role;
         alter table public.documents disable trigger documents_enforce_privilege;
         update public.documents set workspace_scope = 'compliance', privileged = false
@@ -301,9 +352,11 @@ begin
         where company_id = home and run_id = run;
         set local role service_role;
         perform pg_temp.deny_decision_lineage(binding, 'P0002', 'expired invocation');
+        perform pg_temp.deny_decision_settlement(binding, 'intermediate', 'P0002', 'expired invocation');
         fence := gen_random_uuid();
         owner := (public.acquire_agent_invocation(home, run, fence, null, job, token) ->> 'invocation_id')::uuid;
         perform pg_temp.deny_decision_lineage(binding, 'P0002', 'expired fence after reacquisition');
+        perform pg_temp.deny_decision_settlement(binding, 'intermediate', 'P0002', 'expired fence after reacquisition');
         binding[5] := owner;
         binding[6] := fence;
 
@@ -312,6 +365,7 @@ begin
         where company_id = home and id = job;
         set local role service_role;
         perform pg_temp.deny_decision_lineage(binding, 'P0002', 'expired job lease');
+        perform pg_temp.deny_decision_settlement(binding, 'intermediate', 'P0002', 'expired job lease');
         reset role;
         update opencharter_private.agent_run_invocations set expires_at = clock_timestamp() - interval '1 second'
         where company_id = home and run_id = run;
@@ -321,12 +375,15 @@ begin
         fence := gen_random_uuid();
         owner := (public.acquire_agent_invocation(home, run, fence, null, job, token) ->> 'invocation_id')::uuid;
         perform pg_temp.deny_decision_lineage(binding, 'P0002', 'old job attempt after recovery');
+        perform pg_temp.deny_decision_settlement(binding, 'intermediate', 'P0002', 'old job attempt after recovery');
         binding[4] := token;
         binding[5] := owner;
         binding[6] := fence;
       end if;
 
       if expected_status = 'approved' then
+        perform pg_temp.deny_decision_settlement(binding, case when remaining then 'intermediate' else 'succeeded' end,
+          '55000', 'an unexecuted approval cannot be completed');
         receipt := public.execute_agent_action_job(home, run, job, token, actions[action_index], decisions[action_index]);
         response := pg_temp.read_decision_lineage(binding);
         perform pg_temp.assert_decision_lineage(response #>> '{decision,status}' = 'executed'
@@ -340,21 +397,29 @@ begin
           mode || ' committed receipt does not settle sibling work');
       end if;
 
-      if remaining then
-        perform public.release_agent_invocation(home, run, owner, fence, null, job, token);
-        perform pg_temp.deny_decision_lineage(binding, 'P0002', 'released owner cannot read');
-        perform public.finish_agent_job(home, run, job, token, 'complete');
-        reset role;
-        perform pg_temp.assert_decision_lineage((select status = 'running'
-          from opencharter_private.agent_runs where company_id = home and id = run),
-          mode || ' intermediate settlement leaves the run open');
-      else
-        perform public.finish_agent_invocation(home, run, owner, fence, 'succeeded', null, job, token);
-        reset role;
-        perform pg_temp.assert_decision_lineage((select status = 'succeeded'
-          from opencharter_private.agent_runs where company_id = home and id = run),
-          mode || ' final settlement succeeds');
+      perform pg_temp.deny_decision_settlement(binding, case when remaining then 'succeeded' else 'intermediate' end,
+        '55000', mode || ' stale remaining-work expectation');
+
+      if mode = 'root-first' and turn = 1 then
+        perform set_config('decision_test.fail_job', job::text, true);
+        perform pg_temp.deny_decision_settlement(binding, 'intermediate', 'OC108', 'second write failed');
+        perform set_config('decision_test.fail_job', '', true);
+        perform pg_temp.assert_decision_lineage(
+          (pg_temp.read_decision_lineage(binding) ->> 'has_remaining_decision_work')::boolean,
+          'failure restored both the invocation and the lease');
       end if;
+
+      perform pg_temp.settle_decision_job(binding, case when remaining then 'intermediate' else 'succeeded' end);
+      perform pg_temp.deny_decision_settlement(binding, case when remaining then 'intermediate' else 'succeeded' end,
+        'P0002', 'replay after a lost settlement reply');
+      reset role;
+      perform pg_temp.assert_decision_lineage((select status = case when remaining then 'running' else 'succeeded' end
+        from opencharter_private.agent_runs where company_id = home and id = run),
+        mode || ' settled run has expected status');
+      perform pg_temp.assert_decision_lineage((select status = 'succeeded' and lease_digest is null
+        from opencharter_private.agent_jobs where company_id = home and id = job)
+        and not exists (select 1 from opencharter_private.agent_run_invocations where company_id = home and run_id = run),
+        mode || ' completed only the current job and released ownership');
     end loop;
 
     if mode = 'undecided' then
@@ -392,10 +457,20 @@ begin
       end loop;
       update opencharter_private.agent_runs set status = 'running' where company_id = home and id = run;
 
+      begin
+        update public.memberships set role = 'finance', workspace_scopes = array['compliance']
+        where company_id = home and user_id = actor;
+        set local role service_role;
+        perform pg_temp.deny_decision_settlement(binding, 'succeeded', 'P0002', 'changed originator grant');
+        raise exception 'Restore originator grant fixture' using errcode = 'OC109';
+      exception when sqlstate 'OC109' then null;
+      end;
+
       update public.memberships set role = 'member', workspace_scopes = array['compliance']
       where company_id = home and user_id = reviewer;
       set local role service_role;
       perform pg_temp.deny_decision_lineage(binding, 'P0002', 'revoked approver grant');
+      perform pg_temp.deny_decision_settlement(binding, 'succeeded', 'P0002', 'revoked approver grant');
       reset role;
     end if;
   end loop;
