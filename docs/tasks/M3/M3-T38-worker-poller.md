@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T38-worker-poller |
 | Base | milestone/M3 |
-| Depends on | T29, T30, T35, T37, T55, T58, T67, T78 |
+| Depends on | T29, T30, T35, T37, T55, T58, T67, T78, T84 |
 | Requirements | AG-1, AG-3, AG-4, AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T67. Move the concurrent queue checks out of T30 so its migration and rollback tests can proceed in parallel with T16. Keep CI edits serialized.
 
 - todo — Also depends on M3-T78. T27 defines and tests the exclusive invocation contract around the graph. T78 binds it to T77 before any worker route or poller can invoke a graph.
+
+- todo — Also depends on M3-T84. Use the T78 guard with the exact claim shape verified by T84.

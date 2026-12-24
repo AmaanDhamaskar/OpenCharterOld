@@ -380,6 +380,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T81](M3/M3-T81-assistant-skills.md) | Map interactive requests to grounded skill results | in_progress | `task/M3-T81-assistant-skills` | 0 | Connect the authorized T23–T25 skills to T39 with trusted T36-compatible readers and live grant checks. Keep dispatch internal to the agent package. |
 | [M3-T82](M3/M3-T82-web-agent-run.md) | Register and confirm the exact interactive run on the web server | todo | `task/M3-T82-web-agent-run` | 0 | Split authenticated registration from T41 transport. T39 requires a run ID before the private request is encoded. |
 | [M3-T83](M3/M3-T83-sweep-job-authority.md) | Bind sweep jobs to the exact active enrollment | in_progress | `task/M3-T83-sweep-job-authority` | 0 | Migration 04660 assigned. Bind both scheduled job kinds to T71 enrollment versions before dispatch. Verify paused and superseded work cannot use the T30 lease or T77 invocation. |
+| [M3-T84](M3/M3-T84-invocation-gateway.md) | Verify graph ownership through the disposable gateway | todo | `task/M3-T84-invocation-gateway` | 0 | T77 release and finish return no body. Confirm both the actual gateway response and durable state under T78 in the isolated stack. |
 
 ## Local verification environment
 
