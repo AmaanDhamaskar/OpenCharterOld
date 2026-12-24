@@ -12,7 +12,9 @@ and credentials outside the checkpoint.
 1. Verify the original actor and Auth session and obtain the exact registered
    request and authority before calling `createAssistantGraph`. Provision T36
    readers through the supplied factory using the binding, issued grant, ledger
-   revision and Compliance selection it receives from the T81 binder.
+   revision and Compliance selection it receives from the T81 binder. Supply
+   an `AssistantOutputStore` backed by encrypted tool-result history under
+   the same live session and owner.
 2. For a configured model, use `assistantReadIntentSchema(command)` and the
    guarded T22 registry's reasoning handle. A disabled provider leaves the
    selected read on the deterministic path. The financing draft uses the trusted
@@ -47,14 +49,25 @@ status.
 ## Durable history and privacy
 
 T27 and T66 commit the initial request, registered selection, exact routed call,
-tool result, citations, coverage gaps, fixed attempt metadata and final
-verification decision to the encrypted journal before a result can stream.
-A restart restores the same plan and model mode and rechecks access before any
-remaining work. The graph stores outcome frames in bounded ASCII chunks to fit
-T66's record limits. A verified result above 36,000 bytes receives an incomplete
-status with the coverage reason retained. The fixed attempt metadata and
-checkpoint representation stay private. The HTTP route and approval continuation
-are separate worker integrations.
+coverage gaps, fixed attempt metadata and final verification decision to the
+encrypted journal before a result can stream. The graph stores verified tool
+results and citations up to 36,000 bytes in bounded ASCII checkpoint chunks.
+For larger T39 frames, the worker commits the exact frame to encrypted
+tool-result history and confirms its durable location before the graph saves
+the sequence, payload UUID and SHA-256 digest. Complete and partial frames keep
+their full evidence and coverage status. T66 checkpoint limits still apply.
+
+The output store verifies the live run and exact request binding on every
+operation, including after restart. A write confirms an authenticated journal
+commit. Retrying the same run, request and frame digest reuses its committed
+record. A read authenticates the exact tool-result purpose, sequence and
+payload UUID, and returns a caller-owned copy of the bounded frame. The graph
+checks the digest, T39 framing and current evidence access before releasing it.
+A failed write leaves the step recoverable. A missing or mismatched frame
+withholds the result. Recovery restores the same plan and model mode and
+rechecks current authority before continuing. The store capability, credentials,
+attempt metadata and checkpoint representation stay private. The HTTP route
+and approval continuation are separate worker integrations.
 
 T27 applies T52 on initial and recovery dispatch and state reads. T22 applies it
 again at the pinned chat invocation. LangChain Core 1.5.5 checks
@@ -69,7 +82,10 @@ dedicated account.
 No new settings or dependencies are needed. The existing LangGraph, LangChain
 Core, LangGraph Checkpoint, LangSmith and Zod dependencies use MIT. OpenCharter
 uses AGPL-3.0-or-later. Tests use the fictional Lumen fixture, injected readers,
-an in-memory checkpoint journal and mocked model transport.
+an in-memory checkpoint journal, an in-memory output store and mocked model
+transport. Tracing tests also change the environment after the compiled graph
+enters selection on initial dispatch and recovery, before the pinned chat
+adapter can dispatch its transport.
 
 [Private protocol](agent-wire.md) · [Runtime privacy](agent-privacy.md) ·
 [Checkpoint invoker](agent-checkpoints.md) · [Skills](assistant-skills.md) ·

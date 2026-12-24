@@ -216,13 +216,17 @@ export function vaultReader(partial = false, empty = false) {
 }
 
 export function oversizedPartialVaultReader() {
-  const { readers, query, target } = vaultReader(true);
+  return largeVaultReader(true, 128);
+}
+
+export function largeVaultReader(partial: boolean, decisionCount = 32) {
+  const { readers, query, target } = vaultReader(partial);
   const title = "📄".repeat(255);
   const quote = "Fee term";
   const line = quote + "\n";
-  const pageText = line.repeat(128);
+  const pageText = line.repeat(decisionCount);
   const scope = { ...identity, workspace: "equity" };
-  const proposals = Array.from({ length: 128 }, (_, index) => {
+  const proposals = Array.from({ length: decisionCount }, (_, index) => {
     const start = index * line.length;
     return {
       field: "party",
@@ -233,7 +237,7 @@ export function oversizedPartialVaultReader() {
   readers.search.mockResolvedValue({
     scope,
     query,
-    partial: true,
+    partial,
     window: {
       companyId,
       userId,
@@ -276,5 +280,5 @@ export function oversizedPartialVaultReader() {
       })),
     },
   });
-  return { readers, query };
+  return { readers, query, decisionCount, target };
 }

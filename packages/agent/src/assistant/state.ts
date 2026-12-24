@@ -6,6 +6,7 @@ import {
   readAgentStream,
   type AgentWireEvent,
 } from "@opencharter/core";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { GraphData } from "../checkpoints/format.ts";
 import {
@@ -15,7 +16,7 @@ import {
 
 const chunkSize = 8_000;
 const maxChunks = 6;
-const maxResultBytes = (chunkSize * maxChunks * 3) / 4;
+const maxInlineFrameBytes = (chunkSize * maxChunks * 3) / 4;
 const failureCode = z.enum([
   "denied",
   "cancelled",
@@ -55,8 +56,16 @@ const frameChunk = z
   .min(1)
   .max(chunkSize)
   .regex(/^[A-Za-z0-9_-]+$/u);
+const outputLocation = z.strictObject({
+  sequence: z.int().positive(),
+  payloadId: z.uuid(),
+});
+const storedFrame = z.union([
+  z.array(frameChunk).min(1).max(maxChunks),
+  outputLocation.extend({ digest: z.string().regex(/^[a-f0-9]{64}$/u) }),
+]);
 const storedOutcome = z.strictObject({
-  frame: z.array(frameChunk).min(1).max(maxChunks),
+  frame: storedFrame,
   gaps: z.array(z.string().max(512)).max(16),
   failedAttempt: failedAttempt.nullable(),
 });
@@ -85,34 +94,67 @@ export type FinalEvent = Extract<AgentWireEvent, { type: "final" }>;
 export type FailureCode = z.infer<typeof failureCode>;
 type StoredOutcome = z.infer<typeof storedOutcome>;
 
+type Request = AssistantSkillPlan["request"];
+type OutputAddress = Readonly<{
+  binding: Request["binding"];
+  digest: string;
+}>;
+type OutputLocation = Readonly<z.infer<typeof outputLocation>>;
+
+/** Trusted, encrypted tool-result history for frames larger than a checkpoint. */
+export type AssistantOutputStore = Readonly<{
+  /** Confirm a durable write, or reuse the same committed frame on retry. */
+  write(
+    address: OutputAddress,
+    frame: Uint8Array,
+    signal: AbortSignal,
+  ): Promise<OutputLocation>;
+  /** Return caller-owned bytes from the authenticated, exact journal location. */
+  read(
+    address: OutputAddress,
+    location: OutputLocation,
+    signal: AbortSignal,
+  ): Promise<Uint8Array | undefined>;
+}>;
+
+function frameDigest(frame: Uint8Array) {
+  return createHash("sha256").update(frame).digest("hex");
+}
+
 export function fail(code: FailureCode): FinalEvent {
   return { type: "final", result: { kind: "failure", code } };
 }
 
-export function saveAssistantOutcome(
-  request: AssistantSkillPlan["request"],
+export async function saveAssistantOutcome(
+  request: Request,
   event: FinalEvent,
+  store: AssistantOutputStore,
+  signal: AbortSignal,
   gaps: readonly string[] = [],
   failedAttempt: StoredOutcome["failedAttempt"] = null,
-): StoredOutcome {
-  let frame = encodeAgentFrame(request, 1, event);
-  let savedGaps = [...gaps];
-  if (frame && frame.byteLength > maxResultBytes) {
-    const partial =
-      (event.result.kind === "incomplete" &&
-        event.result.reason === "partial_record") ||
-      (event.result.kind === "record_draft" && event.result.partialSearch);
-    frame = encodeAgentFrame(request, 1, {
-      type: "final",
-      result: {
-        kind: "incomplete",
-        reason: partial ? "partial_record" : "missing_evidence",
-      },
-    });
-    savedGaps = [...gaps, "The verified result exceeded the checkpoint limit."];
-  }
-  frame ??= encodeAgentFrame(request, 1, fail("unavailable"));
+): Promise<StoredOutcome> {
+  const frame =
+    encodeAgentFrame(request, 1, event) ??
+    encodeAgentFrame(request, 1, fail("unavailable"));
   if (!frame) throw new Error("ASSISTANT_INVALID_FRAME");
+
+  signal.throwIfAborted();
+  if (frame.byteLength > maxInlineFrameBytes) {
+    const digest = frameDigest(frame);
+    try {
+      const location = outputLocation.parse(
+        await store.write({ binding: request.binding, digest }, frame, signal),
+      );
+      signal.throwIfAborted();
+      return storedOutcome.parse({
+        frame: { ...location, digest },
+        gaps,
+        failedAttempt,
+      });
+    } finally {
+      frame.fill(0);
+    }
+  }
 
   // T66 limits a record to 64 KiB and each string to 8,192 units. Keep room
   // for the registered input, route, audit metadata and checkpoint envelope.
@@ -121,12 +163,13 @@ export function saveAssistantOutcome(
   for (let offset = 0; offset < encoded.length; offset += chunkSize) {
     chunks.push(encoded.slice(offset, offset + chunkSize));
   }
-  return storedOutcome.parse({ frame: chunks, gaps: savedGaps, failedAttempt });
+  return storedOutcome.parse({ frame: chunks, gaps, failedAttempt });
 }
 
 export async function readAssistantOutcome(
-  request: AssistantSkillPlan["request"],
+  request: Request,
   outcome: StoredOutcome | undefined,
+  store: AssistantOutputStore,
   signal: AbortSignal,
 ): Promise<FinalEvent> {
   const accepted = encodeAgentFrame(request, 0, {
@@ -134,20 +177,50 @@ export async function readAssistantOutcome(
     step: "accepted",
   });
   if (!outcome || !accepted) return fail("unavailable");
-  const encoded = outcome.frame.join("");
-  const frame = Buffer.from(encoded, "base64url");
-  if (frame.toString("base64url") !== encoded) return fail("unavailable");
 
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(accepted);
-      controller.enqueue(frame);
-      controller.close();
-    },
-  });
-  let final: FinalEvent = fail("unavailable");
-  for await (const event of readAgentStream(stream, request, signal)) {
-    if (event.type === "final") final = event;
+  signal.throwIfAborted();
+  const stored = outcome.frame;
+  let frame: Uint8Array | undefined;
+  try {
+    if (Array.isArray(stored)) {
+      const encoded = stored.join("");
+      const decoded = Buffer.from(encoded, "base64url");
+      frame = decoded;
+      if (decoded.toString("base64url") !== encoded) {
+        return fail("unavailable");
+      }
+    } else {
+      const { digest, ...location } = stored;
+      frame = await store.read(
+        { binding: request.binding, digest },
+        location,
+        signal,
+      );
+      signal.throwIfAborted();
+      if (
+        !frame ||
+        frame.byteLength <= maxInlineFrameBytes ||
+        frame.byteLength > agentWireLimits.frameBytes + 1 ||
+        frameDigest(frame) !== digest
+      ) {
+        return fail("unavailable");
+      }
+    }
+
+    const bytes = frame;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(accepted);
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    });
+    let final = fail("unavailable");
+    for await (const event of readAgentStream(stream, request, signal)) {
+      if (event.type === "final") final = event;
+    }
+    return final;
+  } finally {
+    frame?.fill(0);
   }
-  return final;
 }

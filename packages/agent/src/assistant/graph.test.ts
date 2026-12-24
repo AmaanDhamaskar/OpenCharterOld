@@ -1,19 +1,35 @@
 import { FakeChatModel } from "@langchain/core/utils/testing";
-import { readAgentStream, type AgentWireEvent } from "@opencharter/core";
+import {
+  agentWireLimits,
+  encodeAgentFrame,
+  readAgentStream,
+  type AgentWireEvent,
+} from "@opencharter/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createAgentInputBoundary } from "../boundary/input.ts";
+import type { RecordV1 } from "../checkpoints/format.ts";
 import { JournalCheckpointSaver } from "../checkpoints/saver.ts";
+import { prepareOpenAIChat } from "../models/openai/index.ts";
+import { readModelSettings } from "../models/settings/index.ts";
+import { requestModelJson } from "../models/transport/index.ts";
 import { runWithAgentPrivacy } from "../privacy/runtime.ts";
 import { interpretFinancingQuestion } from "../../../../apps/web/lib/equity/simulator-question.ts";
 import { createAssistantGraph } from "./graph.ts";
-import type { AssistantReadModel } from "./intent.ts";
+import {
+  assistantReadIntentSchemas,
+  type AssistantReadModel,
+} from "./intent.ts";
 import {
   fixture,
   id,
   ledgerReader,
-  oversizedPartialVaultReader,
+  largeVaultReader,
   vaultReader,
 } from "./skills/fixtures.ts";
+import type { AssistantOutputStore } from "./state.ts";
+
+vi.mock("../models/transport/index.ts", () => ({ requestModelJson: vi.fn() }));
+const modelTransport = vi.mocked(requestModelJson);
 
 const ledgerCommand = {
   task: "equity_cap_table",
@@ -34,6 +50,7 @@ const fetcher = vi.fn(() => {
 
 beforeEach(() => {
   fetcher.mockClear();
+  modelTransport.mockReset();
   vi.stubGlobal("fetch", fetcher);
 });
 
@@ -66,6 +83,83 @@ function mockModel(input: ReturnType<typeof fixture>, value: unknown) {
   return { invoke, transport };
 }
 
+function preparedModel(input: ReturnType<typeof fixture>) {
+  const boundary = createAgentInputBoundary(
+    input.authority,
+    input.request.binding.run,
+  );
+  const settings = readModelSettings({
+    LLM_ENABLED: "1",
+    LLM_PROVIDER: "openai",
+    LLM_MODEL: "fixture-chat",
+    LLM_API_KEY: "fixture-openai-credential",
+    LLM_INPUT_USD_PER_MILLION_TOKENS: "1",
+    LLM_OUTPUT_USD_PER_MILLION_TOKENS: "2",
+    LLM_MAX_BILLABLE_INPUT_TOKENS: "90",
+    LLM_MAX_BILLABLE_OUTPUT_TOKENS: "50",
+    LLM_MAX_INPUT_TOKENS: "100",
+    LLM_MAX_OUTPUT_TOKENS: "100",
+    LLM_RUN_BUDGET_USD: "1",
+    LLM_MONTHLY_BUDGET_USD: "10",
+  });
+  modelTransport.mockResolvedValue({
+    ok: true,
+    value: {
+      id: "fixture-response",
+      created: 1,
+      object: "chat.completion",
+      model: "fixture-chat",
+      choices: [
+        {
+          index: 0,
+          finish_reason: "stop",
+          message: {
+            role: "assistant",
+            content: JSON.stringify({ call: capCall, evidence: [] }),
+          },
+        },
+      ],
+      usage: { prompt_tokens: 20, completion_tokens: 9, total_tokens: 29 },
+    },
+  });
+  const exchange = vi.fn();
+  const invoke = vi.fn<AssistantReadModel["invoke"]>(
+    async (_callId, sources, signal) => {
+      const turn = boundary?.prepareTurn(sources);
+      if (!turn) throw new Error("Expected a prepared model turn");
+      const attempt = prepareOpenAIChat(
+        settings,
+        "reasoning",
+        turn,
+        assistantReadIntentSchemas.read_cap_table,
+      );
+      if (attempt.kind !== "prepared") throw new Error("Expected an adapter");
+      const reply = await attempt.invoke(signal);
+      exchange(reply);
+      return reply.kind === "complete" && reply.output.ok
+        ? { ok: true, value: reply.output.value, parseIntent: turn.parseIntent }
+        : { ok: false };
+    },
+  );
+  return { invoke, exchange };
+}
+
+function memoryOutputStore() {
+  const frames = new Map<string, Uint8Array>();
+  const location = { sequence: 1, payloadId: id(90) };
+  const write = vi.fn<AssistantOutputStore["write"]>(async (address, frame) => {
+    frames.set(JSON.stringify(address), frame.slice());
+    return location;
+  });
+  const read = vi.fn<AssistantOutputStore["read"]>(
+    async (address, requestedLocation) => {
+      expect(requestedLocation).toEqual(location);
+      return frames.get(JSON.stringify(address))?.slice();
+    },
+  );
+  return { frames, write, read };
+}
+
 type Graph = NonNullable<ReturnType<typeof createAssistantGraph>>;
 type Execute = Parameters<Graph["stream"]>[0];
 
@@ -74,7 +168,8 @@ function checkpointExecution(
 ) {
   const records: string[] = [];
   const dispatch = vi.fn();
-  let failAfterSelection = false;
+  let stopAfterWrite: "route" | "outcome" | undefined;
+  let loseCheckpointAtStep: number | undefined;
   const run =
     (recover = false, runBinding = binding): Execute =>
     async ({ data, input, inputSchema, compile, signal }) => {
@@ -95,12 +190,19 @@ function checkpointExecution(
           async append(revision, payload) {
             expect(revision).toBe(records.length);
             if (
-              failAfterSelection &&
-              records.some((record) => record.includes('["route",'))
+              stopAfterWrite &&
+              records.some((record) => record.includes(`["${stopAfterWrite}",`))
             ) {
               throw new Error("Fictional lost checkpoint write");
             }
             records.push(payload);
+            const record = JSON.parse(payload) as RecordV1;
+            if (
+              record.kind === "checkpoint" &&
+              record.metadata.step === loseCheckpointAtStep
+            ) {
+              throw new Error("Fictional lost checkpoint receipt");
+            }
           },
         },
         data,
@@ -128,8 +230,11 @@ function checkpointExecution(
     records,
     run,
     dispatch,
-    interruptAfterSelection: (value: boolean) => {
-      failAfterSelection = value;
+    interruptAfterWrite: (channel?: "route" | "outcome") => {
+      stopAfterWrite = channel;
+    },
+    interruptAfterCheckpoint: (step: number) => {
+      loseCheckpointAtStep = step;
     },
   };
 }
@@ -168,11 +273,13 @@ function setup(
   const createReaders = vi.fn(() => ({ readLedger: ledger.read }));
   const checkAccess = vi.fn(async () => true);
   const verifyResult = vi.fn(async () => true);
+  const outputStore = memoryOutputStore();
   const graph = createAssistantGraph({
     ...input,
     checkAccess,
     createReaders,
     verifyResult,
+    outputStore,
     ...overrides,
   });
   if (!graph) throw new Error("Expected a registered assistant graph");
@@ -185,6 +292,7 @@ function setup(
     createReaders,
     verifyResult,
     checkAccess,
+    outputStore,
   };
 }
 
@@ -237,7 +345,7 @@ it("runs the compiled offline graph and preserves exact Lumen citations", async 
 
 it("gates one registered tool with a T05-validated model intent", async () => {
   const input = fixture(ledgerCommand);
-  const model = mockModel(input, { call: capCall, evidence: [] });
+  const model = preparedModel(input);
   const { graph, execution, ledger } = setup(input, { model });
   expect((await collect(graph, input, execution.run())).at(-1)).toMatchObject({
     type: "final",
@@ -252,7 +360,7 @@ it("gates one registered tool with a T05-validated model intent", async () => {
     ],
     expect.any(AbortSignal),
   );
-  expect(model.transport).toHaveBeenCalledTimes(1);
+  expect(modelTransport).toHaveBeenCalledTimes(1);
   expect(ledger.read).toHaveBeenCalledTimes(1);
 });
 
@@ -418,18 +526,61 @@ it.each([
   expect(createReaders).not.toHaveBeenCalled();
 });
 
+it.each([
+  { phase: "initial dispatch", recover: false, flag: "LANGCHAIN_TRACING_V2" },
+  { phase: "recovery", recover: true, flag: "LANGSMITH_TRACING" },
+])("denies hostile tracing at model selection during $phase", async ({
+  recover,
+  flag,
+}) => {
+  const input = fixture(ledgerCommand);
+  const model = preparedModel(input);
+  const checkAccess = vi.fn(async () => true);
+  const { graph, execution, createReaders } = setup(input, {
+    checkAccess,
+    model,
+  });
+
+  if (recover) {
+    execution.interruptAfterCheckpoint(0);
+    expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
+      type: "final",
+      result: { kind: "failure", code: "unavailable" },
+    });
+    expect(model.invoke).not.toHaveBeenCalled();
+    expect(execution.records.join("\n")).toContain('"branch:to:select"');
+  }
+
+  // Selection has entered the compiled graph before the environment changes.
+  checkAccess.mockImplementationOnce(async () => {
+    vi.stubEnv(flag, "true");
+    return true;
+  });
+  expect(await collect(graph, input, execution.run(recover))).toEqual([
+    { type: "progress", step: "accepted" },
+    { type: "final", result: { kind: "failure", code: "unavailable" } },
+  ]);
+  expect(model.invoke).toHaveBeenCalledTimes(1);
+  expect(model.exchange).toHaveBeenCalledExactlyOnceWith({
+    kind: "ambiguous",
+    code: "runtime_denied",
+  });
+  expect(modelTransport).not.toHaveBeenCalled();
+  expect(createReaders).not.toHaveBeenCalled();
+});
+
 it("recovers an authenticated checkpoint without another model turn", async () => {
   const input = fixture(ledgerCommand);
   const model = mockModel(input, { call: capCall, evidence: [] });
   const { graph, execution, ledger } = setup(input, { model });
-  execution.interruptAfterSelection(true);
+  execution.interruptAfterWrite("route");
   expect((await collect(graph, input, execution.run())).at(-1)).toMatchObject({
     result: { kind: "failure", code: "unavailable" },
   });
   expect(model.invoke).toHaveBeenCalledTimes(1);
   expect(ledger.read).not.toHaveBeenCalled();
 
-  execution.interruptAfterSelection(false);
+  execution.interruptAfterWrite();
   vi.stubEnv("LANGSMITH_TRACING", "true");
   expect(await collect(graph, input, execution.run(true))).toEqual([
     { type: "final", result: { kind: "failure", code: "unavailable" } },
@@ -485,20 +636,139 @@ it("withholds a final frame after cancellation during a read", async () => {
   expect(frames.join("")).not.toContain('"type":"final"');
 });
 
-it("keeps partial coverage when the verified payload exceeds the checkpoint limit", async () => {
-  const { query, readers } = oversizedPartialVaultReader();
+it.each([false, true])(
+  "preserves large vault citations and coverage when partial is %s",
+  async (partial) => {
+    const { query, readers, decisionCount, target } = largeVaultReader(partial);
+    const input = fixture({
+      task: "vault_read",
+      question: query,
+      output: "answer",
+    });
+    const { graph, execution, outputStore, verifyResult } = setup(input, {
+      createReaders: () => ({ vaultReaders: readers }),
+    });
+    const event = (await collect(graph, input, execution.run())).at(-1);
+    if (event?.type !== "final") throw new Error("Expected a final event");
+    const { result } = event;
+    expect(result).toMatchObject(
+      partial
+        ? { kind: "incomplete", reason: "partial_record" }
+        : { kind: "vault_answer" },
+    );
+    if (
+      (result.kind !== "incomplete" && result.kind !== "vault_answer") ||
+      !result.vault
+    ) {
+      throw new Error("Expected the complete set of vault citations");
+    }
+
+    expect(result.vault.original).toEqual([expect.objectContaining(target)]);
+    expect(result.vault.reviewed).toHaveLength(decisionCount);
+    expect(result.vault.reviewed).toEqual(
+      expect.arrayContaining(
+        Array.from({ length: decisionCount }, (_, index) =>
+          expect.objectContaining({
+            ...target,
+            decisionId: id(100 + index),
+            quote: "Fee term",
+            reviewedValue: "Fee term",
+          }),
+        ),
+      ),
+    );
+    const frame = encodeAgentFrame(input.request, 1, event);
+    expect(frame?.byteLength).toBeGreaterThan(36_000);
+    expect(frame?.byteLength).toBeLessThanOrEqual(
+      agentWireLimits.frameBytes + 1,
+    );
+    expect([...outputStore.frames.values()]).toEqual([frame]);
+    expect(outputStore.write).toHaveBeenCalledExactlyOnceWith(
+      {
+        binding: input.request.binding,
+        digest: expect.stringMatching(/^[a-f0-9]{64}$/u),
+      },
+      expect.any(Uint8Array),
+      expect.any(AbortSignal),
+    );
+    expect(outputStore.read).toHaveBeenCalledTimes(2);
+    expect(verifyResult).toHaveBeenCalledTimes(2);
+    expect(verifyResult).toHaveBeenLastCalledWith(
+      input.plan,
+      input.grant,
+      event,
+      expect.any(AbortSignal),
+    );
+    const history = execution.records.join("\n");
+    expect(history).toContain('"digest"');
+    expect(history).not.toContain("Fee term");
+    expect(
+      history.includes("The document search covered only part of the record."),
+    ).toBe(partial);
+  },
+);
+
+it("recovers a large vault result from authenticated history without another skill call", async () => {
+  const { query, readers } = largeVaultReader(false);
   const input = fixture({
     task: "vault_read",
     question: query,
     output: "answer",
   });
-  const { graph, execution } = setup(input, {
+  const outputStore = memoryOutputStore();
+  const options = {
     createReaders: () => ({ vaultReaders: readers }),
+    outputStore,
+  };
+  const { graph, execution } = setup(input, options);
+  execution.interruptAfterWrite("outcome");
+  expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
+    type: "final",
+    result: { kind: "failure", code: "unavailable" },
   });
-  expect((await collect(graph, input, execution.run())).at(-1)).toMatchObject({
-    result: { kind: "incomplete", reason: "partial_record" },
+  expect(outputStore.write).toHaveBeenCalledTimes(1);
+
+  execution.interruptAfterWrite();
+  const recovered = setup(input, options).graph;
+  expect(
+    (await collect(recovered, input, execution.run(true))).at(-1),
+  ).toMatchObject({
+    type: "final",
+    result: { kind: "vault_answer", vault: { original: expect.any(Array) } },
   });
+  expect(readers.search).toHaveBeenCalledTimes(1);
+  expect(outputStore.write).toHaveBeenCalledTimes(1);
 });
+
+it.each(["missing", "substituted"])(
+  "withholds a large vault result when the stored frame is %s",
+  async (unavailable) => {
+    const { query, readers } = largeVaultReader(false);
+    const input = fixture({
+      task: "vault_read",
+      question: query,
+      output: "answer",
+    });
+    const outputStore = memoryOutputStore();
+    outputStore.read.mockImplementationOnce(async (address) => {
+      if (unavailable === "missing") return undefined;
+      const frame = outputStore.frames.get(JSON.stringify(address));
+      if (!frame) throw new Error("Expected a stored frame");
+      const original = new TextDecoder().decode(frame);
+      return new TextEncoder().encode(original.replaceAll("📄", "📃"));
+    });
+    const { graph, execution, verifyResult } = setup(input, {
+      createReaders: () => ({ vaultReaders: readers }),
+      outputStore,
+    });
+    expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
+      type: "final",
+      result: { kind: "failure", code: "unavailable" },
+    });
+    expect(verifyResult).not.toHaveBeenCalled();
+    expect(outputStore.write).toHaveBeenCalledTimes(1);
+  },
+);
 
 it("runs the registered financing draft through the offline interpreter", async () => {
   const input = fixture({

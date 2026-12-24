@@ -19,3 +19,4 @@ export {
   assistantReadIntentSchema,
   type AssistantReadModel,
 } from "./assistant/intent.ts";
+export type { AssistantOutputStore } from "./assistant/state.ts";

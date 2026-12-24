@@ -31,6 +31,7 @@ import {
   readAssistantOutcome,
   saveAssistantOutcome,
   type AssistantInput,
+  type AssistantOutputStore,
   type AssistantState,
   type FailureCode,
   type FinalEvent,
@@ -52,6 +53,7 @@ type Options = Readonly<{
   createReaders: Parameters<typeof bindAssistantSkillReaders>[2];
   interpretFinancingOffline?: SkillDependencies["interpretFinancingOffline"];
   model?: AssistantReadModel;
+  outputStore: AssistantOutputStore;
   verifyResult(
     plan: AssistantSkillPlan,
     grant: AgentRunGrant,
@@ -83,6 +85,7 @@ export function createAssistantGraph({
   createReaders,
   interpretFinancingOffline,
   model,
+  outputStore,
   verifyResult,
 }: Options) {
   const boundary = createAgentInputBoundary(authority, accepted.binding.run);
@@ -185,6 +188,20 @@ export function createAssistantGraph({
         );
         const permitted = (state: AssistantState) =>
           bound && matchesInput(state) && live(current, context);
+        const saveOutcome = async ({
+          event,
+          history,
+          failedAttempt,
+        }: Awaited<ReturnType<typeof runAssistantSkill>>) => ({
+          outcome: await saveAssistantOutcome(
+            request,
+            event,
+            outputStore,
+            current,
+            history?.gaps,
+            failedAttempt,
+          ),
+        });
 
         return new StateGraph({
           state: assistantStateSchema,
@@ -223,21 +240,17 @@ export function createAssistantGraph({
           .addNode("execute", async (state) => {
             const { route } = state;
             if (!(await permitted(state))) {
-              return { outcome: saveAssistantOutcome(request, fail("denied")) };
+              return saveOutcome({ event: fail("denied") });
             }
             if (route?.kind !== "dispatch") {
-              return {
-                outcome: saveAssistantOutcome(
-                  request,
-                  fail(route?.code ?? "unavailable"),
-                ),
-              };
+              return saveOutcome({ event: fail(route?.code ?? "unavailable") });
             }
             if (!isDeepStrictEqual(route.call, call)) {
-              return { outcome: saveAssistantOutcome(request, fail("denied")) };
+              return saveOutcome({ event: fail("denied") });
             }
 
             progress("working");
+            let result: Awaited<ReturnType<typeof runAssistantSkill>>;
             try {
               checkDeadline();
               current.throwIfAborted();
@@ -246,7 +259,7 @@ export function createAssistantGraph({
                 grant,
                 createReaders,
               );
-              const result = await runAssistantSkill(
+              result = await runAssistantSkill(
                 plan,
                 grant,
                 {
@@ -258,19 +271,12 @@ export function createAssistantGraph({
                 },
                 readModel ? route.call : undefined,
               );
-              return {
-                outcome: saveAssistantOutcome(
-                  request,
-                  result.event,
-                  result.history?.gaps,
-                  result.failedAttempt,
-                ),
-              };
             } catch {
-              return {
-                outcome: saveAssistantOutcome(request, fail("unavailable")),
-              };
+              result = { event: fail("unavailable") };
             }
+
+            // A failed or ambiguous output append leaves this step recoverable.
+            return saveOutcome(result);
           })
           .addNode("verify", async (state) => {
             if (!(await permitted(state))) {
@@ -280,6 +286,7 @@ export function createAssistantGraph({
               const event = await readAssistantOutcome(
                 request,
                 state.outcome,
+                outputStore,
                 current,
               );
               if (event.result.kind === "failure") {
@@ -316,9 +323,11 @@ export function createAssistantGraph({
         if (state.verificationFailure !== null) {
           return fail(state.verificationFailure ?? "unavailable");
         }
+        if (!(await live(signal))) return fail("denied");
         const event = await readAssistantOutcome(
           request,
           state.outcome,
+          outputStore,
           signal,
         );
         if (event.result.kind === "failure") return event;
