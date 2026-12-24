@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T32-agent-findings |
 | Base | milestone/M3 |
 | Depends on | T31, T72, T33, T34 |
@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #310. A title-only revision must preserve dismissal. Verify exact supported Equity term shapes and bind citations to the asserted field. Split encrypted evidence checks into T95.
 
 - changes_requested — Fix 1 assigned at fae9065. Keep exact T34 freshness and preserve dismissal for a title-only change in preview and filing. Validate T33 supported OCF fields and current ordered affirmative receipt metadata with negative tests. Field labels and quotes inside ciphertext are verified in T95 before T35 or T37 can file. Document that boundary.
+
+- in_review — PR #310 at ea43e72. Hosted run 51575253900 passed. Independent review assigned. Round 2 verifies source freshness apart from material identity and SQL validation of ledger fields and citations. T95 verifies encrypted field labels before worker filing.
