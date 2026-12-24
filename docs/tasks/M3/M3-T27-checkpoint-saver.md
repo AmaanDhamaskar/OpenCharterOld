@@ -73,3 +73,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 2 assigned at 47f7c94. Validate the full initial checkpoint’s byte, depth and node bounds before ownership. Cover the reported near-limit case, valid bounded input and guard against callback or graph invocation on denial. Retain all restart and decision tests.
 
 - in_review — PR #295 at 035d196. Hosted run 51523812904 passed. Independent review assigned. Round 3 checks full initial record limits before dispatch.
+
+- in_review — APPROVE. Hosted run 51523812904 passed. Round 3 approved. Graphs recover before the first durable pause. The full initial record is validated before acquisition. Separate entry points guard pause and decision recovery. T78 implements the database owner.
