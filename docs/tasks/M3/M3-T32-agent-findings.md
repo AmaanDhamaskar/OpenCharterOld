@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #310 at fae9065. Hosted run 51568626170 passed. Independent review assigned. Check current evidence and version identity with both detectors, lease and target permissions, and RLS on the three private tables.
 
 - changes_requested — Round 1 on PR #310. A title-only revision must preserve dismissal. Verify exact supported Equity term shapes and bind citations to the asserted field. Split encrypted evidence checks into T95.
+
+- changes_requested — Fix 1 assigned at fae9065. Keep exact T34 freshness and preserve dismissal for a title-only change in preview and filing. Validate T33 supported OCF fields and current ordered affirmative receipt metadata with negative tests. Field labels and quotes inside ciphertext are verified in T95 before T35 or T37 can file. Document that boundary.
