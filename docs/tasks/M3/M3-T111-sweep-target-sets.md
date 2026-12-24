@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T111-sweep-target-sets |
 | Base | milestone/M3 |
 | Depends on | T33, T35, T57, T72, T95 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #331 at 2e221af. Hosted run 51637788029 passed. Independent review assigned. Round 2 verifies T95 filters by document and version before reading any off-target pages.
 
 - in_review — APPROVE. Hosted run 51637788029 passed. Round 2 approved. Verified multi-target and empty selections, protected sources, independent consent findings and T95 checks before accessing review pages.
+
+- done — PR #331 squash-merged at 12c47d3. Round 2 approved. Verified multi-target and empty selections, protected sources, independent consent findings and T95 checks before accessing review pages.
