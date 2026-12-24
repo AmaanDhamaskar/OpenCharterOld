@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T91-closure-invocation |
 | Base | milestone/M3 |
 | Depends on | T29, T78, T80, T82 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Split the interactive worker from the T29 graph. Keep T88 limited to reads and drafts.
 
 - in_progress — Executor assigned the initial T29 interactive proposal and encrypted pause under original authority. Confirm release before returning the summary.
+
+- in_review — PR #329 at f122508. Hosted run 51625115722 passed. Independent review assigned. Check registration and selection, lost proposal replies, encrypted pauses and confirmed invocation release.
