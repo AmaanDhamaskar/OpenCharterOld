@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T109-sweep-metering-races |
 | Base | milestone/M3 |
 | Depends on | T56, T103 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Clarify docs/sweep-metering.md as requested in T56 review. Expiry is checked at the end of the RPC. Verify the committed receipt separately before provider dispatch.
 
 - in_progress — Exercise shared budget contention through 05000 in both commit orders, including rollback and expiry. Keep all previous concurrency checks.
+
+- in_review — PR #356 at 579e0d6. Hosted run 51706205171 passed. Independent review assigned. Review mixed reservations in both orders, rollback and expiry under contention.
