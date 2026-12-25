@@ -308,6 +308,25 @@ export async function verifyAssistantGateway({
     "The service credential gained direct company key access.",
   );
 
+  const scaledKey = await query(
+    `with updated as (
+       update public.company_keys
+       set wrapped_key = wrapped_key || jsonb_build_object(
+         'formatVersion', (wrapped_key ->> 'formatVersion')::numeric(17, 1),
+         'masterKeyVersion', (wrapped_key ->> 'masterKeyVersion')::numeric(18, 2)
+       )
+       where company_id = '${companyId}'
+       returning wrapped_key
+     )
+     select wrapped_key ->> 'formatVersion' = '1.0'
+       and wrapped_key ->> 'masterKeyVersion' like '%.00' from updated;`,
+    deadline,
+  );
+  requireCheck(
+    scaledKey === "t",
+    "The disposable Vault key did not retain its exact decimal versions.",
+  );
+
   const cited = await runAssistant("Starlight");
   const answer = cited.result;
   requireCheck(

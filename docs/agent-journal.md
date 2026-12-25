@@ -22,12 +22,17 @@ commit-only mode and verify this on the configured gateway before activation.
 The adapter requests commit mode, rejects rollback or conflicting preferences
 and confirms the write through a separate read.
 
-Pass the existing company key wrapper from `loadMasterKey()` and a trusted
-`readWrappedCompanyKey(companyId, signal)` resolver for the pre-provisioned
-company key. Bind the resolver to the same deployment and the exact supplied
-company ID. Unwrapping authenticates the company ID. The worker clears
+Pass the existing company key wrapper from `loadMasterKey()`. The interactive
+adapter uses migration 05210's service-only `resolve_agent_run_journal_key`
+RPC with the authorized run, original grant and verified session. The live
+invocation can initialize a missing key on the first checkpoint. A separate
+authorized read must confirm the same stored envelope before sealing.
+The key RPC accepts exact integral JSONB versions with trailing fractional
+zeros, such as `1.0`. Journal event and manifest receipts require canonical
+wire integers. Unwrapping authenticates the company ID. The worker clears
 unwrapped keys and temporary plaintext it owns. Callers own the input and
 returned plaintext buffers and clear them after use.
+[Journal key RPC](agent-journal-keys.md) ·
 [Key wrapping](decisions/0003-company-key-wrapping.md) ·
 [Agent encryption](decisions/0020-agent-encryption.md)
 
@@ -69,9 +74,10 @@ permissions before using the contents or disclosing them to a user.
 
 A fresh worker calls `recover(session, signal)` with the exact original run
 binding and the initiating user's current verified authority. Recovery needs
-only the current session and the existing wrapped company key resolver. It
-works for empty and terminal runs and for committed events whose append
-response was lost. [Journal manifest](agent-journal-manifest.md)
+the current session and the stored company key for any committed events.
+The adapter reads the key through the authorized RPC. Recovery also works
+for empty and terminal runs and for committed events whose append response
+was lost. [Journal manifest](agent-journal-manifest.md)
 
 The worker pins the manifest's committed head and checks every descriptor in
 sequence. For each page it reads the corresponding encrypted events,

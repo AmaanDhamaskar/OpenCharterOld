@@ -10,7 +10,11 @@ import {
   isServiceCredential,
   jwtPayload,
 } from "../../holder-replay/transport.ts";
-import { decodeIntegerRpcJson, decodeUniqueJson } from "./rpc-json.ts";
+import {
+  decodeIntegerRpcJson,
+  decodeKeyRpcJson,
+  decodeUniqueJson,
+} from "./rpc-json.ts";
 import { maxCiphertextChars, maxPageSize } from "./schema.ts";
 
 export const rowOverheadBytes = 1024;
@@ -33,7 +37,11 @@ export class AgentJournalDenied extends Error {
   }
 }
 
-export async function readRows(response: IncomingMessage, limit: number) {
+export async function readRows(
+  response: IncomingMessage,
+  limit: number,
+  decode = decodeIntegerRpcJson,
+) {
   const header = (name: string) => response.headersDistinct[name]?.join(",");
   const encoding = header("content-encoding")?.toLowerCase();
   const transfer = header("transfer-encoding")?.toLowerCase();
@@ -79,7 +87,7 @@ export async function readRows(response: IncomingMessage, limit: number) {
     throw new Error();
   }
 
-  const rows = decodeIntegerRpcJson(utf8.decode(bytes.subarray(0, size)));
+  const rows = decode(utf8.decode(bytes.subarray(0, size)));
   if (!Array.isArray(rows)) throw new Error();
   const contentRange = rows.length === 0 ? "*" : `0-${rows.length - 1}`;
   if (
@@ -200,7 +208,9 @@ export function createJournalTransport(env: NodeJS.ProcessEnv) {
             Math.min(ciphertextAllowance, maxRows * maxCiphertextChars) +
             maxRows * rowOverheadBytes,
         }[operation];
-        return await readRows(response, limit);
+        const decode =
+          operation === "key" ? decodeKeyRpcJson : decodeIntegerRpcJson;
+        return await readRows(response, limit, decode);
       } finally {
         response?.destroy();
         if (!outgoing.writableFinished) outgoing.destroy();

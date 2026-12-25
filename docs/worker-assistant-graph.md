@@ -58,14 +58,20 @@ run, actor, exact membership version and verified Auth session.
 
 The first checkpoint can initialize a key using the live invocation and a
 fresh wrapped candidate. The worker confirms the returned envelope through a
-separate read before use. An existing Vault envelope wins. Recovery reads
-use the current authorized session and request the stored envelope, including
-for a terminal run viewed by the same actor from a later session. Sensitive
-history release still requires the separate audit and confirmation.
+separate read before use. An existing Vault envelope wins. PostgreSQL can
+retain trailing fractional zeros in its JSONB key versions, so the key RPC
+decoder accepts exact integers such as `1.0`. Journal receipts still require
+canonical integer tokens.
+
+Recovery reads use the current authorized session and request the stored
+envelope, including for a terminal run viewed by the same actor from a later
+session. Sensitive history release still requires the separate audit and
+confirmation.
 
 Deploy migration 05210 and keep the existing `APP_ENCRYPTION_KEY`, service-role
 credential and verified commit-only gateway settings. The existing dependencies
 and licences apply. The hosted probe verifies direct table denial,
-a new key on a company with no key, encrypted checkpoints, a cited answer,
-missing evidence, and authentication of terminal journal data from a later
-Auth session. See [journal keys](agent-journal-keys.md).
+a new key on a company with no key, encrypted checkpoints, a cited answer
+under a stored key with trailing fractional zeros, missing evidence, and
+authentication of terminal journal data from a later Auth session.
+See [journal keys](agent-journal-keys.md).
