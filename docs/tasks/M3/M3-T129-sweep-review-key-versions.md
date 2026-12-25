@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T129-sweep-review-key-versions |
 | Base | milestone/M3 |
 | Depends on | T112, T120, T122 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #368 at b98907c. Hosted run 51757140285 passed. Independent review assigned. Real gateway exercised the same key at full decimal scale through Equity review and leased decision recovery.
 
 - in_review — APPROVE. Hosted run 51757140285 passed. Round 1 approved. The disposable gateway verified the full-scale key through Equity review and decision recovery. Other review integers remain canonical.
+
+- done — PR #368 squash-merged at ad838d4. Round 1 approved. The disposable gateway verified the full-scale key through Equity review and decision recovery. Other review integers remain canonical.
