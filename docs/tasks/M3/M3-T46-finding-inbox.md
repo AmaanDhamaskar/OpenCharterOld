@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T46-finding-inbox |
 | Base | milestone/M3 |
 | Depends on | T32, T35, T37, T38, T45, T89, T97 |
@@ -64,3 +64,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 2 on PR #376. Attempt 3 failed on an exact singleton target and attempt 4 passed unchanged. The shared poller company permits T45 writes to join the event batch.
 
 - changes_requested — Fix 2 assigned at 8d59411. Isolate the sweep test from concurrent writes to its fixture company and check typed target membership, preserving the scheduled and targeted distinction.
+
+- in_review — PR #376 at d37240a. Hosted run 51799917756 passed. Independent review assigned. Round 3 isolates the shared poller fixture and checks typed target membership in the batch.
