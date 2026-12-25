@@ -17,12 +17,15 @@ export default async function FindingEquitySource({
   const { workspace, rowId } = await params;
   if (workspace !== "equity" || !findingSourceId.safeParse(rowId).success)
     notFound();
-  const { membership, view } = await requireWorkspaceMembership();
+  const { membership } = await requireWorkspaceMembership();
   const user = await getSessionUser();
-  if (user?.is_anonymous !== false || !getEquityPermissions(view).canReadLedger)
+  const { company_id: companyId, role, workspace_scopes } = membership;
+  if (
+    user?.is_anonymous !== false ||
+    !getEquityPermissions({ role, workspace_scopes }).canReadLedger
+  )
     notFound();
 
-  const companyId = membership.company_id;
   const userId = user.id;
   async function openAction(search: string) {
     "use server";
