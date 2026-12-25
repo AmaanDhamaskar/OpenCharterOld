@@ -9,6 +9,10 @@ import {
   type AgentJournalSession,
   type PreparedAgentEvent,
 } from "./index.ts";
+import {
+  bindInteractiveKeyInitializer,
+  type InteractiveKeyInitializer,
+} from "./interactive-key.ts";
 import * as rpcJson from "./rpc-json.ts";
 import {
   manifestPageSchema,
@@ -81,6 +85,10 @@ function reply(
   response.end(transform ? transform(json) : json);
 }
 
+function keyRow(wrapped: WrappedCompanyKey) {
+  return { company_id: companyId, run_id: runId, wrapped_key: wrapped };
+}
+
 async function fixture(timeoutMs?: number) {
   vi.stubEnv("APP_ENCRYPTION_KEY", Buffer.alloc(32, 1).toString("base64"));
   const companyKeys = loadMasterKey();
@@ -105,6 +113,9 @@ async function fixture(timeoutMs?: number) {
     historyReads: 0,
     transformReceiptJson: (json: string) => json,
     transformHistoryJson: (json: string) => json,
+    keyRows: [keyRow(storedKey)],
+    keyReads: 0,
+    transformKeyJson: (json: string) => json,
     appends: 0,
     authReads: 0,
     rpcRequests: 0,
@@ -198,6 +209,10 @@ async function fixture(timeoutMs?: number) {
         state.transformHistoryJson,
       );
     }
+    if (request.url === "/rest/v1/rpc/resolve_agent_run_journal_key") {
+      state.keyReads++;
+      return reply(response, 200, state.keyRows, state.transformKeyJson);
+    }
     if (request.url !== "/rest/v1/rpc/append_agent_run_event") {
       return reply(response, 404, {});
     }
@@ -284,6 +299,68 @@ function reference({ sequence, purpose, payloadId }: PreparedAgentEvent) {
 }
 
 describe("interactive agent journal", () => {
+  it.each(["missing", "different"] as const)(
+    "withholds a seal when the initialized key confirmation is %s",
+    async (confirmation) => {
+      const { companyKeys, options, state } = await fixture();
+      const journal = createAgentJournal({ env: options.env, companyKeys })!;
+      const owner = { signal: signal(), verify: () => Promise.resolve() };
+      const initialize = vi.fn<InteractiveKeyInitializer>((_scope, wrapped) =>
+        Promise.resolve({ rows: [keyRow(wrapped)] }),
+      );
+      const unwrap = vi.spyOn(companyKeys, "unwrapCompanyKey");
+      if (confirmation === "missing") state.keyRows = [];
+
+      const clear = bindInteractiveKeyInitializer(owner, initialize);
+      try {
+        await expect(
+          journal.prepare(session, input, plaintext, owner.signal, owner),
+        ).rejects.toMatchObject({ code: "unavailable" });
+        expect(initialize).toHaveBeenCalledOnce();
+        expect(state.keyReads).toBe(1);
+        expect(unwrap).not.toHaveBeenCalled();
+      } finally {
+        clear();
+      }
+    },
+  );
+
+  it("enforces the total key response byte limit before unwrapping", async () => {
+    const { companyKeys, options, state } = await fixture();
+    const journal = createAgentJournal({ env: options.env, companyKeys })!;
+    const unwrap = vi.spyOn(companyKeys, "unwrapCompanyKey");
+    state.transformKeyJson = (json) => json.padEnd(33_792);
+
+    await expect(
+      journal.prepare(session, input, plaintext, signal()),
+    ).resolves.toMatchObject({ companyId, runId });
+    expect(unwrap).toHaveBeenCalledOnce();
+
+    state.transformKeyJson = (json) => json.padEnd(33_793);
+    await expect(
+      journal.prepare(session, input, plaintext, signal()),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    expect(state.keyReads).toBe(2);
+    expect(unwrap).toHaveBeenCalledOnce();
+  });
+
+  it("rejects a key version that rounds to a safe integer", async () => {
+    const { companyKeys, options, state } = await fixture();
+    const journal = createAgentJournal({ env: options.env, companyKeys })!;
+    const unwrap = vi.spyOn(companyKeys, "unwrapCompanyKey");
+    state.transformKeyJson = (json) =>
+      json.replace(
+        '"masterKeyVersion":1',
+        '"masterKeyVersion":1.00000000000000001',
+      );
+
+    await expect(
+      journal.prepare(session, input, plaintext, signal()),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    expect(state.keyReads).toBe(1);
+    expect(unwrap).not.toHaveBeenCalled();
+  });
+
   it("encrypts and reads all five event purposes", async () => {
     const { journal, rows } = await fixture();
     const purposes = [
@@ -370,6 +447,7 @@ describe("interactive agent journal", () => {
   it.each([
     ["duplicate members", '"sequence":2,"sequence":1'],
     ["escaped duplicate members", '"sequ\\u0065nce":2,"sequence":1'],
+    ["a noncanonical integer", '"sequence":1.0'],
     ["a rounded fraction", '"sequence":1.00000000000000001'],
     ["a rounded exponent", '"sequence":100000000000000001e-17'],
   ])("rejects %s in receipts and history", async (_description, sequence) => {

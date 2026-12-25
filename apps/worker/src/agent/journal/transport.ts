@@ -10,16 +10,25 @@ import {
   isServiceCredential,
   jwtPayload,
 } from "../../holder-replay/transport.ts";
-import { decodeIntegerRpcJson, decodeUniqueJson } from "./rpc-json.ts";
+import {
+  decodeIntegerRpcJson,
+  decodeKeyRpcJson,
+  decodeUniqueJson,
+} from "./rpc-json.ts";
 import { maxCiphertextChars, maxPageSize } from "./schema.ts";
 
 export const rowOverheadBytes = 1024;
 const rowLimit = maxCiphertextChars + rowOverheadBytes;
+// PostgreSQL numeric permits 16,383 fractional digits. Both JSONB versions
+// may retain that scale. Allow each decimal point and fraction plus 1 KiB
+// for the rest of the single key row.
+const keyResponseLimit = 1024 + 2 * (1 + 16_383);
 const jsonType =
   /^application\/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?$/iu;
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const procedures = {
   append: "append_agent_run_event",
+  key: "resolve_agent_run_journal_key",
   manifest: "read_agent_run_manifest",
   read: "read_agent_run_events",
   reserve: "reserve_agent_model_call",
@@ -32,7 +41,11 @@ export class AgentJournalDenied extends Error {
   }
 }
 
-export async function readRows(response: IncomingMessage, limit: number) {
+export async function readRows(
+  response: IncomingMessage,
+  limit: number,
+  decode = decodeIntegerRpcJson,
+) {
   const header = (name: string) => response.headersDistinct[name]?.join(",");
   const encoding = header("content-encoding")?.toLowerCase();
   const transfer = header("transfer-encoding")?.toLowerCase();
@@ -78,7 +91,7 @@ export async function readRows(response: IncomingMessage, limit: number) {
     throw new Error();
   }
 
-  const rows = decodeIntegerRpcJson(utf8.decode(bytes.subarray(0, size)));
+  const rows = decode(utf8.decode(bytes.subarray(0, size)));
   if (!Array.isArray(rows)) throw new Error();
   const contentRange = rows.length === 0 ? "*" : `0-${rows.length - 1}`;
   if (
@@ -191,6 +204,7 @@ export function createJournalTransport(env: NodeJS.ProcessEnv) {
         }
         const limit = {
           append: 1024,
+          key: keyResponseLimit,
           manifest: 2048,
           reserve: 1024,
           settle: 1024,
@@ -198,7 +212,9 @@ export function createJournalTransport(env: NodeJS.ProcessEnv) {
             Math.min(ciphertextAllowance, maxRows * maxCiphertextChars) +
             maxRows * rowOverheadBytes,
         }[operation];
-        return await readRows(response, limit);
+        const decode =
+          operation === "key" ? decodeKeyRpcJson : decodeIntegerRpcJson;
+        return await readRows(response, limit, decode);
       } finally {
         response?.destroy();
         if (!outgoing.writableFinished) outgoing.destroy();

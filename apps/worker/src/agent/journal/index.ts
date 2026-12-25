@@ -6,7 +6,9 @@ import {
   type CompanyKeyWrapper,
 } from "@opencharter/signing";
 import { jwtPayload } from "../../holder-replay/transport.ts";
+import type { RunInvocationOwnership } from "../checkpoints/invoke.ts";
 import type { JobJournalOperation } from "../invocations/job-journal.ts";
+import { resolveInteractiveJournalKey } from "./interactive-key.ts";
 import {
   claimsSchema,
   manifestPageSchema,
@@ -79,6 +81,9 @@ export type JournalKeyOptions = {
   timeoutMs?: number;
 };
 
+type KeyOptions = Omit<JournalKeyOptions, "readWrappedCompanyKey"> &
+  Partial<Pick<JournalKeyOptions, "readWrappedCompanyKey">>;
+
 type VerifiedBinding = {
   companyId: string;
   runId: string;
@@ -86,6 +91,7 @@ type VerifiedBinding = {
   committedHead?: number;
   check(): void;
   verifyKeyAccess?(): Promise<void>;
+  readKey?(owner?: RunInvocationOwnership): Promise<unknown>;
   confirmDescriptor?(event: AgentJournalReference): Promise<void>;
   request(
     call: JobJournalOperation,
@@ -97,6 +103,7 @@ type VerifiedBinding = {
 async function resolveSession(
   input: AgentJournalSession,
   transport: JournalTransport,
+  companyKeys: CompanyKeyWrapper,
   activity: Activity,
 ): Promise<VerifiedBinding> {
   const session = sessionSchema.parse(input);
@@ -130,6 +137,15 @@ async function resolveSession(
     runId,
     actorId: run.userId,
     check,
+    readKey: (owner) =>
+      resolveInteractiveJournalKey(
+        transport,
+        args,
+        companyKeys,
+        activity.signal,
+        check,
+        owner,
+      ),
     request(call, signal, ciphertextAllowance) {
       return transport.rpc(
         call.operation,
@@ -208,13 +224,13 @@ function sameEnvelope(
 export function createAgentJournal({
   env,
   ...options
-}: JournalKeyOptions & { env: NodeJS.ProcessEnv }) {
+}: KeyOptions & { env: NodeJS.ProcessEnv }) {
   const transport = createJournalTransport(env);
   if (!transport) return null;
   return createJournalOperations(
     options,
     (input: AgentJournalSession, activity) =>
-      resolveSession(input, transport, activity),
+      resolveSession(input, transport, options.companyKeys, activity),
   );
 }
 
@@ -223,7 +239,7 @@ export function createJournalOperations<Binding>(
     companyKeys,
     readWrappedCompanyKey,
     timeoutMs = deadlineLimitMs,
-  }: JournalKeyOptions,
+  }: KeyOptions,
   resolve: (input: Binding, activity: Activity) => Promise<VerifiedBinding>,
 ) {
   if (
@@ -380,10 +396,14 @@ export function createJournalOperations<Binding>(
     session: VerifiedBinding,
     activity: Activity,
     work: (key: Buffer) => Result,
+    owner?: RunInvocationOwnership,
   ) {
     session.check();
     const { companyId } = session;
-    const wrapped = await readWrappedCompanyKey(companyId, activity.signal);
+    const wrapped = await (readWrappedCompanyKey
+      ? readWrappedCompanyKey(companyId, activity.signal)
+      : session.readKey?.(owner));
+    if (wrapped === undefined) throw new Error();
     session.check();
     if (session.verifyKeyAccess) {
       await session.verifyKeyAccess();
@@ -511,6 +531,7 @@ export function createJournalOperations<Binding>(
       event: { sequence: number; purpose: AgentJournalReference["purpose"] },
       plaintext: Uint8Array,
       signal: AbortSignal,
+      owner?: RunInvocationOwnership,
     ): Promise<PreparedAgentEvent> {
       return run(signal, async (activity) => {
         const parsed = prepareSchema.safeParse(event);
@@ -537,8 +558,11 @@ export function createJournalOperations<Binding>(
           await checkGrant(session, activity);
           const ref = { ...parsed.data, payloadId: randomUUID() };
           const context = encryptionContext(session, ref);
-          const envelope = await withKey(session, activity, (key) =>
-            sealAgentPayload(key, context, framed),
+          const envelope = await withKey(
+            session,
+            activity,
+            (key) => sealAgentPayload(key, context, framed),
+            parsed.data.sequence === 1 ? owner : undefined,
           );
           await checkGrant(session, activity);
           const { companyId, runId } = context;

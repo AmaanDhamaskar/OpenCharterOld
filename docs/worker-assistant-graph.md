@@ -1,9 +1,9 @@
 # Private worker assistant graph
 
 Create the private `createWorkerAssistant` entry point with the worker’s
-Supabase environment, company key wrapper, trusted
-`readWrappedCompanyKey(companyId, signal)` resolver and offline financing
-interpreter. Pass the authenticated transport’s exact accepted registration
+Supabase environment, company key wrapper and offline financing interpreter.
+The journal resolves the wrapped key using the authorized run binding.
+Pass the authenticated transport’s exact accepted registration
 separately from the T39 request bytes. The registration includes the original
 Auth session ID, a current bearer for that session and any independently
 accepted Compliance selection. Keep the registration in server memory and
@@ -47,3 +47,32 @@ Credentials, invocation state and wrapped key material stay in the private
 worker adapters. The worker and OpenCharter packages use AGPL-3.0-or-later.
 The existing LangGraph, LangChain Core, LangSmith and Zod dependencies use MIT.
 This integration adds no dependencies or settings.
+
+## Journal keys through PostgREST
+
+Migration 00700 revoked the service role's direct access to
+`public.company_keys`. The old route could acquire a run and confirm an
+empty manifest, then fail to obtain the wrapped key for the first checkpoint.
+Migration 05210 gives the worker a service-only resolver bound to the company,
+run, actor, exact membership version and verified Auth session.
+
+The first checkpoint can initialize a key using the live invocation and a
+fresh wrapped candidate. The worker confirms the returned envelope through a
+separate read before use. An existing Vault envelope wins. PostgreSQL can
+retain up to 16,383 trailing fractional zeros in each JSONB key version, so
+a valid envelope can exceed the former 1 KiB response cap. The key RPC
+accepts exact integers such as `1.0` within a 33,792-byte total response cap.
+Journal receipts still require canonical integer tokens.
+
+Recovery reads use the current authorized session and request the stored
+envelope, including for a terminal run viewed by the same actor from a later
+session. Sensitive history release still requires the separate audit and
+confirmation.
+
+Deploy migration 05210 and keep the existing `APP_ENCRYPTION_KEY`, service-role
+credential and verified commit-only gateway settings. The existing dependencies
+and licences apply. The hosted probe verifies direct table denial,
+a new key on a company with no key, encrypted checkpoints, a cited answer
+under a stored key with 16,383 fractional zeros in both versions, missing
+evidence, and authentication of terminal journal data from a later Auth session.
+See [journal keys](agent-journal-keys.md).

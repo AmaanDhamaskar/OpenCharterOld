@@ -1,14 +1,13 @@
-const maxDepth = 16;
-const maxTokens = 1024;
 const canonicalInteger = /^(?:0|-?[1-9][0-9]{0,15})$/u;
 // PostgreSQL jsonb preserves trailing fractional zeros on exact integers.
-const ledgerInteger = /^-?(?:0|[1-9][0-9]{0,15})(?:\.0+)?$/u;
+const jsonbInteger = /^-?(?:0|[1-9][0-9]{0,15})(?:\.0+)?$/u;
+const integerRpcBounds = { depth: 16, tokens: 1024, integer: canonicalInteger };
 
 // The caller bounds response bytes. Auth metadata may contain any JSON number.
 export function decodeUniqueJson(
   source: string,
   integerRpc = false,
-  bounds = { depth: maxDepth, tokens: maxTokens, integer: canonicalInteger },
+  bounds = integerRpcBounds,
 ): unknown {
   const tokens = /[{}[\]"]|[^ \t\r\n,:{}[\]"]+/gu;
   const stringBoundary = /["\\]/gu;
@@ -74,6 +73,13 @@ export function decodeIntegerRpcJson(source: string): unknown {
   return decodeUniqueJson(source, true);
 }
 
+export function decodeKeyRpcJson(source: string): unknown {
+  return decodeUniqueJson(source, true, {
+    ...integerRpcBounds,
+    integer: jsonbInteger,
+  });
+}
+
 export function decodeSweepRpcJson(
   source: string,
   ledgerFacts: boolean,
@@ -82,6 +88,6 @@ export function decodeSweepRpcJson(
   return decodeUniqueJson(source, true, {
     depth: 48,
     tokens: 6_500_000,
-    integer: ledgerFacts ? ledgerInteger : canonicalInteger,
+    integer: ledgerFacts ? jsonbInteger : canonicalInteger,
   });
 }

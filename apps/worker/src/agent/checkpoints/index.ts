@@ -6,6 +6,7 @@ import {
   type createAgentJournal,
 } from "../journal/index.ts";
 import { maxPageSize, maxSequence, sessionSchema } from "../journal/schema.ts";
+import type { RunInvocationOwnership } from "./invoke.ts";
 
 type InteractiveJournal = NonNullable<ReturnType<typeof createAgentJournal>>;
 type Operation = "append" | "confirm" | "prepare" | "read" | "recover";
@@ -210,6 +211,7 @@ export function createInteractiveCheckpointJournal(
   journal: InteractiveJournal,
   session: AgentJournalSession,
   signal: AbortSignal,
+  owner?: RunInvocationOwnership,
 ) {
   const parsed = sessionSchema.safeParse(session);
   if (!parsed.success || parsed.data.run.kind !== "interactive")
@@ -220,7 +222,7 @@ export function createInteractiveCheckpointJournal(
       append: (prepared, signal) => journal.append(binding, prepared, signal),
       confirm: (prepared, signal) => journal.confirm(binding, prepared, signal),
       prepare: (event, bytes, signal) =>
-        journal.prepare(binding, event, bytes, signal),
+        journal.prepare(binding, event, bytes, signal, owner),
       read: (references, signal) => journal.read(binding, references, signal),
       recover: (signal, nextPlaintextBytes) =>
         journal.recover(binding, signal, nextPlaintextBytes),
