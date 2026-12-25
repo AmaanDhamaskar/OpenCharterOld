@@ -3,17 +3,20 @@
 import type { ReactNode } from "react";
 import { SimulationResults } from "../../../../../components/equity/simulation-results";
 import { getEquityLedgerSession } from "../../../../../lib/auth/session";
-import {
-  interpretFinancingQuestion,
-  type QuestionProposal,
-} from "../../../../../lib/equity/simulator-question";
+import { proposeFinancingInputs } from "../../../../../lib/equity/simulator-question-interpretation";
+import type { QuestionProposal } from "../../../../../lib/equity/simulator-question";
 import { confirmSimulatorQuestion } from "../../../../../lib/equity/simulator-question-run";
-import { openSimulatorSession } from "../../../../../lib/equity/simulator-session";
+import {
+  openSimulatorSession,
+  simulatorSessionFingerprint,
+} from "../../../../../lib/equity/simulator-session";
 
 const accessMessage =
   "Equity simulation is unavailable for your current session.";
 const unsupportedMessage =
   "Use a priced-round question in the supported format. Remove any unrelated instructions.";
+const agentMessage =
+  "The agent could not propose inputs. Clear the agent option to use offline interpretation.";
 
 type QuestionFailure = { message: string; reopen?: boolean };
 export type QuestionConfirmation = { result: ReactNode } | QuestionFailure;
@@ -27,6 +30,7 @@ type QuestionReview =
 
 export async function proposeSimulatorQuestion(
   input: unknown,
+  useAgent = false,
 ): Promise<QuestionReview> {
   const signal = AbortSignal.timeout(10_000);
   let opened;
@@ -35,16 +39,29 @@ export async function proposeSimulatorQuestion(
       signal.throwIfAborted(),
     );
     if (actor.status !== "authorized") return { message: accessMessage };
-    opened = await openSimulatorSession(actor, null, signal);
+    opened = await openSimulatorSession(
+      actor,
+      null,
+      signal,
+      simulatorSessionFingerprint(actor.bearer),
+    );
   } catch {
     return { message: accessMessage };
   }
   if (!opened.ok) return { message: accessMessage };
 
-  const interpreted = await interpretFinancingQuestion(input);
+  const { binding } = opened;
+  const interpreted = await proposeFinancingInputs(
+    input,
+    useAgent === true,
+    binding,
+    AbortSignal.timeout(45_000),
+  );
   if (interpreted.status === "unsupported")
     return { message: unsupportedMessage };
-  const { binding } = opened;
+  if (interpreted.status === "agent_unavailable")
+    return { message: agentMessage };
+  if (interpreted.status === "denied") return { message: accessMessage };
 
   async function confirmAction(form: FormData): Promise<QuestionConfirmation> {
     "use server";

@@ -4,7 +4,12 @@ import manifest from "../../../../packages/equity/test/fixtures/lumen-labs-ocf/m
 import seriesA from "../../../../packages/equity/test/golden/safe-published-series-a.json";
 import { getEquityLedgerSession } from "../auth/session";
 import { createSeriesAPreset } from "./simulator-preset";
-import { openSimulatorSession, runSimulatorSession } from "./simulator-session";
+import {
+  openSimulatorSession,
+  recheckSimulatorSession,
+  runSimulatorSession,
+  simulatorSessionFingerprint,
+} from "./simulator-session";
 
 const { createSessionClient } = vi.hoisted(() => ({
   createSessionClient: vi.fn(),
@@ -313,6 +318,34 @@ it("denies another company, a substituted grant and a changed ledger revision", 
     ok: false,
     code: "changed",
   });
+});
+
+it("binds the question opening and confirmation to the original verified session", async () => {
+  const signal = new AbortController().signal;
+  const fingerprint = simulatorSessionFingerprint("Bearer fake-caller-token");
+  const opened = await openSimulatorSession(actor, null, signal, fingerprint);
+  if (!opened.ok) throw new Error(opened.code);
+  expect(await recheckSimulatorSession(opened.binding, signal)).toEqual({
+    ok: true,
+  });
+
+  vi.mocked(getEquityLedgerSession).mockResolvedValue({
+    status: "authorized",
+    companyId,
+    userId,
+    bearer: "Bearer replacement-caller-token",
+    expiry: Date.now() + 60_000,
+  });
+
+  await expect(
+    recheckSimulatorSession(opened.binding, signal),
+  ).resolves.toEqual({ ok: false, code: "unauthenticated" });
+  await expect(
+    runSimulatorSession(opened.binding, createSeriesAPreset(), signal),
+  ).resolves.toEqual({ ok: false, code: "unauthenticated" });
+  await expect(
+    openSimulatorSession(actor, null, signal, fingerprint),
+  ).resolves.toEqual({ ok: false, code: "unauthenticated" });
 });
 
 it("denies a foreign row even when the ledger head itself belongs to the company", async () => {
