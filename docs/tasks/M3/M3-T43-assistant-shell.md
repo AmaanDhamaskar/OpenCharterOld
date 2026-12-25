@@ -74,3 +74,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #351 at a633e42. Hosted run 51741269317 passed. Independent review assigned. Recheck all four findings. The production worker and 169 browser tests passed.
 
 - changes_requested — Round 2 on PR #351. Empty OCF lists with the PostgREST empty content range block all assistant options for administrators.
+
+- changes_requested — Fix 2 assigned at a633e42. Accept that range for a verified empty collection only. Exercise first use before posting and preserve existing authority and range checks.
