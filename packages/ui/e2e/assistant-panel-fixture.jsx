@@ -1,6 +1,8 @@
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 import { AssistantPanel } from "../../../apps/web/components/agent";
+import { createAssistantBrowserTransport } from "../../../apps/web/lib/agent/browser-transport";
+import { assistantResultReferenceHeader } from "../../../apps/web/lib/agent/source/protocol";
 import { encodeAssistantBrowserFrame } from "../../../apps/web/lib/agent/stream/browser";
 import "./fixtures.css";
 
@@ -153,9 +155,46 @@ const results = {
 };
 
 const requests = [];
-const deferred = new globalThis.URLSearchParams(globalThis.location.search).has(
-  "deferred",
-);
+const params = new globalThis.URLSearchParams(globalThis.location.search);
+const deferred = params.has("deferred");
+const browser = params.has("browser")
+  ? createAssistantBrowserTransport()
+  : null;
+const reference = "a".repeat(43);
+const sourceRequests = [];
+let sourceResult;
+let resets = 0;
+
+if (browser) {
+  const fetch = globalThis.fetch.bind(globalThis);
+  globalThis.fetch = async (path, init) => {
+    if (path === "/api/agent") {
+      const body = await transport(JSON.parse(init.body), init.signal);
+      return new globalThis.Response(body, {
+        headers: {
+          "Content-Type": "application/x-ndjson",
+          [assistantResultReferenceHeader]: reference,
+        },
+      });
+    }
+    if (path === "/api/agent/source") {
+      return new Promise((resolve) => {
+        sourceRequests.push({
+          body: JSON.parse(init.body),
+          signal: init.signal,
+          resolve,
+        });
+      });
+    }
+    return fetch(path, init);
+  };
+
+  const reset = browser.transport.reset;
+  browser.transport.reset = () => {
+    resets++;
+    reset();
+  };
+}
 
 function transport(input, signal) {
   const call = { input, signal, reads: 0, cancelled: false, sequence: 0 };
@@ -197,6 +236,38 @@ globalThis.assistantFixture = {
       cancelled,
     }));
   },
+  resetCount() {
+    return resets;
+  },
+  sourceRequests() {
+    return sourceRequests.map(({ body, signal }) => ({
+      body,
+      aborted: signal.aborted,
+    }));
+  },
+  beginSource() {
+    const { documentId, versionId, page, start, end } =
+      results.document.vault.original[0];
+    sourceResult = browser.loadSource(
+      { kind: "document_span", documentId, versionId, page, start, end },
+      new globalThis.AbortController().signal,
+    );
+  },
+  finishSource() {
+    const { body, resolve } = sourceRequests[0];
+    const { title, quote } = results.document.vault.original[0];
+    resolve(
+      globalThis.Response.json({
+        ...body.locator,
+        title,
+        quote,
+        versionNumber: 2,
+      }),
+    );
+  },
+  sourceResult() {
+    return sourceResult;
+  },
   deliver(index) {
     requests[index].deliver();
   },
@@ -236,7 +307,7 @@ function Fixture() {
       <AssistantPanel
         contextKey={identity}
         workspaces={workspaces}
-        transport={transport}
+        transport={browser?.transport ?? transport}
         onOpenCitation={setCitation}
         onConfirmSimulatorHandoff={setHandoff}
       />

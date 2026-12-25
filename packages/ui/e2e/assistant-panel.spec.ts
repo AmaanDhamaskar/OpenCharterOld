@@ -8,6 +8,11 @@ declare global {
       reads: number;
       cancelled: boolean;
     }[];
+    resetCount(): number;
+    sourceRequests(): { body: unknown; aborted: boolean }[];
+    beginSource(): void;
+    finishSource(): void;
+    sourceResult(): Promise<unknown>;
     deliver(index: number): void;
     progress(index: number, step: "accepted" | "working" | "verifying"): void;
     result(index: number, name: string): void;
@@ -287,6 +292,89 @@ test("clears the question and buffered result on identity change", async ({
   await choose(page, "Workspace", "Company record");
   await choose(page, "Request", "Find document evidence");
   await expect(questionField(page)).toHaveValue("");
+});
+
+for (const change of ["editing the question", "switching identity"]) {
+  test(`clears the source reference when ${change}`, async ({ page }) => {
+    await page.goto("/assistant-panel.html?browser");
+    await chooseDocument(page);
+    await action(page, "Send request").click();
+    await finish(page, 0, "document");
+    await expect(status(page)).toHaveText("Document answer ready.");
+
+    const sourceRequests = () =>
+      page.evaluate(() => globalThis.assistantFixture.sourceRequests());
+    await page.evaluate(() => globalThis.assistantFixture.beginSource());
+    const quote = '<img src=x onerror="alert(1)"> javascript:alert(1)';
+    expect(await sourceRequests()).toEqual([
+      {
+        body: {
+          reference: "a".repeat(43),
+          locator: {
+            kind: "document_span",
+            documentId: "00000000-0000-4000-8000-000000000001",
+            versionId: "00000000-0000-4000-8000-000000000002",
+            page: 2,
+            start: 11,
+            end: 11 + quote.length,
+          },
+        },
+        aborted: false,
+      },
+    ]);
+
+    if (change === "editing the question") {
+      await questionField(page).fill("What else does the agreement say?");
+    } else {
+      await action(page, "Switch identity").click();
+    }
+    await expect(status(page)).toBeEmpty();
+    await expect(page.getByRole("article")).toHaveCount(0);
+    expect(await sourceRequests()).toEqual([
+      expect.objectContaining({ aborted: true }),
+    ]);
+
+    await page.evaluate(() => globalThis.assistantFixture.finishSource());
+    expect(
+      await page.evaluate(() => globalThis.assistantFixture.sourceResult()),
+    ).toBeNull();
+    await page.evaluate(() => globalThis.assistantFixture.beginSource());
+    expect(await sourceRequests()).toHaveLength(1);
+    expect(
+      await page.evaluate(() => globalThis.assistantFixture.sourceResult()),
+    ).toBeNull();
+  });
+}
+
+test("resets the browser transport when cancelling before EOF", async ({
+  page,
+}) => {
+  await page.goto("/assistant-panel.html?browser");
+  await chooseDocument(page);
+  await action(page, "Send request").click();
+  await expect.poll(async () => (await requests(page))[0]?.reads).toBe(1);
+  await page.evaluate(() =>
+    globalThis.assistantFixture.progress(0, "accepted"),
+  );
+  await expect.poll(async () => (await requests(page))[0]?.reads).toBe(2);
+  await page.evaluate(() => globalThis.assistantFixture.result(0, "document"));
+  await expect.poll(async () => (await requests(page))[0]?.reads).toBe(3);
+
+  const resetCount = () =>
+    page.evaluate(() => globalThis.assistantFixture.resetCount());
+  const beforeCancel = await resetCount();
+  await action(page, "Cancel request").click();
+  await expect(status(page)).toHaveText("Request cancelled.");
+  expect(await resetCount()).toBe(beforeCancel + 1);
+  await expect.poll(() => wasCancelled(page)).toBe(true);
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await page.evaluate(() => globalThis.assistantFixture.beginSource());
+  expect(
+    await page.evaluate(() => globalThis.assistantFixture.sourceRequests()),
+  ).toHaveLength(0);
+  expect(
+    await page.evaluate(() => globalThis.assistantFixture.sourceResult()),
+  ).toBeNull();
 });
 
 test("redacts malformed output and announces access denial", async ({

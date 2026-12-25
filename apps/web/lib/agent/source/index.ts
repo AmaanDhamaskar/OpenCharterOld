@@ -24,11 +24,11 @@ import {
 } from "../run/index.ts";
 import type { RunActivity } from "../run/transport.ts";
 import {
-  citationLocator,
   citedDocumentSpan,
   citedLedgerLine,
   citesObligation,
 } from "./locator.ts";
+import { citationLocator } from "./protocol.ts";
 import type { AssistantSource } from "./types.ts";
 
 type ReleasedResult = Readonly<{

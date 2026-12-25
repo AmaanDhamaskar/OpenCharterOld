@@ -52,6 +52,7 @@ export function projectAssistantBrowserStream(
   expected: AgentWireRequest,
   recheckFinal: RecheckAssistantResult,
   externalSignal?: AbortSignal,
+  onRelease?: (result: Exclude<PrivateResult, { kind: "failure" }>) => void,
 ): ReadableStream<Uint8Array> {
   const cancellation = new AbortController();
   const signal = externalSignal
@@ -65,14 +66,17 @@ export function projectAssistantBrowserStream(
     let sequence = 0;
     for await (const event of readAgentStream(upstream, expected, signal)) {
       if (event.type === "progress") {
-        yield encodeAssistantBrowserFrame(streamId, sequence++, event);
+        const bytes = encodeAssistantBrowserFrame(streamId, sequence++, event);
+        yield { bytes };
         continue;
       }
       if (event.result.kind === "failure") {
-        yield encodeAssistantBrowserFrame(streamId, sequence, {
-          type: "final",
-          result: event.result,
-        });
+        yield {
+          bytes: encodeAssistantBrowserFrame(streamId, sequence, {
+            type: "final",
+            result: event.result,
+          }),
+        };
         return;
       }
 
@@ -89,13 +93,15 @@ export function projectAssistantBrowserStream(
       }
       signal.throwIfAborted();
       if (allowed) {
-        yield projected;
+        yield { bytes: projected, released: event.result };
         return;
       }
-      yield encodeAssistantBrowserFrame(streamId, sequence, {
-        type: "final",
-        result: { kind: "failure", code },
-      });
+      yield {
+        bytes: encodeAssistantBrowserFrame(streamId, sequence, {
+          type: "final",
+          result: { kind: "failure", code },
+        }),
+      };
     }
   }
 
@@ -124,7 +130,14 @@ export function projectAssistantBrowserStream(
             signal.removeEventListener("abort", onAbort);
             controller.close();
           } else {
-            controller.enqueue(frame.value);
+            const { bytes, released } = frame.value;
+            if (released) onRelease?.(released);
+            controller.enqueue(bytes);
+            if (released) {
+              signal.removeEventListener("abort", onAbort);
+              controller.close();
+              stop();
+            }
           }
         } catch {
           signal.removeEventListener("abort", onAbort);

@@ -29,10 +29,13 @@ export type AssistantSubmission = { workspace: WorkspaceScope } & (
   | { command: ComplianceCommand; complianceSelection: ComplianceSelection }
 );
 
-export type AssistantTransport = (
-  request: AssistantSubmission,
-  signal: AbortSignal,
-) => Promise<ReadableStream<Uint8Array>>;
+export type AssistantTransport = {
+  (
+    request: AssistantSubmission,
+    signal: AbortSignal,
+  ): Promise<ReadableStream<Uint8Array>>;
+  reset?: () => void;
+};
 
 type RequestOption = {
   id: string;
