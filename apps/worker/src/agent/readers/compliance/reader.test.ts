@@ -2,6 +2,7 @@ import { createServer, type ServerResponse } from "node:http";
 import { once } from "node:events";
 import { deriveAgentRunGrant, type AgentRunRequest } from "@opencharter/core";
 import { afterEach, describe, expect, it } from "vitest";
+import { createAssistantHistoryResourceCheck } from "../../history/resources/index.ts";
 import { createAgentRunReaders } from "../index.ts";
 import { createComplianceReader } from "./index.ts";
 
@@ -77,6 +78,7 @@ async function fixture({
   onPage,
   preferenceApplied = () => "count=exact",
   task = "compliance_obligations",
+  currentMembershipId = membership,
 }: {
   rows?: ReturnType<typeof row>[];
   cap?: number;
@@ -89,6 +91,7 @@ async function fixture({
   ) => boolean | void;
   preferenceApplied?: (page: number) => string | string[] | undefined;
   task?: "compliance_obligations" | "compliance_close";
+  currentMembershipId?: string;
 } = {}) {
   const run = { ...binding, task };
   const grant = deriveAgentRunGrant(authority, run);
@@ -125,6 +128,22 @@ async function fixture({
           { id: actor, is_anonymous: false },
           denyAt === "auth" ? 401 : 200,
         );
+        return;
+      }
+      if (url.pathname === "/rest/v1/memberships") {
+        expect(req.method).toBe("GET");
+        expect(url.searchParams.get("company_id")).toBe(`eq.${company}`);
+        expect(url.searchParams.get("user_id")).toBe(`eq.${actor}`);
+        json(res, [
+          {
+            company_id: company,
+            user_id: actor,
+            id: currentMembershipId,
+            updated_at: "2026-12-01T00:00:00.000001+00:00",
+            role: "finance",
+            workspace_scopes: ["compliance"],
+          },
+        ]);
         return;
       }
       if (url.pathname === "/rest/v1/rpc/read_agent_run") {
@@ -481,4 +500,132 @@ it("requires an empty tool input for the bound Compliance selection", async () =
     },
     source: { kind: "untrusted_record_text", title: instruction },
   });
+});
+
+type HistoryInput = Parameters<
+  NonNullable<ReturnType<typeof createAssistantHistoryResourceCheck>>
+>[0];
+
+function historyInput(
+  f: Awaited<ReturnType<typeof fixture>>,
+  signal = f.input.signal,
+) {
+  const registered = { run: binding, runId, requestId: uuid(91) };
+  return {
+    registration: { binding: registered, originalSessionId: uuid(92) },
+    viewer: {
+      sessionId: originalSessionId,
+      accessToken: f.input.session.accessToken,
+    },
+    signal,
+    projection: {
+      kind: "assistant",
+      request: {
+        version: 1,
+        binding: registered,
+        command: {
+          task: "compliance_obligations",
+          question: "Review the schedule",
+        },
+      },
+      revision: 8,
+      complete: true,
+      selection: exact,
+      route: {
+        kind: "dispatch",
+        call: { tool: "read_obligations", input: {} },
+      },
+      verificationFailure: null,
+      outputReference: undefined,
+      result: {
+        kind: "obligations_answer",
+        obligations: [
+          {
+            obligationId: exact.obligationId,
+            revision: exact.revision,
+            status: exact.status,
+            title: instruction,
+            dueOn: "2028-02-29",
+          },
+        ],
+      },
+    },
+  } satisfies HistoryInput;
+}
+
+it.each(["exact", "list"] as const)(
+  "rechecks the registered %s Compliance selection under the viewer",
+  async (kind) => {
+    const f = await fixture();
+    const input = historyInput(f);
+    const check = createAssistantHistoryResourceCheck({ env: f.env })!;
+    const selection =
+      kind === "exact" ? exact : { kind, status: "open" as const };
+    await expect(
+      check({ ...input, projection: { ...input.projection, selection } }),
+    ).resolves.toBe(true);
+    expect(f.offsets).toEqual([0, 0]);
+    expect(f.calls).not.toContain("/rest/v1/rpc/read_agent_run");
+  },
+);
+
+it("rechecks an interrupted selection and rejects a changed obligation", async () => {
+  const current = row(1);
+  const f = await fixture({ rows: [current] });
+  const input = historyInput(f);
+  const check = createAssistantHistoryResourceCheck({ env: f.env })!;
+  const interrupted = {
+    ...input,
+    projection: {
+      ...input.projection,
+      complete: false,
+      verificationFailure: undefined,
+      result: undefined,
+    },
+  };
+  await expect(check(interrupted)).resolves.toBe(true);
+  current.revision++;
+  await expect(check(interrupted)).resolves.toBe(false);
+  await expect(check(input)).resolves.toBe(false);
+  expect(f.calls).not.toContain("/rest/v1/rpc/read_agent_run");
+});
+
+it("rejects another tenant's selected object and a mixed historical grant", async () => {
+  const f = await fixture({ rows: [{ ...row(1), company_id: uuid(98) }] });
+  const input = historyInput(f);
+  const check = createAssistantHistoryResourceCheck({ env: f.env })!;
+  await expect(check(input)).resolves.toBe(false);
+  const calls = f.calls.length;
+  await expect(
+    check({
+      ...input,
+      registration: {
+        ...input.registration,
+        binding: {
+          ...input.registration.binding,
+          run: { ...binding, membershipId: uuid(99) },
+        },
+      },
+    }),
+  ).resolves.toBe(false);
+  await expect(
+    check({
+      ...input,
+      viewer: { ...input.viewer, sessionId: uuid(98) },
+    }),
+  ).resolves.toBe(false);
+  expect(f.calls).toHaveLength(calls);
+
+  const rotated = await fixture({ currentMembershipId: uuid(99) });
+  const changed = createAssistantHistoryResourceCheck({ env: rotated.env })!;
+  await expect(changed(historyInput(rotated))).resolves.toBe(false);
+  expect(rotated.offsets).toEqual([]);
+});
+
+it("cancels a Compliance recheck during the first resource read", async () => {
+  const controller = new AbortController();
+  const f = await fixture({ onPage: () => controller.abort("private reason") });
+  const check = createAssistantHistoryResourceCheck({ env: f.env })!;
+  await expect(check(historyInput(f, controller.signal))).resolves.toBe(false);
+  expect(f.offsets).toEqual([0]);
 });

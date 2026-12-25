@@ -9,6 +9,7 @@ import {
   type LedgerSnapshot,
 } from "../../../../../packages/agent/src/skills/ledger/answer.ts";
 import { answerVaultQuestion } from "../../../../../packages/agent/src/skills/vault/answer.ts";
+import { createAssistantHistoryResourceCheck } from "../history/resources/index.ts";
 import { createAgentRunReaders } from "./index.ts";
 import {
   document,
@@ -121,6 +122,7 @@ async function equityFixture(
   let heads = 0;
   let requests = 0;
   let runEnded = false;
+  let advancedRevision = false;
   const server = createServer(async (request, response) => {
     requests++;
     const send = (body: unknown, status = 200) => {
@@ -208,7 +210,9 @@ async function equityFixture(
       heads++;
       const last = rows.at(-1)!;
       const advanced =
-        change === "revision" || (change === "late_revision" && pages);
+        advancedRevision ||
+        change === "revision" ||
+        (change === "late_revision" && pages);
       exact(
         [
           {
@@ -268,6 +272,12 @@ async function equityFixture(
     controller,
     pages: () => pages,
     requests: () => requests,
+    settle() {
+      runEnded = true;
+    },
+    advanceRevision() {
+      advancedRevision = true;
+    },
   };
 }
 
@@ -398,4 +408,123 @@ test("uses audited page evidence and detects omitted vault lookahead under a row
     reviewed: [],
   });
   expect(f.audits).toHaveLength(8);
+});
+
+test("rechecks the dated ledger of a settled draft without enabling active readers", async () => {
+  const f = await equityFixture();
+  const answer = await answerLedger(
+    grant,
+    ledgerCall,
+    ledgerSelection,
+    f.readers.readLedger!,
+  );
+  if (answer.status !== "answered") throw new Error("Expected an answer");
+
+  const binding = { run, runId, requestId: id(6) };
+  const input = {
+    registration: { binding, originalSessionId: id(7) },
+    viewer: {
+      sessionId: originalSessionId,
+      accessToken: f.input.session.accessToken,
+    },
+    signal: f.controller.signal,
+    projection: {
+      kind: "assistant",
+      revision: 8,
+      complete: true,
+      selection: null,
+      route: {
+        kind: "dispatch",
+        call: { tool: "read_cap_table", input: { asOf } },
+      },
+      verificationFailure: null,
+      outputReference: undefined,
+      request: {
+        version: 1,
+        binding,
+        command: {
+          task: "equity_cap_table",
+          ...ledgerSelection,
+          output: "record_summary",
+        },
+      },
+      result: {
+        kind: "record_draft",
+        ledger: {
+          question: answer.question,
+          value: answer.value,
+          evidence: answer.evidence,
+        },
+        vault: null,
+        partialSearch: false,
+      },
+    },
+  } as const;
+  const check = createAssistantHistoryResourceCheck({ env: f.env });
+  if (!check) throw new Error("Expected a history resource checker");
+  f.settle();
+  await expect(check(input)).resolves.toBe(true);
+  await expect(
+    answerLedger(grant, ledgerCall, ledgerSelection, f.readers.readLedger!),
+  ).resolves.toMatchObject({ status: "denied" });
+
+  const ledger = {
+    ...input.projection.result.ledger,
+    evidence: {
+      ...answer.evidence,
+      lines: [
+        { ...answer.evidence.lines[0], rowId: id(999) },
+        ...answer.evidence.lines.slice(1),
+      ],
+    },
+  };
+  await expect(
+    check({
+      ...input,
+      projection: {
+        ...input.projection,
+        result: { ...input.projection.result, ledger },
+      },
+    }),
+  ).resolves.toBe(false);
+
+  const earlier = "2024-01-01";
+  await expect(
+    check({
+      ...input,
+      projection: {
+        ...input.projection,
+        request: {
+          ...input.projection.request,
+          command: { ...input.projection.request.command, asOf: earlier },
+        },
+        route: {
+          kind: "dispatch",
+          call: { tool: "read_cap_table", input: { asOf: earlier } },
+        },
+        result: {
+          ...input.projection.result,
+          ledger: {
+            ...input.projection.result.ledger,
+            evidence: { ...answer.evidence, asOf: earlier },
+          },
+        },
+      },
+    }),
+  ).resolves.toBe(false);
+
+  f.advanceRevision();
+  await expect(check(input)).resolves.toBe(false);
+  await expect(
+    check({
+      ...input,
+      projection: {
+        ...input.projection,
+        complete: false,
+        route: undefined,
+        verificationFailure: undefined,
+        result: undefined,
+      },
+    }),
+  ).resolves.toBe(false);
 });
