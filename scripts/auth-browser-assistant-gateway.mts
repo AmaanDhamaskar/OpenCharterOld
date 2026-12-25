@@ -292,7 +292,7 @@ export async function verifyAssistantGateway({
       p_wrapped_key: wrapped,
     },
   );
-  requireCheck(selected.ok, "Vault could not open the initialized company key.");
+  requireCheck(selected.ok, "Vault could not read the company key.");
   const stored: unknown = await selected.json();
   requireCheck(
     !isDeepStrictEqual(stored, wrapped),
