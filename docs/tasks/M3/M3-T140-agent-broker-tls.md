@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T140-agent-broker-tls |
 | Base | milestone/M3 |
 | Depends on | T138 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Protect the private broker and related web Agent requests under unsafe TLS configuration.
+
+- in_progress — Verify HTTPS peer identity in the web broker and guard web Agent dispatch. Test the ambient TLS override with a synthetic peer.

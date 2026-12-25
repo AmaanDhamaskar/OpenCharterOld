@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T141-agent-shared-worker-privacy |
 | Base | milestone/M3 |
 | Depends on | T138 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Cover shared worker dependencies identified during the second review.
+
+- in_progress — Guard inherited worker transport calls used by Agent flows. Keep coverage separate from T139.

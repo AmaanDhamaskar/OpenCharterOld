@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T139-worker-agent-rpc-privacy |
 | Base | milestone/M3 |
 | Depends on | T138 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Audit round 2 requires guard coverage beyond the three T138 paths.
+
+- in_progress — Guard direct Agent RPCs including polling, decisions and history. Check all Agent worker native clients and fetch.
