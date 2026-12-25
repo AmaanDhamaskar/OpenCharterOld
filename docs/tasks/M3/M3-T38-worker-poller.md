@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T38-worker-poller |
 | Base | milestone/M3 |
 | Depends on | T29, T30, T35, T37, T55, T58, T67, T78, T84, T92, T108, T117 |
@@ -56,3 +56,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T108. Distinguish an intermediate job completed with release from a retryable release. Do not settle any job twice.
 
 - todo — Also depends on M3-T117. Require the exact claim verification through T58 before dispatch.
+
+- in_progress — Connect T37 and T92 to explicit opt-in polling. Supply the Compliance clock, time zone and lead interval. Verify exact claims and avoid duplicate settlement or effects on recovery.
