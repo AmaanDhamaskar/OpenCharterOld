@@ -284,3 +284,8 @@ SQL
 journal_key_race journal-key-reuse false
 journal_key_race journal-key-expiry true
 echo 'A waiting journal initializer reused the committed Vault envelope while live and was denied after session expiry.'
+
+# Keep the journal key races at 05210, then install the closure receipt reader.
+sql history-receipt-migration >/dev/null 2>&1 < supabase/migrations/20261201005220_agent_history_action_receipts.sql ||
+  fail 'Could not apply the closure history receipt migration.'
+source scripts/db/agent_history_action_receipt_race_cases.sh
