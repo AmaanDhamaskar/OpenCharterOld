@@ -5,6 +5,7 @@ import { z } from "zod";
 import { supabaseConfig } from "../../auth/config.ts";
 import { getEquityWorkerSession } from "../../auth/session.ts";
 import { fetchFromSupabase } from "../../auth/supabase.ts";
+import { requireSafeAgentSupabaseTransport } from "../run/transport.ts";
 import { id, timestamp } from "./contracts.ts";
 
 export class LostApprovalReply extends Error {}
@@ -120,7 +121,11 @@ export async function openAdministrator(
   const config = supabaseConfig();
   if (!config) throw new Error("unavailable");
   const { url, key } = config;
-  const check = () => signal.throwIfAborted();
+  const check = () => {
+    signal.throwIfAborted();
+    requireSafeAgentSupabaseTransport();
+  };
+  check();
   const session = await getEquityWorkerSession(signal, check);
   check();
   if (session.status !== "authorized" || session.companyId !== companyId)

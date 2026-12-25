@@ -4,6 +4,7 @@ import { decodeProposalJsonBytes } from "@opencharter/equity/server";
 import { fetchFromSupabase } from "../../../auth/supabase.ts";
 import {
   AgentRunError,
+  requireSafeAgentSupabaseTransport,
   type RunActivity,
   type RunConnection,
 } from "../../run/transport.ts";
@@ -40,6 +41,7 @@ export async function requestHistoryPage(
   inputs: Record<string, string | number>,
 ) {
   check();
+  requireSafeAgentSupabaseTransport();
   const response = await fetchFromSupabase(
     new URL("/rest/v1/rpc/list_agent_history_runs", url),
     {

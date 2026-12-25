@@ -8,6 +8,7 @@ import {
   readVaultTermReview,
 } from "../../vault/term-review.ts";
 import { AgentRunError } from "../run/index.ts";
+import { requireSafeAgentSupabaseTransport } from "../run/transport.ts";
 import type { Run, Vault } from "./contracts.ts";
 
 type Citation = Vault["original"][number];
@@ -16,6 +17,11 @@ type VersionState = Pick<
   "hasPdf" | "pageCount" | "proposalCount" | "proposals" | "decisions"
 >;
 
+export const readAgentVaultReview: typeof readVaultTermReview = (...args) => {
+  requireSafeAgentSupabaseTransport();
+  return readVaultTermReview(...args);
+};
+
 export async function readSelectedVersion(
   run: Run,
   { documentId, versionId }: Pick<Citation, "documentId" | "versionId">,
@@ -23,6 +29,7 @@ export async function readSelectedVersion(
   signal: AbortSignal,
 ) {
   const { companyId, userId, workspace } = run;
+  requireSafeAgentSupabaseTransport();
   const selected = await getVaultVersion(
     {
       documentId,
@@ -56,7 +63,7 @@ export async function verifyVault(
   const versions = new Map<string, VersionState>();
   for (const citations of pages.values()) {
     const { documentId, versionId, page, title } = citations[0];
-    const result = await readVaultTermReview(
+    const result = await readAgentVaultReview(
       {
         companyId: run.companyId,
         userId: run.userId,

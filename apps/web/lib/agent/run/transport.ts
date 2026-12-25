@@ -1,5 +1,6 @@
 import "server-only";
 
+import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent-network-diagnostics";
 import { decodeProposalJsonBytes } from "@opencharter/equity/server";
 import type { supabaseConfig } from "../../auth/config.ts";
 import { fetchFromSupabase } from "../../auth/supabase.ts";
@@ -16,6 +17,16 @@ export class AgentRunError extends Error {
   ) {
     super(code);
     this.name = "AgentRunError";
+  }
+}
+
+export function requireSafeAgentSupabaseTransport() {
+  // Shared Auth and Data API fetches use Node's ambient TLS setting.
+  if (
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0" ||
+    hasUnsafeAgentNetworkDiagnostics()
+  ) {
+    throw new AgentRunError("unavailable");
   }
 }
 
@@ -52,6 +63,7 @@ export async function requestAgentRunJson(
   payload?: string,
 ): Promise<unknown> {
   check();
+  requireSafeAgentSupabaseTransport();
   let response: Response;
   try {
     response = await fetchFromSupabase(new URL(path, url), {

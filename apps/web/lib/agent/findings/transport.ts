@@ -2,7 +2,11 @@ import "server-only";
 
 import { decodeProposalJsonBytes } from "@opencharter/equity/server";
 import { fetchFromSupabase } from "../../auth/supabase.ts";
-import type { RunActivity, RunConnection } from "../run/transport.ts";
+import {
+  requireSafeAgentSupabaseTransport,
+  type RunActivity,
+  type RunConnection,
+} from "../run/transport.ts";
 
 export class LostFindingReply extends Error {}
 
@@ -32,6 +36,7 @@ export async function requestFindingJson(
 ) {
   const limit = name === "list_workspace_findings" ? 40 * 1024 : 4 * 1024;
   check();
+  requireSafeAgentSupabaseTransport();
   const response = await fetchFromSupabase(
     new URL("/rest/v1/rpc/" + name, url),
     {

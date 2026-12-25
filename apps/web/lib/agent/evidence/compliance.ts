@@ -12,6 +12,7 @@ import { utcTimestamp } from "../../compliance/schemas.ts";
 import type { ComplianceReadControls } from "../../compliance/access.ts";
 import {
   requestAgentRunJson,
+  requireSafeAgentSupabaseTransport,
   type RunActivity,
   type RunConnection,
 } from "../run/transport.ts";
@@ -42,11 +43,16 @@ function fact(row: Obligation): Obligations[number] {
   };
 }
 
+export const readAgentObligation: typeof getObligation = (...args) => {
+  requireSafeAgentSupabaseTransport();
+  return getObligation(...args);
+};
+
 export async function readExactObligation(
   { obligationId, revision, status }: ExactSelection,
   controls: ComplianceReadControls,
 ) {
-  const row = await getObligation({ obligationId }, controls);
+  const row = await readAgentObligation({ obligationId }, controls);
   if (!row || row.revision !== revision || row.status !== status)
     throw new AgentRunError("forbidden");
   return fact(row);
@@ -62,6 +68,7 @@ async function readSelectedList(
   // Even a short response can have more rows under a lower Data API row cap.
   while (facts.length <= factLimit) {
     controls.signal.throwIfAborted();
+    requireSafeAgentSupabaseTransport();
     const { items } = await listObligations(
       { cursor, status, limit: factLimit + 1 - facts.length },
       controls,
