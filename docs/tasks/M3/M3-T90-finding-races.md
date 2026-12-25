@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T90-finding-races |
 | Base | milestone/M3 |
 | Depends on | T73, T89 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Race T32 filings against duplicate work and T89 dismissal with deterministic database barriers. Keep existing hosted checks mandatory.
 
 - in_review — PR #349 at ae76e22. Hosted run 51695485579 passed. Independent review assigned. Round 1 checks observed lock waits, both commit orders, exact receipts, authority changes and retained dismissal history.
+
+- changes_requested — Round 1 on PR #349. Fixture table lacks direct RLS mutation tests.
