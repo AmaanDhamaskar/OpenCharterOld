@@ -2,7 +2,7 @@
 
 import { Button } from "@opencharter/ui";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import {
   ClosureConfirmation,
@@ -25,7 +25,11 @@ import {
 
 type ProposalProps = EvidenceChoiceLoaders & {
   obligation: DisplayedObligation;
-  confirmSelection: (documentId: string, versionId: string) => Promise<boolean>;
+  storageKey: string;
+  confirmSelection: (
+    documentId: string,
+    versionId: string,
+  ) => Promise<string | null>;
 };
 
 export function ClosureProposal(props: ProposalProps) {
@@ -51,8 +55,34 @@ const progressLabels = {
   verifying: "Verifying the proposal.",
 };
 
+const submissionEvent = "opencharter:closure-submission";
+
+function subscribeToSubmission(listener: () => void) {
+  window.addEventListener(submissionEvent, listener);
+  return () => window.removeEventListener(submissionEvent, listener);
+}
+
+function wasDispatched(storageKey: string) {
+  try {
+    return sessionStorage.getItem(storageKey) === "unconfirmed";
+  } catch {
+    return false;
+  }
+}
+
+function rememberDispatch(storageKey: string, unconfirmed: boolean) {
+  try {
+    if (unconfirmed) sessionStorage.setItem(storageKey, "unconfirmed");
+    else sessionStorage.removeItem(storageKey);
+    window.dispatchEvent(new Event(submissionEvent));
+  } catch {
+    // The current request still reports uncertainty if storage is unavailable.
+  }
+}
+
 function ProposalInteraction({
   obligation,
+  storageKey,
   confirmSelection,
   ...loaders
 }: ProposalProps) {
@@ -63,18 +93,28 @@ function ProposalInteraction({
     version: null,
   });
   const button = useRef<HTMLButtonElement>(null);
+  const ownsMarker = useRef(false);
+  const [dispatched, setDispatched] = useState(false);
+  const unconfirmed = useSyncExternalStore(
+    subscribeToSubmission,
+    () => wasDispatched(storageKey),
+    () => false,
+  );
 
   const transport = Object.assign(
     async (submission: AssistantSubmission, signal: AbortSignal) => {
       if (submission.command.task !== "compliance_close") throw new Error();
       const { document_id, document_version_id } = submission.command.evidence;
-      const available = await confirmSelection(
+      const confirmation = await confirmSelection(
         document_id,
         document_version_id,
       );
       signal.throwIfAborted();
-      if (!available) throw new Error();
-      return browser.transport(submission, signal);
+      if (!confirmation) throw new Error();
+      ownsMarker.current = !wasDispatched(storageKey);
+      rememberDispatch(storageKey, true);
+      setDispatched(true);
+      return browser.transport(submission, signal, confirmation);
     },
     { reset: browser.reset },
   );
@@ -86,20 +126,33 @@ function ProposalInteraction({
     state.kind === "result" && state.result.kind === "pending_action"
       ? state.result
       : undefined;
-  const uncertain = !idle && !busy && !pending;
+  const interrupted = !idle && !busy && !pending;
+  useEffect(() => {
+    if (pending && ownsMarker.current) rememberDispatch(storageKey, false);
+  }, [pending, storageKey]);
+
   const current = buildClosureReview(obligation, selection);
   const detail = obligationPath(obligation.id);
 
   let message = "";
   if (busy) {
-    message = state.step ? progressLabels[state.step] : "Checking selection…";
+    message = state.step
+      ? progressLabels[state.step]
+      : dispatched
+        ? "Submitting proposal…"
+        : "Checking selection…";
   } else if (pending) {
     message = "Proposal pending approval.";
-  } else if (uncertain) {
+  } else if (interrupted && dispatched) {
     message =
       state.kind === "interrupted" && state.reason === "cancelled"
-        ? "Stopped waiting for confirmation."
-        : "Could not confirm the proposal. The obligation, evidence or access may have changed.";
+        ? "Stopped waiting. The proposal may already be recorded."
+        : "Could not confirm the proposal. It may already be recorded.";
+  } else if (interrupted) {
+    message = "Could not submit the proposal. Reload to check your selection.";
+  } else if (unconfirmed) {
+    message =
+      "An earlier submission in this tab may have recorded a proposal.";
   }
 
   return (
@@ -144,11 +197,11 @@ function ProposalInteraction({
       <p role="status" aria-atomic="true">
         {message}
       </p>
-      {(busy || uncertain) && (
+      {(busy || unconfirmed || (interrupted && dispatched)) && (
         <p>
           {busy
-            ? "If you leave or stop waiting, check the approvals inbox before submitting again."
-            : "Check the approvals inbox before submitting again. Reload the obligation for current records."}
+            ? "If you leave or stop waiting after submission, a proposal may still be recorded."
+            : "Verify the outcome before submitting another proposal for this obligation."}
         </p>
       )}
       {pending && <AssistantResults result={pending} />}

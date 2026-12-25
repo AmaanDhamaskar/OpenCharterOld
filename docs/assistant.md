@@ -25,14 +25,21 @@ and the exact version. Documents outside Compliance and privileged documents are
 excluded. Historical versions remain eligible when the exact version is available.
 **Review proposal** shows the displayed obligation revision, document and version
 identifiers, and proposed effect. **Submit proposal** sends that selection through
-the authenticated web broker to the worker. The worker records a proposal for
-separate approval. The obligation stays open.
+the authenticated web broker to the worker. The broker requires a single-use
+confirmation of that exact command under the original session and grant.
+Confirmations expire after one minute. Serve the selection action and the
+broker POST from the same Node web process, as for assistant source references.
+An expired confirmation or process restart requires a fresh selection.
+The worker records a proposal for separate approval. The obligation stays open.
 
-If the selection or access changes, reload the obligation and select again. If
-you stop waiting, navigate away during submission, or cannot confirm the
-response, check the approvals inbox before submitting again. Stopping the
-request in the browser can leave a proposal already recorded. The proposal flow
-uses the same broker and worker configuration below.
+If the selection or access changes before submission, reload the obligation and
+select again. After sending a proposal request, stopping or leaving can interrupt
+the response even if the worker records the proposal. A failed response can also
+leave the outcome unknown. The proposal page shows an unresolved submission
+warning when you return in the same browser tab and session storage is
+available. Wait until the outcome can be verified before submitting another
+proposal for that obligation. The proposal flow uses the same broker and worker
+configuration below.
 
 Open a citation to inspect the exact verified ledger posting or document
 span. A citation carries an opaque reference in memory and expires after

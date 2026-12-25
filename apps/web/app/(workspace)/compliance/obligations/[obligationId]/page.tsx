@@ -1,7 +1,10 @@
 import { PageHeader } from "@opencharter/ui";
 import { notFound, redirect } from "next/navigation";
-import { withClosureSelection } from "../../../../../lib/agent/closure-selection.ts";
-import { readSelectedVersion } from "../../../../../lib/agent/evidence/vault.ts";
+import {
+  closureSubmissionStorageKey,
+  confirmClosureSelection,
+  withClosureSelection,
+} from "../../../../../lib/agent/closure-selection.ts";
 import { getComplianceAccess } from "../../../../../lib/compliance/access";
 import {
   getObligation,
@@ -83,17 +86,12 @@ export default async function ObligationPage({
 
     async function confirmSelection(documentId: string, versionId: string) {
       "use server";
-      return withClosureSelection(
+      return confirmClosureSelection(
         displayed,
         authorityAtRender,
-        async ({ authority, controls }) =>
-          !!(await readSelectedVersion(
-            authority.run,
-            { documentId, versionId },
-            controls.bearer,
-            controls.signal,
-          )),
-      ).catch(() => false);
+        documentId,
+        versionId,
+      ).catch(() => null);
     }
 
     return (
@@ -102,6 +100,7 @@ export default async function ObligationPage({
         <ClosureProposal
           key={`${row.id}:${row.revision}`}
           obligation={obligation}
+          storageKey={closureSubmissionStorageKey(authorityAtRender, row.id)}
           loadDocuments={loadDocuments}
           loadVersions={loadVersions}
           confirmSelection={confirmSelection}

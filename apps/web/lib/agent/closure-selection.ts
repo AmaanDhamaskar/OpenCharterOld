@@ -4,7 +4,13 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { ComplianceReadControls } from "../compliance/access.ts";
 import type { ObligationTarget } from "../compliance/operations.ts";
+import {
+  closureAuthority,
+  rememberClosureConfirmation,
+  type ClosureSelectionAuthority,
+} from "./closure-confirmation.ts";
 import { readExactObligation } from "./evidence/compliance.ts";
+import { readSelectedVersion } from "./evidence/vault.ts";
 import {
   AgentRunError,
   openAgentRunSession,
@@ -28,16 +34,12 @@ async function readScope(activity: RunActivity) {
     bearer,
     signal: activity.signal,
   };
-  const authority = {
-    run,
-    // The encrypted server action captures the digest, never the bearer.
-    sessionDigest: createHash("sha256").update(bearer).digest("hex"),
-  };
+  // The encrypted server action captures the digest, keeping the bearer here.
+  const authority = closureAuthority(run, bearer);
   return { authority, controls };
 }
 
 type ClosureScope = Awaited<ReturnType<typeof readScope>>;
-export type ClosureSelectionAuthority = ClosureScope["authority"];
 
 /** Check the displayed obligation and original authority around each read. */
 export function withClosureSelection<T>(
@@ -73,4 +75,45 @@ export function withClosureSelection<T>(
       return result;
     },
   );
+}
+
+/** Issue the broker a single-use confirmation after the final grant check. */
+export async function confirmClosureSelection(
+  displayed: ObligationTarget,
+  expected: ClosureSelectionAuthority,
+  documentId: string,
+  versionId: string,
+) {
+  const available = await withClosureSelection(
+    displayed,
+    expected,
+    ({ authority, controls }) =>
+      readSelectedVersion(
+        authority.run,
+        { documentId, versionId },
+        controls.bearer,
+        controls.signal,
+      ),
+  );
+  if (!available) throw new AgentRunError("forbidden");
+  return rememberClosureConfirmation(
+    {
+      task: "compliance_close",
+      obligationId: displayed.obligationId,
+      obligationRevision: displayed.revision,
+      evidence: { document_id: documentId, document_version_id: versionId },
+    },
+    expected,
+  );
+}
+
+export function closureSubmissionStorageKey(
+  authority: ClosureSelectionAuthority,
+  obligationId: string,
+) {
+  const { companyId, userId } = authority.run;
+  const scope = createHash("sha256")
+    .update(JSON.stringify([companyId, userId, obligationId]))
+    .digest("hex");
+  return "opencharter.closure-submission." + scope;
 }

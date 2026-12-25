@@ -92,6 +92,7 @@ export function createAssistantBrowserTransport() {
   async function transport(
     submission: AssistantSubmission,
     cancellation: AbortSignal,
+    closureConfirmation?: string,
   ) {
     reset();
     const controller = new AbortController();
@@ -100,7 +101,10 @@ export function createAssistantBrowserTransport() {
     active = attempt;
     signal.throwIfAborted();
 
-    const response = await post("/api/agent", submission, signal);
+    const payload = closureConfirmation
+      ? { ...submission, closureConfirmation }
+      : submission;
+    const response = await post("/api/agent", payload, signal);
     if (signal.aborted) {
       discard(response);
       signal.throwIfAborted();

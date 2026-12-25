@@ -8,6 +8,10 @@ type Evidence = { documentId: string; versionId: string };
 const evidenceTitle = "Fictional filing confirmation";
 const privilegedTitle = "Fictional privileged filing note";
 
+function closureResponse(response: { url(): string }) {
+  return new URL(response.url()).pathname === "/api/agent";
+}
+
 async function selectEvidence(page: Page, evidence: Evidence) {
   const review = page.getByRole("button", { name: "Review proposal" });
   await expect(review).toBeDisabled();
@@ -131,24 +135,34 @@ test("proposes the exact displayed closure through the worker under current Comp
     await editor.close();
   }
 
-  // The original, authenticated browser selection is stale at the broker.
-  const stale = await page.request.post("/api/agent", {
-    headers: { Origin: baseURL ?? "" },
-    data: command(1),
-  });
-  expect(stale.status()).toBe(403);
+  await page.getByRole("button", { name: "Review proposal" }).press("Enter");
+  await page
+    .getByRole("dialog", { name: "Confirm closure proposal" })
+    .getByRole("button", { name: "Submit proposal" })
+    .press("Enter");
+  await expect(page.getByText(/Could not submit the proposal/u)).toBeVisible();
   expect(actionCount()).toBe("0");
 
   await page.reload();
   const changedReview = await selectEvidence(page, selected);
   await expect(changedReview).toContainText("Obligation revision 2");
-  authEnvironment.query(`
-    update public.memberships set workspace_scopes = array['compliance', 'equity']
-    where company_id = '${companyId}' and user_id = '${finance.id}';
-  `);
+  await page.route(
+    "**/api/agent",
+    async (route) => {
+      // This POST is dispatched only after the server action confirms.
+      authEnvironment.query(`
+        update public.memberships set workspace_scopes = array['compliance', 'equity']
+        where company_id = '${companyId}' and user_id = '${finance.id}';
+      `);
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const changedResponse = page.waitForResponse(closureResponse);
   await changedReview
     .getByRole("button", { name: "Submit proposal" })
     .press("Enter");
+  expect((await changedResponse).status()).toBe(403);
   await expect(page.getByText(/Could not confirm the proposal/u)).toBeVisible();
   expect(actionCount()).toBe("0");
 
@@ -173,14 +187,18 @@ test("proposes the exact displayed closure through the worker under current Comp
   await page.reload();
   const finalReview = await selectEvidence(page, selected);
   await expect(finalReview).toContainText("Obligation revision 2");
-  const submitted = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === "/api/agent",
-  );
+  const submitted = page.waitForResponse(closureResponse);
   await finalReview
     .getByRole("button", { name: "Submit proposal" })
     .press("Enter");
   const response = await submitted;
-  expect(response.request().postDataJSON()).toEqual(command(2));
+  const { closureConfirmation, ...exactCommand } = response
+    .request()
+    .postDataJSON() as ReturnType<typeof command> & {
+    closureConfirmation?: string;
+  };
+  expect(typeof closureConfirmation).toBe("string");
+  expect(exactCommand).toEqual(command(2));
   await expectAssistantReply(response, "pending_action", actionCount);
   await expect(page.getByText("Proposal pending approval.")).toBeVisible();
   await expect(
@@ -211,3 +229,85 @@ test("proposes the exact displayed closure through the worker under current Comp
     page.getByRole("link", { name: "Propose closure" }),
   ).toBeVisible();
 });
+
+const interruptions = ["stop waiting", "navigate away", "lost response"];
+
+for (const interruption of interruptions) {
+  test(`keeps a dispatched closure uncertain after ${interruption}`, async ({
+    page,
+    createUser,
+    authEnvironment,
+  }) => {
+    test.setTimeout(90_000);
+    const { companyId, closure: selected } =
+      authBrowserSettings().agentFixture;
+    const finance = await createUser({
+      companyId,
+      role: "finance",
+      workspaceScopes: ["compliance"],
+    });
+    await signIn(page, finance);
+    const detail = await addObligation(page, "Fictional interrupted closure");
+    const obligationId = detail.split("/").at(-1);
+    const proposalPath = `${detail}?mode=propose`;
+    await page.goto(proposalPath);
+    const review = await selectEvidence(page, selected);
+    let brokerStatus: number | undefined;
+    let dropReply: (() => Promise<void>) | undefined;
+    await page.route("**/api/agent", async (route) => {
+      const response = await route.fetch();
+      brokerStatus = response.status();
+      dropReply = () => route.abort().catch(() => {});
+      await response.dispose();
+    });
+    try {
+      await review
+        .getByRole("button", { name: "Submit proposal" })
+        .press("Enter");
+      await expect.poll(() => brokerStatus, { timeout: 30_000 }).toBe(200);
+      const stop = page.getByRole("button", { name: "Stop waiting" });
+      const back = page.getByRole("link", { name: "Back to obligation" });
+      if (interruption === "stop waiting") {
+        await stop.press("Enter");
+        await expect(
+          page.getByText(
+            "Stopped waiting. The proposal may already be recorded.",
+          ),
+        ).toBeVisible();
+      } else if (interruption === "lost response") {
+        await dropReply?.();
+        await expect(
+          page.getByText(
+            "Could not confirm the proposal. It may already be recorded.",
+          ),
+        ).toBeVisible();
+      }
+      await back.press("Enter");
+      await expect(page).toHaveURL(detail);
+      await page.getByRole("link", { name: "Propose closure" }).press("Enter");
+      await expect(page).toHaveURL(proposalPath);
+      await expect(
+        page.getByText(
+          "An earlier submission in this tab may have recorded a proposal.",
+        ),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          "Verify the outcome before submitting another proposal for this obligation.",
+        ),
+      ).toBeVisible();
+      await expect(page.getByText("Proposal pending approval.")).toHaveCount(0);
+      expect(
+        authEnvironment.query(`
+          select count(*)
+          from opencharter_private.agent_actions a
+          join public.obligations o on (o.company_id, o.id) = (a.company_id, a.obligation_id)
+          where a.company_id = '${companyId}' and a.obligation_id = '${obligationId}'
+            and a.actor_id = '${finance.id}' and o.status = 'open' and o.revision = 1;
+        `),
+      ).toBe("1");
+    } finally {
+      await dropReply?.();
+    }
+  });
+}

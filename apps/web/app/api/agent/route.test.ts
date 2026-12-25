@@ -18,6 +18,10 @@ import {
   vi,
 } from "vitest";
 import {
+  confirmClosureSelection,
+  withClosureSelection,
+} from "../../../lib/agent/closure-selection.ts";
+import {
   createAssistantResultReference,
   rememberAssistantRelease,
 } from "../../../lib/agent/source/handoff.ts";
@@ -78,6 +82,18 @@ const input = {
     status: "open",
   },
 };
+const closure = {
+  workspace: "compliance",
+  command: {
+    task: "compliance_close",
+    obligationId: obligation,
+    obligationRevision: 3,
+    evidence: {
+      document_id: document,
+      document_version_id: version,
+    },
+  },
+} as const;
 const membership = {
   company_id: company,
   user_id: user,
@@ -539,23 +555,74 @@ it("withholds a forged fact from a correctly bound compromised worker", async ()
   expect(reads).toBe(1);
 });
 
+async function confirmClosure() {
+  const target = { companyId: company, obligationId: obligation, revision: 3 };
+  const original = await withClosureSelection(
+    target,
+    undefined,
+    async ({ authority }) => authority,
+  );
+  return confirmClosureSelection(target, original, document, version);
+}
+
+it.each(["session", "grant", "evidence", "obligation", "expiry"])(
+  "rejects a confirmed closure when the %s changes before registration",
+  async (change) => {
+    expectedTask = "compliance_close";
+    const closureConfirmation = await confirmClosure();
+    const body = {
+      ...closure,
+      command: { ...closure.command },
+      closureConfirmation,
+    };
+    if (change === "session") {
+      const changedSession = fixtureIdentity({ sessionId: id(42) });
+      mocks.session.mockImplementation(() => changedSession);
+    }
+    if (change === "grant") {
+      memberRows = [
+        { ...membership, updated_at: "2026-12-01T01:02:03.123457Z" },
+      ];
+    }
+    if (change === "evidence") {
+      body.command.evidence = {
+        ...body.command.evidence,
+        document_version_id: id(41),
+      };
+    }
+    if (change === "obligation") {
+      mocks.obligation.mockReturnValue({ ...obligationRow, revision: 4 });
+    }
+    if (change === "expiry") {
+      vi.spyOn(performance, "now").mockReturnValue(performance.now() + 60_001);
+    }
+
+    const response = await submit({ body: JSON.stringify(body) });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ code: "forbidden" });
+    expect(creates).toHaveLength(0);
+    expect(observed).toHaveLength(0);
+  },
+);
+
+it("requires confirmation only for a closure", async () => {
+  const missing = await submit({ body: JSON.stringify(closure) });
+  expect(missing.status).toBe(403);
+  const extra = await submit({
+    body: JSON.stringify({ ...input, closureConfirmation: id(42) }),
+  });
+  expect(extra.status).toBe(400);
+  expect(creates).toHaveLength(0);
+  expect(observed).toHaveLength(0);
+});
+
 it.each([true, false])(
   "checks the original proposer's receipt before release (committed: %s)",
   async (committed) => {
     expectedTask = "compliance_close";
     readStatus = "running";
-    const body = JSON.stringify({
-      workspace: "compliance",
-      command: {
-        task: expectedTask,
-        obligationId: obligation,
-        obligationRevision: 3,
-        evidence: {
-          document_id: document,
-          document_version_id: version,
-        },
-      },
-    });
+    const closureConfirmation = await confirmClosure();
+    const body = JSON.stringify({ ...closure, closureConfirmation });
     const proposedAt = new Date(Date.now() - 60_000).toISOString();
     const expiresAt = new Date(
       Date.parse(proposedAt) + 86_400_000,
@@ -603,6 +670,12 @@ it.each([true, false])(
     expect(reads).toBe(committed ? 2 : 1);
     const headers = observed[0].headers;
     expect(headers["x-opencharter-agent-selection"]).toBeUndefined();
+    expect(observed[0].request.command).toEqual(closure.command);
+
+    const replay = await submit({ body });
+    expect(replay.status).toBe(403);
+    expect(creates).toHaveLength(2);
+    expect(observed).toHaveLength(1);
   },
 );
 

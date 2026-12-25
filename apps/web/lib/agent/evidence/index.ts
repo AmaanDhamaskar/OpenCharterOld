@@ -13,6 +13,10 @@ import { EquityLedgerReadError } from "../../equity/ledger-read.ts";
 import { interpretFinancingQuestion } from "../../equity/simulator-question.ts";
 import { VaultError } from "../../vault/index.ts";
 import {
+  closureAuthority,
+  consumeClosureConfirmation,
+} from "../closure-confirmation.ts";
+import {
   AgentRunError,
   openAgentRunSession,
   readAgentRunGrant,
@@ -28,6 +32,7 @@ import {
 } from "./compliance.ts";
 import {
   complianceSelectionSchema,
+  id,
   utcMicros,
   type Command,
   type Result,
@@ -41,6 +46,7 @@ const submission = z.strictObject({
     (value) => typeof value === "object" && value !== null,
   ),
   complianceSelection: complianceSelectionSchema.optional(),
+  closureConfirmation: id.optional(),
 });
 
 function denied(error: unknown) {
@@ -63,10 +69,13 @@ export function authorizeAssistantSelection(
   return withAgentRunDeadline(cancellation, async (activity) => {
     const submitted = submission.safeParse(structuredClone(input));
     if (!submitted.success) throw new AgentRunError("invalid_request");
-    const { workspace, complianceSelection } = submitted.data;
+    const { workspace, complianceSelection, closureConfirmation } =
+      submitted.data;
+    const { task } = submitted.data.command;
     if (
-      (submitted.data.command.task === "compliance_obligations") !==
-      (complianceSelection !== undefined)
+      (task === "compliance_obligations") !==
+        (complianceSelection !== undefined) ||
+      (task !== "compliance_close" && closureConfirmation !== undefined)
     ) {
       throw new AgentRunError("invalid_request");
     }
@@ -76,7 +85,7 @@ export function authorizeAssistantSelection(
     const run = await readAgentRunGrant(
       session,
       workspace,
-      submitted.data.command.task,
+      task,
       activity,
     );
     // The temporary IDs exercise T39's command schema before any registration.
@@ -122,6 +131,11 @@ export function authorizeAssistantSelection(
         );
       }
       if (command.task === "compliance_close") {
+        consumeClosureConfirmation(
+          closureConfirmation,
+          command,
+          closureAuthority(run, bearer),
+        );
         await readExactObligation(
           {
             kind: "exact",
