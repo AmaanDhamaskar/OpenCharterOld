@@ -28,6 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Confirm native cancellation state before trusting a signal. Reject malformed or shadowed signals with a fixed error before any request. Use trusted cancellation state during dispatch, stream handling and cleanup. Never propagate an accessor exception, cause or raw abort reason.
+- [ ] Test a signal prototype without native state, a throwing override and genuine cancellation before and after dispatch. Preserve SDK compatibility, deadlines and previously verified protections.
 - [ ] Use the T138 diagnostics guard before dispatch and reject insecure ambient TLS for HTTPS. Use a fresh, explicitly certificate- and hostname-verified native HTTPS request independent of all global pools, with no redirects, caching or retries. Limit destinations to caller-configured HTTPS or existing 127.0.0.1 HTTP development endpoints. Preserve ordinary local fetch behavior for the latter. Avoid logging request information, returning raw errors or exposing secrets.
 - [ ] Provide a documented, fetch-compatible surface for the actual Supabase Auth and Data API inputs used by the worker and web, including URL and string inputs, GET and JSON POST, headers and abort signals. Preserve statuses, response headers and streaming byte limits imposed by consumers. Fail closed for unsupported inputs. Request identity encoding, reject unexpected content coding and clean up on cancellation, abort or incomplete replies. Keep the new API Node-only and narrowly scoped.
 - [ ] Test with synthetic local peers and mocks. Warm the default pool without credentials against an untrusted HTTPS peer with certificate verification disabled in isolation. Restore verification and demonstrate that no protected request reaches it. Check verified success, refusal under unsafe settings, redirect denial, response and cancellation behavior. Generate and discard any ephemeral keys without logging or committing them.
@@ -59,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #388 at 6484577. Hosted run 51859416423 passed. Independent review assigned. Verify the ASCII method fix and assess signal validation and fixed failure handling at the callback boundary.
 
 - changes_requested — Round 3 on PR #388. The error handler can read an invalid signal twice and surface a raw exception.
+
+- changes_requested — Task rewritten after round 3 under protocol §4.5. I checked the full PR and both fixes at 6484577. Method and options validation pass, but the failure path still consults an unverified signal accessor. Keep #388 open and reassign signal validation and redaction for a fresh review.
