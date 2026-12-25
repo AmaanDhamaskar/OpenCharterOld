@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T47-simulator-model |
 | Base | milestone/M3 |
 | Depends on | T22, T25, T40, T41, T115, T125 |
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — T125 owns worker drafting. T47 owns simulator integration and browser confirmation.
 
 - in_progress — Connect explicit simulator interpretation to T125 with authenticated T41 transport and independent T115 verification. Preserve the offline and editable confirmation paths.
+
+- in_review — PR #370 at 5f5a342. Hosted run 51762927642 passed. Independent review assigned. Opt-in agent interpretation passed the authenticated browser flow with models disabled and no ledger writes.
