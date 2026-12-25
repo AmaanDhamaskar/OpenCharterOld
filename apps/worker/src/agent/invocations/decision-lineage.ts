@@ -39,15 +39,13 @@ export type ReadDecisionLineage = (
   signal: AbortSignal,
 ) => Promise<DecisionLineage>;
 
-export function checkDecisionLineage(
+function checkDecisionLineage(
   reply: unknown,
-  action: z.output<typeof actionResolution>,
   privateValues: readonly string[],
 ) {
   const lineage = lineageSchema.parse(reply);
-  const { root } = lineage;
+  const { decision: action, root } = lineage;
   if (
-    !isDeepStrictEqual(lineage.decision, action) ||
     root.action_id === action.replacement_action_id ||
     Date.parse(root.proposed_at) >= Date.parse(root.expires_at) ||
     (root.action_id === action.action_id &&
@@ -62,4 +60,43 @@ export function checkDecisionLineage(
     throw new Error();
   }
   return lineage;
+}
+
+export async function readExactDecisionLineage(
+  resolveAction: () => Promise<z.output<typeof actionResolution>>,
+  readLineage: (actionId: string) => Promise<unknown>,
+  privateValues: readonly string[],
+): Promise<DecisionLineage> {
+  const action = await resolveAction();
+  const lineage = checkDecisionLineage(
+    await readLineage(action.action_id),
+    privateValues,
+  );
+  if (isDeepStrictEqual(lineage.decision, action)) return lineage;
+
+  // T68 and T101 can observe opposite sides of the same approval's expiry.
+  if (
+    action.status !== "approved" ||
+    !isDeepStrictEqual(lineage.decision, { ...action, status: "expired" })
+  ) {
+    throw new Error();
+  }
+
+  // Recheck both reads under the same owner. Only pending work can change.
+  const resolved = await resolveAction();
+  if (!isDeepStrictEqual(resolved, lineage.decision)) throw new Error();
+
+  const current = checkDecisionLineage(
+    await readLineage(resolved.action_id),
+    privateValues,
+  );
+  if (
+    !isDeepStrictEqual(current, {
+      ...lineage,
+      has_remaining_decision_work: current.has_remaining_decision_work,
+    })
+  ) {
+    throw new Error();
+  }
+  return current;
 }

@@ -12,10 +12,10 @@ import {
 import { createJournalTransport } from "../journal/transport.ts";
 import { readClaims } from "../readers/compliance/transport.ts";
 import {
-  checkDecisionLineage,
   type DecisionLineage,
   type DecisionOutcome,
   type ReadDecisionLineage,
+  readExactDecisionLineage,
 } from "./decision-lineage.ts";
 import {
   checkJobJournalReply,
@@ -576,21 +576,24 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
                   reading = true;
                   latest = undefined;
                   try {
-                    const action = await resolvedAction(parent);
-                    const reply = await whileOwned(parent, (signal, check) =>
-                      post(
-                        {
-                          operation: "readDecisionLineage",
-                          args: {
-                            ...decisionBinding,
-                            p_action_id: action.action_id,
-                          },
-                        },
-                        signal,
-                        check,
-                      ),
+                    latest = await readExactDecisionLineage(
+                      () => resolvedAction(parent),
+                      (actionId) =>
+                        whileOwned(parent, (signal, check) =>
+                          post(
+                            {
+                              operation: "readDecisionLineage",
+                              args: {
+                                ...decisionBinding,
+                                p_action_id: actionId,
+                              },
+                            },
+                            signal,
+                            check,
+                          ),
+                        ),
+                      privateValues,
                     );
-                    latest = checkDecisionLineage(reply, action, privateValues);
                     return latest;
                   } catch {
                     throw unavailable();
