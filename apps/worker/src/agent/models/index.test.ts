@@ -16,7 +16,7 @@ import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { interpretFinancingQuestion } from "../../../../web/lib/equity/simulator-question.ts";
+import { interpretFinancingOffline } from "../http/worker.ts";
 import {
   createWorkerFinancingDraft,
   createWorkerModelRegistry,
@@ -593,7 +593,7 @@ async function runFinancingGraph(question: string, env = environment()) {
     checkAccess: async () => true,
     createReaders,
     verifyResult: async () => true,
-    interpretFinancingOffline: (text) => interpretFinancingQuestion(text),
+    interpretFinancingOffline,
     interpretFinancingDraft: createWorkerFinancingDraft({
       authority,
       session: { ...session, run: financingRun },
