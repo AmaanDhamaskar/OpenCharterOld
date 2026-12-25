@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | blocked |
 | Branch | task/M3-T43-assistant-shell |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T69, T75, T118, T119 |
@@ -56,3 +56,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — T119 connects the T41 response and the T118 reader under live authority. Keep T43 focused on the shell, authorized request options and real-user walkthrough.
 
 - in_progress — Connect T119 and T118 with real worker and shell navigation. Verify keyboard focus after a request selection. T119 run 51690855735 attempt 2 timed out at packages/ui/e2e/assistant-panel.spec.ts line 94. Check that panel test and synchronize on actual focus restoration before Tab without weakening assertions.
+
+- blocked — PR #351 at 6f840db. Hosted run 51699211654 passed 95 browser cases but failed both real assistant reads. Both runs stayed running with no journal entries. Diagnose the worker before resuming this branch.
