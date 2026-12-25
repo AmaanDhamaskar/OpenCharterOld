@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T121-journal-key-authority |
 | Base | milestone/M3 |
 | Depends on | T55, T77, T105 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #357 at efb4ccb. Hosted run 51713956612 passed. Independent review assigned. Round 2 checks the Vault winner and session expiry while the journal waits for the same key.
 
 - in_review — APPROVE. Hosted run 51713956612 passed. Round 2 approved. Private journal RPCs preserve the canonical Vault envelope and enforce expiry during contention.
+
+- done — PR #357 squash-merged at c67295e. Round 2 approved. Private journal RPCs preserve the canonical Vault envelope and enforce expiry during contention.
