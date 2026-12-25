@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T121-journal-key-authority |
 | Base | milestone/M3 |
 | Depends on | T55, T77, T105 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement migration 05210 for the canonical wrapped company key with exact interactive and leased journal checks.
 
 - in_review — PR #357 at 9bb6d57. Hosted run 51710398858 passed. Independent review assigned. Review service-only wrapped key access and first-use authority after waits.
+
+- changes_requested — Round 1 on PR #357. Verify competing initialization and expiry during actual lock waits.
