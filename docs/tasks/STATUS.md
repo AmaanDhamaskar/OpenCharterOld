@@ -420,7 +420,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T121](M3/M3-T121-journal-key-authority.md) | Authorize the existing wrapped company key for agent journals | changes_requested | `task/M3-T121-journal-key-authority` | 1 | Fix 1 assigned at 9bb6d57. Extend scripts/db/agent_job_history_race_cases.sh with separate connections and a dedicated fixture after the T103 assertions. Apply through 05210 there. Preserve the workflow and main race launcher. |
 | [M3-T122](M3/M3-T122-leased-journal-keys.md) | Resolve the Vault key under the exact leased journal authority | todo | `task/M3-T122-leased-journal-keys` | 0 | The T38 poller shares T40's denied direct key lookup. Bind background access separately and serialize worker changes after T120. |
 | [M3-T123](M3/M3-T123-history-action-receipts.md) | Verify committed closure history under the initiating grant | todo | `task/M3-T123-history-action-receipts` | 0 | T100 requires the original reviewer session, T101 requires a lease and T114 confirms pending actions only. None can verify historical outcomes for a returning proposer. |
-| [M3-T124](M3/M3-T124-history-recovery.md) | Recover registered history from the authenticated journal after restart | todo | `task/M3-T124-history-recovery` | 0 | T105 stores registration identifiers. The encrypted first checkpoint holds the command and selections that T104 requires after restart. |
+| [M3-T124](M3/M3-T124-history-recovery.md) | Recover registered history from the authenticated journal after restart | in_progress | `task/M3-T124-history-recovery` | 0 | Recover the private projection under the exact T105 binding with a read-only journal. Keep key handling and release outside this module. |
 
 ## Local verification environment
 
