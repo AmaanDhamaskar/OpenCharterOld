@@ -1,0 +1,43 @@
+# M3-T128 Select exact Compliance evidence and propose a closure
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T128-closure-selection |
+| Base | milestone/M3 |
+| Depends on | T41, T42, T43, T91, T115, T119 |
+| Requirements | AG-5, AG-6, AG-9, ROLE-4 |
+| Security-sensitive | yes |
+
+## Goal
+
+Let an authorized user deliberately submit an exact closure request in the authenticated workspace before a separate inbox review.
+
+## Scope
+
+apps/web Compliance and assistant proposal controls and their scoped selection helpers, focused tests, browser coverage and docs/assistant.md. No inbox decision controls, poller activation, workflow changes or new permission paths.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use authorized open manual obligations and eligible nonprivileged Compliance evidence. Present the exact displayed revision, evidence document and version and proposed effect. Require explicit selection and submission. Reuse the checked T41/T119 path and existing production worker. Never derive selections from document or model text.
+- [ ] Handle stale and unavailable resources, expired or changed grants, pending, cancellation, navigation and uncertain responses. Never report an effect or approval. Keep the selection accessible with keyboard, narrow layout and reduced motion. Provide reusable evidence selection for T45 edits.
+- [ ] Demonstrate one proposal in the isolated authenticated app through the real worker. Verify a matching pending action and unchanged obligation. Cover role or workspace denial and stale submissions. Leave the decision and execution walkthrough to T45.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Separate the proposer's selection from administrator review and execution.

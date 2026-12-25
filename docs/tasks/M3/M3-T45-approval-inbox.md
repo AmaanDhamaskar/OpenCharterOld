@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T45-approval-inbox |
 | Base | milestone/M3 |
-| Depends on | T29, T38, T43, T44, T122 |
+| Depends on | T29, T38, T43, T44, T122, T128 |
 | Requirements | AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Let an administrator inspect, edit, reject and approve one exact proposal and se
 
 ## Scope
 
-apps/web workspace inbox approvals view, interactive Compliance evidence selection, navigation and browser tests plus docs/approvals-inbox.md. No permission changes or direct execution.
+apps/web workspace inbox approvals view, T128 evidence selection for edits, navigation and browser tests plus docs/approvals-inbox.md. No permission changes or direct execution.
 
 ## May touch
 
@@ -42,3 +42,7 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Demonstrate the complete interactive approval boundary.
 
 - todo — Also depends on M3-T122. The real decision poller requires the authorized T122 resolver.
+
+- todo — Also depends on M3-T128. Exercise the T128 proposal in the complete walkthrough and reuse its evidence picker for edits.
+
+- todo — T128 owns deliberate proposal submission. T45 owns inbox review, decisions, recovery and the full execution walkthrough.
