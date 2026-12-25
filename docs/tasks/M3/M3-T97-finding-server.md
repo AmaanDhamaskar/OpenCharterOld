@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Verify T89 under the viewer grant, including exact page boundaries and independent dismissal confirmation.
 
 - in_review — PR #361 at 41571fe. Hosted run 51725665058 passed. Independent review assigned. Review bounded pages and exact-version dismissal on the authenticated user path.
+
+- in_review — APPROVE. Hosted run 51725665058 passed. Round 1 approved. Scoped finding pages and two matching dismissal receipts. Document commit mode with T46.
