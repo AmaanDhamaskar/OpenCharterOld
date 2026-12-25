@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T45-approval-inbox |
 | Base | milestone/M3 |
 | Depends on | T29, T38, T43, T44, T122, T128 |
@@ -64,3 +64,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #371 at c020bfe. Hosted run 51779641510 passed. Independent review assigned. Round 3 verifies delayed denial after admin revocation and recovers an actual execution receipt from a simulated expired response.
 
 - in_review — APPROVE. Hosted run 51779641510 passed. Round 3 approved. Verified delayed administrator denial and one execution with selected evidence. Receipt recovery includes a simulated expired response followed by the real result.
+
+- done — PR #371 squash-merged at a514887. Round 3 approved. Verified delayed administrator denial and one execution with selected evidence. Receipt recovery includes a simulated expired response followed by the real result.
