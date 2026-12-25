@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T129-sweep-review-key-versions |
 | Base | milestone/M3 |
 | Depends on | T112, T120, T122 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T122 run 51738247568 failed with the full-scale key before the Equity review. Moving scaling after the review passes the gateway. T112 uses canonicalInteger for all review fields including wrapped_key.
 
 - in_progress — Reproduce the full-scale key on T112 before the Equity review and verify the same version in decision recovery.
+
+- in_review — PR #368 at b98907c. Hosted run 51757140285 passed. Independent review assigned. Real gateway exercised the same key at full decimal scale through Equity review and leased decision recovery.
