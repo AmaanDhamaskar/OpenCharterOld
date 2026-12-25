@@ -143,26 +143,30 @@ describe.skipIf(process.platform !== "linux")("native verified HTTPS", () => {
     if (directory) rmSync(directory, { force: true, recursive: true });
   });
 
-  it.each(["warmPool", "verifiedPeer", "streamedReplies"])("%s", (scenario) => {
-    const fixture = fileURLToPath(
-      new URL("./agent-verified-fetch.fixture.ts", import.meta.url),
-    );
-    const child = spawnSync(
-      process.execPath,
-      [
-        "--no-warnings",
-        "--dns-result-order=ipv4first",
-        fixture,
-        scenario,
-        directory,
-      ],
-      {
-        env: { NODE_EXTRA_CA_CERTS: join(directory, "trusted.crt") },
-        timeout: 8000,
-      },
-    );
-    expect(child.status).toBe(0);
-    expect(child.stdout?.length).toBe(0);
-    expect(child.stderr?.length).toBe(0);
-  }, 10_000);
+  it.each(["warmPool", "verifiedPeer", "streamedReplies"])(
+    "%s",
+    (scenario) => {
+      const fixture = fileURLToPath(
+        new URL("./agent-verified-fetch.fixture.ts", import.meta.url),
+      );
+      const child = spawnSync(
+        process.execPath,
+        [
+          "--no-warnings",
+          "--dns-result-order=ipv4first",
+          fixture,
+          scenario,
+          directory,
+        ],
+        {
+          env: { NODE_EXTRA_CA_CERTS: join(directory, "trusted.crt") },
+          timeout: 8000,
+        },
+      );
+      expect(child.status).toBe(0);
+      expect(child.stdout?.length).toBe(0);
+      expect(child.stderr?.length).toBe(0);
+    },
+    10_000,
+  );
 });
