@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T103-job-history-races |
 | Base | milestone/M3 |
 | Depends on | T55, T90 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #354 at 917a0a7. Hosted run 51702815981 passed. Independent review assigned. Round 1 checks real journal contention, retry, rollback, consistent prefix and expiry during a database wait.
 
 - in_review — APPROVE. Hosted run 51702815981 passed. Round 1 approved. Verified shared journal writes under contention, rollback, pinned pages and expiry with no late append. Preserved the 04250 upgrade check.
+
+- done — PR #354 squash-merged at 94a6fc4. Round 1 approved. Verified shared journal writes under contention, rollback, pinned pages and expiry with no late append. Preserved the 04250 upgrade check.
