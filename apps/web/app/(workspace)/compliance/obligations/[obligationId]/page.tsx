@@ -1,5 +1,7 @@
 import { PageHeader } from "@opencharter/ui";
 import { notFound, redirect } from "next/navigation";
+import { withClosureSelection } from "../../../../../lib/agent/closure-selection.ts";
+import { readSelectedVersion } from "../../../../../lib/agent/evidence/vault.ts";
 import { getComplianceAccess } from "../../../../../lib/compliance/access";
 import {
   getObligation,
@@ -14,6 +16,7 @@ import {
 } from "../../_obligations/detail";
 import { ObligationEditor } from "../../_obligations/editor";
 import { detailQuery, obligationPath } from "../../_obligations/model";
+import { ClosureProposal } from "../../_obligations/proposal.tsx";
 import {
   handleReadError,
   ownerLabel,
@@ -43,6 +46,70 @@ export default async function ObligationPage({
     obligationId: row.id,
     revision: row.revision,
   };
+  if (mode === "propose") {
+    const original = await withClosureSelection(
+      displayed,
+      undefined,
+      async ({ authority }) => authority,
+    ).catch(() => null);
+    if (!original) return <ObligationUnavailable />;
+    const authorityAtRender = original;
+    const obligation = { id: row.id, revision: row.revision, title: row.title };
+
+    async function loadDocuments(after?: string) {
+      "use server";
+      return withClosureSelection(
+        displayed,
+        authorityAtRender,
+        ({ controls }) =>
+          readEvidenceDocuments(displayed.companyId, after, controls),
+      ).catch(() => null);
+    }
+
+    async function loadVersions(documentId: string, before?: string) {
+      "use server";
+      return withClosureSelection(
+        displayed,
+        authorityAtRender,
+        ({ controls }) =>
+          readEvidenceVersions(
+            displayed.companyId,
+            documentId,
+            before,
+            controls,
+          ),
+      ).catch(() => null);
+    }
+
+    async function confirmSelection(documentId: string, versionId: string) {
+      "use server";
+      return withClosureSelection(
+        displayed,
+        authorityAtRender,
+        async ({ authority, controls }) =>
+          !!(await readSelectedVersion(
+            authority.run,
+            { documentId, versionId },
+            controls.bearer,
+            controls.signal,
+          )),
+      ).catch(() => false);
+    }
+
+    return (
+      <div className="grid min-w-0 gap-4">
+        <PageHeader title="Propose closure" />
+        <ClosureProposal
+          key={`${row.id}:${row.revision}`}
+          obligation={obligation}
+          loadDocuments={loadDocuments}
+          loadVersions={loadVersions}
+          confirmSelection={confirmSelection}
+        />
+      </div>
+    );
+  }
+
   if (mode === "close") {
     async function close(form: FormData) {
       "use server";

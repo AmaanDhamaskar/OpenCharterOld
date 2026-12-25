@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import {
   getComplianceAccess,
   ObligationError,
+  type ComplianceReadControls,
 } from "../../../../lib/compliance/access";
 import {
   getObligationOwnerChoices,
@@ -90,22 +91,43 @@ export function evidenceVersionLabel(
   return `${evidenceDocumentLabel(title, documentId)} · Version ${versionNumber}`;
 }
 
-async function sameComplianceCompany(companyId: string) {
-  return (await getComplianceAccess()).companyId === companyId;
+async function sameComplianceCompany(
+  companyId: string,
+  controls?: ComplianceReadControls,
+) {
+  return (controls ?? (await getComplianceAccess())).companyId === companyId;
+}
+
+function vaultReadControls(controls?: ComplianceReadControls) {
+  return (
+    controls && {
+      expectedUserId: controls.userId,
+      expectedBearer: controls.bearer,
+      signal: controls.signal,
+    }
+  );
 }
 
 export async function readEvidenceDocuments(
   companyId: string,
   after?: string,
+  controls?: ComplianceReadControls,
 ): Promise<Choices<Choice> | null> {
   const route = readVaultRoute(undefined, { after });
-  if (route?.type !== "catalog" || !(await sameComplianceCompany(companyId)))
+  if (
+    route?.type !== "catalog" ||
+    !(await sameComplianceCompany(companyId, controls))
+  ) {
     return null;
-  const { items, nextCursor } = await listVaultDocuments({
-    workspaceScope: "compliance",
-    expectedCompanyId: companyId,
-    cursor: route.after,
-  });
+  }
+  const { items, nextCursor } = await listVaultDocuments(
+    {
+      workspaceScope: "compliance",
+      expectedCompanyId: companyId,
+      cursor: route.after,
+    },
+    vaultReadControls(controls),
+  );
   return {
     items: items
       .filter((doc) => !doc.privileged)
@@ -121,16 +143,24 @@ export async function readEvidenceVersions(
   companyId: string,
   documentId: string,
   before?: string,
+  controls?: ComplianceReadControls,
 ): Promise<Choices<EvidenceChoice> | null> {
   const route = readVaultRoute([documentId], { before });
-  if (route?.type !== "history" || !(await sameComplianceCompany(companyId)))
+  if (
+    route?.type !== "history" ||
+    !(await sameComplianceCompany(companyId, controls))
+  ) {
     return null;
-  const result = await listVaultVersions({
-    workspaceScope: "compliance",
-    expectedCompanyId: companyId,
-    documentId: route.documentId,
-    cursor: route.before,
-  });
+  }
+  const result = await listVaultVersions(
+    {
+      workspaceScope: "compliance",
+      expectedCompanyId: companyId,
+      documentId: route.documentId,
+      cursor: route.before,
+    },
+    vaultReadControls(controls),
+  );
   if (!result || result.document.privileged) return null;
   return {
     items: result.items.map((version) => ({

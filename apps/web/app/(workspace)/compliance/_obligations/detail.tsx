@@ -81,6 +81,13 @@ export function ObligationDetail({
             >
               Complete obligation
             </Link>
+            <Link
+              href={obligationPath(row.id, "propose")}
+              className="oc-button"
+              prefetch={false}
+            >
+              Propose closure
+            </Link>
           </>
         )}
       </nav>

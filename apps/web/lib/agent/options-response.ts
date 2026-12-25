@@ -45,9 +45,11 @@ const workspace = z
     workspace: workspaceScopeSchema,
     label: option.label,
     requests: z.array(request).min(1),
+    canProposeClosure: z.literal(true).optional(),
   })
   .refine(
-    ({ workspace, requests }) =>
+    ({ workspace, requests, canProposeClosure }) =>
+      (!canProposeClosure || workspace === "compliance") &&
       new Set(requests.map(({ id }) => id)).size === requests.length &&
       requests.every(({ command }) => {
         if (command.task === "equity_cap_table") return workspace === "equity";

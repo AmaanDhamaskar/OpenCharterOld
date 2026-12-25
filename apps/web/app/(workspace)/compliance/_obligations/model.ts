@@ -7,7 +7,7 @@ export const statusQuery = z.strictObject({
   status: z.enum(["open", "completed"]).optional(),
 });
 export const detailQuery = z.strictObject({
-  mode: z.enum(["edit", "close"]).optional(),
+  mode: z.enum(["edit", "close", "propose"]).optional(),
 });
 
 export type StatusFilter = z.output<typeof statusQuery>["status"];

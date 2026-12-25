@@ -18,6 +18,22 @@ when the request is sent and before releasing its result. A cancellation
 clears the pending result. An incomplete answer indicates missing or
 partial evidence.
 
+In the assistant, choose **Compliance** and follow **Choose an obligation to
+propose closure**. You can also open an open manual obligation directly from
+Compliance. Choose **Propose closure**, then select an eligible evidence document
+and the exact version. Documents outside Compliance and privileged documents are
+excluded. Historical versions remain eligible when the exact version is available.
+**Review proposal** shows the displayed obligation revision, document and version
+identifiers, and proposed effect. **Submit proposal** sends that selection through
+the authenticated web broker to the worker. The worker records a proposal for
+separate approval. The obligation stays open.
+
+If the selection or access changes, reload the obligation and select again. If
+you stop waiting, navigate away during submission, or cannot confirm the
+response, check the approvals inbox before submitting again. Stopping the
+request in the browser can leave a proposal already recorded. The proposal flow
+uses the same broker and worker configuration below.
+
 Open a citation to inspect the exact verified ledger posting or document
 span. A citation carries an opaque reference in memory and expires after
 two minutes. It requires the original authorized session and workspace

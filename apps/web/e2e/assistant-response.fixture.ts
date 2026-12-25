@@ -4,7 +4,7 @@ import { expect } from "./auth.fixture";
 
 export async function expectAssistantReply(
   response: Response,
-  result: "vault_answer" | "ledger_answer",
+  result: "vault_answer" | "ledger_answer" | "pending_action",
   readHistory: () => string,
 ) {
   expect(response.status(), readHistory()).toBe(200);

@@ -34,6 +34,7 @@ const obligations = {
   workspace: "compliance",
   label: "Compliance",
   requests: [compliance],
+  canProposeClosure: true,
 };
 
 describe("assistant options response", () => {
@@ -70,6 +71,7 @@ describe("assistant options response", () => {
     { workspaces: [{ ...record, requests: [ledger] }] },
     { workspaces: [{ ...record, requests: [vault, vault] }] },
     { workspaces: [record, record] },
+    { workspaces: [{ ...record, canProposeClosure: true }] },
   ])("rejects invalid workspace or request data", (payload) => {
     const result = assistantOptionsResponseSchema.safeParse(payload);
     expect(result.success).toBe(false);
