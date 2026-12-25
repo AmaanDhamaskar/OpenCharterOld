@@ -325,6 +325,25 @@ describe("interactive agent journal", () => {
     },
   );
 
+  it("enforces the total key response byte limit before unwrapping", async () => {
+    const { companyKeys, options, state } = await fixture();
+    const journal = createAgentJournal({ env: options.env, companyKeys })!;
+    const unwrap = vi.spyOn(companyKeys, "unwrapCompanyKey");
+    state.transformKeyJson = (json) => json.padEnd(33_792);
+
+    await expect(
+      journal.prepare(session, input, plaintext, signal()),
+    ).resolves.toMatchObject({ companyId, runId });
+    expect(unwrap).toHaveBeenCalledOnce();
+
+    state.transformKeyJson = (json) => json.padEnd(33_793);
+    await expect(
+      journal.prepare(session, input, plaintext, signal()),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    expect(state.keyReads).toBe(2);
+    expect(unwrap).toHaveBeenCalledOnce();
+  });
+
   it("rejects a key version that rounds to a safe integer", async () => {
     const { companyKeys, options, state } = await fixture();
     const journal = createAgentJournal({ env: options.env, companyKeys })!;

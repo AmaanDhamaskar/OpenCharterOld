@@ -309,22 +309,25 @@ export async function verifyAssistantGateway({
   );
 
   const scaledKey = await query(
-    `with updated as (
+    `with fraction as (select '.' || repeat('0', 16383) as digits),
+     updated as (
        update public.company_keys
        set wrapped_key = wrapped_key || jsonb_build_object(
-         'formatVersion', (wrapped_key ->> 'formatVersion')::numeric(17, 1),
-         'masterKeyVersion', (wrapped_key ->> 'masterKeyVersion')::numeric(18, 2)
+         'formatVersion', ((wrapped_key ->> 'formatVersion') || digits)::numeric,
+         'masterKeyVersion', ((wrapped_key ->> 'masterKeyVersion') || digits)::numeric
        )
+       from fraction
        where company_id = '${companyId}'
        returning wrapped_key
      )
-     select wrapped_key ->> 'formatVersion' = '1.0'
-       and wrapped_key ->> 'masterKeyVersion' like '%.00' from updated;`,
+     select scale((wrapped_key ->> 'formatVersion')::numeric) = 16383
+       and scale((wrapped_key ->> 'masterKeyVersion')::numeric) = 16383
+     from updated;`,
     deadline,
   );
   requireCheck(
     scaledKey === "t",
-    "The disposable Vault key did not retain its exact decimal versions.",
+    "The disposable Vault key did not retain both full-scale decimal versions.",
   );
 
   const cited = await runAssistant("Starlight");
