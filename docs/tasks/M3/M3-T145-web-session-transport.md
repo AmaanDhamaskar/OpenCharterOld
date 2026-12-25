@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T145-web-session-transport |
 | Base | milestone/M3 |
 | Depends on | T138 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #387 at 02d1ea8. Hosted run 51850528188 passed. Independent review assigned. Verify every Supabase session dispatch including token refresh, memberships and defaults.
 
 - in_review — APPROVE. Hosted run 51850528188 passed. Round 1 approved. Request-local checks and fetch apply to Auth, refresh and tenant reads.
+
+- done — PR #387 squash-merged at 39c2779. Round 1 approved. Request-local checks and fetch apply to Auth, refresh and tenant reads.
