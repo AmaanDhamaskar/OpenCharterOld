@@ -6,6 +6,8 @@ Pass the trusted original T39 binding, the exact registered request bytes
 used by the graph, the original Auth session UUID, and the registered T81
 Compliance selection when applicable. Recreate the T88 canonical request
 encoding from trusted registration when recovering an assistant run.
+An unset Compliance list filter is treated as omitted, as in the T88
+checkpoint encoding.
 Supply the complete, authenticated T60 prefix as its committed revision
 and an ordered list of T66 checkpoint-purpose payloads with their original
 journal sequences. An empty checkpoint list is valid before initial
@@ -21,9 +23,10 @@ terminal state with outstanding work. A durable task batch can appear
 before the child checkpoint. In that case the account preserves the saved
 phase and marks graph completion as pending. The result contains the
 parsed original request, including its command and exact grant binding.
-It excludes the raw checkpoint, model configuration, callback data and
-internal coverage strings. User-facing T39 coverage and citations stay
-with the verified result.
+It excludes the raw checkpoint, model configuration, callback data,
+failed-attempt metadata and internal coverage strings. User-facing T39
+coverage and citations stay with the verified result. A verified incomplete
+result from a reader exception retains its T39 coverage status.
 
 For a large result provide `readExternal` using the worker's read-only
 authenticated journal. Match the supplied company and run, full snapshot

@@ -236,14 +236,7 @@ async function projectAssistant(
     ReturnType<typeof readHistoryFrame>
   >["reference"];
   if (complete && verificationFailure === null) {
-    if (
-      !stored ||
-      !outcomeSequence ||
-      route?.kind !== "dispatch" ||
-      stored.failedAttempt
-    ) {
-      invalid();
-    }
+    if (!stored || !outcomeSequence || route?.kind !== "dispatch") invalid();
     const { event, reference } = await readHistoryFrame({
       ...options,
       stored: stored.frame,
@@ -281,23 +274,25 @@ export async function projectInteractiveAgentHistory(options: ProjectionInput) {
     ) {
       invalid();
     }
-    const selection = options.complianceSelection;
+    const { complianceSelection } = options;
     if (
       request.command.task !== "compliance_obligations" &&
-      selection !== undefined
+      complianceSelection !== undefined
     ) {
       invalid();
+    }
+    const selection =
+      request.command.task === "compliance_obligations"
+        ? complianceSelectionSchema.parse(complianceSelection)
+        : null;
+    // Match T88's checkpoint encoding for an unset list filter.
+    if (selection?.kind === "list" && selection.status === undefined) {
+      delete selection.status;
     }
     const history =
       request.command.task === "compliance_close"
         ? projectClosure(snapshot, binding, request.command)
-        : await projectAssistant(
-            options,
-            request,
-            request.command.task === "compliance_obligations"
-              ? complianceSelectionSchema.parse(selection)
-              : null,
-          );
+        : await projectAssistant(options, request, selection);
     signal.throwIfAborted();
     return { request, revision: snapshot.revision, ...history };
   } catch {

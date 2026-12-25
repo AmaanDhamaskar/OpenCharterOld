@@ -402,6 +402,80 @@ it("projects a verified result after the final checkpoint reply is lost", async 
   expect(verifyResult).toHaveBeenCalledTimes(1);
 });
 
+it("projects a verified incomplete result when a reader throws", async () => {
+  const readLedger = vi.fn(async () => {
+    throw new Error("Fictional ledger reader failure");
+  });
+  const { graph, input, execution, verifyResult } = setup(
+    fixture(ledgerCommand),
+    { createReaders: () => ({ readLedger }) },
+  );
+  const result = { kind: "incomplete", reason: "missing_evidence" };
+  expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
+    type: "final",
+    result,
+  });
+  expect(execution.settle).toHaveBeenCalledExactlyOnceWith(true);
+  expect(execution.records.join("\n")).toContain(
+    '"failedAttempt":{"tool":"read_cap_table","code":"unavailable","source":"threw"}',
+  );
+
+  const history = await projectInteractiveAgentHistory(
+    historyInput(input, execution.records),
+  );
+  expect(history).toMatchObject({
+    kind: "assistant",
+    complete: true,
+    route: { kind: "dispatch", call: capCall },
+    verificationFailure: null,
+    result,
+  });
+  expect(JSON.stringify(history)).not.toContain("failedAttempt");
+  expect(readLedger).toHaveBeenCalledTimes(1);
+  expect(verifyResult).toHaveBeenCalledTimes(2);
+});
+
+it("projects Compliance history with an unset list filter", async () => {
+  const input = fixture(
+    { task: "compliance_obligations", question: "Which obligations are due?" },
+    { kind: "list" },
+  );
+  const readObligations = vi.fn(async () => ({
+    kind: "verified" as const,
+    coverage: "complete" as const,
+    facts: [],
+  }));
+  const { graph, execution } = setup(input, {
+    createReaders: () => ({ readObligations }),
+  });
+  const result = { kind: "obligations_answer", obligations: [] };
+  expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
+    type: "final",
+    result,
+  });
+
+  const options = historyInput(input, execution.records);
+  const history = await projectInteractiveAgentHistory({
+    ...options,
+    complianceSelection: { kind: "list", status: undefined },
+  });
+  expect(history).toMatchObject({
+    kind: "assistant",
+    complete: true,
+    selection: { kind: "list" },
+    route: { kind: "dispatch", call: { tool: "read_obligations", input: {} } },
+    result,
+  });
+  expect(history).not.toHaveProperty("selection.status");
+  await expect(
+    projectInteractiveAgentHistory({
+      ...options,
+      complianceSelection: { kind: "list", status: "open" },
+    }),
+  ).rejects.toThrow("AGENT_HISTORY_INVALID");
+  expect(readObligations).toHaveBeenCalledTimes(1);
+});
+
 it("validates incomplete history, exact registration and T66 bounds", async () => {
   const { graph, input, execution } = setup();
   execution.interruptAfterWrite("route");
