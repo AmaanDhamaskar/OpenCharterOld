@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T143-web-evidence-dispatch |
 | Base | milestone/M3 |
 | Depends on | T145 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #389 at ff79b15. Hosted run 51855217661 passed. Independent review assigned. Check inherited evidence paths, TLS and ordinary callers. T140 supplies the Agent bindings.
 
 - in_review — APPROVE. Hosted run 51855217661 passed. Round 1 approved. Vault and Compliance now support checks after waits and before dispatch.
+
+- done — PR #389 squash-merged at 79181fa. Round 1 approved. Vault and Compliance now support checks after waits and before dispatch.
