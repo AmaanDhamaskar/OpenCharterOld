@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T136-finding-dismissal-reason |
 | Base | milestone/M3 |
 | Depends on | T46, T89, T90, T97 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T46 identified a gap between the required reason in DESIGN.md and the T89 receipt. Persist only the explicit choice and reject attempts to omit it.
+
+- in_progress — Use migration 05240 and T97 to require the selected reason and confirm it against the same immutable dismissal audit. Preserve T46 ordered sweep tests.
