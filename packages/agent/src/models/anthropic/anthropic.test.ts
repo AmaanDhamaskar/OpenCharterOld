@@ -23,8 +23,9 @@ const wire = vi.hoisted(() => ({
   cancel: vi.fn(),
   request: vi.fn<RequestStub>(),
 }));
-vi.mock("@opencharter/core/server/agent-network-diagnostics", () =>
-  import("../../../../core/src/agent-startup.fixture.ts"),
+vi.mock(
+  "@opencharter/core/server/agent-network-diagnostics",
+  () => import("../../../../core/src/agent-startup.fixture.ts"),
 );
 vi.mock("node:dns/promises", () => ({
   Resolver: class {

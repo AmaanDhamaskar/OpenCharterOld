@@ -16,12 +16,9 @@ const { request, connect, startupFixture } = vi.hoisted(() => ({
   startupFixture: { installed: false },
 }));
 
-vi.mock("@opencharter/core/server/agent-network-diagnostics", async () => {
-  const guard = await import(
-    "../../../../packages/core/src/agent-startup.fixture.ts"
-  );
+vi.mock("@opencharter/core/server/agent-network-diagnostics", () => {
   startupFixture.installed = true;
-  return guard;
+  return import("../../../../packages/core/src/agent-startup.fixture.ts");
 });
 vi.mock("server-only", () => ({}));
 vi.mock("./run/index.ts", async () => {

@@ -12,8 +12,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readAgentHistoryDetail } from "./index.ts";
 
 const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
-vi.mock("@opencharter/core/server/agent-network-diagnostics", () =>
-  import("../../../../../../packages/core/src/agent-startup.fixture.ts"),
+vi.mock(
+  "@opencharter/core/server/agent-network-diagnostics",
+  () => import("../../../../../../packages/core/src/agent-startup.fixture.ts"),
 );
 vi.mock("server-only", () => ({}));
 vi.mock("../../../auth/config.ts", () => ({
