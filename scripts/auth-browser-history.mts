@@ -1,4 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { createAgentHistoryAccess } from "../apps/worker/src/agent/history/access/index.ts";
+import { claimsSchema } from "../apps/worker/src/agent/journal/schema.ts";
+import { readClaims } from "../apps/worker/src/agent/readers/compliance/transport.ts";
 
 class CheckFailure extends Error {}
 
@@ -7,7 +10,7 @@ function requireCheck(condition: unknown, message: string): asserts condition {
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
-const membershipUpdatedAt = "2026-01-01T00:00:00.000000Z";
+const membershipUpdatedAt = "2026-01-01T00:00:00.123456Z";
 const record = "record_agent_history_read";
 const confirm = "confirm_agent_history_read";
 
@@ -17,6 +20,7 @@ const envelope =
 
 type VerificationOptions = {
   apiPort: number;
+  anonKey: string;
   serviceKey: string;
   query: (sql: string, signal: AbortSignal) => Promise<string>;
   signal: AbortSignal;
@@ -24,6 +28,7 @@ type VerificationOptions = {
 
 export async function verifyHistoryAuditCommits({
   apiPort,
+  anonKey,
   serviceKey,
   query,
   signal,
@@ -31,29 +36,37 @@ export async function verifyHistoryAuditCommits({
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(90_000)]);
   const api = `http://127.0.0.1:${apiPort}`;
   const companyId = randomUUID();
-  const actorId = randomUUID();
   const membershipId = randomUUID();
-  const sessionId = randomUUID();
-  const otherSessionId = randomUUID();
-  const claims = {
-    role: "authenticated",
-    is_anonymous: false,
-    sub: actorId,
-    session_id: sessionId,
-  };
+  const requestId = randomUUID();
 
-  function request(procedure: typeof record | typeof confirm, body: object) {
-    return fetch(`${api}/rest/v1/rpc/${procedure}`, {
+  function post(path: string, key: string, body: object) {
+    return fetch(api + path, {
       method: "POST",
       headers: {
-        apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
+        apikey: key,
+        Authorization: "Bearer " + key,
         "Content-Type": "application/json",
+        "Accept-Encoding": "identity",
       },
       body: JSON.stringify(body),
       redirect: "error",
       signal: AbortSignal.any([deadline, AbortSignal.timeout(5_000)]),
     });
+  }
+
+  function request(procedure: typeof record | typeof confirm, body: object) {
+    return post("/rest/v1/rpc/" + procedure, serviceKey, body);
+  }
+
+  async function auth(path: string, key: string, body: object) {
+    const response = await post(path, key, body);
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new CheckFailure(
+        `History auth failed at ${path} with HTTP ${response.status}.`,
+      );
+    }
+    return response.json();
   }
 
   async function requireReceipt(
@@ -94,21 +107,58 @@ export async function verifyHistoryAuditCommits({
   }
 
   try {
+    const email = randomUUID() + "@example.test";
+    const password = "Aa1!" + randomBytes(32).toString("base64url");
+    const account = await auth("/auth/v1/admin/generate_link", serviceKey, {
+      type: "signup",
+      email,
+      password,
+    });
+    requireCheck(
+      typeof account?.hashed_token === "string",
+      "The fictional history confirmation receipt is invalid.",
+    );
+    const original = await auth("/auth/v1/verify", anonKey, {
+      type: "signup",
+      token_hash: account.hashed_token,
+    });
+    const link = await auth("/auth/v1/admin/generate_link", serviceKey, {
+      type: "magiclink",
+      email,
+    });
+    requireCheck(
+      typeof link?.hashed_token === "string" &&
+        link.verification_type === "magiclink",
+      "The returning viewer's fictional sign-in link is invalid.",
+    );
+    const returning = await auth("/auth/v1/verify", anonKey, {
+      type: "magiclink",
+      token_hash: link.hashed_token,
+    });
+    requireCheck(
+      typeof original?.access_token === "string" &&
+        typeof returning?.access_token === "string",
+      "The fictional history sign-in receipts are invalid.",
+    );
+    const initiator = claimsSchema.parse(readClaims(original.access_token));
+    const claims = claimsSchema.parse(readClaims(returning.access_token));
+    const actorId = claims.sub;
+    requireCheck(
+      actorId === initiator.sub && claims.session_id !== initiator.session_id,
+      "The fictional history sessions do not share the expected actor.",
+    );
+
     const runId = await query(
       `begin;
-      insert into auth.users (id, email, email_confirmed_at, is_anonymous)
-      values ('${actorId}', '${actorId}@example.test', now(), false);
-      insert into auth.sessions (id, user_id)
-      values ('${sessionId}', '${actorId}'), ('${otherSessionId}', '${actorId}');
       insert into public.companies (id, name)
       values ('${companyId}', 'Fictional History Audit Company');
       insert into public.memberships (id, company_id, user_id, role, workspace_scopes, updated_at)
       values ('${membershipId}', '${companyId}', '${actorId}', 'admin', array['compliance'], '${membershipUpdatedAt}');
-      set local request.jwt.claims = '${JSON.stringify(claims)}';
+      set local request.jwt.claims = '${JSON.stringify(initiator)}';
       set local role authenticated;
       select run_id from public.create_agent_run(
         '${companyId}', '${actorId}', '${membershipId}', '${membershipUpdatedAt}',
-        'compliance', 'compliance_close', '${randomUUID()}'
+        'compliance', 'compliance_close', '${requestId}'
       );
       commit;`,
       deadline,
@@ -146,7 +196,7 @@ export async function verifyHistoryAuditCommits({
     await requireDenied(
       {
         ...audit,
-        p_verified_claims: { ...claims, session_id: otherSessionId },
+        p_verified_claims: initiator,
       },
       "Another session confirmed the committed history audit.",
     );
@@ -181,6 +231,40 @@ export async function verifyHistoryAuditCommits({
     );
     requireCheck(durableAudits === "1", "Expected one durable history audit.");
 
+    const access = createAgentHistoryAccess({
+      NEXT_PUBLIC_SUPABASE_URL: api,
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey,
+      SUPABASE_SERVICE_ROLE_KEY: serviceKey,
+    });
+    requireCheck(access, "The history access helper is unavailable.");
+    const history = await access.verify(
+      {
+        runId,
+        run: {
+          kind: "interactive",
+          companyId,
+          userId: actorId,
+          membershipId,
+          membershipUpdatedAt,
+          task: "compliance_close",
+          workspace: "compliance",
+        },
+      },
+      returning.access_token,
+      deadline,
+    );
+    requireCheck(
+      history.registration.binding.requestId === requestId &&
+        history.registration.originalSessionId === initiator.session_id &&
+        history.viewerClaims.session_id === claims.session_id,
+      "The history worker did not preserve session provenance.",
+    );
+    const workerAudit = await history.auditRead(1, deadline);
+    requireCheck(
+      uuid.test(workerAudit.audit_id) && workerAudit.last_sequence === 1,
+      "The history worker did not confirm its committed audit.",
+    );
+
     await query(
       `select opencharter_private.append_agent_history_event(
         '${companyId}', '${runId}', 2, '${randomUUID()}', 'output', '${envelope}'
@@ -195,6 +279,8 @@ export async function verifyHistoryAuditCommits({
       { ...audit, p_last_sequence: 2 },
       "The old history audit was confirmed against the new head.",
     );
+    const stale = await history.auditRead(1, deadline).catch(() => null);
+    requireCheck(stale === null, "The history worker accepted a stale head.");
     return;
   } catch (error) {
     if (error instanceof CheckFailure) throw error;
