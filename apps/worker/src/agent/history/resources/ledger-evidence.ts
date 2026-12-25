@@ -153,7 +153,8 @@ export function deriveLedgerHistoryAnswer(
   if (
     rows.length > maxLines ||
     rows.some(
-      ({ id, ocf_id }) => id.length > maxIdLength || ocf_id.length > maxIdLength,
+      ({ id, ocf_id }) =>
+        id.length > maxIdLength || ocf_id.length > maxIdLength,
     )
   ) {
     return undefined;
