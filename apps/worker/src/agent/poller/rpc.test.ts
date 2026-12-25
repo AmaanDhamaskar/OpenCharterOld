@@ -15,7 +15,7 @@ const token = [
 it.each([
   { rpc: "claim_agent_job", outcome: "claim_unavailable" },
   { rpc: "finish_agent_job", outcome: "settlement_unconfirmed" },
-])("rejects rounded fractional attempts from $rpc", async ({ rpc, outcome }) => {
+])("rejects fractional attempts from $rpc", async ({ rpc, outcome }) => {
   const claim: AgentJobClaim = {
     company_id: randomUUID(),
     run_id: randomUUID(),
