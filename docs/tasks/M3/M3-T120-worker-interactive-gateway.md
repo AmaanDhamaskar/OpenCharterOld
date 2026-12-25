@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T120-worker-interactive-gateway |
 | Base | milestone/M3 |
 | Depends on | T17, T40, T78, T84, T88, T121 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Resumed PR #352 at 7a9e321 after integrating prerequisites. T121 merged. Verify the production interactive resolver through the disposable gateway with direct key table access still denied.
 
 - in_review — PR #352 at 2a352f2. Hosted run 51720285189 passed. Independent review assigned. Verify the production gateway on first use, separate confirmation, encrypted recovery and direct denial.
+
+- changes_requested — Round 1 on PR #352. Support exact JSONB key versions with trailing zeroes and prove confirmation failure prevents sealing.
