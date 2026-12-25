@@ -15,6 +15,8 @@ own deadline by passing `{ ...init, signal, cache: "no-store", redirect: "error"
 For direct Data API reads, pass the same callback a URL and the caller's
 existing fetch options. Request objects, other methods, streaming uploads,
 transport-controlled headers, and unsupported fetch options are refused.
+Pass options in a plain object with own data properties. The callback checks
+non-enumerable options and refuses inherited options and accessors.
 
 HTTPS uses a fresh native connection with certificate and hostname verification
 for every dispatch. It uses Node's trusted CAs and does not share sockets or

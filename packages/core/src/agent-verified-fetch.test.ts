@@ -74,6 +74,33 @@ it("rejects unsupported requests before dispatch", async () => {
   expect(localFetch).not.toHaveBeenCalled();
 });
 
+it("rejects hidden or dynamic request options before dispatch", async () => {
+  const localFetch = vi.fn();
+  vi.stubGlobal("fetch", localFetch);
+  const request = createAgentSupabaseFetch(localOrigin);
+  const headers = { Authorization: "Bearer fixture" };
+  const accessor = vi.fn(() => "GET");
+  const proxyRead = vi.fn(() => "sha256-fixture");
+  const cases = [
+    Object.setPrototypeOf({ headers }, { integrity: "sha256-fixture" }),
+    Object.defineProperty({ headers }, "integrity", {
+      value: "sha256-fixture",
+    }),
+    Object.defineProperty({ headers }, "method", { get: accessor }),
+    new Proxy({ headers }, { get: proxyRead }),
+    { headers, [Symbol("option")]: true },
+  ];
+  for (const init of cases) {
+    const failed = request(endpoint, init);
+    await expect(failed).rejects.toBeInstanceOf(TypeError);
+    await expect(failed).rejects.toMatchObject(error);
+    await expect(failed).rejects.not.toHaveProperty("cause");
+  }
+  expect(localFetch).not.toHaveBeenCalled();
+  expect(accessor).not.toHaveBeenCalled();
+  expect(proxyRead).not.toHaveBeenCalled();
+});
+
 it("uses the local fetch and redacts failures", async () => {
   const rawError = new Error("fixture detail", { cause: new Error("fixture") });
   const encoded = new Response("fixture", {
@@ -87,13 +114,19 @@ it("uses the local fetch and redacts failures", async () => {
   vi.stubGlobal("fetch", localFetch);
   const signal = new AbortController().signal;
   const request = createAgentSupabaseFetch(localOrigin);
-  const reply = await request(endpoint, { signal });
+  const reply = await request(
+    endpoint,
+    Object.defineProperty({ signal }, "headers", {
+      value: { Authorization: "Bearer fixture" },
+    }),
+  );
   expect(reply.status).toBe(401);
   expect(await reply.text()).toBe("fixture");
   expect(localFetch).toHaveBeenCalledWith(new URL(endpoint), {
     method: "GET",
     headers: new Headers({
       "Accept-Encoding": "identity",
+      Authorization: "Bearer fixture",
       "Cache-Control": "no-store, no-cache",
     }),
     body: undefined,

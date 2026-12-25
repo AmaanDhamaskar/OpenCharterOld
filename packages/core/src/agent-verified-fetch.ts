@@ -4,15 +4,39 @@ import type { IncomingMessage } from "node:http";
 import { Agent, request } from "node:https";
 import process from "node:process";
 import { checkServerIdentity } from "node:tls";
+import { types } from "node:util";
+import { z } from "zod";
 import { hasUnsafeAgentNetworkDiagnostics } from "./agent-network-diagnostics.ts";
 
-const supportedOptions = new Set([
-  "method",
-  "headers",
-  "body",
-  "signal",
-  "cache",
-  "redirect",
+const requestInitSchema = z.strictObject({
+  method: z.string().optional(),
+  headers: z
+    .union([
+      z.instanceof(Headers),
+      z.array(z.tuple([z.string(), z.string()])),
+      z.record(z.string(), z.string()),
+    ])
+    .optional(),
+  body: z.string().nullish(),
+  signal: z.instanceof(AbortSignal).nullish(),
+  cache: z.literal("no-store").optional(),
+  redirect: z.literal("error").optional(),
+});
+
+// Only the standard Object.prototype members may be inherited.
+const objectPrototypeKeys = new Set<PropertyKey>([
+  "__defineGetter__",
+  "__defineSetter__",
+  "__lookupGetter__",
+  "__lookupSetter__",
+  "__proto__",
+  "constructor",
+  "hasOwnProperty",
+  "isPrototypeOf",
+  "propertyIsEnumerable",
+  "toLocaleString",
+  "toString",
+  "valueOf",
 ]);
 const transportHeaders = new Set([
   "connection",
@@ -38,23 +62,44 @@ function unavailable(signal?: AbortSignal | null) {
     : new TypeError("Agent Supabase request unavailable");
 }
 
-function requestOptions(init: RequestInit) {
+function parseRequestInit(init: unknown) {
+  if (typeof init !== "object" || init === null || types.isProxy(init))
+    throw unavailable();
+
+  const prototype = Object.getPrototypeOf(init);
   if (
-    Object.keys(init).some((name) => !supportedOptions.has(name)) ||
-    (init.cache !== undefined && init.cache !== "no-store") ||
-    (init.redirect !== undefined && init.redirect !== "error")
+    prototype !== null &&
+    (prototype !== Object.prototype ||
+      Reflect.ownKeys(prototype).some((key) => !objectPrototypeKeys.has(key)))
   ) {
     throw unavailable();
   }
 
-  const method = (init.method ?? "GET").toUpperCase();
-  const headers = new Headers(init.headers);
+  // Take one copy of the own data properties, including non-enumerable ones.
+  const snapshot: Record<string, unknown> = Object.create(null);
+  for (const key of Reflect.ownKeys(init)) {
+    if (typeof key !== "string" || !Object.hasOwn(requestInitSchema.shape, key))
+      throw unavailable();
+    const property = Object.getOwnPropertyDescriptor(init, key);
+    if (!property || !Object.hasOwn(property, "value")) throw unavailable();
+    snapshot[key] = property.value;
+  }
+  return requestInitSchema.parse(snapshot);
+}
+
+function requestOptions({
+  method: configuredMethod,
+  headers: configuredHeaders,
+  body: configuredBody,
+}: z.output<typeof requestInitSchema>) {
+  const method = (configuredMethod ?? "GET").toUpperCase();
+  const headers = new Headers(configuredHeaders);
   for (const [name] of headers) {
     if (transportHeaders.has(name) || name.startsWith("proxy-"))
       throw unavailable();
   }
 
-  const body = init.body ?? undefined;
+  const body = configuredBody ?? undefined;
   if (method === "POST") {
     const contentType = headers.get("content-type") ?? "";
     if (typeof body !== "string" || !jsonType.test(contentType))
@@ -230,9 +275,8 @@ export function createAgentSupabaseFetch(
   return async (input, init = {}) => {
     let signal: AbortSignal | null | undefined;
     try {
-      if (init.signal != null && !(init.signal instanceof AbortSignal))
-        throw unavailable();
-      signal = init.signal;
+      const parsedInit = parseRequestInit(init);
+      signal = parsedInit.signal;
       if (typeof input !== "string" && !(input instanceof URL))
         throw unavailable();
       const url = new URL(input);
@@ -246,7 +290,7 @@ export function createAgentSupabaseFetch(
         throw unavailable();
       }
 
-      const options = requestOptions(init);
+      const options = requestOptions(parsedInit);
       if (
         signal?.aborted ||
         hasUnsafeAgentNetworkDiagnostics() ||
