@@ -8,6 +8,7 @@ import {
   type AgentJournalSession,
 } from "../apps/worker/src/agent/journal/schema.ts";
 import { readClaims } from "../apps/worker/src/agent/readers/compliance/transport.ts";
+import { verifyAssistantGateway } from "./auth-browser-assistant-gateway.mts";
 
 class CheckFailure extends Error {}
 
@@ -890,6 +891,25 @@ export async function verifyInvocationGateway({
       query,
       request,
       json,
+      requireCheck,
+    });
+    await verifyAssistantGateway({
+      env: {
+        ...verified,
+        AGENT_VAULT_COMMIT_ONLY_GATEWAY: api,
+        LLM_ENABLED: "0",
+      },
+      guard: first,
+      companyId,
+      userId,
+      membershipId,
+      membershipUpdatedAt,
+      originalSessionId: claims.session_id,
+      accessToken,
+      serviceKey,
+      deadline,
+      query,
+      request,
       requireCheck,
     });
     return;
