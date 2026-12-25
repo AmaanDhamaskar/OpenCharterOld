@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Exercise the shared 04900 journal under overlapping interactive and leased writes. Preserve 04200 to 04250 coverage and every prior concurrency suite.
 
 - in_review — PR #354 at 917a0a7. Hosted run 51702815981 passed. Independent review assigned. Round 1 checks real journal contention, retry, rollback, consistent prefix and expiry during a database wait.
+
+- in_review — APPROVE. Hosted run 51702815981 passed. Round 1 approved. Verified shared journal writes under contention, rollback, pinned pages and expiry with no late append. Preserved the 04250 upgrade check.
