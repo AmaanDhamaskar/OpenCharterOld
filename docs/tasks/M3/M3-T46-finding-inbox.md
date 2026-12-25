@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T46-finding-inbox |
 | Base | milestone/M3 |
 | Depends on | T32, T35, T37, T38, T45, T89, T97 |
@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Use T97 for scoped findings and exact dismissal. Exercise the T38 poller in isolated browser tests and preserve approval navigation.
 
 - in_progress — T97 and T89 have no reason field. Require explicit choice before server dismissal and document confirmation behavior. T136 will bind that choice to the database audit.
+
+- in_review — PR #376 at 0f0740b. Hosted run 51788508765 passed. Independent review assigned. Scheduled and targeted sweep findings, dismissal, version changes and scoped evidence exercised through the browser. T136 handles reason persistence.
