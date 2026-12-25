@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T132-history-discovery |
 | Base | milestone/M3 |
 | Depends on | T82, T105 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate T105 discovery and current web authority from T50 navigation, private worker reads and browser tests.
+
+- in_progress — Use T105 under the initiating user’s bearer and verify the exact current grant. Preserve multi-row pagination and microsecond timestamps.

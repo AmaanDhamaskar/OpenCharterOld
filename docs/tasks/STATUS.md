@@ -428,7 +428,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T129](M3/M3-T129-sweep-review-key-versions.md) | Accept exact Vault key versions in Equity sweep review receipts | done | `task/M3-T129-sweep-review-key-versions` | 1 | PR #368 squash-merged at ad838d4. Round 1 approved. The disposable gateway verified the full-scale key through Equity review and decision recovery. Other review integers remain canonical. |
 | [M3-T130](M3/M3-T130-history-authority.md) | Verify the history viewer and confirm the read audit | done | `task/M3-T130-history-authority` | 2 | PR #369 squash-merged at 01bee48. Round 2 approved. Verified original grant, independent viewer and committed read audit. Receipt cancellation closed the socket. |
 | [M3-T131](M3/M3-T131-history-route.md) | Carry verified run history over the private worker transport | todo | `task/M3-T131-history-route` | 0 | Separate the HTTP boundary and shared schemas from the T106 authorization and release checks for review. |
-| [M3-T132](M3/M3-T132-history-discovery.md) | List the initiating user’s interactive runs in the web server | todo | `task/M3-T132-history-discovery` | 0 | Separate T105 discovery and current web authority from T50 navigation, private worker reads and browser tests. |
+| [M3-T132](M3/M3-T132-history-discovery.md) | List the initiating user’s interactive runs in the web server | in_progress | `task/M3-T132-history-discovery` | 0 | Use T105 under the initiating user’s bearer and verify the exact current grant. Preserve multi-row pagination and microsecond timestamps. |
 
 ## Local verification environment
 
