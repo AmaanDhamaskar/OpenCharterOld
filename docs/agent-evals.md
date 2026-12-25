@@ -69,7 +69,8 @@ tokens. The evaluation uses its own ceiling and ignores the product run and mont
 allowances, task overrides and token ceilings. The runner reads its inputs from the shell
 environment.
 
-Keep one journal for the whole review on one local machine and account. Before the
+Keep one journal for the whole review on one local machine and account. The runner
+uses the account's home directory. Before the
 first attempt, reconcile all earlier milestone evaluation charges with the provider's
 billing evidence. Include outstanding reservations at their full upper bound. Create
 `~/.opencharter-evals` with permissions `0700` and provision its `M3.ndjson` with
@@ -91,7 +92,7 @@ After the journal and private model configuration are ready, explicitly opt in.
 
 ```sh
 OPENCHARTER_LIVE_EVALS=1 OPENCHARTER_EVAL_ATTEMPT=review-1 \
-  OPENCHARTER_EVAL_BUDGET_USD=0.50 pnpm test:evals:live
+  OPENCHARTER_EVAL_BUDGET_USD=0.50 pnpm --silent test:evals:live
 ```
 
 The request budget is a positive decimal USD amount with up to six fractional digits

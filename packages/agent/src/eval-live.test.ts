@@ -243,7 +243,7 @@ it("keeps the verified and uncertain costs after a partial provider failure", as
 it.each([
   { prompt_tokens: 7, completion_tokens: 3, total_tokens: 99 },
   { prompt_tokens: 101, completion_tokens: 3, total_tokens: 104 },
-])("blocks later attempts when the billing contract fails %#", async (usage) => {
+])("halts future attempts on invalid billing %#", async (usage) => {
   provider.mockResolvedValueOnce(reply("200", usage));
   expect(await runLiveEvals(env, directory, emit)).toBe(false);
   const next = { ...env, OPENCHARTER_EVAL_ATTEMPT: "review-2" };
