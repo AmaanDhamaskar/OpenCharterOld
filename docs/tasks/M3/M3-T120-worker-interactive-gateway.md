@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T120-worker-interactive-gateway |
 | Base | milestone/M3 |
 | Depends on | T17, T40, T78, T84, T88, T121 |
@@ -64,3 +64,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #352 at 82791b9. Hosted run 51728038601 passed. Independent review assigned. Round 3 checks full PostgreSQL numeric scale against the key-only response cap.
 
 - in_review — APPROVE. Hosted run 51728038601 passed. Round 3 approved. Real gateway verified cited and incomplete results, durable checkpoints and recovery with both full-scale key versions.
+
+- done — PR #352 squash-merged at 601ebff. Round 3 approved. Real gateway verified cited and incomplete results, durable checkpoints and recovery with both full-scale key versions.
