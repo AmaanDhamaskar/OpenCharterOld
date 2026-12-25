@@ -429,7 +429,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T130](M3/M3-T130-history-authority.md) | Verify the history viewer and confirm the read audit | done | `task/M3-T130-history-authority` | 2 | PR #369 squash-merged at 01bee48. Round 2 approved. Verified original grant, independent viewer and committed read audit. Receipt cancellation closed the socket. |
 | [M3-T131](M3/M3-T131-history-route.md) | Carry verified run history over the private worker transport | todo | `task/M3-T131-history-route` | 0 | Separate the HTTP boundary and shared schemas from the T106 authorization and release checks for review. |
 | [M3-T132](M3/M3-T132-history-discovery.md) | List the initiating user’s interactive runs in the web server | done | `task/M3-T132-history-discovery` | 2 | PR #373 squash-merged at 36623f4. Round 2 approved. List and detail verify the live session and grant together after the final web session lookup. |
-| [M3-T133](M3/M3-T133-history-release-snapshot.md) | Verify history resources and run state in one database snapshot | todo | `task/M3-T133-history-release-snapshot` | 0 | T106 round 2 showed sequential resource and manifest checks leave a race. The final database snapshot must reconcile both. |
+| [M3-T133](M3/M3-T133-history-release-snapshot.md) | Verify history resources and run state in one database snapshot | in_progress | `task/M3-T133-history-release-snapshot` | 0 | Migration 05230 for one scoped release snapshot after independent audit confirmation. T106 fix 2 waits for its contract. |
 
 ## Local verification environment
 

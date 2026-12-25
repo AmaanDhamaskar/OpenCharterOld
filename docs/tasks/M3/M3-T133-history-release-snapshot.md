@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T133-history-release-snapshot |
 | Base | milestone/M3 |
 | Depends on | T105, T123, T127, T130 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T106 round 2 showed sequential resource and manifest checks leave a race. The final database snapshot must reconcile both.
+
+- in_progress — Migration 05230 for one scoped release snapshot after independent audit confirmation. T106 fix 2 waits for its contract.
