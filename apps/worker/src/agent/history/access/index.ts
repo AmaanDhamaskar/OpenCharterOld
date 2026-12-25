@@ -15,6 +15,7 @@ import {
 } from "./release.ts";
 import {
   AgentHistoryAccessError,
+  AgentHistoryAuthenticationError,
   createHistoryTransport,
   HistoryReplyLost,
 } from "./transport.ts";
@@ -153,7 +154,13 @@ export function createAgentHistoryAccess(env: NodeJS.ProcessEnv) {
         }
 
         const readBinding = async ({ signal, check }: Activity) => {
-          await transport.verifyUser(accessToken, claims.sub, signal);
+          try {
+            await transport.verifyUser(accessToken, claims.sub, signal);
+          } catch (error) {
+            if (error instanceof AgentJournalDenied)
+              throw new AgentHistoryAuthenticationError();
+            throw error;
+          }
           check();
           const body = await transport.rpc("binding", bindingArgs, signal);
           check();

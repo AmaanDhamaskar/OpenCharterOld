@@ -33,6 +33,12 @@ export class AgentHistoryAccessError extends Error {
   }
 }
 
+export class AgentHistoryAuthenticationError extends AgentHistoryAccessError {
+  constructor() {
+    super("denied");
+  }
+}
+
 async function readBody(
   response: IncomingMessage,
   limit: number,

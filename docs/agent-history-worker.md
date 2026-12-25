@@ -54,9 +54,51 @@ wrapper from the worker's existing `APP_ENCRYPTION_KEY` configuration. The
 journal and history service RPCs use the verified commit-only gateway. Apply
 migration 05230 for the release RPC. Its request is bounded to 8 KiB and its
 UTF-8 response to 64 KiB. Vault citations additionally require the existing
-Vault commit-only gateway configuration for audited exact-page reads. The factory returns `null` when
-its required Supabase adapters cannot be configured. History transport and
-deployment activation are covered by T131.
+Vault commit-only gateway configuration for audited exact-page reads. The
+factory returns `null` when its required Supabase adapters cannot be configured.
+
+## Private HTTP route
+
+The worker serves `POST /agent/history` on its existing loopback listener.
+Follow the [history contract](agent-history-contract.md) for HTTP/1.1,
+the exact `{ run, runId }` request, required headers and T134 framing. The
+broker sends the deployer's `WORKER_SECRET` and the viewer's current Supabase
+bearer independently. The worker recovers the original registration itself.
+Keep the selection, bearer and broker secret on the authenticated server.
+
+Activate the route with `WORKER_AGENT_HISTORY_ENABLED=1` and a `WORKER_SECRET`
+of 32 to 128 Base64url characters. Follow the
+[commit-only gateway verification](agent-invocation-guard.md#verify-the-deployment-gateway)
+and set `AGENT_INVOCATION_COMMIT_ONLY_GATEWAY` to the exact
+`NEXT_PUBLIC_SUPABASE_URL` for the verified deployment. In the isolated
+deployment, exercise a synthetic history audit on every serving path with
+and without `Prefer: tx=rollback`. Confirm that a separate transaction can
+see the same audit for the exact run and head in both cases. Clear the
+verification setting and restart before changing routing or transaction
+settings. An unset switch or missing or invalid configuration leaves the
+history route unavailable. History activates independently of live dispatch
+and polling.
+
+Use loopback HTTP locally and the existing deployment-controlled private
+HTTPS proxy for server-to-worker routing. Keep the worker listener private.
+Forward the original headers and exact content length. Disable compression,
+caching, redirects, retries and request, header and body logging at the proxy.
+Allow the full 90-second route deadline. An earlier caller abort or bearer
+expiry ends the exchange. The worker sends one bounded response after the
+T106 release checks and T134 validation, then closes the connection. The web
+adapter checks the declared length and clean EOF before using the detail.
+Failure responses on the route are empty and carry `Cache-Control: no-store`.
+
+## Run history in the web application
+
+Enable `WEB_AGENT_HISTORY_ENABLED=1` for the T135 web server and configure
+`VAULT_WORKER_ORIGIN` and the same broker secret. T50 uses T132 for the
+authenticated list and to resolve the chosen run, then calls the T135 detail
+operation with that server-side selection. The web server rechecks the viewer
+and grant before releasing detail. Exercise the path with fictional runs
+through the isolated browser deployment, including loss of access after a
+run was listed. Render the returned detail as escaped data and handle source
+navigation through its independent authorization path.
 
 OpenCharter uses AGPL-3.0-or-later and the existing Zod dependency uses MIT.
 There are no new dependencies or migrations.

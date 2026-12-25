@@ -1,4 +1,10 @@
+import { agentHistoryLimits, agentHistoryPath } from "@opencharter/core";
 import { createServer, type RequestListener } from "node:http";
+import { Socket } from "node:net";
+import {
+  createAgentHistoryRoute,
+  type AgentHistoryRouteOptions,
+} from "./agent/history/http.ts";
 import {
   agentRunPath,
   createAgentRunRoute,
@@ -10,7 +16,10 @@ import {
   isHolderPath,
   type HolderRouteOptions,
 } from "./holder.ts";
-import { privateRequestDeadlineMs } from "./private-http.ts";
+import {
+  failPrivateRequest,
+  privateRequestDeadlineMs,
+} from "./private-http.ts";
 import {
   createScenarioSaveRoute,
   scenarioSavePath,
@@ -18,20 +27,34 @@ import {
 } from "./scenario-save-route.ts";
 import { createVaultRoute, type VaultRouteOptions } from "./vault.ts";
 
+const parserFailures = new Map([
+  ["ERR_HTTP_REQUEST_TIMEOUT", "408 Request Timeout"],
+  ["HPE_CHUNK_EXTENSIONS_OVERFLOW", "413 Payload Too Large"],
+  ["HPE_HEADER_OVERFLOW", "431 Request Header Fields Too Large"],
+]);
+
 export function createHealthServer(
   options: VaultRouteOptions = {},
   equityOptions: EquityRouteOptions = {},
   holderOptions: HolderRouteOptions = {},
   scenarioOptions: ScenarioSaveRouteOptions = {},
   agentOptions: AgentRouteOptions = {},
+  historyOptions: AgentHistoryRouteOptions = {},
 ) {
   const vault = createVaultRoute(options);
   const equity = createEquityRoute(equityOptions);
   const holder = createHolderRoute(holderOptions);
   const scenarioSave = createScenarioSaveRoute(scenarioOptions);
   const agentRun = createAgentRunRoute(agentOptions);
+  const agentHistory = createAgentHistoryRoute(historyOptions);
   const serve: RequestListener = (request, response) => {
     const path = request.url?.split("?", 1)[0];
+    if (request.httpVersion === "1.1" && request.headers.host === undefined) {
+      response.setHeader("Cache-Control", "no-store");
+      response.setHeader("Content-Length", "0");
+      failPrivateRequest(response, 400);
+      return;
+    }
 
     if (isHolderPath(path)) {
       void holder(request, response, path);
@@ -47,6 +70,10 @@ export function createHealthServer(
     }
     if (path === agentRunPath) {
       void agentRun(request, response);
+      return;
+    }
+    if (path === agentHistoryPath) {
+      void agentHistory(request, response);
       return;
     }
     if (path === "/vault") {
@@ -70,8 +97,11 @@ export function createHealthServer(
   };
   const server = createServer(
     {
+      requireHostHeader: false,
       headersTimeout: 10_000,
-      requestTimeout: privateRequestDeadlineMs,
+      requestTimeout: historyOptions.worker
+        ? agentHistoryLimits.deadlineMs
+        : privateRequestDeadlineMs,
       connectionsCheckingInterval: 1_000,
     },
     serve,
@@ -80,10 +110,12 @@ export function createHealthServer(
   server.on("checkContinue", (request, response) => {
     const path = request.url?.split("?", 1)[0];
     if (
+      request.headers.host !== undefined &&
       path !== "/vault" &&
       path !== "/equity" &&
       path !== scenarioSavePath &&
       path !== agentRunPath &&
+      path !== agentHistoryPath &&
       !isHolderPath(path)
     )
       response.writeContinue();
@@ -92,13 +124,33 @@ export function createHealthServer(
   server.on("checkExpectation", (request, response) => {
     const path = request.url?.split("?", 1)[0];
     if (
+      request.headers.host === undefined ||
       path === "/equity" ||
       path === scenarioSavePath ||
       path === agentRunPath ||
+      path === agentHistoryPath ||
       isHolderPath(path)
     )
       serve(request, response);
     else response.writeHead(417).end();
+  });
+  server.on("clientError", (error: NodeJS.ErrnoException, socket) => {
+    // The parser can reject ambiguous framing before a route is called.
+    // Only write a failure if this socket has not sent any response bytes.
+    if (socket instanceof Socket && socket.writable && !socket.bytesWritten) {
+      const status = parserFailures.get(error.code ?? "") ?? "400 Bad Request";
+      socket.write(
+        [
+          "HTTP/1.1 " + status,
+          "Connection: close",
+          "Cache-Control: no-store",
+          "Content-Length: 0",
+          "",
+          "",
+        ].join("\r\n"),
+      );
+    }
+    socket.destroy();
   });
   return server;
 }
