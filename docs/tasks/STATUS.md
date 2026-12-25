@@ -432,6 +432,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T133](M3/M3-T133-history-release-snapshot.md) | Verify history resources and run state in one database snapshot | in_review | `task/M3-T133-history-release-snapshot` | 0 | PR #374 at 11072c1. Hosted run 51780801487 passed. Independent review assigned. Migration 05230 verifies the audited head and release-time resource state. Compliance lists above 256 matching obligations fail closed. |
 | [M3-T134](M3/M3-T134-history-contract.md) | Validate private history requests and filtered run details | in_progress | `task/M3-T134-history-contract` | 0 | Define strict shared history schemas for both adapters using the T106 projection at 24c0ab7. |
 | [M3-T135](M3/M3-T135-history-web-detail.md) | Read private run details through the authenticated web server | todo | `task/M3-T135-history-web-detail` | 0 | Separate server transport validation from T50 navigation and browser coverage. |
+| [M3-T136](M3/M3-T136-finding-dismissal-reason.md) | Bind the selected dismissal reason to the audited finding version | todo | `task/M3-T136-finding-dismissal-reason` | 0 | T46 identified a gap between the required reason in DESIGN.md and the T89 receipt. Persist only the explicit choice and reject attempts to omit it. |
 
 ## Local verification environment
 
