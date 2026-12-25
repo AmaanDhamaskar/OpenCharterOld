@@ -91,6 +91,103 @@ export type ComplianceReadResult =
         | "timeout";
     };
 
+/** Read an exact scoped selection after the caller has verified its authority. */
+export async function readComplianceSelection(
+  client: Pick<
+    NonNullable<ReturnType<typeof createComplianceTransport>>,
+    "readPage"
+  >,
+  { companyId, accessToken }: { companyId: string; accessToken: string },
+  selected: ComplianceSelection,
+  signal: AbortSignal,
+  check: () => void,
+  confirmAuthority: (signal: AbortSignal) => Promise<unknown>,
+): Promise<ComplianceReadResult> {
+  const selection = selectionSchema.parse(selected);
+  const query = new URLSearchParams({
+    select: Object.keys(rowSchema.shape).join(","),
+    company_id: `eq.${companyId}`,
+    source_type: "eq.manual",
+    order: "due_on.asc,id.asc",
+  });
+  if (selection.status) query.set("status", `eq.${selection.status}`);
+  if (selection.kind === "exact") {
+    query.set("id", `eq.${selection.obligationId}`);
+    query.set("revision", `eq.${selection.revision}`);
+  }
+
+  const maximum = selection.kind === "exact" ? 1 : maxFacts;
+  const readSelection = async () => {
+    const rows: z.infer<typeof rowsSchema> = [];
+    const ids = new Set<string>();
+    let total: number | undefined;
+    let previousKey = "";
+    while (rows.length < Math.min(total ?? maximum, maximum)) {
+      check();
+      const offset = rows.length;
+      const limit = Math.min(pageSize, maximum - offset);
+      query.set("limit", String(limit));
+      query.set("offset", String(offset));
+      const response = await client.readPage(accessToken, query, signal);
+      const page = rowsSchema.parse(response.data);
+      const count = Number(
+        /\/(0|[1-9]\d*)(?![\s\S])/u.exec(response.range ?? "")?.[1],
+      );
+      const expectedRange = page.length
+        ? `${offset}-${offset + page.length - 1}/${count}`
+        : `*/${count}`;
+      if (
+        !Number.isSafeInteger(count) ||
+        response.range !== expectedRange ||
+        response.status !== (page.length < count ? 206 : 200) ||
+        (total !== undefined && count !== total) ||
+        (selection.kind === "exact" && count > 1) ||
+        page.length > limit ||
+        offset + page.length > count ||
+        (page.length === 0 && count !== 0)
+      ) {
+        throw new Error();
+      }
+
+      total = count;
+      for (const row of page) {
+        const key = `${row.due_on}/${row.id}`;
+        if (
+          key <= previousKey ||
+          ids.has(row.id) ||
+          row.company_id !== companyId ||
+          (selection.status && selection.status !== row.status) ||
+          (selection.kind === "exact" &&
+            (selection.obligationId !== row.id ||
+              selection.revision !== row.revision))
+        ) {
+          throw new Error();
+        }
+        previousKey = key;
+        ids.add(row.id);
+        rows.push(row);
+      }
+    }
+    return { rows, total };
+  };
+
+  const snapshot = await readSelection();
+  const confirmed = await readSelection();
+  const same = JSON.stringify(snapshot) === JSON.stringify(confirmed);
+  const facts = snapshot.rows.map(toFact);
+  await confirmAuthority(signal);
+  check();
+
+  if (!same || (selection.kind === "exact" && facts.length !== 1)) {
+    return { kind: "gap", reason: "missing_or_changed" };
+  }
+  return {
+    kind: "verified",
+    coverage: (snapshot.total ?? 0) > maximum ? "partial" : "complete",
+    facts,
+  };
+}
+
 type ComplianceReadInput = {
   session: AgentJournalSession;
   originalSessionId: string;
@@ -139,91 +236,17 @@ export function createComplianceReader(env: NodeJS.ProcessEnv) {
           if (performance.now() >= deadline) throw new Error();
         };
 
-        const query = new URLSearchParams({
-          select: Object.keys(rowSchema.shape).join(","),
-          company_id: `eq.${run.companyId}`,
-          source_type: "eq.manual",
-          order: "due_on.asc,id.asc",
-        });
-        if (selection.status) query.set("status", `eq.${selection.status}`);
-        if (selection.kind === "exact") {
-          query.set("id", `eq.${selection.obligationId}`);
-          query.set("revision", `eq.${selection.revision}`);
-        }
-
-        const maximum = selection.kind === "exact" ? 1 : maxFacts;
-        const readSelection = async () => {
-          const rows: z.infer<typeof rowsSchema> = [];
-          const ids = new Set<string>();
-          let total: number | undefined;
-          let previousKey = "";
-          while (rows.length < Math.min(total ?? maximum, maximum)) {
-            check();
-            const offset = rows.length;
-            const limit = Math.min(pageSize, maximum - offset);
-            query.set("limit", String(limit));
-            query.set("offset", String(offset));
-            const response = await client.readPage(accessToken, query, signal);
-            const page = rowsSchema.parse(response.data);
-            const count = Number(
-              /\/(0|[1-9]\d*)(?![\s\S])/u.exec(response.range ?? "")?.[1],
-            );
-            const expectedRange = page.length
-              ? `${offset}-${offset + page.length - 1}/${count}`
-              : `*/${count}`;
-            if (
-              !Number.isSafeInteger(count) ||
-              response.range !== expectedRange ||
-              response.status !== (page.length < count ? 206 : 200) ||
-              (total !== undefined && count !== total) ||
-              (selection.kind === "exact" && count > 1) ||
-              page.length > limit ||
-              offset + page.length > count ||
-              (page.length === 0 && count !== 0)
-            ) {
-              throw new Error();
-            }
-
-            total = count;
-            for (const row of page) {
-              const key = `${row.due_on}/${row.id}`;
-              if (
-                key <= previousKey ||
-                ids.has(row.id) ||
-                row.company_id !== run.companyId ||
-                (selection.status && selection.status !== row.status) ||
-                (selection.kind === "exact" &&
-                  (selection.obligationId !== row.id ||
-                    selection.revision !== row.revision))
-              ) {
-                throw new Error();
-              }
-              previousKey = key;
-              ids.add(row.id);
-              rows.push(row);
-            }
-          }
-          return { rows, total };
-        };
-
         check();
         await active.verifyUser(signal);
         await active.checkRun(signal);
-        const snapshot = await readSelection();
-        const confirmed = await readSelection();
-        const same = JSON.stringify(snapshot) === JSON.stringify(confirmed);
-        const facts = snapshot.rows.map(toFact);
-        await active.checkRun(signal);
-        check();
-
-        if (!same || (selection.kind === "exact" && facts.length !== 1)) {
-          return { kind: "gap", reason: "missing_or_changed" };
-        }
-        return {
-          kind: "verified",
-          coverage: (snapshot.total ?? 0) > maximum ? "partial" : "complete",
-          facts,
-        };
+        return await readComplianceSelection(
+          client,
+          { companyId: run.companyId, accessToken },
+          selection,
+          signal,
+          check,
+          active.checkRun,
+        );
       } catch (error) {
         const reason = input.signal.aborted
           ? "cancelled"

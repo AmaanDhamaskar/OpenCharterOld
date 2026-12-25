@@ -6,9 +6,11 @@ import { expect, onTestFinished, test } from "vitest";
 import { draftRecordSummary } from "../../../../../packages/agent/src/skills/drafts/record-summary.ts";
 import {
   answerLedger,
+  type LedgerSelection,
   type LedgerSnapshot,
 } from "../../../../../packages/agent/src/skills/ledger/answer.ts";
 import { answerVaultQuestion } from "../../../../../packages/agent/src/skills/vault/answer.ts";
+import { createAssistantHistoryResourceCheck } from "../history/resources/index.ts";
 import { createAgentRunReaders } from "./index.ts";
 import {
   document,
@@ -105,8 +107,8 @@ async function equityFixture(
     | "cancel"
     | "end"
     | "end_during_final_confirmation",
+  rows = lumenRows(),
 ) {
-  const rows = lumenRows();
   const controller = new AbortController();
   const accessToken = `e30.${Buffer.from(
     JSON.stringify({
@@ -121,6 +123,7 @@ async function equityFixture(
   let heads = 0;
   let requests = 0;
   let runEnded = false;
+  let advancedRevision = false;
   const server = createServer(async (request, response) => {
     requests++;
     const send = (body: unknown, status = 200) => {
@@ -208,7 +211,9 @@ async function equityFixture(
       heads++;
       const last = rows.at(-1)!;
       const advanced =
-        change === "revision" || (change === "late_revision" && pages);
+        advancedRevision ||
+        change === "revision" ||
+        (change === "late_revision" && pages);
       exact(
         [
           {
@@ -268,6 +273,12 @@ async function equityFixture(
     controller,
     pages: () => pages,
     requests: () => requests,
+    settle() {
+      runEnded = true;
+    },
+    advanceRevision() {
+      advancedRevision = true;
+    },
   };
 }
 
@@ -398,4 +409,209 @@ test("uses audited page evidence and detects omitted vault lookahead under a row
     reviewed: [],
   });
   expect(f.audits).toHaveLength(8);
+});
+
+async function settledLedgerHistory(
+  selection: LedgerSelection = ledgerSelection,
+  rows?: ReturnType<typeof lumenRows>,
+) {
+  const f = await equityFixture(undefined, rows);
+  const answer = await answerLedger(
+    grant,
+    ledgerCall,
+    selection,
+    f.readers.readLedger!,
+  );
+  if (answer.status !== "answered") throw new Error("Expected an answer");
+
+  const binding = { run, runId, requestId: id(6) };
+  const input = {
+    registration: { binding, originalSessionId: id(7) },
+    viewer: {
+      sessionId: originalSessionId,
+      accessToken: f.input.session.accessToken,
+    },
+    signal: f.controller.signal,
+    projection: {
+      kind: "assistant",
+      revision: 8,
+      complete: true,
+      selection: null,
+      route: {
+        kind: "dispatch",
+        call: { tool: "read_cap_table", input: { asOf: selection.asOf } },
+      },
+      verificationFailure: null,
+      outputReference: undefined,
+      request: {
+        version: 1,
+        binding,
+        command: {
+          task: "equity_cap_table",
+          ...selection,
+          output: "record_summary",
+        },
+      },
+      result: {
+        kind: "record_draft",
+        ledger: {
+          question: answer.question,
+          value: answer.value,
+          evidence: answer.evidence,
+        },
+        vault: null,
+        partialSearch: false,
+      },
+    },
+  } as const;
+  const check = createAssistantHistoryResourceCheck({ env: f.env });
+  if (!check) throw new Error("Expected a history resource checker");
+  f.settle();
+  return {
+    f,
+    input,
+    check,
+    checkLines(lines: typeof answer.evidence.lines) {
+      const { projection } = input;
+      const { result } = projection;
+      return check({
+        ...input,
+        projection: {
+          ...projection,
+          result: {
+            ...result,
+            ledger: {
+              ...result.ledger,
+              evidence: { ...result.ledger.evidence, lines },
+            },
+          },
+        },
+      });
+    },
+  };
+}
+
+test("rechecks the dated ledger of a settled draft without enabling active readers", async () => {
+  const { f, input, check, checkLines } = await settledLedgerHistory();
+  await expect(check(input)).resolves.toBe(true);
+  await expect(
+    answerLedger(grant, ledgerCall, ledgerSelection, f.readers.readLedger!),
+  ).resolves.toMatchObject({ status: "denied" });
+
+  const { evidence } = input.projection.result.ledger;
+  await expect(
+    checkLines([
+      { ...evidence.lines[0], rowId: id(999) },
+      ...evidence.lines.slice(1),
+    ]),
+  ).resolves.toBe(false);
+
+  const earlier = "2024-01-01";
+  await expect(
+    check({
+      ...input,
+      projection: {
+        ...input.projection,
+        request: {
+          ...input.projection.request,
+          command: { ...input.projection.request.command, asOf: earlier },
+        },
+        route: {
+          kind: "dispatch",
+          call: { tool: "read_cap_table", input: { asOf: earlier } },
+        },
+        result: {
+          ...input.projection.result,
+          ledger: {
+            ...input.projection.result.ledger,
+            evidence: { ...evidence, asOf: earlier },
+          },
+        },
+      },
+    }),
+  ).resolves.toBe(false);
+
+  f.advanceRevision();
+  await expect(check(input)).resolves.toBe(false);
+  await expect(
+    check({
+      ...input,
+      projection: {
+        ...input.projection,
+        complete: false,
+        route: undefined,
+        verificationFailure: undefined,
+        result: undefined,
+      },
+    }),
+  ).resolves.toBe(false);
+});
+
+test("rejects an authentic issuer citation relabeled as replay", async () => {
+  const { input, check, checkLines } = await settledLedgerHistory();
+  await expect(check(input)).resolves.toBe(true);
+
+  const { lines } = input.projection.result.ledger.evidence;
+  expect(lines).toContainEqual(
+    expect.objectContaining({ ocfId: "lumen-issuer", kind: "answer" }),
+  );
+  const relabeled = lines.map((line) =>
+    line.ocfId === "lumen-issuer" ? { ...line, kind: "replay" as const } : line,
+  );
+  expect(relabeled.some(({ kind }) => kind === "answer")).toBe(true);
+  await expect(checkLines(relabeled)).resolves.toBe(false);
+});
+
+test("rejects authentic later rows when the dated bundle replays by itself", async () => {
+  const { f, input, check, checkLines } = await settledLedgerHistory({
+    revision: "1",
+    asOf: "2025-05-01",
+    question: { kind: "outstanding" },
+  });
+  await expect(check(input)).resolves.toBe(true);
+
+  const { lines } = input.projection.result.ledger.evidence;
+  const dated = new Map(lines.map((line) => [line.rowId, line]));
+  expect(lines).not.toContainEqual(
+    expect.objectContaining({ ocfId: "lumen-tx-amend-pool" }),
+  );
+  const full = f.rows.map(
+    (row) =>
+      dated.get(row.id) ?? {
+        rowId: row.id,
+        ocfId: row.ocf_id,
+        objectType: row.object_type,
+        postedRevision: row.ledger_revision,
+        position: row.position,
+        kind: "replay" as const,
+      },
+  );
+  await expect(checkLines(full)).resolves.toBe(false);
+});
+
+test("requires the later class when dated replay needs that reference", async () => {
+  const rows = lumenRows()
+    .filter(({ ocf_id }) =>
+      ["lumen-issuer", "lumen-plan", "lumen-common"].includes(ocf_id),
+    )
+    .map((row, index) => ({
+      ...row,
+      position: index + 1,
+      payload:
+        row.ocf_id === "lumen-common"
+          ? { ...row.payload, board_approval_date: "2026-01-01" }
+          : row.payload,
+    }));
+  const { input, check, checkLines } = await settledLedgerHistory(
+    { ...ledgerSelection, question: { kind: "outstanding" } },
+    rows,
+  );
+  const { lines } = input.projection.result.ledger.evidence;
+  expect(lines).toContainEqual(
+    expect.objectContaining({ ocfId: "lumen-common", kind: "replay" }),
+  );
+  await expect(check(input)).resolves.toBe(true);
+  await expect(
+    checkLines(lines.filter(({ ocfId }) => ocfId !== "lumen-common")),
+  ).resolves.toBe(false);
 });

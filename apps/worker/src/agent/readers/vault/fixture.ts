@@ -106,7 +106,12 @@ export async function fixture(
   const wrappedKey = keys.wrapCompanyKey(scope.companyId, companyKey);
   const audits: Call[] = [];
   const calls: Call[] = [];
-  const state = { revoked: false, corrected: false, runEnded: false };
+  const state = {
+    revoked: false,
+    corrected: false,
+    runEnded: false,
+    title: "Synthetic agreement",
+  };
   const unwrapCompanyKey = vi.fn(keys.unwrapCompanyKey);
   let intercept: ((call: Call, reply: Reply) => Reply | void) | undefined;
 
@@ -161,7 +166,7 @@ export async function fixture(
         body: {
           ...version,
           ...(args.p_purpose === "search"
-            ? { page_count: pages.length, title: "Synthetic agreement" }
+            ? { page_count: pages.length, title: state.title }
             : metadata),
           derivative: purpose,
           text_status: "text",
@@ -270,6 +275,31 @@ export async function fixture(
         }));
       const company = { id: scope.companyId, documents: rows };
       return send({ body: [{ ...member, company }] });
+    }
+    if (url.pathname === "/rest/v1/documents") {
+      if (
+        request.headers.authorization !== `Bearer ${token}` ||
+        url.searchParams.get("company_id") !== `eq.${scope.companyId}`
+      ) {
+        return send({ status: 403, body: {} });
+      }
+      const ids = url.searchParams.get("id")?.slice(4, -1).split(",");
+      return send({
+        body: documents
+          .filter(
+            (doc) =>
+              !doc.privileged &&
+              doc.workspace === scope.workspace &&
+              ids?.includes(doc.source.documentId),
+          )
+          .map((doc) => ({
+            id: doc.source.documentId,
+            company_id: doc.source.companyId,
+            workspace_scope: doc.workspace,
+            privileged: doc.privileged,
+            title: state.title,
+          })),
+      });
     }
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk);
