@@ -1,8 +1,11 @@
-import type {
-  AgentRunGrant,
-  AgentWireEvent,
-  ReviewRequest,
-  ReviewResponse,
+import {
+  hasValidReviewState,
+  matchesReviewResponse,
+  reviewResponseSchema,
+  type AgentRunGrant,
+  type AgentWireEvent,
+  type ReviewRequest,
+  type ReviewResponse,
 } from "@opencharter/core";
 import type { CompanyKeyWrapper } from "@opencharter/signing";
 import { isDeepStrictEqual } from "node:util";
@@ -108,11 +111,14 @@ export async function verifyHistoryVault(
 
   for (const { target, citations } of pages.values()) {
     const { documentId, versionId, page } = target;
-    const { review } = await reader.readPage(scope, target, signal);
+    const receipt = await reader.readPage(scope, target, signal);
     signal.throwIfAborted();
+    const review = reviewResponseSchema.parse(receipt.review);
     if (
+      !hasValidReviewState(review) ||
       review.status !== "ready" ||
       !review.isCurrent ||
+      !matchesReviewResponse(review, target, scope) ||
       citations.some(
         ({ start, end, quote }) => review.pageText.slice(start, end) !== quote,
       )

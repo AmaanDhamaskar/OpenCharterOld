@@ -152,7 +152,7 @@ export function verifyHistoryLedger({
       }
 
       // T23 may include later rows when needed to replay the dated answer.
-      const dated = new Set(index.value.records.map(({ id }) => id));
+      const dated = new Set<string>(index.value.records.map(({ id }) => id));
       const rows = new Map(objects.map((row) => [row.id, row]));
       for (const line of evidence.lines) {
         const row = rows.get(line.rowId);
