@@ -11,11 +11,14 @@ resource access. A false result withholds the projection.
 
 The checker reads the current exact Equity revision with the viewer's RLS
 session. It confirms the selected holder or class at the registered civil date
-when applicable and verifies recorded ledger values and citation rows at that
-cutoff. It rereads the registered manual Compliance filter or exact obligation
+when applicable and verifies recorded ledger values at that cutoff. It uses
+[T23's ledger evidence rules](agent-ledger-answers.md) to compare the exact
+ordered bundle, including each citation's answer or replay role. Rows beyond
+the cutoff appear only when the dated rows cannot reproduce the answer.
+The checker rereads the registered manual Compliance filter or exact obligation
 twice and checks the recorded obligation revisions, due dates, status and
-titles. An interrupted projection still requires its registered selection to
-be eligible. A recorded financing draft must match the deterministic M2
+titles. An interrupted projection still requires its registered selection to be
+eligible. A recorded financing draft must match the deterministic M2
 interpretation of the original question.
 
 Vault excerpts, including those in incomplete responses and record drafts,
