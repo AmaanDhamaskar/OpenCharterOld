@@ -66,3 +66,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at da76e3d. Track cleanup through the production adapters while preserving prompt caller cancellation. Use monotonic time with database authority. Verify exact integer attempts on both RPCs.
 
 - in_review — PR #350 at 323f525. Hosted run 51698057424 passed. Independent review assigned. Round 2 checks callback cleanup, skew and exact integer decoding for claim and settlement.
+
+- in_review — APPROVE. Hosted run 51698057424 passed. Round 2 approved. Verified claim and settlement integers, skew tolerance and callback cleanup for the one-job private poller.
