@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #359 at f977d3c. Hosted run 51716038947 passed. Independent review assigned. Review restart recovery, stable journal head, exact provenance and replacement output identities.
 
 - changes_requested — Round 1 on PR #359. Validate external frames on interrupted or failed graphs and reject replacements after a non-edit root.
+
+- changes_requested — Fix 1 assigned at f977d3c. Include minimal internal changes in packages/agent/src/assistant/history.ts as necessary to authenticate external frames without releasing incomplete results. Verify both findings with encrypted regressions.
