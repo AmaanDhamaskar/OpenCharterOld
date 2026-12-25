@@ -58,3 +58,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Compose T113 with both T35 sweep graphs and T58. Verify T32 preview and durable filing with current authority before T38 starts polling.
 
 - in_review — PR #348 at 4f87241. Hosted run 51688603059 passed. Independent review assigned. Round 1 checks T32 receipts, authorization and rollback handling across both sweep graphs.
+
+- in_review — APPROVE. Hosted run 51688603059 passed. Round 1 approved. Both production sweep paths verify current authority, complete source sets and independently committed filing receipts.
