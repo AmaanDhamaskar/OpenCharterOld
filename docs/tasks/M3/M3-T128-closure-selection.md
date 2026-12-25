@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T128-closure-selection |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T43, T91, T115, T119 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at c0cd5a0. Bind the confirmed command and authority through the broker. Keep interrupted outcomes uncertain, with accurate guidance and regressions.
 
 - in_review — PR #366 at 8a63276. Hosted run 51760112804 passed. Independent review assigned. Round 2 checks single-use confirmation, changed authority after preflight, interruption and recovery warnings.
+
+- changes_requested — Round 2 on PR #366. An omitted document ID can reserve a slot for an invalid confirmation. Record the cryptographic decisions.
