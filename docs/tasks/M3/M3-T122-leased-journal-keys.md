@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T122-leased-journal-keys |
 | Base | milestone/M3 |
 | Depends on | T38, T120, T121 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Test the full-scale T120 receipt through the leased worker path without broadening other response limits.
 
 - in_progress — Bind the poller to T121 leased key receipts. Reuse T120 exact decoding and verify both worker paths through the gateway.
+
+- in_review — PR #364 at 356686d. Hosted run 51739281546 passed. Independent review assigned. Check full-scale keys on the leased path. T129 covers the distinct T112 review receipt decoder.
