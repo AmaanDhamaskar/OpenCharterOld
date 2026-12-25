@@ -442,7 +442,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T142](M3/M3-T142-ledger-agent-transport.md) | Protect credentialed Equity page reads used by the assistant | todo | `task/M3-T142-ledger-agent-transport` | 0 | T141 inventory identified a separate credentialed page path in the Node-only core reader. Verify it after the shared worker and web guards. |
 | [M3-T143](M3/M3-T143-web-evidence-dispatch.md) | Recheck shared web evidence requests at dispatch | todo | `task/M3-T143-web-evidence-dispatch` | 0 | Prerequisite for T140 fix 1 after the first review. T145 supplies the Auth binding. T140 will connect T144, so this adapter task no longer waits for either. |
 | [M3-T144](M3/M3-T144-agent-verified-fetch.md) | Isolate credentialed Agent HTTPS from the global pool | in_review | `task/M3-T144-agent-verified-fetch` | 0 | PR #388 at 5ac85a8. Hosted run 51851427291 passed. Independent review assigned. Verify TLS isolation, caller compatibility, cancellation and failure behavior. |
-| [M3-T145](M3/M3-T145-web-session-transport.md) | Support a dedicated transport for verified web sessions | in_review | `task/M3-T145-web-session-transport` | 0 | PR #387 at 02d1ea8. Hosted run 51850528188 passed. Independent review assigned. Verify every Supabase session dispatch including token refresh, memberships and defaults. |
+| [M3-T145](M3/M3-T145-web-session-transport.md) | Support a dedicated transport for verified web sessions | in_review | `task/M3-T145-web-session-transport` | 1 | APPROVE. Hosted run 51850528188 passed. Round 1 approved. Request-local checks and fetch apply to Auth, refresh and tenant reads. |
 
 ## Local verification environment
 

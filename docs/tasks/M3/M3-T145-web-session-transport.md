@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Thread trusted request-local functions through the session APIs without changing unguarded callers.
 
 - in_review — PR #387 at 02d1ea8. Hosted run 51850528188 passed. Independent review assigned. Verify every Supabase session dispatch including token refresh, memberships and defaults.
+
+- in_review — APPROVE. Hosted run 51850528188 passed. Round 1 approved. Request-local checks and fetch apply to Auth, refresh and tenant reads.
