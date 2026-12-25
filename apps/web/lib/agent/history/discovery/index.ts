@@ -1,6 +1,5 @@
 import "server-only";
 
-import { isDeepStrictEqual } from "node:util";
 import {
   agentRunRequestSchema,
   type AgentRunRequest,
@@ -23,6 +22,7 @@ import { requestHistoryPage } from "./transport.ts";
 type Session = Awaited<ReturnType<typeof openAgentRunSession>>;
 type Grant = Extract<AgentRunRequest, { kind: "interactive" }>;
 type Scope = { companyId: string; workspace: WorkspaceScope };
+type Page = Pick<z.output<typeof pageInput>, "after" | "limit">;
 
 function requireLive(session: Session, activity?: RunActivity) {
   activity?.check();
@@ -60,22 +60,6 @@ async function confirmSession(session: Session, activity: RunActivity) {
   requireLive(session, activity);
 }
 
-async function confirmAuthority(
-  session: Session,
-  grant: Grant,
-  activity: RunActivity,
-) {
-  requireLive(session, activity);
-  const current = await readAgentRunGrant(
-    session,
-    grant.workspace,
-    grant.task,
-    activity,
-  );
-  if (!isDeepStrictEqual(current, grant)) throw new AgentRunError("forbidden");
-  await confirmSession(session, activity);
-}
-
 function rpcScope(grant: Grant) {
   return {
     p_company_id: grant.companyId,
@@ -96,6 +80,46 @@ function precedes(
   );
 }
 
+async function readPage(
+  session: Session,
+  grant: Grant,
+  { after, limit }: Page,
+  activity: RunActivity,
+) {
+  requireLive(session, activity);
+  const reply = await requestHistoryPage(session, activity, {
+    ...rpcScope(grant),
+    p_limit: limit,
+    ...(after && {
+      p_before_created_at: after.createdAt,
+      p_before_run_id: after.runId,
+    }),
+  });
+  requireLive(session, activity);
+  const rows = historyRow.array().max(limit).safeParse(reply);
+  if (!rows.success) throw new AgentRunError("unavailable");
+
+  const seen = new Set<string>(after ? [after.runId] : []);
+  let previous = after;
+  for (const row of rows.data) {
+    const position = { createdAt: row.created_at, runId: row.run_id };
+    const run = agentRunRequestSchema.safeParse({ ...grant, task: row.task });
+    if (
+      row.workspace_scope !== grant.workspace ||
+      !run.success ||
+      seen.has(position.runId) ||
+      (previous && !precedes(position, previous))
+    ) {
+      throw new AgentRunError("unavailable");
+    }
+    seen.add(position.runId);
+    previous = position;
+  }
+
+  const next = rows.data.length === limit ? previous : undefined;
+  return { runs: rows.data, next: next ?? null };
+}
+
 /** Return the selected workspace's initiator-only T105 discovery page. */
 export function listAgentHistoryRuns(
   input: unknown,
@@ -105,45 +129,16 @@ export function listAgentHistoryRuns(
     const parsed = pageInput.safeParse(input);
     if (!parsed.success) throw new AgentRunError("invalid_request");
 
-    const { after, limit, workspace } = parsed.data;
     const { session, grant } = await openAuthority(
       parsed.data,
       "vault_read",
       activity,
     );
-    requireLive(session, activity);
-    const reply = await requestHistoryPage(session, activity, {
-      ...rpcScope(grant),
-      p_limit: limit,
-      ...(after && {
-        p_before_created_at: after.createdAt,
-        p_before_run_id: after.runId,
-      }),
-    });
-    requireLive(session, activity);
-    const rows = historyRow.array().max(limit).safeParse(reply);
-    if (!rows.success) throw new AgentRunError("unavailable");
-
-    const seen = new Set<string>(after ? [after.runId] : []);
-    let previous = after;
-    for (const row of rows.data) {
-      const position = { createdAt: row.created_at, runId: row.run_id };
-      const run = agentRunRequestSchema.safeParse({ ...grant, task: row.task });
-      if (
-        row.workspace_scope !== workspace ||
-        !run.success ||
-        seen.has(position.runId) ||
-        (previous && !precedes(position, previous))
-      ) {
-        throw new AgentRunError("unavailable");
-      }
-      seen.add(position.runId);
-      previous = position;
-    }
-
-    await confirmAuthority(session, grant, activity);
-    const next = rows.data.length === limit ? previous : undefined;
-    return { runs: rows.data, next: next ?? null };
+    const page = await readPage(session, grant, parsed.data, activity);
+    await confirmSession(session, activity);
+    // T105 checks the live bearer session and exact grant in one transaction.
+    await readPage(session, grant, { limit: 1 }, activity);
+    return page;
   });
 }
 
@@ -152,6 +147,7 @@ async function readExactRun(
   grant: Grant,
   runId: string,
   activity: RunActivity,
+  expectedCreatedAt?: string,
 ) {
   requireLive(session, activity);
   const reply = await requestAgentRunJson(
@@ -167,11 +163,24 @@ async function readExactRun(
   if (
     row.run_id !== runId ||
     row.workspace_scope !== grant.workspace ||
-    row.task !== grant.task
+    row.task !== grant.task ||
+    (expectedCreatedAt !== undefined && row.created_at !== expectedCreatedAt)
   ) {
     throw new AgentRunError("unavailable");
   }
   return row.created_at;
+}
+
+async function confirmExactRun(
+  session: Session,
+  grant: Grant,
+  runId: string,
+  createdAt: string,
+  activity: RunActivity,
+) {
+  await confirmSession(session, activity);
+  // T07 checks the live session and exact task grant for this run.
+  await readExactRun(session, grant, runId, activity, createdAt);
 }
 
 /** Bind a private detail request and its later recheck to the exact current viewer. */
@@ -186,7 +195,7 @@ export function authorizeAgentHistoryRun(
     const { task, runId } = parsed.data;
     const { session, grant } = await openAuthority(parsed.data, task, activity);
     const createdAt = await readExactRun(session, grant, runId, activity);
-    await confirmAuthority(session, grant, activity);
+    await confirmExactRun(session, grant, runId, createdAt, activity);
 
     const selection = Object.freeze({ run: Object.freeze(grant), runId });
     return Object.freeze({
@@ -201,15 +210,14 @@ export function authorizeAgentHistoryRun(
           : cancellation;
         return withAgentRunDeadline(combined, async (currentActivity) => {
           await confirmSession(session, currentActivity);
-          const currentCreatedAt = await readExactRun(
+          await readExactRun(session, grant, runId, currentActivity, createdAt);
+          await confirmExactRun(
             session,
             grant,
             runId,
+            createdAt,
             currentActivity,
           );
-          if (currentCreatedAt !== createdAt)
-            throw new AgentRunError("unavailable");
-          await confirmAuthority(session, grant, currentActivity);
         });
       },
     });

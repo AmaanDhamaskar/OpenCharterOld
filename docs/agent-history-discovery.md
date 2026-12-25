@@ -3,8 +3,9 @@
 T50 can call `listAgentHistoryRuns({ companyId, workspace, limit?, after? }, signal)`
 from the server. The company and workspace select the view. T82 verifies the current
 Supabase session, active company, actor and exact workspace grant. T105 limits pages to runs
-the actor initiated under that grant version, including terminal runs. The web server
-rereads the grant and verifies the same session before returning each page.
+the actor initiated under that grant version, including terminal runs. After reading a
+page, the server verifies the same session and selected company. A final one-row T105
+request checks the live session and exact grant together, even when the page is empty.
 
 The page contains `runs` and `next`. Each row has `run_id`, `workspace_scope`, `task`,
 `status` and `created_at`. Use the `next` object as `after` to continue with the same
@@ -21,8 +22,9 @@ call `getWorkerInput()` for the pinned `{ selection: { run, runId }, bearer, exp
 and use the same abort signal and selected run for T131. The expiry is in milliseconds.
 Use T131's authorized projection after it verifies the original run, resource access
 and required audit. Then await `recheck(signal)` immediately before releasing the projection.
-The recheck confirms the original viewer, membership version, exact task and immutable
-run creation time with fresh reads. Keep the authority object and worker input in server
+The detail authorization and recheck both verify the original session and selected company
+before a final T07 read. That read checks the live session, exact grant and task together
+and confirms the run's immutable creation time. Keep the authority object and worker input in server
 memory. Release only T131's verified projection and the discovery page where applicable.
 
 The helpers use the existing Supabase URL and public key and the verified user's bearer.

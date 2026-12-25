@@ -45,6 +45,7 @@ const page = (rows: unknown, range: string) =>
 
 let session: ReturnType<typeof sessionFixture>;
 let membership: Record<string, unknown>;
+let databaseSessionLive: boolean;
 
 function sessionFixture() {
   return {
@@ -54,6 +55,20 @@ function sessionFixture() {
     bearer,
     expiry: Date.now() + 60_000,
   };
+}
+
+function revokeDuringFinalSessionCheck(authority: "grant" | "session") {
+  getSession.mockImplementationOnce(async () => session);
+  getSession.mockImplementationOnce(async () => {
+    await Promise.resolve();
+    if (authority === "grant") {
+      membership.workspace_scopes = [];
+      membership.updated_at = grantVersion.replace("456Z", "457Z");
+    } else {
+      databaseSessionLive = false;
+    }
+    return session;
+  });
 }
 
 const list = vi.fn<(args: unknown) => Response | Promise<Response>>();
@@ -77,7 +92,15 @@ const requests = vi.fn(async (input: URL, init: RequestInit) => {
   }
 
   expect(init.method).toBe("POST");
-  const args: unknown = JSON.parse(String(init.body));
+  const args = JSON.parse(String(init.body)) as typeof scopedArgs;
+  if (
+    !databaseSessionLive ||
+    args.p_membership_id !== membership.id ||
+    args.p_membership_updated_at !==
+      String(membership.updated_at).replace("+00:00", "Z")
+  ) {
+    return new Response(null, { status: 403 });
+  }
   if (input.pathname === "/rest/v1/rpc/list_agent_history_runs")
     return list(args);
   expect(input.pathname).toBe("/rest/v1/rpc/read_agent_run");
@@ -86,6 +109,7 @@ const requests = vi.fn(async (input: URL, init: RequestInit) => {
 
 beforeEach(() => {
   session = sessionFixture();
+  databaseSessionLive = true;
   membership = {
     id: memberId,
     user_id: actorId,
@@ -108,8 +132,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("interactive history discovery", () => {
   it("paginates on descending microseconds and UUID ties under the viewer's grant", async () => {
-    list.mockImplementationOnce(() => page([first, second], "0-1/*"));
-    list.mockImplementationOnce(() => page([older], "0-0/1"));
+    list
+      .mockImplementationOnce(() => page([first, second], "0-1/*"))
+      .mockImplementationOnce(() => page([first], "0-0/*"))
+      .mockImplementationOnce(() => page([older], "0-0/1"))
+      .mockImplementationOnce(() => page([first], "0-0/*"));
     const initial = await listAgentHistoryRuns(
       { ...scope, limit: 2 },
       signal(),
@@ -123,14 +150,16 @@ describe("interactive history discovery", () => {
     await expect(
       listAgentHistoryRuns({ ...scope, after: initial.next }, signal()),
     ).resolves.toEqual({ runs: [older], next: null });
-    expect(list).toHaveBeenNthCalledWith(2, {
+    expect(list).toHaveBeenNthCalledWith(2, { ...scopedArgs, p_limit: 1 });
+    expect(list).toHaveBeenNthCalledWith(3, {
       ...scopedArgs,
       p_limit: 25,
       p_before_created_at: time,
       p_before_run_id: nextId,
     });
+    expect(list).toHaveBeenNthCalledWith(4, { ...scopedArgs, p_limit: 1 });
     expect(getSession).toHaveBeenCalledTimes(4);
-    expect(readMembership).toHaveBeenCalledTimes(4);
+    expect(readMembership).toHaveBeenCalledTimes(2);
   });
 
   it.each(["*/*", "*/0"])("accepts an empty %s range", async (range) => {
@@ -297,6 +326,20 @@ describe("interactive history discovery", () => {
     );
   });
 
+  it.each(["grant", "session"] as const)(
+    "withholds a page if the database %s is revoked during the final session check",
+    async (authority) => {
+      list.mockImplementationOnce(() => page([first], "0-0/*"));
+      revokeDuringFinalSessionCheck(authority);
+      await expect(listAgentHistoryRuns(scope, signal())).rejects.toThrow(
+        /^forbidden$/u,
+      );
+      expect(requests.mock.lastCall?.[0].pathname).toBe(
+        "/rest/v1/rpc/list_agent_history_runs",
+      );
+    },
+  );
+
   it("cancels a stalled request without exposing the abort reason", async () => {
     const cancellation = new AbortController();
     const started = new Promise<void>((resolve) => {
@@ -335,7 +378,7 @@ describe("private history detail authority", () => {
       },
     });
     await expect(authority.recheck()).resolves.toBeUndefined();
-    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(lookup).toHaveBeenCalledTimes(4);
     expect(lookup).toHaveBeenLastCalledWith({
       ...scopedArgs,
       p_task: first.task,
@@ -369,20 +412,38 @@ describe("private history detail authority", () => {
   it("denies release after the grant is replaced during the detail lookup", async () => {
     lookup.mockImplementation(() => page([first], "0-0/*"));
     const authority = await authorizeAgentHistoryRun(detail, signal());
-    membership.id = otherId;
+    lookup.mockImplementationOnce(() => {
+      membership.id = otherId;
+      return page([first], "0-0/*");
+    });
     await expect(authority.recheck()).rejects.toThrow(/^forbidden$/u);
   });
 
+  it.each(["grant", "session"] as const)(
+    "denies detail release if the database %s is revoked during the final session check",
+    async (revokedAuthority) => {
+      lookup.mockImplementation(() => page([first], "0-0/*"));
+      const authority = await authorizeAgentHistoryRun(detail, signal());
+      revokeDuringFinalSessionCheck(revokedAuthority);
+      await expect(authority.recheck()).rejects.toThrow(/^forbidden$/u);
+      expect(requests.mock.lastCall?.[0].pathname).toBe(
+        "/rest/v1/rpc/read_agent_run",
+      );
+    },
+  );
+
   it("denies release after the session changes or the run identity differs", async () => {
-    lookup.mockImplementationOnce(() => page([first], "0-0/*"));
-    lookup.mockImplementationOnce(() =>
-      page([{ ...first, created_at: olderTime }], "0-0/*"),
-    );
+    lookup
+      .mockImplementationOnce(() => page([first], "0-0/*"))
+      .mockImplementationOnce(() => page([first], "0-0/*"))
+      .mockImplementationOnce(() =>
+        page([{ ...first, created_at: olderTime }], "0-0/*"),
+      );
     const authority = await authorizeAgentHistoryRun(detail, signal());
     await expect(authority.recheck()).rejects.toThrow(/^unavailable$/u);
     session = { ...session, bearer: "Bearer changed-session" };
     await expect(authority.recheck()).rejects.toThrow(/^unauthenticated$/u);
-    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(lookup).toHaveBeenCalledTimes(3);
   });
 
   it("observes both the recheck and the original cancellation signal", async () => {
@@ -398,6 +459,6 @@ describe("private history detail authority", () => {
     cancellation.abort();
     expect(() => authority.getWorkerInput()).toThrow(/^cancelled$/u);
     await expect(authority.recheck()).rejects.toThrow(/^cancelled$/u);
-    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(lookup).toHaveBeenCalledTimes(2);
   });
 });
