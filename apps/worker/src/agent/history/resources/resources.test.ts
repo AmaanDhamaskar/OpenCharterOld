@@ -23,7 +23,7 @@ async function vaultHistory() {
   const call = { tool: "read_vault", input: { query } } as const;
   const answer = await answerVaultQuestion(f.readers, f.grant, call);
   const vault = projectVaultWireEvidence(answer);
-  if (!vault || vault.reviewed.length !== 1) throw new Error("Missing correction");
+  if (!vault || vault.reviewed.length !== 1) throw new Error("Missing term");
   const { run, runId, accessToken } = f.session;
   const binding = { run, runId, requestId: id(603) };
   const input = {

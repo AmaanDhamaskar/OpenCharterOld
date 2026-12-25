@@ -103,7 +103,7 @@ export async function verifyHistoryVault(
 
   await reader.checkAccess(scope, targets, signal);
   if (!(await checkTitles())) return false;
-  const reviews = new Map(vault.reviewed.map((term) => [term.decisionId, term]));
+  const terms = new Map(vault.reviewed.map((term) => [term.decisionId, term]));
   const versions = new Map<string, VersionState>();
 
   for (const { target, citations } of pages.values()) {
@@ -138,7 +138,7 @@ export async function verifyHistoryVault(
         continue;
       }
 
-      const term = reviews.get(decision.decisionId);
+      const term = terms.get(decision.decisionId);
       if (
         !term ||
         term.documentId !== documentId ||
@@ -153,11 +153,11 @@ export async function verifyHistoryVault(
       ) {
         return false;
       }
-      reviews.delete(decision.decisionId);
+      terms.delete(decision.decisionId);
     }
   }
 
-  if (reviews.size !== 0 || !(await checkTitles())) return false;
+  if (terms.size !== 0 || !(await checkTitles())) return false;
   await reader.checkAccess(scope, targets, signal);
   signal.throwIfAborted();
   return true;
