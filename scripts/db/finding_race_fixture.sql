@@ -320,7 +320,33 @@ begin
   end loop;
 end;
 $$;
+-- Service role bypasses RLS, so only user roles receive the probe grants.
+-- Check mutations before granting SELECT. Neither UPDATE nor DELETE reads a column.
 grant usage on schema finding_race to anon, authenticated;
+grant insert, update, delete on finding_race.leases to anon, authenticated;
+do $$
+declare
+  role_name name;
+begin
+  foreach role_name in array array['anon', 'authenticated'] loop
+    execute format('set local role %I', role_name);
+    perform finding_race.ok(row_security_active('finding_race.leases'));
+    perform finding_race.expect_denial(
+      $probe$insert into finding_race.leases (company_id, worker, run_id, job_id, token)
+      values (md5('tenant')::uuid, 'rls-probe', md5('probe-run')::uuid,
+        md5('probe-job')::uuid, md5('probe-token')::uuid)$probe$,
+      '42501', 'new row violates row-level security policy for table "leases"'
+    );
+
+    update finding_race.leases set token = md5('probe-replacement')::uuid;
+    perform finding_race.ok(not found);
+    delete from finding_race.leases;
+    perform finding_race.ok(not found);
+    reset role;
+  end loop;
+end;
+$$;
+
 grant select on finding_race.leases to anon, authenticated;
 set local role anon;
 select finding_race.ok(row_security_active('finding_race.leases') and not exists (select 1 from finding_race.leases));
