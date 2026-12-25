@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T97-finding-server |
 | Base | milestone/M3 |
 | Depends on | T89 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Split the authenticated T89 server boundary from T46 browser interactions.
+
+- in_progress — Verify T89 under the viewer grant, including exact page boundaries and independent dismissal confirmation.
