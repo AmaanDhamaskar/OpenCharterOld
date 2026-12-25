@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T144-agent-verified-fetch |
 | Base | milestone/M3 |
 | Depends on | T138 |
@@ -65,3 +65,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I checked the full PR and both fixes at 6484577. Method and options validation pass, but the failure path still consults an unverified signal accessor. Keep #388 open and reassign signal validation and redaction for a fresh review.
 
 - in_review — PR #388 at ddb5cb1. Hosted run 51863621581 passed. Independent review assigned. Round 4 checks cancellation, fixed failures and prior coverage on the rewritten task.
+
+- changes_requested — Round 4 on PR #388. Check native URL state before reading the destination.
