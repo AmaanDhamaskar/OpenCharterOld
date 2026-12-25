@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T125-financing-draft |
 | Base | milestone/M3 |
 | Depends on | T22, T25, T28, T88, T104, T115 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Split T47 to review guarded worker dispatch separately from simulator integration.
 
 - in_progress — Implement and test the guarded draft within the existing assistant graph.
+
+- in_review — PR #363 at 5d70e58. Hosted run 51734070699 passed. Independent review assigned. Verify authority, budget enforcement, offline agreement and checkpoint recovery.
