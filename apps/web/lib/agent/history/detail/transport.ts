@@ -44,18 +44,21 @@ function readLength(bytes: Buffer) {
     headers.set(name, previous === undefined ? value : previous + "," + value);
   }
 
-  if (headers.get("cache-control")?.toLowerCase() !== "no-store")
-    throw new AgentRunError("unavailable");
-  if (code === "401" || code === "403") throw new AgentRunError("forbidden");
-
   const length = headers.get("content-length") ?? "";
+  if (
+    headers.get("cache-control")?.toLowerCase() !== "no-store" ||
+    forbiddenHeaders.some((name) => headers.has(name)) ||
+    !/^\d+$/u.test(length)
+  ) {
+    throw new AgentRunError("unavailable");
+  }
+
   const size = Number(length);
+  if ((code === "401" || code === "403") && size === 0) return 0;
   if (
     code !== "200" ||
     headers.get("content-type") !== mediaType ||
     headers.get("x-content-type-options")?.toLowerCase() !== "nosniff" ||
-    forbiddenHeaders.some((name) => headers.has(name)) ||
-    !/^\d+$/u.test(length) ||
     size < 1 ||
     size > agentHistoryLimits.responseBytes
   ) {
@@ -106,6 +109,8 @@ async function readDetail(
     signal.throwIfAborted();
     if (!socket.readableEnded || !body || bodySize !== body.byteLength)
       throw new AgentRunError("unavailable");
+    // Only a validated 401 or 403 can declare an empty body.
+    if (body.byteLength === 0) throw new AgentRunError("forbidden");
     const detail = parseAgentHistoryResponse(body, selection);
     if (!detail) throw new AgentRunError("unavailable");
     return detail;

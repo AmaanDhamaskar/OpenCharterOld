@@ -18,10 +18,11 @@ separately. Keep the detail out of shared caches.
 
 The operation throws `AgentRunError` with a fixed code: `invalid_request`,
 `unauthenticated`, `forbidden`, `unavailable`, `cancelled` or `timeout`.
-Map these to fixed UI messages. Broker and viewer denials from the worker
-both surface as `forbidden`. Failed transport or invalid replies surface as
-`unavailable`. Credential and grant data, private bindings and underlying
-errors stay on the server.
+Map these to fixed UI messages. Worker 401 and 403 replies surface as
+`forbidden` only after the server verifies an empty response through clean
+EOF. Failed transport or invalid replies surface as `unavailable`.
+Credential and grant data, private bindings and underlying errors stay on
+the server.
 
 ## Configuration
 

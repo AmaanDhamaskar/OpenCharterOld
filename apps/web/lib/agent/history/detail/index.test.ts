@@ -168,6 +168,16 @@ function response(bytes = payload) {
   return Buffer.concat([Buffer.from(responseHeader(bytes.byteLength)), bytes]);
 }
 
+function emptyResponse(status: number, extra = "") {
+  return (
+    "HTTP/1.1 " +
+    status +
+    " Response\r\nCache-Control: no-store\r\nContent-Length: 0\r\n" +
+    extra +
+    "\r\n"
+  );
+}
+
 function read(signal = new AbortController().signal) {
   return readAgentHistoryDetail(input, signal);
 }
@@ -323,7 +333,6 @@ it.each([
     responseHeader(payload.byteLength, ["Transfer-Encoding: chunked"]),
   ],
   ["trailer", responseHeader(payload.byteLength, ["Trailer: X-Untrusted"])],
-  ["oversized length", responseHeader(agentHistoryLimits.responseBytes + 1)],
   [
     "duplicate media type",
     responseHeader(payload.byteLength, ["Content-Type: " + mediaType]),
@@ -340,6 +349,14 @@ it.each([
     socket.end(Buffer.concat([Buffer.from(header), payload])),
   );
   await expect(read()).rejects.toThrow(/^unavailable$/u);
+});
+
+it("rejects an oversized declaration before the worker sends a body or EOF", async () => {
+  await worker((socket) => {
+    socket.write(responseHeader(agentHistoryLimits.responseBytes + 1));
+  });
+  await expect(read()).rejects.toThrow(/^unavailable$/u);
+  expect(requested).toHaveBeenCalledTimes(1);
 });
 
 it("rejects EOF before the declared length and extra bytes after a complete body", async () => {
@@ -367,19 +384,40 @@ it.each([
 ])(
   "maps a worker %i to a fixed error without a retry or redirect",
   async (status, code, extra) => {
-    await worker((socket) => {
-      socket.end(
-        "HTTP/1.1 " +
-          status +
-          " Response\r\nCache-Control: no-store\r\n" +
-          extra +
-          "Content-Length: 0\r\n\r\n",
-      );
-    });
+    await worker((socket) => socket.end(emptyResponse(status, extra)));
     await expect(read()).rejects.toThrow(new RegExp("^" + code + "$", "u"));
     expect(requested).toHaveBeenCalledTimes(1);
   },
 );
+
+it.each([
+  ["missing length", emptyResponse(401).replace("Content-Length: 0\r\n", "")],
+  ["duplicate length", emptyResponse(403, "Content-Length: 0\r\n")],
+  [
+    "nonempty body",
+    emptyResponse(401).replace("Content-Length: 0", "Content-Length: 1") + "x",
+  ],
+  ["transfer encoding", emptyResponse(403, "Transfer-Encoding: chunked\r\n")],
+  ["content encoding", emptyResponse(401, "Content-Encoding: gzip\r\n")],
+])("rejects a worker denial with %s", async (_name, reply) => {
+  await worker((socket) => socket.end(reply));
+  await expect(read()).rejects.toThrow(/^unavailable$/u);
+});
+
+it("rejects bytes sent after an empty denial", async () => {
+  await worker((socket) => {
+    socket.write(emptyResponse(403));
+    setImmediate(() => socket.end("unexpected"));
+  });
+  await expect(read()).rejects.toThrow(/^unavailable$/u);
+});
+
+it("rejects a denial interrupted before EOF", async () => {
+  await worker((socket) => {
+    socket.write(emptyResponse(401), () => socket.resetAndDestroy());
+  });
+  await expect(read()).rejects.toThrow(/^unavailable$/u);
+});
 
 it.each([
   ["caller", "cancelled"],
