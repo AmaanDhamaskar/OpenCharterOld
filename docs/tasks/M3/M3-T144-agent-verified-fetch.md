@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T144-agent-verified-fetch |
 | Base | milestone/M3 |
 | Depends on | T138 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #388. Reject non-ASCII methods before normalization.
 
 - changes_requested — Fix 2 assigned at 63129f5. Enforce ASCII HTTP methods before normalization. Test malformed and valid forms and confirm the rest of the input boundary handles unsupported requests safely.
+
+- in_review — PR #388 at 6484577. Hosted run 51859416423 passed. Independent review assigned. Verify the ASCII method fix and assess signal validation and fixed failure handling at the callback boundary.
