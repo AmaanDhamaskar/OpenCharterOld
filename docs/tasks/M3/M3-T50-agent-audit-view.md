@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T50-agent-audit-view |
 | Base | milestone/M3 |
 | Depends on | T17, T38, T43, T45, T46, T60, T106, T131, T132, T134, T135, T137 |
@@ -68,3 +68,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Use T137 for rendered detail. T50 owns the authenticated navigation, scoped pages, context clearing and end-to-end verification.
 
 - in_progress — Connect T132 list and T135 detail to T137. Exercise the T131 worker, signed browser, revoked grants, source changes and history navigation. Keep poller-company writes ordered.
+
+- in_review — PR #381 at f0646fb. Hosted run 51808350299 passed. Independent review assigned. History pages and the server use T132, T135 and T137. Browser coverage checks sources, decision receipts, denial and navigation.
