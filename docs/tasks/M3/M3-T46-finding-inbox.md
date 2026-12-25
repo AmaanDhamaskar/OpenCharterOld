@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Document the normal Supabase Data API commit mode required for independent dismissal confirmation as requested in T97 review.
 
 - in_progress — Use T97 for scoped findings and exact dismissal. Exercise the T38 poller in isolated browser tests and preserve approval navigation.
+
+- in_progress — T97 and T89 have no reason field. Require explicit choice before server dismissal and document confirmation behavior. T136 will bind that choice to the database audit.
