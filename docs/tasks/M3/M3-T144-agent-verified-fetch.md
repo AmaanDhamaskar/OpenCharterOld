@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #388 at 63129f5. Hosted run 51855575258 passed. Independent review assigned. Verify options validation, credential isolation and compatibility in round 2.
 
 - changes_requested — Round 2 on PR #388. Reject non-ASCII methods before normalization.
+
+- changes_requested — Fix 2 assigned at 63129f5. Enforce ASCII HTTP methods before normalization. Test malformed and valid forms and confirm the rest of the input boundary handles unsupported requests safely.
