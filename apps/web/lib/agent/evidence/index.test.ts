@@ -284,8 +284,7 @@ it("confirms the exact pending closure receipt", async () => {
     undefined,
     async ({ authority }) => authority,
   );
-  const confirm = () =>
-    confirmClosureSelection(target, original, doc, version);
+  const confirm = () => confirmClosureSelection(target, original, doc, version);
   const accepted = await authorizeAssistantSelection(
     {
       workspace: "compliance",

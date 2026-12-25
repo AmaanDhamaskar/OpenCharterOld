@@ -151,8 +151,7 @@ function ProposalInteraction({
   } else if (interrupted) {
     message = "Could not submit the proposal. Reload to check your selection.";
   } else if (unconfirmed) {
-    message =
-      "An earlier submission in this tab may have recorded a proposal.";
+    message = "An earlier submission in this tab may have recorded a proposal.";
   }
 
   return (

@@ -239,8 +239,7 @@ for (const interruption of interruptions) {
     authEnvironment,
   }) => {
     test.setTimeout(90_000);
-    const { companyId, closure: selected } =
-      authBrowserSettings().agentFixture;
+    const { companyId, closure: selected } = authBrowserSettings().agentFixture;
     const finance = await createUser({
       companyId,
       role: "finance",

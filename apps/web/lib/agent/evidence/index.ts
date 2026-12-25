@@ -82,12 +82,7 @@ export function authorizeAssistantSelection(
 
     const session = await openAgentRunSession(activity);
     const { companyId, userId, bearer } = session;
-    const run = await readAgentRunGrant(
-      session,
-      workspace,
-      task,
-      activity,
-    );
+    const run = await readAgentRunGrant(session, workspace, task, activity);
     // The temporary IDs exercise T39's command schema before any registration.
     const { command } = validateAgentRunRequest({
       version: 1,
