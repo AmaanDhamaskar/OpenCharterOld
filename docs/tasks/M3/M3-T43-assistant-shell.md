@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T43-assistant-shell |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T69, T75, T118, T119, T120 |
@@ -70,3 +70,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #351. Validate the options payload, restore focus after resizing and isolate repeated browser attempts. Verify history and sign-out while an answer is visible.
 
 - changes_requested — Fix 1 assigned at bc6fd86. Address all four findings with focused coverage. Retain the real production worker walkthrough.
+
+- in_review — PR #351 at a633e42. Hosted run 51741269317 passed. Independent review assigned. Recheck all four findings. The production worker and 169 browser tests passed.
