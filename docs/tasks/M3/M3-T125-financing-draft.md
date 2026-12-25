@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T125-financing-draft |
 | Base | milestone/M3 |
 | Depends on | T22, T25, T28, T88, T104, T115 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #363. Fix 1 queued. Align draft instructions with the exact percentage string and cover trailing fractional zeros via a mocked provider.
 
 - changes_requested — Fix 1 assigned at 5d70e58. Match the offline parser's percentage formatting in fixed instructions. Test a mocked 12.00% minimum and preserve exact field comparison.
+
+- in_review — PR #363 at e15fcaf. Hosted run 51742875243 passed. Independent review assigned. Recheck exact percentage preservation in the instructions and provider test.
