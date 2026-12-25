@@ -50,6 +50,11 @@ export default async function FindingEquitySource({
     );
     if (!row) return null;
 
+    const payload = JSON.stringify(row.payload, null, 2).replace(
+      /\p{Bidi_Control}/gu,
+      visibleIdentifier,
+    );
+
     return (
       <div className="grid min-w-0 gap-4 wrap-anywhere">
         <dl className="grid gap-2 text-sm sm:grid-cols-2">
@@ -77,7 +82,7 @@ export default async function FindingEquitySource({
             Posted OCF record
           </summary>
           <pre className="mt-2 whitespace-pre-wrap" dir="ltr">
-            {JSON.stringify(row.payload, null, 2)}
+            {payload}
           </pre>
         </details>
       </div>

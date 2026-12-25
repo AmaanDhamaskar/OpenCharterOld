@@ -348,8 +348,20 @@ test("pages through findings and refreshes to the first page", async ({
     workspaceScopes: [],
   });
   const due = civilDay(2);
+  await signIn(page, admin);
   // The sweep paths are covered above. Seed one more finding than a full page.
   query(`
+    begin;
+    do $$
+    declare
+      actor_session uuid;
+    begin
+      select id into strict actor_session from auth.sessions
+      where user_id = '${admin.id}' order by created_at desc limit 1;
+      perform set_config('request.jwt.claims', jsonb_build_object('sub', '${admin.id}',
+        'role', 'authenticated', 'is_anonymous', false, 'session_id', actor_session)::text, true);
+    end;
+    $$;
     with obligations as (
       insert into public.obligations (
         company_id, title, kind, due_on, owner_id, rule_reference, source_citation,
@@ -376,6 +388,7 @@ test("pages through findings and refreshes to the first page", async ({
     select company_id, id, version, source_fact_version, '${due}',
       'Review the deadline with the designated reviewer.', now()
     from findings;
+    commit;
   `);
   const sources = z
     .array(z.uuidv4())
@@ -391,7 +404,6 @@ test("pages through findings and refreshes to the first page", async ({
   const first = sources[0]!;
   const last = sources[25]!;
 
-  await signIn(page, admin);
   await page.goto(route);
   const cards = page.getByRole("article");
   const next = page.getByRole("button", { name: "Next findings page" });
@@ -526,7 +538,9 @@ test("keeps privileged Equity evidence out of the findings inbox", async ({
     await expect(sourceLink).toHaveAttribute("href", transaction);
     await sourceLink.press("Enter");
     await expect(operator).toHaveURL(transaction);
-    await expect(operator.getByText(issuanceB.id, { exact: true })).toBeVisible();
+    await expect(
+      operator.getByText(issuanceB.id, { exact: true }),
+    ).toBeVisible();
     await expect(operator.getByText(rowId, { exact: true })).toBeVisible();
     await expect(
       operator.getByText(issuanceA.id, { exact: true }),
