@@ -67,3 +67,22 @@ The migration adds no storage, environment variables or dependencies. Use the ex
 service credential, read committed transactions and server-side `APP_ENCRYPTION_KEY`. The SQL,
 documentation and existing signing package are AGPL-3.0-or-later. The isolated `pnpm test:db`
 suite uses fictional rollback fixtures. [Database tests](../supabase/tests/agent_job_history.sql)
+
+## Concurrent verification
+
+The hosted verification workflow runs `bash scripts/db/agent_run_authority_race.sh --job-history`
+against the pinned Supabase PostgreSQL image after applying the migrations through 04900.
+A live interactive session and a leased Compliance closure continuation share one sequence on
+the same run. The tests hold the first append open until PostgreSQL reports a blocked writer.
+They check the original receipt on exact retry, reject a competing payload at the committed
+sequence, and allow the waiting writer to use the sequence when the first append rolls back.
+
+A bounded manifest keeps its original prefix when the committed head advances. A separate
+invocation expires while waiting on a company-scoped payload UUID reserved on another run.
+Releasing that reservation by rollback lets the waiting append reach the expiry check, and
+the journal retains only the previously committed events. The earlier 04200 to 04250 upgrade
+check runs separately.
+
+The harness requires local Docker and the pinned image. It uses a network-isolated container
+and fictional fixtures. The harness and fixtures are AGPL-3.0-or-later and add no dependencies
+or application settings.
