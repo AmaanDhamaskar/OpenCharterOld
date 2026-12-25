@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T49-agent-live-evals |
 | Base | milestone/M3 |
 | Depends on | T22, T48 |
@@ -64,3 +64,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 3 on PR #362. TLS session logging remains possible independently of HTTP diagnostics.
 
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I reviewed PR #362 at e89bf01. The preflight checks HTTP debug settings but does not cover TLS key logging. This prevents approval under AGENTS section 2.6. A fresh executor is assigned to isolate the remaining startup configuration issue while retaining all billing fixes.
+
+- in_review — PR #362 at 4bca08e. Hosted run 51748467327 passed. Independent review assigned. Rewritten criteria passed offline TLS logging regressions and all 21 evaluations.
