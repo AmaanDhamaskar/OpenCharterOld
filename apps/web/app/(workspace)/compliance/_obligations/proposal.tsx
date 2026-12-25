@@ -202,7 +202,14 @@ function ProposalInteraction({
             : "Verify the outcome before submitting another proposal for this obligation."}
         </p>
       )}
-      {pending && <AssistantResults result={pending} />}
+      {pending && (
+        <>
+          <AssistantResults result={pending} />
+          <Link href="/inbox" prefetch={false} className="oc-button w-fit">
+            Open approvals inbox
+          </Link>
+        </>
+      )}
       <ClosureConfirmation
         review={review}
         returnFocus={button}
