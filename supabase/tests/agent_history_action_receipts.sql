@@ -220,6 +220,7 @@ begin
         lineage_ids := array_append(lineage_ids, next_id);
         prior_time := next_time;
       end loop;
+      child_id := lineage_ids[2];
     end if;
 
     if mode = 'foreign-run-job' then
