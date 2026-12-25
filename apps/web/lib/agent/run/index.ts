@@ -10,6 +10,7 @@ import {
   parseAgentRequest,
   workspaceScopesSchema,
   workspaceScopeSchema,
+  type AgentAuthority,
   type AgentRunRequest,
   type AgentWireRequest,
   type WorkspaceScope,
@@ -150,12 +151,10 @@ function requireSameSession(current: Session, original: Session) {
   }
 }
 
-async function readGrant(
+export async function readAgentRunAuthority(
   session: Session,
-  workspace: WorkspaceScope,
-  task: AgentWireRequest["command"]["task"],
   activity: RunActivity,
-): Promise<InteractiveRun> {
+): Promise<AgentAuthority> {
   const { companyId, userId } = session;
   const query = new URLSearchParams({
     select: "id,company_id,user_id,updated_at,role,workspace_scopes",
@@ -177,11 +176,34 @@ async function readGrant(
   if (!member || member.company_id !== companyId || member.user_id !== userId)
     throw new AgentRunError("forbidden");
 
+  return {
+    companyId,
+    userId,
+    access: "membership",
+    membership: {
+      companyId,
+      userId,
+      id: member.id,
+      updatedAt: member.updated_at,
+      role: member.role,
+      workspace_scopes: member.workspace_scopes,
+    },
+  };
+}
+
+async function readGrant(
+  session: Session,
+  workspace: WorkspaceScope,
+  task: AgentWireRequest["command"]["task"],
+  activity: RunActivity,
+): Promise<InteractiveRun> {
+  const authority = await readAgentRunAuthority(session, activity);
+  const { companyId, userId, membership } = authority;
   const run = agentRunRequestSchema.safeParse({
     companyId,
     userId,
-    membershipId: member.id,
-    membershipUpdatedAt: member.updated_at,
+    membershipId: membership.id,
+    membershipUpdatedAt: membership.updatedAt,
     kind: "interactive",
     workspace,
     task,
@@ -189,22 +211,7 @@ async function readGrant(
   if (
     !run.success ||
     run.data.kind !== "interactive" ||
-    !deriveAgentRunGrant(
-      {
-        companyId,
-        userId,
-        access: "membership",
-        membership: {
-          companyId,
-          userId,
-          id: member.id,
-          updatedAt: member.updated_at,
-          role: member.role,
-          workspace_scopes: member.workspace_scopes,
-        },
-      },
-      run.data,
-    )
+    !deriveAgentRunGrant(authority, run.data)
   ) {
     throw new AgentRunError("forbidden");
   }

@@ -8,6 +8,7 @@ import {
   type OcfPackageFileInput,
 } from "@opencharter/equity/server";
 import lumen from "../../../packages/equity/test/golden/lumen-labs-cap-totals.json";
+import { authBrowserSettings } from "./auth-environment";
 import { expect, signIn, test } from "./auth.fixture";
 import { readStoredOcfArchive } from "./ocf-archive-fixture";
 
@@ -136,7 +137,7 @@ test("round-trips Lumen through two approved Equity imports", async ({
     ],
   });
 
-  const original = await createCompany("Fictional Lumen Equity Exit");
+  const original = authBrowserSettings().agentFixture.companyId;
   const destination = await createCompany("Fictional Lumen Equity Reimport");
   const originalAdmin = await createUser({
     companyId: original,
@@ -172,6 +173,43 @@ test("round-trips Lumen through two approved Equity imports", async ({
   const originalObjects = postedObjects(original);
   expect(byId(originalObjects)).toEqual(expectedObjects);
   expect(capTable(originalObjects)).toEqual(expectedCap);
+
+  await page.getByRole("button", { name: "Agent", exact: true }).click();
+  const assistant = page.getByRole("region", { name: "Agent panel" });
+  await assistant.getByRole("combobox", { name: "Workspace" }).click();
+  await page.getByRole("option", { name: "Equity", exact: true }).click();
+  await assistant.getByRole("combobox", { name: "Request" }).click();
+  await page
+    .getByRole("option", { name: "How many shares are outstanding?" })
+    .click();
+  await assistant.getByRole("button", { name: "Send request" }).click();
+  const answer = assistant.getByRole("article", {
+    name: "Capitalization answer",
+  });
+  await expect(answer).toContainText("9,250,000 shares", { timeout: 35_000 });
+  const ocfId = "lumen-tx-issue-founder-a-balance";
+  const posting = JSON.parse(
+    authEnvironment.query(`
+      select jsonb_build_object('id', id, 'position', position, 'payload', payload)
+      from public.ocf_objects
+      where company_id = '${original}' and ocf_id = '${ocfId}';
+    `),
+  ) as { id: string; position: number; payload: unknown };
+  const citation = answer.getByRole("button", {
+    name: new RegExp(`${ocfId} · Revision 1, line ${posting.position}`, "u"),
+  });
+  await citation.press("Enter");
+  const sourceRecord = page.getByRole("dialog", { name: "Assistant source" });
+  await expect(
+    sourceRecord.getByText(posting.id, { exact: true }),
+  ).toBeVisible();
+  const payload = await sourceRecord
+    .getByLabel("Posted OCF record")
+    .textContent();
+  expect(JSON.parse(payload ?? "null") as unknown).toEqual(posting.payload);
+  await sourceRecord.getByRole("button", { name: "Back to assistant" }).click();
+  await expect(citation).toBeFocused();
+  await assistant.getByRole("button", { name: "Close assistant" }).click();
 
   await page.goto(`/equity?asOf=${lumen.asOf}`);
   await workflow(page, "Equity downloads").press("Enter");

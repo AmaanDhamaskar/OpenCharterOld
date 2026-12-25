@@ -276,7 +276,7 @@ test("desktop navigation, inbox tabs and keyboard palette work within the assign
   const agent = page.getByRole("button", { name: "Agent", exact: true });
   await agent.click();
   await expect(
-    page.getByRole("heading", { name: "Agent activity" }),
+    page.getByRole("region", { name: "Agent panel" }),
   ).toBeVisible();
   await page.keyboard.press("Control+k");
   await search.fill("Vault");
@@ -295,7 +295,7 @@ test("desktop navigation, inbox tabs and keyboard palette work within the assign
     page.getByRole("heading", { name: "Company record", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Agent activity" }),
+    page.getByRole("region", { name: "Agent panel" }),
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -320,7 +320,7 @@ test("the agent panel stays open when following a breadcrumb", async ({
   );
   await page.goto("/legal/privileged");
   await page.getByRole("button", { name: "Agent", exact: true }).click();
-  const agentPanel = page.getByRole("heading", { name: "Agent activity" });
+  const agentPanel = page.getByRole("region", { name: "Agent panel" });
   await expect(agentPanel).toBeVisible();
 
   const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
@@ -351,7 +351,7 @@ test("mobile drawer exposes scoped navigation without horizontal overflow", asyn
   await expect(page).toHaveURL("/inbox", { timeout: 20_000 });
 
   await page.getByRole("button", { name: "Agent", exact: true }).click();
-  const agentPanel = page.getByRole("heading", { name: "Agent activity" });
+  const agentPanel = page.getByRole("region", { name: "Agent panel" });
   await expect(agentPanel).toBeVisible();
 
   const trigger = page.getByRole("button", { name: "Navigation", exact: true });

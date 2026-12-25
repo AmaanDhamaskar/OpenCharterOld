@@ -78,9 +78,9 @@ test("announces progress and opens exact evidence by keyboard", async ({
   const recordChoice = page.getByRole("option", { name: "Company record" });
   await expect(recordChoice).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("combobox", { name: "Workspace" })).toContainText(
-    "Company record",
-  );
+  const workspace = page.getByRole("combobox", { name: "Workspace" });
+  await expect(workspace).toContainText("Company record");
+  await expect(workspace).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("combobox", { name: "Request" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
@@ -89,6 +89,7 @@ test("announces progress and opens exact evidence by keyboard", async ({
   });
   await expect(documentChoice).toBeFocused();
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("combobox", { name: "Request" })).toBeFocused();
   await page.keyboard.press("Tab");
   const question = questionField(page);
   await expect(question).toBeFocused();

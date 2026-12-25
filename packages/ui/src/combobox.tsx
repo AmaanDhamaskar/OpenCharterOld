@@ -191,11 +191,13 @@ export type Command = {
   label: string;
   keywords?: string;
   onSelect: () => void;
+  selectAfterClose?: boolean;
 };
 
 export function CommandPalette({ commands }: { commands: readonly Command[] }) {
   const [open, setOpen] = useState(false);
   const restoreFocus = useRef<HTMLElement>(null);
+  const deferredCommand = useRef<Command>(null);
 
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent) {
@@ -244,6 +246,9 @@ export function CommandPalette({ commands }: { commands: readonly Command[] }) {
           restoreFocus.current.focus();
         }
         restoreFocus.current = null;
+        const command = deferredCommand.current;
+        deferredCommand.current = null;
+        command?.onSelect();
       }}
       trigger={
         <Button aria-keyshortcuts="Control+K Meta+K">
@@ -255,10 +260,16 @@ export function CommandPalette({ commands }: { commands: readonly Command[] }) {
       <Combobox
         label="Search commands"
         searchOnly
-        options={commands.map(({ id, ...item }) => ({ ...item, value: id }))}
+        options={commands.map(({ id, label, keywords }) => ({
+          value: id,
+          label,
+          keywords,
+        }))}
         onValueChange={(id) => {
           setOpen(false);
-          commands.find((command) => command.id === id)?.onSelect();
+          const command = commands.find((command) => command.id === id);
+          if (command?.selectAfterClose) deferredCommand.current = command;
+          else command?.onSelect();
         }}
       />
     </Dialog>
