@@ -172,7 +172,9 @@ it("requires verified remote TLS and preserves loopback fetch", async () => {
     status: 200,
   });
   await expect(hosted.auth()).resolves.toMatchObject({ status: 200 });
-  await expect(hosted.vault(vaultReads[1])).resolves.toMatchObject({ ok: true });
+  await expect(hosted.vault(vaultReads[1])).resolves.toMatchObject({
+    ok: true,
+  });
   expect(
     request.mock.calls.map(([, options]) => options.rejectUnauthorized),
   ).toEqual([true, true]);
