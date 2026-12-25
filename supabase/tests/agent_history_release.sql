@@ -246,6 +246,7 @@ begin
     (company_id, posting_id, ledger_revision, source, batch_size, position, object_type, ocf_id, payload)
   values (home, posting_id, 1, 'external', 1, 1, 'STAKEHOLDER', ocf_object ->> 'id', ocf_object);
   set constraints public.equity_postings_complete immediate;
+  set constraints public.equity_postings_complete deferred;
   set local role service_role;
   perform pg_temp.deny_history_release(args[2], ledger, 'Equity revision advanced without a journal append', initial_state);
   perform pg_temp.assert_history_release(
