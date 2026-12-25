@@ -49,8 +49,10 @@ the default. The existing [model settings](agent-model-settings.md) control
 the per-attempt limits and the run and monthly ceilings.
 
 The proposal must agree field for field with the offline terms, including
-blanks and defaults. Extra fields, changed terms, a budget denial or an
-adapter failure give an unsupported result. Authority loss withholds the draft.
+blanks and defaults. Minimum pool percentages preserve all fractional digits
+from the question and omit the percent sign. For example, `12.00%` becomes
+`"12.00"`. Extra fields, changed terms, a budget denial or an adapter failure
+give an unsupported result. Authority loss withholds the draft.
 The resulting terms still require explicit user confirmation before calculation.
 The worker uses the authenticated graph outcome during completed checkpoint
 recovery, and history and evidence verification remain deterministic.

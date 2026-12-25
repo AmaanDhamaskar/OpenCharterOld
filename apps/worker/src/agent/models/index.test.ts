@@ -717,6 +717,46 @@ it.each(routes)(
   },
 );
 
+const minimumPoolQuestion =
+  "Raise $5m at $15m and top up the pool to at least 12.00% post-money";
+const minimumPoolProposal = {
+  ...proposal,
+  poolKind: "minimum",
+  poolValue: "12.00",
+  poolTiming: "post-money",
+};
+
+it("preserves trailing zeros in a minimum pool percentage", async () => {
+  const sent = mockReply(
+    "openai-compatible",
+    JSON.stringify({ status: "proposal", proposal: minimumPoolProposal }),
+  );
+  expect(await runFinancingGraph(minimumPoolQuestion)).toEqual({
+    ...finalDraft,
+    result: { ...finalDraft.result, proposal: minimumPoolProposal },
+  });
+  expect(sent).toHaveBeenCalledOnce();
+  const [body] = sent.mock.calls[0];
+  expect(body).toContain(
+    "For minimum pool percentages, omit the percent sign and preserve all fractional digits, including trailing zeros.",
+  );
+});
+
+it("rejects a minimum pool percentage with trimmed zeros", async () => {
+  mockReply(
+    "openai-compatible",
+    JSON.stringify({
+      status: "proposal",
+      proposal: { ...minimumPoolProposal, poolValue: "12" },
+    }),
+  );
+  expect(await runFinancingGraph(minimumPoolQuestion)).toEqual({
+    type: "final",
+    result: { kind: "incomplete", reason: "unsupported" },
+  });
+  expect(wire.request).toHaveBeenCalledOnce();
+});
+
 it("rejects an injected financing question before metering", async () => {
   expect(
     await runFinancingGraph(
