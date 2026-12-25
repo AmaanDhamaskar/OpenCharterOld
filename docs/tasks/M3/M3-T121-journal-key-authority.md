@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #357 at 9bb6d57. Hosted run 51710398858 passed. Independent review assigned. Review service-only wrapped key access and first-use authority after waits.
 
 - changes_requested — Round 1 on PR #357. Verify competing initialization and expiry during actual lock waits.
+
+- changes_requested — Fix 1 assigned at 9bb6d57. Extend scripts/db/agent_job_history_race_cases.sh with separate connections and a dedicated fixture after the T103 assertions. Apply through 05210 there. Preserve the workflow and main race launcher.
