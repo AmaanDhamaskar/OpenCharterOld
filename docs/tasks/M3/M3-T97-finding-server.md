@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T97-finding-server |
 | Base | milestone/M3 |
 | Depends on | T89 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Split the authenticated T89 server boundary from T46 browser interactions.
 
 - in_progress — Verify T89 under the viewer grant, including exact page boundaries and independent dismissal confirmation.
+
+- in_review — PR #361 at 41571fe. Hosted run 51725665058 passed. Independent review assigned. Review bounded pages and exact-version dismissal on the authenticated user path.
