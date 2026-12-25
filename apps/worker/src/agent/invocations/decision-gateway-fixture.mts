@@ -157,7 +157,11 @@ export async function verifyDecisionGateway(fixture: Fixture) {
       "The fictional decision proposal is invalid.",
     );
     if (mode === "worker") {
-      await leasedWorker.seedPause(runId, { ...proposal, requestId });
+      await leasedWorker
+        .seedPause(runId, { ...proposal, requestId })
+        .catch(() => {
+          requireCheck(false, "Could not seed an encrypted interactive pause.");
+        });
     }
     async function decide(actionId: string, choice: "edit" | "reject") {
       const args = { ...actorScope, p_action_id: actionId };
@@ -238,7 +242,10 @@ export async function verifyDecisionGateway(fixture: Fixture) {
       const expected = remaining ? "intermediate" : "succeeded";
 
       if (mode === "worker") {
-        const result = await leasedWorker.runDecision(job, runId);
+        const result = await leasedWorker.runDecision(job, runId).catch(() => {
+          requireCheck(false, "The leased decision worker could not settle.");
+          throw new Error();
+        });
         requireCheck(
           result.settlement === expected,
           "The leased decision worker selected the wrong settlement.",

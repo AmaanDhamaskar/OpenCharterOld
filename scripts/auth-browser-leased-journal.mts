@@ -88,10 +88,13 @@ export function createLeasedGatewayProbe(options: ProbeOptions) {
     const result = await query(
       `select coalesce(jsonb_agg(to_jsonb(event) order by event.sequence), '[]'::jsonb)
        from (
-         select company_id, run_id, actor_id, sequence, payload_id, purpose, created_at, envelope
-         from opencharter_private.agent_run_events
-         where company_id = '${companyId}' and run_id = '${runId}'
-           and sequence > ${after}
+         select e.company_id, e.run_id, r.actor_id, e.sequence, e.payload_id,
+           e.purpose, e.created_at, e.envelope
+         from opencharter_private.agent_run_events e
+         join opencharter_private.agent_runs r
+           on r.company_id = e.company_id and r.id = e.run_id
+         where e.company_id = '${companyId}' and e.run_id = '${runId}'
+           and e.sequence > ${after}
        ) as event;`,
       deadline,
     );
@@ -100,7 +103,9 @@ export function createLeasedGatewayProbe(options: ProbeOptions) {
     const key = companyKeys.unwrapCompanyKey(companyId, canonical);
     try {
       for (const [index, row] of rows.entries()) {
-        const event = rowSchema.parse(row);
+        const parsed = rowSchema.safeParse(row);
+        requireCheck(parsed.success, "The committed journal row was invalid.");
+        const event = parsed.data;
         const plaintext = openAgentPayload(
           key,
           {
@@ -137,7 +142,9 @@ export function createLeasedGatewayProbe(options: ProbeOptions) {
         (await storedKey()) === null,
         "The fresh sweep fixture already has a Vault key.",
       );
-      await sweep(claim, deadline);
+      await sweep(claim, deadline).catch(() => {
+        requireCheck(false, "The fresh sweep worker could not settle.");
+      });
       canonical = await storedKey();
       requireCheck(canonical, "The fresh sweep did not commit a Vault key.");
       await verifyEvents(runId, 0);
@@ -264,7 +271,9 @@ export function createLeasedGatewayProbe(options: ProbeOptions) {
       const before = Number(current);
       const hasPause = Number.isSafeInteger(before) && before > 0;
       requireCheck(hasPause, "The decision has no durable pause.");
-      const result = await decision(claim, deadline);
+      const result = await decision(claim, deadline).catch(() => {
+        throw new Error("The leased decision worker failed.");
+      });
       await verifyEvents(runId, before);
       return result;
     },
