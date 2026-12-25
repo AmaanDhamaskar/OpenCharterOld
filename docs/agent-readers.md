@@ -61,6 +61,28 @@ to verify commit-only gateway behavior before setting
 the actor bearer throughout. Keep the Data API row limit at least 250 to
 support full Equity pages and the vault metadata lookahead.
 
+## Shared worker transports
+
+The actor's Auth and membership checks in Vault and Equity, Vault history
+title checks, and the journal and history Auth checks use shared worker
+transports. Vault page and search reads also use the shared service-role
+transport for extraction status, audited derivatives and term decisions.
+These exchanges check the worker's diagnostics immediately before dispatch
+and use their existing unavailable responses when a check fails. The Core
+Equity ledger reader issues its own requests for the ledger snapshot.
+
+Use HTTPS with a trusted certificate for remote Supabase. The shared native
+RPC clients require certificate verification explicitly. The shared session
+fetch refuses HTTPS when `NODE_TLS_REJECT_UNAUTHORIZED=0`. Plain HTTP
+continues to work only on `127.0.0.1` for local development. The existing
+response limits apply to all of these exchanges.
+
+Run these transports on Linux with readable `/proc/self/environ`. Start the
+worker with Node network diagnostics and TLS key logging disabled and leave
+them off while it runs. These settings also apply to standalone Vault and
+Equity operations that use the same Auth, membership or Vault read exchanges.
+[Agent network diagnostics](agent-privacy.md#network-diagnostics)
+
 The readers use Node.js 24 and existing OpenCharter worker, Core, Equity,
 Agent and Signing code under AGPL-3.0-or-later. Zod 4.6.7 uses MIT. No new
 dependencies, environment settings, migrations or model calls are required.

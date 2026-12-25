@@ -1,3 +1,4 @@
+import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent-network-diagnostics";
 import { z } from "zod";
 import type { VaultAuthorizer } from "./vault.ts";
 
@@ -22,6 +23,14 @@ async function fetchSupabase(
   accessToken: string,
   signal: AbortSignal,
 ) {
+  signal.throwIfAborted();
+  if (
+    hasUnsafeAgentNetworkDiagnostics() ||
+    (url.protocol === "https:" &&
+      process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0")
+  ) {
+    return { status: 503 };
+  }
   const response = await fetch(url, {
     headers: {
       Authorization: `Bearer ${accessToken}`,

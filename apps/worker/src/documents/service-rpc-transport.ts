@@ -1,3 +1,4 @@
+import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent-network-diagnostics";
 import {
   request as requestHttp,
   type ClientRequest,
@@ -29,6 +30,12 @@ const requestLimits = {
   read_document_extraction_source: bodyLimit,
   complete_document_extraction_job: 33 * 1024 * 1024,
 } as const;
+
+const agentVaultReads = new Set<keyof typeof requestLimits>([
+  "get_document_extraction_status",
+  "read_document_extraction_derivative",
+  "read_document_term_decisions",
+]);
 
 export type ServiceRpcError =
   | "inaccessible"
@@ -249,6 +256,12 @@ export function createServiceRpcTransport(
       // The lease timer cannot fire while request preparation runs synchronously.
       if (performance.now() >= deadline || call.canDispatch?.() === false)
         return failure("unavailable");
+      if (
+        agentVaultReads.has(call.procedure) &&
+        hasUnsafeAgentNetworkDiagnostics()
+      ) {
+        return failure("unavailable");
+      }
       const pending = post(endpoint, credential, body, length, signal);
       outgoing = pending.outgoing;
       response = await pending.response;
