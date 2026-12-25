@@ -2737,8 +2737,8 @@ it.each(["0", "1"])(
       poolValue: null,
       poolTiming: null,
       leadCash: null,
-    };
-    const output = { status: "proposal", proposal };
+    } as const;
+    const output = { status: "proposal", proposal } as const;
     const interpretFinancingOffline = vi.fn(async () => output);
     const interpretDraft = vi.fn(async () => output);
     const model = vi.spyOn(workerModels, "createWorkerModelRegistry");
