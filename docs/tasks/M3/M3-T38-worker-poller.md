@@ -16,7 +16,7 @@ Run a private, explicitly configured agent worker alongside existing extraction 
 
 ## Scope
 
-apps/worker/src/agent/poller, worker startup integration, tests and docs/agent-polling.md. No UI, network listener or changes to other worker permissions.
+apps/worker/src/agent/poller, private worker adapters for tracking callback completion through T58, T37 and T92, worker startup integration, tests and docs/agent-polling.md. No UI, network listener or changes to other worker permissions.
 
 ## May touch
 
@@ -62,3 +62,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #350 at da76e3d. Hosted run 51694390407 passed. Independent review assigned. Round 1 checks opt-in startup alongside extraction, one active job per process, current lease verification and recovery after unconfirmed settlement.
 
 - changes_requested — Round 1 on PR #350. Cleanup can outlast the cancelled result. Wall-clock skew can exhaust valid claims. Fractional attempt fields can round to valid integers.
+
+- changes_requested — Fix 1 assigned at da76e3d. Track cleanup through the production adapters while preserving prompt caller cancellation. Use monotonic time with database authority. Verify exact integer attempts on both RPCs.
