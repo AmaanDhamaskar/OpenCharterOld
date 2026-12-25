@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 11072c1. Use the disposable scripts/db concurrency harness for a committed T105 audit, resource change and expiry through lock waits. Isolate workspace denial and clarify Vault selectors.
 
 - in_review — PR #374 at fbe438d. Hosted run 51785885611 passed. Independent review assigned. Round 2 exercises an independently committed audit, two observed lock waits and a ready wrong-workspace version.
+
+- in_review — APPROVE. Hosted run 51785885611 passed. Round 2 approved. Verified a committed audit, stale source and expiry denial after lock waits, and a ready Vault version in a different workspace.
