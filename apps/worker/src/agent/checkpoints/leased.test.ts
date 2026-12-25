@@ -250,16 +250,15 @@ async function fixture(kind: JobKind = "compliance_sweep") {
       }
       response.setHeader("Preference-Applied", stateKey.preference);
       if (!wrapped_key) {
-        response
-          .writeHead(500, { "Content-Type": "application/json" })
-          .end(
-            JSON.stringify({
-              code: "P0002",
-              details: null,
-              hint: null,
-              message: "Agent journal key unavailable",
-            }),
-          );
+        response.writeHead(500, { "Content-Type": "application/json" });
+        response.end(
+          JSON.stringify({
+            code: "P0002",
+            details: null,
+            hint: null,
+            message: "Agent journal key unavailable",
+          }),
+        );
         return;
       }
       const body = JSON.stringify([
@@ -936,19 +935,12 @@ it.each(["append", "confirm", "prepare", "read", "recover"] as const)(
         f.signal,
       );
 
-      let operationSignal: AbortSignal | undefined;
-      const add = AbortSignal.prototype.addEventListener;
-      vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation(
-        function (this: AbortSignal, ...args) {
-          operationSignal ??= this;
-          Reflect.apply(add, this, args);
-        },
-      );
+      const add = vi.spyOn(AbortSignal.prototype, "addEventListener");
       const remove = AbortSignal.prototype.removeEventListener;
       const removeSpy = vi.spyOn(AbortSignal.prototype, "removeEventListener");
       removeSpy.mockImplementation(function (this: AbortSignal, ...args) {
         Reflect.apply(remove, this, args);
-        if (this === operationSignal) clock.mockReturnValue(5_001);
+        if (this === add.mock.contexts[0]) clock.mockReturnValue(5_001);
       });
       const { sequence, payloadId, purpose } = committed;
       const operations = {
@@ -1006,14 +998,7 @@ it.each([
         return view;
       });
 
-      let operationSignal: AbortSignal | undefined;
-      const add = AbortSignal.prototype.addEventListener;
-      vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation(
-        function (this: AbortSignal, ...args) {
-          operationSignal ??= this;
-          Reflect.apply(add, this, args);
-        },
-      );
+      const add = vi.spyOn(AbortSignal.prototype, "addEventListener");
       // The read removes its plaintext handler before the operation removes
       // its cancellation handler on the same signal.
       let removals = 0;
@@ -1021,7 +1006,7 @@ it.each([
       const removeSpy = vi.spyOn(AbortSignal.prototype, "removeEventListener");
       removeSpy.mockImplementation(function (this: AbortSignal, ...args) {
         Reflect.apply(remove, this, args);
-        if (this === operationSignal && ++removals === removal) {
+        if (this === add.mock.contexts[0] && ++removals === removal) {
           expect(plaintext).toEqual(bytes);
           if (code === "timeout") clock.mockReturnValue(1_001);
           else caller.abort();
