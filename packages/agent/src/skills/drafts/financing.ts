@@ -4,10 +4,15 @@ import { z } from "zod";
 export const financingQuestionText = z.string().min(1).max(600).trim().min(1);
 // Keep the decimal constraint in local validation. The provider dialects
 // share required nullable strings, while T25 verifies the exact terms.
+// Describe the strings so Zod keeps the nullable branches in anyOf, which
+// is supported across the configured provider dialects.
 const amount = z
   .string()
-  .refine((value) => /^(?:0|[1-9][0-9]{0,29})(?:\.[0-9]{1,12})?$/u.test(value));
-const positive = amount.refine((value) => /[1-9]/u.test(value));
+  .refine((value) => /^(?:0|[1-9][0-9]{0,29})(?:\.[0-9]{1,12})?$/u.test(value))
+  .describe("Exact decimal string.");
+const positive = amount
+  .refine((value) => /[1-9]/u.test(value))
+  .describe("Positive exact decimal string.");
 const units = z.string().regex(/^(?:0|[1-9][0-9]{0,29})$/u);
 const percent = z.string().regex(/^(?:0|[1-9][0-9]?)(?:\.[0-9]{1,12})?$/u);
 const timing = z.enum(["pre-money", "post-money"]);
