@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Expose T145 transport and guard at shared Vault and Compliance evidence dispatches. T140 supplies the caller bindings.
 
 - in_review — PR #389 at ff79b15. Hosted run 51855217661 passed. Independent review assigned. Check inherited evidence paths, TLS and ordinary callers. T140 supplies the Agent bindings.
+
+- in_review — APPROVE. Hosted run 51855217661 passed. Round 1 approved. Vault and Compliance now support checks after waits and before dispatch.
