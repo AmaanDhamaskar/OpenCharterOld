@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #373 at 42a886d. Hosted run 51771267312 passed. Independent review assigned. Tests cover microsecond cursors, bounded discovery and T50 viewer rechecks before and after private reads.
 
 - changes_requested — Round 1 on PR #373. A grant can change while the final session check waits, allowing stale history release.
+
+- changes_requested — Fix 1 assigned at 42a886d. Verify the exact grant and live session in the final scoped database check on both paths. Test revocation during the last session lookup.
