@@ -310,3 +310,250 @@ for (const interruption of interruptions) {
     }
   });
 }
+
+test("reviews, rejects, edits and executes exact closure proposals from the inbox", async ({
+  page,
+  browser,
+  baseURL,
+  createUser,
+  authEnvironment,
+}) => {
+  test.setTimeout(150_000);
+  const { companyId, closure: evidence } = authBrowserSettings().agentFixture;
+  const proposer = await createUser({
+    companyId,
+    role: "finance",
+    workspaceScopes: ["compliance"],
+  });
+  const admin = await createUser({
+    companyId,
+    role: "admin",
+    workspaceScopes: [],
+  });
+  await signIn(page, proposer);
+
+  async function propose(title: string) {
+    const detail = await addObligation(page, title);
+    const obligationId = detail.split("/").at(-1);
+    await page.getByRole("link", { name: "Propose closure" }).press("Enter");
+    const confirmation = await selectEvidence(page, evidence);
+    await confirmation
+      .getByRole("button", { name: "Submit proposal" })
+      .press("Enter");
+    await expect(page.getByText("Proposal pending approval.")).toBeVisible();
+    const actionId = authEnvironment.query(`
+      select id from opencharter_private.agent_actions
+      where company_id = '${companyId}' and obligation_id = '${obligationId}'
+        and actor_id = '${proposer.id}';
+    `);
+    expect(actionId).toMatch(/^[a-f0-9-]{36}$/u);
+    return { detail, obligationId, actionId };
+  }
+
+  const rejected = await propose("Fictional rejected closure");
+  const edited = await propose("Fictional edited closure");
+  const stale = await propose("Fictional stale closure");
+  await page.getByRole("link", { name: "Open approvals inbox" }).press("Enter");
+  await expect(page).toHaveURL("/inbox");
+  await expect(
+    page.getByRole("heading", { name: "Administrator access required" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Review proposal/u }),
+  ).toHaveCount(0);
+
+  const inbox = await browser.newPage({
+    baseURL,
+    viewport: { width: 360, height: 740 },
+    reducedMotion: "reduce",
+  });
+  try {
+    await signIn(inbox, admin);
+    const approve = inbox.getByRole("button", { name: "Approve", exact: true });
+    const outcome = (text: RegExp) =>
+      inbox.getByRole("status").filter({ hasText: text });
+    const confirm = (name: string) =>
+      inbox.getByRole("dialog", { name, exact: true });
+    const open = (actionId: string) =>
+      inbox
+        .getByRole("button", {
+          name: `Review proposal ${actionId}`,
+          exact: true,
+        })
+        .press("Enter");
+    const heading = inbox.getByRole("heading", {
+      name: "Review closure proposal",
+    });
+    const back = inbox.getByRole("button", { name: "Back to approvals" });
+
+    await open(rejected.actionId);
+    await expect(heading).toBeFocused();
+    await expect(inbox.getByText(proposer.id, { exact: true })).toBeVisible();
+    await expect(
+      inbox.getByRole("link", { name: /Fictional rejected closure/u }),
+    ).toHaveAttribute("href", rejected.detail);
+    await expect(
+      inbox.getByRole("link", { name: /Version 1.*opens in a new tab/u }),
+    ).toHaveAttribute(
+      "href",
+      `/compliance/vault/${evidence.documentId}/versions/${evidence.versionId}`,
+    );
+    await expect(
+      outcome(/Pending approval at the time of review/u),
+    ).toBeVisible();
+    const reject = inbox.getByRole("button", { name: "Reject", exact: true });
+    await reject.press("Enter");
+    const rejection = confirm("Confirm rejection");
+    await expect(
+      rejection.getByRole("button", { name: "Cancel" }),
+    ).toBeFocused();
+    await inbox.keyboard.press("Escape");
+    await expect(reject).toBeFocused();
+    await reject.press("Enter");
+    await inbox.route(
+      "**/inbox",
+      async (route) => {
+        // Let the server commit, then simulate delivery failure in this tab.
+        const response = await route.fetch();
+        await response.dispose();
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    await rejection
+      .getByRole("button", { name: "Confirm rejection" })
+      .press("Enter");
+    await expect(outcome(/could not be confirmed/u)).toBeVisible();
+    const check = inbox.getByRole("button", { name: "Check recorded outcome" });
+    await check.press("Enter");
+    await expect(outcome(/Rejection recorded/u)).toBeVisible();
+    expect(
+      authEnvironment.query(`
+      select count(*) from opencharter_private.agent_action_decisions d
+      join public.obligations o on o.company_id = d.company_id
+      where d.company_id = '${companyId}' and d.action_id = '${rejected.actionId}'
+        and d.decision = 'reject' and d.decided_by = '${admin.id}'
+        and o.id = '${rejected.obligationId}' and o.status = 'open' and o.revision = 1;
+      `),
+    ).toBe("1");
+
+    await back.press("Enter");
+    await open(stale.actionId);
+    await expect(heading).toBeFocused();
+    await approve.press("Enter");
+    await page.goto(`${stale.detail}?mode=edit`);
+    await page
+      .getByLabel("Title", { exact: true })
+      .fill("Fictional changed obligation");
+    await page.getByRole("button", { name: "Save obligation" }).press("Enter");
+    await expect(page).toHaveURL(stale.detail);
+    await confirm("Confirm approval")
+      .getByRole("button", { name: "Confirm approval" })
+      .press("Enter");
+    await expect(outcome(/could not be confirmed/u)).toBeVisible();
+    expect(
+      authEnvironment.query(`
+      select count(*) from opencharter_private.agent_action_decisions
+      where company_id = '${companyId}' and action_id = '${stale.actionId}';
+      `),
+    ).toBe("0");
+
+    await back.press("Enter");
+    await open(edited.actionId);
+    await expect(heading).toBeFocused();
+    await inbox.goto("/compliance");
+    await inbox.goBack();
+    await expect(inbox).toHaveURL("/inbox");
+    await expect(approve).toHaveCount(0);
+    await open(edited.actionId);
+    await inbox
+      .getByRole("button", { name: "Edit", exact: true })
+      .press("Enter");
+    const edit = confirm("Confirm evidence edit");
+    await edit
+      .getByRole("button", { name: "Load evidence document choices" })
+      .press("Enter");
+    await edit
+      .getByRole("radio", {
+        name: `${evidenceTitle} · Document ${evidence.documentId}`,
+        exact: true,
+      })
+      .press("Space");
+    await edit
+      .getByRole("button", { name: "Load evidence version choices" })
+      .press("Enter");
+    const versions = edit.getByLabel("Evidence version", { exact: true });
+    await versions.selectOption({ label: "Version 1" });
+    const save = edit.getByRole("button", { name: "Save edit" });
+    await expect(save).toBeDisabled();
+    await versions.selectOption({ label: "Version 2" });
+    const versionId = await versions.inputValue();
+    expect(versionId).toMatch(/^[a-f0-9-]{36}$/u);
+    expect(versionId).not.toBe(evidence.versionId);
+    await save.press("Enter");
+    await expect(outcome(/Edit recorded/u)).toBeVisible();
+    await expect(approve).toHaveCount(0);
+    const closure = () => authEnvironment.query(`
+      select count(*) from opencharter_private.agent_action_executions
+      where company_id = '${companyId}' and obligation_id = '${edited.obligationId}';
+    `);
+    expect(closure()).toBe("0");
+
+    await inbox
+      .getByRole("button", { name: "Review replacement proposal" })
+      .press("Enter");
+    await expect(heading).toBeFocused();
+    await expect(
+      inbox.getByText(`Version ID ${versionId}`, { exact: true }),
+    ).toBeVisible();
+    expect(
+      await inbox.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(360);
+    await approve.press("Enter");
+    expect(closure()).toBe("0");
+    await confirm("Confirm approval")
+      .getByRole("button", { name: "Confirm approval" })
+      .press("Enter");
+    await expect(
+      outcome(/Approval recorded|Execution confirmed/u),
+    ).toBeVisible();
+
+    const execution = () => authEnvironment.query(`
+      select e.id from opencharter_private.agent_action_executions e
+      join opencharter_private.agent_action_decisions d
+        on (d.company_id, d.action_id) = (e.company_id, e.action_id)
+      join opencharter_private.agent_action_decisions parent
+        on (parent.company_id, parent.replacement_action_id) = (e.company_id, e.action_id)
+      join opencharter_private.agent_jobs j
+        on (j.company_id, j.decision_id) = (d.company_id, d.id)
+      join public.obligations o
+        on (o.company_id, o.id) = (e.company_id, e.obligation_id)
+      where e.company_id = '${companyId}' and o.id = '${edited.obligationId}'
+        and parent.action_id = '${edited.actionId}' and parent.decision = 'edit'
+        and d.decision = 'approve' and d.decided_by = '${admin.id}'
+        and j.kind = 'action_resume' and j.status = 'succeeded'
+        and o.status = 'completed' and o.revision = 2 and o.completed_by = '${admin.id}'
+        and o.evidence_document_id = '${evidence.documentId}'
+        and o.evidence_document_version_id = '${versionId}';
+    `);
+    await expect
+      .poll(execution, { timeout: 30_000 })
+      .toMatch(/^[a-f0-9-]{36}$/u);
+    if (await check.isVisible()) await check.press("Enter");
+    await expect(outcome(/Execution confirmed/u)).toBeVisible();
+    await expect(inbox.getByText(`Execution receipt ${execution()}`)).toBeVisible();
+    expect(closure()).toBe("1");
+
+    await inbox.goto(edited.detail);
+    await expect(
+      inbox.getByRole("link", {
+        name: /Fictional filing confirmation.*Version 2/u,
+      }),
+    ).toHaveAttribute(
+      "href",
+      `/compliance/vault/${evidence.documentId}/versions/${versionId}`,
+    );
+  } finally {
+    await inbox.close();
+  }
+});

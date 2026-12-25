@@ -5,6 +5,7 @@ import {
   getWorkspace,
   getWorkspaceScope,
 } from "../../../lib/workspace/routes";
+import { AgentApprovals } from "./approval-actions";
 import { CompanyContent } from "./company-content";
 import { WorkspaceContent } from "./workspace-content";
 import { ObligationTracker } from "../compliance/_obligations/tracker";
@@ -24,6 +25,11 @@ export default async function WorkspacePage({
         page={segment}
         companyId={membership.company_id}
         companyName={membership.company_name}
+        approvals={
+          segment === "inbox" && view.role === "admin" ? (
+            <AgentApprovals companyId={membership.company_id} />
+          ) : undefined
+        }
       />
     );
   }
