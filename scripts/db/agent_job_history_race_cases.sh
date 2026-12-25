@@ -32,7 +32,7 @@ begin_append_race() {
   wait_for_blocker "$name-contender" "$name-writer" "The $name append did not wait on its writer."
 }
 
-end_append_race() {
+end_journal_race() {
   local name=$1 outcome=$2
   printf '%s\n' "$outcome;" '\q' >&3
   exec 3>&-
@@ -42,13 +42,13 @@ end_append_race() {
   contender_pid=''
 }
 
-denied_append() {
+denied_journal_request() {
   local call=$1 code=$2 message=$3
   cat <<SQL
 do \$\$
 begin
   perform * from $call;
-  raise exception 'Unexpected journal append success';
+  raise exception 'Unexpected journal request success';
 exception when sqlstate '$code' then
   if sqlerrm <> '$message' then raise; end if;
 end;
@@ -115,7 +115,7 @@ begin_append_race retry "public.append_agent_job_event($leased, $retry_event)" \
   "select * from public.append_agent_run_event($interactive, $retry_event);"
 first_entry=$(descriptor 1 initial input)
 check_manifest retry-in-flight "public.read_agent_run_manifest($interactive, 0, null, 1)" 1 1 null "$first_entry"
-end_append_race retry commit
+end_journal_race retry commit
 
 mapfile -t winner_reply < "$work/retry-writer.out"
 mapfile -t retry_reply < "$work/retry-contender.out"
@@ -132,15 +132,15 @@ check_manifest pin-prefix "public.read_agent_job_manifest($leased, 0, null, 1)" 
 conflicting_call="public.append_agent_job_event($leased, 3, md5('conflict')::uuid, 'output', $envelope)"
 begin_append_race conflict \
   "public.append_agent_run_event($interactive, 3, md5('interactive')::uuid, 'output', $envelope)" \
-  "$(denied_append "$conflicting_call" 22023 'Unexpected agent history sequence')"
-end_append_race conflict commit
+  "$(denied_journal_request "$conflicting_call" 22023 'Unexpected agent history sequence')"
+end_journal_race conflict commit
 
 # When the first transaction rolls back, the waiting interactive request can
 # commit its own payload at the sequence the failed writer had reserved.
 begin_append_race rollback \
   "public.append_agent_job_event($leased, 4, md5('rolled-back')::uuid, 'checkpoint', $envelope)" \
   "select * from public.append_agent_run_event($interactive, 4, md5('replacement')::uuid, 'checkpoint', $envelope);"
-end_append_race rollback rollback
+end_journal_race rollback rollback
 
 check_manifest pinned-page "public.read_agent_job_manifest($leased, 1, 2, 1)" 4 2 null "$(descriptor 2 retry checkpoint)"
 check_manifest limited-page "public.read_agent_run_manifest($interactive, 2, 4, 1)" 4 4 3 "$(descriptor 3 interactive output)"
@@ -155,7 +155,7 @@ sql setup -c "update opencharter_private.agent_run_invocations set expires_at = 
 expiry_call="public.append_agent_job_event($leased, 5, md5('expired')::uuid, 'checkpoint', $envelope)"
 begin_append_race expiry \
   "public.append_agent_run_event($other_interactive, 1, md5('expired')::uuid, 'checkpoint', $envelope)" \
-  "$(denied_append "$expiry_call" P0002 'Agent job history unavailable')"
+  "$(denied_journal_request "$expiry_call" P0002 'Agent job history unavailable')"
 sql observer -v "run_id=$run_id" -v "owner=$owner" 3>&- >/dev/null 2>&1 <<'SQL' ||
 select i.expires_at
 from opencharter_private.agent_run_invocations as i
@@ -173,7 +173,7 @@ select pg_sleep_until(:'expires_at'::timestamptz);
 SQL
   fail 'The continuation did not reach the payload lock while its invocation and lease were live.'
 wait_for_blocker expiry-contender expiry-writer 'The payload wait ended before invocation expiry.'
-end_append_race expiry rollback
+end_journal_race expiry rollback
 
 assert_query durable-events "select count(*) = 4
     and array_agg(sequence order by sequence) = array[1, 2, 3, 4]
@@ -187,3 +187,100 @@ assert_query durable-events "select count(*) = 4
   from opencharter_private.agent_run_events where company_id = $tenant and run_id = '$run_id';"
 check_manifest after-expiry "public.read_agent_run_manifest($interactive, 4, 4, 1)" 4 4 null ''
 echo 'Leased and interactive journal writes serialized, preserved the bounded manifest and rejected an append after invocation expiry.'
+
+# Keep the T103 checks on their original schema, then advance the same
+# disposable database to the journal key resolver.
+journal_key_migration=supabase/migrations/20261201005210_agent_journal_keys.sql
+[[ -f "$journal_key_migration" ]] || fail 'The journal key migration is missing.'
+{
+  for migration_file in supabase/migrations/*.sql; do
+    [[ "$migration_file" > "$migration" ]] || continue
+    cat "$migration_file" || exit 1
+    printf '\n'
+    if [[ "$migration_file" == "$journal_key_migration" ]]; then break; fi
+  done
+} 2>/dev/null | sql key-migrations >/dev/null 2>&1 || fail 'Could not apply migrations through the journal key resolver.'
+
+journal_key_race() {
+  local name=$1 expire=$2 fixture key_run invocation journal_call request
+  local company="md5('$name-company')::uuid"
+  local session="md5('$name-session')::uuid"
+  local membership="md5('$name-grant')::uuid"
+  local key_fence="md5('$name-fence')::uuid"
+  local grant_version='2026-01-01T00:00:00Z'
+  local binding="$company, md5('admin')::uuid, $membership, '$grant_version', 'legal', 'vault_read'"
+  local key_claims="jsonb_build_object('sub', md5('admin')::uuid, 'role', 'authenticated',
+    'is_anonymous', false, 'session_id', $session)"
+  # Distinct placeholder envelopes with no key material.
+  local vault_candidate="jsonb_build_object('formatVersion', 1, 'masterKeyVersion', 1,
+    'nonce', repeat('A', 16), 'ciphertext', repeat('A', 43), 'tag', repeat('A', 22))"
+  local journal_candidate="$vault_candidate || jsonb_build_object('nonce', repeat('B', 16))"
+
+  fixture=$(sql "$name-setup" -v "company=$company" -v "session=$session" -v "membership=$membership" \
+    -v "grant_version=$grant_version" -v "binding=$binding" -v "claims=$key_claims" \
+    -v "request=md5('$name-request')::uuid" -v "fence=$key_fence" \
+    < scripts/db/agent_journal_key_race_fixture.sql 2>/dev/null) ||
+    fail "Could not register and acquire the $name journal invocation."
+  IFS='|' read -r key_run invocation <<< "$fixture"
+  [[ "$key_run" =~ $uuid && "$invocation" =~ $uuid ]] ||
+    fail "The $name fixture did not return a run and invocation."
+
+  start_writer "$name-writer" "
+    set local role service_role;
+    select public.ensure_vault_company_key($company, md5('admin')::uuid, 'legal', false, $vault_candidate)
+      = $vault_candidate;" "The $name Vault initializer did not reach its barrier."
+
+  journal_call="public.resolve_agent_run_journal_key(
+    $binding, '$key_run', $key_claims, '$invocation', $key_fence, $journal_candidate)"
+  if [[ "$expire" == true ]]; then
+    request=$(denied_journal_request "$journal_call" 42501 'Agent run authority unavailable')
+    sql "$name-deadline" -c "update auth.sessions set not_after = clock_timestamp() + interval '10 seconds'
+      where id = $session;" 3>&- >/dev/null 2>&1 || fail 'Could not shorten the synthetic session deadline.'
+  else
+    request="select to_jsonb(k) = jsonb_build_object(
+      'company_id', $company, 'run_id', '$key_run'::uuid, 'wrapped_key', $vault_candidate)
+      from $journal_call as k;"
+  fi
+
+  worker_request "$name-contender" "$request" >"$work/$name-contender.out" 2>/dev/null &
+  contender_pid=$!
+  wait_for_blocker "$name-contender" "$name-writer" "The $name journal initializer did not wait on Vault."
+  assert_query "$name-in-flight" "select not exists (
+    select 1 from public.company_keys where company_id = $company);"
+
+  if [[ "$expire" == true ]]; then
+    # Observe the same lock wait while the original session and invocation
+    # are live, then keep the Vault transaction open past session expiry.
+    sql "$name-observer" 3>&- >/dev/null 2>&1 <<SQL ||
+select s.not_after
+from auth.sessions as s
+join opencharter_private.agent_run_invocations as i on i.session_id = s.id
+where s.id = $session and i.company_id = $company and i.run_id = '$key_run' and i.id = '$invocation'
+  and clock_timestamp() < s.not_after and s.not_after < i.expires_at
+  and exists (
+    select 1 from pg_stat_activity as contender, pg_stat_activity as writer
+    where contender.application_name = '$name-contender' and writer.application_name = '$name-writer'
+      and contender.wait_event_type = 'Lock' and writer.pid = any (pg_blocking_pids(contender.pid))
+  )
+\gset
+select pg_sleep_until(:'not_after'::timestamptz);
+SQL
+      fail 'The journal initializer did not wait while its session and invocation were live.'
+    wait_for_blocker "$name-contender" "$name-writer" 'The journal lock wait ended before session expiry.'
+  fi
+
+  end_journal_race "$name" commit
+  [[ $(<"$work/$name-writer.out") == $'t\nready' ]] ||
+    fail "The $name Vault initializer did not return its candidate."
+  if [[ "$expire" == true ]]; then
+    [[ ! -s "$work/$name-contender.out" ]] || fail 'The expired initializer returned a receipt.'
+  else
+    [[ $(<"$work/$name-contender.out") == t ]] || fail 'The live journal initializer did not return the exact Vault receipt.'
+  fi
+  assert_query "$name-stored-key" "select count(*) = 1 and bool_and(wrapped_key = $vault_candidate)
+    from public.company_keys where company_id = $company;"
+}
+
+journal_key_race journal-key-reuse false
+journal_key_race journal-key-expiry true
+echo 'A waiting journal initializer reused the committed Vault envelope while live and was denied after session expiry.'
