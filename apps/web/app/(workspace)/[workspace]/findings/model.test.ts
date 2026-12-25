@@ -54,13 +54,12 @@ it("requires a fixed reason and an exact version for dismissal", () => {
       false,
     );
   }
-  expect(
-    dismissalSelection.safeParse({ ...input, version: "2" }).success,
-  ).toBe(false);
-  expect(
-    dismissalSelection.safeParse({ ...input, version: 0 }).success,
-  ).toBe(false);
-  expect(
-    dismissalSelection.safeParse({ ...input, workspace: "compliance" }).success,
-  ).toBe(false);
+  const invalid = [
+    { ...input, version: "2" },
+    { ...input, version: 0 },
+    { ...input, workspace: "compliance" },
+  ];
+  for (const selection of invalid) {
+    expect(dismissalSelection.safeParse(selection).success).toBe(false);
+  }
 });

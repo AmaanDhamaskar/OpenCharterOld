@@ -73,7 +73,10 @@ function Inbox({
           value: "findings",
           label: "Findings",
           content: findings.length ? (
-            <ul className="flex flex-wrap gap-2" aria-label="Workspace findings">
+            <ul
+              className="flex flex-wrap gap-2"
+              aria-label="Workspace findings"
+            >
               {findings.map((scope) => (
                 <li key={scope}>
                   <Link

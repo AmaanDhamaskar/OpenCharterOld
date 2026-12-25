@@ -30,7 +30,8 @@ it("renders an exact Vault link only for eligible evidence in the page", () => {
       "Ask counsel to verify signature evidence for this instrument version.",
   });
   const html = renderToStaticMarkup(<FindingCard row={row} />);
-  expect(html).toContain(`href="/equity/vault/${document}/versions/${version}"`);
+  const href = `/equity/vault/${document}/versions/${version}`;
+  expect(html).toContain(`href="${href}"`);
   expect(html).toContain("2027-01-01T12:34:56.123456Z");
   expect(html).toContain("Unknown");
   expect(html).toContain("Unassigned");
@@ -43,9 +44,8 @@ it("renders an exact Vault link only for eligible evidence in the page", () => {
     document_version_id: null,
     proposed_next_step: "Verify access to the linked instrument version.",
   });
-  const unavailableHtml = renderToStaticMarkup(
-    <FindingCard row={unavailable} />,
-  );
+  const staleCard = <FindingCard row={unavailable} />;
+  const unavailableHtml = renderToStaticMarkup(staleCard);
   expect(unavailableHtml).toContain(source);
   expect(unavailableHtml).not.toContain("/vault/");
 });
