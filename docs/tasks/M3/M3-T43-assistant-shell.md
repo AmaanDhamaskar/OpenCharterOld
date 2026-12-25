@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T43-assistant-shell |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T69, T75, T118, T119, T120 |
@@ -66,3 +66,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Resumed PR #351 at f730d3e after integrating prerequisites. T120 and T121 merged. Verify both real responses and the Request combobox focus synchronization.
 
 - in_review — PR #351 at bc6fd86. Hosted run 51734439634 passed. Independent review assigned. Real Lumen and Vault citation flows passed after preserving the authenticated request context for final stream checks.
+
+- changes_requested — Round 1 on PR #351. Validate the options payload, restore focus after resizing and isolate repeated browser attempts. Verify history and sign-out while an answer is visible.
