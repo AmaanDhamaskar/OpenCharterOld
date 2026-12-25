@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T104-history-projection |
 | Base | milestone/M3 |
 | Depends on | T28, T29, T66, T93 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #355 at 21793ed. Hosted run 51711036436 passed. Independent review assigned. Round 2 covers both real graph regressions.
 
 - in_review — APPROVE. Hosted run 51711036436 passed. Round 2 approved. Read-only history validates T28 and T29 lineage and retains verified incomplete answers.
+
+- done — PR #355 squash-merged at 458ebc2. Round 2 approved. Read-only history validates T28 and T29 lineage and retains verified incomplete answers.
