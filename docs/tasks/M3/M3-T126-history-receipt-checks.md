@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T126-history-receipt-checks |
 | Base | milestone/M3 |
 | Depends on | T92, T104, T105, T123, T124 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #365. Require cancellation evidence and authenticated outcomes for every succeeded job.
 
 - changes_requested — Fix 1 assigned at 7ee70ac. Check T123 status consistency and T92 settlement against the recovered snapshot. Test root and replacement cases.
+
+- in_review — PR #365 at 2d9de79. Hosted run 51752776348 passed. Independent review assigned. Recheck cancellation, authenticated outcome and graph completion rules.
