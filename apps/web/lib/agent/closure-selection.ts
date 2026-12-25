@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
 import type { ComplianceReadControls } from "../compliance/access.ts";
 import type { ObligationTarget } from "../compliance/operations.ts";
 import {
@@ -10,6 +11,7 @@ import {
   type ClosureSelectionAuthority,
 } from "./closure-confirmation.ts";
 import { readExactObligation } from "./evidence/compliance.ts";
+import { id } from "./evidence/contracts.ts";
 import { readSelectedVersion } from "./evidence/vault.ts";
 import {
   AgentRunError,
@@ -77,20 +79,34 @@ export function withClosureSelection<T>(
   );
 }
 
+const closureEvidenceSchema = z.strictObject({
+  document_id: id,
+  document_version_id: id,
+});
+
 /** Issue the broker a single-use confirmation after the final grant check. */
 export async function confirmClosureSelection(
   displayed: ObligationTarget,
   expected: ClosureSelectionAuthority,
-  documentId: string,
-  versionId: string,
+  documentId: unknown,
+  versionId: unknown,
 ) {
+  const selection = closureEvidenceSchema.safeParse({
+    document_id: documentId,
+    document_version_id: versionId,
+  });
+  if (!selection.success) throw new AgentRunError("invalid_request");
+  const evidence = selection.data;
   const available = await withClosureSelection(
     displayed,
     expected,
     ({ authority, controls }) =>
       readSelectedVersion(
         authority.run,
-        { documentId, versionId },
+        {
+          documentId: evidence.document_id,
+          versionId: evidence.document_version_id,
+        },
         controls.bearer,
         controls.signal,
       ),
@@ -101,7 +117,7 @@ export async function confirmClosureSelection(
       task: "compliance_close",
       obligationId: displayed.obligationId,
       obligationRevision: displayed.revision,
-      evidence: { document_id: documentId, document_version_id: versionId },
+      evidence,
     },
     expected,
   );

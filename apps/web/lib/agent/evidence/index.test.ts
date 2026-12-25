@@ -277,6 +277,34 @@ it("checks explicit Compliance selections and list bounds", async () => {
   );
 });
 
+const noncanonicalId = "00000000-0000-4000-8000-00000000000A";
+
+it.each([
+  ["omitted document ID", undefined, version],
+  ["omitted version ID", doc, undefined],
+  ["malformed document ID", "invalid", version],
+  ["malformed version ID", doc, "invalid"],
+  ["noncanonical document ID", noncanonicalId, version],
+  ["noncanonical version ID", doc, noncanonicalId],
+])(
+  "rejects %s before looking up closure evidence",
+  async (_, documentId, versionId) => {
+    const target = { companyId: company, obligationId: obligation, revision: 3 };
+    const original = await withClosureSelection(
+      target,
+      undefined,
+      async ({ authority }) => authority,
+    );
+    mocks.obligation.mockClear();
+
+    await expect(
+      confirmClosureSelection(target, original, documentId, versionId),
+    ).rejects.toMatchObject({ code: "invalid_request" });
+    expect(mocks.obligation).not.toHaveBeenCalled();
+    expect(mocks.version).not.toHaveBeenCalled();
+  },
+);
+
 it("confirms the exact pending closure receipt", async () => {
   const target = { companyId: company, obligationId: obligation, revision: 3 };
   const original = await withClosureSelection(
