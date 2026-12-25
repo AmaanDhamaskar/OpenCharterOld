@@ -76,11 +76,10 @@ contender_pid=$!
 wait_for_blocker release-change-reader release-change-writer 'The stale release did not wait on the resource writer.'
 
 cat >&3 <<SQL
-insert into public.obligations (id, company_id, title, kind, due_on, owner_id, rule_reference,
-  source_citation, last_reviewed_on, created_at, updated_at, created_by)
-values (md5('history-release-added-obligation')::uuid, $release_company, 'Fictional filing',
-  'deadline', '2028-06-01', $release_actor, 'Example rule', 'Fictional handbook', '2026-01-01',
-  now(), now(), $release_actor);
+select set_config('request.jwt.claims', ($release_claims)::text, true) as claims \gset
+set local role authenticated;
+select public.save_obligation($release_company, 'Fictional filing', 'deadline', '2028-06-01',
+  $release_actor, 'Example rule', 'Fictional handbook', '2026-01-01') ->> 'id' as added_id \gset
 SQL
 end_journal_race release-change commit
 [[ ! -s "$work/release-change-reader.out" ]] || fail 'The stale release returned a receipt.'
