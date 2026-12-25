@@ -14,8 +14,9 @@ const { request } = vi.hoisted(() => ({
   request: vi.fn<(url: URL, options: RequestOptions) => EventEmitter>(),
 }));
 
-vi.mock("@opencharter/core/server/agent-network-diagnostics", () =>
-  import("../../../packages/core/src/agent-startup.fixture.ts"),
+vi.mock(
+  "@opencharter/core/server/agent-network-diagnostics",
+  () => import("../../../packages/core/src/agent-startup.fixture.ts"),
 );
 vi.mock("node:http", async (original) => ({
   ...(await original<typeof import("node:http")>()),
