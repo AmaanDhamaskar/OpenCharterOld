@@ -224,18 +224,13 @@ async function projectAssistant(
       verified?.completion?.verificationFailure,
     );
   const outcomeSequence = writeSequence("outcome");
-  if (
-    stored &&
-    !Array.isArray(stored.frame) &&
-    (!outcomeSequence || stored.frame.sequence >= outcomeSequence)
-  ) {
-    invalid();
-  }
+  const verifiedResult = complete && verificationFailure === null;
   let result: ToolResult | undefined;
   let outputReference: Awaited<
     ReturnType<typeof readHistoryFrame>
   >["reference"];
-  if (complete && verificationFailure === null) {
+  // A durable external frame must authenticate even before graph verification.
+  if (verifiedResult || (stored && !Array.isArray(stored.frame))) {
     if (!stored || !outcomeSequence || route?.kind !== "dispatch") invalid();
     const { event, reference } = await readHistoryFrame({
       ...options,
@@ -244,10 +239,12 @@ async function projectAssistant(
       revision: snapshot.revision,
       outcomeSequence,
     });
-    if (event.result.kind === "failure") invalid();
-    checkObligationResult(event.result, selection);
-    result = event.result;
-    outputReference = reference;
+    if (verifiedResult) {
+      if (event.result.kind === "failure") invalid();
+      checkObligationResult(event.result, selection);
+      result = event.result;
+      outputReference = reference;
+    }
   }
   return {
     kind: "assistant" as const,
