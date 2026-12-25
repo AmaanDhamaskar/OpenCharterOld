@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T124-history-recovery |
 | Base | milestone/M3 |
 | Depends on | T60, T88, T92, T93, T104, T105 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Recover the private projection under the exact T105 binding with a read-only journal. Keep key handling and release outside this module.
 
 - in_review — PR #359 at f977d3c. Hosted run 51716038947 passed. Independent review assigned. Review restart recovery, stable journal head, exact provenance and replacement output identities.
+
+- changes_requested — Round 1 on PR #359. Validate external frames on interrupted or failed graphs and reject replacements after a non-edit root.
