@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { createAgentJournalKeys } from "../apps/worker/src/agent/http/company-keys.ts";
-import { createWorkerAgentOptions } from "../apps/worker/src/agent/http/worker.ts";
+import { createWorkerAssistant } from "../apps/worker/src/agent/assistant/index.ts";
+import { createAgentRouteSupabase } from "../apps/worker/src/agent/http/supabase.ts";
 import type { createAgentInvocationGuard } from "../apps/worker/src/agent/invocations/index.ts";
 import {
   AgentJournalError,
@@ -47,21 +47,27 @@ function assistantFixture(
   const key = generateCompanyKey();
   try {
     process.env.APP_ENCRYPTION_KEY = master.toString("base64");
-    const wrapped = loadMasterKey().wrapCompanyKey(companyId, key);
-    const configured = {
-      ...env,
-      WORKER_AGENT_WRAPPED_COMPANY_KEYS: JSON.stringify({
-        [companyId]: wrapped,
-      }),
-      WORKER_AGENT_RUN_ENABLED: "1",
-      WORKER_SECRET: randomBytes(32).toString("base64url"),
+    const companyKeys = loadMasterKey();
+    const wrapped = companyKeys.wrapCompanyKey(companyId, key);
+    // Inject the same synthetic envelope used by the Vault fixture.
+    const options = {
+      env,
+      companyKeys,
+      async readWrappedCompanyKey(id: string, signal: AbortSignal) {
+        signal.throwIfAborted();
+        if (id !== companyId) throw new Error("Fictional key unavailable.");
+        return wrapped;
+      },
     };
-    const keys = createAgentJournalKeys(configured);
-    const { worker } = createWorkerAgentOptions(configured);
     return {
       wrapped,
-      worker,
-      journal: keys && createAgentJournal({ env, ...keys }),
+      assistant: createWorkerAssistant({
+        ...options,
+        async interpretFinancingOffline() {
+          throw new Error("Unexpected assistant gateway financing request.");
+        },
+      }),
+      journal: createAgentJournal(options),
       evidence: assistantEvidence(companyId, userId, key),
     };
   } finally {
@@ -87,24 +93,15 @@ export async function verifyAssistantGateway({
   request,
   requireCheck,
 }: Options) {
-  const { evidence, journal, worker, wrapped } = assistantFixture(
+  const { assistant, evidence, journal, wrapped } = assistantFixture(
     env,
     companyId,
     userId,
   );
+  const supabase = createAgentRouteSupabase(env);
   requireCheck(
-    journal && worker,
+    journal && assistant && supabase,
     "Could not configure the disposable assistant.",
-  );
-
-  const denied = await request(
-    `/rest/v1/company_keys?select=company_id,wrapped_key&company_id=eq.${companyId}`,
-    serviceKey,
-  );
-  await denied.body?.cancel();
-  requireCheck(
-    denied.status === 403,
-    "The service credential gained direct company key access.",
   );
 
   const initialized = await request(
@@ -124,6 +121,16 @@ export async function verifyAssistantGateway({
     "The disposable Vault and assistant keys differ.",
   );
   await query(evidence.sql, deadline);
+
+  const denied = await request(
+    `/rest/v1/company_keys?select=company_id,wrapped_key&company_id=eq.${companyId}`,
+    serviceKey,
+  );
+  await denied.body?.cancel();
+  requireCheck(
+    denied.status === 403,
+    "The service credential gained direct company key access.",
+  );
 
   const run = {
     companyId,
@@ -242,7 +249,7 @@ export async function verifyAssistantGateway({
     const recheck = await stage(
       "Could not confirm the fictional assistant registration.",
       () =>
-        worker.confirmRegistration(
+        supabase.confirmRegistration(
           accepted,
           accessToken,
           originalSessionId,
@@ -251,7 +258,7 @@ export async function verifyAssistantGateway({
     );
     const frames: Uint8Array[] = [];
     await stage("The assistant rejected the fictional request.", async () => {
-      await worker.assistant({
+      await assistant({
         bytes,
         registration: { request: accepted, originalSessionId, accessToken },
         mode: "start",
