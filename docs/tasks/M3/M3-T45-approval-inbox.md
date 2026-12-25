@@ -62,3 +62,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 2 assigned at b7effd0. Keep unavailable review details hidden pending authorized recovery and exercise delayed denial and receipt visibility after expiry in a rendered review.
 
 - in_review — PR #371 at c020bfe. Hosted run 51779641510 passed. Independent review assigned. Round 3 verifies delayed denial after admin revocation and recovers an actual execution receipt from a simulated expired response.
+
+- in_review — APPROVE. Hosted run 51779641510 passed. Round 3 approved. Verified delayed administrator denial and one execution with selected evidence. Receipt recovery includes a simulated expired response followed by the real result.
