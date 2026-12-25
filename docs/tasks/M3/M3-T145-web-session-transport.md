@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T145-web-session-transport |
 | Base | milestone/M3 |
 | Depends on | T138 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Split shared session integration from the T140 fix. Pass only server-controlled transport functions.
 
 - in_progress — Thread trusted request-local functions through the session APIs without changing unguarded callers.
+
+- in_review — PR #387 at 02d1ea8. Hosted run 51850528188 passed. Independent review assigned. Verify every Supabase session dispatch including token refresh, memberships and defaults.
