@@ -9,6 +9,7 @@ export default defineConfig({
   testMatch: [
     "**/auth.spec.ts",
     "**/workspace.spec.ts",
+    "**/assistant.spec.ts",
     "**/directory.spec.ts",
     "**/obligations.spec.ts",
     "**/scenario-share.spec.ts",

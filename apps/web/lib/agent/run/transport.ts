@@ -86,13 +86,17 @@ export async function requestAgentRunJson(
     const length = headers.get("content-length");
     const encoding = headers.get("content-encoding") ?? "identity";
     const range = headers.get("content-range");
+    const emptyRange = range === "*/*";
     if (
       response.status !== 200 ||
       response.redirected ||
       !body ||
       !jsonType.test(headers.get("content-type") ?? "") ||
       encoding.toLowerCase() !== "identity" ||
-      (range !== null && range !== "0-0/*" && range !== "0-0/1") ||
+      (range !== null &&
+        !emptyRange &&
+        range !== "0-0/*" &&
+        range !== "0-0/1") ||
       invalidTransaction(headers.get("preference-applied") ?? "") ||
       (length !== null &&
         (!/^[0-9]+$/u.test(length) || Number(length) > replyBytes))
@@ -129,7 +133,13 @@ export async function requestAgentRunJson(
     if (length !== null && size !== Number(length))
       throw new AgentRunError("unavailable");
     const decoded = decodeProposalJsonBytes(bytes.subarray(0, size));
-    if (!decoded.ok) throw new AgentRunError("unavailable");
+    if (
+      !decoded.ok ||
+      (emptyRange &&
+        (!Array.isArray(decoded.value) || decoded.value.length !== 0))
+    ) {
+      throw new AgentRunError("unavailable");
+    }
     return decoded.value;
   } finally {
     void body?.cancel().catch(() => {});

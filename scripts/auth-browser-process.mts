@@ -119,6 +119,7 @@ type ProjectSettings = {
   smtpPort: number;
   serviceKey: string;
   withVault?: boolean;
+  withAssistant?: boolean;
   officeRoot?: string;
   extractionCompanyId?: string;
 };
@@ -131,6 +132,7 @@ export function serverEnvironments(
     smtpPort,
     serviceKey,
     withVault = false,
+    withAssistant = false,
     officeRoot,
     extractionCompanyId,
   }: ProjectSettings,
@@ -168,6 +170,15 @@ export function serverEnvironments(
     if (extractionCompanyId)
       worker.WORKER_EXTRACTION_COMPANY_ID = extractionCompanyId;
     if (officeRoot) worker.OPENCHARTER_CONVERTER_LIBREOFFICE = officeRoot;
+  }
+  if (withAssistant) {
+    const secret = randomBytes(32).toString("base64url");
+    web.WORKER_SECRET = secret;
+    worker.WORKER_SECRET = secret;
+    worker.WORKER_AGENT_RUN_ENABLED = "1";
+    worker.LLM_ENABLED = "0";
+    worker.AGENT_VAULT_COMMIT_ONLY_GATEWAY = api;
+    worker.AGENT_INVOCATION_COMMIT_ONLY_GATEWAY = api;
   }
   return { web, worker };
 }

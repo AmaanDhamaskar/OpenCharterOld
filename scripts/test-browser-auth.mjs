@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
+import { assistantBrowserFixture } from "./auth-browser-assistant-fixture.mts";
 import {
   browserDatabaseCommand,
   inspectBrowserDatabase,
@@ -188,17 +189,19 @@ async function createExtractionCompany(projectId, workdir) {
   return id;
 }
 
-async function createHolderFixture(projectId, workdir, masterKey) {
-  const failure = "Could not provision the disposable holder document fixture.";
+async function createEncryptedFixtures(projectId, workdir, masterKey) {
+  const failure = "Could not provision disposable encrypted browser fixtures.";
   const { stdout } = await docker(
     inspectBrowserDatabase(projectId),
     failure,
     setup,
   );
   const db = browserDatabaseCommand(stdout.trim(), projectId, workdir);
-  const { sql, ...fixture } = holderBrowserFixture(masterKey);
-  await docker([...db, "--command", sql], failure, setup);
-  return fixture;
+  const { sql: holderSql, ...holderFixture } = holderBrowserFixture(masterKey);
+  const { sql: agentSql, ...agentFixture } = assistantBrowserFixture(masterKey);
+  await docker([...db, "--command", holderSql], failure, setup);
+  await docker([...db, "--command", agentSql], failure, setup);
+  return { holderFixture, agentFixture };
 }
 
 async function officeRoot() {
@@ -262,6 +265,30 @@ async function sendCallbackProbe(marker) {
   throw new Error(failure);
 }
 
+async function checkPrivateAssistant(status) {
+  const failure = "The private assistant activation probe failed.";
+  try {
+    const response = await fetch(`${workerUrl}/agent/run`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer fictional-activation-probe",
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+      redirect: "error",
+      signal: AbortSignal.any([
+        cancellation.signal,
+        AbortSignal.timeout(10_000),
+      ]),
+    });
+    await response.body?.cancel();
+    if (response.status === status) return;
+  } catch {
+    // Report a fixed error without request or response details.
+  }
+  throw new Error(failure);
+}
+
 async function runBrowser(settings, ports, configureEnvs) {
   const next = nextCli.resolve("next/dist/bin/next");
   let build;
@@ -280,22 +307,36 @@ async function runBrowser(settings, ports, configureEnvs) {
     await build.stop();
     build = undefined;
     cancellation.signal.throwIfAborted();
-    const { environments, holderFixture } = await configureEnvs();
+    const { environments, holderFixture, agentFixture } = await configureEnvs();
     await releasePort(ports.worker);
     cancellation.signal.throwIfAborted();
-    worker = launchBrowserProcess([workerEntry], {
-      cwd: rootDir,
-      env: environments.worker,
-      marker: `Worker health server listening at ${workerUrl}/health`,
+    async function startWorker(workerEnv) {
+      worker = launchBrowserProcess([workerEntry], {
+        cwd: rootDir,
+        env: workerEnv,
+        marker: `Worker health server listening at ${workerUrl}/health`,
+      });
+      await waitForServer(
+        worker,
+        `${workerUrl}/health`,
+        30_000,
+        "The disposable browser worker did not start.",
+      );
+    }
+
+    await startWorker({
+      ...environments.worker,
+      WORKER_AGENT_RUN_ENABLED: "0",
     });
+    await checkPrivateAssistant(503);
+    await worker.stop();
+    cancellation.signal.throwIfAborted();
+    await startWorker(environments.worker);
     delete environments.worker.APP_ENCRYPTION_KEY;
     delete environments.worker.SUPABASE_SERVICE_ROLE_KEY;
-    await waitForServer(
-      worker,
-      `${workerUrl}/health`,
-      30_000,
-      "The disposable browser worker did not start.",
-    );
+    delete environments.worker.WORKER_SECRET;
+    await checkPrivateAssistant(401);
+    process.stdout.write("Disposable assistant activation checks passed.\n");
     cancellation.signal.throwIfAborted();
     await releasePort(ports.web);
     cancellation.signal.throwIfAborted();
@@ -334,6 +375,7 @@ async function runBrowser(settings, ports, configureEnvs) {
           OPENCHARTER_AUTH_BROWSER: JSON.stringify({
             ...settings,
             holderFixture,
+            agentFixture,
           }),
         },
         relay: true,
@@ -523,15 +565,16 @@ async function run() {
               smtpPort,
               serviceKey,
               withVault: true,
+              withAssistant: true,
               officeRoot: office,
               extractionCompanyId,
             });
-            const holderFixture = await createHolderFixture(
+            const fixtures = await createEncryptedFixtures(
               projectId,
               workdir,
               environments.worker.APP_ENCRYPTION_KEY,
             );
-            return { environments, holderFixture };
+            return { environments, ...fixtures };
           },
         ).finally(async () => {
           // Check logs even if cancellation stopped the browser.

@@ -9,8 +9,17 @@ import {
 } from "@opencharter/ui";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type MouseEvent, type ReactNode } from "react";
+import {
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import { flushSync } from "react-dom";
 import { signOut } from "../sign-in/actions";
+import { AssistantDock } from "./assistant-dock";
 
 function getBreadcrumb(pathname: string, groups: readonly SidebarGroup[]) {
   const items = groups.flatMap((group) => group.items);
@@ -54,6 +63,72 @@ export function WorkspaceShell({
   const pathname = usePathname();
   const router = useRouter();
   const [agentOpen, setAgentOpen] = useState(false);
+  const [visible, setVisible] = useState(true);
+  const [reload, setReload] = useState(0);
+  const agentToggle = useRef<HTMLButtonElement>(null);
+  const agentClose = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (agentOpen) agentClose.current?.focus();
+  }, [agentOpen]);
+
+  useEffect(() => {
+    if (!agentOpen) return;
+
+    function hide() {
+      // A restored page must start with the private panel unmounted.
+      flushSync(() => setVisible(false));
+    }
+
+    function show() {
+      if (document.visibilityState === "visible") setVisible(true);
+    }
+
+    function visibility() {
+      if (document.visibilityState === "hidden") hide();
+      else show();
+    }
+
+    function restoreHistory() {
+      flushSync(() => setReload((value) => value + 1));
+    }
+
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", show);
+    window.addEventListener("popstate", restoreHistory);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", show);
+      window.removeEventListener("popstate", restoreHistory);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, [agentOpen]);
+
+  function openAgent() {
+    if (agentOpen) {
+      agentClose.current?.focus();
+      return;
+    }
+    returnFocus.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setVisible(document.visibilityState === "visible");
+    setAgentOpen(true);
+  }
+
+  function closeAgent() {
+    setAgentOpen(false);
+    const previous = returnFocus.current;
+    returnFocus.current = null;
+    if (previous?.isConnected && previous !== document.body) {
+      previous.focus();
+      if (document.activeElement === previous) return;
+    }
+    agentToggle.current?.focus();
+  }
 
   const activeGroups = groups.map((group) => ({
     ...group,
@@ -116,23 +191,33 @@ export function WorkspaceShell({
               </Link>
             )}
             <CommandPalette
-              commands={groups.flatMap((group) =>
-                group.items.map((item) => ({
-                  id: item.href,
-                  label: item.label,
-                  onSelect: () => router.push(item.href),
-                })),
-              )}
+              commands={[
+                ...groups.flatMap((group) =>
+                  group.items.map((item) => ({
+                    id: item.href,
+                    label: item.label,
+                    onSelect: () => router.push(item.href),
+                  })),
+                ),
+                {
+                  id: "assistant",
+                  label: "Open assistant",
+                  keywords: "agent",
+                  onSelect: openAgent,
+                  selectAfterClose: true,
+                },
+              ]}
             />
             <Button
+              ref={agentToggle}
               variant="quiet"
               aria-expanded={agentOpen}
               aria-controls={agentOpen ? "workspace-agent" : undefined}
-              onClick={() => setAgentOpen(!agentOpen)}
+              onClick={agentOpen ? closeAgent : openAgent}
             >
               Agent
             </Button>
-            <form action={signOut}>
+            <form action={signOut} onSubmit={() => setAgentOpen(false)}>
               <Button variant="quiet" type="submit">
                 Sign out
               </Button>
@@ -144,16 +229,35 @@ export function WorkspaceShell({
         agentOpen ? (
           <section
             id="workspace-agent"
-            aria-labelledby="workspace-agent-title"
-            className="grid gap-2"
+            aria-label="Agent panel"
+            className="grid min-w-0 gap-2"
+            onKeyDown={(event) => {
+              if (
+                event.key === "Escape" &&
+                !event.defaultPrevented &&
+                event.target instanceof Node &&
+                event.currentTarget.contains(event.target)
+              ) {
+                event.preventDefault();
+                closeAgent();
+              }
+            }}
           >
-            <h2 id="workspace-agent-title" className="text-xl font-semibold">
-              Agent activity
-            </h2>
-            <p className="text-text-secondary">No activity.</p>
-            <Link href="/inbox" className="w-fit text-accent underline">
-              Open inbox
-            </Link>
+            <Button
+              ref={agentClose}
+              variant="quiet"
+              className="justify-self-end motion-reduce:transition-none"
+              onClick={closeAgent}
+            >
+              Close assistant
+            </Button>
+            {visible && (
+              <Suspense
+                fallback={<p role="status">Checking assistant access…</p>}
+              >
+                <AssistantDock pathname={pathname} reload={reload} />
+              </Suspense>
+            )}
           </section>
         ) : undefined
       }

@@ -5,6 +5,7 @@ import {
   type AgentWireEvent,
   type AgentWireRequest,
 } from "@opencharter/core";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import {
@@ -480,6 +481,21 @@ it("rejects a bearer rotation between registration and dispatch", async () => {
   };
   expect((await submit()).status).toBe(401);
   expect(observed).toHaveLength(0);
+});
+
+it("rechecks live authorization when Next consumes the stream outside the request context", async () => {
+  const requestContext = new AsyncLocalStorage<string>();
+  const identity = fixtureIdentity();
+  mocks.session.mockImplementation(() => {
+    expect(requestContext.getStore()).toBe("original request");
+    return identity;
+  });
+
+  const response = await requestContext.run("original request", () => submit());
+  expect(requestContext.getStore()).toBeUndefined();
+  expect(await browserEvents(response)).toEqual([accepted, result]);
+  expect(reads).toBe(2);
+  expect(mocks.obligation).toHaveBeenCalledTimes(2);
 });
 
 it("denies final output on a bearer change after evidence reads", async () => {
