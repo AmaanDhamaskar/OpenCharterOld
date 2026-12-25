@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T43-assistant-shell |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T69, T75, T118, T119, T120 |
@@ -76,3 +76,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 2 on PR #351. Empty OCF lists with the PostgREST empty content range block all assistant options for administrators.
 
 - changes_requested — Fix 2 assigned at a633e42. Accept that range for a verified empty collection only. Exercise first use before posting and preserve existing authority and range checks.
+
+- in_review — PR #351 at 51220e4. Hosted run 51745084540 passed. Independent review assigned. Recheck pre-posting access and PostgREST range handling.
