@@ -160,9 +160,8 @@ it("rejects malformed or shadowed signals before dispatch", async () => {
 
 it("preserves native abort state across local dispatch and streaming", async () => {
   const cancel = vi.fn();
-  const localFetch = vi.fn<typeof fetch>().mockResolvedValue(
-    new Response(new ReadableStream({ cancel })),
-  );
+  const upstream = new Response(new ReadableStream({ cancel }));
+  const localFetch = vi.fn<typeof fetch>().mockResolvedValue(upstream);
   vi.stubGlobal("fetch", localFetch);
   const request = createAgentSupabaseFetch(localOrigin);
   const reason = new Error("fixture detail", { cause: new Error("fixture") });
@@ -196,18 +195,17 @@ it("preserves native abort state across local dispatch and streaming", async () 
 });
 
 it("forwards a native deadline while local fetch awaits headers", async () => {
-  const localFetch = vi
-    .fn<typeof fetch>()
-    .mockImplementation(
-      (_input, init) =>
-        new Promise((_resolve, reject) => {
-          const signal = init?.signal;
-          if (!signal) throw new Error("Missing transport signal");
-          signal.addEventListener("abort", () => reject(signal.reason), {
-            once: true,
-          });
-        }),
-    );
+  const localFetch = vi.fn<typeof fetch>();
+  localFetch.mockImplementation(
+    (_input, init) =>
+      new Promise((_resolve, reject) => {
+        const signal = init?.signal;
+        if (!signal) throw new Error("Missing transport signal");
+        signal.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        });
+      }),
+  );
   vi.stubGlobal("fetch", localFetch);
   const request = createAgentSupabaseFetch(localOrigin);
   const result = request(endpoint, { signal: AbortSignal.timeout(0) });
