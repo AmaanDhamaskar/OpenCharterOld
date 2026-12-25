@@ -421,7 +421,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T122](M3/M3-T122-leased-journal-keys.md) | Resolve the Vault key under the exact leased journal authority | todo | `task/M3-T122-leased-journal-keys` | 0 | Test the full-scale T120 receipt through the leased worker path without broadening other response limits. |
 | [M3-T123](M3/M3-T123-history-action-receipts.md) | Verify committed closure history under the initiating grant | done | `task/M3-T123-history-action-receipts` | 2 | PR #360 squash-merged at 5449133. Round 2 approved. Verified receipt ordering through 32 actions, denial at 33 and session expiry while blocked on evidence. |
 | [M3-T124](M3/M3-T124-history-recovery.md) | Recover registered history from the authenticated journal after restart | done | `task/M3-T124-history-recovery` | 2 | PR #359 squash-merged at 2c259af. Round 2 approved. Restart recovery verifies the pinned head and external frames before returning private history. |
-| [M3-T125](M3/M3-T125-financing-draft.md) | Guard the optional financing draft in the worker graph | todo | `task/M3-T125-financing-draft` | 0 | Split T47 to review guarded worker dispatch separately from simulator integration. |
+| [M3-T125](M3/M3-T125-financing-draft.md) | Guard the optional financing draft in the worker graph | in_progress | `task/M3-T125-financing-draft` | 0 | Implement and test the guarded draft within the existing assistant graph. |
 
 ## Local verification environment
 

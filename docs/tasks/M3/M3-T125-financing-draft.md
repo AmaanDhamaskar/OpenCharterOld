@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T125-financing-draft |
 | Base | milestone/M3 |
 | Depends on | T22, T25, T28, T88, T104, T115 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Split T47 to review guarded worker dispatch separately from simulator integration.
+
+- in_progress — Implement and test the guarded draft within the existing assistant graph.
