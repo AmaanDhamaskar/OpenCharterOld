@@ -166,6 +166,35 @@ test("round-trips Lumen through two approved Equity imports", async ({
   }
 
   await signIn(page, originalAdmin);
+  expect(postedObjects(original)).toEqual([]);
+  const agent = page.getByRole("button", { name: "Agent", exact: true });
+  const assistant = page.getByRole("region", { name: "Agent panel" });
+  const workspace = assistant.getByRole("combobox", { name: "Workspace" });
+  const request = assistant.getByRole("combobox", { name: "Request" });
+  await agent.click();
+  await workspace.click();
+  await page
+    .getByRole("option", { name: "Company record", exact: true })
+    .click();
+  await request.click();
+  await expect(page.getByRole("option")).toHaveText([
+    "Find document evidence",
+    "Draft a record summary",
+  ]);
+  await page
+    .getByRole("option", { name: "Find document evidence", exact: true })
+    .click();
+  await workspace.click();
+  await page.getByRole("option", { name: "Equity", exact: true }).click();
+  await request.click();
+  await page
+    .getByRole("option", { name: "How many shares are outstanding?" })
+    .click();
+  await expect(
+    assistant.getByRole("button", { name: "Send request" }),
+  ).toBeEnabled();
+  await assistant.getByRole("button", { name: "Close assistant" }).click();
+
   const firstRequest = await submitImport(page, input, source.manifestName);
   expect(postingCount(original)).toBe("0");
   expect(postedObjects(original)).toEqual([]);
@@ -174,11 +203,10 @@ test("round-trips Lumen through two approved Equity imports", async ({
   expect(byId(originalObjects)).toEqual(expectedObjects);
   expect(capTable(originalObjects)).toEqual(expectedCap);
 
-  await page.getByRole("button", { name: "Agent", exact: true }).click();
-  const assistant = page.getByRole("region", { name: "Agent panel" });
-  await assistant.getByRole("combobox", { name: "Workspace" }).click();
+  await agent.click();
+  await workspace.click();
   await page.getByRole("option", { name: "Equity", exact: true }).click();
-  await assistant.getByRole("combobox", { name: "Request" }).click();
+  await request.click();
   await page
     .getByRole("option", { name: "How many shares are outstanding?" })
     .click();
