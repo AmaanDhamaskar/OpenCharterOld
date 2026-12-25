@@ -161,6 +161,7 @@ type HistoryReleaseCall = Pick<
 >;
 type AppendMode = "normal" | "refuse" | "drop-before" | "drop-after";
 type ProposalTimes = { proposed_at: string; expires_at: string };
+type BeforeHistoryReply = (response: ServerResponse) => void | Promise<void>;
 
 const cleanups: (() => Promise<void>)[] = [];
 
@@ -235,9 +236,7 @@ async function fixture(boundSession = session, assistantReads = false) {
     historyReleases: [] as HistoryReleaseCall[],
     releaseReceiptRequestId: undefined as string | undefined,
     duringHistoryRelease: undefined as (() => void) | undefined,
-    beforeHistoryReleaseReply: undefined as
-      | ((response: ServerResponse) => void | Promise<void>)
-      | undefined,
+    beforeHistoryReleaseReply: undefined as BeforeHistoryReply | undefined,
     historyVaultSuperseded: false,
     partialHistoryPage: false,
     activeRunReads: 0,
