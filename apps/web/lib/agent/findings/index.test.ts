@@ -82,7 +82,7 @@ const dismissalArgs = {
 };
 
 let membership: Record<string, unknown>;
-let session: { expiry: number };
+let expiry: number;
 const rpc =
   vi.fn<(name: string, body: unknown) => Response | Promise<Response>>();
 const requests = vi.fn(async (url: URL, init: RequestInit) => {
@@ -117,14 +117,14 @@ beforeEach(() => {
     role: "admin",
     workspace_scopes: [],
   };
+  expiry = Date.now() + 60_000;
   const current = {
     status: "authorized",
     companyId,
     verified: { user: { id: actorId } },
     bearer,
-    expiry: Date.now() + 60_000,
+    expiry,
   };
-  session = current;
   getEquityWorkerSession.mockReset().mockResolvedValue(current);
   rpc.mockReset();
   requests.mockClear();
@@ -432,12 +432,17 @@ describe("workspace finding dismissal", () => {
   });
 
   it("stops before confirmation when the bearer expires", async () => {
+    const now = vi.spyOn(Date, "now");
     rpc.mockImplementationOnce(() => {
-      session.expiry = Date.now() - 1;
+      now.mockReturnValue(expiry + 1);
       return Response.json(receipt);
     });
-    expect(await dismissWorkspaceFinding(selection)).toEqual(unavailable);
-    expect(rpc).toHaveBeenCalledTimes(1);
+    try {
+      expect(await dismissWorkspaceFinding(selection)).toEqual(unavailable);
+      expect(rpc).toHaveBeenCalledTimes(1);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it("stops when transport ignores cancellation", async () => {
