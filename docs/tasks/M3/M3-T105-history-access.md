@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 6e61a00. Add independent-transaction coverage on the disposable database, same-ID grant restoration checks and precise T100 and T114 guidance.
 
 - in_review — PR #353 at ae85b91. Hosted run 51705957510 passed. Independent review assigned. Round 2 checks separate audit transactions and restored grant denial.
+
+- in_review — APPROVE. Hosted run 51705957510 passed. Round 2 approved. History access requires the original grant, a live session and a separately confirmed audit for release.
