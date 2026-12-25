@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T90-finding-races |
 | Base | milestone/M3 |
 | Depends on | T73, T89 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Split concurrent checks from rollback tests. Serialize CI registration after T73.
 
 - in_progress — Race T32 filings against duplicate work and T89 dismissal with deterministic database barriers. Keep existing hosted checks mandatory.
+
+- in_review — PR #349 at ae76e22. Hosted run 51695485579 passed. Independent review assigned. Round 1 checks observed lock waits, both commit orders, exact receipts, authority changes and retained dismissal history.
