@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T144-agent-verified-fetch |
 | Base | milestone/M3 |
 | Depends on | T138 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 5ac85a8. Validate and snapshot options at the Zod boundary and test both unsupported forms without dispatch. Preserve SDK inputs and redaction.
 
 - in_review — PR #388 at 63129f5. Hosted run 51855575258 passed. Independent review assigned. Verify options validation, credential isolation and compatibility in round 2.
+
+- changes_requested — Round 2 on PR #388. Reject non-ASCII methods before normalization.
