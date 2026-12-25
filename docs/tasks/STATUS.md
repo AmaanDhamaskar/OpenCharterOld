@@ -28,9 +28,9 @@ M3 requires a fresh independent audit of the full milestone and an Owner: read f
 
 | Field | Value |
 | --- | --- |
-| Current milestone | M3 Agent core (in review) |
+| Current milestone | M3 Agent core (fixes in progress) |
 | Milestone branch | `milestone/M3` |
-| Review progress | [Exit test passed](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/51824924112/job/160220178695) at 4a85dc4. All 137 tasks and 276 review rounds verified. 7,649 unit tests, 21 offline evaluations, 177 browser tests and 11 concurrency checks passed. Independent audit round 1 and its rerun in progress from main 55222a8 through 4a85dc4. Hosted verification used mocks. USD 0 spent. |
+| Review progress | [Independent audit](../reviews/M3-security.md) round 1 on 4a85dc4 returned REQUEST_CHANGES. Exit checks passed. Hold the milestone PR for M3-T138 to guard production transports against unsafe network diagnostics. Repeat the integrated checks and independent audit after the fix. |
 | Last milestone review | [M2](../reviews/M2.md) · Exit test passed · [CI](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/49645636448) · [PR #245](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/245) merged at [1b2707b](https://github.com/AmaanDhamaskar/OpenCharterOld/commit/1b2707b9612b9f440d92bcd4fc45ee23fb20da12) |
 
 ## Tasks
