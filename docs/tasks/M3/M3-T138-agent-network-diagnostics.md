@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T138-agent-network-diagnostics |
 | Base | milestone/M3 |
 | Depends on | T11, T40, T41, T49, T51, T135 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Extend production web, history and model dispatch protections. Verify denial before network I/O and preserve the existing live-evaluation guards.
 
 - in_review — PR #383 at 2366f39. Hosted run 51828857204 passed. Independent review assigned. Check the shared Node guard, dispatch denials and deployment limits.
+
+- changes_requested — Round 1 on PR #383. The worker startup flags conflict with the guard. A cleared inherited TLS option is unverified outside Linux.
