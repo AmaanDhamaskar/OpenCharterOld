@@ -16,7 +16,7 @@ Supply one reproducible verification of the integrated Agent core from a clean c
 
 ## Scope
 
-Targeted integrated test fixtures, exit walkthroughs and docs/DEMO.md, docs/ARCHITECTURE.md and a dated agent integration decision. No feature changes, real providers or credentials.
+Targeted integrated test fixtures, exit walkthroughs and docs/DEMO.md, docs/ARCHITECTURE.md the safe defaults in `.env.example` and decision 0026 on agent integration. No feature changes, real providers or credentials.
 
 ## May touch
 
@@ -58,3 +58,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T129. Verify the Equity review and decision worker together under valid full-scale key versions.
 
 - todo — Also depends on M3-T136. Verify the T46 dismissal reason is required and bound to the audited finding version.
+
+- todo — Document T131 and T135 activation alongside the other M3 switches, with safe defaults. Explain gateway checks, logging restrictions, opt-in providers, recovery and the distinct interactive and polled worker paths.
