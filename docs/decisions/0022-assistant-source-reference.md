@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
-| Date | 2026-12-24 |
-| Decided by | Pending task review |
+| Status | accepted |
+| Date | 2026-12-25 |
+| Decided by | Orchestrator after [M3-T119 review](../reviews/tasks/M3-T119.md) |
 
 ## Context
 
