@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #388 at 5ac85a8. Hosted run 51851427291 passed. Independent review assigned. Verify TLS isolation, caller compatibility, cancellation and failure behavior.
 
 - changes_requested — Round 1 on PR #388. Reject unsupported request options including inherited and non-enumerable properties.
+
+- changes_requested — Fix 1 assigned at 5ac85a8. Validate and snapshot options at the Zod boundary and test both unsupported forms without dispatch. Preserve SDK inputs and redaction.
