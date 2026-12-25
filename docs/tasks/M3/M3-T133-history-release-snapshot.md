@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T133-history-release-snapshot |
 | Base | milestone/M3 |
 | Depends on | T105, T123, T127, T130 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T106 round 2 showed sequential resource and manifest checks leave a race. The final database snapshot must reconcile both.
 
 - in_progress — Migration 05230 for one scoped release snapshot after independent audit confirmation. T106 fix 2 waits for its contract.
+
+- in_review — PR #374 at 11072c1. Hosted run 51780801487 passed. Independent review assigned. Migration 05230 verifies the audited head and release-time resource state. Compliance lists above 256 matching obligations fail closed.
