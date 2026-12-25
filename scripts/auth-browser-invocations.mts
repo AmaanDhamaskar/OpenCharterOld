@@ -893,6 +893,14 @@ export async function verifyInvocationGateway({
       json,
       requireCheck,
     });
+    const assistantMembershipId = randomUUID();
+    const assistantMembershipUpdatedAt = "2026-01-01T00:00:00.012300Z";
+    await query(
+      `insert into public.memberships (id, company_id, user_id, role, workspace_scopes, updated_at)
+       values ('${assistantMembershipId}', '${otherCompanyId}', '${userId}', 'member',
+         array['record'], '${assistantMembershipUpdatedAt}');`,
+      deadline,
+    );
     await verifyAssistantGateway({
       env: {
         ...verified,
@@ -900,10 +908,10 @@ export async function verifyInvocationGateway({
         LLM_ENABLED: "0",
       },
       guard: first,
-      companyId,
+      companyId: otherCompanyId,
       userId,
-      membershipId,
-      membershipUpdatedAt,
+      membershipId: assistantMembershipId,
+      membershipUpdatedAt: assistantMembershipUpdatedAt,
       originalSessionId: claims.session_id,
       accessToken,
       serviceKey,

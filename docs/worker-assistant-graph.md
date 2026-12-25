@@ -47,3 +47,28 @@ Credentials, invocation state and wrapped key material stay in the private
 worker adapters. The worker and OpenCharter packages use AGPL-3.0-or-later.
 The existing LangGraph, LangChain Core, LangSmith and Zod dependencies use MIT.
 This integration adds no dependencies or settings.
+
+## Journal key provisioning
+
+The private route uses a worker-only `WORKER_AGENT_WRAPPED_COMPANY_KEYS`
+configuration value. Set it to a JSON object whose property names are company
+UUIDs and whose values are the companies' existing wrapped key envelopes.
+Provision the matching envelopes from the deployment's trusted secret store.
+The worker authenticates every configured envelope against its company UUID
+and the configured `APP_ENCRYPTION_KEY` before activating the route. Restart
+the worker with updated envelopes when rotating the master key. An invocation
+without a key for its exact company fails closed.
+
+Migration 00700 revoked the service role's direct access to
+`public.company_keys`. The original route tried to read the table through
+PostgREST after acquiring the run. The initial manifest could still describe
+an empty running journal, but the first checkpoint could not obtain its key
+and the assistant returned unavailable before accepted progress. The worker
+now opens its configured envelope locally. The same PostgREST role continues
+to use the existing grant-bound invocation and journal RPCs.
+
+Hosted verification keeps the direct table denial in place and runs the
+model-disabled assistant with a real Auth session, current membership and
+registered Vault requests. It checks exact page evidence, a missing-evidence
+result, independently committed encrypted checkpoints, terminal status and
+released ownership.

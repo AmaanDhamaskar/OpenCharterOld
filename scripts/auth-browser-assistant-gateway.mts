@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { createWorkerAssistant } from "../apps/worker/src/agent/assistant/index.ts";
-import { createAgentRouteSupabase } from "../apps/worker/src/agent/http/supabase.ts";
+import { isDeepStrictEqual } from "node:util";
+import { createAgentJournalKeys } from "../apps/worker/src/agent/http/company-keys.ts";
+import { createWorkerAgentOptions } from "../apps/worker/src/agent/http/worker.ts";
 import type { createAgentInvocationGuard } from "../apps/worker/src/agent/invocations/index.ts";
 import {
   AgentJournalError,
@@ -16,6 +17,7 @@ import {
   generateCompanyKey,
   loadMasterKey,
 } from "../packages/signing/src/index.ts";
+import { assistantEvidence } from "./auth-browser-assistant-evidence.mts";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
@@ -35,14 +37,36 @@ type Options = {
   requireCheck(condition: unknown, message: string): asserts condition;
 };
 
-function makeKeys() {
+function assistantFixture(
+  env: NodeJS.ProcessEnv,
+  companyId: string,
+  userId: string,
+) {
   const old = process.env.APP_ENCRYPTION_KEY;
   const master = randomBytes(32);
+  const key = generateCompanyKey();
   try {
     process.env.APP_ENCRYPTION_KEY = master.toString("base64");
-    return loadMasterKey();
+    const wrapped = loadMasterKey().wrapCompanyKey(companyId, key);
+    const configured = {
+      ...env,
+      WORKER_AGENT_WRAPPED_COMPANY_KEYS: JSON.stringify({
+        [companyId]: wrapped,
+      }),
+      WORKER_AGENT_RUN_ENABLED: "1",
+      WORKER_SECRET: randomBytes(32).toString("base64url"),
+    };
+    const keys = createAgentJournalKeys(configured);
+    const { worker } = createWorkerAgentOptions(configured);
+    return {
+      wrapped,
+      worker,
+      journal: keys && createAgentJournal({ env, ...keys }),
+      evidence: assistantEvidence(companyId, userId, key),
+    };
   } finally {
     master.fill(0);
+    key.fill(0);
     if (old === undefined) delete process.env.APP_ENCRYPTION_KEY;
     else process.env.APP_ENCRYPTION_KEY = old;
   }
@@ -63,40 +87,43 @@ export async function verifyAssistantGateway({
   request,
   requireCheck,
 }: Options) {
-  const companyKeys = makeKeys();
-  const key = generateCompanyKey();
-  try {
-    const response = await request("/rest/v1/company_keys", serviceKey, {
-      company_id: companyId,
-      wrapped_key: companyKeys.wrapCompanyKey(companyId, key),
-    });
-    await response.body?.cancel();
-    requireCheck(
-      response.status === 201,
-      "Could not seed the assistant gateway key.",
-    );
-  } finally {
-    key.fill(0);
-  }
-
-  const supabase = createAgentRouteSupabase(env);
-  requireCheck(supabase, "Could not configure assistant registration.");
-  const options = {
+  const { evidence, journal, worker, wrapped } = assistantFixture(
     env,
-    companyKeys,
-    readWrappedCompanyKey: supabase.readWrappedCompanyKey,
-  };
-  const journal = createAgentJournal(options);
-  const assistant = createWorkerAssistant({
-    ...options,
-    async interpretFinancingOffline() {
-      throw new Error("Unexpected assistant gateway financing request.");
-    },
-  });
+    companyId,
+    userId,
+  );
   requireCheck(
-    journal && assistant,
+    journal && worker,
     "Could not configure the disposable assistant.",
   );
+
+  const denied = await request(
+    `/rest/v1/company_keys?select=company_id,wrapped_key&company_id=eq.${companyId}`,
+    serviceKey,
+  );
+  await denied.body?.cancel();
+  requireCheck(
+    denied.status === 403,
+    "The service credential gained direct company key access.",
+  );
+
+  const initialized = await request(
+    "/rest/v1/rpc/ensure_vault_company_key",
+    serviceKey,
+    {
+      p_company_id: companyId,
+      p_actor_id: userId,
+      p_workspace_scope: "record",
+      p_privileged: false,
+      p_wrapped_key: wrapped,
+    },
+  );
+  requireCheck(initialized.ok, "Could not initialize the fictional vault key.");
+  requireCheck(
+    isDeepStrictEqual(await initialized.json(), wrapped),
+    "The disposable Vault and assistant keys differ.",
+  );
+  await query(evidence.sql, deadline);
 
   const run = {
     companyId,
@@ -108,7 +135,7 @@ export async function verifyAssistantGateway({
     task: "vault_read",
   } as const;
 
-  async function register(): Promise<AgentWireRequest> {
+  async function register(question: string): Promise<AgentWireRequest> {
     const requestId = randomUUID();
     const response = await request(
       "/rest/v1/rpc/create_agent_run",
@@ -139,11 +166,7 @@ export async function verifyAssistantGateway({
     return {
       version: 1,
       binding: { run, runId: rows[0].run_id, requestId },
-      command: {
-        task: "vault_read",
-        question: "What documents discuss the fictional Starlight renewal?",
-        output: "answer",
-      },
+      command: { task: "vault_read", question, output: "answer" },
     };
   }
 
@@ -158,7 +181,7 @@ export async function verifyAssistantGateway({
     return result.value;
   }
 
-  const probe = await register();
+  const probe = await register("Starlight");
   const probeSession = { run, runId: probe.binding.runId, accessToken };
   await guard.interactive(
     probeSession,
@@ -212,67 +235,83 @@ export async function verifyAssistantGateway({
     () => "succeeded",
   );
 
-  const accepted = await register();
-  const bytes = encodeAgentRequest(accepted);
-  requireCheck(bytes, "The fictional assistant request is invalid.");
-  const recheck = await stage(
-    "Could not confirm the fictional assistant registration.",
-    () =>
-      supabase.confirmRegistration(
-        accepted,
-        accessToken,
-        originalSessionId,
-        deadline,
-      ),
-  );
-  const frames: Uint8Array[] = [];
-  await stage("The assistant rejected the fictional request.", async () => {
-    await assistant({
-      bytes,
-      registration: { request: accepted, originalSessionId, accessToken },
-      mode: "start",
-      cancellation: deadline,
-      write: (frame) => frames.push(frame),
+  const runAssistant = async (question: string) => {
+    const accepted = await register(question);
+    const bytes = encodeAgentRequest(accepted);
+    requireCheck(bytes, "The fictional assistant request is invalid.");
+    const recheck = await stage(
+      "Could not confirm the fictional assistant registration.",
+      () =>
+        worker.confirmRegistration(
+          accepted,
+          accessToken,
+          originalSessionId,
+          deadline,
+        ),
+    );
+    const frames: Uint8Array[] = [];
+    await stage("The assistant rejected the fictional request.", async () => {
+      await worker.assistant({
+        bytes,
+        registration: { request: accepted, originalSessionId, accessToken },
+        mode: "start",
+        cancellation: deadline,
+        write: (frame) => frames.push(frame),
+      });
     });
-  });
-  const events = [];
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (const frame of frames) controller.enqueue(frame);
-      controller.close();
-    },
-  });
-  for await (const event of readAgentStream(stream, accepted, deadline)) {
-    events.push(event);
-  }
-  requireCheck(
-    events[0]?.type === "progress" && events[0].step === "accepted",
-    "The production assistant stopped before its first accepted progress.",
-  );
-  const last = events.at(-1);
-  requireCheck(
-    last?.type === "final" &&
-      last.result.kind === "incomplete" &&
-      last.result.reason === "missing_evidence",
-    "The production assistant did not return a bound missing-evidence result.",
-  );
+    const progress: string[] = [];
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const frame of frames) controller.enqueue(frame);
+        controller.close();
+      },
+    });
+    let result;
+    for await (const event of readAgentStream(stream, accepted, deadline)) {
+      if (event.type === "progress") progress.push(event.step);
+      else result = event.result;
+    }
+    requireCheck(
+      progress.join(",") === "accepted,working,verifying",
+      "The production assistant did not report verified progress.",
+    );
+    requireCheck(result, "The production assistant did not return a result.");
 
-  await stage("The fictional assistant did not settle.", async () => {
-    await recheck("succeeded");
-  });
-  const runId = accepted.binding.runId;
-  const durable = await query(
-    `select count(*) > 1 and min(sequence) = 1 and max(sequence) = count(*)
-         and bool_and(purpose = 'checkpoint') and not exists (
-           select 1 from opencharter_private.agent_run_invocations
-           where company_id = '${companyId}' and run_id = '${runId}'
-         )
-       from opencharter_private.agent_run_events
-       where company_id = '${companyId}' and run_id = '${runId}';`,
-    deadline,
-  );
+    await stage("The fictional assistant did not settle.", async () => {
+      await recheck("succeeded");
+    });
+    const runId = accepted.binding.runId;
+    const durable = await query(
+      `select count(*) > 1 and min(sequence) = 1 and max(sequence) = count(*)
+           and bool_and(purpose = 'checkpoint') and not exists (
+             select 1 from opencharter_private.agent_run_invocations
+             where company_id = '${companyId}' and run_id = '${runId}'
+           )
+         from opencharter_private.agent_run_events
+         where company_id = '${companyId}' and run_id = '${runId}';`,
+      deadline,
+    );
+    requireCheck(
+      durable === "t",
+      "The assistant did not commit its journal and release ownership.",
+    );
+    return result;
+  };
+
+  const answer = await runAssistant("Starlight");
   requireCheck(
-    durable === "t",
-    "The fictional assistant did not commit its journal and release ownership.",
+    answer.kind === "vault_answer" &&
+      answer.vault.original.length === 1 &&
+      answer.vault.original[0].documentId === evidence.documentId &&
+      answer.vault.original[0].versionId === evidence.versionId &&
+      answer.vault.original[0].title === evidence.title &&
+      answer.vault.original[0].page === 1 &&
+      answer.vault.original[0].quote === evidence.quote,
+    "The production assistant did not cite the exact fictional page.",
+  );
+  const missing = await runAssistant("unrecordedzircon");
+  requireCheck(
+    missing.kind === "incomplete" && missing.reason === "missing_evidence",
+    "The production assistant did not report missing evidence.",
   );
 }

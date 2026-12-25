@@ -161,9 +161,6 @@ async function fixture(overrides: Partial<Worker> = {}, deadlineMs?: number) {
             workspace_scopes: ["compliance"],
           },
         ],
-        "/rest/v1/company_keys": [
-          { company_id: state.company, wrapped_key: { formatVersion: 1 } },
-        ],
       };
       const data = documents[url.pathname] ?? [
         {
@@ -351,21 +348,6 @@ describe("private agent run route", () => {
     expect([...state.registrations]).toEqual([[requestId, runId]]);
     expect(assistant).not.toHaveBeenCalled();
     expect(propose).not.toHaveBeenCalled();
-  });
-
-  it("scopes the worker-only key lookup to one company", async () => {
-    const { state, supabase } = await fixture();
-    const signal = new AbortController().signal;
-    const wrapped = await supabase.readWrappedCompanyKey(companyId, signal);
-    expect(wrapped).toEqual({ formatVersion: 1 });
-    expect(state.calls[0]).toMatchObject({
-      path: "/rest/v1/company_keys",
-      authorization: "Bearer fictional-service",
-    });
-    state.company = uuid(80);
-    await expect(
-      supabase.readWrappedCompanyKey(companyId, signal),
-    ).rejects.toThrow();
   });
 
   it("isolates health, vault and holder handlers", async () => {

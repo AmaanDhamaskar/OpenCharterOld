@@ -1,6 +1,6 @@
-import { loadMasterKey } from "@opencharter/signing";
 import { createWorkerAssistant } from "../assistant/index.ts";
 import { createWorkerClosure } from "../closure/index.ts";
+import { createAgentJournalKeys } from "./company-keys.ts";
 import { agentBrokerSecretPattern, type AgentRouteOptions } from "./route.ts";
 import { createAgentRouteSupabase } from "./supabase.ts";
 
@@ -40,13 +40,10 @@ export function createWorkerAgentOptions(
   }
 
   const supabase = createAgentRouteSupabase(env);
-  if (!supabase) return {};
+  const keys = createAgentJournalKeys(env);
+  if (!supabase || !keys) return {};
   try {
-    const options = {
-      env,
-      companyKeys: loadMasterKey(),
-      readWrappedCompanyKey: supabase.readWrappedCompanyKey,
-    };
+    const options = { env, ...keys };
     const assistant = createWorkerAssistant({
       ...options,
       interpretFinancingOffline,

@@ -72,10 +72,10 @@ Set `WORKER_AGENT_RUN_ENABLED=1` on the private worker after verifying the
 [T78 commit-only gateway](agent-invocation-guard.md#verify-the-deployment-gateway).
 Configure the same random `WORKER_SECRET` on the worker and trusted broker,
 using 32 to 128 Base64url characters. Use the existing Supabase URL, public key,
-service-role JWT and `APP_ENCRYPTION_KEY` on the worker. The journal resolver
-reads only the requested company's pre-provisioned wrapped key through the
-worker's existing service access to `company_keys`. The web server forwards
-the user's bearer and the transport secret. The master key, service-role key
+service-role JWT and `APP_ENCRYPTION_KEY` on the worker. Set
+`WORKER_AGENT_WRAPPED_COMPANY_KEYS` in the private worker environment with the
+[provisioned wrapped keys](worker-assistant-graph.md#journal-key-provisioning).
+The web server forwards the user's bearer and the transport secret. The master key, service-role key
 and any [model configuration](agent-model-settings.md) stay in the worker.
 Financing drafts use the existing offline M2 interpreter from the workspace
 checkout.
