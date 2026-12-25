@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T131-history-route |
 | Base | milestone/M3 |
 | Depends on | T40, T106, T134 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T134 owns the shared contract. T131 owns the private worker adapter and its integration with T106.
 
 - in_progress — Serve T106 on the existing private listener with T134 framing and verified commit-only activation. Web client T135 uses Connection close and checks through EOF.
+
+- in_review — PR #378 at 5d9232a. Hosted run 51796182793 passed. Independent review assigned. Private history transport uses the T78 commit-only verification setting. T50 will exercise its integrated web path.
