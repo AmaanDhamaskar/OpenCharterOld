@@ -851,7 +851,7 @@ it("rechecks changed grant and cancellation after async key lookup", async () =>
   const f = await fixture();
   f.add("checkpoint", "prior checkpoint");
   const controller = new AbortController();
-  await f.own(async ({ history, journal }) => {
+  const invoked = f.own(async ({ history, journal }) => {
     f.readWrappedCompanyKey.mockImplementationOnce(async () => {
       f.state.grantCurrent = false;
       return f.wrapped;
@@ -870,6 +870,9 @@ it("rechecks changed grant and cancellation after async key lookup", async () =>
     );
     await expect(prepared).rejects.toMatchObject({ code: "cancelled" });
   });
+  // Cancellation interrupts a tracked gateway exchange. The guard leaves
+  // the invocation to expire when the callback ends before it drains.
+  await expect(invoked).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
   expect(f.appends).toHaveLength(0);
 });
 
