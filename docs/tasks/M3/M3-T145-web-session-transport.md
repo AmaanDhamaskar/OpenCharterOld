@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T145-web-session-transport |
 | Base | milestone/M3 |
 | Depends on | T138 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Split shared session integration from the T140 fix. Pass only server-controlled transport functions.
+
+- in_progress — Thread trusted request-local functions through the session APIs without changing unguarded callers.
