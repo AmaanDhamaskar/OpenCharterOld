@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T105-history-access |
 | Base | milestone/M3 |
 | Depends on | T59, T77, T100, T101, T57, T107, T114 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T114. Run migration 05160 before 05200.
 
 - in_progress — Migration 05200 only. Verify the original grant and initiator, minimal list and exact private history binding. Require a separately verified audit before release.
+
+- in_review — PR #353 at 6e61a00. Hosted run 51702222569 passed. Independent review assigned. Round 1 checks initiator-only pagination, immutable binding, live grant, same-transaction exclusion and private audit receipts.
