@@ -10,14 +10,12 @@ import { assertEvaluation } from "./oracle.ts";
 vi.mock("../src/models/transport/index.ts", () => ({
   requestModelJson: vi.fn(),
 }));
-const { budgetRpc } = vi.hoisted(() => ({
-  budgetRpc: vi.fn<
-    (
-      operation: "reserve" | "settle",
-      args: Record<string, unknown>,
-    ) => Promise<{ rows: unknown[] }>
-  >(),
-}));
+type BudgetRpc = (
+  operation: "reserve" | "settle",
+  args: Record<string, unknown>,
+) => Promise<{ rows: unknown[] }>;
+
+const { budgetRpc } = vi.hoisted(() => ({ budgetRpc: vi.fn<BudgetRpc>() }));
 vi.mock("../../../apps/worker/src/agent/journal/transport.ts", () => ({
   createJournalTransport: () => ({
     rpc: budgetRpc,
