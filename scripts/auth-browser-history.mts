@@ -46,6 +46,7 @@ export async function verifyHistoryAuditCommits({
         apikey: key,
         Authorization: "Bearer " + key,
         "Content-Type": "application/json",
+        "Accept-Encoding": "identity",
       },
       body: JSON.stringify(body),
       redirect: "error",
@@ -59,7 +60,12 @@ export async function verifyHistoryAuditCommits({
 
   async function auth(path: string, key: string, body: object) {
     const response = await post(path, key, body);
-    requireCheck(response.ok, "Could not establish history sessions.");
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new CheckFailure(
+        `History auth failed at ${path} with HTTP ${response.status}.`,
+      );
+    }
     return response.json();
   }
 
@@ -116,8 +122,19 @@ export async function verifyHistoryAuditCommits({
       type: "signup",
       token_hash: account.hashed_token,
     });
-    const passwordGrant = "/auth/v1/token?grant_type=password";
-    const returning = await auth(passwordGrant, anonKey, { email, password });
+    const link = await auth("/auth/v1/admin/generate_link", serviceKey, {
+      type: "magiclink",
+      email,
+    });
+    requireCheck(
+      typeof link?.hashed_token === "string" &&
+        link.verification_type === "magiclink",
+      "The returning viewer's fictional sign-in link is invalid.",
+    );
+    const returning = await auth("/auth/v1/verify", anonKey, {
+      type: "magiclink",
+      token_hash: link.hashed_token,
+    });
     requireCheck(
       typeof original?.access_token === "string" &&
         typeof returning?.access_token === "string",
