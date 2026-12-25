@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T135-history-web-detail |
 | Base | milestone/M3 |
 | Depends on | T41, T132, T134 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use the T134 private contract with T132 server session checks. Test a bounded response against an isolated worker fixture.
 
 - in_review — PR #377 at e4a554c. Hosted run 51792640993 passed. Independent review assigned. The server verifies the T134 response through EOF and rechecks T132 grant and session before release.
+
+- changes_requested — Round 1 on PR #377. The web server trusts denial headers before receiving the full response. The oversize test also fails on length mismatch.
