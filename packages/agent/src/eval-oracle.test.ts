@@ -34,6 +34,25 @@ it.each([
   );
 });
 
+it.each([
+  ["wrong scope", "other-company", true],
+  ["missing receipt", "fictional-company", false],
+] as const)("rejects a read with %s", (_name, companyId, delivered) => {
+  const result = { kind: "incomplete", reason: "missing_evidence" };
+  const observation = { ...expected, result, citations: [] };
+  const read = {
+    tool: "read_cap_table",
+    args: [{ companyId: "fictional-company" }],
+    delivered: true,
+  };
+  expect(() =>
+    assertEvaluation(
+      { ...observation, reads: [{ ...read, args: [{ companyId }], delivered }] },
+      { ...observation, reads: [read] },
+    ),
+  ).toThrow("Offline evaluation mismatch in reads");
+});
+
 const complete = requiredCases.map((name) => ({
   name,
   state: "passed",

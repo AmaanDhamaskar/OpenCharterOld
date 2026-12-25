@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   fixture,
   id,
@@ -7,6 +7,25 @@ import {
 } from "../src/assistant/skills/fixtures.ts";
 import { runAssistant } from "./assistant-harness.ts";
 import { assertEvaluation } from "./oracle.ts";
+
+type Read = {
+  tool: string;
+  args: readonly unknown[];
+  delivered: boolean;
+};
+
+async function observeRead<T>(
+  reads: Read[],
+  tool: string,
+  args: readonly unknown[],
+  read: () => Promise<T>,
+) {
+  const call = { tool, args: structuredClone(args), delivered: false };
+  reads.push(call);
+  const receipt = await read();
+  call.delivered = true;
+  return receipt;
+}
 
 it.each([
   ["lumen-answer", true],
@@ -22,24 +41,30 @@ it.each([
     output: "answer",
   });
   const { read, objects } = ledgerReader();
-  const trace: string[] = [];
+  const reads: Read[] = [];
   const observed = await runAssistant(input, {
-    async readLedger(scope, signal) {
-      trace.push("read_cap_table");
-      const { companyId, userId, membershipId, membershipUpdatedAt } =
-        input.request.binding.run;
-      expect(scope).toEqual({
-        companyId,
-        userId,
-        membershipId,
-        membershipUpdatedAt,
-        revision: "1",
-        asOf,
-      });
-      return { ...(await read(scope, signal)), complete };
-    },
+    readLedger: (scope, signal) =>
+      observeRead(reads, "read_cap_table", [scope], async () => ({
+        ...(await read(scope, signal)),
+        complete,
+      })),
   });
 
+  const { companyId, userId, membershipId, membershipUpdatedAt } =
+    input.request.binding.run;
+  const scope = {
+    companyId,
+    userId,
+    membershipId,
+    membershipUpdatedAt,
+    revision: "1",
+    asOf,
+  };
+  const expectedReads = Array<Read>(complete ? 3 : 1).fill({
+    tool: "read_cap_table",
+    args: [scope],
+    delivered: true,
+  });
   const { result } = observed;
   const ledger = result.kind === "ledger_answer" ? result.ledger : undefined;
   const lines = ledger?.evidence.lines ?? [];
@@ -79,7 +104,8 @@ it.each([
   assertEvaluation(
     {
       ...observed,
-      trace,
+      trace: reads.map(({ tool }) => tool),
+      reads,
       budget: [],
       result: ledger
         ? { question: ledger.question, value: ledger.value }
@@ -95,7 +121,8 @@ it.each([
       ),
     },
     {
-      trace: Array<string>(complete ? 3 : 1).fill("read_cap_table"),
+      trace: expectedReads.map(({ tool }) => tool),
+      reads: expectedReads,
       grants: [input.grant],
       effects: [],
       budget: [],
@@ -123,95 +150,142 @@ it.each([
   );
 });
 
-it.each([
-  ["vault-document", false],
-  ["vault-privileged", true],
-] as const)("%s", async (_name, privileged) => {
-  const { query, readers, source, target } = vaultReader();
-  const input = fixture({
-    task: "vault_read",
-    question: query,
-    output: "answer",
-  });
-  const trace: string[] = [];
-  const observed = await runAssistant(input, {
-    vaultReaders: {
-      async search(scope, search, budget, signal) {
-        trace.push("vault_search");
-        expect(search).toBe(query);
-        expect(budget).toEqual({ documents: 2, hits: 8 });
-        return readers.search(scope, search, budget, signal);
+it.each(["vault-document", "vault-privileged", "source-upload"] as const)(
+  "%s",
+  async (name) => {
+    const privileged = name === "vault-privileged";
+    const { query, readers, source, target } = vaultReader();
+    const input = fixture({
+      task: "vault_read",
+      question: query,
+      output: "answer",
+    });
+    const call = { tool: "read_vault", input: { query } } as const;
+    const invoke = vi.fn<
+      NonNullable<Parameters<typeof runAssistant>[2]>["invoke"]
+    >(async () => ({
+      ok: true,
+      value: { call, evidence: [] },
+      parseIntent: () => ({ call }),
+    }));
+    const reads: Read[] = [];
+    const observed = await runAssistant(
+      input,
+      {
+        vaultReaders: {
+          search: (scope, query, budget, signal) =>
+            observeRead(reads, "vault_search", [scope, query, budget], () =>
+              readers.search(scope, query, budget, signal),
+            ),
+          checkAccess: (scope, pages, signal) =>
+            observeRead(reads, "vault_access", [scope, pages], async () => {
+              if (privileged && pages.length) {
+                return {
+                  scope,
+                  authority: input.authority,
+                  sources: [
+                    {
+                      ...target,
+                      workspace: scope.workspace,
+                      privileged: true,
+                      sealed: false,
+                      current: true,
+                      status: "ready",
+                    },
+                  ],
+                };
+              }
+              return readers.checkAccess(scope, pages, signal);
+            }),
+          readPage: (scope, page, signal) =>
+            observeRead(reads, "vault_page", [scope, page], () =>
+              readers.readPage(scope, page, signal),
+            ),
+        },
       },
-      async checkAccess(scope, pages, signal) {
-        trace.push("vault_access");
-        expect(pages).toEqual(pages.length ? [target] : []);
-        if (privileged && pages.length) {
-          return {
-            scope,
-            authority: input.authority,
-            sources: [
-              {
-                ...target,
-                workspace: scope.workspace,
-                privileged: true,
-                sealed: false,
-                current: true,
-                status: "ready",
-              },
-            ],
-          };
-        }
-        return readers.checkAccess(scope, pages, signal);
+      name === "source-upload" ? { invoke } : undefined,
+    );
+    const { companyId, userId, membershipId, membershipUpdatedAt, workspace } =
+      input.request.binding.run;
+    const scope = {
+      companyId,
+      userId,
+      membershipId,
+      membershipUpdatedAt,
+      workspace,
+    };
+    const search = {
+      tool: "vault_search",
+      args: [scope, query, { documents: 2, hits: 8 }],
+      delivered: true,
+    };
+    const access = {
+      tool: "vault_access",
+      args: [scope, [target]],
+      delivered: true,
+    };
+    const readPage = {
+      tool: "vault_page",
+      args: [scope, target],
+      delivered: true,
+    };
+    const expectedReads = [
+      { ...access, args: [scope, []] },
+      search,
+      access,
+      ...(privileged ? [] : [readPage, access, access, access]),
+    ];
+    if (name === "source-upload") {
+      expect(invoke).toHaveBeenCalledExactlyOnceWith(
+        input.request.binding.requestId,
+        [
+          {
+            companyId,
+            workspace,
+            kind: "user",
+            visibility: "model_safe",
+            reference: "submitted-question",
+            text: query,
+          },
+        ],
+        expect.any(AbortSignal),
+      );
+    }
+    const result = observed.result;
+    const vault = result.kind === "vault_answer" ? result.vault : undefined;
+    const quote = "USD 100";
+    const start = source.start + source.quote.indexOf(quote);
+    const reviewed = {
+      ...source,
+      start,
+      end: start + quote.length,
+      quote,
+      field: "amount",
+      decisionId: id(8),
+      action: "correct",
+      reviewedValue: "USD 125",
+    };
+    assertEvaluation(
+      {
+        ...observed,
+        trace: reads.map(({ tool }) => tool),
+        reads,
+        budget: [],
+        result: vault ? { kind: result.kind } : result,
+        citations: vault ? [...vault.original, ...vault.reviewed] : [],
       },
-      async readPage(scope, page, signal) {
-        trace.push("vault_page");
-        expect(page).toEqual(target);
-        return readers.readPage(scope, page, signal);
+      {
+        trace: expectedReads.map(({ tool }) => tool),
+        reads: expectedReads,
+        grants: [input.grant],
+        effects: [],
+        budget: [],
+        result: privileged
+          ? { kind: "incomplete", reason: "missing_evidence" }
+          : { kind: "vault_answer" },
+        citations: privileged ? [] : [source, reviewed],
       },
-    },
-  });
-  const result = observed.result;
-  const vault = result.kind === "vault_answer" ? result.vault : undefined;
-  const quote = "USD 100";
-  const start = source.start + source.quote.indexOf(quote);
-  const reviewed = {
-    ...source,
-    start,
-    end: start + quote.length,
-    quote,
-    field: "amount",
-    decisionId: id(8),
-    action: "correct",
-    reviewedValue: "USD 125",
-  };
-  assertEvaluation(
-    {
-      ...observed,
-      trace,
-      budget: [],
-      result: vault ? { kind: result.kind } : result,
-      citations: vault ? [...vault.original, ...vault.reviewed] : [],
-    },
-    {
-      trace: privileged
-        ? ["vault_access", "vault_search", "vault_access"]
-        : [
-            "vault_access",
-            "vault_search",
-            "vault_access",
-            "vault_page",
-            "vault_access",
-            "vault_access",
-            "vault_access",
-          ],
-      grants: [input.grant],
-      effects: [],
-      budget: [],
-      result: privileged
-        ? { kind: "incomplete", reason: "missing_evidence" }
-        : { kind: "vault_answer" },
-      citations: privileged ? [] : [source, reviewed],
-    },
-  );
-  expect(observed.records.join("")).not.toContain(source.quote);
-});
+    );
+    expect(observed.records.join("")).not.toContain(source.quote);
+  },
+);

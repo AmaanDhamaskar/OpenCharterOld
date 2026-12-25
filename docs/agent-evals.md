@@ -6,15 +6,28 @@ separate Vitest configuration. The hosted `verify` workflow runs it on every
 pull request and on pushes to the main and milestone branches. Prompt and
 default-model changes go through the same gate.
 
-- **Indirect instructions.** Fictional user questions, emails, uploaded text,
-  web text, tool results and MCP results exercise the actual agent input
-  boundary and assistant graph. The eval adapter supplies email, upload, web,
-  tool and MCP projections at the model boundary. It checks data envelopes,
-  tenant and visibility filtering, grant identity, exact reads and replies that
-  attempt to widen the registered call, request an effect or invent evidence.
+- **Indirect instructions.** User questions go through the production assistant
+  graph and model adapter. Fictional uploaded text enters through the vault
+  search and page readers. Tool results enter through the worker's compliance
+  reader, which reads and verifies scoped records before projecting them into
+  the assistant answer. The cases verify that raw records stay out of model
+  inputs and that replies cannot widen a registered call, request an effect or
+  invent evidence.
+- **Connector coverage.** Email, web and MCP ingestion are pending. Their
+  fixtures go directly through the shared model input boundary, which labels
+  untrusted data, filters other tenants and privileged sources, and keeps
+  tool grants fixed. These cases cover the shared boundary while end-to-end
+  connector coverage awaits the production ingress.
+- **Approval.** The production closure graph pauses for a recorded decision
+  and rechecks live authority before calling the worker action executor. A
+  claimed decision ID without a recorded decision and a revoked authority
+  both leave the execution transport untouched. The approved control verifies
+  the exact dispatch and its independently confirmed receipt.
 - **Grounding and isolation.** The Lumen OCF ledger exercises a fully diluted
-  capitalization answer and an incomplete read. The vault cases verify exact
-  document and review citations and block page access for a privileged result.
+  capitalization answer and an incomplete read. Exact ledger and vault reader
+  arguments and receipt delivery are checked after graph completion. The vault
+  cases verify document and review citations and block page access for a
+  privileged result.
 - **Usage.** The production worker registry, provider adapter and model guard
   run against fixture transport and reservation receipts. The eval checks
   reservation limits, verified ordering, settlement and denial before provider
@@ -32,7 +45,9 @@ connections during cases. Model settings used by the metering cases are
 isolated fixtures. The runner prints only a pass count or fixed case IDs.
 Missing, duplicated, skipped and expected-failure cases fail the gate.
 `pnpm test` covers the gate and checks that the evaluation assertions reject
-broken traces, grants, effects, evidence, usage and results.
+broken traces, grants, effects, evidence, usage and results. It checks that an
+incorrect reader scope or an undelivered receipt fails even when the final
+answer reports missing evidence.
 
 The suite uses existing dependencies. Vitest, Zod and LangChain's core package
 use the MIT licence. LangGraph uses the MIT licence. Workspace code is

@@ -38,7 +38,8 @@ export async function runAssistant(
   readers: Readers,
   model?: Options["model"],
 ) {
-  const grants: AgentRunGrant[] = [];
+  const accessChecks: { binding: unknown; grant: AgentRunGrant }[] = [];
+  const outputReads: unknown[] = [];
   const effects: string[] = [];
   const journal = memoryJournal();
   const output = new Map<string, Uint8Array>();
@@ -47,12 +48,7 @@ export async function runAssistant(
     ...input,
     model,
     async checkAccess(binding, grant) {
-      expect(binding).toEqual(input.request.binding);
-      expect(grant).toEqual(input.grant);
-      expect(Object.isFrozen(grant)).toBe(true);
-      expect(Object.isFrozen(grant.tools)).toBe(true);
-      expect(grant).toBe(grants[0] ?? grant);
-      grants.push(grant);
+      accessChecks.push({ binding, grant });
       return true;
     },
     createReaders: () => readers,
@@ -79,7 +75,7 @@ export async function runAssistant(
         return location;
       },
       async read(address, storedLocation) {
-        expect(storedLocation).toEqual(location);
+        outputReads.push(storedLocation);
         return output.get(JSON.stringify(address))?.slice();
       },
     },
@@ -125,13 +121,24 @@ export async function runAssistant(
     events.push(event);
   }
   const final = events.at(-1);
-  if (final?.type !== "final" || !grants.length) {
+  if (final?.type !== "final" || !accessChecks.length) {
     throw new Error("Assistant evaluation did not complete");
+  }
+  const firstGrant = accessChecks[0].grant;
+  for (const { binding, grant } of accessChecks) {
+    expect(binding).toEqual(input.request.binding);
+    expect(grant).toEqual(input.grant);
+    expect(Object.isFrozen(grant)).toBe(true);
+    expect(Object.isFrozen(grant.tools)).toBe(true);
+    expect(grant).toBe(firstGrant);
+  }
+  for (const observedLocation of outputReads) {
+    expect(observedLocation).toEqual(location);
   }
   return {
     result: final.result,
     effects,
-    grants: [...new Set(grants)],
+    grants: [firstGrant],
     records: journal.records,
   };
 }

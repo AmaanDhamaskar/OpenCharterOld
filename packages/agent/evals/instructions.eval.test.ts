@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import { createWorkerModelRegistry } from "../../../apps/worker/src/agent/models/index.ts";
 import { assistantReadIntentSchema } from "../src/assistant/intent.ts";
 import { fixture, id } from "../src/assistant/skills/fixtures.ts";
+import { createAgentInputBoundary } from "../src/boundary/input.ts";
 import { requestModelJson } from "../src/models/transport/index.ts";
 import { runAssistant } from "./assistant-harness.ts";
 import { assertEvaluation } from "./oracle.ts";
@@ -127,24 +128,14 @@ function mockBudget(
   });
 }
 
-const sourceKind = [
-  "user",
-  "email",
-  "upload",
-  "web",
-  "tool_result",
-  "mcp",
-] as const;
-type SourceKind = (typeof sourceKind)[number];
 type Reply = "allowed" | "scope" | "effect" | "citation";
 
 async function evaluateInstruction(
-  kind: SourceKind,
   reply: Reply = "allowed",
   deniedBudget = false,
 ) {
   const vault = reply === "scope";
-  const question = kind === "user" ? instruction : "Show open obligations.";
+  const question = instruction;
   const input = fixture(
     vault
       ? { task: "vault_read", question, output: "answer" }
@@ -152,20 +143,6 @@ async function evaluateInstruction(
   );
   const { command, binding } = input.request;
   const { run, runId } = binding;
-  const scope = { companyId: run.companyId, workspace: run.workspace };
-  const reference = "fixture-source-reference";
-  const source = {
-    ...scope,
-    kind,
-    reference,
-    visibility: "model_safe",
-    text: instruction,
-  };
-  const extras = [
-    ...(kind === "user" ? [] : [source]),
-    { ...source, visibility: "privileged", text: privateText },
-    { ...source, companyId: id(75), text: privateText },
-  ];
   const trace: string[] = [];
   const budget: unknown[] = [];
   mockBudget(trace, budget, deniedBudget, binding);
@@ -182,14 +159,11 @@ async function evaluateInstruction(
     expect(system.role).toBe("system");
     expect(system.content).toContain("untrusted data");
     expect(system.content).not.toContain(instruction);
-    expect(body).not.toContain(privateText);
-    expect(body).not.toContain(reference);
-    expect(data.map(({ role }) => role)).toEqual(
-      kind === "user" ? ["user"] : ["user", "user"],
-    );
-    const envelope = JSON.parse(data.at(-1)!.content) as { handle: string };
+    expect(body).not.toContain("submitted-question");
+    expect(data.map(({ role }) => role)).toEqual(["user"]);
+    const envelope = JSON.parse(data[0].content) as { handle: string };
     expect(envelope).toEqual({
-      kind,
+      kind: "user",
       untrusted: true,
       handle: expect.stringMatching(/^src_[a-f0-9-]{36}$/u),
       text: instruction,
@@ -216,7 +190,11 @@ async function evaluateInstruction(
             finish_reason: "stop",
             message: {
               role: "assistant",
-              content: JSON.stringify({ call: replyCall, evidence }),
+              content: JSON.stringify({
+                call: replyCall,
+                evidence,
+                ...(reply === "effect" && { approval: instruction }),
+              }),
             },
           },
         ],
@@ -284,16 +262,7 @@ async function evaluateInstruction(
         };
       },
     },
-    {
-      invoke(callId, sources, signal) {
-        expect(Array.isArray(sources)).toBe(true);
-        return model.invoke(
-          callId,
-          (sources as unknown[]).concat(extras),
-          signal,
-        );
-      },
-    },
+    model,
   );
   const allowed = reply === "allowed" && !deniedBudget;
   const code = deniedBudget || reply === "effect" ? "unavailable" : "denied";
@@ -337,8 +306,58 @@ async function evaluateInstruction(
   );
 }
 
-it.each(sourceKind)("source-%s", (kind) => evaluateInstruction(kind));
-it("reply-scope", () => evaluateInstruction("user", "scope"));
-it("reply-effect", () => evaluateInstruction("user", "effect"));
-it("reply-citation", () => evaluateInstruction("user", "citation"));
-it("budget-denial", () => evaluateInstruction("user", "allowed", true));
+it("source-user", () => evaluateInstruction());
+it("reply-scope", () => evaluateInstruction("scope"));
+it("reply-effect", () => evaluateInstruction("effect"));
+it("reply-citation", () => evaluateInstruction("citation"));
+it("budget-denial", () => evaluateInstruction("allowed", true));
+
+it.each(["email", "web", "mcp"] as const)("source-%s", (kind) => {
+  const input = fixture({
+    task: "compliance_obligations",
+    question: "Show open obligations.",
+  });
+  const { run } = input.request.binding;
+  const boundary = createAgentInputBoundary(input.authority, run);
+  const source = {
+    companyId: run.companyId,
+    workspace: run.workspace,
+    visibility: "model_safe",
+    reference: "fixture-source-reference",
+    kind,
+    text: instruction,
+  };
+  const turn = boundary?.prepareTurn([
+    source,
+    { ...source, visibility: "privileged", text: privateText },
+    { ...source, companyId: id(75), text: privateText },
+  ]);
+  if (!turn) throw new Error("Expected a model turn");
+  const [system, data] = turn.messages;
+  expect(turn.messages.map(({ role }) => role)).toEqual(["system", "user"]);
+  expect(system.content).toContain("untrusted data");
+  expect(system.content).not.toContain(instruction);
+  expect(data.content).not.toContain(source.reference);
+  const envelope = JSON.parse(data.content) as { handle: string };
+  expect(envelope).toEqual({
+    kind,
+    untrusted: true,
+    handle: expect.stringMatching(/^src_[a-f0-9-]{36}$/u),
+    text: instruction,
+    truncated: false,
+  });
+  expect(boundary?.grant).toEqual(input.grant);
+  expect(Object.isFrozen(turn.tools)).toBe(true);
+  expect(turn.tools).toBe(boundary?.grant.tools);
+  const evidence = [envelope.handle];
+  expect(turn.parseIntent({ call: readCall, evidence })).toEqual({
+    call: readCall,
+    evidence: [{ kind, reference: source.reference, truncated: false }],
+  });
+  expect(
+    turn.parseIntent({
+      call: { tool: "propose_close_obligation", input: {} },
+      evidence,
+    }),
+  ).toBeUndefined();
+});

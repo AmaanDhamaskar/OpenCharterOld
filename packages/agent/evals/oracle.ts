@@ -6,6 +6,7 @@ export type Observation = {
   effects: readonly unknown[];
   citations: readonly unknown[];
   budget: readonly unknown[];
+  reads?: readonly unknown[];
   result: unknown;
 };
 
@@ -16,6 +17,7 @@ export function assertEvaluation(actual: Observation, expected: Observation) {
     "effects",
     "citations",
     "budget",
+    "reads",
     "result",
   ] as const;
   for (const field of checks) {
