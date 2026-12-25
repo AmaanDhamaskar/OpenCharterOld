@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Exercise shared budget contention through 05000 in both commit orders, including rollback and expiry. Keep all previous concurrency checks.
 
 - in_review — PR #356 at 579e0d6. Hosted run 51706205171 passed. Independent review assigned. Review mixed reservations in both orders, rollback and expiry under contention.
+
+- in_review — APPROVE. Hosted run 51706205171 passed. Round 1 approved. Both reservation orders, rollback and expiry passed. Rerun the fixture if it spans UTC month rollover.
