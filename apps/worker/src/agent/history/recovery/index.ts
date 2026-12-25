@@ -281,7 +281,8 @@ export async function recoverInteractiveAgentHistory({
 
     let checkpointBytes = 0;
     let replacementBytes = 0;
-    for (let index = 0; index < pending.length; ) {
+    let index = 0;
+    while (index < pending.length) {
       const page = [pending[index++]];
       while (
         index < pending.length &&
