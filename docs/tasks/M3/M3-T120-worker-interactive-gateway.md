@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #352 at 2a352f2. Hosted run 51720285189 passed. Independent review assigned. Verify the production gateway on first use, separate confirmation, encrypted recovery and direct denial.
 
 - changes_requested — Round 1 on PR #352. Support exact JSONB key versions with trailing zeroes and prove confirmation failure prevents sealing.
+
+- changes_requested — Fix 1 assigned at 2a352f2. Use exact integer decoding only on the key RPC, verify absent or changed confirmation and correct docs/agent-journal.md.
