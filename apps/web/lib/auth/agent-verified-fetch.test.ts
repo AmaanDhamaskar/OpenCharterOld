@@ -2,9 +2,9 @@ import { createAgentSupabaseFetch } from "@opencharter/core/server/agent-verifie
 import { createServerClient } from "@supabase/ssr";
 import { expect, it, vi } from "vitest";
 
-vi.mock("../../../../packages/core/src/agent-network-diagnostics.ts", () =>
-  import("../../../../packages/core/src/agent-startup.fixture.ts"),
-);
+vi.mock("../../../../packages/core/src/agent-network-diagnostics.ts", () => {
+  return import("../../../../packages/core/src/agent-startup.fixture.ts");
+});
 
 it("accepts Supabase server session Auth and Data API calls", async () => {
   const origin = "http://127.0.0.1:54321";

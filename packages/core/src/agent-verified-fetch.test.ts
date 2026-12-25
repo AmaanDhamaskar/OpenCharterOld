@@ -14,9 +14,9 @@ import {
 } from "vitest";
 import { createAgentSupabaseFetch } from "./agent-verified-fetch.ts";
 
-vi.mock("./agent-network-diagnostics.ts", () =>
-  import("./agent-startup.fixture.ts"),
-);
+vi.mock("./agent-network-diagnostics.ts", () => {
+  return import("./agent-startup.fixture.ts");
+});
 
 const localOrigin = "http://127.0.0.1:54321";
 const endpoint = localOrigin + "/auth/v1/user";
