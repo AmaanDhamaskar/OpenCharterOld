@@ -11,7 +11,11 @@ import {
   runWithAgentPrivacy,
   verifyClosureApprovalDecision,
 } from "@opencharter/agent";
-import { loadMasterKey, sealAgentPayload } from "@opencharter/signing";
+import {
+  loadMasterKey,
+  sealAgentPayload,
+  type WrappedCompanyKey,
+} from "@opencharter/signing";
 import { afterEach, expect, it, vi } from "vitest";
 import { invocationDatabase } from "../invocations/fixture.ts";
 import { createAgentInvocationGuard } from "../invocations/index.ts";
@@ -19,7 +23,6 @@ import { createAgentJobAdapters } from "../jobs/index.ts";
 import {
   createAgentJournal,
   type AgentJournalSession,
-  type JournalKeyOptions,
   maxPlaintextBytes,
 } from "../journal/index.ts";
 import { sequenceBytes, type AgentJournalRow } from "../journal/schema.ts";
@@ -90,6 +93,7 @@ type JournalArgs = {
   p_payload_id: string;
   p_purpose: AgentJournalRow["purpose"];
   p_envelope: AgentJournalRow["envelope"];
+  p_wrapped_key?: WrappedCompanyKey;
 };
 
 const serviceKey = token({ role: "service_role" });
@@ -142,9 +146,14 @@ async function fixture(kind: JobKind = "compliance_sweep") {
   cleanups.push(async () => {
     key.fill(0);
   });
-  const readWrappedCompanyKey = vi.fn<
-    JournalKeyOptions["readWrappedCompanyKey"]
-  >(async () => wrapped);
+  const stateKey = {
+    stored: wrapped as WrappedCompanyKey | undefined,
+    confirmCandidate: true,
+    calls: [] as (WrappedCompanyKey | undefined)[],
+    receipt: (reply: string) => reply,
+    preference: "tx=commit",
+  };
+  const readWrappedCompanyKey = vi.fn(async () => stateKey.stored);
   const rows: AgentJournalRow[] = [];
   const appends: AgentJournalRow[] = [];
   const operations: string[] = [];
@@ -224,6 +233,40 @@ async function fixture(kind: JobKind = "compliance_sweep") {
       args.p_decision_id !== claim.decision_id
     ) {
       response.writeHead(403).end();
+      return;
+    }
+
+    if (op === "/rest/v1/rpc/resolve_agent_job_journal_key") {
+      stateKey.calls.push(args.p_wrapped_key);
+      let wrapped_key = await readWrappedCompanyKey();
+      if (
+        !wrapped_key &&
+        args.p_wrapped_key &&
+        !isAction &&
+        rows.length === 0
+      ) {
+        wrapped_key = args.p_wrapped_key;
+        if (stateKey.confirmCandidate) stateKey.stored = wrapped_key;
+      }
+      response.setHeader("Preference-Applied", stateKey.preference);
+      if (!wrapped_key) {
+        response.writeHead(500, { "Content-Type": "application/json" });
+        response.end(
+          JSON.stringify({
+            code: "P0002",
+            details: null,
+            hint: null,
+            message: "Agent journal key unavailable",
+          }),
+        );
+        return;
+      }
+      const body = JSON.stringify([
+        { company_id: companyId, run_id: runId, wrapped_key },
+      ]);
+      response
+        .writeHead(200, { "Content-Type": "application/json" })
+        .end(stateKey.receipt(body));
       return;
     }
 
@@ -356,7 +399,7 @@ async function fixture(kind: JobKind = "compliance_sweep") {
     AGENT_INVOCATION_COMMIT_ONLY_GATEWAY: url,
   };
   const worker = () => createAgentInvocationGuard(env)!;
-  const options = { companyId, runId, companyKeys, readWrappedCompanyKey };
+  const options = { companyId, runId, companyKeys };
   const signal = new AbortController().signal;
   return {
     appends,
@@ -365,6 +408,8 @@ async function fixture(kind: JobKind = "compliance_sweep") {
     env,
     operations,
     options,
+    readWrappedCompanyKey,
+    stateKey,
     rows,
     signal,
     state,
@@ -495,7 +540,7 @@ it("denies a substituted decision and authorizes only decision write purposes", 
   await f.own(async ({ history, journal }) => {
     f.state.resolvedDecision = otherId;
     await expect(journal.read()).rejects.toMatchObject({ code: "unavailable" });
-    expect(f.options.readWrappedCompanyKey).not.toHaveBeenCalled();
+    expect(f.readWrappedCompanyKey).not.toHaveBeenCalled();
     f.state.resolvedDecision = decisionId;
     const event = await history.prepare(
       { sequence: 1, purpose: "tool-request" },
@@ -523,7 +568,7 @@ it("checks the owned tenant and run before resolving a key", async () => {
       await expect(append).rejects.toMatchObject({ code: "unavailable" });
     }
   });
-  expect(f.options.readWrappedCompanyKey).not.toHaveBeenCalled();
+  expect(f.readWrappedCompanyKey).not.toHaveBeenCalled();
   expect(f.appends).toHaveLength(0);
 });
 
@@ -682,19 +727,139 @@ it("limits the response body before decoding a leased history page", async () =>
   });
 });
 
+it("initializes a sweep key once and clears raw keys", async () => {
+  const f = await fixture();
+  f.stateKey.stored = undefined;
+  let candidate: Uint8Array | undefined;
+  const keys = f.options.companyKeys;
+  const wrap = keys.wrapCompanyKey;
+  vi.spyOn(keys, "wrapCompanyKey").mockImplementation((company, bytes) => {
+    candidate = bytes;
+    return wrap(company, bytes);
+  });
+  let plaintextKey: Buffer | undefined;
+  const unwrap = keys.unwrapCompanyKey;
+  vi.spyOn(keys, "unwrapCompanyKey").mockImplementation((company, receipt) => {
+    plaintextKey = unwrap(company, receipt);
+    return plaintextKey;
+  });
+
+  await f.own(async ({ journal }) => {
+    await journal.append(0, "fictional sweep checkpoint");
+  });
+  expect(f.stateKey.calls.slice(0, 3)).toEqual([
+    undefined,
+    f.stateKey.stored,
+    undefined,
+  ]);
+  expect(candidate).toEqual(Buffer.alloc(32));
+  expect(plaintextKey).toEqual(Buffer.alloc(32));
+  await f.own(async ({ journal }) => {
+    await expect(journal.read()).resolves.toEqual({
+      revision: 1,
+      records: ["fictional sweep checkpoint"],
+    });
+  });
+  expect(f.stateKey.calls.filter(Boolean)).toHaveLength(1);
+});
+
+it("withholds the key when the committed read cannot confirm it", async () => {
+  const f = await fixture();
+  f.stateKey.stored = undefined;
+  f.stateKey.confirmCandidate = false;
+  const unwrap = vi.spyOn(f.options.companyKeys, "unwrapCompanyKey");
+  await expect(
+    f.own(({ journal }) => journal.append(0, "fictional checkpoint")),
+  ).rejects.toMatchObject({ code: "unavailable" });
+  expect(f.stateKey.calls).toHaveLength(3);
+  expect(unwrap).not.toHaveBeenCalled();
+  expect(f.appends).toEqual([]);
+});
+
+it("does not initialize a missing decision key", async () => {
+  const f = await fixture("action_resume");
+  f.stateKey.stored = undefined;
+  const wrap = vi.spyOn(f.options.companyKeys, "wrapCompanyKey");
+  await expect(
+    f.own(({ journal }) => journal.append(0, "fictional checkpoint")),
+  ).rejects.toMatchObject({ code: "unavailable" });
+  expect(f.stateKey.calls).toEqual([undefined]);
+  expect(wrap).not.toHaveBeenCalled();
+});
+
+it("accepts both key versions at full PostgreSQL scale", async () => {
+  const f = await fixture("action_resume");
+  const fraction = "0".repeat(16_383);
+  f.stateKey.receipt = (body) =>
+    body
+      .replace('"formatVersion":1', `"formatVersion":1.${fraction}`)
+      .replace('"masterKeyVersion":1', `"masterKeyVersion":1.${fraction}`);
+  f.add("checkpoint", "fictional pause");
+  await f.own(async ({ journal }) => {
+    await expect(journal.read()).resolves.toEqual({
+      revision: 1,
+      records: ["fictional pause"],
+    });
+  });
+});
+
+it.each([
+  "different company",
+  "different run",
+  "duplicate field",
+  "rounded format version",
+  "rounded master version",
+  "rollback",
+] as const)("denies a key reply with %s before decryption", async (kind) => {
+  const f = await fixture();
+  f.add("checkpoint", "fictional checkpoint");
+  const unwrap = vi.spyOn(f.options.companyKeys, "unwrapCompanyKey");
+  if (kind === "rollback") f.stateKey.preference = "tx=rollback";
+  f.stateKey.receipt = (body) => {
+    switch (kind) {
+      case "different company":
+        return body.replace(companyId, otherId);
+      case "different run":
+        return body.replace(runId, otherId);
+      case "duplicate field":
+        return body.replace(
+          '"wrapped_key":',
+          '"wrapped_key":null,"wrapped_key":',
+        );
+      case "rounded format version":
+        return body.replace(
+          '"formatVersion":1',
+          '"formatVersion":1.00000000000000001',
+        );
+      case "rounded master version":
+        return body.replace(
+          '"masterKeyVersion":1',
+          '"masterKeyVersion":1.00000000000000001',
+        );
+      default:
+        return body;
+    }
+  };
+  await expect(f.own(({ journal }) => journal.read())).rejects.toMatchObject({
+    code: "unavailable",
+  });
+  expect(unwrap).not.toHaveBeenCalled();
+  expect(f.stateKey.calls).toEqual([undefined]);
+});
+
 it("rechecks changed grant and cancellation after async key lookup", async () => {
   const f = await fixture();
   f.add("checkpoint", "prior checkpoint");
   const controller = new AbortController();
-  await f.own(async ({ history, journal }) => {
-    f.options.readWrappedCompanyKey.mockImplementationOnce(async () => {
+  const invoked = f.own(async ({ history, journal }) => {
+    f.readWrappedCompanyKey.mockImplementationOnce(async () => {
       f.state.grantCurrent = false;
       return f.wrapped;
     });
     await expect(journal.read()).rejects.toMatchObject({ code: "unavailable" });
     f.state.grantCurrent = true;
 
-    f.options.readWrappedCompanyKey.mockImplementationOnce(async () => {
+    f.readWrappedCompanyKey.mockImplementationOnce(async () => {
       controller.abort();
       return f.wrapped;
     });
@@ -705,6 +870,9 @@ it("rechecks changed grant and cancellation after async key lookup", async () =>
     );
     await expect(prepared).rejects.toMatchObject({ code: "cancelled" });
   });
+  // Cancellation interrupts a tracked gateway exchange. The guard leaves
+  // the invocation to expire when the callback ends before it drains.
+  await expect(invoked).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
   expect(f.appends).toHaveLength(0);
 });
 
@@ -770,18 +938,12 @@ it.each(["append", "confirm", "prepare", "read", "recover"] as const)(
         f.signal,
       );
 
-      let operationSignal: AbortSignal | undefined;
-      f.options.readWrappedCompanyKey.mockImplementation(
-        async (_companyId, signal) => {
-          operationSignal = signal;
-          return f.wrapped;
-        },
-      );
+      const add = vi.spyOn(AbortSignal.prototype, "addEventListener");
       const remove = AbortSignal.prototype.removeEventListener;
       const removeSpy = vi.spyOn(AbortSignal.prototype, "removeEventListener");
       removeSpy.mockImplementation(function (this: AbortSignal, ...args) {
         Reflect.apply(remove, this, args);
-        if (this === operationSignal) clock.mockReturnValue(5_001);
+        if (this === add.mock.contexts[0]) clock.mockReturnValue(5_001);
       });
       const { sequence, payloadId, purpose } = committed;
       const operations = {
@@ -839,13 +1001,7 @@ it.each([
         return view;
       });
 
-      let operationSignal: AbortSignal | undefined;
-      f.options.readWrappedCompanyKey.mockImplementationOnce(
-        async (_companyId, signal) => {
-          operationSignal = signal;
-          return f.wrapped;
-        },
-      );
+      const add = vi.spyOn(AbortSignal.prototype, "addEventListener");
       // The read removes its plaintext handler before the operation removes
       // its cancellation handler on the same signal.
       let removals = 0;
@@ -853,7 +1009,7 @@ it.each([
       const removeSpy = vi.spyOn(AbortSignal.prototype, "removeEventListener");
       removeSpy.mockImplementation(function (this: AbortSignal, ...args) {
         Reflect.apply(remove, this, args);
-        if (this === operationSignal && ++removals === removal) {
+        if (this === add.mock.contexts[0] && ++removals === removal) {
           expect(plaintext).toEqual(bytes);
           if (code === "timeout") clock.mockReturnValue(1_001);
           else caller.abort();
@@ -872,7 +1028,7 @@ it.each([
 it("fails closed when the lease becomes stale during a key lookup", async () => {
   const f = await fixture();
   f.add("checkpoint", "prior checkpoint");
-  f.options.readWrappedCompanyKey.mockImplementationOnce(async () => {
+  f.readWrappedCompanyKey.mockImplementationOnce(async () => {
     f.db.state.now = () => Date.parse(f.claim.lease_expires_at) + 1;
     return f.wrapped;
   });
@@ -903,7 +1059,11 @@ it("rejects interactive, copied and released ownership", async () => {
   await expect(leased?.journal.read()).rejects.toMatchObject({
     code: "cancelled",
   });
-  const journal = createAgentJournal({ ...f.options, env: f.env })!;
+  const journal = createAgentJournal({
+    ...f.options,
+    env: f.env,
+    readWrappedCompanyKey: async () => f.wrapped,
+  })!;
   const claim = f.claim as unknown as AgentJournalSession;
   await expect(journal.recover(claim, f.signal)).rejects.toMatchObject({
     code: "unavailable",

@@ -22,7 +22,7 @@ const rowLimit = maxCiphertextChars + rowOverheadBytes;
 // PostgreSQL numeric permits 16,383 fractional digits. Both JSONB versions
 // may retain that scale. Allow each decimal point and fraction plus 1 KiB
 // for the rest of the single key row.
-const keyResponseLimit = 1024 + 2 * (1 + 16_383);
+export const keyResponseLimit = 1024 + 2 * (1 + 16_383);
 const jsonType =
   /^application\/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?$/iu;
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });

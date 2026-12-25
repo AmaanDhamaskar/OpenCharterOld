@@ -9,6 +9,7 @@ import {
 } from "../apps/worker/src/agent/journal/schema.ts";
 import { readClaims } from "../apps/worker/src/agent/readers/compliance/transport.ts";
 import { verifyAssistantGateway } from "./auth-browser-assistant-gateway.mts";
+import { createLeasedGatewayProbe } from "./auth-browser-leased-journal.mts";
 
 class CheckFailure extends Error {}
 
@@ -118,6 +119,7 @@ export async function verifyInvocationGateway({
     return response.json();
   }
 
+  let phase = "account and grant setup";
   try {
     const email = `${randomUUID()}@example.test`;
     const account = await json(
@@ -654,15 +656,8 @@ export async function verifyInvocationGateway({
         tag: "A".repeat(22),
       };
       const empty = { ...encrypted, ciphertext: "" };
-      const wrappedKey = {
-        ...encrypted,
-        ciphertext: "A".repeat(43),
-        masterKeyVersion: 1,
-      };
       await query(
         `begin;
-        insert into public.company_keys (company_id, wrapped_key)
-        values ('${companyId}', '${JSON.stringify(wrappedKey)}');
         set local role service_role;
         do $fixture$
         begin
@@ -870,15 +865,77 @@ export async function verifyInvocationGateway({
       await checkState(scenario, "succeeded", false, "Equity review gateway");
     }
 
+    phase = "fresh leased sweep";
+    const leasedWorker = createLeasedGatewayProbe({
+      env: verified,
+      guard: first,
+      companyId,
+      userId,
+      membershipId,
+      membershipUpdatedAt,
+      accessToken,
+      serviceKey,
+      deadline,
+      query,
+      request,
+      requireCheck,
+    });
+    const fresh = await sweep();
+    await leasedWorker.runFreshSweep(fresh.claim, fresh.runId);
+    await checkState(fresh, "succeeded", false, "leased key initialization");
+
+    phase = "leased key ownership checks";
+    const leased = await sweep();
+    const owned = await acquireProbe(leased);
+    const keyPath = "/rest/v1/rpc/resolve_agent_job_journal_key";
+    const keyBinding = { ...owned, p_action_id: null, p_decision_id: null };
+    const reply = await request(keyPath, serviceKey, keyBinding, "tx=rollback");
+    const preference = reply.headers.get("preference-applied");
+    requireCheck(
+      reply.ok && (preference === null || preference.trim() === "tx=commit"),
+      "The leased key gateway accepted a rollback preference.",
+    );
+    const key = firstRow(await reply.json());
+    requireCheck(
+      key?.company_id === companyId && key.run_id === leased.runId,
+      "The leased key gateway returned a different binding.",
+    );
+    const wrongFence = await request(keyPath, serviceKey, {
+      ...keyBinding,
+      p_fence: randomUUID(),
+    });
+    await wrongFence.body?.cancel();
+    requireCheck(
+      !wrongFence.ok,
+      "The leased key gateway accepted a wrong fence.",
+    );
+    const finished = await request(
+      "/rest/v1/rpc/finish_agent_invocation",
+      serviceKey,
+      { ...owned, p_status: "succeeded" },
+    );
+    requireCheck(
+      finished.status === 204,
+      "Could not finish the leased key probe.",
+    );
+    const stale = await request(keyPath, serviceKey, keyBinding);
+    await stale.body?.cancel();
+    requireCheck(!stale.ok, "The leased key gateway accepted stale ownership.");
+
+    phase = "interactive and sweep ownership checks";
     for (const create of [interactive, sweep]) {
       await ordinary(await create());
       await rollbackPreference(await create(), "release");
       await rollbackPreference(await create(), "finish");
     }
+    phase = "Equity review";
     await reviewGateway();
+    phase = "full-scale leased decision";
+    await leasedWorker.scaleKey();
     await verifyDecisionGateway({
       first,
       second,
+      leasedWorker,
       accessToken,
       serviceKey,
       claims,
@@ -894,6 +951,7 @@ export async function verifyInvocationGateway({
       json,
       requireCheck,
     });
+    phase = "interactive assistant";
     const assistantMembershipId = randomUUID();
     const assistantMembershipUpdatedAt = "2026-01-01T00:00:00.012300Z";
     await query(
@@ -960,5 +1018,5 @@ export async function verifyInvocationGateway({
   }
 
   // Unexpected transport and parse errors can contain private response data.
-  throw new Error("Could not verify the disposable invocation gateway.");
+  throw new Error(`Disposable invocation gateway failed during ${phase}.`);
 }

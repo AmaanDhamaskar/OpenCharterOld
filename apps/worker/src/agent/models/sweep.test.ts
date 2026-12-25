@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import { setImmediate } from "node:timers/promises";
-import { loadMasterKey } from "@opencharter/signing";
+import { loadMasterKey, type WrappedCompanyKey } from "@opencharter/signing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { requestModelJson } from "../../../../../packages/agent/src/models/transport/index.ts";
 import {
@@ -142,6 +142,7 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
 
   const rows: AgentJournalRow[] = [];
   const journalAppends: AgentJournalRow[] = [];
+  let wrappedKey: WrappedCompanyKey | undefined;
   const revision = "a".repeat(64);
   const server = createServer(async (request, response) => {
     if (request.url === "/auth/v1/user") {
@@ -251,6 +252,20 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
               },
             ],
       });
+      return;
+    }
+    if (operation === "resolve_agent_job_journal_key") {
+      if (
+        !wrappedKey ||
+        args.p_company_id !== company ||
+        args.p_run_id !== run
+      ) {
+        response.writeHead(403).end();
+        return;
+      }
+      respond(response, [
+        { company_id: company, run_id: run, wrapped_key: wrappedKey },
+      ]);
       return;
     }
     if (operation === "read_agent_job_manifest") {
@@ -517,18 +532,15 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
       vi.stubEnv("APP_ENCRYPTION_KEY", Buffer.alloc(32, 1).toString("base64"));
       const companyKeys = loadMasterKey();
       const key = Buffer.alloc(32, 2);
-      const wrapped = companyKeys.wrapCompanyKey(company, key);
-      key.fill(0);
+      try {
+        wrappedKey ??= companyKeys.wrapCompanyKey(company, key);
+      } finally {
+        key.fill(0);
+      }
       return createAgentJobAdapters({
         guard: createAgentInvocationGuard(env)!,
         env,
-        journal: {
-          companyKeys,
-          async readWrappedCompanyKey(companyId) {
-            expect(companyId).toBe(company);
-            return wrapped;
-          },
-        },
+        journal: { companyKeys },
       });
     },
     hooks,

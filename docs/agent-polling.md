@@ -31,8 +31,11 @@ and lead interval with the current instant. An action decision uses T92 and the
 authenticated pause, decision lineage and execution receipt. Both paths pass the
 exact claim, including its microsecond timestamp, to T58. T58 requires a
 separately committed T117 verification. T78 and the protected RPCs continue to
-check current authority and the lease through each sensitive operation. The
-interactive HTTP route requires a live user session. A polled interactive job
+check current authority and the lease through each sensitive operation. Both
+runners resolve the canonical Vault key through the leased journal RPC. A first
+eligible sweep can initialize the key and confirm the committed row. Decision
+recovery reuses the key that protected the interactive pause. The interactive
+HTTP route requires a live user session. A polled interactive job
 fails through T30 after verification of its exact claim. Polling keeps no user
 sessions and opens no listener.
 
@@ -62,5 +65,6 @@ existing MIT-licensed Node.js, Zod and LangGraph.
 
 [Queue](decisions/0021-agent-queue.md) ·
 [Invocation guard](agent-invocation-guard.md) ·
+[Leased journal](leased-journal.md) ·
 [Sweeps](sweep-worker.md) ·
 [Decision continuation](decision-continuation.md)

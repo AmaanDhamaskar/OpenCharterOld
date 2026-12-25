@@ -1,12 +1,15 @@
-import {
-  generateCompanyKey,
-  type CompanyKeyWrapper,
-  type WrappedCompanyKey,
+import type {
+  CompanyKeyWrapper,
+  WrappedCompanyKey,
 } from "@opencharter/signing";
 import { isDeepStrictEqual } from "node:util";
-import { z } from "zod";
+import type { z } from "zod";
 import type { RunInvocationOwnership } from "../checkpoints/invoke.ts";
-import { claimsSchema } from "./schema.ts";
+import {
+  readJournalKeyReceipt,
+  wrapJournalKeyCandidate,
+} from "./key-receipt.ts";
+import type { claimsSchema } from "./schema.ts";
 import type { createJournalTransport } from "./transport.ts";
 
 export type InteractiveKeyScope = {
@@ -19,15 +22,6 @@ export type InteractiveKeyScope = {
   p_run_id: string;
   p_verified_claims: Omit<z.output<typeof claimsSchema>, "exp">;
 };
-
-const id = claimsSchema.shape.sub;
-const receipt = z.tuple([
-  z.strictObject({
-    company_id: id,
-    run_id: id,
-    wrapped_key: z.record(z.string(), z.unknown()),
-  }),
-]);
 
 export type InteractiveKeyInitializer = (
   scope: InteractiveKeyScope,
@@ -57,14 +51,7 @@ export async function resolveInteractiveJournalKey(
   owner?: RunInvocationOwnership,
 ) {
   function key(rows: unknown[]) {
-    const [row] = receipt.parse(rows);
-    if (
-      row.company_id !== scope.p_company_id ||
-      row.run_id !== scope.p_run_id
-    ) {
-      throw new Error();
-    }
-    return row.wrapped_key;
+    return readJournalKeyReceipt(rows, scope.p_company_id, scope.p_run_id);
   }
 
   let proposed: ReturnType<typeof key> | undefined;
@@ -72,14 +59,7 @@ export async function resolveInteractiveJournalKey(
     const initialize = initializers.get(owner);
     if (!initialize) throw new Error();
     check();
-    const candidate = generateCompanyKey();
-    const wrapped = (() => {
-      try {
-        return companyKeys.wrapCompanyKey(scope.p_company_id, candidate);
-      } finally {
-        candidate.fill(0);
-      }
-    })();
+    const wrapped = wrapJournalKeyCandidate(companyKeys, scope.p_company_id);
     proposed = key((await initialize(scope, wrapped, signal)).rows);
   }
   // A committed read must agree before the encryption key can be used.

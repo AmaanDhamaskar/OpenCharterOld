@@ -5,11 +5,17 @@ import { parseEquityRpcOrigin } from "../../equity-rpc-transport.ts";
 import { isServiceCredential } from "../../holder-replay/transport.ts";
 import {
   decodeIntegerRpcJson,
+  decodeKeyRpcJson,
   decodeSweepRpcJson,
   decodeUniqueJson,
 } from "../journal/rpc-json.ts";
 import { maxCiphertextChars, type claimsSchema } from "../journal/schema.ts";
-import { readRows, rowOverheadBytes } from "../journal/transport.ts";
+import {
+  keyResponseLimit,
+  readRows,
+  rowOverheadBytes,
+} from "../journal/transport.ts";
+import type { WrappedCompanyKey } from "@opencharter/signing";
 import type { DecisionOutcome } from "./decision-lineage.ts";
 import type { JobJournalOperation } from "./job-journal.ts";
 import type { SweepBudgetOperation } from "./sweep-budget.ts";
@@ -30,6 +36,7 @@ const paths = {
   append: "/rest/v1/rpc/append_agent_job_event",
   manifest: "/rest/v1/rpc/read_agent_job_manifest",
   read: "/rest/v1/rpc/read_agent_job_events",
+  journalKey: "/rest/v1/rpc/resolve_agent_job_journal_key",
   readSweepFacts: "/rest/v1/rpc/read_sweep_facts",
   readSweepReview: "/rest/v1/rpc/read_sweep_instrument_review",
   reserveSweep: "/rest/v1/rpc/reserve_sweep_model_call",
@@ -48,6 +55,13 @@ const sweepFactLimitError = z.strictObject({
   message: z.literal("Sweep fact limit exceeded"),
 });
 const sweepReviewLimit = 12 * 1024 * 1024;
+
+const missingJournalKey = z.strictObject({
+  code: z.literal("P0002"),
+  details: z.null(),
+  hint: z.null(),
+  message: z.literal("Agent journal key unavailable"),
+});
 
 type InvocationArgs = {
   p_company_id: string;
@@ -112,6 +126,15 @@ type JobClaimCall = {
   };
 };
 type ScalarCall = InvocationCall | DecisionCall | SweepCall | JobClaimCall;
+
+type JournalKeyCall = {
+  operation: "journalKey";
+  args: JobBindingArgs & {
+    p_action_id: string | null;
+    p_decision_id: string | null;
+    p_wrapped_key?: WrappedCompanyKey;
+  };
+};
 
 type JobJournalCall = {
   operation: JobJournalOperation["operation"];
@@ -203,8 +226,13 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
     signal: AbortSignal,
     check: () => void,
   ): ReturnType<typeof readRows>;
+  function post(
+    call: JournalKeyCall,
+    signal: AbortSignal,
+    check: () => void,
+  ): Promise<Awaited<ReturnType<typeof readRows>> | null>;
   async function post(
-    call: ScalarCall | JobJournalCall,
+    call: ScalarCall | JobJournalCall | JournalKeyCall,
     signal: AbortSignal,
     check: () => void,
   ) {
@@ -244,6 +272,20 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
         });
         outgoing.end(body);
       });
+      if (call.operation === "journalKey") {
+        if (response.headersDistinct.location) throw new Error();
+        if (response.statusCode === 500 && !call.args.p_wrapped_key) {
+          await readResponse(
+            response,
+            false,
+            limit,
+            (source) => missingJournalKey.parse(decodeUniqueJson(source)),
+            500,
+          );
+          return null;
+        }
+        return await readRows(response, keyResponseLimit, decodeKeyRpcJson);
+      }
       if ("maxRows" in call) {
         if (response.headersDistinct.location) throw new Error();
         const pageCiphertextLimit = call.maxRows * maxCiphertextChars;

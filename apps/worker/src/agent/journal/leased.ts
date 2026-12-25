@@ -17,7 +17,12 @@ type Guard = Pick<
   "jobJournal"
 >;
 
-type LeasedJournalOptions = JournalKeyOptions & {
+export type LeasedJournalKeyOptions = Omit<
+  JournalKeyOptions,
+  "readWrappedCompanyKey"
+>;
+
+type LeasedJournalOptions = LeasedJournalKeyOptions & {
   companyId: string;
   runId: string;
 };
@@ -25,7 +30,7 @@ type LeasedJournalOptions = JournalKeyOptions & {
 function createLeasedAgentJournal(
   guard: Guard,
   ownership: RunInvocationOwnership,
-  { companyId, runId, ...options }: LeasedJournalOptions,
+  { companyId, runId, companyKeys, timeoutMs }: LeasedJournalOptions,
 ): BoundAgentJournal {
   if (
     !preparedSchema.shape.companyId.safeParse(companyId).success ||
@@ -46,7 +51,7 @@ function createLeasedAgentJournal(
   const bounded = (signal: AbortSignal) =>
     AbortSignal.any([ownership.signal, signal]);
   const operations = createJournalOperations(
-    options,
+    { companyKeys, timeoutMs },
     async (_input: undefined, activity) => {
       const { signal } = activity;
       const check = () => {
@@ -87,6 +92,14 @@ function createLeasedAgentJournal(
         committedHead: binding.committed_last_sequence,
         check,
         request,
+        readKey: () =>
+          request.readKey(
+            companyId,
+            runId,
+            companyKeys,
+            signal,
+            binding.committed_last_sequence === 0,
+          ),
         verifyKeyAccess: async () => {
           await manifest(0, 0);
         },

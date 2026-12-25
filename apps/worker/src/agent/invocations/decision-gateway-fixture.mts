@@ -20,6 +20,10 @@ type DecisionState = {
 type Fixture = {
   first: Guard;
   second: Guard;
+  leasedWorker: {
+    seedPause(runId: string, proposal: unknown): Promise<void>;
+    runDecision(claim: unknown, runId: string): Promise<{ settlement: string }>;
+  };
   accessToken: string;
   serviceKey: string;
   claims: object;
@@ -60,6 +64,7 @@ export async function verifyDecisionGateway(fixture: Fixture) {
   const {
     first,
     second,
+    leasedWorker,
     accessToken,
     serviceKey,
     claims,
@@ -83,7 +88,7 @@ export async function verifyDecisionGateway(fixture: Fixture) {
   };
 
   async function decisionGateway(
-    mode: "root-first" | "replacement-first" | "rollback" | "stale",
+    mode: "root-first" | "replacement-first" | "rollback" | "stale" | "worker",
   ) {
     const runId = await createRun();
     const docs = [randomUUID(), randomUUID()];
@@ -151,6 +156,13 @@ export async function verifyDecisionGateway(fixture: Fixture) {
       typeof rootId === "string" && uuid.test(rootId),
       "The fictional decision proposal is invalid.",
     );
+    if (mode === "worker") {
+      await leasedWorker
+        .seedPause(runId, { ...proposal, requestId })
+        .catch(() => {
+          requireCheck(false, "Could not seed an encrypted interactive pause.");
+        });
+    }
     async function decide(actionId: string, choice: "edit" | "reject") {
       const args = { ...actorScope, p_action_id: actionId };
       const reviewed = await json(
@@ -229,7 +241,16 @@ export async function verifyDecisionGateway(fixture: Fixture) {
       const actionId = isRoot ? rootId : replacementId;
       const expected = remaining ? "intermediate" : "succeeded";
 
-      if (mode === "rollback") {
+      if (mode === "worker") {
+        const result = await leasedWorker.runDecision(job, runId).catch(() => {
+          requireCheck(false, "The leased decision worker could not settle.");
+          throw new Error();
+        });
+        requireCheck(
+          result.settlement === expected,
+          "The leased decision worker selected the wrong settlement.",
+        );
+      } else if (mode === "rollback") {
         const args = {
           p_company_id: companyId,
           p_run_id: runId,
@@ -263,6 +284,16 @@ export async function verifyDecisionGateway(fixture: Fixture) {
           p_decision_id: job.decision_id,
         };
         if (remaining) {
+          const wrong = await request(
+            "/rest/v1/rpc/resolve_agent_job_journal_key",
+            serviceKey,
+            { ...binding, p_decision_id: sibling.decision_id },
+          );
+          await wrong.body?.cancel();
+          requireCheck(
+            !wrong.ok,
+            "The leased key gateway accepted a sibling decision.",
+          );
           for (const [bearer, input] of [
             [accessToken, binding],
             [serviceKey, { ...binding, p_verified_claims: claims }],
@@ -418,6 +449,7 @@ export async function verifyDecisionGateway(fixture: Fixture) {
     }
   }
 
+  await decisionGateway("worker");
   await decisionGateway("root-first");
   await decisionGateway("replacement-first");
   await decisionGateway("rollback");

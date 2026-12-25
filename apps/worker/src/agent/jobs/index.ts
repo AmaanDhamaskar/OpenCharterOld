@@ -13,7 +13,7 @@ import {
   createAgentInvocationGuard,
   type TrackJobCleanup,
 } from "../invocations/index.ts";
-import type { JournalKeyOptions } from "../journal/index.ts";
+import type { LeasedJournalKeyOptions } from "../journal/leased.ts";
 import { createWorkerSweepExplainer } from "../models/index.ts";
 
 type Guard = NonNullable<ReturnType<typeof createAgentInvocationGuard>>;
@@ -58,7 +58,7 @@ export function createAgentJobAdapters({
   env = process.env,
 }: {
   guard: Guard;
-  journal: JournalKeyOptions;
+  journal: LeasedJournalKeyOptions;
   env?: NodeJS.ProcessEnv;
 }) {
   function storage(
