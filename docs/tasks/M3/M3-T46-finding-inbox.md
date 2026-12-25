@@ -56,3 +56,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #376 at 0f0740b. Hosted run 51788508765 passed. Independent review assigned. Scheduled and targeted sweep findings, dismissal, version changes and scoped evidence exercised through the browser. T136 handles reason persistence.
 
 - changes_requested — Round 1 on PR #376. Equity links land on the dashboard without identifying the cited transaction. The inbox next-page control lacks coverage.
+
+- changes_requested — Fix 1 assigned at 0f0740b. Link to the exact posted Equity source under current authority. Test browser source navigation, paging forward and refreshing to the first page.
