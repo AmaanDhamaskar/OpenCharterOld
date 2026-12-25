@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T50-agent-audit-view |
 | Base | milestone/M3 |
-| Depends on | T17, T38, T43, T45, T46, T60, T106, T131, T132, T134, T135 |
+| Depends on | T17, T38, T43, T45, T46, T60, T106, T131, T132, T134, T135, T137 |
 | Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Show the initiating user an authorized run history with exact tool, approval and
 
 ## Scope
 
-apps/web run list and history view using T132 discovery and T135 detail reads over the T131 private route, tests including isolated browser startup in scripts/test-browser-auth.mjs and Playwright configuration, and docs/agent-run-history.md. No new blanket administrator access, credential or raw provider log view.
+apps/web authenticated navigation, run list and integration of the T137 view using T132 discovery and T135 detail reads over the T131 private route, tests including isolated browser startup in scripts/test-browser-auth.mjs and Playwright configuration, and docs/agent-run-history.md. No new blanket administrator access, credential or raw provider log view.
 
 ## May touch
 
@@ -62,3 +62,7 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — T50 owns list and detail presentation, navigation and integrated browser coverage using T132 and T135.
 
 - todo — Integrate after T46 so the browser configuration and navigation stay consistent. Enable T131 and T135 in the disposable fixture only. Avoid competing with enrollment and decision fixtures.
+
+- todo — Also depends on M3-T137. Use the T137 read-only detail view for verified T135 results.
+
+- todo — Use T137 for rendered detail. T50 owns the authenticated navigation, scoped pages, context clearing and end-to-end verification.
