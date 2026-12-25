@@ -1675,10 +1675,7 @@ it.each([
   ).rejects.toThrow(unavailable);
 });
 
-it("binds every audited review read to its exact eligible row and pinned revision", async () => {
-  const f = await fixture();
-  const worker = f.worker();
-  const source = sweepFactFixture(true, 3);
+function sweepReviewFixture() {
   const scope = { company_id: company, ...instrument };
   const wrappedKey = {
     ...envelope,
@@ -1699,7 +1696,7 @@ it("binds every audited review read to its exact eligible row and pinned revisio
     created_at: receipt.created_at,
     decision_envelope: encrypted,
   };
-  const materials = {
+  return {
     status: {
       ...scope,
       ...counts,
@@ -1728,6 +1725,13 @@ it("binds every audited review read to its exact eligible row and pinned revisio
       ],
     },
   };
+}
+
+it("binds every audited review read to its exact eligible row and pinned revision", async () => {
+  const f = await fixture();
+  const worker = f.worker();
+  const source = sweepFactFixture(true, 3);
+  const materials = sweepReviewFixture();
   type Material = keyof typeof materials;
   let rollback = false;
   let stale = false;
@@ -1798,6 +1802,87 @@ it("binds every audited review read to its exact eligible row and pinned revisio
     );
     rollback = false;
     stale = true;
+    await expect(owned.readReview(1, "decisions", f.signal)).rejects.toThrow(
+      unavailable,
+    );
+  });
+});
+
+it("accepts only exact JSONB integers in the two wrapped key versions", async () => {
+  const f = await fixture();
+  const worker = f.worker();
+  const source = sweepFactFixture(true, 3);
+  const materials = sweepReviewFixture();
+  const wrapped = JSON.stringify(materials.text.wrapped_key);
+  const text = JSON.stringify(materials.text);
+  const decisions = JSON.stringify(materials.decisions);
+  const maximumScale = "0".repeat(16_383);
+  let wireBody = "";
+
+  f.journalRpc.mockImplementation((path, args, response) => {
+    if (path === reviewPath) {
+      response
+        .writeHead(200, { "Content-Type": "application/json" })
+        .end(wireBody);
+    } else {
+      writeJson(response, source.page(args));
+    }
+    return true;
+  });
+
+  const claim = { ...f.claim, kind: source.kind, decision_id: null };
+  await worker.job(claim, f.signal, async (owner) => {
+    const owned = await worker.sweepFacts(owner, f.signal);
+    for (const zeros of ["0", maximumScale]) {
+      const scaled = wrapped
+        .replace('"formatVersion":1', '"format\\u0056ersion": 1.' + zeros)
+        .replace('"masterKeyVersion":1', '"masterKeyVersion": 1.' + zeros);
+      for (const material of ["text", "suggestions", "decisions"] as const) {
+        wireBody = JSON.stringify(materials[material]).replace(
+          '"wrapped_key":' + wrapped,
+          '"wrapped\\u005fkey": ' + scaled,
+        );
+        await expect(owned.readReview(1, material, f.signal)).resolves.toEqual(
+          materials[material],
+        );
+      }
+    }
+
+    for (const [description, version] of [
+      ["fractional", "1.25"],
+      ["rounded", "1." + maximumScale.slice(1) + "1"],
+      ["unsafe", "9007199254740993.0"],
+      ["too many fractional zeros", "1." + maximumScale + "0"],
+      ["exponent", "1e0"],
+      ["leading zero", "01.0"],
+      ["string", '"1.0"'],
+      ["duplicate", '1,"masterKey\\u0056ersion":1.0'],
+    ]) {
+      wireBody = text.replace(
+        '"masterKeyVersion":1',
+        '"masterKeyVersion":' + version,
+      );
+      await expect(
+        owned.readReview(1, "text", f.signal),
+        description,
+      ).rejects.toThrow(unavailable);
+    }
+
+    for (const [canonical, scaled] of [
+      ['"page_count":1', '"page_count":1.0'],
+      ['"proposal_count":2', '"proposal_count":2.0'],
+      [
+        '"encrypted_payload":{"formatVersion":1',
+        '"encrypted_payload":{"formatVersion":1.0',
+      ],
+      ['"wrapped_key":', '"wrapped_key":' + wrapped + ',"wrapped\\u005fkey":'],
+    ]) {
+      wireBody = text.replace(canonical, scaled);
+      await expect(owned.readReview(1, "text", f.signal)).rejects.toThrow(
+        unavailable,
+      );
+    }
+    wireBody = decisions.replace('"proposal_index":0', '"proposal_index":0.0');
     await expect(owned.readReview(1, "decisions", f.signal)).rejects.toThrow(
       unavailable,
     );

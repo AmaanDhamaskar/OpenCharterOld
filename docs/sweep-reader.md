@@ -38,8 +38,12 @@ T57 can be read. Use its absolute zero-based snapshot offset. The reader
 rechecks the coordinate before requesting status, text, suggestions or
 decisions. It validates the exact company, document, version and receipt
 shape, including dismissed decisions, then rechecks the pinned revision.
-These receipts stay encrypted and private to the worker. Recheck again after
-any subsequent evidence processing and before using the snapshot.
+These receipts stay encrypted and private to the worker. The two wrapped key
+versions accept exact JSONB integers such as `1.0` with up to 16,383
+fractional zeros. Other review numbers, including proposal and page counts,
+decision indexes and encrypted payload versions, use canonical integer
+spelling. Recheck again after subsequent evidence processing and before
+using the snapshot.
 
 The reader starts with 50 facts per page. On a verified T57 limit error
 it halves the page size, retaining the offset and any pinned revision.
@@ -69,7 +73,8 @@ Clear the opt-in before changing transaction settings or routing.
 Disposable CI exercises both production reader scopes through T84. The
 Equity probe checks the committed audit count independently for each
 material under the worker's normal preference and under a raw rollback
-preference.
+preference. It checks the original Vault key at full PostgreSQL scale
+before the leased decision worker retrieves that same key.
 
 There are no new settings or dependencies. OpenCharter worker code uses
 AGPL-3.0-or-later. Node.js and the existing Zod dependency use MIT.
