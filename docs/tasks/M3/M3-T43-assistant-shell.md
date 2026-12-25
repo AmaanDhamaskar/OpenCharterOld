@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T43-assistant-shell |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T69, T75, T118, T119, T120 |
@@ -80,3 +80,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #351 at 51220e4. Hosted run 51745084540 passed. Independent review assigned. Recheck pre-posting access and PostgREST range handling.
 
 - in_review — APPROVE. Hosted run 51745084540 passed. Round 3 approved. Real worker verified Lumen at 9,250,000 outstanding shares, exact citations, first-use options, authority changes, sign-out and keyboard behavior.
+
+- done — PR #351 squash-merged at a4a4bf1. Round 3 approved. Real worker verified Lumen at 9,250,000 outstanding shares, exact citations, first-use options, authority changes, sign-out and keyboard behavior.
