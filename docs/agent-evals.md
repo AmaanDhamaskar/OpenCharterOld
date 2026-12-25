@@ -141,9 +141,10 @@ integer millionths of a US dollar per million tokens. Fill `pricingEvidence` wit
 a reference to your retained rate evidence. For each case, fill in the independently
 verified worst-case `inputTokens` and `outputTokens` and a `tokenEvidence` reference to
 the supporting count or provider contract. Keep the listed case order and IDs. Put
-the completed file at `M3-billing.json`. The runner matches both case digests and
-checks that both configured ceilings cover the verified bounds before the first
-dispatch. The SHA-256 digests bind the cases, output limit, billing route, credential
+the completed file at `M3-billing.json`. Before the first dispatch, the runner
+matches both case digests, checks that the input ceiling covers each verified
+input bound and requires each verified output bound to equal the requested
+generation limit. The SHA-256 digests bind the cases, output limit, billing route, credential
 and adapter source to that verification. Keep the evidence and digests local. Refresh
 the evidence when the billing contract, configuration, provider credential or runner
 request changes.

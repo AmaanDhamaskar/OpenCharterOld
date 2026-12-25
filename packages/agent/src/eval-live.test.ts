@@ -211,6 +211,11 @@ it("refuses unsafe billing evidence and evidence for a different prepared case",
   expect(await runLiveEvals(env, directory, emit)).toBe(false);
   await writeBilling({
     ...profile,
+    cases: [first, { ...second, outputTokens: 19 }],
+  });
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+  await writeBilling({
+    ...profile,
     cases: [first, { ...second, inputTokens: 101 }],
   });
   expect(await runLiveEvals(env, directory, emit)).toBe(false);

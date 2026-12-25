@@ -152,7 +152,7 @@ export async function readVerifiedLiveBounds(
           requestSha256 === expected.cases[index].requestSha256 &&
           inputTokens >= cases[index].request.messages.length &&
           inputTokens <= settings.maxInputTokens &&
-          outputTokens <= settings.maxOutputTokens,
+          outputTokens === settings.maxOutputTokens,
       )
     ) {
       return;
