@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #362 at ec61711. Hosted run 51739209859 passed. Independent review assigned. Recheck the billing bounds, settlement failures and recovery. No live spend.
 
 - changes_requested — Round 2 on PR #362. Reject ambiguous billing evidence and refuse HTTP diagnostics before provider calls.
+
+- changes_requested — Fix 2 assigned at ec61711. Reject duplicate fields and unsafe numeric inputs, check Node debug settings, add offline regressions and document the guard. No live evaluations.
