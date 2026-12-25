@@ -29,7 +29,7 @@ type Options = {
   membershipUpdatedAt: string;
   originalSessionId: string;
   accessToken: string;
-  historyToken: string;
+  readHistoryToken(): Promise<string>;
   serviceKey: string;
   deadline: AbortSignal;
   query(sql: string, signal: AbortSignal): Promise<string>;
@@ -69,7 +69,7 @@ export async function verifyAssistantGateway({
   membershipUpdatedAt,
   originalSessionId,
   accessToken,
-  historyToken,
+  readHistoryToken,
   serviceKey,
   deadline,
   query,
@@ -253,20 +253,11 @@ export async function verifyAssistantGateway({
       durable === "t",
       "The assistant did not commit its journal and release ownership.",
     );
-    const recovered = await journal.recover(
-      { run, runId, accessToken: historyToken },
-      deadline,
-    );
-    requireCheck(
-      recovered.runStatus === "succeeded" &&
-        recovered.committedLastSequence > 1 &&
-        recovered.references.length === recovered.committedLastSequence,
-      "The later Auth session did not authenticate the terminal journal.",
-    );
-    return result;
+    return { result, runId };
   };
 
-  const missing = await runAssistant("unrecordedzircon");
+  const incomplete = await runAssistant("unrecordedzircon");
+  const missing = incomplete.result;
   requireCheck(
     missing.kind === "incomplete" && missing.reason === "missing_evidence",
     "The production assistant did not report missing evidence.",
@@ -317,7 +308,8 @@ export async function verifyAssistantGateway({
     "The service credential gained direct company key access.",
   );
 
-  const answer = await runAssistant("Starlight");
+  const cited = await runAssistant("Starlight");
+  const answer = cited.result;
   requireCheck(
     answer.kind === "vault_answer" &&
       answer.vault.original.length === 1 &&
@@ -328,4 +320,18 @@ export async function verifyAssistantGateway({
       answer.vault.original[0].quote === evidence.quote,
     "The production assistant did not cite the exact fictional page.",
   );
+
+  const historyToken = await readHistoryToken();
+  for (const { runId } of [incomplete, cited]) {
+    const recovered = await journal.recover(
+      { run, runId, accessToken: historyToken },
+      deadline,
+    );
+    requireCheck(
+      recovered.runStatus === "succeeded" &&
+        recovered.committedLastSequence > 1 &&
+        recovered.references.length === recovered.committedLastSequence,
+      "The later Auth session did not authenticate the terminal journal.",
+    );
+  }
 }

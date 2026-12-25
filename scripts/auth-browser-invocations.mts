@@ -120,7 +120,6 @@ export async function verifyInvocationGateway({
 
   try {
     const email = `${randomUUID()}@example.test`;
-    const password = `Aa1!${randomBytes(32).toString("base64url")}`;
     const account = await json(
       "/auth/v1/admin/generate_link",
       serviceKey,
@@ -128,7 +127,7 @@ export async function verifyInvocationGateway({
       {
         type: "signup",
         email,
-        password,
+        password: `Aa1!${randomBytes(32).toString("base64url")}`,
       },
     );
     requireCheck(
@@ -903,23 +902,38 @@ export async function verifyInvocationGateway({
          array['record'], '${assistantMembershipUpdatedAt}');`,
       deadline,
     );
-    const history = await json(
-      "/auth/v1/token?grant_type=password",
-      anonKey,
-      "Could not sign in for the fictional history read.",
-      { email, password },
-    );
-    requireCheck(
-      typeof history?.access_token === "string",
-      "The fictional history sign-in receipt is invalid.",
-    );
-    const reader = claimsSchema.safeParse(readClaims(history.access_token));
-    requireCheck(
-      reader.success &&
-        reader.data.sub === userId &&
-        reader.data.session_id !== claims.session_id,
-      "The fictional history viewer did not have a distinct session.",
-    );
+    async function readHistoryToken() {
+      const link = await json(
+        "/auth/v1/admin/generate_link",
+        serviceKey,
+        "Could not create the fictional history sign-in.",
+        { type: "magiclink", email },
+      );
+      requireCheck(
+        link?.id === userId &&
+          link.verification_type === "magiclink" &&
+          typeof link.hashed_token === "string",
+        "The fictional history sign-in link is invalid.",
+      );
+      const history = await json(
+        "/auth/v1/verify",
+        anonKey,
+        "Could not confirm the fictional history sign-in.",
+        { type: "magiclink", token_hash: link.hashed_token },
+      );
+      requireCheck(
+        typeof history?.access_token === "string",
+        "The fictional history sign-in receipt is invalid.",
+      );
+      const reader = claimsSchema.safeParse(readClaims(history.access_token));
+      requireCheck(
+        reader.success &&
+          reader.data.sub === userId &&
+          reader.data.session_id !== claims.session_id,
+        "The fictional history viewer did not have a distinct session.",
+      );
+      return history.access_token;
+    }
     await verifyAssistantGateway({
       env: {
         ...verified,
@@ -933,7 +947,7 @@ export async function verifyInvocationGateway({
       membershipUpdatedAt: assistantMembershipUpdatedAt,
       originalSessionId: claims.session_id,
       accessToken,
-      historyToken: history.access_token,
+      readHistoryToken,
       serviceKey,
       deadline,
       query,
