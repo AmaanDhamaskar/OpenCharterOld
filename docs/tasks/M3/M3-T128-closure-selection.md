@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T128-closure-selection |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T43, T91, T115, T119 |
@@ -61,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #366 at 08dbeea. Hosted run 51765095227 passed. Independent review assigned. Round 3 verifies both IDs before lookup and records the confirmation lifecycle in decision 0023.
 
 - in_review — APPROVE. Hosted run 51765095227 passed. Round 3 approved. One confirmed proposal left the obligation open. Changed grants, stale evidence and interrupted requests were covered.
+
+- done — PR #366 squash-merged at a812b27. Round 3 approved. One confirmed proposal left the obligation open. Changed grants, stale evidence and interrupted requests were covered.
