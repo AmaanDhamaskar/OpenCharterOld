@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T49-agent-live-evals |
 | Base | milestone/M3 |
 | Depends on | T22, T48 |
@@ -56,3 +56,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 2 on PR #362. Reject ambiguous billing evidence and refuse HTTP diagnostics before provider calls.
 
 - changes_requested — Fix 2 assigned at ec61711. Reject duplicate fields and unsafe numeric inputs, check Node debug settings, add offline regressions and document the guard. No live evaluations.
+
+- in_review — PR #362 at e89bf01. Hosted run 51744523734 passed. Independent review assigned. Recheck the evidence parser and HTTP diagnostics guard. All 21 offline evaluations passed.
