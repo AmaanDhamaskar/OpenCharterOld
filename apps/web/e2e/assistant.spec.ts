@@ -61,6 +61,9 @@ test("opens exact Vault evidence and clears results as authority changes", async
   ).toBeVisible();
   await expect(source.getByText("Document version 1")).toBeVisible();
   await expect(source.getByText("Page 1")).toBeVisible();
+  await expect(
+    source.getByText(`UTF-16 offsets 0–${quote.length}`),
+  ).toBeVisible();
   await expect(source.getByText(quote, { exact: true })).toHaveJSProperty(
     "tagName",
     "MARK",
@@ -83,13 +86,16 @@ test("opens exact Vault evidence and clears results as authority changes", async
     panel.getByRole("article", { name: "Incomplete answer" }),
   ).toBeVisible({ timeout: 35_000 });
 
-  const release = Promise.withResolvers<void>();
+  let release = () => {};
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   await page.route("**/api/agent", async (route) => {
     try {
       // Dispatch to the production broker and worker while controlling the
       // response at the browser boundary so cancellation cannot race EOF.
       const response = await route.fetch();
-      await release.promise;
+      await hold;
       await route.fulfill({ response });
     } catch {
       // Playwright can discard the route when the browser aborts the request.
@@ -106,9 +112,12 @@ test("opens exact Vault evidence and clears results as authority changes", async
     await expect(panel.getByRole("status")).toHaveText("Request cancelled.");
     await expect(panel.getByRole("article")).toHaveCount(0);
   } finally {
-    release.resolve();
+    release();
     await page.unroute("**/api/agent");
   }
+
+  await send.click();
+  await expect(answer).toContainText(quote, { timeout: 35_000 });
 
   // The record grant is revoked while the shared layout stays mounted.
   authEnvironment.query(`

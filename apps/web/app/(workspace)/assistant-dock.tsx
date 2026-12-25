@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   AssistantPanel,
   type AssistantWorkspace,
@@ -79,27 +79,37 @@ function ConnectedAssistant({
   workspaces: readonly AssistantWorkspace[];
 }) {
   // This component remounts when the route or authorized panel context changes.
+  const contextKey = useId();
   const [browser] = useState(createAssistantBrowserTransport);
   useEffect(() => browser.reset, [browser]);
 
   return (
-    <AssistantSourceViewer contextKey="current" loadSource={browser.loadSource}>
-      <AssistantWithCitations browser={browser} workspaces={workspaces} />
+    <AssistantSourceViewer
+      contextKey={contextKey}
+      loadSource={browser.loadSource}
+    >
+      <AssistantWithCitations
+        contextKey={contextKey}
+        browser={browser}
+        workspaces={workspaces}
+      />
     </AssistantSourceViewer>
   );
 }
 
 function AssistantWithCitations({
+  contextKey,
   browser,
   workspaces,
 }: {
+  contextKey: string;
   browser: ReturnType<typeof createAssistantBrowserTransport>;
   workspaces: readonly AssistantWorkspace[];
 }) {
   const onOpenCitation = useOpenAssistantCitation();
   return (
     <AssistantPanel
-      contextKey="current"
+      contextKey={contextKey}
       workspaces={workspaces}
       transport={browser.transport}
       onOpenCitation={onOpenCitation}

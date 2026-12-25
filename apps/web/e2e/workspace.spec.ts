@@ -275,9 +275,7 @@ test("desktop navigation, inbox tabs and keyboard palette work within the assign
 
   const agent = page.getByRole("button", { name: "Agent", exact: true });
   await agent.click();
-  await expect(
-    page.getByRole("region", { name: "Agent panel" }),
-  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Agent panel" })).toBeVisible();
   await page.keyboard.press("Control+k");
   await search.fill("Vault");
   await expect(palette.getByRole("option", { name: "Vault" })).toBeVisible();
@@ -294,9 +292,7 @@ test("desktop navigation, inbox tabs and keyboard palette work within the assign
   await expect(
     page.getByRole("heading", { name: "Company record", exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "Agent panel" }),
-  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Agent panel" })).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/sign-in");

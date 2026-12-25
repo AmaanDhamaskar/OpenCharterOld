@@ -306,8 +306,7 @@ async function runBrowser(settings, ports, configureEnvs) {
     await build.stop();
     build = undefined;
     cancellation.signal.throwIfAborted();
-    const { environments, holderFixture, agentFixture } =
-      await configureEnvs();
+    const { environments, holderFixture, agentFixture } = await configureEnvs();
     await releasePort(ports.worker);
     cancellation.signal.throwIfAborted();
     async function startWorker(workerEnv) {
