@@ -76,3 +76,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at f0646fb. Include the web detail operation and tests. Preserve the post-EOF session and grant recheck. As the final awaited operation obtain a fresh T131 worker projection under the same authority and shared deadline, with a current T133 source, audit and head check. Fail closed on mismatches. Test this race and isolate discovery and direct detail denials while the initiator remains eligible.
 
 - in_review — PR #381 at 4b32514. Hosted run 51812708650 passed. Independent review assigned. Round 2 checks fresh history verification after the web wait and both administrator denials while the initiator retains access.
+
+- in_review — APPROVE. Hosted run 51812708650 passed. Round 2 approved. Initiator-only run history requires matching audited projections across the session recheck. Verified grant changes, source changes and administrator denial.
