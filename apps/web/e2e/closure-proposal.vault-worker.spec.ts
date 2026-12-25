@@ -493,10 +493,11 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
     await save.press("Enter");
     await expect(outcome(/Edit recorded/u)).toBeVisible();
     await expect(approve).toHaveCount(0);
-    const closure = () => authEnvironment.query(`
+    const closure = () =>
+      authEnvironment.query(`
       select count(*) from opencharter_private.agent_action_executions
       where company_id = '${companyId}' and obligation_id = '${edited.obligationId}';
-    `);
+      `);
     expect(closure()).toBe("0");
 
     await inbox
@@ -518,7 +519,8 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
       outcome(/Approval recorded|Execution confirmed/u),
     ).toBeVisible();
 
-    const execution = () => authEnvironment.query(`
+    const execution = () =>
+      authEnvironment.query(`
       select e.id from opencharter_private.agent_action_executions e
       join opencharter_private.agent_action_decisions d
         on (d.company_id, d.action_id) = (e.company_id, e.action_id)
@@ -535,13 +537,15 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
         and o.status = 'completed' and o.revision = 2 and o.completed_by = '${admin.id}'
         and o.evidence_document_id = '${evidence.documentId}'
         and o.evidence_document_version_id = '${versionId}';
-    `);
+      `);
     await expect
       .poll(execution, { timeout: 30_000 })
       .toMatch(/^[a-f0-9-]{36}$/u);
     if (await check.isVisible()) await check.press("Enter");
     await expect(outcome(/Execution confirmed/u)).toBeVisible();
-    await expect(inbox.getByText(`Execution receipt ${execution()}`)).toBeVisible();
+    await expect(
+      inbox.getByText(`Execution receipt ${execution()}`),
+    ).toBeVisible();
     expect(closure()).toBe("1");
 
     await inbox.goto(edited.detail);
