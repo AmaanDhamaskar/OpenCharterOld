@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T50-agent-audit-view |
 | Base | milestone/M3 |
-| Depends on | T17, T38, T43, T45, T60, T106, T131 |
+| Depends on | T17, T38, T43, T45, T60, T106, T131, T132 |
 | Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Show the initiating user an authorized run history with exact tool, approval and
 
 ## Scope
 
-apps/web scoped run list, server adapter and agent history view using T105 and T106, tests and docs/agent-run-history.md. No new blanket administrator access, credential or raw provider log view.
+apps/web run list and history view using T132 discovery and the T131 private detail transport, tests and docs/agent-run-history.md. No new blanket administrator access, credential or raw provider log view.
 
 ## May touch
 
@@ -50,3 +50,7 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Show verified decision and execution receipts separately from run status. After T107 intermediate settlement the last pending replacement can expire or the last sibling job can be canceled, leaving an active run with no worker. Do not infer completion or a pending approval from the run status alone.
 
 - todo — Also depends on M3-T131. Use the verified T131 private route and shared schema for authorized history detail.
+
+- todo — Also depends on M3-T132. Use T132 for the authenticated discovery list and current web grant checks.
+
+- todo — T132 owns authenticated run discovery and web grant checks. T50 owns detail integration, navigation and browser coverage.
