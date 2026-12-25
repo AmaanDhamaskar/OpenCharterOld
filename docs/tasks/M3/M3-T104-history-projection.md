@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T104-history-projection |
 | Base | milestone/M3 |
 | Depends on | T28, T29, T66, T93 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T50 needs an independently tested, non-executing decoder for the T28 and T29 checkpoint formats.
+
+- in_progress — Validate T28 and T29 journal lineage without graph execution. Bind T93 external outputs to authenticated request bytes and the exact frame. Verify scheduled tasks independently of supplied interrupt writes as in T92.
