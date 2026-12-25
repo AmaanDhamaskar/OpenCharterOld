@@ -7,6 +7,11 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { createSupabaseGuardedModelCall } from "./supabase.ts";
 
+vi.mock(
+  "@opencharter/core/server/agent-network-diagnostics",
+  () => import("../../../../../packages/core/src/agent-startup.fixture.ts"),
+);
+
 const companyId = "00000000-0000-4000-8000-000000000001";
 const actorId = "00000000-0000-4000-8000-000000000002";
 const membershipId = "00000000-0000-4000-8000-000000000003";

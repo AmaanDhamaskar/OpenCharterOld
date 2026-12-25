@@ -1,3 +1,4 @@
+import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent-network-diagnostics";
 import { spawnSync } from "node:child_process";
 import {
   appendFile,
@@ -25,6 +26,14 @@ import { runLiveEvals } from "../evals/live/run.ts";
 import { requestModelJson } from "./models/transport/index.ts";
 
 type FileSystem = typeof import("node:fs/promises");
+
+vi.mock("@opencharter/core/server/agent-network-diagnostics", async () => {
+  const { hasUnsafeAgentNetworkDiagnostics } =
+    await import("../../core/src/agent-startup.fixture.ts");
+  return {
+    hasUnsafeAgentNetworkDiagnostics: vi.fn(hasUnsafeAgentNetworkDiagnostics),
+  };
+});
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const original = await importOriginal<FileSystem>();
@@ -388,6 +397,48 @@ it("verifies prior spend before dispatch and refuses a missing journal", async (
   expect(await runLiveEvals(env, directory, emit)).toBe(false);
   expect(provider).not.toHaveBeenCalled();
   expect(emit).not.toHaveBeenCalled();
+});
+
+it("refuses unverifiable startup diagnostics without recording an attempt or reservation", async () => {
+  vi.mocked(hasUnsafeAgentNetworkDiagnostics).mockReturnValueOnce(true);
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+  expect(provider).not.toHaveBeenCalled();
+  expect(emit).not.toHaveBeenCalled();
+  expect(await readFile(journal, "utf8")).toBe(header());
+});
+
+it("rechecks diagnostics after recording an attempt and before reserving", async () => {
+  const realFs = await vi.importActual<FileSystem>("node:fs/promises");
+  vi.mocked(open).mockImplementationOnce(async (...args) => {
+    const file = await realFs.open(...args);
+    const sync = file.sync.bind(file);
+    vi.spyOn(file, "sync").mockImplementationOnce(async () => {
+      await sync();
+      vi.stubEnv("NODE_DEBUG", "http");
+    });
+    return file;
+  });
+
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+  expect(provider).not.toHaveBeenCalled();
+  expect(emit).not.toHaveBeenCalled();
+  expect(await readFile(journal, "utf8")).toBe(
+    header() + '{"kind":"attempt","id":"review-1","budgetUsdMicros":1000}\n',
+  );
+});
+
+it("rechecks diagnostics before reserving for the next case", async () => {
+  provider.mockImplementationOnce(async () => {
+    vi.stubEnv("NODE_DEBUG", "http");
+    return reply("200");
+  });
+
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+  expect(provider).toHaveBeenCalledOnce();
+  expect(emit.mock.calls).toEqual([
+    [{ caseId: firstCase, passed: true, costUsdMicros: 10 }],
+  ]);
+  expect(await readFile(journal, "utf8")).not.toContain(secondCase);
 });
 
 it("persists reservations before transport and emits only fixed case IDs and costs", async () => {

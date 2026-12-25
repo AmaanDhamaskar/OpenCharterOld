@@ -17,6 +17,11 @@ import { createAgentJobAdapters } from "../jobs/index.ts";
 import type { AgentJournalRow } from "../journal/schema.ts";
 import { createWorkerSweepExplainer } from "./index.ts";
 
+vi.mock(
+  "@opencharter/core/server/agent-network-diagnostics",
+  () => import("../../../../../packages/core/src/agent-startup.fixture.ts"),
+);
+
 vi.mock("../../../../../packages/agent/src/models/transport/index.ts");
 const provider = vi.mocked(requestModelJson);
 const providerKey = "synthetic-drafting-credential";
@@ -843,6 +848,29 @@ it("rejects an enrollment when authority is lost during its read", async () => {
   expect(f.factReads).toHaveLength(1);
   expect(f.exchanges).toEqual([]);
   expect(provider).not.toHaveBeenCalled();
+});
+
+it("declines a sweep explanation before reservation when diagnostics are enabled", async () => {
+  const f = await fixture();
+  provider.mockResolvedValue(f.model());
+  await f.guard.job(f.lease(), f.signal, async (ownership) => {
+    const invoke = await createWorkerSweepExplainer({
+      guard: f.guard,
+      ownership,
+      binding: f.binding(),
+      env: f.env,
+    });
+    expect(invoke).toBeDefined();
+    vi.stubEnv("SSLKEYLOGFILE", "fixture.keys");
+    await expect(invoke?.(f.request, f.signal)).resolves.toBeUndefined();
+    expect(f.exchanges).toEqual([]);
+    expect(f.durable.size).toBe(0);
+    expect(provider).not.toHaveBeenCalled();
+
+    vi.stubEnv("SSLKEYLOGFILE", undefined);
+    await expect(invoke?.(f.request, f.signal)).resolves.toEqual(f.result);
+    expect(provider).toHaveBeenCalledOnce();
+  });
 });
 
 it("declines a denied budget and a rollback reply", async () => {

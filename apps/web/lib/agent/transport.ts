@@ -5,6 +5,7 @@ import {
   encodeAgentRequest,
   type AgentWireRequest,
 } from "@opencharter/core";
+import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent-network-diagnostics";
 import { request as requestHttp, type IncomingMessage } from "node:http";
 import { request as requestHttps } from "node:https";
 import { z } from "zod";
@@ -129,6 +130,9 @@ function responseBody(response: IncomingMessage, signal: AbortSignal) {
 }
 
 export function createAgentWorkerTransport() {
+  if (hasUnsafeAgentNetworkDiagnostics())
+    throw new AgentRunError("unavailable");
+
   const secret = process.env.WORKER_SECRET;
   if (!secret || !secretPattern.test(secret))
     throw new AgentRunError("unavailable");
@@ -149,6 +153,8 @@ export function createAgentWorkerTransport() {
 
     return new Promise<ReadableStream<Uint8Array>>((resolve, reject) => {
       const fail = () => reject(new AgentRunError("unavailable"));
+      if (hasUnsafeAgentNetworkDiagnostics()) return fail();
+
       const outgoing = send(endpoint, {
         method: "POST",
         agent: false,

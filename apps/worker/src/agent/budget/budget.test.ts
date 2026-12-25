@@ -6,6 +6,11 @@ import { expect, it, vi } from "vitest";
 import { createGuardedModelCall } from "./index.ts";
 import type { BudgetDatabase } from "./rpc.ts";
 
+vi.mock(
+  "@opencharter/core/server/agent-network-diagnostics",
+  () => import("../../../../../packages/core/src/agent-startup.fixture.ts"),
+);
+
 const companyId = "00000000-0000-4000-8000-000000000000";
 const userId = "00000000-0000-4000-8000-000000000001";
 const membershipId = "00000000-0000-4000-8000-000000000002";

@@ -4,6 +4,52 @@ OpenCharter runs agent graphs and chat models without implicit tracing. The encr
 journal is the application audit trail. `runWithAgentPrivacy` in
 `packages/agent/src/privacy/runtime.ts` is the internal boundary for Node worker code.
 
+## Network diagnostics
+
+The Node web broker, private run history transport and worker model transport
+refuse credentialed dispatch when Node network diagnostics or TLS key logging
+are enabled. They check again immediately before dispatch, including after
+authorization or DNS lookup. The web paths return their fixed unavailable
+failure. Providers use the fixed transport failure reported through the model
+adapter. The worker also checks diagnostics before creating a model reservation
+for interactive calls, financing drafts or sweep explanations. If the check
+refuses the request at that point, it uses the existing denial or fallback with
+no budget charge. The worker retains the maximum charge for ambiguous outcomes
+after a reservation has been committed.
+
+Start both processes with `NODE_DEBUG`, `NODE_DEBUG_NATIVE` and
+`SSLKEYLOGFILE` unset or empty. Stop and restart any process launched with
+HTTP, HTTPS, HTTP2, NET or TLS debugging enabled because Node retains active
+debug categories after environment changes. Remove `--tls-keylog` from both
+the Node command line and `NODE_OPTIONS`. Node accepts underscore spellings and
+quoted flags in `NODE_OPTIONS`. The transports also refuse startup through
+`--env-file`, `--env-file-if-exists`, `--config-file` or the
+`--experimental-config-file` and `--experimental-default-config-file` aliases
+because those files can supply Node options. Use the service environment for
+deployment settings. The worker's `start` and `dev` commands load the optional
+repository-root `.env.local` after Node starts and before the worker imports its
+application code. Existing environment values take precedence. Values in this
+file cannot configure Node's startup, and unsafe diagnostic settings still
+block credentialed dispatch. Other `NODE_OPTIONS` such as
+`--enable-source-maps` work with these transports.
+
+Credentialed Agent requests require Linux with a readable `/proc/self/environ`.
+The guard uses that file to check the original process environment because
+Node can retain TLS key logging after startup code clears `NODE_OPTIONS`. It
+refuses dispatch when it cannot verify that environment.
+
+On macOS or Windows, run the web server and worker in a Linux VM or development
+container with procfs mounted to exercise protected Agent flows. Install the
+repository's Node 24 and pnpm versions there and follow the
+[M3 walkthrough](DEMO.md#m3-agent-core-exit-walkthrough).
+The transport unit tests can use a synthetic startup environment for their
+mocked requests. The real launch and startup checks run in isolated Node
+processes. The live-evaluation runner has its own
+[startup requirements](agent-evals.md#local-milestone-review).
+
+The guard uses Node built-ins. OpenCharter is AGPL-3.0-or-later and the change
+adds no dependencies.
+
 ## Integration
 
 - Call `runWithAgentPrivacy(instance, method, ...args)` with the concrete compiled state graph

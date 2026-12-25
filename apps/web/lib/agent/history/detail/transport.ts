@@ -7,6 +7,7 @@ import {
   parseAgentHistoryResponse,
   type AgentHistoryRequest,
 } from "@opencharter/core";
+import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent-network-diagnostics";
 import { validateHeaderName, validateHeaderValue } from "node:http";
 import { createConnection, isIP, type Socket } from "node:net";
 import { connect } from "node:tls";
@@ -137,6 +138,7 @@ function connectToWorker(endpoint: URL) {
 export function createHistoryWorkerTransport() {
   const secret = process.env.WORKER_SECRET;
   if (
+    hasUnsafeAgentNetworkDiagnostics() ||
     process.env.WEB_AGENT_HISTORY_ENABLED !== "1" ||
     !secret ||
     !secretPattern.test(secret)
@@ -179,6 +181,9 @@ export function createHistoryWorkerTransport() {
     );
 
     try {
+      if (hasUnsafeAgentNetworkDiagnostics())
+        throw new AgentRunError("unavailable");
+
       // A dedicated connection lets us verify peer EOF even after Content-Length.
       const socket = connectToWorker(endpoint);
       const cancel = () => socket.destroy();
