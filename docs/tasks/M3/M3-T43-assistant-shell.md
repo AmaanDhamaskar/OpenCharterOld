@@ -68,3 +68,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #351 at bc6fd86. Hosted run 51734439634 passed. Independent review assigned. Real Lumen and Vault citation flows passed after preserving the authenticated request context for final stream checks.
 
 - changes_requested — Round 1 on PR #351. Validate the options payload, restore focus after resizing and isolate repeated browser attempts. Verify history and sign-out while an answer is visible.
+
+- changes_requested — Fix 1 assigned at bc6fd86. Address all four findings with focused coverage. Retain the real production worker walkthrough.
