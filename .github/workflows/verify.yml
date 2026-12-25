@@ -87,6 +87,9 @@ jobs:
       - name: Test concurrent sweep dispatch and authority changes
         timeout-minutes: 4
         run: bash scripts/db/agent_run_authority_race.sh --sweeps
+      - name: Test concurrent sweep and interactive model reservations
+        timeout-minutes: 4
+        run: bash scripts/db/agent_run_authority_race.sh --sweep-metering
 
   secrets:
     runs-on: ubuntu-24.04
