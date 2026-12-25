@@ -45,7 +45,6 @@ export function createWorkerAgentOptions(
     const options = {
       env,
       companyKeys: loadMasterKey(),
-      readWrappedCompanyKey: supabase.readWrappedCompanyKey,
     };
     const assistant = createWorkerAssistant({
       ...options,

@@ -48,17 +48,23 @@ worker adapters. The worker and OpenCharter packages use AGPL-3.0-or-later.
 The existing LangGraph, LangChain Core, LangSmith and Zod dependencies use MIT.
 This integration adds no dependencies or settings.
 
-## Disposable gateway verification
+## Journal keys through PostgREST
 
 Migration 00700 revoked the service role's direct access to
-`public.company_keys`. The private route attempts that table read after
-acquiring the run. The journal can verify an empty manifest, but the first
-checkpoint cannot acquire the wrapped key through that lookup. The private
-route needs a shared, authority-bound resolver before interactive requests
-can complete in production.
+`public.company_keys`. The old route could acquire a run and confirm an
+empty manifest, then fail to obtain the wrapped key for the first checkpoint.
+Migration 05210 gives the worker a service-only resolver bound to the company,
+run, actor, exact membership version and verified Auth session.
 
-The disposable Auth and PostgREST probe retains the table denial and injects
-the fixture's exact wrapped key through the existing private resolver
-interface. The model-disabled assistant then verifies an exact Vault citation
-and returns an incomplete result for missing evidence. Independent database
-connections confirm the checkpoint sequence and ownership release. Fixture key material stays in the disposable test process, and the service-role table restriction remains in force.
+The first checkpoint can initialize a key using the live invocation and a
+fresh wrapped candidate. The worker confirms the returned envelope through a
+separate read before use. An existing Vault envelope wins. Recovery reads
+use the current authorized session and request the stored envelope, including
+for a terminal run viewed by the same actor from a later session. Sensitive
+history release still requires the separate audit and confirmation.
+
+Deploy migration 05210 and keep the existing `APP_ENCRYPTION_KEY`, service-role
+credential and verified commit-only gateway settings. The existing dependencies and licences apply. The hosted probe verifies direct table denial,
+a new key on a company with no key, encrypted checkpoints, a cited answer,
+missing evidence, and authentication of terminal journal data from a later
+Auth session. See [journal keys](agent-journal-keys.md).

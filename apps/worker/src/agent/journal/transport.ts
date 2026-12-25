@@ -20,6 +20,7 @@ const jsonType =
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const procedures = {
   append: "append_agent_run_event",
+  key: "resolve_agent_run_journal_key",
   manifest: "read_agent_run_manifest",
   read: "read_agent_run_events",
   reserve: "reserve_agent_model_call",
@@ -191,6 +192,7 @@ export function createJournalTransport(env: NodeJS.ProcessEnv) {
         }
         const limit = {
           append: 1024,
+          key: 1024,
           manifest: 2048,
           reserve: 1024,
           settle: 1024,

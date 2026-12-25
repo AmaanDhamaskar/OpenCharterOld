@@ -119,14 +119,16 @@ export async function verifyInvocationGateway({
   }
 
   try {
+    const email = `${randomUUID()}@example.test`;
+    const password = `Aa1!${randomBytes(32).toString("base64url")}`;
     const account = await json(
       "/auth/v1/admin/generate_link",
       serviceKey,
       "Could not create the fictional invocation account.",
       {
         type: "signup",
-        email: `${randomUUID()}@example.test`,
-        password: `Aa1!${randomBytes(32).toString("base64url")}`,
+        email,
+        password,
       },
     );
     requireCheck(
@@ -901,6 +903,23 @@ export async function verifyInvocationGateway({
          array['record'], '${assistantMembershipUpdatedAt}');`,
       deadline,
     );
+    const history = await json(
+      "/auth/v1/token?grant_type=password",
+      anonKey,
+      "Could not sign in for the fictional history read.",
+      { email, password },
+    );
+    requireCheck(
+      typeof history?.access_token === "string",
+      "The fictional history sign-in receipt is invalid.",
+    );
+    const reader = claimsSchema.safeParse(readClaims(history.access_token));
+    requireCheck(
+      reader.success &&
+        reader.data.sub === userId &&
+        reader.data.session_id !== claims.session_id,
+      "The fictional history viewer did not have a distinct session.",
+    );
     await verifyAssistantGateway({
       env: {
         ...verified,
@@ -914,6 +933,7 @@ export async function verifyInvocationGateway({
       membershipUpdatedAt: assistantMembershipUpdatedAt,
       originalSessionId: claims.session_id,
       accessToken,
+      historyToken: history.access_token,
       serviceKey,
       deadline,
       query,

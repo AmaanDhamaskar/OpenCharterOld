@@ -1,7 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { createWorkerAssistant } from "../apps/worker/src/agent/assistant/index.ts";
-import { createAgentRouteSupabase } from "../apps/worker/src/agent/http/supabase.ts";
+import { createWorkerAgentOptions } from "../apps/worker/src/agent/http/worker.ts";
 import type { createAgentInvocationGuard } from "../apps/worker/src/agent/invocations/index.ts";
 import {
   AgentJournalError,
@@ -30,6 +29,7 @@ type Options = {
   membershipUpdatedAt: string;
   originalSessionId: string;
   accessToken: string;
+  historyToken: string;
   serviceKey: string;
   deadline: AbortSignal;
   query(sql: string, signal: AbortSignal): Promise<string>;
@@ -37,42 +37,24 @@ type Options = {
   requireCheck(condition: unknown, message: string): asserts condition;
 };
 
-function assistantFixture(
-  env: NodeJS.ProcessEnv,
-  companyId: string,
-  userId: string,
-) {
+function assistantFixture(env: NodeJS.ProcessEnv) {
   const old = process.env.APP_ENCRYPTION_KEY;
   const master = randomBytes(32);
-  const key = generateCompanyKey();
   try {
     process.env.APP_ENCRYPTION_KEY = master.toString("base64");
     const companyKeys = loadMasterKey();
-    const wrapped = companyKeys.wrapCompanyKey(companyId, key);
-    // Inject the same synthetic envelope used by the Vault fixture.
-    const options = {
-      env,
-      companyKeys,
-      async readWrappedCompanyKey(id: string, signal: AbortSignal) {
-        signal.throwIfAborted();
-        if (id !== companyId) throw new Error("Fictional key unavailable.");
-        return wrapped;
-      },
-    };
+    const { worker } = createWorkerAgentOptions({
+      ...env,
+      WORKER_AGENT_RUN_ENABLED: "1",
+      WORKER_SECRET: randomBytes(32).toString("base64url"),
+    });
     return {
-      wrapped,
-      assistant: createWorkerAssistant({
-        ...options,
-        async interpretFinancingOffline() {
-          throw new Error("Unexpected assistant gateway financing request.");
-        },
-      }),
-      journal: createAgentJournal(options),
-      evidence: assistantEvidence(companyId, userId, key),
+      worker,
+      companyKeys,
+      journal: createAgentJournal({ env, companyKeys }),
     };
   } finally {
     master.fill(0);
-    key.fill(0);
     if (old === undefined) delete process.env.APP_ENCRYPTION_KEY;
     else process.env.APP_ENCRYPTION_KEY = old;
   }
@@ -87,49 +69,17 @@ export async function verifyAssistantGateway({
   membershipUpdatedAt,
   originalSessionId,
   accessToken,
+  historyToken,
   serviceKey,
   deadline,
   query,
   request,
   requireCheck,
 }: Options) {
-  const { assistant, evidence, journal, wrapped } = assistantFixture(
-    env,
-    companyId,
-    userId,
-  );
-  const supabase = createAgentRouteSupabase(env);
+  const { worker, journal, companyKeys } = assistantFixture(env);
   requireCheck(
-    journal && assistant && supabase,
+    journal && worker,
     "Could not configure the disposable assistant.",
-  );
-
-  const initialized = await request(
-    "/rest/v1/rpc/ensure_vault_company_key",
-    serviceKey,
-    {
-      p_company_id: companyId,
-      p_actor_id: userId,
-      p_workspace_scope: "record",
-      p_privileged: false,
-      p_wrapped_key: wrapped,
-    },
-  );
-  requireCheck(initialized.ok, "Could not initialize the fictional vault key.");
-  requireCheck(
-    isDeepStrictEqual(await initialized.json(), wrapped),
-    "The disposable Vault and assistant keys differ.",
-  );
-  await query(evidence.sql, deadline);
-
-  const denied = await request(
-    `/rest/v1/company_keys?select=company_id,wrapped_key&company_id=eq.${companyId}`,
-    serviceKey,
-  );
-  await denied.body?.cancel();
-  requireCheck(
-    denied.status === 403,
-    "The service credential gained direct company key access.",
   );
 
   const run = {
@@ -190,57 +140,60 @@ export async function verifyAssistantGateway({
 
   const probe = await register("Starlight");
   const probeSession = { run, runId: probe.binding.runId, accessToken };
-  await guard.interactive(
-    probeSession,
+  await guard.interactive(probeSession, deadline, async (owner) => {
+    await owner.verify(owner.signal);
+    const initial = await stage(
+      "The initial assistant manifest was rejected.",
+      () => journal.recover(probeSession, owner.signal),
+    );
+    requireCheck(
+      initial.runStatus === "running" &&
+        initial.committedLastSequence === 0 &&
+        initial.references.length === 0,
+      "The initial assistant manifest does not describe an empty running journal.",
+    );
+    const staleSession: AgentJournalSession = {
+      ...probeSession,
+      run: { ...run, membershipId: randomUUID() },
+    };
+    const stale = journal.recover(staleSession, owner.signal);
+    const staleDenied = await stale.then(
+      () => false,
+      (error: unknown) =>
+        error instanceof AgentJournalError && error.code === "denied",
+    );
+    requireCheck(
+      staleDenied,
+      "The assistant journal accepted a substituted grant.",
+    );
+    const plaintext = Buffer.from("Fictional checkpoint transport probe");
+    try {
+      const readOnlyDenied = await journal
+        .prepare(
+          probeSession,
+          { sequence: 1, purpose: "checkpoint" },
+          plaintext,
+          owner.signal,
+        )
+        .then(
+          () => false,
+          (error: unknown) =>
+            error instanceof AgentJournalError &&
+            error.code === "unavailable",
+        );
+      requireCheck(
+        readOnlyDenied,
+        "A read-only journal lookup accepted a missing company key.",
+      );
+    } finally {
+      plaintext.fill(0);
+    }
+  });
+  const noKey = await query(
+    `select count(*) = 0 from public.company_keys where company_id = '${companyId}';`,
     deadline,
-    async (owner) => {
-      await owner.verify(owner.signal);
-      const initial = await stage(
-        "The initial assistant manifest was rejected.",
-        () => journal.recover(probeSession, owner.signal),
-      );
-      requireCheck(
-        initial.runStatus === "running" &&
-          initial.committedLastSequence === 0 &&
-          initial.references.length === 0,
-        "The initial assistant manifest does not describe an empty running journal.",
-      );
-      const staleSession: AgentJournalSession = {
-        ...probeSession,
-        run: { ...run, membershipId: randomUUID() },
-      };
-      const stale = journal.recover(staleSession, owner.signal);
-      const staleDenied = await stale.then(
-        () => false,
-        (error: unknown) =>
-          error instanceof AgentJournalError && error.code === "denied",
-      );
-      requireCheck(
-        staleDenied,
-        "The assistant journal accepted a substituted grant.",
-      );
-      const plaintext = Buffer.from("Fictional checkpoint transport probe");
-      try {
-        const prepared = await stage(
-          "The first assistant checkpoint could not be prepared.",
-          () =>
-            journal.prepare(
-              probeSession,
-              { sequence: 1, purpose: "checkpoint" },
-              plaintext,
-              owner.signal,
-            ),
-        );
-        await stage(
-          "The first assistant checkpoint could not be committed.",
-          () => journal.append(probeSession, prepared, owner.signal),
-        );
-      } finally {
-        plaintext.fill(0);
-      }
-    },
-    () => "succeeded",
   );
+  requireCheck(noKey === "t", "A read-only lookup initialized a company key.");
 
   const runAssistant = async (question: string) => {
     const accepted = await register(question);
@@ -249,7 +202,7 @@ export async function verifyAssistantGateway({
     const recheck = await stage(
       "Could not confirm the fictional assistant registration.",
       () =>
-        supabase.confirmRegistration(
+        worker.confirmRegistration(
           accepted,
           accessToken,
           originalSessionId,
@@ -258,7 +211,7 @@ export async function verifyAssistantGateway({
     );
     const frames: Uint8Array[] = [];
     await stage("The assistant rejected the fictional request.", async () => {
-      await assistant({
+      await worker.assistant({
         bytes,
         registration: { request: accepted, originalSessionId, accessToken },
         mode: "start",
@@ -302,8 +255,72 @@ export async function verifyAssistantGateway({
       durable === "t",
       "The assistant did not commit its journal and release ownership.",
     );
+    const recovered = await journal.recover(
+      { run, runId, accessToken: historyToken },
+      deadline,
+    );
+    requireCheck(
+      recovered.runStatus === "succeeded" &&
+        recovered.committedLastSequence > 1 &&
+        recovered.references.length === recovered.committedLastSequence,
+      "The later Auth session did not authenticate the terminal journal.",
+    );
     return result;
   };
+
+  const missing = await runAssistant("unrecordedzircon");
+  requireCheck(
+    missing.kind === "incomplete" && missing.reason === "missing_evidence",
+    "The production assistant did not report missing evidence.",
+  );
+
+  // The worker initialized the key. Vault must retain that same envelope.
+  const candidate = generateCompanyKey();
+  const wrapped = (() => {
+    try {
+      return companyKeys.wrapCompanyKey(companyId, candidate);
+    } finally {
+      candidate.fill(0);
+    }
+  })();
+  const selected = await request(
+    "/rest/v1/rpc/ensure_vault_company_key",
+    serviceKey,
+    {
+      p_company_id: companyId,
+      p_actor_id: userId,
+      p_workspace_scope: "record",
+      p_privileged: false,
+      p_wrapped_key: wrapped,
+    },
+  );
+  requireCheck(
+    selected.ok,
+    "Vault could not open the initialized company key.",
+  );
+  const stored: unknown = await selected.json();
+  requireCheck(
+    !isDeepStrictEqual(stored, wrapped),
+    "The first assistant run did not initialize the canonical company key.",
+  );
+  const key = companyKeys.unwrapCompanyKey(companyId, stored);
+  const evidence = (() => {
+    try {
+      return assistantEvidence(companyId, userId, key);
+    } finally {
+      key.fill(0);
+    }
+  })();
+  await query(evidence.sql, deadline);
+  const denied = await request(
+    `/rest/v1/company_keys?select=company_id,wrapped_key&company_id=eq.${companyId}`,
+    serviceKey,
+  );
+  await denied.body?.cancel();
+  requireCheck(
+    denied.status === 403,
+    "The service credential gained direct company key access.",
+  );
 
   const answer = await runAssistant("Starlight");
   requireCheck(
@@ -315,10 +332,5 @@ export async function verifyAssistantGateway({
       answer.vault.original[0].page === 1 &&
       answer.vault.original[0].quote === evidence.quote,
     "The production assistant did not cite the exact fictional page.",
-  );
-  const missing = await runAssistant("unrecordedzircon");
-  requireCheck(
-    missing.kind === "incomplete" && missing.reason === "missing_evidence",
-    "The production assistant did not report missing evidence.",
   );
 }
