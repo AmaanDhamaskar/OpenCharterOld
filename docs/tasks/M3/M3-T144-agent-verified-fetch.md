@@ -1,0 +1,43 @@
+# M3-T144 Isolate credentialed Agent HTTPS from the global pool
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T144-agent-verified-fetch |
+| Base | milestone/M3 |
+| Depends on | T138 |
+| Requirements | AG-1, AG-5, AG-9, ROLE-4 |
+| Security-sensitive | yes |
+
+## Goal
+
+Provide one reusable Node-only request path for the [T139 finding](../../reviews/tasks/M3-T139.md) and related Agent reads. Node can reuse an earlier pooled connection even after certificate verification has been re-enabled.
+
+## Scope
+
+New modules under packages/core/src for a narrowly scoped Agent Supabase fetch helper, the Node-only export in packages/core/package.json, dedicated tests and docs/agent-https.md. Leave the existing diagnostic guard and all application clients unchanged. No browser exports, general purpose HTTP client or dependencies.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the T138 diagnostics guard before dispatch and reject insecure ambient TLS for HTTPS. Use a fresh, explicitly certificate- and hostname-verified native HTTPS request independent of all global pools, with no redirects, caching or retries. Limit destinations to caller-configured HTTPS or existing 127.0.0.1 HTTP development endpoints. Preserve ordinary local fetch behavior for the latter. Avoid logging request information, returning raw errors or exposing secrets.
+- [ ] Provide a documented, fetch-compatible surface for the actual Supabase Auth and Data API inputs used by the worker and web, including URL and string inputs, GET and JSON POST, headers and abort signals. Preserve statuses, response headers and streaming byte limits imposed by consumers. Fail closed for unsupported inputs. Request identity encoding, reject unexpected content coding and clean up on cancellation, abort or incomplete replies. Keep the new API Node-only and narrowly scoped.
+- [ ] Test with synthetic local peers and mocks. Warm the default pool without credentials against an untrusted HTTPS peer with certificate verification disabled in isolation. Restore verification and demonstrate that no protected request reaches it. Check verified success, refusal under unsafe settings, redirect denial, response and cancellation behavior. Generate and discard any ephemeral keys without logging or committing them.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Shared prerequisite for T139 and related credentialed Agent transports. Keep peer verification independent of prior connections.

@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T142-ledger-agent-transport |
 | Base | milestone/M3 |
-| Depends on | T138, T139, T140, T141 |
+| Depends on | T138, T139, T140, T141, T144 |
 | Requirements | AG-1, AG-9, EQ-9, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T141 inventory identified a separate credentialed page path in the Node-only core reader. Verify it after the shared worker and web guards.
+
+- todo — Also depends on M3-T144. Use the isolated request helper for Agent ledger reads.

@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T143-web-evidence-dispatch |
 | Base | milestone/M3 |
-| Depends on | T140 |
+| Depends on | T140, T144 |
 | Requirements | AG-1, AG-5, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — The orchestrator traced additional requests inside shared web adapters after T140's delegation checks. Separate from T142's ledger work.
+
+- todo — Also depends on M3-T144. Use the isolated request helper for inherited Agent requests.
