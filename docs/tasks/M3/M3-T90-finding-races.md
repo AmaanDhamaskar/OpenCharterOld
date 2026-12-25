@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T90-finding-races |
 | Base | milestone/M3 |
 | Depends on | T73, T89 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #349 at 9811249. Hosted run 51698943380 passed. Independent review assigned. Round 2 checks direct mutation-policy probes alongside existing role ACL checks.
 
 - in_review — APPROVE. Hosted run 51698943380 passed. Round 2 approved. Observed live PostgreSQL waits, both commit orders for dismissals, stale facts and complete fixture RLS checks.
+
+- done — PR #349 squash-merged at fad9bd2. Round 2 approved. Observed live PostgreSQL waits, both commit orders for dismissals, stale facts and complete fixture RLS checks.
