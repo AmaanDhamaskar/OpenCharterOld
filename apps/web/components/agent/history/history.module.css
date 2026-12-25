@@ -1,0 +1,43 @@
+.stack,
+.facts {
+  display: grid;
+  gap: 0.625rem;
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.stack > h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.25rem;
+  padding-block: 0.375rem;
+}
+
+.facts dt {
+  color: var(--oc-text-secondary);
+  font-size: 0.875rem;
+}
+
+.verbatim {
+  white-space: pre-wrap;
+}
+
+.versions {
+  list-style: decimal;
+  padding-inline-start: 1.5rem;
+}
+
+.versions h3,
+.versions h4 {
+  font-weight: 600;
+}
+
+.versions > li + li {
+  margin-block-start: 0.75rem;
+}
