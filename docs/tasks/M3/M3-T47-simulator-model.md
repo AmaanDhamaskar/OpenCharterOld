@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T47-simulator-model |
 | Base | milestone/M3 |
 | Depends on | T22, T25, T40, T41, T115, T125 |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #370. Session fingerprint requires a decision record. A missing worker origin can leave the option visible.
 
 - changes_requested — Fix 1 assigned at 5f5a342. Record decision 0024 for simulator session continuity and verify the transport configuration before offering the agent option.
+
+- in_review — PR #370 at fd669a7. Hosted run 51766755337 passed. Independent review assigned. Round 2 checks transport configuration before offering agent interpretation. Decision 0024 covers the simulator bearer fingerprint.
