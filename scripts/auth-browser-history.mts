@@ -59,10 +59,7 @@ export async function verifyHistoryAuditCommits({
 
   async function auth(path: string, key: string, body: object) {
     const response = await post(path, key, body);
-    requireCheck(
-      response.ok,
-      "Could not establish disposable history sessions.",
-    );
+    requireCheck(response.ok, "Could not establish history sessions.");
     return response.json();
   }
 
@@ -119,24 +116,19 @@ export async function verifyHistoryAuditCommits({
       type: "signup",
       token_hash: account.hashed_token,
     });
-    const returning = await auth(
-      "/auth/v1/token?grant_type=password",
-      anonKey,
-      { email, password },
-    );
+    const passwordGrant = "/auth/v1/token?grant_type=password";
+    const returning = await auth(passwordGrant, anonKey, { email, password });
     requireCheck(
       typeof original?.access_token === "string" &&
         typeof returning?.access_token === "string",
       "The fictional history sign-in receipts are invalid.",
     );
-    const initiatingClaims = claimsSchema.parse(
-      readClaims(original.access_token),
-    );
+    const initiator = claimsSchema.parse(readClaims(original.access_token));
     const claims = claimsSchema.parse(readClaims(returning.access_token));
     const actorId = claims.sub;
     requireCheck(
-      actorId === initiatingClaims.sub &&
-        claims.session_id !== initiatingClaims.session_id,
+      actorId === initiator.sub &&
+        claims.session_id !== initiator.session_id,
       "The fictional history sessions do not share the expected actor.",
     );
 
@@ -146,7 +138,7 @@ export async function verifyHistoryAuditCommits({
       values ('${companyId}', 'Fictional History Audit Company');
       insert into public.memberships (id, company_id, user_id, role, workspace_scopes, updated_at)
       values ('${membershipId}', '${companyId}', '${actorId}', 'admin', array['compliance'], '${membershipUpdatedAt}');
-      set local request.jwt.claims = '${JSON.stringify(initiatingClaims)}';
+      set local request.jwt.claims = '${JSON.stringify(initiator)}';
       set local role authenticated;
       select run_id from public.create_agent_run(
         '${companyId}', '${actorId}', '${membershipId}', '${membershipUpdatedAt}',
@@ -188,7 +180,7 @@ export async function verifyHistoryAuditCommits({
     await requireDenied(
       {
         ...audit,
-        p_verified_claims: initiatingClaims,
+        p_verified_claims: initiator,
       },
       "Another session confirmed the committed history audit.",
     );
@@ -247,7 +239,7 @@ export async function verifyHistoryAuditCommits({
     );
     requireCheck(
       history.registration.binding.requestId === requestId &&
-        history.registration.originalSessionId === initiatingClaims.session_id &&
+        history.registration.originalSessionId === initiator.session_id &&
         history.viewerClaims.session_id === claims.session_id,
       "The history worker did not preserve session provenance.",
     );
@@ -271,11 +263,8 @@ export async function verifyHistoryAuditCommits({
       { ...audit, p_last_sequence: 2 },
       "The old history audit was confirmed against the new head.",
     );
-    const stale = await history.auditRead(1, deadline).then(
-      () => false,
-      () => true,
-    );
-    requireCheck(stale, "The history worker accepted a stale head.");
+    const stale = await history.auditRead(1, deadline).catch(() => null);
+    requireCheck(stale === null, "The history worker accepted a stale head.");
     return;
   } catch (error) {
     if (error instanceof CheckFailure) throw error;
