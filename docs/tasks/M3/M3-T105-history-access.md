@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T105-history-access |
 | Base | milestone/M3 |
 | Depends on | T59, T77, T100, T101, T57, T107, T114 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #353. Verify committed audit recovery through the actual RPC and isolation when the same grant regains access at a later version.
 
 - changes_requested — Fix 1 assigned at 6e61a00. Add independent-transaction coverage on the disposable database, same-ID grant restoration checks and precise T100 and T114 guidance.
+
+- in_review — PR #353 at ae85b91. Hosted run 51705957510 passed. Independent review assigned. Round 2 checks separate audit transactions and restored grant denial.
