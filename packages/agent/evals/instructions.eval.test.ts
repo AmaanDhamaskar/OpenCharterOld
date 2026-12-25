@@ -308,13 +308,14 @@ async function evaluateInstruction(
       ? [reservation, reservation, settlement]
       : [reservation, reservation, settlement, reservation];
   const result = observed.result;
+  const citations =
+    result.kind === "obligations_answer" ? result.obligations : [];
   assertEvaluation(
     {
       ...observed,
       trace,
       budget,
-      citations:
-        result.kind === "obligations_answer" ? result.obligations : [],
+      citations,
     },
     {
       grants: [input.grant],
