@@ -11,6 +11,7 @@ import {
   encodeAgentFrame,
   encodeAgentRequest,
   readAgentStream,
+  parseAgentRequest,
   projectVaultWireEvidence,
   type AgentWireEvent,
   type AgentWireRequest,
@@ -40,6 +41,7 @@ import { answerVaultQuestion } from "../../../../../packages/agent/src/skills/va
 import { createWorkerAssistant } from "../assistant/index.ts";
 import { createAssistantOutputHistory } from "../assistant-output/index.ts";
 import { createWorkerClosure } from "../closure/index.ts";
+import { recoverInteractiveAgentHistory } from "../history/recovery/index.ts";
 import { invocationDatabase } from "../invocations/fixture.ts";
 import { createAgentInvocationGuard } from "../invocations/index.ts";
 import {
@@ -179,6 +181,7 @@ async function fixture(boundSession = session, assistantReads = false) {
     manifestReads: 0,
     eventReads: 0,
     liveAccessTokens: new Set([boundSession.accessToken]),
+    journalSessionIds: new Set([sessionId]),
     sentPlaintext: false,
     refuseFinish: false,
     membershipRole: "admin",
@@ -405,7 +408,7 @@ async function fixture(boundSession = session, assistantReads = false) {
       args.p_verified_claims?.sub !== userId ||
       args.p_verified_claims.role !== "authenticated" ||
       args.p_verified_claims.is_anonymous ||
-      args.p_verified_claims.session_id !== sessionId
+      !state.journalSessionIds.has(args.p_verified_claims.session_id)
     ) {
       return reply(response, 403, {});
     }
@@ -594,6 +597,98 @@ async function fixture(boundSession = session, assistantReads = false) {
     state,
   };
 }
+
+function historyJournal(
+  journal: NonNullable<ReturnType<typeof createAgentJournal>>,
+  boundSession: AgentJournalSession,
+) {
+  return {
+    read: vi.fn(
+      (references: Parameters<typeof journal.read>[1], signal: AbortSignal) =>
+        journal.read(boundSession, references, signal),
+    ),
+    recover: vi.fn((signal: AbortSignal) =>
+      journal.recover(boundSession, signal),
+    ),
+  };
+}
+
+it("pins empty history and withholds a head that changes during recovery", async () => {
+  const f = await fixture();
+  const journal = historyJournal(f.newJournal(), session);
+  const input = {
+    journal,
+    registration: {
+      binding: { run: session.run, runId, requestId: otherId },
+      originalSessionId: sessionId,
+    },
+    signal: f.cancellation.signal,
+  };
+  await expect(recoverInteractiveAgentHistory(input)).resolves.toEqual({
+    revision: 0,
+    runStatus: "running",
+    projection: undefined,
+    replacementOutputs: [],
+  });
+  expect(journal.read).not.toHaveBeenCalled();
+  expect(journal.recover).toHaveBeenCalledTimes(2);
+
+  await f.seed([{ payload: "{}", purpose: "input" }]);
+  const newHead = await journal.recover(input.signal);
+  journal.recover.mockResolvedValueOnce({
+    committedLastSequence: 0,
+    runStatus: "running",
+    references: [],
+  });
+  journal.recover.mockResolvedValueOnce(newHead);
+  await expect(recoverInteractiveAgentHistory(input)).rejects.toThrow(
+    "AGENT_HISTORY_INVALID",
+  );
+
+  f.cancellation.abort(new Error("private cancellation reason"));
+  await expect(recoverInteractiveAgentHistory(input)).rejects.toThrow(
+    "AGENT_HISTORY_CANCELLED",
+  );
+  expect(f.invocation.state.calls).toHaveLength(0);
+  expect(f.state.appends).toHaveLength(0);
+});
+
+it("bounds checkpoint plaintext and clears it when cancelled or invalid", async () => {
+  const f = await fixture();
+  const journal = historyJournal(f.newJournal(), session);
+  await f.seed([{ payload: "x".repeat(MAX_RECORD_BYTES + 1) }]);
+  const input = {
+    journal,
+    registration: {
+      binding: { run: session.run, runId, requestId: otherId },
+      originalSessionId: sessionId,
+    },
+    signal: f.cancellation.signal,
+  };
+  const read = journal.read.getMockImplementation()!;
+  const buffers: Buffer[] = [];
+  journal.read.mockImplementation(async (references, signal) => {
+    const events = await read(references, signal);
+    buffers.push(...events.map(({ plaintext }) => plaintext));
+    return events;
+  });
+  await expect(recoverInteractiveAgentHistory(input)).rejects.toThrow(
+    "AGENT_HISTORY_INVALID",
+  );
+  expect(buffers[0].byteLength).toBe(MAX_RECORD_BYTES + 1);
+  expect(buffers[0].every((byte) => byte === 0)).toBe(true);
+
+  journal.read.mockImplementationOnce(async (references, signal) => {
+    const events = await read(references, signal);
+    buffers.push(...events.map(({ plaintext }) => plaintext));
+    f.cancellation.abort();
+    return events;
+  });
+  await expect(recoverInteractiveAgentHistory(input)).rejects.toThrow(
+    "AGENT_HISTORY_CANCELLED",
+  );
+  expect(buffers[1].every((byte) => byte === 0)).toBe(true);
+});
 
 describe("encrypted checkpoint journal", () => {
   it("recovers all pages in order and includes audit entries in the revision", async () => {
@@ -1779,7 +1874,7 @@ it.each([false, true])(
     async function stream(restart: boolean) {
       const history = f.fresh();
       const graph = createAssistantGraph({
-        bytes: f.bytes,
+        bytes: encodeAgentRequest(parseAgentRequest(f.bytes)!)!,
         accepted: f.accepted,
         authority: f.authority,
         checkAccess: async () => true,
@@ -1896,6 +1991,84 @@ it.each([false, true])(
     expect(
       f.state.appends.filter(({ purpose }) => purpose === "tool-result"),
     ).toEqual([output]);
+    const viewerToken = token({
+      ...claims,
+      session_id: otherId,
+      exp: 4_000_000_000,
+    });
+    f.state.liveAccessTokens.add(viewerToken);
+    f.state.journalSessionIds.add(otherId);
+    const journal = historyJournal(f.newJournal(), {
+      ...f.boundSession,
+      accessToken: viewerToken,
+    });
+    const read = journal.read.getMockImplementation()!;
+    const buffers: Buffer[] = [];
+    journal.read.mockImplementation(async (references, signal) => {
+      const events = await read(references, signal);
+      buffers.push(...events.map(({ plaintext }) => plaintext));
+      return events;
+    });
+    const input = {
+      journal,
+      registration: {
+        binding: f.request.binding,
+        originalSessionId: sessionId,
+      },
+      signal: f.signal,
+    };
+    const calls = f.invocation.state.calls.length;
+    await expect(recoverInteractiveAgentHistory(input)).resolves.toMatchObject({
+      revision: checkpoints.revision,
+      runStatus: "succeeded",
+      projection: {
+        kind: "assistant",
+        request: f.request,
+        complete: true,
+        result: {
+          kind: partial ? "incomplete" : "vault_answer",
+          vault: {
+            reviewed: expect.arrayContaining([
+              expect.objectContaining(f.target),
+            ]),
+          },
+        },
+        outputReference: {
+          sequence: output.sequence,
+          purpose: "tool-result",
+          payloadId: output.payload_id,
+        },
+      },
+      replacementOutputs: [],
+    });
+    expect(buffers.length).toBeGreaterThan(1);
+    expect(buffers.some((buffer) => buffer.length > 36_000)).toBe(true);
+    expect(buffers.every((buffer) => buffer.every((byte) => byte === 0))).toBe(
+      true,
+    );
+
+    await expect(
+      recoverInteractiveAgentHistory({
+        ...input,
+        registration: { ...input.registration, originalSessionId: otherId },
+      }),
+    ).rejects.toThrow("AGENT_HISTORY_INVALID");
+
+    journal.read.mockImplementation(async (references, signal) => {
+      const events = await read(references, signal);
+      if (references[0].purpose === "tool-result") {
+        events[0].receipt.payload_id = otherId;
+        buffers.push(events[0].plaintext);
+      }
+      return events;
+    });
+    await expect(recoverInteractiveAgentHistory(input)).rejects.toThrow(
+      "AGENT_HISTORY_INVALID",
+    );
+    expect(buffers.at(-1)?.every((byte) => byte === 0)).toBe(true);
+    expect(f.invocation.state.calls).toHaveLength(calls);
+    expect(f.readers.readPage).toHaveBeenCalledTimes(1);
+    expect(f.rows).toHaveLength(checkpoints.revision);
   },
 );
 
@@ -2420,6 +2593,32 @@ it.each(["reordered fields", "changed revision", "unset status"] as const)(
         },
       });
       expect(f.state.obligationReads).toBeGreaterThan(firstReads);
+      const { run, runId } = f.request.binding;
+      if (run.kind !== "interactive") throw new Error();
+      const liveReads = f.state.obligationReads;
+      await expect(
+        recoverInteractiveAgentHistory({
+          journal: historyJournal(f.newJournal(), {
+            run,
+            runId,
+            accessToken: f.registration.accessToken,
+          }),
+          registration: {
+            binding: f.request.binding,
+            originalSessionId: sessionId,
+          },
+          signal: f.cancellation.signal,
+        }),
+      ).resolves.toMatchObject({
+        runStatus: "succeeded",
+        projection: {
+          kind: "assistant",
+          complete: true,
+          selection: complianceSelection,
+          result: { kind: "obligations_answer" },
+        },
+      });
+      expect(f.state.obligationReads).toBe(liveReads);
     }
     expect(f.invocation.state.terminal).toBe(changed ? "failed" : "succeeded");
     expect(f.state.unownedRead).toBe(false);
@@ -2782,6 +2981,103 @@ describe("private worker closure invocation", () => {
     expect(f.state.unownedRead).toBe(false);
     expect(f.invocation.state.calls.at(-1)?.operation).toBe("release");
     expect(f.invocation.state.terminal).toBeUndefined();
+  });
+
+  it("recovers an encrypted paused closure and preserves replacement identities", async () => {
+    const f = await closureFixture();
+    await expect(f.invoke()).resolves.toMatchObject({ kind: "paused" });
+    const { run } = f.request.binding;
+    if (run.kind !== "interactive") throw new Error();
+    const journal = historyJournal(f.newJournal(), { ...session, run });
+    const input = {
+      journal,
+      registration: {
+        binding: f.request.binding,
+        originalSessionId: sessionId,
+      },
+      signal: f.cancellation.signal,
+    };
+    const revision = f.rows.length;
+    const calls = f.invocation.state.calls.length;
+    await expect(recoverInteractiveAgentHistory(input)).resolves.toMatchObject({
+      revision,
+      runStatus: "running",
+      projection: {
+        kind: "closure",
+        complete: false,
+        request: f.request,
+        proposal: { action_id: closureActionId },
+        pause: {
+          checkpointId: expect.any(String),
+          taskId: expect.any(String),
+          interruptId: expect.any(String),
+        },
+      },
+      replacementOutputs: [],
+    });
+    await expect(
+      recoverInteractiveAgentHistory({
+        ...input,
+        registration: {
+          ...input.registration,
+          binding: { ...f.request.binding, requestId: otherId },
+        },
+      }),
+    ).rejects.toThrow("AGENT_HISTORY_INVALID");
+
+    const outcome = {
+      company_id: companyId,
+      run_id: runId,
+      action_id: assistantId(41),
+      decision_id: assistantId(42),
+      job_id: assistantId(43),
+      review_id: assistantId(44),
+      decided_by: assistantId(45),
+      replacement_action_id: null,
+      execution_id: null,
+      status: "rejected",
+    };
+    const payload = JSON.stringify({
+      version: 1,
+      rootActionId: closureActionId,
+      outcome,
+    });
+    const event = await f.prepare(revision + 1, payload, "output");
+    f.rows.push(row(event));
+    await expect(recoverInteractiveAgentHistory(input)).resolves.toMatchObject({
+      revision: revision + 1,
+      projection: { kind: "closure", decisionId: undefined },
+      replacementOutputs: [
+        {
+          reference: {
+            sequence: revision + 1,
+            purpose: "output",
+            payloadId: event.payloadId,
+          },
+          rootActionId: closureActionId,
+          outcome,
+        },
+      ],
+    });
+
+    f.rows.push(row(await f.prepare(revision + 2, payload, "output")));
+    await expect(recoverInteractiveAgentHistory(input)).rejects.toThrow(
+      "AGENT_HISTORY_INVALID",
+    );
+    f.rows.pop();
+
+    const records = await f.bind().read();
+    const substituted = records.records[0].replace(
+      membershipUpdatedAt,
+      "2026-12-01T00:00:00.000010Z",
+    );
+    f.rows[0] = row(await f.prepare(1, substituted));
+    await expect(recoverInteractiveAgentHistory(input)).rejects.toThrow(
+      "AGENT_HISTORY_INVALID",
+    );
+    expect(f.invocation.state.calls).toHaveLength(calls);
+    expect(f.state.proposeRequests).toEqual([closureRequestId]);
+    expect(f.state.appends).toHaveLength(revision);
   });
 
   it("rejects a substituted request or run", async () => {
