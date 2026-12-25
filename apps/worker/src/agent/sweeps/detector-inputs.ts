@@ -9,7 +9,7 @@ import {
 } from "./review-pages.ts";
 
 type Binding = Readonly<SweepAdapters["binding"]>;
-type ComplianceClock = Readonly<{
+export type SweepComplianceClock = Readonly<{
   now(): Date;
   timeZone: string;
   leadDays: number;
@@ -167,7 +167,7 @@ export function createSweepDetectorInputReader({
   binding: Binding;
   readSweepFacts: OwnedSweepReader;
   companyKeys: ReviewCompanyKeys;
-  compliance?: ComplianceClock;
+  compliance?: SweepComplianceClock;
 }) {
   return async (signal: AbortSignal) => {
     try {
