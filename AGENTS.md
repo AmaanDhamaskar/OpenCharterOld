@@ -103,7 +103,7 @@ pnpm typecheck          tsc across the workspace
 pnpm test               Unit tests
 pnpm test:db            RLS and migration tests against local Supabase
 pnpm test:e2e           Playwright
-pnpm test:evals         Agent evaluations (uses the model key; off by default in CI)
+pnpm test:evals         Offline agent evaluations, required in CI
 pnpm db:migrate         Apply migrations
 pnpm db:seed            Seed the fictional demo company
 python3 data/investors/tools/validate.py     Validate the investor database
@@ -146,7 +146,7 @@ At most two fix rounds per task; after that the orchestrator decides and records
 - Every database change is a migration in `supabase/migrations`. Never edit an applied migration.
 - Every effectful agent tool goes through the approvals table. Read tools and draft tools do not.
 - Sweeps detect with deterministic code first; a model only explains and drafts.
-- Unit tests mock the model. Live-model tests live under `pnpm test:evals`.
+- Unit tests and `pnpm test:evals` mock the model. Use the [separate local command](docs/agent-evals.md#local-milestone-review) for live evaluations at milestone review.
 - Money and share counts use exact decimal or integer types, never floats.
 - Dates are stored in UTC; legal deadlines are computed in the relevant jurisdiction's time zone.
 - UI text is plain and precise. No marketing tone inside the product.

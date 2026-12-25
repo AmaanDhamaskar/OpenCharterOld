@@ -106,7 +106,8 @@ framework behavior and the upgrade check.
 | `pnpm test:e2e:auth` | Authenticated browser tests with a production web build, a disposable local Supabase database and Mailpit. |
 | `pnpm test:db` | Database and RLS tests against the local Supabase stack |
 | `pnpm db:seed` | Opt-in seed for [the local Lumen Labs demo](docs/DEMO.md) |
-| `pnpm test:evals` | Agent evaluation suite, when present and explicitly run |
+| `pnpm test:evals` | Offline agent evaluations, required in CI |
+| `pnpm test:evals:live` | Explicit local opt-in for [milestone review](docs/agent-evals.md#local-milestone-review) |
 | `python3 data/investors/tools/validate.py` | Investor dataset validation. Install the [Python requirements](data/investors/tools/requirements.txt) first. |
 
 The database commands expect scripts under `scripts/db/`. An unavailable database script or an

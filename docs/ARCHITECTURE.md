@@ -307,7 +307,7 @@ No tool sends email directly. Outbound investor email exists only as a Gmail dra
 | Equity engine | Vitest with golden cases and property tests | 100% of golden cases |
 | Domain logic | Vitest | Required for every task |
 | Database | Local Supabase; policy tests per table and role; migration up tests | Required for every schema task |
-| Agent | Mocked-model unit tests; live evals behind `pnpm test:evals` | Evals at milestones |
+| Agent | Mocked-model unit tests and mandatory offline `pnpm test:evals` gate | Opt-in [local provider evaluations](agent-evals.md#local-milestone-review) at milestone review |
 | UI | Playwright flows per workspace against the demo company | Required for UI tasks |
 | Data | `data/investors/tools/validate.py` | Required when data or schemas change |
 
