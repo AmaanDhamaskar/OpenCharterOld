@@ -433,7 +433,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T134](M3/M3-T134-history-contract.md) | Validate private history requests and filtered run details | done | `task/M3-T134-history-contract` | 2 | PR #375 squash-merged at a1cbb05. Round 2 approved. Verified cancellation and size boundaries. [Worker guide](https://github.com/AmaanDhamaskar/OpenCharterOld/blob/632cf82386a598b12a18c2b6adf71ca4865fc0c5/docs/agent-history-worker.md) lands with T106. |
 | [M3-T135](M3/M3-T135-history-web-detail.md) | Read private run details through the authenticated web server | done | `task/M3-T135-history-web-detail` | 2 | PR #377 squash-merged at b0ca5c5. Round 2 approved. The web server rechecks the live grant after the worker read and verifies the full response, including empty denials. |
 | [M3-T136](M3/M3-T136-finding-dismissal-reason.md) | Bind the selected dismissal reason to the audited finding version | todo | `task/M3-T136-finding-dismissal-reason` | 0 | T46 identified a gap between the required reason in DESIGN.md and the T89 receipt. Persist only the explicit choice and reject attempts to omit it. |
-| [M3-T137](M3/M3-T137-history-detail-view.md) | Render verified interactive run details and decision provenance | todo | `task/M3-T137-history-detail-view` | 0 | Separate T50 detail rendering and tests from authorized navigation and browser integration. |
+| [M3-T137](M3/M3-T137-history-detail-view.md) | Render verified interactive run details and decision provenance | in_progress | `task/M3-T137-history-detail-view` | 0 | Use T134 verified detail and T86 read-only results. Show decisions and receipts separately from run status. Keep navigation in T50. |
 
 ## Local verification environment
 

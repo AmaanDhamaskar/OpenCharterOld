@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T137-history-detail-view |
 | Base | milestone/M3 |
 | Depends on | T86, T106, T107, T134, T135 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate T50 detail rendering and tests from authorized navigation and browser integration.
+
+- in_progress — Use T134 verified detail and T86 read-only results. Show decisions and receipts separately from run status. Keep navigation in T50.
