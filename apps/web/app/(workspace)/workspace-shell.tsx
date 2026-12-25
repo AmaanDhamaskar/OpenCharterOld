@@ -217,7 +217,11 @@ export function WorkspaceShell({
             >
               Agent
             </Button>
-            <form action={signOut} onSubmit={() => setAgentOpen(false)}>
+            <form
+              id="workspace-sign-out"
+              action={signOut}
+              onSubmit={() => setAgentOpen(false)}
+            >
               <Button variant="quiet" type="submit">
                 Sign out
               </Button>

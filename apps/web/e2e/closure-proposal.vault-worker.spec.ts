@@ -1,4 +1,8 @@
 import type { Page } from "@playwright/test";
+import {
+  expectHistoryDenied,
+  verifyClosureHistory,
+} from "./agent-history.fixture";
 import { expectAssistantReply } from "./assistant-response.fixture";
 import { authBrowserSettings } from "./auth-environment";
 import { expect, signIn, test } from "./auth.fixture";
@@ -319,10 +323,11 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
   page,
   browser,
   baseURL,
+  createCompany,
   createUser,
   authEnvironment,
 }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   const { companyId, closure: evidence } = authBrowserSettings().agentFixture;
   const proposer = await createUser({
     companyId,
@@ -668,6 +673,35 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
       "href",
       `/compliance/vault/${evidence.documentId}/versions/${versionId}`,
     );
+
+    await page.bringToFront();
+    const runId = await verifyClosureHistory({
+      page,
+      query: authEnvironment.query,
+      companyId,
+      actorId: proposer.id,
+      actionId: edited.actionId,
+      evidenceId: evidence.documentId,
+      originalVersionId: evidence.versionId,
+      replacementVersionId: versionId,
+      executionId: execution(),
+      deciderId: admin.id,
+    });
+    await inbox.bringToFront();
+    await expectHistoryDenied(inbox, runId);
+
+    const otherCompany = await createCompany(
+      "Fictional Separate History Company",
+    );
+    const outsider = await createUser({
+      companyId: otherCompany,
+      role: "admin",
+      workspaceScopes: [],
+    });
+    await inbox.getByRole("button", { name: "Sign out" }).click();
+    await expect(inbox).toHaveURL("/sign-in");
+    await signIn(inbox, outsider);
+    await expectHistoryDenied(inbox, runId);
   } finally {
     await inbox.close();
   }

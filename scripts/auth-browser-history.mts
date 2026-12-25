@@ -39,7 +39,7 @@ export async function verifyHistoryAuditCommits({
   const membershipId = randomUUID();
   const requestId = randomUUID();
 
-  function post(path: string, key: string, body: object) {
+  function post(path: string, key: string, body: object, prefer?: string) {
     return fetch(api + path, {
       method: "POST",
       headers: {
@@ -47,6 +47,7 @@ export async function verifyHistoryAuditCommits({
         Authorization: "Bearer " + key,
         "Content-Type": "application/json",
         "Accept-Encoding": "identity",
+        ...(prefer && { Prefer: prefer }),
       },
       body: JSON.stringify(body),
       redirect: "error",
@@ -54,8 +55,12 @@ export async function verifyHistoryAuditCommits({
     });
   }
 
-  function request(procedure: typeof record | typeof confirm, body: object) {
-    return post("/rest/v1/rpc/" + procedure, serviceKey, body);
+  function request(
+    procedure: typeof record | typeof confirm,
+    body: object,
+    prefer?: string,
+  ) {
+    return post("/rest/v1/rpc/" + procedure, serviceKey, body, prefer);
   }
 
   async function auth(path: string, key: string, body: object) {
@@ -223,13 +228,22 @@ export async function verifyHistoryAuditCommits({
       rolledBack,
       "A rolled-back history audit was confirmed.",
     );
+    const preferred = { ...audit, p_audit_id: randomUUID() };
+    const preferredWrite = await request(record, preferred, "tx=rollback");
+    await preferredWrite.body?.cancel();
+    requireCheck(
+      preferredWrite.ok &&
+        preferredWrite.headers.get("preference-applied") !== "tx=rollback",
+      "The disposable history gateway accepted a rollback preference.",
+    );
+    await requireReceipt(confirm, preferred);
     const durableAudits = await query(
       `select count(*) from public.audit_log
       where company_id = '${companyId}' and resource_id = '${runId}'
         and action = 'agent.history.read';`,
       deadline,
     );
-    requireCheck(durableAudits === "1", "Expected one durable history audit.");
+    requireCheck(durableAudits === "2", "Expected two durable history audits.");
 
     const access = createAgentHistoryAccess({
       NEXT_PUBLIC_SUPABASE_URL: api,
