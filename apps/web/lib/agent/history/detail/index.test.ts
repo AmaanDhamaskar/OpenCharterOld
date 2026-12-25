@@ -408,7 +408,9 @@ it.each([
     new RegExp("^" + code + "$", "u"),
   );
   const socket = await responding;
-  const closed = once(socket, "close");
+  const closed = new Promise<void>((resolve) => {
+    socket.once("close", () => resolve());
+  });
   const controller = { caller, deadline, "viewer expiry": expiry }[source];
   controller.abort(new Error("private cancellation reason"));
   await checked;
