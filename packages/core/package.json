@@ -11,6 +11,10 @@
       "types": "./src/agent-network-diagnostics.ts",
       "node": "./src/agent-network-diagnostics.ts"
     },
+    "./server/agent-verified-fetch": {
+      "types": "./src/agent-verified-fetch.ts",
+      "node": "./src/agent-verified-fetch.ts"
+    },
     "./server/equity-ledger": {
       "types": "./src/equity-ledger-reader.ts",
       "node": "./src/equity-ledger-reader.ts"
