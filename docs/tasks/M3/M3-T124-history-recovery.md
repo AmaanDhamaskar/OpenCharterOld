@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T124-history-recovery |
 | Base | milestone/M3 |
 | Depends on | T60, T88, T92, T93, T104, T105 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #359 at 059d38f. Hosted run 51721254093 passed. Independent review assigned. Round 2 covers interrupted and failed T93 frames and contradictory replacement histories.
 
 - in_review — APPROVE. Hosted run 51721254093 passed. Round 2 approved. Restart recovery verifies the pinned head and external frames before returning private history.
+
+- done — PR #359 squash-merged at 2c259af. Round 2 approved. Restart recovery verifies the pinned head and external frames before returning private history.
