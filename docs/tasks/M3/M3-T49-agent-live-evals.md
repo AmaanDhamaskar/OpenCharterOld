@@ -28,6 +28,8 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
+- [ ] Reject live dispatch before handling credentials when Node TLS key logging is enabled, including command line and inherited NODE_OPTIONS. Cover equivalent option spellings and document the supported launch environment. Keep the guard independent of HTTP diagnostics.
+- [ ] Prove denial with offline subprocess checks for both startup paths without sending traffic, creating secrets or recording key data. Keep the supported clean launch working under mocked transport and retain all earlier billing and privacy tests.
 - [ ] Default to offline. Require explicit local opt-in, a configured model, synthetic fixtures only, existing guarded adapter and lower of requested and remaining USD 10 milestone allowance. Fail before calls if prior spend, usage bounds or pricing cannot be verified. Persist conservative reservation accounting across attempts, hold uncertain costs and stop when exhausted.
 - [ ] Test no credentials and CI refusals, disabled default, malformed settings, duplicate attempts, missing usage, partial failure and aggregate budget exhaustion with mocks. Output sanitized case identifiers, pass status and cost only. Document safe invocation and audit evidence. Retain the mandatory T48 offline gate in CI. Keep pnpm test:evals offline by default, with live mode only by deliberate local opt-in at milestone review.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
@@ -60,3 +62,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #362 at e89bf01. Hosted run 51744523734 passed. Independent review assigned. Recheck the evidence parser and HTTP diagnostics guard. All 21 offline evaluations passed.
 
 - changes_requested — Round 3 on PR #362. TLS session logging remains possible independently of HTTP diagnostics.
+
+- changes_requested — Task rewritten after round 3 under protocol §4.5. I reviewed PR #362 at e89bf01. The preflight checks HTTP debug settings but does not cover TLS key logging. This prevents approval under AGENTS section 2.6. A fresh executor is assigned to isolate the remaining startup configuration issue while retaining all billing fixes.
