@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T106-history-worker |
 | Base | milestone/M3 |
 | Depends on | T40, T92, T104, T105, T60, T93, T121, T123, T124, T120, T126, T127, T130, T133 |
@@ -82,3 +82,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #372 at 25dee00. Hosted run 51790452940 passed. Independent review assigned. Round 3 uses T133 for the final snapshot, compares the full closure receipt and tests changes during the last request.
 
 - in_review — APPROVE. Hosted run 51790452940 passed. Round 3 approved. One T133 request confirms the audited head, grant, status and resource state. The worker checks the entire T123 closure receipt against verified history.
+
+- done — PR #372 squash-merged at 9572512. Round 3 approved. One T133 request confirms the audited head, grant, status and resource state. The worker checks the entire T123 closure receipt against verified history.
