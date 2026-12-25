@@ -2,7 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
+| Date | 2026-12-25 |
+| Decided by | Orchestrator after [M3-T128 review](../reviews/tasks/M3-T128.md) |
 | Task | [M3-T128](../tasks/M3/M3-T128-closure-selection.md) |
 
 ## Context
