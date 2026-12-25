@@ -127,8 +127,7 @@ export async function verifyHistoryAuditCommits({
     const claims = claimsSchema.parse(readClaims(returning.access_token));
     const actorId = claims.sub;
     requireCheck(
-      actorId === initiator.sub &&
-        claims.session_id !== initiator.session_id,
+      actorId === initiator.sub && claims.session_id !== initiator.session_id,
       "The fictional history sessions do not share the expected actor.",
     );
 
