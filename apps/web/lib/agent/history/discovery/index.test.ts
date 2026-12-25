@@ -268,9 +268,8 @@ describe("interactive history discovery", () => {
         session = { ...session, [String(key)]: value };
         return page([first], "0-0/*");
       });
-      await expect(listAgentHistoryRuns(scope, signal())).rejects.toMatchObject({
-        code,
-      });
+      const pending = listAgentHistoryRuns(scope, signal());
+      await expect(pending).rejects.toMatchObject({ code });
     },
   );
 
@@ -300,13 +299,14 @@ describe("interactive history discovery", () => {
 
   it("cancels a stalled request without exposing the abort reason", async () => {
     const cancellation = new AbortController();
-    const started = Promise.withResolvers<void>();
-    list.mockImplementation(() => {
-      started.resolve();
-      return new Promise<Response>(() => {});
+    const started = new Promise<void>((resolve) => {
+      list.mockImplementation(() => {
+        resolve();
+        return new Promise<Response>(() => {});
+      });
     });
     const pending = listAgentHistoryRuns(scope, cancellation.signal);
-    await started.promise;
+    await started;
     cancellation.abort(new Error("synthetic private reason"));
     await expect(pending).rejects.toThrow(/^cancelled$/u);
     expect(getSession).toHaveBeenCalledTimes(1);

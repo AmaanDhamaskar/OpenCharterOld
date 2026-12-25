@@ -97,7 +97,10 @@ function precedes(
 }
 
 /** Return the selected workspace's initiator-only T105 discovery page. */
-export function listAgentHistoryRuns(input: unknown, cancellation: AbortSignal) {
+export function listAgentHistoryRuns(
+  input: unknown,
+  cancellation: AbortSignal,
+) {
   return withAgentRunDeadline(cancellation, async (activity) => {
     const parsed = pageInput.safeParse(input);
     if (!parsed.success) throw new AgentRunError("invalid_request");
@@ -125,9 +128,10 @@ export function listAgentHistoryRuns(input: unknown, cancellation: AbortSignal) 
     let previous = after;
     for (const row of rows.data) {
       const position = { createdAt: row.created_at, runId: row.run_id };
+      const run = agentRunRequestSchema.safeParse({ ...grant, task: row.task });
       if (
         row.workspace_scope !== workspace ||
-        !agentRunRequestSchema.safeParse({ ...grant, task: row.task }).success ||
+        !run.success ||
         seen.has(position.runId) ||
         (previous && !precedes(position, previous))
       ) {
@@ -203,7 +207,8 @@ export function authorizeAgentHistoryRun(
             runId,
             currentActivity,
           );
-          if (currentCreatedAt !== createdAt) throw new AgentRunError("unavailable");
+          if (currentCreatedAt !== createdAt)
+            throw new AgentRunError("unavailable");
           await confirmAuthority(session, grant, currentActivity);
         });
       },

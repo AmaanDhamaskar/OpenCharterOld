@@ -74,7 +74,8 @@ export async function requestHistoryPage(
       (headers.get("content-encoding") ?? "identity").toLowerCase() !==
         "identity" ||
       !allowedPreferences(headers.get("preference-applied")) ||
-      (length !== null && (!/^\d+$/u.test(length) || Number(length) > replyBytes))
+      (length !== null &&
+        (!/^\d+$/u.test(length) || Number(length) > replyBytes))
     ) {
       throw new AgentRunError("unavailable");
     }
