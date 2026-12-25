@@ -231,6 +231,7 @@ test("clears a visible answer on history restoration and sign-out", async ({
     workspaceScopes: ["record", "legal"],
   });
   await signIn(page, user);
+  await expect(page).toHaveURL("/inbox");
   const workspaceUrl = page.url();
   await page.getByRole("button", { name: "Agent", exact: true }).click();
   const panel = page.getByRole("region", { name: "Agent panel" });
