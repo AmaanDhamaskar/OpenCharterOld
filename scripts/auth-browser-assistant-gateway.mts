@@ -17,6 +17,8 @@ import {
   loadMasterKey,
 } from "../packages/signing/src/index.ts";
 
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
 type Options = {
   env: NodeJS.ProcessEnv;
   guard: NonNullable<ReturnType<typeof createAgentInvocationGuard>>;
@@ -121,16 +123,17 @@ export async function verifyAssistantGateway({
         p_request_id: requestId,
       },
     );
-    requireCheck(response.ok, "Could not register the fictional assistant run.");
+    requireCheck(
+      response.ok,
+      "Could not register the fictional assistant run.",
+    );
     const rows = await response.json();
     requireCheck(
       Array.isArray(rows) &&
         rows.length === 1 &&
         rows[0]?.status === "queued" &&
         typeof rows[0]?.run_id === "string" &&
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(
-          rows[0].run_id,
-        ),
+        uuid.test(rows[0].run_id),
       "The fictional assistant registration receipt is invalid.",
     );
     return {
@@ -144,7 +147,7 @@ export async function verifyAssistantGateway({
     };
   }
 
-  const stage = async <Result>(message: string, work: () => Promise<Result>) => {
+  async function stage<Result>(message: string, work: () => Promise<Result>) {
     let result: { value: Result } | undefined;
     try {
       result = { value: await work() };
@@ -153,7 +156,7 @@ export async function verifyAssistantGateway({
     }
     requireCheck(result, message);
     return result.value;
-  };
+  }
 
   const probe = await register();
   const probeSession = { run, runId: probe.binding.runId, accessToken };
@@ -176,7 +179,8 @@ export async function verifyAssistantGateway({
         ...probeSession,
         run: { ...run, membershipId: randomUUID() },
       };
-      const staleDenied = await journal.recover(staleSession, owner.signal).then(
+      const stale = journal.recover(staleSession, owner.signal);
+      const staleDenied = await stale.then(
         () => false,
         (error: unknown) =>
           error instanceof AgentJournalError && error.code === "denied",
@@ -222,15 +226,15 @@ export async function verifyAssistantGateway({
       ),
   );
   const frames: Uint8Array[] = [];
-  await stage("The production assistant rejected the fictional request.", () =>
-    assistant({
+  await stage("The assistant rejected the fictional request.", async () => {
+    await assistant({
       bytes,
       registration: { request: accepted, originalSessionId, accessToken },
       mode: "start",
       cancellation: deadline,
       write: (frame) => frames.push(frame),
-    }),
-  );
+    });
+  });
   const events = [];
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -253,9 +257,9 @@ export async function verifyAssistantGateway({
     "The production assistant did not return a bound missing-evidence result.",
   );
 
-  await stage("The fictional assistant run did not settle successfully.", () =>
-    recheck("succeeded"),
-  );
+  await stage("The fictional assistant did not settle.", async () => {
+    await recheck("succeeded");
+  });
   const runId = accepted.binding.runId;
   const durable = await query(
     `select count(*) > 1 and min(sequence) = 1 and max(sequence) = count(*)
