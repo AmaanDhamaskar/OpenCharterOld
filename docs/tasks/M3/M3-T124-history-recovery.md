@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T124-history-recovery |
 | Base | milestone/M3 |
 | Depends on | T60, T88, T92, T93, T104, T105 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #359. Validate external frames on interrupted or failed graphs and reject replacements after a non-edit root.
 
 - changes_requested — Fix 1 assigned at f977d3c. Include minimal internal changes in packages/agent/src/assistant/history.ts as necessary to authenticate external frames without releasing incomplete results. Verify both findings with encrypted regressions.
+
+- in_review — PR #359 at 059d38f. Hosted run 51721254093 passed. Independent review assigned. Round 2 covers interrupted and failed T93 frames and contradictory replacement histories.
