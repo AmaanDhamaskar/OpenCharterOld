@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T131-history-route |
 | Base | milestone/M3 |
 | Depends on | T40, T106, T134 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #378 at eb65314. Hosted run 51800200460 passed. Independent review assigned. Round 2 rejects queued history reads and preserves the shared receive deadline. Tests cover keep-alive parser failures and header and response limits.
 
 - in_review — APPROVE. Hosted run 51800200460 passed. Round 2 approved. Verified queued request denial, fixed parser responses, shared receive deadline, header limits and response size checks.
+
+- done — PR #378 squash-merged at 74980c9. Round 2 approved. Verified queued request denial, fixed parser responses, shared receive deadline, header limits and response size checks.
