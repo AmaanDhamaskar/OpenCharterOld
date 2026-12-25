@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T130-history-authority |
 | Base | milestone/M3 |
 | Depends on | T40, T105, T123, T126 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate T105 and T123 service access from the T106 history release boundary for independent review.
 
 - in_progress — Verify the independent viewer, original grant, bounded T123 transport and confirmed T105 audit for T106.
+
+- in_review — PR #369 at fa29fbd. Hosted run 51763082612 passed. Independent review assigned. Verified two real sessions of a fictional viewer and independent audit confirmation.
