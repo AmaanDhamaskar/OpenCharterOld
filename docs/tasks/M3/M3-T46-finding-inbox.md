@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T46-finding-inbox |
 | Base | milestone/M3 |
 | Depends on | T32, T35, T37, T38, T45, T89, T97 |
@@ -60,3 +60,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at 0f0740b. Link to the exact posted Equity source under current authority. Test browser source navigation, paging forward and refreshing to the first page.
 
 - in_review — PR #376 at 8d59411. Hosted run 51792797159 passed. Independent review assigned. Round 2 covers exact posted transaction navigation and denial, next page and refresh with 26 findings.
+
+- changes_requested — Round 2 on PR #376. Attempt 3 failed on an exact singleton target and attempt 4 passed unchanged. The shared poller company permits T45 writes to join the event batch.
