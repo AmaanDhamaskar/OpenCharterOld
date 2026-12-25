@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T123-history-action-receipts |
 | Base | milestone/M3 |
 | Depends on | T100, T101, T105, T107, T114, T121 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #360. Verify session expiry during the evidence read and success at the full 32-action boundary.
 
 - changes_requested — Fix 1 assigned at 01e4849. Use an observed lock wait in disposable Postgres and assert all 32 ordered actions. Dedicated scripts/db tests and minimal registration in the existing job history race harness are in scope.
+
+- in_review — PR #360 at b8766c6. Hosted run 51727929046 passed. Independent review assigned. Round 2 verifies delayed evidence reads and both sides of the 32-action limit.
