@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T43-assistant-shell |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T69, T75, T118, T119, T120 |
@@ -72,3 +72,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at bc6fd86. Address all four findings with focused coverage. Retain the real production worker walkthrough.
 
 - in_review — PR #351 at a633e42. Hosted run 51741269317 passed. Independent review assigned. Recheck all four findings. The production worker and 169 browser tests passed.
+
+- changes_requested — Round 2 on PR #351. Empty OCF lists with the PostgREST empty content range block all assistant options for administrators.
