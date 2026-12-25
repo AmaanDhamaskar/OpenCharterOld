@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T120-worker-interactive-gateway |
 | Base | milestone/M3 |
 | Depends on | T17, T40, T78, T84, T88, T121 |
@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 2a352f2. Use exact integer decoding only on the key RPC, verify absent or changed confirmation and correct docs/agent-journal.md.
 
 - in_review — PR #352 at ae560e8. Hosted run 51723913766 passed. Independent review assigned. Round 2 checks exact key version parsing and independent confirmation before sealing.
+
+- changes_requested — Round 2 on PR #352. The 1 KiB transport cap still excludes valid JSONB envelopes with long integral scales.
