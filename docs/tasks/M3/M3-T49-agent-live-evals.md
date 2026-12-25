@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #362 at f62af57. Hosted run 51730921586 passed. Independent review assigned. Verify opt-in dispatch, local journal and cost cap with mock providers only.
 
 - changes_requested — Round 1 on PR #362. Fix 1 queued. Require verified route and case billing bounds and reconciliation on unresolved journal recovery before further dispatch. No live evaluations.
+
+- changes_requested — Fix 1 assigned at f62af57. Require locally verified billing bounds and fail closed until interrupted reservations are reconciled. Keep every test offline.
