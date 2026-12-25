@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T106-history-worker |
 | Base | milestone/M3 |
 | Depends on | T40, T92, T104, T105, T60, T93, T121, T123, T124, T120, T126, T127, T130 |
@@ -66,3 +66,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Integrate T130 verification and audit with T124 recovery and T126 and T127 rechecks before releasing a filtered history. Keep HTTP wiring in T131.
 
 - in_review — PR #372 at 329f7c4. Hosted run 51771702901 passed. Independent review assigned. Encrypted recovery checks include settled, interrupted, edited, rejected and executed states and changes during audit.
+
+- changes_requested — Round 1 on PR #372. Resources or receipts may change during the final full journal recovery.
