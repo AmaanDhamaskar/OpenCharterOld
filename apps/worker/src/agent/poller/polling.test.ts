@@ -8,6 +8,16 @@ const companyId = randomUUID();
 const jobId = randomUUID();
 const runId = randomUUID();
 
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+}
+
 function claim(kind: AgentJobClaim["kind"], attempt = 1): AgentJobClaim {
   return {
     company_id: companyId,
@@ -119,7 +129,7 @@ it("lets competing pollers recover only through a fresh database lease", async (
   const f = fixture(null);
   const first = claim("action_resume");
   const recovered = { ...first, attempt: 2, lease_token: randomUUID() };
-  const interrupted = Promise.withResolvers<never>();
+  const interrupted = deferred<never>();
   f.queue.claim.mockResolvedValueOnce(first);
   f.decision.mockReturnValueOnce(interrupted.promise);
   const original = f.poll();
@@ -148,8 +158,8 @@ it("leaves work for expiry when authority changes after a release", async () => 
 
 it("cancels active work and drains the runner before shutdown resolves", async () => {
   const f = fixture(claim("record_integrity_sweep"));
-  const entered = Promise.withResolvers<AbortSignal>();
-  const drained = Promise.withResolvers<void>();
+  const entered = deferred<AbortSignal>();
+  const drained = deferred<void>();
   f.sweep.mockImplementation(async (_receipt, signal) => {
     entered.resolve(signal);
     await drained.promise;
