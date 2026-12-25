@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #374 at 11072c1. Hosted run 51780801487 passed. Independent review assigned. Migration 05230 verifies the audited head and release-time resource state. Compliance lists above 256 matching obligations fail closed.
 
 - changes_requested — Round 1 on PR #374. The rollback tests do not isolate wrong-workspace denial or exercise a real committed audit and lock waits.
+
+- changes_requested — Fix 1 assigned at 11072c1. Use the disposable scripts/db concurrency harness for a committed T105 audit, resource change and expiry through lock waits. Isolate workspace denial and clarify Vault selectors.
