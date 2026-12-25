@@ -9,7 +9,6 @@ import {
 } from "@opencharter/equity/server";
 import lumen from "../../../packages/equity/test/golden/lumen-labs-cap-totals.json";
 import { expectAssistantReply } from "./assistant-response.fixture";
-import { authBrowserSettings } from "./auth-environment";
 import { expect, signIn, test } from "./auth.fixture";
 import { readStoredOcfArchive } from "./ocf-archive-fixture";
 
@@ -138,7 +137,7 @@ test("round-trips Lumen through two approved Equity imports", async ({
     ],
   });
 
-  const original = authBrowserSettings().agentFixture.companyId;
+  const original = await createCompany("Fictional Lumen Equity Import");
   const destination = await createCompany("Fictional Lumen Equity Reimport");
   const originalAdmin = await createUser({
     companyId: original,

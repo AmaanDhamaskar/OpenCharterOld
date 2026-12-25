@@ -6,7 +6,8 @@ each time. The panel stays open across authenticated navigation. It
 clears requests, answers and source dialogs when the route or history
 entry changes, the page is hidden or the user signs out. Opening the
 panel or returning to an open panel checks access against the current
-session. Closing returns keyboard focus to the control that opened it.
+session. Closing returns keyboard focus to the control that opened it
+when it can receive focus, with **Agent** as the fallback.
 
 Search for document evidence or draft a record summary within one
 workspace. Equity can answer outstanding and fully diluted share

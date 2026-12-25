@@ -10,7 +10,8 @@ import {
   AssistantSourceViewer,
   useOpenAssistantCitation,
 } from "../../components/agent/source";
-import { createAssistantBrowserTransport } from "../../lib/agent/browser-transport";
+import { createAssistantBrowserTransport } from "../../lib/agent/browser-transport.ts";
+import { assistantOptionsResponseSchema } from "../../lib/agent/options-response.ts";
 
 type Options =
   | { status: "ready"; workspaces: readonly AssistantWorkspace[] }
@@ -51,9 +52,9 @@ function AuthorizedAssistant() {
           return;
         }
         if (!response.ok) throw new Error();
-        const { workspaces }: { workspaces: AssistantWorkspace[] } =
-          await response.json();
-        if (!Array.isArray(workspaces)) throw new Error();
+        const { workspaces } = assistantOptionsResponseSchema.parse(
+          await response.json(),
+        );
         if (!signal.aborted) setOptions({ status: "ready", workspaces });
       } catch {
         if (!controller.signal.aborted) setOptions({ status: "unavailable" });

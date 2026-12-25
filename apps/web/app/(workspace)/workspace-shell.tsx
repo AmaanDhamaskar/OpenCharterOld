@@ -123,8 +123,11 @@ export function WorkspaceShell({
     setAgentOpen(false);
     const previous = returnFocus.current;
     returnFocus.current = null;
-    if (previous?.isConnected && previous !== document.body) previous.focus();
-    else agentToggle.current?.focus();
+    if (previous?.isConnected && previous !== document.body) {
+      previous.focus();
+      if (document.activeElement === previous) return;
+    }
+    agentToggle.current?.focus();
   }
 
   const activeGroups = groups.map((group) => ({

@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expectAssistantReply } from "./assistant-response.fixture";
 import { authBrowserSettings } from "./auth-environment";
 import { expect, signIn, test } from "./auth.fixture";
@@ -11,6 +11,14 @@ const quote = "Starlight renews on the first business day.";
 async function choose(panel: Locator, field: string, name: string) {
   await panel.getByRole("combobox", { name: field }).click();
   await panel.page().getByRole("option", { name, exact: true }).click();
+}
+
+async function openFromPalette(page: Page) {
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.getByRole("combobox").fill("Open assistant");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
 }
 
 test("opens exact Vault evidence and clears results as authority changes", async ({
@@ -32,11 +40,7 @@ test("opens exact Vault evidence and clears results as authority changes", async
   const panel = page.getByRole("region", { name: "Agent panel" });
   const close = panel.getByRole("button", { name: "Close assistant" });
   await agent.focus();
-  await page.keyboard.press("Control+k");
-  const palette = page.getByRole("dialog", { name: "Command palette" });
-  await palette.getByRole("combobox").fill("Open assistant");
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
+  await openFromPalette(page);
   await expect(close).toBeFocused();
   await expect(close).toHaveCSS("transition-duration", "0s");
   await page.keyboard.press("Escape");
@@ -153,24 +157,140 @@ test("opens exact Vault evidence and clears results as authority changes", async
   await expect(page.getByRole("option")).toHaveText(["Legal"]);
   await page.keyboard.press("Escape");
 
-  await page.goBack();
-  await expect(panel).toBeVisible();
-  await expect(panel.getByRole("article")).toHaveCount(0);
-  await expect(panel.getByRole("textbox", { name: "Question" })).toHaveCount(0);
-  await workspace.click();
-  await expect(page.getByRole("option")).toHaveText(["Legal"]);
-  await page.keyboard.press("Escape");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     360,
   );
+});
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+test("returns focus to Agent when compact Navigation becomes hidden", async ({
+  page,
+  createUser,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await signIn(
+    page,
+    await createUser({
+      companyId: fixture.companyId,
+      role: "member",
+      workspaceScopes: ["record"],
+    }),
+  );
+  const navigation = page.getByRole("button", {
+    name: "Navigation",
+    exact: true,
+  });
+  await navigation.focus();
+  await expect(navigation).toBeFocused();
+  await openFromPalette(page);
+  await expect(
+    page.getByRole("button", { name: "Close assistant" }),
+  ).toBeFocused();
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(navigation).toBeHidden();
+  await page.keyboard.press("Escape");
+  const panel = page.getByRole("region", { name: "Agent panel" });
+  await expect(panel).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Agent", exact: true }),
+  ).toBeFocused();
+});
+
+test("shows unavailable access for a malformed options response", async ({
+  page,
+  createUser,
+}) => {
+  await signIn(
+    page,
+    await createUser({
+      companyId: fixture.companyId,
+      role: "member",
+      workspaceScopes: ["record"],
+    }),
+  );
+  await page.route("**/api/agent/options", (route) =>
+    route.fulfill({ status: 200, json: { workspaces: [null] } }),
+  );
+  await page.getByRole("button", { name: "Agent", exact: true }).click();
+  const panel = page.getByRole("region", { name: "Agent panel" });
+  await expect(panel.getByRole("status")).toHaveText(
+    "Could not check assistant access.",
+  );
+  await expect(panel.getByRole("combobox")).toHaveCount(0);
+});
+
+test("clears a visible answer on history restoration and sign-out", async ({
+  page,
+  authEnvironment,
+  createUser,
+}) => {
+  test.setTimeout(120_000);
+  const user = await createUser({
+    companyId: fixture.companyId,
+    role: "member",
+    workspaceScopes: ["record", "legal"],
+  });
+  await signIn(page, user);
+  const workspaceUrl = page.url();
+  // The URL stays the same so only history restoration refreshes the panel.
+  await page.evaluate(() => window.history.pushState(null, ""));
+  await page.getByRole("button", { name: "Agent", exact: true }).click();
+  const panel = page.getByRole("region", { name: "Agent panel" });
+  const answer = page.getByRole("article", { name: "Document answer" });
+  const question = panel.getByRole("textbox", { name: "Question" });
+  const workspace = panel.getByRole("combobox", { name: "Workspace" });
+  const status = panel.getByRole("status");
+  async function showVerifiedAnswer(expectedQuote: string) {
+    await choose(panel, "Request", "Find document evidence");
+    await question.fill("Starlight");
+    await panel.getByRole("button", { name: "Send request" }).click();
+    await expect(status).toHaveText("Document answer ready.", {
+      timeout: 35_000,
+    });
+    await expect(answer).toBeVisible();
+    await expect(answer).toContainText(expectedQuote);
+  }
+
+  await choose(panel, "Workspace", "Company record");
+  await showVerifiedAnswer(quote);
+  authEnvironment.query(`
+    update public.memberships set workspace_scopes = array['legal']
+    where company_id = '${fixture.companyId}' and user_id = '${user.id}';
+  `);
+  await page.goBack();
+  await expect(page).toHaveURL(workspaceUrl);
+  await expect(workspace).toBeVisible();
+  await expect(answer).toHaveCount(0);
+  await expect(question).toHaveCount(0);
+  await workspace.click();
+  await expect(page.getByRole("option")).toHaveText(["Legal"]);
+  await page.getByRole("option", { name: "Legal", exact: true }).click();
+
+  await showVerifiedAnswer("Starlight renews after the legal team approves.");
+  let finishSignOut = () => {};
+  const pendingSignOut = new Promise<void>((resolve) => {
+    finishSignOut = resolve;
+  });
+  await page.route(workspaceUrl, async (route) => {
+    if (route.request().method() === "POST") await pendingSignOut;
+    await route.continue();
+  });
+  try {
+    const signOutSubmitted = page.waitForRequest(
+      (request) =>
+        request.url() === workspaceUrl && request.method() === "POST",
+    );
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await signOutSubmitted;
+    await expect(panel).toHaveCount(0);
+    await expect(answer).toHaveCount(0);
+  } finally {
+    finishSignOut();
+  }
   await expect(page).toHaveURL("/sign-in");
   await page.goBack();
   await expect(panel).toHaveCount(0);
-  await expect(
-    page.getByRole("article", { name: "Document answer" }),
-  ).toHaveCount(0);
+  await expect(answer).toHaveCount(0);
 });
 
 test("denies a counsel operator's unassigned workspace before streaming", async ({

@@ -9,15 +9,18 @@ import {
 } from "@opencharter/core";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import type { AssistantWorkspace } from "../../components/agent/submission";
-import { workspacePages } from "../workspace/routes";
+import { workspacePages } from "../workspace/routes.ts";
+import {
+  assistantLedgerRevisionSchema,
+  type AssistantOptionsResponse,
+} from "./options-response.ts";
 import {
   AgentRunError,
   openAgentRunSession,
   readAgentRunAuthority,
   withAgentRunDeadline,
-} from "./run";
-import { requestAgentRunJson } from "./run/transport";
+} from "./run/index.ts";
+import { requestAgentRunJson } from "./run/transport.ts";
 
 function allowed(
   authority: AgentAuthority,
@@ -38,13 +41,15 @@ function allowed(
   );
 }
 
+type Workspaces = AssistantOptionsResponse["workspaces"];
+
 function choices(
   authority: AgentAuthority,
   asOf: string,
   revision: string | undefined,
-): AssistantWorkspace[] {
+): Workspaces {
   return workspaceScopeSchema.options.flatMap((workspace) => {
-    const requests: AssistantWorkspace["requests"][number][] = [];
+    const requests: Workspaces[number]["requests"] = [];
     if (allowed(authority, workspace, "vault_read")) {
       requests.push(
         {
@@ -97,13 +102,8 @@ function choices(
   });
 }
 
-const revisionSchema = z
-  .string()
-  .regex(/^(?:0|[1-9][0-9]{0,18})$/u)
-  .refine((value) => value.length < 19 || value <= "9223372036854775807");
-
 const ledgerRows = z
-  .array(z.strictObject({ ledger_revision: revisionSchema }))
+  .array(z.strictObject({ ledger_revision: assistantLedgerRevisionSchema }))
   .max(1);
 
 export function readAssistantOptions(cancellation: AbortSignal) {
