@@ -43,6 +43,7 @@ const manualFinding = {
   proposed_next_step: "Review the deadline with the designated reviewer.",
   last_detected_at: detectedAt.replace("Z", "+00:00"),
 };
+const secondFinding = { ...manualFinding, finding_id: secondId };
 const equityFinding = {
   ...manualFinding,
   workspace_scope: "equity",
@@ -135,9 +136,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("workspace finding pages", () => {
   it("paginates Compliance by exclusive ID with the live grant", async () => {
     rpc.mockReturnValueOnce(Response.json([manualFinding]));
-    rpc.mockReturnValueOnce(
-      Response.json([{ ...manualFinding, finding_id: secondId }]),
-    );
+    rpc.mockReturnValueOnce(Response.json([secondFinding]));
     const first = await listWorkspaceFindings({ ...compliance, limit: 1 });
     const cursor = { ...compliance, findingId };
     expect(first).toEqual({
@@ -221,30 +220,28 @@ describe("workspace finding pages", () => {
   });
 
   it.each([
-    [{ ...manualFinding, company_id: foreignId }],
-    [equityFinding],
-    [{ ...manualFinding, document_id: foreignId }],
-    [{ ...manualFinding, content: "untrusted" }],
-    [{ ...manualFinding, proposed_next_step: "untrusted" }],
-    [{ ...manualFinding, last_detected_at: detectedAt.replace("Z", "7Z") }],
-    [{ ...manualFinding, version: 2_147_483_648 }],
-    [manualFinding, manualFinding],
-    [{ ...manualFinding, finding_id: secondId }, manualFinding],
-  ].map((rows) => ({ rows })))("rejects an invalid page", async ({ rows }) => {
+    { rows: [{ ...manualFinding, company_id: foreignId }] },
+    { rows: [equityFinding] },
+    { rows: [{ ...manualFinding, document_id: foreignId }] },
+    { rows: [{ ...manualFinding, content: "untrusted" }] },
+    { rows: [{ ...manualFinding, proposed_next_step: "untrusted" }] },
+    {
+      rows: [
+        { ...manualFinding, last_detected_at: "2026-12-01T01:02:04.9876547Z" },
+      ],
+    },
+    { rows: [{ ...manualFinding, version: 2_147_483_648 }] },
+    { rows: [manualFinding, manualFinding] },
+    { rows: [secondFinding, manualFinding] },
+  ])("rejects an invalid page", async ({ rows }) => {
     rpc.mockReturnValueOnce(Response.json(rows));
     expect(await listWorkspaceFindings(compliance)).toEqual(unavailable);
   });
 
   it("rejects oversized pages and rows at the exclusive bound", async () => {
-    rpc.mockReturnValueOnce(
-      Response.json([
-        manualFinding,
-        { ...manualFinding, finding_id: secondId },
-      ]),
-    );
-    expect(await listWorkspaceFindings({ ...compliance, limit: 1 })).toEqual(
-      unavailable,
-    );
+    rpc.mockReturnValueOnce(Response.json([manualFinding, secondFinding]));
+    const page = await listWorkspaceFindings({ ...compliance, limit: 1 });
+    expect(page).toEqual(unavailable);
 
     rpc.mockReturnValueOnce(Response.json([manualFinding]));
     expect(
@@ -374,16 +371,16 @@ describe("workspace finding dismissal", () => {
   });
 
   it.each([
-    null,
-    [],
-    { ...receipt, finding_id: foreignId },
-    { ...receipt, company_id: foreignId },
-    { ...receipt, dismissed_by: foreignId },
-    { ...receipt, workspace_scope: "equity" },
-    { ...receipt, version: 3 },
-    { ...receipt, dismissed_at: dismissedAt.replace("654Z", "655Z") },
-    { ...receipt, explanation: "untrusted" },
-  ].map((reply) => ({ reply })))("rejects bad receipt", async ({ reply }) => {
+    { reply: null },
+    { reply: [] },
+    { reply: { ...receipt, finding_id: foreignId } },
+    { reply: { ...receipt, company_id: foreignId } },
+    { reply: { ...receipt, dismissed_by: foreignId } },
+    { reply: { ...receipt, workspace_scope: "equity" } },
+    { reply: { ...receipt, version: 3 } },
+    { reply: { ...receipt, dismissed_at: "2026-12-01T01:02:05.987655Z" } },
+    { reply: { ...receipt, explanation: "untrusted" } },
+  ])("rejects a mismatched receipt", async ({ reply }) => {
     rpc.mockReturnValueOnce(Response.json(receipt));
     rpc.mockReturnValueOnce(Response.json(reply));
     expect(await dismissWorkspaceFinding(selection)).toEqual(unavailable);
