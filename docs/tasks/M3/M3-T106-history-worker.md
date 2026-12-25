@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T106-history-worker |
 | Base | milestone/M3 |
 | Depends on | T40, T92, T104, T105, T60, T93, T121, T123, T124, T120, T126, T127, T130 |
@@ -64,3 +64,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check current resources before audit and again before handoff. Release assistant results only with verified successful settlement. Do not expose closure inputs without verified proposal and evidence receipts. T131 owns the private HTTP adapter.
 
 - in_progress — Integrate T130 verification and audit with T124 recovery and T126 and T127 rechecks before releasing a filtered history. Keep HTTP wiring in T131.
+
+- in_review — PR #372 at 329f7c4. Hosted run 51771702901 passed. Independent review assigned. Encrypted recovery checks include settled, interrupted, edited, rejected and executed states and changes during audit.
