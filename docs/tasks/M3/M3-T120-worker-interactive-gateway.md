@@ -58,3 +58,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #352 at ae560e8. Hosted run 51723913766 passed. Independent review assigned. Round 2 checks exact key version parsing and independent confirmation before sealing.
 
 - changes_requested — Round 2 on PR #352. The 1 KiB transport cap still excludes valid JSONB envelopes with long integral scales.
+
+- changes_requested — Fix 2 assigned at ae560e8. Bound the key response for both full PostgreSQL numeric scales, test above 1 KiB through the gateway and retain a strict upper limit.
