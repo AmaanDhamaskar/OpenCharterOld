@@ -19,8 +19,14 @@ elif [[ $# -eq 1 && "$suite" == --decision-settlement ]]; then
   migration=supabase/migrations/20261201005150_agent_decision_settlement.sql
 elif [[ $# -eq 1 && "$suite" == --sweeps ]]; then
   migration=supabase/migrations/20261201004750_sweep_events.sql
+elif [[ $# -eq 1 && "$suite" == --findings ]]; then
+  migration=supabase/migrations/20261201004810_finding_access.sql
+elif [[ $# -eq 1 && "$suite" == --job-history ]]; then
+  migration=supabase/migrations/20261201004900_agent_job_history.sql
+elif [[ $# -eq 1 && "$suite" == --sweep-metering ]]; then
+  migration=supabase/migrations/20261201005000_sweep_metering.sql
 else
-  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--decision-settlement]'
+  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering]'
 fi
 [[ -f "$migration" ]] || fail 'The final migration for this race suite is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
@@ -157,6 +163,15 @@ elif [[ "$suite" == --decision-settlement ]]; then
   exit
 elif [[ "$suite" == --sweeps ]]; then
   source scripts/db/sweep_race_cases.sh
+  exit
+elif [[ "$suite" == --findings ]]; then
+  source scripts/db/finding_race_cases.sh
+  exit
+elif [[ "$suite" == --job-history ]]; then
+  source scripts/db/agent_job_history_race_cases.sh
+  exit
+elif [[ "$suite" == --sweep-metering ]]; then
+  source scripts/db/sweep_metering_race_cases.sh
   exit
 fi
 

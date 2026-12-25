@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T38-worker-poller |
 | Base | milestone/M3 |
 | Depends on | T29, T30, T35, T37, T55, T58, T67, T78, T84, T92, T108, T117 |
@@ -66,3 +66,7 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at da76e3d. Track cleanup through the production adapters while preserving prompt caller cancellation. Use monotonic time with database authority. Verify exact integer attempts on both RPCs.
 
 - in_review — PR #350 at 323f525. Hosted run 51698057424 passed. Independent review assigned. Round 2 checks callback cleanup, skew and exact integer decoding for claim and settlement.
+
+- in_review — APPROVE. Hosted run 51698057424 passed. Round 2 approved. Verified claim and settlement integers, skew tolerance and callback cleanup for the one-job private poller.
+
+- done — PR #350 squash-merged at c1764b3. Round 2 approved. Verified claim and settlement integers, skew tolerance and callback cleanup for the one-job private poller.

@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | blocked |
 | Branch | task/M3-T120-worker-interactive-gateway |
 | Base | milestone/M3 |
-| Depends on | T17, T40, T78, T84, T88 |
+| Depends on | T17, T40, T78, T84, T88, T121 |
 | Requirements | AG-1, AG-2, AG-6, AG-9, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -42,3 +42,7 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T43 run 51699211654 returned unavailable for both Equity and Vault before accepted progress. Both runs remained running with zero journal rows. Isolate this production boundary before retrying the shell.
 
 - in_progress — Reproduce the empty journal through T84 against the production worker and disposable gateway, correct the verified cause and retain the regression.
+
+- in_progress — Also depends on M3-T121. Use the verified T121 interactive journal path for T40 and T88 including closure. Remove temporary environment provisioning. Preserve a regression for direct denial.
+
+- blocked — PR #352 at 50c5ee3. Direct company key lookup denied by 00700. Run 51703169399 verified citation, incomplete answer and committed checkpoints with the correct fixture key. Temporary deployment configuration removed. Resume after T121 and verify with production resolution.

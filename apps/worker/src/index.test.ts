@@ -338,3 +338,189 @@ describe("worker extraction startup", () => {
     }
   });
 });
+
+const agentClaim = "/rest/v1/rpc/claim_agent_job";
+const agentVerify = "/rest/v1/rpc/verify_agent_job_claim";
+const agentFinish = "/rest/v1/rpc/finish_agent_job";
+
+function pollingEnv(port: number): NodeJS.ProcessEnv {
+  return {
+    WORKER_AGENT_POLL_ENABLED: "1",
+    WORKER_AGENT_POLL_COMPANY_ID: otherCompanyId.toUpperCase(),
+    WORKER_AGENT_COMPLIANCE_TIME_ZONE: "America/New_York",
+    WORKER_AGENT_COMPLIANCE_LEAD_DAYS: "7",
+    AGENT_INVOCATION_COMMIT_ONLY_GATEWAY: `http://${host}:${port}`,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_fictional_loopback",
+  };
+}
+
+function replyJson(response: ServerResponse, body: unknown) {
+  response.writeHead(200, { "Content-Type": "application/json" });
+  response.end(JSON.stringify(body));
+}
+
+describe("private worker agent polling startup", () => {
+  it("keeps polling disabled with only a company configured", async () => {
+    const upstream = await fakeRpc();
+    const port = await availablePort();
+    const worker = startWorker(port, upstream.port, {
+      ...pollingEnv(upstream.port),
+      WORKER_AGENT_POLL_ENABLED: "0",
+      WORKER_EXTRACTION_COMPANY_ID: undefined,
+    });
+    await worker.ready();
+    await worker.stop();
+    expect(upstream.calls).toHaveLength(0);
+  });
+
+  it.each([
+    { WORKER_AGENT_POLL_ENABLED: "yes" },
+    { WORKER_AGENT_POLL_COMPANY_ID: "invalid" },
+    { WORKER_AGENT_COMPLIANCE_TIME_ZONE: "America/Invalid" },
+    { WORKER_AGENT_COMPLIANCE_LEAD_DAYS: "366" },
+    { AGENT_INVOCATION_COMMIT_ONLY_GATEWAY: undefined },
+    { APP_ENCRYPTION_KEY: undefined },
+  ])("rejects invalid opt-in configuration before startup", async (env) => {
+    const upstream = await fakeRpc();
+    const port = await availablePort();
+    const worker = startWorker(port, upstream.port, {
+      ...pollingEnv(upstream.port),
+      WORKER_EXTRACTION_COMPANY_ID: undefined,
+      ...env,
+    });
+    await expect(worker.done).resolves.toEqual([1, null]);
+    worker.expectOutput({
+      stdout: "",
+      stderr: "Agent polling requires valid private worker configuration.\n",
+    });
+    expect(upstream.calls).toHaveLength(0);
+  });
+
+  it("runs alongside extraction and verifies the exact claim", async () => {
+    const receipt = {
+      company_id: otherCompanyId,
+      run_id: documentId,
+      job_id: versionId,
+      lease_token: actorId,
+      lease_expires_at: new Date(Date.now() + 120_000)
+        .toISOString()
+        .replace(/Z$/u, "123+00:00"),
+      attempt: 1,
+      kind: "compliance_sweep",
+      decision_id: null,
+    };
+    let agentClaimed = false;
+    const upstream = await fakeRpc(({ request, response }) => {
+      if (request.path === claim) replyJson(response, null);
+      if (request.path === agentClaim) {
+        replyJson(response, agentClaimed ? null : receipt);
+        agentClaimed = true;
+      }
+      if (request.path === agentVerify) replyJson(response, { verified: true });
+    });
+    const port = await availablePort();
+    const worker = startWorker(port, upstream.port, pollingEnv(upstream.port));
+    await worker.ready(() =>
+      expect(
+        upstream.calls.some(({ request }) => request.path === agentVerify),
+      ).toBe(true),
+    );
+    await worker.stop();
+    const find = (path: string) =>
+      upstream.calls.find(({ request }) => request.path === path)!.request;
+    expectRpcRequest(find(claim), {
+      method: "POST",
+      path: claim,
+      args: { p_company_id: companyId },
+    });
+    expectRpcRequest(find(agentClaim), {
+      method: "POST",
+      path: agentClaim,
+      args: { p_company_id: otherCompanyId },
+    });
+    expectRpcRequest(find(agentVerify), {
+      method: "POST",
+      path: agentVerify,
+      args: {
+        p_company_id: receipt.company_id,
+        p_run_id: receipt.run_id,
+        p_job_id: receipt.job_id,
+        p_lease_token: receipt.lease_token,
+        p_kind: receipt.kind,
+        p_decision_id: null,
+        p_attempt: 1,
+        p_lease_expires_at: receipt.lease_expires_at,
+      },
+    });
+    expect(
+      upstream.calls.every(({ request }) =>
+        [claim, agentClaim, agentVerify].includes(request.path ?? ""),
+      ),
+    ).toBe(true);
+  });
+
+  it("fails an interactive queue job under its verified lease", async () => {
+    const receipt = {
+      company_id: otherCompanyId,
+      run_id: documentId,
+      job_id: versionId,
+      lease_token: actorId,
+      lease_expires_at: new Date(Date.now() + 120_000).toISOString(),
+      attempt: 1,
+      kind: "interactive",
+      decision_id: null,
+    };
+    let agentClaimed = false;
+    const upstream = await fakeRpc(({ request, response }) => {
+      if (request.path === agentClaim) {
+        replyJson(response, agentClaimed ? null : receipt);
+        agentClaimed = true;
+      }
+      if (request.path === agentVerify) replyJson(response, true);
+      if (request.path === agentFinish) {
+        replyJson(response, {
+          job_id: receipt.job_id,
+          attempt: 1,
+          status: "failed",
+          available_at: null,
+          finished_at: new Date().toISOString(),
+          terminal_code: "worker_failed",
+        });
+      }
+    });
+    const port = await availablePort();
+    const worker = startWorker(port, upstream.port, {
+      ...pollingEnv(upstream.port),
+      WORKER_EXTRACTION_COMPANY_ID: undefined,
+    });
+    await worker.ready(() =>
+      expect(
+        upstream.calls.some(({ request }) => request.path === agentFinish),
+      ).toBe(true),
+    );
+    await worker.stop();
+    const relevant = upstream.calls.filter(({ request }) =>
+      [agentVerify, agentFinish].includes(request.path ?? ""),
+    );
+    expect(relevant.map(({ request }) => request.path)).toEqual([
+      agentVerify,
+      agentFinish,
+    ]);
+    expectRpcRequest(relevant[1].request, {
+      method: "POST",
+      path: agentFinish,
+      args: {
+        p_company_id: receipt.company_id,
+        p_run_id: receipt.run_id,
+        p_job_id: receipt.job_id,
+        p_lease_token: receipt.lease_token,
+        p_outcome: "fail",
+      },
+    });
+    expect(
+      upstream.calls.every(({ request }) =>
+        [agentClaim, agentVerify, agentFinish].includes(request.path ?? ""),
+      ),
+    ).toBe(true);
+  });
+});

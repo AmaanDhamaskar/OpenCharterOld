@@ -25,6 +25,19 @@ returns jsonb language sql as $$
   select jsonb_build_object('formatVersion', 1, 'nonce', repeat('A', 16), 'ciphertext', '', 'tag', repeat('A', 22));
 $$;
 
+create function pg_temp.job_wrapped_key()
+returns jsonb language sql as $$
+  select jsonb_build_object('formatVersion', 1, 'masterKeyVersion', 1, 'nonce', repeat('A', 16),
+    'ciphertext', repeat('A', 43), 'tag', repeat('A', 22));
+$$;
+
+create function pg_temp.job_journal_key_sql(p_binding uuid[], p_candidate jsonb default null)
+returns text language sql as $$
+  select format('select * from public.resolve_agent_job_journal_key(%s, %L)',
+    (select string_agg(quote_nullable(id), ', ' order by ordinal)
+     from unnest(p_binding) with ordinality as ids(id, ordinal)), p_candidate);
+$$;
+
 create function pg_temp.deny_job_history_operations(p_binding uuid[], p_code text, p_label text)
 returns void language plpgsql as $$
 declare
@@ -39,6 +52,7 @@ begin
     'select * from public.read_agent_job_events(%s, 0, 1)', binding), p_code, p_label || ' events');
   perform pg_temp.deny_job_history(format(
     'select * from public.read_agent_job_manifest(%s, 0, null, 1)', binding), p_code, p_label || ' manifest');
+  perform pg_temp.deny_job_history(pg_temp.job_journal_key_sql(p_binding), p_code, p_label || ' key');
 end;
 $$;
 
@@ -58,6 +72,9 @@ end;
 $$;
 
 create trigger job_history_expiry_probe before insert on opencharter_private.agent_run_events
+for each row execute function pg_temp.delay_job_history_append();
+
+create trigger job_history_key_expiry_probe before insert on public.company_keys
 for each row execute function pg_temp.delay_job_history_append();
 
 do $$
@@ -85,6 +102,8 @@ declare
   page record;
   manifest record;
   cutoff timestamptz;
+  candidate jsonb := pg_temp.job_wrapped_key();
+  journal_key record;
   role_name text;
   helper text;
 begin
@@ -129,6 +148,35 @@ begin
     owner := (public.acquire_agent_invocation(home, sweep.run_id, fence, null, job, token) ->> 'invocation_id')::uuid;
     binding[5] := owner;
     binding[6] := fence;
+    if scope = 'equity' then
+      perform pg_temp.deny_job_history(pg_temp.job_journal_key_sql(binding), 'P0002', 'sweep key does not exist');
+      perform pg_temp.deny_job_history(pg_temp.job_journal_key_sql(binding, '{}'::jsonb),
+        '22023', 'sweep rejects a malformed key candidate');
+      reset role;
+
+      cutoff := clock_timestamp() + interval '2 seconds';
+      update opencharter_private.agent_run_invocations as i set expires_at = cutoff
+      where i.company_id = home and i.run_id = sweep.run_id;
+      perform set_config('opencharter.test_job_history_cutoff', cutoff::text, true);
+      set local role service_role;
+      perform pg_temp.deny_job_history(pg_temp.job_journal_key_sql(binding, candidate),
+        'P0002', 'invocation expires during key insertion');
+      reset role;
+      perform set_config('opencharter.test_job_history_cutoff', '', true);
+      perform pg_temp.assert_job_history((select is_called from pg_temp.job_history_expiry_probe) and not exists (
+        select 1 from public.company_keys as k where k.company_id = home
+      ), 'expiry after insert begins rolls back the wrapped key');
+
+      set local role service_role;
+      owner := (public.acquire_agent_invocation(home, sweep.run_id, fence, null, job, token) ->> 'invocation_id')::uuid;
+      binding[5] := owner;
+      execute pg_temp.job_journal_key_sql(binding, candidate) into strict journal_key;
+      perform pg_temp.assert_job_history(to_jsonb(journal_key) = jsonb_build_object(
+        'company_id', home, 'run_id', sweep.run_id, 'wrapped_key', candidate), 'verified sweep initializes the key');
+    end if;
+    execute pg_temp.job_journal_key_sql(binding) into strict journal_key;
+    perform pg_temp.assert_job_history(journal_key.company_id = home and journal_key.run_id = sweep.run_id
+      and journal_key.wrapped_key = candidate, 'exact sweep reuses the company key');
     select * into strict manifest from public.read_agent_job_manifest(
       home, sweep.run_id, job, token, owner, fence, null, null, 0, null, 1);
     perform pg_temp.assert_job_history(manifest.run_id = sweep.run_id and manifest.run_status = 'running'
@@ -280,6 +328,7 @@ declare
   invalid uuid[];
   page record;
   manifest record;
+  journal_key record;
   disallowed_purpose text;
   terminal_state text;
 begin
@@ -304,9 +353,7 @@ begin
     values (home, actor, 'member', array['compliance']), (home, reviewer, 'admin', '{}');
     select m.* into strict actor_grant from public.memberships as m where m.company_id = home and m.user_id = actor;
     select m.* into strict review_grant from public.memberships as m where m.company_id = home and m.user_id = reviewer;
-    insert into public.company_keys (company_id, wrapped_key)
-    values (home, jsonb_build_object('formatVersion', 1, 'masterKeyVersion', 1,
-      'nonce', repeat('A', 16), 'ciphertext', repeat('A', 43), 'tag', repeat('A', 22)));
+    insert into public.company_keys (company_id, wrapped_key) values (home, pg_temp.job_wrapped_key());
     insert into public.documents (company_id, id, title, folder, workspace_scope, privileged, created_by)
     values (home, evidence, 'Fictional evidence', 'compliance', 'compliance', false, reviewer);
     insert into public.document_versions (company_id, id, document_id, version_number,
@@ -396,6 +443,11 @@ begin
       invalid := binding;
       invalid[8] := null;
       perform pg_temp.deny_job_history_operations(invalid, 'P0002', 'exact decision is required');
+      execute pg_temp.job_journal_key_sql(binding) into strict journal_key;
+      perform pg_temp.assert_job_history(journal_key.company_id = home and journal_key.run_id = run
+        and journal_key.wrapped_key = pg_temp.job_wrapped_key(), 'exact decision reads the existing key');
+      perform pg_temp.deny_job_history(pg_temp.job_journal_key_sql(binding, pg_temp.job_wrapped_key()),
+        '42501', 'a decision job cannot initialize a company key');
       foreach disallowed_purpose in array array['input', 'tool-request', 'tool-result'] loop
         perform pg_temp.deny_job_history(format(
           'select * from public.append_agent_job_event(%L,%L,%L,%L,%L,%L,%L,%L,%s,gen_random_uuid(),%L,%L)',

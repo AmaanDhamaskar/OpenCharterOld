@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T106-history-worker |
 | Base | milestone/M3 |
-| Depends on | T40, T92, T104, T105, T60, T93 |
+| Depends on | T40, T92, T104, T105, T60, T93, T121, T123, T124 |
 | Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Combine verified history with fresh resource authorization and committed decisio
 
 ## Scope
 
-Private worker history reader and bounded private route, shared strict data schemas as needed, tests and docs/agent-history-worker.md. No new public listener, blanket service reads, invocation or grant expansion.
+Private worker history authorization, T124 integration and bounded private route, shared strict data schemas as needed, tests and docs/agent-history-worker.md. No new public listener, blanket service reads, invocation or grant expansion.
 
 ## May touch
 
@@ -40,3 +40,11 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate T50 worker authorization and audit from browser integration.
+
+- todo — Also depends on M3-T121. Use the T121 read-only path for verified historical runs. Never initialize keys on a history read.
+
+- todo — Also depends on M3-T123. Match closure history to the T123 receipts under the initiating grant, including the replacement chain. Never acquire a lease or reuse the reviewer session to inspect history.
+
+- todo — Also depends on M3-T124. Supply a verified viewer and independently confirmed T105 registration to T124 using a read-only T120 journal. Treat all returned data as private until the resource, receipt and audit checks pass.
+
+- todo — T124 owns reconstruction from the encrypted journal. T106 owns verification and release on the private worker.

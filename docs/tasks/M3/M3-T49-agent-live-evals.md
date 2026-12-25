@@ -16,7 +16,7 @@ Enable an explicit, cost-bounded provider evaluation using synthetic cases at mi
 
 ## Scope
 
-packages/agent/evals live runner with ordinary offline tests of its guards and docs/agent-evals.md. Never run a live evaluation for this task. No secrets in CI.
+packages/agent/evals live runner with ordinary offline tests of its guards, docs/agent-evals.md, minimal root command registration as needed and the evaluation command descriptions in AGENTS.md, README.md and docs/ARCHITECTURE.md. Never run a live evaluation for this task. No secrets in CI.
 
 ## May touch
 
@@ -29,7 +29,7 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 ## Acceptance criteria
 
 - [ ] Default to offline. Require explicit local opt-in, a configured model, synthetic fixtures only, existing guarded adapter and lower of requested and remaining USD 10 milestone allowance. Fail before calls if prior spend, usage bounds or pricing cannot be verified. Persist conservative reservation accounting across attempts, hold uncertain costs and stop when exhausted.
-- [ ] Test no credentials and CI refusals, disabled default, malformed settings, duplicate attempts, missing usage, partial failure and aggregate budget exhaustion with mocks. Output sanitized case identifiers, pass status and cost only. Document safe invocation and audit evidence.
+- [ ] Test no credentials and CI refusals, disabled default, malformed settings, duplicate attempts, missing usage, partial failure and aggregate budget exhaustion with mocks. Output sanitized case identifiers, pass status and cost only. Document safe invocation and audit evidence. Retain the mandatory T48 offline gate in CI. Keep pnpm test:evals offline by default, with live mode only by deliberate local opt-in at milestone review.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
 - [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
 
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Keep the evaluation spend gate independent from product ceilings.
+
+- todo — Reconcile command documentation with T48 and the explicit live mode. Use only offline tests for this task.

@@ -1,3 +1,4 @@
+import { encodeAgentRequest, type AgentWireRequest } from "@opencharter/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RecordV1 } from "../checkpoints/format.ts";
 import {
@@ -14,6 +15,7 @@ import {
   verifyClosureApprovalDecision,
   type ClosureApprovalContext,
 } from "./approval.ts";
+import { projectInteractiveAgentHistory } from "./history.ts";
 
 const id = (number: number) =>
   `75325732-02e0-48c7-a7c9-${String(number).padStart(12, "0")}`;
@@ -79,6 +81,46 @@ const receipt = {
   executed_at: "2026-01-02T01:00:00Z",
 };
 const secret = "synthetic-credential-marker";
+
+function project(records: readonly string[]) {
+  const request: AgentWireRequest = {
+    version: 1,
+    binding: {
+      runId: input.request.runId,
+      requestId: input.request.requestId,
+      run: {
+        kind: "interactive",
+        task: "compliance_close",
+        workspace: "compliance",
+        companyId: input.request.companyId,
+        userId: input.request.userId,
+        membershipId: input.request.membershipId,
+        membershipUpdatedAt: input.request.membershipUpdatedAt,
+      },
+    },
+    command: {
+      task: "compliance_close",
+      obligationId: input.request.displayedObligation.id,
+      obligationRevision: input.request.displayedObligation.revision,
+      evidence: input.request.selection.evidence,
+    },
+  };
+  const requestBytes = encodeAgentRequest(request);
+  if (!requestBytes) throw new Error("Expected a registered closure");
+  return projectInteractiveAgentHistory({
+    requestBytes,
+    binding: request.binding,
+    originalSessionId: id(30),
+    signal: new AbortController().signal,
+    snapshot: {
+      revision: records.length,
+      checkpoints: records.map((payload, index) => ({
+        sequence: index + 1,
+        payload,
+      })),
+    },
+  });
+}
 
 function fixture() {
   const records: string[] = [];
@@ -209,6 +251,24 @@ describe("closure approval graph", () => {
     });
     const { graph, config, saver } = app.compile("proposal");
     const before = [...app.records];
+    await expect(project(before)).resolves.toMatchObject({
+      kind: "closure",
+      proposal,
+      pause: { interruptId: expect.any(String), taskId: expect.any(String) },
+      complete: false,
+      decisionId: undefined,
+      outcome: undefined,
+    });
+    expect(app.execute).not.toHaveBeenCalled();
+    const wrongTask = before.map((payload) => {
+      const record = JSON.parse(payload) as RecordV1;
+      if (record.kind === "writes" && record.writes[0][0] === "__interrupt__") {
+        record.taskId = "75325732-02e0-58c7-a7c9-000000000099";
+      }
+      return JSON.stringify(record);
+    });
+    await expect(project(wrongTask)).rejects.toThrow("AGENT_HISTORY_INVALID");
+
     const paused = await runWithAgentPrivacy(graph, "getState", config);
     const checkpointId: unknown = paused.config.configurable?.checkpoint_id;
     if (typeof checkpointId !== "string") throw new Error("Expected pause");
@@ -234,6 +294,34 @@ describe("closure approval graph", () => {
 
     const final = { ...executed, receipt };
     await expect(app.resume()).resolves.toMatchObject({ outcome: final });
+    await expect(project(app.records)).resolves.toMatchObject({
+      kind: "closure",
+      complete: true,
+      proposal,
+      decisionId: job.decision_id,
+      outcome: final,
+    });
+    const changedReceipt = app.records.map((payload) => {
+      const record = JSON.parse(payload) as RecordV1;
+      const outcome = {
+        ...final,
+        receipt: { ...receipt, evidence_document_version_id: id(99) },
+      };
+      if (record.kind === "writes") {
+        const write = record.writes.find(([channel]) => channel === "outcome");
+        if (write) write[1] = outcome;
+      } else if (
+        record.kind === "checkpoint" &&
+        record.checkpoint.channel_values.outcome
+      ) {
+        record.checkpoint.channel_values.outcome = outcome;
+      }
+      return JSON.stringify(record);
+    });
+    await expect(project(changedReceipt)).rejects.toThrow(
+      "AGENT_HISTORY_INVALID",
+    );
+
     await expect(app.resume()).rejects.toThrow("No current pause");
 
     const records = app.records.map((item) => JSON.parse(item) as RecordV1);
@@ -286,6 +374,13 @@ describe("closure approval graph", () => {
       "AGENT_CLOSURE_APPROVAL_UNAVAILABLE",
     );
     const count = app.records.length;
+    await expect(project(app.records)).resolves.toMatchObject({
+      kind: "closure",
+      complete: false,
+      pause: expect.any(Object),
+      decisionId: job.decision_id,
+      outcome: undefined,
+    });
     app.control.loss = "";
     await expect(app.resume()).resolves.toMatchObject({
       outcome: { ...executed, receipt },

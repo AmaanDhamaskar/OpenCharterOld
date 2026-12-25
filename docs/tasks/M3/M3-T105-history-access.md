@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | done |
 | Branch | task/M3-T105-history-access |
 | Base | milestone/M3 |
 | Depends on | T59, T77, T100, T101, T57, T107, T114 |
@@ -16,7 +16,7 @@ Allow an initiating user to locate their own runs and a trusted worker to confir
 
 ## Scope
 
-Migration 05200, rollback tests and docs/agent-history-access.md. Reuse T07 and T08 authority and existing audit infrastructure where possible. No change to invocation, execution, append, resume or tool privileges.
+Migration 05200, rollback tests, a dedicated disposable integration probe alongside the scripts/auth-browser-* tests with minimal registration in scripts/test-browser-auth.mjs and docs/agent-history-access.md. Reuse T07 and T08 authority and existing audit infrastructure where possible. No change to invocation, execution, append, resume or tool privileges.
 
 ## May touch
 
@@ -44,3 +44,17 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T107. Run migration 05150 before 05200.
 
 - todo — Also depends on M3-T114. Run migration 05160 before 05200.
+
+- in_progress — Migration 05200 only. Verify the original grant and initiator, minimal list and exact private history binding. Require a separately verified audit before release.
+
+- in_review — PR #353 at 6e61a00. Hosted run 51702222569 passed. Independent review assigned. Round 1 checks initiator-only pagination, immutable binding, live grant, same-transaction exclusion and private audit receipts.
+
+- changes_requested — Round 1 on PR #353. Verify committed audit recovery through the actual RPC and isolation when the same grant regains access at a later version.
+
+- changes_requested — Fix 1 assigned at 6e61a00. Add independent-transaction coverage on the disposable database, same-ID grant restoration checks and precise T100 and T114 guidance.
+
+- in_review — PR #353 at ae85b91. Hosted run 51705957510 passed. Independent review assigned. Round 2 checks separate audit transactions and restored grant denial.
+
+- in_review — APPROVE. Hosted run 51705957510 passed. Round 2 approved. History access requires the original grant, a live session and a separately confirmed audit for release.
+
+- done — PR #353 squash-merged at b164e1d. Round 2 approved. History access requires the original grant, a live session and a separately confirmed audit for release.

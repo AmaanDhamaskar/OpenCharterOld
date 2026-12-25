@@ -17,6 +17,7 @@ import { vi } from "vitest";
 import type { z } from "zod";
 import type { actionJob, actionResolution } from "../actions/schema.ts";
 import { invocationDatabase } from "../invocations/fixture.ts";
+import type { TrackJobCleanup } from "../invocations/index.ts";
 import type { AgentJournalRow } from "../journal/schema.ts";
 import { createWorkerDecisionContinuation } from "./index.ts";
 
@@ -512,10 +513,14 @@ export async function continuationFixture(cleanups: (() => Promise<void>)[]) {
       job.claim.attempt++;
       db.registerClaim(job.claim);
     },
-    run(claim: Claim) {
+    run(
+      claim: unknown,
+      signal = caller.signal,
+      trackCleanup?: TrackJobCleanup,
+    ) {
       const continuation = createWorkerDecisionContinuation(options);
       if (!continuation) throw new Error();
-      return continuation(claim, caller.signal);
+      return continuation(claim, signal, trackCleanup);
     },
     rewriteCheckpoint(
       index: number,

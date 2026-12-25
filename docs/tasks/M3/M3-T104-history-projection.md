@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | done |
 | Branch | task/M3-T104-history-projection |
 | Base | milestone/M3 |
 | Depends on | T28, T29, T66, T93 |
@@ -40,3 +40,17 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T50 needs an independently tested, non-executing decoder for the T28 and T29 checkpoint formats.
+
+- in_progress — Validate T28 and T29 journal lineage without graph execution. Bind T93 external outputs to authenticated request bytes and the exact frame. Verify scheduled tasks independently of supplied interrupt writes as in T92.
+
+- in_review — PR #355 at fbc47b7. Hosted run 51706542569 passed. Independent review assigned. Review read-only graph history, task lineage and external result binding.
+
+- changes_requested — Round 1 on PR #355. Valid verified incomplete answers and unset Compliance filters can fail projection.
+
+- changes_requested — Fix 1 assigned at fbc47b7. Preserve verified incomplete results and normalize absent list filters as T88 does. Add both real journal regressions.
+
+- in_review — PR #355 at 21793ed. Hosted run 51711036436 passed. Independent review assigned. Round 2 covers both real graph regressions.
+
+- in_review — APPROVE. Hosted run 51711036436 passed. Round 2 approved. Read-only history validates T28 and T29 lineage and retains verified incomplete answers.
+
+- done — PR #355 squash-merged at 458ebc2. Round 2 approved. Read-only history validates T28 and T29 lineage and retains verified incomplete answers.
