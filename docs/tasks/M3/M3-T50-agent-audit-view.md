@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T50-agent-audit-view |
 | Base | milestone/M3 |
 | Depends on | T17, T38, T43, T45, T46, T60, T106, T131, T132, T134, T135, T137 |
@@ -70,3 +70,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Connect T132 list and T135 detail to T137. Exercise the T131 worker, signed browser, revoked grants, source changes and history navigation. Keep poller-company writes ordered.
 
 - in_review — PR #381 at f0646fb. Hosted run 51808350299 passed. Independent review assigned. History pages and the server use T132, T135 and T137. Browser coverage checks sources, decision receipts, denial and navigation.
+
+- changes_requested — Round 1 on PR #381. The web wait can outlast source eligibility. Viewer denials used an already invalid initiator grant.
