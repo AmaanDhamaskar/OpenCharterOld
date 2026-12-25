@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer";
+import { addAbortListener } from "node:events";
 import type { IncomingMessage } from "node:http";
 import { Agent, request } from "node:https";
 import process from "node:process";
@@ -156,7 +157,6 @@ function fetchHttps(
       agent: new Agent({ keepAlive: false, maxCachedSessions: 0 }),
       rejectUnauthorized: true,
       checkServerIdentity,
-      signal: signal ?? undefined,
     });
     const fail = () => reject(unavailable(signal));
     // Keep the native byte limit while parsing every header entry.
@@ -174,6 +174,13 @@ function fetchHttps(
         fail();
       });
     });
+    if (signal) {
+      const subscription = addAbortListener(signal, () => {
+        outgoing.destroy();
+        fail();
+      });
+      outgoing.once("close", () => subscription[Symbol.dispose]());
+    }
     outgoing.end(body);
   });
 }

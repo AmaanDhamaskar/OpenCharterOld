@@ -51,7 +51,7 @@ it("rejects unsupported requests before dispatch", async () => {
   ]) {
     await expect(request(input)).rejects.toMatchObject(error);
   }
-  for (const init of [
+  const unsupported: RequestInit[] = [
     { method: "PUT" },
     { redirect: "follow" },
     { cache: "force-cache" },
@@ -65,7 +65,8 @@ it("rejects unsupported requests before dispatch", async () => {
       body: "invalid",
       headers: { "Content-Type": "application/json" },
     },
-  ] satisfies RequestInit[]) {
+  ];
+  for (const init of unsupported) {
     await expect(request(endpoint, init)).rejects.toMatchObject(error);
   }
   vi.stubEnv("NODE_DEBUG", "http");

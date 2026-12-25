@@ -3,8 +3,8 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import type { RequestListener } from "node:http";
 import { createServer } from "node:https";
-import type { Socket } from "node:net";
 import { join } from "node:path";
+import type { Duplex } from "node:stream";
 import { createAgentSupabaseFetch } from "@opencharter/core/server/agent-verified-fetch";
 
 const failure = { message: "Agent Supabase request unavailable" };
@@ -27,7 +27,7 @@ async function withPeer(
   const cert = readFileSync(join(directory, certificate + ".crt"));
   const server = createServer({ key, cert }, listener);
   key.fill(0);
-  const sockets = new Set<Socket>();
+  const sockets = new Set<Duplex>();
   let connections = 0;
   server.on("connection", (socket) => {
     connections++;
@@ -200,10 +200,9 @@ async function streamedReplies() {
 
       const abort = new AbortController();
       const inFlight = await read("stream", abort.signal);
-      const reading = inFlight.text();
       abort.abort("fixture");
-      await assert.rejects(reading, aborted);
       await closed;
+      await assert.rejects(inFlight.text(), aborted);
 
       const partial = await read("incomplete");
       const reader = partial.body?.getReader();
