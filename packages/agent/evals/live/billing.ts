@@ -48,6 +48,20 @@ const billingEvidence = z.strictObject({
     .length(liveCaseIds.length),
 });
 
+function parseBillingEvidence(source: string) {
+  const value: unknown = JSON.parse(source);
+  // Normalize whitespace and string escapes while preserving every key and number.
+  // The round trip then detects overwritten keys and rounded numeric literals.
+  const compact = source.replace(/"(?:[^"\\]|\\.)*"|[\t\n\r ]+/g, (token) => {
+    if (token.startsWith('"')) return JSON.stringify(JSON.parse(token));
+    return "";
+  });
+  if (JSON.stringify(value) !== compact) {
+    throw new Error("Ambiguous evaluation billing evidence.");
+  }
+  return billingEvidence.parse(value);
+}
+
 export function readLiveEvalSettings(env: Environment) {
   return readModelSettings({
     LLM_ENABLED: env.LLM_ENABLED,
@@ -139,9 +153,7 @@ export async function readVerifiedLiveBounds(
       return;
     }
 
-    const evidence = billingEvidence.parse(
-      JSON.parse(await file.readFile("utf8")),
-    );
+    const evidence = parseBillingEvidence(await file.readFile("utf8"));
     const expected = await describeLiveBilling(settings, cases);
     if (
       evidence.recoveryEvidence !== recoveryEvidence ||

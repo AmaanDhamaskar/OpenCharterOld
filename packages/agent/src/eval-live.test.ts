@@ -148,6 +148,10 @@ it.each([
   { OPENCHARTER_LIVE_EVALS: "true" },
   { CI: "false" },
   { GITHUB_ACTIONS: "true" },
+  { NODE_DEBUG: "http" },
+  { NODE_DEBUG: "fs,HTTPS" },
+  { NODE_DEBUG: "ht*" },
+  { NODE_DEBUG_NATIVE: "http2" },
   { OPENCHARTER_EVAL_ATTEMPT: "invalid/attempt" },
   { OPENCHARTER_EVAL_BUDGET_USD: ".25" },
   { OPENCHARTER_EVAL_BUDGET_USD: "0" },
@@ -162,6 +166,29 @@ it.each([
   expect(provider).not.toHaveBeenCalled();
   expect(emit).not.toHaveBeenCalled();
   expect(await readFile(journal, "utf8")).toBe(header());
+});
+
+it("refuses active Node HTTP diagnostics even when the setting was cleared", () => {
+  const runner = new URL("../evals/live/run.ts", import.meta.url);
+  const script = `
+    import { runLiveEvals } from ${JSON.stringify(runner.href)};
+    delete process.env.NODE_DEBUG;
+    const passed = await runLiveEvals({
+      OPENCHARTER_LIVE_EVALS: "1",
+      get OPENCHARTER_EVAL_ATTEMPT() {
+        throw new Error("Diagnostics were not rejected before reading settings.");
+      },
+    }, "", () => {});
+    if (passed) process.exitCode = 1;
+  `;
+  const result = spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", script],
+    { encoding: "utf8", env: { NODE_DEBUG: "fs,Ht*" } },
+  );
+  expect(result.stderr).toBe("");
+  expect(result.stdout).toBe("");
+  expect(result.status).toBe(0);
 });
 
 it("refuses a well-formed configuration without local billing evidence", async () => {
@@ -223,6 +250,45 @@ it("refuses unsafe billing evidence and evidence for a different prepared case",
   expect(await readFile(journal, "utf8")).toBe(header());
 });
 
+it.each([
+  [
+    "a duplicate case field",
+    '"inputTokens":100',
+    '"inputTokens":100,"inputTokens":80',
+  ],
+  [
+    "a duplicate case field with an escaped name",
+    '"inputTokens":100',
+    String.raw`"inputTokens":100,"\u0069nputTokens":80`,
+  ],
+  [
+    "a duplicate pricing field",
+    '"inputUsdMicrosPerMillionTokens":1000000',
+    '"inputUsdMicrosPerMillionTokens":2000000,"inputUsdMicrosPerMillionTokens":1000000',
+  ],
+  ["a duplicate version", '"version":1', '"version":2,"version":1'],
+  [
+    "a token count that rounds to an integer",
+    '"inputTokens":100',
+    '"inputTokens":100.000000000000001',
+  ],
+  [
+    "a price that rounds to an integer",
+    '"inputUsdMicrosPerMillionTokens":1000000',
+    '"inputUsdMicrosPerMillionTokens":1000000.00000000001',
+  ],
+  ["an exponent", '"outputTokens":20', '"outputTokens":2e1'],
+])("refuses %s in billing evidence", async (_name, from, to) => {
+  const original = JSON.stringify(profile);
+  const ambiguous = original.replace(from, () => to);
+  expect(ambiguous).not.toBe(original);
+  await writeFile(billing, ambiguous);
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+  expect(provider).not.toHaveBeenCalled();
+  expect(emit).not.toHaveBeenCalled();
+  expect(await readFile(journal, "utf8")).toBe(header());
+});
+
 it("halts when usage exceeds the verified bound", async () => {
   const [first, second] = profile.cases;
   await writeBilling({
@@ -260,6 +326,12 @@ it("verifies prior spend before dispatch and refuses a missing journal", async (
 });
 
 it("persists reservations before transport and emits only fixed case IDs and costs", async () => {
+  const formatted = JSON.stringify(profile, null, 2).replaceAll(
+    '"inputTokens"',
+    String.raw`"\u0069nputTokens"`,
+  );
+  await writeFile(billing, formatted + "\n");
+
   const observed: string[] = [];
   provider
     .mockImplementationOnce(async () => {

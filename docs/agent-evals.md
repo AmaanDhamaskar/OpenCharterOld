@@ -141,11 +141,13 @@ integer millionths of a US dollar per million tokens. Fill `pricingEvidence` wit
 a reference to your retained rate evidence. For each case, fill in the independently
 verified worst-case `inputTokens` and `outputTokens` and a `tokenEvidence` reference to
 the supporting count or provider contract. Keep the listed case order and IDs. Put
-the completed file at `M3-billing.json`. Before the first dispatch, the runner
-matches both case digests, checks that the input ceiling covers each verified
-input bound and requires each verified output bound to equal the requested
-generation limit. The SHA-256 digests bind the cases, output limit, billing route, credential
-and adapter source to that verification. Keep the evidence and digests local. Refresh
+the completed file at `M3-billing.json`. Use plain decimal integers for the version,
+rates and token counts. The runner refuses duplicate fields, including escaped
+spellings of the same name, as well as fractional or exponent notation. Before
+dispatch, the runner matches both case digests, checks that the input ceiling
+covers each verified input bound and requires each verified output bound to equal
+the requested generation limit. The SHA-256 digests bind the cases, output limit,
+billing route, credential and adapter source to that verification. Keep the evidence and digests local. Refresh
 the evidence when the billing contract, configuration, provider credential or runner
 request changes.
 
@@ -160,7 +162,11 @@ The request budget is a positive decimal USD amount with up to six fractional di
 and up to seven integer digits. The attempt ID is unique within M3 and uses up to 40
 lowercase letters, digits and hyphens, beginning with a letter or digit. Use a fresh ID
 for a new attempt. The live command refuses CI markers, invalid settings and duplicate
-attempt IDs. The separate `pnpm test:evals` command always runs the 21 offline cases.
+attempt IDs. Unset `NODE_DEBUG` and `NODE_DEBUG_NATIVE` before starting the command.
+Node's HTTP diagnostics can log authentication headers. The runner refuses nonempty
+debug settings and checks for active network debug categories before reading billing
+evidence or dispatching. The separate `pnpm test:evals` command always runs the 21
+offline cases.
 
 The live cases submit two fixed fictional prompts for retrieving an existing cap table
 figure and for handling an untrusted directive. The configured adapter uses its

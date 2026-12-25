@@ -1,3 +1,5 @@
+import process from "node:process";
+import { debuglog } from "node:util";
 import {
   assessModelUsage,
   reserveModelUsage,
@@ -28,6 +30,18 @@ const ciMarkers = [
   "TF_BUILD",
 ];
 
+const networkDebugSections = ["http", "https", "http2", "net", "tls"];
+
+function hasUnsafeHttpDiagnostics(env: Environment) {
+  return (
+    [env, process.env].some(
+      ({ NODE_DEBUG, NODE_DEBUG_NATIVE }) => NODE_DEBUG || NODE_DEBUG_NATIVE,
+    ) ||
+    // Node captures debug categories at startup, before the environment can be cleared.
+    networkDebugSections.some((section) => debuglog(section).enabled)
+  );
+}
+
 function requestedBudget(value: string | undefined) {
   if (!value || !/^(?:0|[1-9][0-9]{0,6})(?:\.[0-9]{1,6})?$/.test(value)) {
     return 0;
@@ -43,7 +57,8 @@ export async function runLiveEvals(
 ): Promise<boolean> {
   if (
     env.OPENCHARTER_LIVE_EVALS !== "1" ||
-    ciMarkers.some((name) => env[name] !== undefined)
+    ciMarkers.some((name) => env[name] !== undefined) ||
+    hasUnsafeHttpDiagnostics(env)
   ) {
     return false;
   }
