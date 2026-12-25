@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T138-agent-network-diagnostics |
 | Base | milestone/M3 |
 | Depends on | T11, T40, T41, T49, T51, T135 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #383 at a2c5889. Hosted run 51839988658 passed. Independent review assigned. Round 3 checks refusal before budget reservation with the launch and transport guards in place.
 
 - in_review — APPROVE. Hosted run 51839988658 passed. Round 3 approved. Agent requests require verifiable Linux startup diagnostics. Unsafe settings block dispatch and new budget reservations. Worker launchers preserve optional local configuration.
+
+- done — PR #383 squash-merged at 7caf885. Round 3 approved. Agent requests require verifiable Linux startup diagnostics. Unsafe settings block dispatch and new budget reservations. Worker launchers preserve optional local configuration.
