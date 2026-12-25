@@ -16,7 +16,7 @@ Allow an initiating user to locate their own runs and a trusted worker to confir
 
 ## Scope
 
-Migration 05200, rollback tests and docs/agent-history-access.md. Reuse T07 and T08 authority and existing audit infrastructure where possible. No change to invocation, execution, append, resume or tool privileges.
+Migration 05200, rollback tests, a dedicated disposable integration probe alongside the scripts/auth-browser-* tests with minimal registration in scripts/test-browser-auth.mjs and docs/agent-history-access.md. Reuse T07 and T08 authority and existing audit infrastructure where possible. No change to invocation, execution, append, resume or tool privileges.
 
 ## May touch
 
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #353 at 6e61a00. Hosted run 51702222569 passed. Independent review assigned. Round 1 checks initiator-only pagination, immutable binding, live grant, same-transaction exclusion and private audit receipts.
 
 - changes_requested — Round 1 on PR #353. Verify committed audit recovery through the actual RPC and isolation when the same grant regains access at a later version.
+
+- changes_requested — Fix 1 assigned at 6e61a00. Add independent-transaction coverage on the disposable database, same-ID grant restoration checks and precise T100 and T114 guidance.
