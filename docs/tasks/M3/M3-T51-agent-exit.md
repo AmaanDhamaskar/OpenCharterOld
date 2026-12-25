@@ -66,3 +66,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #382 at 2f874e2. Hosted run 51817740619 passed. Independent review assigned. Check the production executor retry and direct denials with all migrations installed. Verify safe activation and recovery.
 
 - changes_requested — Round 1 on PR #382. The deployment steps require an authorized history check before configuring the necessary gateway attestation.
+
+- changes_requested — Fix 1 assigned at 2f874e2. Correct the order of gateway probes, configuration, restarts and route checks for activation and changes. Match the dismissal label.
