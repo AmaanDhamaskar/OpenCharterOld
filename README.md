@@ -68,8 +68,11 @@ checks can run with no credentials. They verify that each process is serving HTT
 
 For database features, start the local Supabase project with `pnpm db:start` and apply the
 migrations with `pnpm db:migrate`. Configuration keys are listed in [`.env.example`](.env.example).
-The worker reads `.env.local` in the repository root. Next.js reads `apps/web/.env.local`. Configure the
-public Supabase URL and client key for each service that uses Supabase. Keep worker credentials in the
+The worker's `start` and `dev` commands load the optional repository-root `.env.local` before importing
+the worker application. Inherited environment values take precedence. Next.js reads `apps/web/.env.local`.
+Credentialed Agent requests require Linux with a readable `/proc/self/environ` and diagnostics disabled
+at startup. See the [Agent runtime privacy requirements](docs/agent-privacy.md#network-diagnostics).
+Configure the public Supabase URL and client key for each service that uses Supabase. Keep worker credentials in the
 root file. Root `pnpm dev` runs Turbo in strict mode. Both tasks receive `APP_URL`, `NEXT_PUBLIC_*`
 and `PORT` from the shell. The web task also receives SMTP settings and `VAULT_WORKER_ORIGIN`.
 The worker task also receives `WORKER_HEALTH_PORT`, `WORKER_EXTRACTION_COMPANY_ID`,

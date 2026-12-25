@@ -44,10 +44,11 @@ function unsafeNodeOptions(options: string | undefined) {
   return quoted || unsafeFlag(argument);
 }
 
-function unsafeInitialLinuxEnvironment() {
-  if (process.platform !== "linux") return false;
+function unsafeInitialEnvironment() {
+  // Node can retain options that startup code removed from process.env.
+  // Without the original environment, we cannot rule out active key logging.
+  if (process.platform !== "linux") return true;
 
-  // Node may still be using options that startup code removed from process.env.
   let bytes: Buffer;
   try {
     bytes = readFileSync("/proc/self/environ");
@@ -84,7 +85,7 @@ const unsafeAtInitialization =
   process.execArgv.some(unsafeFlag) ||
   Boolean(process.env.SSLKEYLOGFILE || process.env.NODE_DEBUG_NATIVE) ||
   unsafeNodeOptions(process.env.NODE_OPTIONS) ||
-  unsafeInitialLinuxEnvironment();
+  unsafeInitialEnvironment();
 
 export function hasUnsafeAgentNetworkDiagnostics() {
   return (

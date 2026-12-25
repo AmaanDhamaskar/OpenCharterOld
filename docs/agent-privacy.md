@@ -21,14 +21,19 @@ the Node command line and `NODE_OPTIONS`. Node accepts underscore spellings and
 quoted flags in `NODE_OPTIONS`. The transports also refuse startup through
 `--env-file`, `--env-file-if-exists`, `--config-file` or the
 `--experimental-config-file` and `--experimental-default-config-file` aliases
-because those files can supply Node options. Use the normal service
-environment for deployment settings. Other `NODE_OPTIONS` such as
+because those files can supply Node options. Use the service environment for
+deployment settings. The worker's `start` and `dev` commands load the optional
+repository-root `.env.local` after Node starts and before the worker imports its
+application code. Existing environment values take precedence. Values in this
+file cannot configure Node's startup, and unsafe diagnostic settings still
+block credentialed dispatch. Other `NODE_OPTIONS` such as
 `--enable-source-maps` work with these transports.
 
-On Linux the guard checks the original process environment through
-`/proc/self/environ` and requires it to be readable. Keep diagnostic settings
-disabled at process start on every platform. The live-evaluation runner has its
-own [startup requirements](agent-evals.md#local-milestone-review).
+Credentialed Agent requests require Linux with a readable `/proc/self/environ`.
+The guard uses that file to check the original process environment because
+Node can retain TLS key logging after startup code clears `NODE_OPTIONS`. It
+refuses dispatch when it cannot verify that environment. The live-evaluation
+runner has its own [startup requirements](agent-evals.md#local-milestone-review).
 
 The guard uses Node built-ins. OpenCharter is AGPL-3.0-or-later and the change
 adds no dependencies.

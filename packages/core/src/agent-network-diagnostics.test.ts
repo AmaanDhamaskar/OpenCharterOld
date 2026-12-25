@@ -45,24 +45,51 @@ it.each(["hTtP", "https", "http2", "net", "tls", "fs,Ht*"])(
   },
 );
 
-it("permits benign Node startup options and empty diagnostics", () => {
+it.skipIf(process.platform !== "linux")(
+  "permits benign Node startup options and empty diagnostics",
+  () => {
+    checkChild({
+      env: {
+        NODE_OPTIONS: '"--enable-source-maps" --max-old-space-size=256',
+        NODE_DEBUG: "",
+        NODE_DEBUG_NATIVE: "",
+        SSLKEYLOGFILE: "",
+      },
+      denied: false,
+    });
+  },
+);
+
+it("refuses an inherited TLS keylog option cleared before the guard is loaded", () => {
   checkChild({
-    env: {
-      NODE_OPTIONS: '"--enable-source-maps" --max-old-space-size=256',
-      NODE_DEBUG: "",
-      NODE_DEBUG_NATIVE: "",
-      SSLKEYLOGFILE: "",
-    },
-    denied: false,
+    env: { NODE_OPTIONS: "--tls-keylog=fixture.keys" },
+    beforeImport: "delete process.env.NODE_OPTIONS;",
   });
 });
 
+it.each(["darwin", "win32"])(
+  "refuses startup when the original environment cannot be verified on %s",
+  (platform) => {
+    checkChild({
+      beforeImport: `Object.defineProperty(process, "platform", { value: "${platform}" });`,
+    });
+  },
+);
+
 it.skipIf(process.platform !== "linux")(
-  "refuses an inherited TLS keylog option cleared before the guard is loaded",
+  "refuses startup when the original environment is unreadable",
   () => {
     checkChild({
-      env: { NODE_OPTIONS: "--tls-keylog=fixture.keys" },
-      beforeImport: "delete process.env.NODE_OPTIONS;",
+      beforeImport: `
+        const { default: fs } = await import("node:fs");
+        const { syncBuiltinESMExports } = await import("node:module");
+        const readFileSync = fs.readFileSync;
+        fs.readFileSync = (path, ...args) => {
+          if (path === "/proc/self/environ") throw new Error("Fixture read failure");
+          return readFileSync(path, ...args);
+        };
+        syncBuiltinESMExports();
+      `,
     });
   },
 );
