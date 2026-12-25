@@ -321,9 +321,10 @@ test("shows scheduled and targeted findings and dismisses exact facts", async ({
     await operator
       .getByRole("button", { name: "Refresh findings" })
       .press("Enter");
-    await expect(operator.getByRole("alert")).toContainText(
-      "Findings are unavailable",
-    );
+    const unavailable = operator.getByRole("alert").filter({
+      hasText: "Findings are unavailable",
+    });
+    await expect(unavailable).toBeVisible();
     await expect(finding(operator, scheduled)).toHaveCount(0);
     await operator.goto(route);
     await expect(
