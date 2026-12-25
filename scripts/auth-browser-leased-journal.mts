@@ -13,7 +13,10 @@ import { createAgentJournal } from "../apps/worker/src/agent/journal/index.ts";
 import { rowSchema } from "../apps/worker/src/agent/journal/schema.ts";
 import { createWorkerDecisionContinuation } from "../apps/worker/src/agent/resume/index.ts";
 import { createWorkerSweepRunner } from "../apps/worker/src/agent/sweeps/index.ts";
-import { loadMasterKey, openAgentPayload } from "../packages/signing/src/index.ts";
+import {
+  loadMasterKey,
+  openAgentPayload,
+} from "../packages/signing/src/index.ts";
 
 type Assert = (condition: unknown, message: string) => asserts condition;
 type ProbeOptions = {
