@@ -35,6 +35,7 @@ type HistoryJournal = {
   [Operation in "read" | "recover"]: Bound<Journal[Operation]>;
 };
 type Project = Parameters<typeof projectInteractiveAgentHistory>[0];
+type Projection = Awaited<ReturnType<typeof projectInteractiveAgentHistory>>;
 type Checkpoint = Project["snapshot"]["checkpoints"][number];
 
 // These are the T60 and T66 limits. T60 also bounds ciphertext while authenticating.
@@ -169,7 +170,7 @@ function reconstruct(first: Checkpoint, binding: AgentWireRequest["binding"]) {
 function replacementOutputs(
   records: readonly Checkpoint[],
   snapshot: ReturnType<typeof parseSnapshot>,
-  projection: Awaited<ReturnType<typeof projectInteractiveAgentHistory>>,
+  projection: Projection,
 ): ReplacementOutput[] {
   if (records.length === 0) return [];
   if (
@@ -341,9 +342,7 @@ export async function recoverInteractiveAgentHistory({
       }
     };
 
-    let projection:
-      | Awaited<ReturnType<typeof projectInteractiveAgentHistory>>
-      | undefined;
+    let projection: Projection | undefined;
     let outputs: ReplacementOutput[] = [];
     if (checkpoints.length) {
       const reconstructed = reconstruct(checkpoints[0], binding);
