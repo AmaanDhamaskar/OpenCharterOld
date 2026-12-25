@@ -70,3 +70,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at 2f874e2. Correct the order of gateway probes, configuration, restarts and route checks for activation and changes. Match the dismissal label.
 
 - in_review — PR #382 at 4f755ea. Hosted run 51821525493 passed. Independent review assigned. Round 2 verifies the updated isolation, restart and deployment sequence and exact dismissal label.
+
+- in_review — APPROVE. Hosted run 51821525493 passed. Round 2 approved. Two worker calls, one closure and receipt. Pending, rejected, expired, revoked and wrong-company calls left state unchanged. Verified activation order and recovery.
