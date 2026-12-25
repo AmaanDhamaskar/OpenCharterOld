@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { parseCanonicalAgentJson } from "./json.ts";
 import {
   agentWireFrameSchema,
   agentWireLimits,
@@ -11,35 +11,14 @@ import {
 } from "./schemas.ts";
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const lf = 10;
 
-function parse<T>(
-  bytes: Uint8Array,
-  limit: number,
-  schema: z.ZodType<T>,
-): T | undefined {
-  if (bytes.length > limit) return undefined;
-  try {
-    const text = decoder.decode(bytes);
-    const json: unknown = JSON.parse(text, (key, value: unknown) => {
-      if (key === "__proto__" || key === "constructor" || key === "prototype") {
-        throw new Error();
-      }
-      return value;
-    });
-    // Reject duplicate keys and alternate encodings before accepting the frame.
-    if (JSON.stringify(json) !== text) return undefined;
-    const result = schema.safeParse(json);
-    if (result.success) return result.data;
-  } catch {
-    // Parsing errors can contain private text.
-  }
-  return undefined;
-}
-
 export function parseAgentRequest(bytes: Uint8Array) {
-  return parse(bytes, agentWireLimits.requestBytes, agentWireRequestSchema);
+  return parseCanonicalAgentJson(
+    bytes,
+    agentWireLimits.requestBytes,
+    agentWireRequestSchema,
+  );
 }
 
 export function encodeAgentRequest(request: AgentWireRequest) {
@@ -59,7 +38,11 @@ export function encodeAgentFrame(
     event,
   });
   const bytes = encoder.encode(json);
-  const frame = parse(bytes, agentWireLimits.frameBytes, agentWireFrameSchema);
+  const frame = parseCanonicalAgentJson(
+    bytes,
+    agentWireLimits.frameBytes,
+    agentWireFrameSchema,
+  );
   return frame && matchesAgentEvent(request, frame.event)
     ? encoder.encode(json + "\n")
     : undefined;
@@ -116,7 +99,7 @@ export async function* readAgentStream(
         offset = end + 1;
         if (newline < 0) break;
 
-        const frame = parse(
+        const frame = parseCanonicalAgentJson(
           buffer.subarray(0, used),
           buffer.length,
           agentWireFrameSchema,
