@@ -6,7 +6,7 @@
 | State | changes_requested |
 | Branch | task/M3-T106-history-worker |
 | Base | milestone/M3 |
-| Depends on | T40, T92, T104, T105, T60, T93, T121, T123, T124, T120, T126, T127, T130 |
+| Depends on | T40, T92, T104, T105, T60, T93, T121, T123, T124, T120, T126, T127, T130, T133 |
 | Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -74,3 +74,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #372 at 24c0ab7. Hosted run 51775752796 passed. Independent review assigned. Round 2 checks resources after recovery and verifies current grant, head and status with a final bounded manifest read.
 
 - changes_requested — Round 2 on PR #372. Sources can change during the final manifest request. Fix 2 queued behind a scoped database release snapshot covering authority, head, status and resource freshness.
+
+- changes_requested — Also depends on M3-T133. After T133, bind its release snapshot to the T130 confirmed audit and exact T124, T126 and T127 checks. Exercise changes during the final request and preserve denial on changed head or status.
