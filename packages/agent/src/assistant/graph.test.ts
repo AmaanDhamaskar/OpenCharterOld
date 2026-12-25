@@ -407,14 +407,13 @@ it("validates incomplete history, exact registration and T66 bounds", async () =
   execution.interruptAfterWrite("route");
   await collect(graph, input, execution.run());
   const options = historyInput(input, execution.records);
-  await expect(projectInteractiveAgentHistory(options)).resolves.toMatchObject(
-    {
-      kind: "assistant",
-      complete: false,
-      route: { kind: "dispatch", call: capCall },
-      result: undefined,
-    },
-  );
+  const prefix = await projectInteractiveAgentHistory(options);
+  expect(prefix).toMatchObject({
+    kind: "assistant",
+    complete: false,
+    route: { kind: "dispatch", call: capCall },
+    result: undefined,
+  });
 
   const reject = async (patch: Partial<typeof options>) =>
     expect(
@@ -958,18 +957,19 @@ it.each([false, true])(
       ...options,
       readExternal,
     });
+    const reference = { purpose: "tool-result", sequence: 1, payloadId: id(90) };
     expect(history).toMatchObject({
       kind: "assistant",
       complete: true,
       result,
-      outputReference: { purpose: "tool-result", sequence: 1, payloadId: id(90) },
+      outputReference: reference,
     });
     expect(plaintext.every((byte) => byte === 0)).toBe(true);
     expect(readExternal).toHaveBeenCalledExactlyOnceWith(
       {
         revision: options.snapshot.revision,
         binding: input.request.binding,
-        reference: { purpose: "tool-result", sequence: 1, payloadId: id(90) },
+        reference,
       },
       expect.any(AbortSignal),
     );

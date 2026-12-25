@@ -93,7 +93,10 @@ export async function readHistoryFrame({
     const encoded = stored.join("");
     const frame = Buffer.from(encoded, "base64url");
     try {
-      if (frame.length > inlineLimit || encoded !== frame.toString("base64url")) {
+      if (
+        frame.length > inlineLimit ||
+        encoded !== frame.toString("base64url")
+      ) {
         invalid();
       }
       return { event: await readFinal(request, frame, signal) };

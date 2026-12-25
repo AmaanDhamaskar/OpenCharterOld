@@ -155,4 +155,3 @@ export function replayCheckpoints(
   }
   return { revision, history, current, count: records.length, bytes, items };
 }
-
