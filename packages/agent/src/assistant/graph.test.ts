@@ -953,7 +953,7 @@ it.each([false, true])(
     const readExternal = vi.fn<ReadAuthenticatedAssistantOutput>(
       async ({ reference }) => ({ reference, plaintext }),
     );
-    const history = await projectInteractiveAgentHistory({
+    const projected = await projectInteractiveAgentHistory({
       ...options,
       readExternal,
     });
@@ -962,7 +962,7 @@ it.each([false, true])(
       sequence: 1,
       payloadId: id(90),
     };
-    expect(history).toMatchObject({
+    expect(projected).toMatchObject({
       kind: "assistant",
       complete: true,
       result,
