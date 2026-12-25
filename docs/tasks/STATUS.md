@@ -440,6 +440,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T140](M3/M3-T140-agent-broker-tls.md) | Require authenticated TLS for the private assistant broker | in_review | `task/M3-T140-agent-broker-tls` | 0 | PR #386 at e7daf72. Hosted run 51846363981 passed. Independent review assigned. Check the broker HTTPS identity and the isolated peer regression. Web Agent Supabase dispatch must refuse unsafe settings. |
 | [M3-T141](M3/M3-T141-agent-shared-worker-privacy.md) | Check inherited worker transports used by Agent requests | in_review | `task/M3-T141-agent-shared-worker-privacy` | 0 | PR #384 at 75befda. Hosted run 51846363229 passed. Independent review assigned. Check worker requests inherited from Vault, Equity and Auth. T142 handles Core ledger page reads. |
 | [M3-T142](M3/M3-T142-ledger-agent-transport.md) | Protect credentialed Equity page reads used by the assistant | todo | `task/M3-T142-ledger-agent-transport` | 0 | T141 inventory identified a separate credentialed page path in the Node-only core reader. Verify it after the shared worker and web guards. |
+| [M3-T143](M3/M3-T143-web-evidence-dispatch.md) | Recheck shared web evidence requests at dispatch | todo | `task/M3-T143-web-evidence-dispatch` | 0 | The orchestrator traced additional requests inside shared web adapters after T140's delegation checks. Separate from T142's ledger work. |
 
 ## Local verification environment
 
