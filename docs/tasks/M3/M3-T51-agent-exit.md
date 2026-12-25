@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T51-agent-exit |
 | Base | milestone/M3 |
 | Depends on | T16, T38, T43, T45, T46, T47, T48, T49, T50, T70, T73, T90, T103, T109, T122, T129, T136 |
@@ -60,3 +60,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T136. Verify the T46 dismissal reason is required and bound to the audited finding version.
 
 - todo — Document T131 and T135 activation alongside the other M3 switches, with safe defaults. Explain gateway checks, logging restrictions, opt-in providers, recovery and the distinct interactive and polled worker paths.
+
+- in_progress — Prove the integrated exit with real worker retries, denials and cited browser output. Reconcile deployment and architecture in decision 0026.
