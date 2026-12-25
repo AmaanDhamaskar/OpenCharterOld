@@ -120,8 +120,9 @@ Notes:
 An active admin or Equity-scoped member may propose a native batch or import. A current active
 admin reviews the exact operation, effects, prior revision, and evidence and explicitly approves
 or rejects the immutable proposal. Approval authorizes ledger entry. The underlying corporate
-consent has its own evidence requirement. Future M3 agent actions require their own recorded
-approval and a fresh authority check.
+consent has its own evidence requirement. Agent effect approval is separately recorded and
+verified under current authority. M3's implemented effect is manual obligation closure.
+[Agent action boundary](#tool-authorization-and-untrusted-content)
 [Proposal storage](equity-proposals.md) · [Admin decisions](equity-approvals.md) · [Decision migration](../supabase/migrations/20261201002000_equity_decisions.sql)
 
 The [web decision client](../apps/web/lib/equity/decision-client.ts) records and independently
@@ -232,11 +233,19 @@ durable writes and audits through the actual gateway in an isolated deployment.
 | Draft | Record summary, editable financing inputs, finding explanation | Authorized run and bounded input and output. Confirmation is required to calculate an agent-drafted scenario. |
 | Effectful | Complete an open manual obligation with an exact evidence version | Immutable human approval, current grants and a valid decision-job lease. The database verifies the obligation revision and evidence, then commits the effect, history, audit and receipt together. |
 
+Every effectful agent tool, including future sending, sharing, filing, ledger and permission
+changes, requires a recorded approval in `agent_actions` from a user with authority and a
+fresh authority check at execution. Direct email sending is outside the agent's tool scope.
+FR-10 investor outreach uses a Gmail draft that the user sends.
+[Product requirements](PRODUCT.md#7-fundraising-workspace)
+
 Untrusted text stays in data fields. Grant, command, scope and tool selection come from the
 trusted request or job and stay fixed during execution. An answer can cite only evidence verified
 for the run. Source navigation checks current access independently. Offline graph evaluations
 exercise forged effects, privilege and citation provenance. Email, web and MCP ingestion
-remain future production integrations. [Model inputs](agent-inputs.md) · [Offline evaluations](agent-evals.md)
+remain future production integrations. Their per-user OAuth tokens belong in encrypted
+`integrations` storage.
+[Model inputs](agent-inputs.md) · [Offline evaluations](agent-evals.md)
 
 ### Models
 
