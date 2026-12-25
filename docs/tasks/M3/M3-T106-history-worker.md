@@ -80,3 +80,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 7137fb4. Use T133 to confirm the audited head, grant, status and source or decision state in a single release snapshot. Exercise changes during the last request.
 
 - in_review — PR #372 at 25dee00. Hosted run 51790452940 passed. Independent review assigned. Round 3 uses T133 for the final snapshot, compares the full closure receipt and tests changes during the last request.
+
+- in_review — APPROVE. Hosted run 51790452940 passed. Round 3 approved. One T133 request confirms the audited head, grant, status and resource state. The worker checks the entire T123 closure receipt against verified history.
