@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T120-worker-interactive-gateway |
 | Base | milestone/M3 |
 | Depends on | T17, T40, T78, T84, T88, T121 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #352. Support exact JSONB key versions with trailing zeroes and prove confirmation failure prevents sealing.
 
 - changes_requested — Fix 1 assigned at 2a352f2. Use exact integer decoding only on the key RPC, verify absent or changed confirmation and correct docs/agent-journal.md.
+
+- in_review — PR #352 at ae560e8. Hosted run 51723913766 passed. Independent review assigned. Round 2 checks exact key version parsing and independent confirmation before sealing.
