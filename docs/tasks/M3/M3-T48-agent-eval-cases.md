@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T48-agent-eval-cases |
 | Base | milestone/M3 |
 | Depends on | T28, T29, T35 |
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Build the offline graph evaluation suite and enforce its hosted check. Keep live providers disabled.
 
 - in_review — PR #358 at 969de03. Hosted run 51711379016 passed. Independent review assigned. Review all 18 mandatory offline cases and the hosted verification gate.
+
+- changes_requested — Round 1 on PR #358. Exercise actual source assembly and the approval boundary. Verify calls outside callbacks.
