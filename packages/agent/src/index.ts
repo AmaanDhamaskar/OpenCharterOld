@@ -46,3 +46,7 @@ export {
   sweepExplanationSchema,
   type SweepExplanationRequest,
 } from "./sweeps/graphs/explanation.ts";
+
+export { projectInteractiveAgentHistory } from "./assistant/history.ts";
+export type { InteractiveHistorySnapshot } from "./assistant/history-lineage.ts";
+export type { ReadAuthenticatedAssistantOutput } from "./assistant/history-frame.ts";

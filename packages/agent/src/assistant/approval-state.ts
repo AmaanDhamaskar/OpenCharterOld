@@ -114,3 +114,61 @@ export type ClosureApprovalProposal = z.infer<
   typeof closureApprovalProposalSchema
 >;
 export type ClosureDecisionJob = z.infer<typeof closureDecisionJobSchema>;
+
+function micros(timestamp: string) {
+  const millis = Date.parse(timestamp.replace(/\.\d+/u, ""));
+  const fraction = /\.(\d+)/u.exec(timestamp)?.[1] ?? "";
+  if (!Number.isFinite(millis)) {
+    throw new Error("AGENT_CLOSURE_APPROVAL_DENIED");
+  }
+  return BigInt(millis) * 1000n + BigInt(fraction.padEnd(6, "0"));
+}
+
+export function matchesClosureProposal(
+  request: ClosureApprovalInput["request"],
+  proposal: ClosureApprovalProposal,
+) {
+  const { displayedObligation, selection } = request;
+  return (
+    proposal.company_id === request.companyId &&
+    proposal.run_id === request.runId &&
+    proposal.actor_id === request.userId &&
+    proposal.membership_id === request.membershipId &&
+    micros(proposal.membership_updated_at) ===
+      micros(request.membershipUpdatedAt) &&
+    proposal.requestId === request.requestId &&
+    proposal.obligation_id === displayedObligation.id &&
+    proposal.obligation_id === selection.obligationId &&
+    proposal.obligation_revision === displayedObligation.revision &&
+    proposal.evidence_document_id === selection.evidence.document_id &&
+    proposal.evidence_document_version_id ===
+      selection.evidence.document_version_id &&
+    micros(proposal.expires_at) - micros(proposal.proposed_at) ===
+      86_400_000_000n
+  );
+}
+
+export function matchesClosureReceipt(
+  proposal: ClosureApprovalProposal,
+  outcome: Extract<
+    z.output<typeof closureOutcomeSchema>,
+    { status: "executed" }
+  >,
+) {
+  const { receipt } = outcome;
+  return (
+    receipt.company_id === outcome.company_id &&
+    receipt.run_id === outcome.run_id &&
+    receipt.action_id === outcome.action_id &&
+    receipt.decision_id === outcome.decision_id &&
+    receipt.execution_id === outcome.execution_id &&
+    receipt.completed_by === outcome.decided_by &&
+    receipt.obligation_id === proposal.obligation_id &&
+    receipt.obligation_revision === proposal.obligation_revision + 1 &&
+    receipt.evidence_document_id === proposal.evidence_document_id &&
+    receipt.evidence_document_version_id ===
+      proposal.evidence_document_version_id &&
+    micros(receipt.executed_at) >= micros(proposal.proposed_at) &&
+    micros(receipt.executed_at) < micros(proposal.expires_at)
+  );
+}

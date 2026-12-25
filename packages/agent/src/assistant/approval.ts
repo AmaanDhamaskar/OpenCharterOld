@@ -14,6 +14,8 @@ import {
   closureDecisionJobSchema,
   closureDecisionSchema,
   closureOutcomeSchema,
+  matchesClosureProposal,
+  matchesClosureReceipt,
 } from "./approval-state.ts";
 
 type Decision = z.infer<typeof closureDecisionSchema>;
@@ -47,37 +49,6 @@ function unavailable(): never {
 function checked<T>(schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
   return parsed.success ? parsed.data : denied();
-}
-
-function micros(timestamp: string) {
-  const millis = Date.parse(timestamp.replace(/\.\d+/u, ""));
-  const fraction = /\.(\d+)/u.exec(timestamp)?.[1] ?? "";
-  if (!Number.isFinite(millis)) denied();
-  return BigInt(millis) * 1000n + BigInt(fraction.padEnd(6, "0"));
-}
-
-function matchesProposal(
-  request: ClosureApprovalInput["request"],
-  proposal: ClosureApprovalProposal,
-) {
-  const { displayedObligation, selection } = request;
-  return (
-    proposal.company_id === request.companyId &&
-    proposal.run_id === request.runId &&
-    proposal.actor_id === request.userId &&
-    proposal.membership_id === request.membershipId &&
-    micros(proposal.membership_updated_at) ===
-      micros(request.membershipUpdatedAt) &&
-    proposal.requestId === request.requestId &&
-    proposal.obligation_id === displayedObligation.id &&
-    proposal.obligation_id === selection.obligationId &&
-    proposal.obligation_revision === displayedObligation.revision &&
-    proposal.evidence_document_id === selection.evidence.document_id &&
-    proposal.evidence_document_version_id ===
-      selection.evidence.document_version_id &&
-    micros(proposal.expires_at) - micros(proposal.proposed_at) ===
-      86_400_000_000n
-  );
 }
 
 function matchDecision(
@@ -138,23 +109,10 @@ function confirmedOutcome(
     return outcome;
   }
   if (outcome.status !== "executed") unavailable();
-  const { receipt } = outcome;
   if (
     (decision.status === "executed" &&
       outcome.execution_id !== decision.execution_id) ||
-    receipt.company_id !== outcome.company_id ||
-    receipt.run_id !== outcome.run_id ||
-    receipt.action_id !== outcome.action_id ||
-    receipt.decision_id !== outcome.decision_id ||
-    receipt.execution_id !== outcome.execution_id ||
-    receipt.completed_by !== outcome.decided_by ||
-    receipt.obligation_id !== proposal.obligation_id ||
-    receipt.obligation_revision !== proposal.obligation_revision + 1 ||
-    receipt.evidence_document_id !== proposal.evidence_document_id ||
-    receipt.evidence_document_version_id !==
-      proposal.evidence_document_version_id ||
-    micros(receipt.executed_at) < micros(proposal.proposed_at) ||
-    micros(receipt.executed_at) >= micros(proposal.expires_at)
+    !matchesClosureReceipt(proposal, outcome)
   ) {
     unavailable();
   }
@@ -213,11 +171,11 @@ export function compileClosureApprovalGraph(
         closureApprovalProposalSchema,
         await dispatch(context.propose),
       );
-      if (!matchesProposal(request, proposal)) denied();
+      if (!matchesClosureProposal(request, proposal)) denied();
       return { proposal };
     })
     .addNode("approval", async ({ request, proposal }) => {
-      if (!proposal || !matchesProposal(request, proposal)) denied();
+      if (!proposal || !matchesClosureProposal(request, proposal)) denied();
       const answer = interrupt<ClosureApprovalProposal, unknown>(proposal);
       if (
         context.kind !== "decision" ||
