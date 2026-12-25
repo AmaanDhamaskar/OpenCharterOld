@@ -178,7 +178,9 @@ export function createLeasedGatewayProbe(options: ProbeOptions) {
       );
       await denied.body?.cancel();
       requireCheck(denied.status === 403, "Direct key access was granted.");
+    },
 
+    async scaleKey() {
       const scaled = await query(
         `with fraction as (select '.' || repeat('0', 16383) as digits),
          updated as (
@@ -271,9 +273,7 @@ export function createLeasedGatewayProbe(options: ProbeOptions) {
       const before = Number(current);
       const hasPause = Number.isSafeInteger(before) && before > 0;
       requireCheck(hasPause, "The decision has no durable pause.");
-      const result = await decision(claim, deadline).catch(() => {
-        throw new Error("The leased decision worker failed.");
-      });
+      const result = await decision(claim, deadline);
       await verifyEvents(runId, before);
       return result;
     },
