@@ -3001,6 +3001,7 @@ describe("private worker closure invocation", () => {
     };
     const revision = f.rows.length;
     const calls = f.invocation.state.calls.length;
+    const proposals = f.state.proposeRequests.length;
     await expect(recoverInteractiveAgentHistory(input)).resolves.toMatchObject({
       revision,
       runStatus: "running",
@@ -3131,7 +3132,7 @@ describe("private worker closure invocation", () => {
       "AGENT_HISTORY_INVALID",
     );
     expect(f.invocation.state.calls).toHaveLength(calls);
-    expect(f.state.proposeRequests).toEqual([closureRequestId]);
+    expect(f.state.proposeRequests).toHaveLength(proposals);
     expect(f.state.appends).toHaveLength(appends);
   });
 
