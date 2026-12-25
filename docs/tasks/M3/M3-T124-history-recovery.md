@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T124-history-recovery |
 | Base | milestone/M3 |
 | Depends on | T60, T88, T92, T93, T104, T105 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T105 stores registration identifiers. The encrypted first checkpoint holds the command and selections that T104 requires after restart.
 
 - in_progress — Recover the private projection under the exact T105 binding with a read-only journal. Keep key handling and release outside this module.
+
+- in_review — PR #359 at f977d3c. Hosted run 51716038947 passed. Independent review assigned. Review restart recovery, stable journal head, exact provenance and replacement output identities.
