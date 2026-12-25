@@ -25,11 +25,10 @@ export async function expectAssistantReply(
           : event.result.kind,
     );
   }
-  // The run and stream checks surface fixed stages without logging payloads.
-  expect(steps, readHistory()).toEqual([
-    "accepted",
-    "working",
-    "verifying",
-    result,
-  ]);
+  // Closure pauses at a durable proposal. The read graphs emit more progress.
+  const expected =
+    result === "pending_action"
+      ? ["accepted", result]
+      : ["accepted", "working", "verifying", result];
+  expect(steps, readHistory()).toEqual(expected);
 }
