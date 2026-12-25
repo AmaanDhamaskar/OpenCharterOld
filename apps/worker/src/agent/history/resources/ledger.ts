@@ -4,14 +4,11 @@ import {
   type AgentWireRequest,
 } from "@opencharter/core";
 import { readBoundEquityLedgerSnapshot } from "@opencharter/core/server/equity-ledger";
-import { buildCapTable, buildOcfIndex } from "@opencharter/equity/server";
+import { buildOcfIndex } from "@opencharter/equity/server";
 import { isDeepStrictEqual } from "node:util";
-import {
-  citeLedger,
-  selectShares,
-} from "../../../../../../packages/agent/src/skills/ledger/evidence.ts";
 import type { EquityGrant } from "../../../equity-auth.ts";
 import type { getVaultSessionTransport } from "../../../vault-auth.ts";
+import { deriveLedgerHistoryAnswer } from "./ledger-evidence.ts";
 
 type Command = Extract<
   AgentWireRequest["command"],
@@ -93,25 +90,21 @@ export function verifyHistoryLedger({
         return false;
       }
 
-      const records = objects.map(({ payload }) => payload);
-      const table = buildCapTable(records, asOf, "include-available-reserves");
-      checkActive();
-      if (!table.ok || table.value.issuerAuthorization === null) return false;
-      const expected = selectShares(table.value, question);
-      const label = expected?.label;
-      if (
-        !expected ||
-        !isDeepStrictEqual(expected.value, ledger.value) ||
-        (ledger.subjectLabel !== undefined &&
-          (label === undefined ||
-            projectLedgerWireSubjectLabel(label) !== ledger.subjectLabel))
-      ) {
-        return false;
-      }
-
-      const lines = citeLedger(snapshot, asOf, records, question, expected);
-      checkActive();
-      return isDeepStrictEqual(lines, evidence.lines);
+      const expected = deriveLedgerHistoryAnswer(
+        snapshot,
+        asOf,
+        question,
+        checkActive,
+      );
+      return (
+        expected !== undefined &&
+        isDeepStrictEqual(expected.value, ledger.value) &&
+        isDeepStrictEqual(expected.lines, evidence.lines) &&
+        (ledger.subjectLabel === undefined ||
+          (expected.label !== undefined &&
+            projectLedgerWireSubjectLabel(expected.label) ===
+              ledger.subjectLabel))
+      );
     },
     signal,
   );
