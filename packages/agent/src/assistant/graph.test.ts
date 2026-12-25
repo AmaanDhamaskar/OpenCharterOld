@@ -1312,7 +1312,9 @@ it("recovers a completed financing draft without reinterpreting it", async () =>
     requiresConfirmation: true,
   };
   expect(
-    await projectInteractiveAgentHistory(historyInput(input, execution.records)),
+    await projectInteractiveAgentHistory(
+      historyInput(input, execution.records),
+    ),
   ).toMatchObject({ kind: "assistant", complete: true, result: expected });
   execution.interruptAfterCheckpoint(-1);
   expect(
@@ -1343,14 +1345,14 @@ it.each([
     ...financingDraft,
     proposal: { ...financingProposal, valuationBasis: undefined },
   },
-])("rejects an unavailable or nonmatching financing response", async (reply) => {
+])("rejects invalid financing output", async (reply) => {
   const input = fixture({
     task: "equity_simulation",
     question: financingQuestion,
   });
   const interpretFinancingDraft = vi.fn(async () => reply);
   const { graph, execution, createReaders } = setup(input, {
-    interpretFinancingOffline: (question) => interpretFinancingQuestion(question),
+    interpretFinancingOffline: (text) => interpretFinancingQuestion(text),
     interpretFinancingDraft,
   });
   expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
@@ -1386,7 +1388,8 @@ it.each([false, true])(
       type: "final",
       result: { kind: "failure", code: "denied" },
     });
-    expect(interpretFinancingDraft).toHaveBeenCalledTimes(revokeInModel ? 1 : 0);
+    const expectedCalls = revokeInModel ? 1 : 0;
+    expect(interpretFinancingDraft).toHaveBeenCalledTimes(expectedCalls);
     expect(createReaders).not.toHaveBeenCalled();
   },
 );
@@ -1398,7 +1401,7 @@ it("cancels a pending financing draft and withholds its late output", async () =
   });
   const stop = new AbortController();
   const { graph, execution } = setup(input, {
-    interpretFinancingOffline: (question) => interpretFinancingQuestion(question),
+    interpretFinancingOffline: (text) => interpretFinancingQuestion(text),
     async interpretFinancingDraft(_input, signal) {
       stop.abort();
       expect(signal.aborted).toBe(true);

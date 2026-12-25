@@ -308,8 +308,7 @@ export function createAssistantGraph({
                   interpretFinancingOffline &&
                   guardTool(interpretFinancingOffline),
                 interpretFinancingDraft:
-                  interpretFinancingDraft &&
-                  guardTool(interpretFinancingDraft),
+                  interpretFinancingDraft && guardTool(interpretFinancingDraft),
                 signal: current,
               };
               const proposedCall = readModel ? route.call : undefined;
