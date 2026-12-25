@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T132-history-discovery |
 | Base | milestone/M3 |
 | Depends on | T82, T105 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #373. A grant can change while the final session check waits, allowing stale history release.
 
 - changes_requested — Fix 1 assigned at 42a886d. Verify the exact grant and live session in the final scoped database check on both paths. Test revocation during the last session lookup.
+
+- in_review — PR #373 at 2c57ed6. Hosted run 51775203733 passed. Independent review assigned. Round 2 rechecks the live session and grant together after session lookup for both list and detail.
