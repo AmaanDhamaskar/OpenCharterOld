@@ -280,6 +280,12 @@ begin
   perform finding_race.claim('first', schedule_id);
   perform finding_race.claim('second', schedule_id);
 
+  -- The Vault version requires a company key row. This envelope is synthetic fixture data.
+  insert into public.company_keys (company_id, wrapped_key)
+  values (md5('tenant')::uuid, jsonb_build_object(
+    'formatVersion', 1, 'masterKeyVersion', 1, 'nonce', repeat('A', 16),
+    'ciphertext', repeat('A', 43), 'tag', repeat('A', 22)
+  ));
   set local role service_role;
   perform public.create_vault_document(md5('tenant')::uuid, md5('admin')::uuid,
     md5('closure-evidence')::uuid, md5('closure-version')::uuid, 'Fictional closure evidence',

@@ -23,7 +23,7 @@ race() {
   contender_pid=''
 }
 
-check_sql fixture < scripts/db/finding_race_fixture.sql
+check_sql fixture -f - < scripts/db/finding_race_fixture.sql
 
 race duplicate \
   "select finding_race.check_filing('duplicate', 'first-report', 1, '2027-04-03', 1);" \
