@@ -66,6 +66,7 @@ export function EquityNavigation({
         links={[
           [`/equity/grants${date}`, "Plans and grants"],
           ["/equity/timeline", "Open timeline"],
+          ["/equity/findings", "Equity findings"],
           [vaultPath("equity"), "Open vault"],
           ["/equity/download", "Equity downloads"],
         ]}

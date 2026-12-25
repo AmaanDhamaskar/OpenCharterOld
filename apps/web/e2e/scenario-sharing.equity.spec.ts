@@ -159,6 +159,7 @@ test("separate sessions request, approve, open and revoke an exact snapshot", as
     ).toHaveText([
       "Plans and grants",
       "Open timeline",
+      "Equity findings",
       "Open vault",
       "Equity downloads",
       "Scenario sharing",

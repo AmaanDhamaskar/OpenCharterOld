@@ -2,7 +2,11 @@ import type { Page } from "@playwright/test";
 import { expectAssistantReply } from "./assistant-response.fixture";
 import { authBrowserSettings } from "./auth-environment";
 import { expect, signIn, test } from "./auth.fixture";
+import { registerFindingSweepTests } from "./findings.fixture";
 import { addObligation } from "./obligation.fixture";
+
+// Keep writes to the poller fixture company in declaration order.
+test.describe.configure({ mode: "default" });
 
 type Evidence = { documentId: string; versionId: string };
 const evidenceTitle = "Fictional filing confirmation";
@@ -668,3 +672,5 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
     await inbox.close();
   }
 });
+
+registerFindingSweepTests();

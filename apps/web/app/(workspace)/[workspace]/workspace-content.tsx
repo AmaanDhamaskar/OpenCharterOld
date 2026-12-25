@@ -73,10 +73,12 @@ export function WorkspaceContent({
   workspace,
   view,
   filingTracker,
+  showFindings,
 }: {
   workspace: Workspace;
   view: RoleView;
   filingTracker?: ReactNode;
+  showFindings?: boolean;
 }) {
   const copy = workspacePages[workspace.scope];
   const showPrivileged = canOpenCompanyPage(view, "privileged");
@@ -97,6 +99,15 @@ export function WorkspaceContent({
             >
               Open timeline
             </Link>
+            {showFindings && (
+              <Link
+                href="/compliance/findings"
+                prefetch={false}
+                className="oc-button"
+              >
+                Compliance findings
+              </Link>
+            )}
             {workspace.scope !== "record" && (
               <WorkspaceVaultLink scope={workspace.scope} />
             )}
