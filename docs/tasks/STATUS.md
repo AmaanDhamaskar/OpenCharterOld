@@ -426,7 +426,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T127](M3/M3-T127-history-resource-checks.md) | Recheck assistant history against current resource access | changes_requested | `task/M3-T127-history-resource-checks` | 1 | Fix 1 assigned at 1a0791c. Check the exact T23 answer and replay bundle and exercise both cases with genuine rows. |
 | [M3-T128](M3/M3-T128-closure-selection.md) | Select exact Compliance evidence and propose a closure | changes_requested | `task/M3-T128-closure-selection` | 1 | Fix 1 assigned at c0cd5a0. Bind the confirmed command and authority through the broker. Keep interrupted outcomes uncertain, with accurate guidance and regressions. |
 | [M3-T129](M3/M3-T129-sweep-review-key-versions.md) | Accept exact Vault key versions in Equity sweep review receipts | done | `task/M3-T129-sweep-review-key-versions` | 1 | PR #368 squash-merged at ad838d4. Round 1 approved. The disposable gateway verified the full-scale key through Equity review and decision recovery. Other review integers remain canonical. |
-| [M3-T130](M3/M3-T130-history-authority.md) | Verify the history viewer and confirm the read audit | todo | `task/M3-T130-history-authority` | 0 | Separate T105 and T123 service access from the T106 history release boundary for independent review. |
+| [M3-T130](M3/M3-T130-history-authority.md) | Verify the history viewer and confirm the read audit | in_progress | `task/M3-T130-history-authority` | 0 | Verify the independent viewer, original grant, bounded T123 transport and confirmed T105 audit for T106. |
 
 ## Local verification environment
 

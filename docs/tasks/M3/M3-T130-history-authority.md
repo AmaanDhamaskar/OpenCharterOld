@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T130-history-authority |
 | Base | milestone/M3 |
 | Depends on | T40, T105, T123, T126 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate T105 and T123 service access from the T106 history release boundary for independent review.
+
+- in_progress — Verify the independent viewer, original grant, bounded T123 transport and confirmed T105 audit for T106.
