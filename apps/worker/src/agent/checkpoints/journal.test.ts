@@ -2312,7 +2312,9 @@ it.each([
       const readPage = f.readers.readPage.getMockImplementation()!;
       const replaceVersion = vi.fn(() => {
         f.readers.readPage.mockImplementation(async (...args) => {
-          const receipt = await readPage(...args);
+          const receipt = (await readPage(...args)) as {
+            review: { isCurrent: boolean };
+          };
           return {
             ...receipt,
             review: { ...receipt.review, isCurrent: false },
