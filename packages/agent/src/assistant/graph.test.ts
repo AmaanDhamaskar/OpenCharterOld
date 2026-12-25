@@ -2,9 +2,11 @@ import { CallbackManager } from "@langchain/core/callbacks/manager";
 import { FakeChatModel } from "@langchain/core/utils/testing";
 import {
   agentWireLimits,
+  parseAgentRequest,
   readAgentStream,
   type AgentWireEvent,
 } from "@opencharter/core";
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createAgentInputBoundary } from "../boundary/input.ts";
 import type { RecordV1 } from "../checkpoints/format.ts";
@@ -15,6 +17,8 @@ import { requestModelJson } from "../models/transport/index.ts";
 import { runWithAgentPrivacy } from "../privacy/runtime.ts";
 import { interpretFinancingQuestion } from "../../../../apps/web/lib/equity/simulator-question.ts";
 import { createAssistantGraph } from "./graph.ts";
+import { projectInteractiveAgentHistory } from "./history.ts";
+import type { ReadAuthenticatedAssistantOutput } from "./history-frame.ts";
 import {
   assistantReadIntentSchemas,
   type AssistantReadModel,
@@ -352,6 +356,104 @@ function setup(
     outputStore,
   };
 }
+
+function historyInput(
+  input: ReturnType<typeof fixture>,
+  records: readonly string[],
+) {
+  return {
+    binding: input.request.binding,
+    requestBytes: input.bytes,
+    originalSessionId: id(91),
+    complianceSelection: input.accepted.complianceSelection,
+    signal: new AbortController().signal,
+    // Leave sequence one for the tool-result event, when there is one.
+    snapshot: {
+      revision: records.length + 1,
+      checkpoints: records.map((payload, index) => ({
+        sequence: index + 2,
+        payload,
+      })),
+    },
+  };
+}
+
+it("projects a verified result after the final checkpoint reply is lost", async () => {
+  const { graph, input, execution, ledger, verifyResult } = setup();
+  execution.interruptAfterCheckpoint(3);
+  const events = await collect(graph, input, execution.run());
+  expect(events.at(-1)).toMatchObject({ result: { kind: "failure" } });
+  const options = historyInput(input, execution.records);
+  const history = await projectInteractiveAgentHistory(options);
+  expect(history).toMatchObject({
+    kind: "assistant",
+    request: input.request,
+    complete: true,
+    route: { kind: "dispatch", call: capCall },
+    result: {
+      kind: "ledger_answer",
+      ledger: { evidence: { revision: "1", lines: expect.any(Array) } },
+    },
+  });
+  expect(JSON.stringify(history)).not.toMatch(
+    /channel_values|accessToken|__start__|verificationFailure.*denied/u,
+  );
+  expect(ledger.read).toHaveBeenCalledTimes(1);
+  expect(verifyResult).toHaveBeenCalledTimes(1);
+});
+
+it("validates incomplete history, exact registration and T66 bounds", async () => {
+  const { graph, input, execution } = setup();
+  execution.interruptAfterWrite("route");
+  await collect(graph, input, execution.run());
+  const options = historyInput(input, execution.records);
+  await expect(projectInteractiveAgentHistory(options)).resolves.toMatchObject(
+    {
+      kind: "assistant",
+      complete: false,
+      route: { kind: "dispatch", call: capCall },
+      result: undefined,
+    },
+  );
+
+  const reject = async (patch: Partial<typeof options>) =>
+    expect(
+      projectInteractiveAgentHistory({ ...options, ...patch }),
+    ).rejects.toThrow("AGENT_HISTORY_INVALID");
+  const other = fixture({ ...ledgerCommand, revision: "2" });
+  await reject({ requestBytes: other.bytes });
+  await reject({ binding: { ...options.binding, runId: id(99) } });
+  await reject({ snapshot: { ...options.snapshot, revision: 257 } });
+  const mutate = (transform: (entry: RecordV1) => void) => ({
+    ...options.snapshot,
+    checkpoints: options.snapshot.checkpoints.map((entry) => {
+      const record = JSON.parse(entry.payload) as RecordV1;
+      transform(record);
+      return { ...entry, payload: JSON.stringify(record) };
+    }),
+  });
+  await reject({
+    snapshot: mutate((record) => {
+      record.thread = id(99);
+    }),
+  });
+  await reject({
+    snapshot: mutate((record) => {
+      if (record.kind === "writes") {
+        const route = record.writes.find(([channel]) => channel === "route");
+        if (route) {
+          route[1] = {
+            kind: "dispatch",
+            call: { ...capCall, input: { asOf: "2026-01-01" } },
+          };
+        }
+      }
+    }),
+  });
+  const checkpoints = [...options.snapshot.checkpoints];
+  checkpoints[0] = { sequence: 2, payload: "x".repeat(65_537) };
+  await reject({ snapshot: { ...options.snapshot, checkpoints } });
+});
 
 it("runs the compiled offline graph and preserves exact Lumen citations", async () => {
   const { graph, input, execution, ledger, createReaders } = setup();
@@ -836,6 +938,83 @@ it.each([false, true])(
     );
     expect(outputStore.frames.size).toBe(1);
     const [frame] = outputStore.frames.values();
+    const options = historyInput(input, execution.records);
+    const registered = parseAgentRequest(input.bytes);
+    if (!registered) throw new Error("Expected a registered request");
+    const identity = createHash("sha256")
+      .update(options.originalSessionId)
+      .update(JSON.stringify(registered))
+      .digest("hex");
+    const payload = (registrationIdentity = identity) =>
+      Buffer.concat([
+        Buffer.from("opencharter.assistant-output.v1\n" + registrationIdentity),
+        frame,
+      ]);
+    const plaintext = payload();
+    const readExternal = vi.fn<ReadAuthenticatedAssistantOutput>(
+      async ({ reference }) => ({ reference, plaintext }),
+    );
+    const history = await projectInteractiveAgentHistory({
+      ...options,
+      readExternal,
+    });
+    expect(history).toMatchObject({
+      kind: "assistant",
+      complete: true,
+      result,
+      outputReference: { purpose: "tool-result", sequence: 1, payloadId: id(90) },
+    });
+    expect(plaintext.every((byte) => byte === 0)).toBe(true);
+    expect(readExternal).toHaveBeenCalledExactlyOnceWith(
+      {
+        revision: options.snapshot.revision,
+        binding: input.request.binding,
+        reference: { purpose: "tool-result", sequence: 1, payloadId: id(90) },
+      },
+      expect.any(AbortSignal),
+    );
+    const wrongCommand = createHash("sha256")
+      .update(options.originalSessionId)
+      .update(
+        JSON.stringify({
+          ...registered,
+          command: { ...registered.command, output: "record_summary" },
+        }),
+      )
+      .digest("hex");
+    const tamperedFrame = payload();
+    tamperedFrame[tamperedFrame.length - 2] = 32;
+    for (const plaintext of [payload(wrongCommand), tamperedFrame]) {
+      await expect(
+        projectInteractiveAgentHistory({
+          ...options,
+          readExternal: async ({ reference }) => ({ reference, plaintext }),
+        }),
+      ).rejects.toThrow("AGENT_HISTORY_INVALID");
+      expect(plaintext.every((byte) => byte === 0)).toBe(true);
+    }
+    await expect(
+      projectInteractiveAgentHistory({
+        ...options,
+        readExternal: async ({ reference }) => ({
+          reference: { ...reference, payloadId: id(99) },
+          plaintext: payload(),
+        }),
+      }),
+    ).rejects.toThrow("AGENT_HISTORY_INVALID");
+    const cancellation = new AbortController();
+    const cancelled = payload();
+    await expect(
+      projectInteractiveAgentHistory({
+        ...options,
+        signal: cancellation.signal,
+        readExternal: async ({ reference }) => {
+          cancellation.abort();
+          return { reference, plaintext: cancelled };
+        },
+      }),
+    ).rejects.toThrow("AGENT_HISTORY_CANCELLED");
+    expect(cancelled.every((byte) => byte === 0)).toBe(true);
     expect(frame.byteLength).toBeGreaterThan(36_000);
     expect(frame.byteLength).toBeLessThanOrEqual(
       agentWireLimits.frameBytes + 1,

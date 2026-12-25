@@ -60,47 +60,40 @@ function freeze<T>(value: T): Frozen<T> {
   return value as Frozen<T>;
 }
 
+export function assistantSkillCall(command: Command): SkillCall | undefined {
+  switch (command.task) {
+    case "equity_cap_table":
+      return { tool: "read_cap_table", input: { asOf: command.asOf } };
+    case "vault_read":
+      return { tool: "read_vault", input: { query: command.question } };
+    case "compliance_obligations":
+      return { tool: "read_obligations", input: {} };
+    case "equity_simulation":
+      return {
+        tool: "draft_simulation",
+        input: { question: command.question },
+      };
+    case "compliance_close":
+      return undefined;
+  }
+}
+
 function permittedCall(
   grant: AgentRunGrant,
   command: Command,
 ): SkillCall | undefined {
-  const allowed = (call: ReadCall) =>
-    parseAgentToolCall(grant, call) ? call : undefined;
-
-  switch (command.task) {
-    case "equity_cap_table":
-      return allowed({
-        tool: "read_cap_table",
-        input: { asOf: command.asOf },
-      });
-    case "vault_read":
-      return allowed({
-        tool: "read_vault",
-        input: { query: command.question },
-      });
-    case "compliance_obligations":
-      return allowed({
-        tool: "read_obligations",
-        input: {},
-      });
-    case "equity_simulation": {
-      // The Core call is a permission probe for T25, whose actual input is
-      // the submitted question. Do not record probe amounts as financing terms.
-      const permission = parseAgentToolCall(grant, {
-        tool: "draft_simulation",
-        input: { newCash: "1", preMoneyValuation: "1", currency: "USD" },
-      });
-      if (permission) {
-        return {
+  const call = assistantSkillCall(command);
+  if (!call) return undefined;
+  // Core checks T25 permission against a probe. The actual input remains
+  // the exact submitted question.
+  const probe =
+    call.tool === "draft_simulation"
+      ? {
           tool: "draft_simulation",
-          input: { question: command.question },
-        };
-      }
-      return undefined;
-    }
-    case "compliance_close":
-      return undefined;
-  }
+          input: { newCash: "1", preMoneyValuation: "1", currency: "USD" },
+        }
+      : call;
+  return parseAgentToolCall(grant, probe) ? call : undefined;
 }
 
 /** The accepted command and selection come from authenticated registration. */
