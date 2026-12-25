@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T119-assistant-source-route |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T118 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #347. Missing tests for unreleased source references after T82 or T115 denial and T42 reset through the panel.
 
 - changes_requested — Fix 1 assigned at b5fd1e0. Verify denial after restoring authority. Exercise the panel clear, cancel and context change paths with the transport to confirm the reference is discarded.
+
+- in_review — PR #347 at 11fa3fa. Hosted run 51690855735 passed. Independent review assigned. Round 2 checks route denial after authority restoration, real panel reference clearing and cancellation before EOF.
