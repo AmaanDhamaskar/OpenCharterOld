@@ -55,6 +55,9 @@ jobs:
       - name: Test concurrent approvals inbox receipt visibility
         timeout-minutes: 4
         run: bash scripts/db/agent_run_authority_race.sh --inbox
+      - name: Test concurrent finding filings and dismissals
+        timeout-minutes: 4
+        run: bash scripts/db/agent_run_authority_race.sh --findings
       - name: Install Playwright browsers
         run: pnpm exec playwright install --with-deps chromium
       - name: Test migrations, row-level security and browser flows
