@@ -69,39 +69,31 @@ export function createLeasedGatewayProbe(options: ProbeOptions) {
     env: offline,
     companyKeys,
   });
-  requireCheck(
-    journal && sweep && decision,
-    "The leased journal workers are unavailable.",
-  );
+  requireCheck(journal && sweep && decision, "Leased workers are unavailable.");
 
   async function storedKey(): Promise<unknown> {
-    return JSON.parse(
-      await query(
-        `select coalesce((select wrapped_key from public.company_keys
-          where company_id = '${companyId}'), 'null'::jsonb);`,
-        deadline,
-      ),
+    const result = await query(
+      `select coalesce((select wrapped_key from public.company_keys
+        where company_id = '${companyId}'), 'null'::jsonb);`,
+      deadline,
     );
+    return JSON.parse(result);
   }
 
   let canonical: unknown;
   async function verifyEvents(runId: string, after: number) {
-    const rows = JSON.parse(
-      await query(
-        `select coalesce(jsonb_agg(to_jsonb(event) order by event.sequence), '[]'::jsonb)
-         from (
-           select company_id, run_id, actor_id, sequence, payload_id, purpose, created_at, envelope
-           from opencharter_private.agent_run_events
-           where company_id = '${companyId}' and run_id = '${runId}'
-             and sequence > ${after}
-         ) as event;`,
-        deadline,
-      ),
-    ) as unknown[];
-    requireCheck(
-      rows.length > 0,
-      "The leased worker committed no journal events.",
+    const result = await query(
+      `select coalesce(jsonb_agg(to_jsonb(event) order by event.sequence), '[]'::jsonb)
+       from (
+         select company_id, run_id, actor_id, sequence, payload_id, purpose, created_at, envelope
+         from opencharter_private.agent_run_events
+         where company_id = '${companyId}' and run_id = '${runId}'
+           and sequence > ${after}
+       ) as event;`,
+      deadline,
     );
+    const rows: unknown[] = JSON.parse(result);
+    requireCheck(rows.length > 0, "The worker committed no journal events.");
     const key = companyKeys.unwrapCompanyKey(companyId, canonical);
     try {
       for (const [index, row] of rows.entries()) {
@@ -175,10 +167,7 @@ export function createLeasedGatewayProbe(options: ProbeOptions) {
         serviceKey,
       );
       await denied.body?.cancel();
-      requireCheck(
-        denied.status === 403,
-        "The worker gained direct company key access.",
-      );
+      requireCheck(denied.status === 403, "Direct key access was granted.");
 
       const scaled = await query(
         `with fraction as (select '.' || repeat('0', 16383) as digits),
@@ -197,10 +186,7 @@ export function createLeasedGatewayProbe(options: ProbeOptions) {
          from updated;`,
         deadline,
       );
-      requireCheck(
-        scaled === "t",
-        "The leased fixture lost full PostgreSQL version scale.",
-      );
+      requireCheck(scaled === "t", "The Vault key lost full decimal scale.");
     },
 
     async seedPause(runId: string, proposal: unknown) {
@@ -260,12 +246,8 @@ export function createLeasedGatewayProbe(options: ProbeOptions) {
             return exact;
           },
         });
-        await runWithAgentPrivacy(
-          graph,
-          "invoke",
-          input,
-          saver.invocationConfig(),
-        );
+        const config = saver.invocationConfig();
+        await runWithAgentPrivacy(graph, "invoke", input, config);
       });
       await verifyEvents(runId, 0);
     },
@@ -277,10 +259,8 @@ export function createLeasedGatewayProbe(options: ProbeOptions) {
         deadline,
       );
       const before = Number(current);
-      requireCheck(
-        Number.isSafeInteger(before) && before > 0,
-        "The decision has no durable pause.",
-      );
+      const hasPause = Number.isSafeInteger(before) && before > 0;
+      requireCheck(hasPause, "The decision has no durable pause.");
       const result = await decision(claim, deadline);
       await verifyEvents(runId, before);
       return result;
