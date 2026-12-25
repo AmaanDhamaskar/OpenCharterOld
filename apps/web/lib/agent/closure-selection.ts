@@ -45,29 +45,32 @@ export function withClosureSelection<T>(
   expected: ClosureSelectionAuthority | undefined,
   read: (scope: ClosureScope) => Promise<T>,
 ) {
-  return withAgentRunDeadline(new AbortController().signal, async (activity) => {
-    const scope = await readScope(activity);
-    const { authority, controls } = scope;
-    if (
-      controls.companyId !== displayed.companyId ||
-      (expected && !isDeepStrictEqual(authority, expected))
-    ) {
-      throw new AgentRunError("forbidden");
-    }
+  return withAgentRunDeadline(
+    new AbortController().signal,
+    async (activity) => {
+      const scope = await readScope(activity);
+      const { authority, controls } = scope;
+      if (
+        controls.companyId !== displayed.companyId ||
+        (expected && !isDeepStrictEqual(authority, expected))
+      ) {
+        throw new AgentRunError("forbidden");
+      }
 
-    await readExactObligation(
-      {
-        kind: "exact",
-        obligationId: displayed.obligationId,
-        revision: displayed.revision,
-        status: "open",
-      },
-      controls,
-    );
-    const result = await read(scope);
-    const latest = await readScope(activity);
-    if (!isDeepStrictEqual(latest.authority, authority))
-      throw new AgentRunError("forbidden");
-    return result;
-  });
+      await readExactObligation(
+        {
+          kind: "exact",
+          obligationId: displayed.obligationId,
+          revision: displayed.revision,
+          status: "open",
+        },
+        controls,
+      );
+      const result = await read(scope);
+      const latest = await readScope(activity);
+      if (!isDeepStrictEqual(latest.authority, authority))
+        throw new AgentRunError("forbidden");
+      return result;
+    },
+  );
 }

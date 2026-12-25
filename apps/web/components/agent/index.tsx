@@ -16,7 +16,6 @@ import {
 import {
   buildAssistantSubmission,
   questionLimits,
-  type AssistantSubmission,
   type AssistantTransport,
   type AssistantWorkspace,
 } from "./submission";

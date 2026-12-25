@@ -9,7 +9,7 @@ import {
   type ClosureReview,
 } from "../../../../components/agent/closure-confirmation.tsx";
 import { AssistantResults } from "../../../../components/agent/results";
-import type { AssistantTransport } from "../../../../components/agent/submission.ts";
+import type { AssistantSubmission } from "../../../../components/agent/submission.ts";
 import { useAssistantRequest } from "../../../../components/agent/use-assistant-request.ts";
 import { createAssistantBrowserTransport } from "../../../../lib/agent/browser-transport.ts";
 import {
@@ -64,15 +64,17 @@ function ProposalInteraction({
   });
   const button = useRef<HTMLButtonElement>(null);
 
-  const transport: AssistantTransport = async (submission, signal) => {
-    if (submission.command.task !== "compliance_close") throw new Error();
-    const { document_id, document_version_id } = submission.command.evidence;
-    const available = await confirmSelection(document_id, document_version_id);
-    signal.throwIfAborted();
-    if (!available) throw new Error();
-    return browser.transport(submission, signal);
-  };
-  transport.reset = browser.reset;
+  const transport = Object.assign(
+    async (submission: AssistantSubmission, signal: AbortSignal) => {
+      if (submission.command.task !== "compliance_close") throw new Error();
+      const { document_id, document_version_id } = submission.command.evidence;
+      const available = await confirmSelection(document_id, document_version_id);
+      signal.throwIfAborted();
+      if (!available) throw new Error();
+      return browser.transport(submission, signal);
+    },
+    { reset: browser.reset },
+  );
 
   const { state, start, cancel } = useAssistantRequest(transport);
   const busy = state.kind === "running";
@@ -141,8 +143,9 @@ function ProposalInteraction({
       </p>
       {(busy || uncertain) && (
         <p>
-          Check the approvals inbox before submitting again if you leave or stop
-          waiting for confirmation. Reload the obligation for current records.
+          {busy
+            ? "If you leave or stop waiting, check the approvals inbox before submitting again."
+            : "Check the approvals inbox before submitting again. Reload the obligation for current records."}
         </p>
       )}
       {pending && <AssistantResults result={pending} />}

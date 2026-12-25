@@ -1,10 +1,8 @@
-import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { pdf } from "../../worker/src/documents/conversion-fixtures.ts";
 import { expectAssistantReply } from "./assistant-response.fixture";
+import { authBrowserSettings } from "./auth-environment";
 import { expect, signIn, test } from "./auth.fixture";
 import { addObligation } from "./obligation.fixture";
-import { openFixtureWorker } from "./vault-worker.fixture";
 
 type Evidence = { documentId: string; versionId: string };
 const evidenceTitle = "Fictional filing confirmation";
@@ -27,9 +25,9 @@ async function selectEvidence(page: Page, evidence: Evidence) {
     .getByRole("button", { name: "Load evidence version choices" })
     .press("Enter");
   const versions = page.getByLabel("Evidence version", { exact: true });
-  await expect(
-    versions.getByRole("option", { name: "Version 2" }),
-  ).toHaveCount(1);
+  await expect(versions.getByRole("option", { name: "Version 2" })).toHaveCount(
+    1,
+  );
   await versions.selectOption({ label: "Version 1" });
   await review.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Confirm closure proposal" });
@@ -44,17 +42,11 @@ test("proposes the exact displayed closure through the worker under current Comp
   page,
   browser,
   baseURL,
-  createCompany,
   createUser,
   authEnvironment,
 }) => {
   test.setTimeout(150_000);
-  const companyId = await createCompany("Fictional Closure Company");
-  const admin = await createUser({
-    companyId,
-    role: "admin",
-    workspaceScopes: [],
-  });
+  const { companyId, closure: selected } = authBrowserSettings().agentFixture;
   const finance = await createUser({
     companyId,
     role: "finance",
@@ -65,47 +57,6 @@ test("proposes the exact displayed closure through the worker under current Comp
     role: "member",
     workspaceScopes: ["record"],
   });
-  const request = await openFixtureWorker(admin);
-
-  async function upload(
-    text: string,
-    workspaceScope: "compliance" | "legal",
-    previous?: Evidence,
-  ): Promise<Evidence> {
-    const bytes = pdf([text]);
-    const target = {
-      documentId: previous?.documentId ?? randomUUID(),
-      versionId: randomUUID(),
-    };
-    try {
-      const response = await request(companyId, "upload", {
-        ...target,
-        contentBase64: bytes.toString("base64"),
-        ...(previous
-          ? { mode: "append", expectedVersionId: previous.versionId }
-          : {
-              mode: "create",
-              title:
-                workspaceScope === "compliance"
-                  ? evidenceTitle
-                  : privilegedTitle,
-              folder: "compliance",
-              workspaceScope,
-              privileged: workspaceScope === "legal",
-            }),
-      });
-      await response.body?.cancel();
-      expect(response.status).toBe(200);
-      return target;
-    } finally {
-      bytes.fill(0);
-    }
-  }
-
-  const selected = await upload("Fictional receipt", "compliance");
-  const sameTitle = await upload("Fictional duplicate title", "compliance");
-  await upload("Fictional later revision", "compliance", selected);
-  await upload("Fictional privileged evidence", "legal");
 
   await page.setViewportSize({ width: 360, height: 740 });
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -158,7 +109,7 @@ test("proposes the exact displayed closure through the worker under current Comp
   ).toBeFocused();
   await expect(
     page.getByRole("radio", {
-      name: `${evidenceTitle} · Document ${sameTitle.documentId}`,
+      name: `${evidenceTitle} · Document ${selected.otherDocumentId}`,
       exact: true,
     }),
   ).toBeVisible();
