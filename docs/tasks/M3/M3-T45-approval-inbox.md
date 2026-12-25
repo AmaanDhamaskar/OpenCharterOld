@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T45-approval-inbox |
 | Base | milestone/M3 |
 | Depends on | T29, T38, T43, T44, T122, T128 |
@@ -56,3 +56,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at e955008. Preserve read-only checks across expiry, show uncertainty until execution is confirmed and test the full-page boundary.
 
 - in_review — PR #371 at b7effd0. Hosted run 51775559719 passed. Independent review assigned. Round 2 preserves receipt checks after expiry, avoids claims about worker status and covers the full-page boundary.
+
+- changes_requested — Round 2 on PR #371. Retry reveals hidden details during a pending denial. Rendered expired-to-executed transition still needs coverage.
