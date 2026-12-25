@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T51-agent-exit |
 | Base | milestone/M3 |
 | Depends on | T16, T38, T43, T45, T46, T47, T48, T49, T50, T70, T73, T90, T103, T109, T122, T129, T136 |
@@ -64,3 +64,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Prove the integrated exit with real worker retries, denials and cited browser output. Reconcile deployment and architecture in decision 0026.
 
 - in_review — PR #382 at 2f874e2. Hosted run 51817740619 passed. Independent review assigned. Check the production executor retry and direct denials with all migrations installed. Verify safe activation and recovery.
+
+- changes_requested — Round 1 on PR #382. The deployment steps require an authorized history check before configuring the necessary gateway attestation.
