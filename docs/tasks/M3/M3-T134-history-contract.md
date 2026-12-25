@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T134-history-contract |
 | Base | milestone/M3 |
 | Depends on | T40, T104, T126, T127, T132 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #375 at ab0a3de. Hosted run 51787319914 passed. Independent review assigned. Round 2 distinguishes run and job cancellation and isolates limits with 32 and 33 actions and a valid oversized UTF-8 fixture.
 
 - in_review — APPROVE. Hosted run 51787319914 passed. Round 2 approved. Verified cancellation and size boundaries. [Worker guide](https://github.com/AmaanDhamaskar/OpenCharterOld/blob/632cf82386a598b12a18c2b6adf71ca4865fc0c5/docs/agent-history-worker.md) lands with T106.
+
+- done — PR #375 squash-merged at a1cbb05. Round 2 approved. Verified cancellation and size boundaries. [Worker guide](https://github.com/AmaanDhamaskar/OpenCharterOld/blob/632cf82386a598b12a18c2b6adf71ca4865fc0c5/docs/agent-history-worker.md) lands with T106.
