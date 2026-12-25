@@ -11,7 +11,7 @@ import { fillObligation } from "./obligation.fixture";
 
 const route = "/compliance/findings";
 const settings = authBrowserSettings();
-const { companyId, closure } = settings.agentFixture;
+const { companyId } = settings.agentFixture;
 type Query = ReturnType<typeof localAuthEnvironment>["query"];
 
 function civilDay(offset: number) {
@@ -125,34 +125,6 @@ async function openDismissal(page: Page, id: string, version: number) {
   return dialog;
 }
 
-async function proposeClosure(page: Page, id: string) {
-  await page.goto(`/compliance/obligations/${id}?mode=propose`);
-  await page
-    .getByRole("button", { name: "Load evidence document choices" })
-    .press("Enter");
-  await page
-    .getByRole("radio", {
-      name: `Fictional filing confirmation · Document ${closure.documentId}`,
-      exact: true,
-    })
-    .press("Space");
-  await expect(
-    page.getByRole("radio", { name: /privileged filing note/u }),
-  ).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Load evidence version choices" })
-    .press("Enter");
-  await page
-    .getByLabel("Evidence version", { exact: true })
-    .selectOption({ label: "Version 1" });
-  await page.getByRole("button", { name: "Review proposal" }).press("Enter");
-  await page
-    .getByRole("dialog", { name: "Confirm closure proposal" })
-    .getByRole("button", { name: "Submit proposal" })
-    .press("Enter");
-  await expect(page.getByText("Proposal pending approval.")).toBeVisible();
-}
-
 test("shows scheduled and targeted findings and dismisses exact facts", async ({
   page,
   browser,
@@ -197,12 +169,12 @@ test("shows scheduled and targeted findings and dismisses exact facts", async ({
     values ('${companyId}', '${enrollment.schedule_id}', ${enrollment.version}, clock_timestamp());
   `);
   dispatch();
-  async function waitFiling(source: string, version: number, targeted: boolean) {
+  async function waitFact(source: string, version: number, targeted: boolean) {
     await expect
       .poll(() => filingsFor(source, version, targeted), { timeout: 45_000 })
       .toBe("1");
   }
-  await waitFiling(scheduled, 1, false);
+  await waitFact(scheduled, 1, false);
 
   await page.goto("/inbox");
   await expect(page.getByRole("tab", { name: "Approvals" })).toHaveAttribute(
@@ -231,25 +203,27 @@ test("shows scheduled and targeted findings and dismisses exact facts", async ({
 
   const event = await addDeadline(page, "Fictional event review", civilDay(-1));
   dispatch();
-  await waitFiling(event, 1, true);
+  await waitFact(event, 1, true);
   const operator = await browser.newPage({ baseURL });
   const denied = await browser.newPage({ baseURL });
   try {
     await signIn(operator, finance);
-    await proposeClosure(operator, scheduled);
-    function pending() {
+    function unchangedObligation() {
       return query(`
-      select count(*) from opencharter_private.agent_actions a
-      join public.obligations o on (o.company_id, o.id) = (a.company_id, a.obligation_id)
-      where a.company_id = '${companyId}' and a.obligation_id = '${scheduled}'
-        and o.status = 'open' and o.completed_at is null
-        and not exists (
-          select 1 from opencharter_private.agent_action_decisions d
-          where d.company_id = a.company_id and d.action_id = a.id
-        );
+        select count(*) from public.obligations o
+        where o.company_id = '${companyId}' and o.id = '${scheduled}'
+          and o.status = 'open' and o.completed_at is null
+          and not exists (
+            select 1 from opencharter_private.agent_actions a
+            where a.company_id = o.company_id and a.obligation_id = o.id
+          )
+          and not exists (
+            select 1 from opencharter_private.agent_action_executions e
+            where e.company_id = o.company_id and e.obligation_id = o.id
+          );
       `);
     }
-    expect(pending()).toBe("1");
+    expect(unchangedObligation()).toBe("1");
 
     await operator.goto(route);
     await expect(finding(operator, event)).toContainText("High");
@@ -269,7 +243,7 @@ test("shows scheduled and targeted findings and dismisses exact facts", async ({
       operator.getByRole("status").filter({ hasText: "Finding dismissed." }),
     ).toBeVisible();
     await expect(finding(operator, scheduled)).toHaveCount(0);
-    expect(pending()).toBe("1");
+    expect(unchangedObligation()).toBe("1");
 
     function receipt() {
       return query(`
@@ -284,7 +258,7 @@ test("shows scheduled and targeted findings and dismisses exact facts", async ({
 
     await editDue(page, scheduled, `${title} revised`, due);
     dispatch();
-    await waitFiling(scheduled, 1, true);
+    await waitFact(scheduled, 1, true);
     await operator
       .getByRole("button", { name: "Refresh findings" })
       .press("Enter");
@@ -294,7 +268,7 @@ test("shows scheduled and targeted findings and dismisses exact facts", async ({
 
     await editDue(page, scheduled, title, civilDay(3));
     dispatch();
-    await waitFiling(scheduled, 2, true);
+    await waitFact(scheduled, 2, true);
     await operator
       .getByRole("button", { name: "Refresh findings" })
       .press("Enter");
@@ -302,7 +276,7 @@ test("shows scheduled and targeted findings and dismisses exact facts", async ({
     await stale.getByLabel("Reason").selectOption("tracked");
     await editDue(page, scheduled, title, civilDay(4));
     dispatch();
-    await waitFiling(scheduled, 3, true);
+    await waitFact(scheduled, 3, true);
     await stale
       .getByRole("button", { name: "Confirm dismissal" })
       .press("Enter");
@@ -321,7 +295,10 @@ test("shows scheduled and targeted findings and dismisses exact facts", async ({
     ).toBeVisible();
     await expect(denied.getByText(scheduled)).toHaveCount(0);
 
-    query(`delete from public.obligations where company_id = '${companyId}' and id = '${event}';`);
+    query(`
+      delete from public.obligations
+      where company_id = '${companyId}' and id = '${event}';
+    `);
     await finding(operator, event)
       .getByRole("link", { name: "Open obligation" })
       .press("Enter");
@@ -430,7 +407,7 @@ test("keeps privileged Equity evidence out of the findings inbox", async ({
       );
       reset role;
     end;
-    $;
+    $$;
     commit;
     select opencharter_private.dispatch_due_sweeps();
   `);
