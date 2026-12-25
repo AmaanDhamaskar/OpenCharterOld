@@ -52,7 +52,8 @@ it("accepts Supabase server session Auth and Data API calls", async () => {
       method: init.method,
       body: init.body,
       authorized: init.headers.get("authorization") === authorization,
-      deadlineBound: init.signal === signal,
+      deadlineBound:
+        init.signal instanceof AbortSignal && init.signal !== signal,
     }));
     expect(calls).toEqual([
       {

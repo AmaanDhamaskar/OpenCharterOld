@@ -18,7 +18,19 @@ const requestInitSchema = z.strictObject({
     ])
     .optional(),
   body: z.string().nullish(),
-  signal: z.instanceof(AbortSignal).nullish(),
+  signal: z
+    .custom<AbortSignal>(
+      (value) =>
+        typeof value === "object" &&
+        value !== null &&
+        !types.isProxy(value) &&
+        Object.getPrototypeOf(value) === AbortSignal.prototype &&
+        Object.getOwnPropertyNames(value).length === 0,
+    )
+    // The native brand check rejects prototype lookalikes. Keep the derived
+    // signal private so later changes to the caller's properties cannot affect reads.
+    .transform((value) => AbortSignal.any([value]))
+    .nullish(),
   cache: z.literal("no-store").optional(),
   redirect: z.literal("error").optional(),
 });
@@ -56,9 +68,13 @@ const jsonType =
 const redirects = new Set([301, 302, 303, 307, 308]);
 const emptyStatuses = new Set([204, 205, 304]);
 
+function aborted() {
+  return new DOMException("Agent Supabase request aborted", "AbortError");
+}
+
 function unavailable(signal?: AbortSignal | null) {
   return signal?.aborted
-    ? new DOMException("Agent Supabase request aborted", "AbortError")
+    ? aborted()
     : new TypeError("Agent Supabase request unavailable");
 }
 
@@ -235,28 +251,48 @@ async function fetchLocal(
   options: ReturnType<typeof requestOptions>,
   signal?: AbortSignal | null,
 ) {
-  const response = await fetch(url, {
-    ...options,
-    cache: "no-store",
-    redirect: "error",
-    signal,
-  });
+  // Undici can use a signal's reason for its own errors. Forward cancellation
+  // with a fixed reason and release the listener alongside the underlying body.
+  const controller = signal && new AbortController();
+  const subscription =
+    signal && controller
+      ? addAbortListener(signal, () => controller.abort(aborted()))
+      : undefined;
+  const dispose = () => subscription?.[Symbol.dispose]();
+  let response: Response | undefined;
   try {
+    response = await fetch(url, {
+      ...options,
+      cache: "no-store",
+      redirect: "error",
+      signal: controller ? controller.signal : signal,
+    });
     if (signal?.aborted || response.redirected) throw unavailable(signal);
     requireReadableReply(response.status, response.headers);
+    if (!response.body) {
+      dispose();
+      return response;
+    }
+
+    const reader = response.body.getReader();
+    const body = streamBody(
+      async () => {
+        const chunk = await reader.read();
+        if (chunk.done) dispose();
+        return chunk;
+      },
+      () => {
+        dispose();
+        void reader.cancel().catch(() => {});
+      },
+      signal,
+    );
+    return new Response(body, response);
   } catch {
-    void response.body?.cancel().catch(() => {});
+    dispose();
+    void response?.body?.cancel().catch(() => {});
     throw unavailable(signal);
   }
-  if (!response.body) return response;
-
-  const reader = response.body.getReader();
-  const body = streamBody(
-    () => reader.read(),
-    () => void reader.cancel().catch(() => {}),
-    signal,
-  );
-  return new Response(body, response);
 }
 
 export function createAgentSupabaseFetch(

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { readFileSync } from "node:fs";
 import type { RequestListener } from "node:http";
 import { createServer } from "node:https";
@@ -8,10 +8,14 @@ import type { Duplex } from "node:stream";
 import { createAgentSupabaseFetch } from "@opencharter/core/server/agent-verified-fetch";
 
 const failure = { message: "Agent Supabase request unavailable" };
-const aborted = {
-  name: "AbortError",
-  message: "Agent Supabase request aborted",
-};
+function isRedactedAbort(error: unknown) {
+  return (
+    error instanceof DOMException &&
+    error.name === "AbortError" &&
+    error.message === "Agent Supabase request aborted" &&
+    !("cause" in error)
+  );
+}
 
 async function withPeer(
   certificate: "trusted" | "untrusted",
@@ -156,6 +160,7 @@ async function verifiedPeer() {
 }
 
 async function streamedReplies() {
+  const pending = new EventEmitter();
   let disconnect = () => {};
   let closed: Promise<unknown> = Promise.resolve();
   let requests = 0;
@@ -169,6 +174,10 @@ async function streamedReplies() {
           break;
         case "/rest/v1/encoded":
           response.setHeader("Content-Encoding", "gzip").end("fixture");
+          break;
+        case "/rest/v1/pending":
+          closed = once(response, "close");
+          pending.emit("dispatched");
           break;
         default:
           closed = once(response, "close");
@@ -187,9 +196,20 @@ async function streamedReplies() {
       await assert.rejects(read("redirect"), failure);
       await assert.rejects(read("encoded"), failure);
       assert.equal(requests, 2);
-      const stopped = AbortSignal.abort("fixture");
-      await assert.rejects(read("stream", stopped), aborted);
+      const reason = new Error("fixture detail", {
+        cause: new Error("fixture"),
+      });
+      const stopped = AbortSignal.abort(reason);
+      await assert.rejects(read("stream", stopped), isRedactedAbort);
       assert.equal(requests, 2);
+
+      const beforeHeaders = new AbortController();
+      const dispatched = once(pending, "dispatched");
+      const waiting = read("pending", beforeHeaders.signal);
+      await dispatched;
+      beforeHeaders.abort(reason);
+      await assert.rejects(waiting, isRedactedAbort);
+      await closed;
 
       const stream = await read("stream");
       const consumer = stream.body?.getReader();
@@ -201,9 +221,9 @@ async function streamedReplies() {
 
       const abort = new AbortController();
       const inFlight = await read("stream", abort.signal);
-      abort.abort("fixture");
+      abort.abort(reason);
       await closed;
-      await assert.rejects(inFlight.text(), aborted);
+      await assert.rejects(inFlight.text(), isRedactedAbort);
 
       const partial = await read("incomplete");
       const reader = partial.body?.getReader();
@@ -212,7 +232,7 @@ async function streamedReplies() {
       disconnect();
       await assert.rejects(reader.read(), failure);
       await closed;
-      assert.equal(requests, 5);
+      assert.equal(requests, 6);
     },
   );
 }

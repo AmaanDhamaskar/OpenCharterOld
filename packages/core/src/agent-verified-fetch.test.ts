@@ -21,6 +21,10 @@ vi.mock("./agent-network-diagnostics.ts", () => {
 const localOrigin = "http://127.0.0.1:54321";
 const endpoint = localOrigin + "/auth/v1/user";
 const error = { message: "Agent Supabase request unavailable" };
+const aborted = {
+  name: "AbortError",
+  message: "Agent Supabase request aborted",
+};
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -123,6 +127,95 @@ it("rejects hidden or dynamic request options before dispatch", async () => {
   expect(proxyRead).not.toHaveBeenCalled();
 });
 
+it("rejects malformed or shadowed signals before dispatch", async () => {
+  const localFetch = vi.fn();
+  vi.stubGlobal("fetch", localFetch);
+  const request = createAgentSupabaseFetch(localOrigin);
+  const override = vi.fn(() => {
+    throw new Error("fixture detail", { cause: new Error("fixture") });
+  });
+  const genuine = new AbortController().signal;
+  const signals = [
+    Object.create(AbortSignal.prototype) as AbortSignal,
+    Object.create(
+      AbortSignal.prototype,
+      Object.getOwnPropertyDescriptors(genuine),
+    ) as AbortSignal,
+    Object.defineProperty(genuine, "aborted", { get: override }),
+    Object.defineProperty(new AbortController().signal, "addEventListener", {
+      get: override,
+    }),
+    new Proxy(new AbortController().signal, { get: override }),
+  ];
+
+  for (const signal of signals) {
+    const result = request(endpoint, { signal });
+    await expect(result).rejects.toBeInstanceOf(TypeError);
+    await expect(result).rejects.toMatchObject(error);
+    await expect(result).rejects.not.toHaveProperty("cause");
+  }
+  expect(override).not.toHaveBeenCalled();
+  expect(localFetch).not.toHaveBeenCalled();
+});
+
+it("preserves native abort state across local dispatch and streaming", async () => {
+  const cancel = vi.fn();
+  const localFetch = vi.fn<typeof fetch>().mockResolvedValue(
+    new Response(new ReadableStream({ cancel })),
+  );
+  vi.stubGlobal("fetch", localFetch);
+  const request = createAgentSupabaseFetch(localOrigin);
+  const reason = new Error("fixture detail", { cause: new Error("fixture") });
+
+  const stopped = request(endpoint, { signal: AbortSignal.abort(reason) });
+  await expect(stopped).rejects.toMatchObject(aborted);
+  await expect(stopped).rejects.not.toHaveProperty("cause");
+  expect(localFetch).not.toHaveBeenCalled();
+
+  const controller = new AbortController();
+  const signal = AbortSignal.any([controller.signal]);
+  const response = await request(endpoint, { signal });
+  const forwarded = localFetch.mock.calls[0]?.[1]?.signal;
+  expect(forwarded).toBeInstanceOf(AbortSignal);
+  expect(forwarded).not.toBe(signal);
+  const override = vi.fn(() => {
+    throw reason;
+  });
+  Object.defineProperty(signal, "aborted", { get: override });
+  signal.dispatchEvent(new Event("abort"));
+  expect(forwarded?.aborted).toBe(false);
+
+  controller.abort(reason);
+  const reading = response.text();
+  await expect(reading).rejects.toMatchObject(aborted);
+  await expect(reading).rejects.not.toHaveProperty("cause");
+  expect(forwarded?.reason).toMatchObject(aborted);
+  expect(forwarded?.reason).not.toHaveProperty("cause");
+  expect(override).not.toHaveBeenCalled();
+  expect(cancel).toHaveBeenCalledOnce();
+});
+
+it("forwards a native deadline while local fetch awaits headers", async () => {
+  const localFetch = vi
+    .fn<typeof fetch>()
+    .mockImplementation(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          const signal = init?.signal;
+          if (!signal) throw new Error("Missing transport signal");
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+        }),
+    );
+  vi.stubGlobal("fetch", localFetch);
+  const request = createAgentSupabaseFetch(localOrigin);
+  const result = request(endpoint, { signal: AbortSignal.timeout(0) });
+  await expect(result).rejects.toMatchObject(aborted);
+  await expect(result).rejects.not.toHaveProperty("cause");
+  expect(localFetch).toHaveBeenCalledOnce();
+});
+
 it("uses the local fetch and redacts failures", async () => {
   const rawError = new Error("fixture detail", { cause: new Error("fixture") });
   const encoded = new Response("fixture", {
@@ -154,7 +247,7 @@ it("uses the local fetch and redacts failures", async () => {
     body: undefined,
     cache: "no-store",
     redirect: "error",
-    signal,
+    signal: expect.any(AbortSignal),
   });
   const unavailable = request(endpoint);
   await expect(unavailable).rejects.toMatchObject(error);
