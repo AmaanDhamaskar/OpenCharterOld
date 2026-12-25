@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T120-worker-interactive-gateway |
 | Base | milestone/M3 |
 | Depends on | T17, T40, T78, T84, T88, T121 |
@@ -60,3 +60,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #352. The 1 KiB transport cap still excludes valid JSONB envelopes with long integral scales.
 
 - changes_requested — Fix 2 assigned at ae560e8. Bound the key response for both full PostgreSQL numeric scales, test above 1 KiB through the gateway and retain a strict upper limit.
+
+- in_review — PR #352 at 82791b9. Hosted run 51728038601 passed. Independent review assigned. Round 3 checks full PostgreSQL numeric scale against the key-only response cap.
