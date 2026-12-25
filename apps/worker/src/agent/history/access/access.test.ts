@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import {
   createServer,
   type IncomingHttpHeaders,
@@ -315,6 +315,44 @@ describe("agent history access", () => {
       }
       expect(calls).toHaveLength(count);
     });
+  });
+
+  it("closes a streaming receipt response on call abort", async () => {
+    const stream = new EventEmitter();
+    await withGateway(
+      (call, response) => {
+        if (call.path !== path.actions) return reply(call, response);
+        response.socket?.once("close", () => stream.emit("closed"));
+        response.setHeader("Content-Type", "application/json");
+        response.write('{"actions":[', () => stream.emit("started"));
+      },
+      async (access) => {
+        const release = cancel();
+        const receipt = cancel();
+        const current = viewer();
+        const history = await access.verify(
+          { run, runId },
+          current.accessToken,
+          release.signal,
+        );
+
+        // Require the socket to close before the transport's own timeout.
+        const signal = AbortSignal.timeout(3_000);
+        const started = once(stream, "started", { signal });
+        const closed = once(stream, "closed", { signal });
+        const read = history.readReceipts(
+          lookup(current.claims),
+          receipt.signal,
+          maxActionReceiptBytes,
+        );
+        await Promise.all([
+          started.then(() => receipt.abort()),
+          expect(read).rejects.toMatchObject({ code: "cancelled" }),
+          closed,
+        ]);
+        expect(release.signal.aborted).toBe(false);
+      },
+    );
   });
 
   it("accepts a response at the receipt byte ceiling", async () => {
