@@ -23,8 +23,10 @@ import { prepareLiveCases } from "../evals/live/cases.ts";
 import { runLiveEvals } from "../evals/live/run.ts";
 import { requestModelJson } from "./models/transport/index.ts";
 
+type FileSystem = typeof import("node:fs/promises");
+
 vi.mock("node:fs/promises", async (importOriginal) => {
-  const original = await importOriginal<typeof import("node:fs/promises")>();
+  const original = await importOriginal<FileSystem>();
   return { ...original, open: vi.fn(original.open) };
 });
 
@@ -182,7 +184,7 @@ it.each([
     LLM_PROVIDER: "openai-compatible",
     LLM_BASE_URL: "https://fixture.example.invalid/v1",
   },
-])("refuses settings outside the verified case or route bounds %#", async (patch) => {
+])("refuses settings outside verified bounds %#", async (patch) => {
   expect(await runLiveEvals({ ...env, ...patch }, directory, emit)).toBe(false);
   expect(provider).not.toHaveBeenCalled();
   expect(await readFile(journal, "utf8")).toBe(header());
@@ -313,8 +315,7 @@ it("does not skip an interrupted reservation when there is ample budget", async 
 });
 
 it("blocks after lock recovery if writing a usage overrun result failed", async () => {
-  const realFs =
-    await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+  const realFs = await vi.importActual<FileSystem>("node:fs/promises");
   vi.mocked(open).mockImplementationOnce(async (...args) => {
     const file = await realFs.open(...args);
     const append = file.appendFile.bind(file);
