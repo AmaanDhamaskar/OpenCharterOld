@@ -176,7 +176,8 @@ function replacementOutputs(
   if (
     projection.kind !== "closure" ||
     !projection.proposal ||
-    !projection.pause
+    !projection.pause ||
+    (projection.outcome && projection.outcome.status !== "edited")
   ) {
     invalid();
   }

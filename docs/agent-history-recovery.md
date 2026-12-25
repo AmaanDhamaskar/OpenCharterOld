@@ -14,12 +14,15 @@ against the independently verified registration and gives T104 every
 checkpoint and its original journal sequence. An empty checkpoint prefix
 supplies only the private head and run status. An interrupted prefix may
 supply a proposal and pause or an unfinished assistant projection. The
-original session supplies the T93 context for external frames. These frames
-must match the pinned sequence, purpose and payload ID.
+original session supplies the T93 context for external frames. Recovery
+authenticates every referenced external frame against that session and the
+pinned sequence, purpose and payload ID, including for interrupted or
+failed graphs. Result evidence still requires completed graph verification.
 
 T92 output records preserve the root action, event reference and replacement
 outcome identities for independent receipt verification. The journal can
 contain a replacement outcome while the original graph is still paused.
+If the root has a recorded outcome, its status must be `edited`.
 The private worker treats both the journal run status and the graph
 projection as evidence. T106 checks current authority, resource eligibility,
 committed outcomes and audit before releasing history.
