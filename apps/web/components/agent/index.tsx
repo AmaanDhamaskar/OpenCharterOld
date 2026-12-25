@@ -1,8 +1,12 @@
 "use client";
 
-import { Button, Dialog, Select, Textarea } from "@opencharter/ui";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { Button, Select, Textarea } from "@opencharter/ui";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { WorkspaceScope } from "@opencharter/core";
+import {
+  ClosureConfirmation,
+  type ClosureReview,
+} from "./closure-confirmation.tsx";
 import {
   AssistantResults,
   type AssistantCitationLocator,
@@ -12,7 +16,6 @@ import {
 import {
   buildAssistantSubmission,
   questionLimits,
-  type AssistantSubmission,
   type AssistantTransport,
   type AssistantWorkspace,
 } from "./submission";
@@ -29,22 +32,11 @@ type PanelProps = {
   contextKey: string | null;
   workspaces: readonly AssistantWorkspace[];
   transport: AssistantTransport;
+  closureLink?: ReactNode;
   onOpenCitation?: (locator: AssistantCitationLocator) => void;
   onConfirmSimulatorHandoff?: (
     proposal: Readonly<FinancingProposal>,
   ) => void | Promise<void>;
-};
-
-type ClosureReview = {
-  submission: {
-    workspace: WorkspaceScope;
-    command: Extract<
-      AssistantSubmission["command"],
-      { task: "compliance_close" }
-    >;
-  };
-  obligationLabel: string;
-  evidenceLabel: string;
 };
 
 const progressLabels = {
@@ -112,6 +104,7 @@ export function AssistantPanel({ contextKey, ...props }: PanelProps) {
 function AssistantInteraction({
   workspaces,
   transport,
+  closureLink,
   onOpenCitation,
   onConfirmSimulatorHandoff,
 }: Omit<PanelProps, "contextKey">) {
@@ -120,7 +113,6 @@ function AssistantInteraction({
   const questionId = useId();
   const questionFeedbackId = useId();
   const primaryRef = useRef<HTMLButtonElement>(null);
-  const confirmCancelRef = useRef<HTMLButtonElement>(null);
   const [selectedWorkspace, setSelectedWorkspace] = useState<WorkspaceScope>();
   const [selectedRequest, setSelectedRequest] = useState("");
   const [question, setQuestion] = useState("");
@@ -273,6 +265,7 @@ function AssistantInteraction({
           )}
         </div>
       </form>
+      {workspace?.canProposeClosure && closureLink}
 
       <p role="status" aria-atomic="true" className={styles.status}>
         {statusText(state)}
@@ -292,80 +285,15 @@ function AssistantInteraction({
         )}
       </div>
 
-      <Dialog
-        open={!!review}
-        onOpenChange={(open) => {
-          if (!open) setReview(undefined);
+      <ClosureConfirmation
+        review={review}
+        returnFocus={primaryRef}
+        onCancel={() => setReview(undefined)}
+        onSubmit={(confirmed) => {
+          setReview(undefined);
+          start(confirmed);
         }}
-        title="Confirm closure proposal"
-        description="Submit this closure proposal to the approvals inbox. The obligation stays open until an authorized administrator approves the proposal and it is executed."
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          confirmCancelRef.current?.focus();
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          primaryRef.current?.focus();
-        }}
-      >
-        {review && (
-          <>
-            <dl className={styles.selection}>
-              <div>
-                <dt>Obligation</dt>
-                <dd>
-                  <bdi>{review.obligationLabel}</bdi>
-                </dd>
-                <dd>
-                  Obligation ID{" "}
-                  <bdi className="font-mono">
-                    {review.submission.command.obligationId}
-                  </bdi>
-                </dd>
-                <dd>
-                  Obligation revision{" "}
-                  {review.submission.command.obligationRevision}
-                </dd>
-              </div>
-              <div>
-                <dt>Evidence</dt>
-                <dd>
-                  <bdi>{review.evidenceLabel}</bdi>
-                </dd>
-                <dd>
-                  Evidence document ID{" "}
-                  <bdi className="font-mono">
-                    {review.submission.command.evidence.document_id}
-                  </bdi>
-                </dd>
-                <dd>
-                  Evidence version ID{" "}
-                  <bdi className="font-mono">
-                    {review.submission.command.evidence.document_version_id}
-                  </bdi>
-                </dd>
-              </div>
-            </dl>
-            <div className={styles.actions}>
-              <Button
-                ref={confirmCancelRef}
-                onClick={() => setReview(undefined)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setReview(undefined);
-                  start(review.submission);
-                }}
-              >
-                Submit proposal
-              </Button>
-            </div>
-          </>
-        )}
-      </Dialog>
+      />
     </>
   );
 }

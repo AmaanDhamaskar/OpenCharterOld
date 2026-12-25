@@ -4,7 +4,7 @@ import { expect } from "./auth.fixture";
 
 export async function expectAssistantReply(
   response: Response,
-  result: "vault_answer" | "ledger_answer",
+  result: "vault_answer" | "ledger_answer" | "pending_action",
   readHistory: () => string,
 ) {
   expect(response.status(), readHistory()).toBe(200);
@@ -25,11 +25,10 @@ export async function expectAssistantReply(
           : event.result.kind,
     );
   }
-  // The run and stream checks surface fixed stages without logging payloads.
-  expect(steps, readHistory()).toEqual([
-    "accepted",
-    "working",
-    "verifying",
-    result,
-  ]);
+  // Closure pauses at a durable proposal. The read graphs emit more progress.
+  const expected =
+    result === "pending_action"
+      ? ["accepted", result]
+      : ["accepted", "working", "verifying", result];
+  expect(steps, readHistory()).toEqual(expected);
 }

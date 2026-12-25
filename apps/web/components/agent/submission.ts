@@ -62,6 +62,7 @@ export type AssistantWorkspace = {
   workspace: WorkspaceScope;
   label: string;
   requests: readonly RequestOption[];
+  canProposeClosure?: true;
 };
 
 export const questionLimits = {

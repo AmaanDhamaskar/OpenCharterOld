@@ -3,8 +3,17 @@
 The browser posts JSON to `/api/agent` with the selected `workspace`, the
 typed T39 `command`, and `complianceSelection` for a Compliance obligations
 command. The selection is an explicit list or exact obligation filter.
-A closure command carries the displayed obligation revision and evidence
-version and can request a proposal for human approval.
+A `compliance_close` command carries the displayed obligation revision
+and both canonical evidence IDs. Send the server action's
+`closureConfirmation` alongside that command in the JSON body. The
+broker consumes it once for the exact command, live session and workspace
+grant before registering the run. The worker can then record a proposal
+for separate human approval.
+
+Serve the confirmation action and broker POST from the same Node web
+process. The confirmation expires after 60 seconds and is lost on process
+restart. Keep it out of URLs and logs.
+[Closure confirmation decision](decisions/0023-closure-confirmation.md)
 
 Send a same-origin POST from the configured `APP_URL` and keep questions
 in the body. The web server checks the exact `Origin` and `Host` and the

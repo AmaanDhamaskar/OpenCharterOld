@@ -97,7 +97,16 @@ function choices(
       });
     }
     return requests.length
-      ? [{ workspace, label: workspacePages[workspace].label, requests }]
+      ? [
+          {
+            workspace,
+            label: workspacePages[workspace].label,
+            requests,
+            ...(allowed(authority, workspace, "compliance_close") && {
+              canProposeClosure: true as const,
+            }),
+          },
+        ]
       : [];
   });
 }

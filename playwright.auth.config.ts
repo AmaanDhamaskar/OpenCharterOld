@@ -10,6 +10,7 @@ export default defineConfig({
     "**/auth.spec.ts",
     "**/workspace.spec.ts",
     "**/assistant.spec.ts",
+    "**/closure-proposal.vault-worker.spec.ts",
     "**/directory.spec.ts",
     "**/obligations.spec.ts",
     "**/scenario-share.spec.ts",

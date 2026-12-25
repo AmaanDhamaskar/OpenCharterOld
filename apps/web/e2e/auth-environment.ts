@@ -26,6 +26,11 @@ const environmentSchema = z
       companyId: z.uuidv4(),
       documentId: z.uuidv4(),
       versionId: z.uuidv4(),
+      closure: z.strictObject({
+        documentId: z.uuidv4(),
+        versionId: z.uuidv4(),
+        otherDocumentId: z.uuidv4(),
+      }),
     }),
     extractionCompanyId: z.uuidv4().optional(),
   })

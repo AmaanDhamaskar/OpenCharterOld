@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import {
@@ -114,6 +115,15 @@ function AssistantWithCitations({
       workspaces={workspaces}
       transport={browser.transport}
       onOpenCitation={onOpenCitation}
+      closureLink={
+        <Link
+          href="/compliance?status=open"
+          prefetch={false}
+          className="w-fit wrap-anywhere text-accent underline underline-offset-2"
+        >
+          Choose an obligation to propose closure
+        </Link>
+      }
     />
   );
 }

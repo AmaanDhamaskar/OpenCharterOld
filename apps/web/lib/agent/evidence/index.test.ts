@@ -5,6 +5,10 @@ import {
   type WorkspaceScope,
 } from "@opencharter/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  confirmClosureSelection,
+  withClosureSelection,
+} from "../closure-selection.ts";
 import type { Command, Ledger, Pending, Vault } from "./contracts.ts";
 import { authorizeAssistantSelection } from "./index.ts";
 
@@ -273,9 +277,52 @@ it("checks explicit Compliance selections and list bounds", async () => {
   );
 });
 
+const noncanonicalId = "00000000-0000-4000-8000-00000000000A";
+
+it.each([
+  ["omitted document ID", undefined, version],
+  ["omitted version ID", doc, undefined],
+  ["malformed document ID", "invalid", version],
+  ["malformed version ID", doc, "invalid"],
+  ["noncanonical document ID", noncanonicalId, version],
+  ["noncanonical version ID", doc, noncanonicalId],
+])(
+  "rejects %s before looking up closure evidence",
+  async (_, documentId, versionId) => {
+    const target = {
+      companyId: company,
+      obligationId: obligation,
+      revision: 3,
+    };
+    const original = await withClosureSelection(
+      target,
+      undefined,
+      async ({ authority }) => authority,
+    );
+    mocks.obligation.mockClear();
+
+    await expect(
+      confirmClosureSelection(target, original, documentId, versionId),
+    ).rejects.toMatchObject({ code: "invalid_request" });
+    expect(mocks.obligation).not.toHaveBeenCalled();
+    expect(mocks.version).not.toHaveBeenCalled();
+  },
+);
+
 it("confirms the exact pending closure receipt", async () => {
+  const target = { companyId: company, obligationId: obligation, revision: 3 };
+  const original = await withClosureSelection(
+    target,
+    undefined,
+    async ({ authority }) => authority,
+  );
+  const confirm = () => confirmClosureSelection(target, original, doc, version);
   const accepted = await authorizeAssistantSelection(
-    { workspace: "compliance", command: close },
+    {
+      workspace: "compliance",
+      command: close,
+      closureConfirmation: await confirm(),
+    },
     signal(),
   );
   const check = accepted.bindRegistration(
@@ -323,10 +370,11 @@ it("confirms the exact pending closure receipt", async () => {
   await expect(check(pending, signal())).resolves.toBe(false);
   proposalReply = Response.json([row, row]);
   await expect(check(pending, signal())).rejects.toThrow("unavailable");
+  const closureConfirmation = await confirm();
   mocks.version.mockResolvedValueOnce(null);
   await expect(
     authorizeAssistantSelection(
-      { workspace: "compliance", command: close },
+      { workspace: "compliance", command: close, closureConfirmation },
       signal(),
     ),
   ).rejects.toThrow("forbidden");

@@ -101,6 +101,7 @@ type DocumentSelection = Pick<
   "workspaceScope" | "documentId" | "expectedCompanyId"
 >;
 type CatalogPosition = z.output<typeof vaultCatalogCursorSchema>;
+type ReadControls = Parameters<typeof readVaultMetadata>[2];
 
 function parse<S extends z.ZodType>(
   schema: S,
@@ -175,26 +176,33 @@ function isBefore(left: CatalogPosition, right: CatalogPosition) {
   );
 }
 
-export async function listVaultDocuments(input: z.input<typeof listInput>) {
+export async function listVaultDocuments(
+  input: z.input<typeof listInput>,
+  controls?: ReadControls,
+) {
   const { cursor, folder, limit, workspaceScope, expectedCompanyId } = parse(
     listInput,
     input,
     "invalid_request",
   );
-  const { companyId, data } = await readVaultMetadata((companyId) => {
-    const params = catalogParams(companyId, workspaceScope);
-    params.set("order", "created_at.desc,id.desc");
-    params.set("limit", String(limit + 1));
-    if (folder) params.set("folder", `eq.${folder}`);
-    if (cursor) {
-      const { createdAt, id } = cursor;
-      params.set(
-        "or",
-        `(created_at.lt.${createdAt},and(created_at.eq.${createdAt},id.lt.${id}))`,
-      );
-    }
-    return params;
-  }, expectedCompanyId);
+  const { companyId, data } = await readVaultMetadata(
+    (companyId) => {
+      const params = catalogParams(companyId, workspaceScope);
+      params.set("order", "created_at.desc,id.desc");
+      params.set("limit", String(limit + 1));
+      if (folder) params.set("folder", `eq.${folder}`);
+      if (cursor) {
+        const { createdAt, id } = cursor;
+        params.set(
+          "or",
+          `(created_at.lt.${createdAt},and(created_at.eq.${createdAt},id.lt.${id}))`,
+        );
+      }
+      return params;
+    },
+    expectedCompanyId,
+    controls,
+  );
   const rows = parse(
     z.array(documentRow).max(limit + 1),
     data,
@@ -304,7 +312,10 @@ async function readVersions(
   return { document, versions };
 }
 
-export async function listVaultVersions(input: z.input<typeof historyInput>) {
+export async function listVaultVersions(
+  input: z.input<typeof historyInput>,
+  controls?: ReadControls,
+) {
   const { limit, cursor, ...selection } = parse(
     historyInput,
     input,
@@ -314,6 +325,7 @@ export async function listVaultVersions(input: z.input<typeof historyInput>) {
     selection,
     limit + 1,
     cursor === undefined ? undefined : { before: cursor },
+    controls,
   );
   if (!result) return null;
   const { document, versions } = result;
