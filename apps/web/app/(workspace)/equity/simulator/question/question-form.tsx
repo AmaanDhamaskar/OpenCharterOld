@@ -242,9 +242,11 @@ function ReviewForm({
 
 export function QuestionForm({
   proposeAction,
+  agentAvailable,
   opening,
 }: {
   proposeAction: ProposeAction;
+  agentAvailable: boolean;
   opening: ReactNode;
 }) {
   const [question, setQuestion] = useState("");
@@ -257,9 +259,11 @@ export function QuestionForm({
     event.preventDefault();
     if (pending) return;
     setMessage("");
+    const useAgent =
+      new FormData(event.currentTarget).get("useAgent") === "yes";
     startTransition(async () => {
       try {
-        const next = await proposeAction(question);
+        const next = await proposeAction(question, useAgent);
         if ("message" in next) setMessage(next.message);
         else setReview(next);
       } catch {
@@ -313,6 +317,18 @@ export function QuestionForm({
         Try “What happens if we raise $5m at $15m pre-money, add 500,000 pool
         shares pre-money, and allocate $4m to the lead investor?”
       </p>
+      {agentAvailable && (
+        <label className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            name="useAgent"
+            value="yes"
+            disabled={pending}
+          />
+          Use the agent to propose inputs. The question may be sent to the
+          configured model provider.
+        </label>
+      )}
       <div>
         <Button type="submit" disabled={pending}>
           {pending ? "Preparing inputs…" : "Propose inputs"}

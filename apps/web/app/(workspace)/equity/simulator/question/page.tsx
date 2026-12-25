@@ -23,6 +23,7 @@ export default async function SimulatorQuestionPage() {
       {canSimulate ? (
         <QuestionForm
           proposeAction={proposeSimulatorQuestion}
+          agentAvailable={Boolean(process.env.WORKER_SECRET)}
           opening={
             <p>
               Fictional opening with {diluted} fully diluted shares, including{" "}

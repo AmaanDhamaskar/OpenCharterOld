@@ -33,31 +33,44 @@ requests to post, approve or bypass confirmation. Use the simulator controls
 for a richer scenario. The engine can reject a minimum if whole-share
 allocations do not reconcile with the requested pool.
 
-## Execution and M3 handoff
+## Interpretation and confirmation
 
-The offline interpreter returns bounded, strictly validated financing terms.
-The server action obtains its binding from the authenticated T134 session and
-captures it for the confirmation action. The confirmation uses the submitted
-editable terms, validates the full T40 input envelope through T134 and rechecks
-the current Equity grant and ledger revision before releasing results. T130
-displays the exact engine financing and ownership outputs. This flow performs
-read-only authorization and simulation. It creates no saved scenario,
-approval, or ledger entry.
+Offline interpretation is the default. When the web server has the private
+worker transport configured, the question form offers an unchecked option to
+use the agent. The server checks the entire question against the supported
+grammar before registering the agent run. Only the bounded question text can
+reach the configured provider, with fixed instructions sent separately. The
+worker uses the strict financing proposal schema and the metered T22 drafting
+route.
 
-M3 can inject a `QuestionInterpreter` into `interpretFinancingQuestion`. The
-adapter receives only bounded question text and returns untrusted data. The
-strict output schema accepts only the proposal terms or an unsupported status.
-Use `poolKind: "minimum"` and a percentage string in `poolValue` for an
-increase-only closing minimum. Return unsupported for exact percentages,
-reductions and maximums. Confirmation maps the percentage to T40’s minimum
-fraction input, `targetAvailableFraction`. Do not give the adapter the
-session, cap table, tools, or permission to invoke
-confirmation. Instructions sent to a provider must be separate from the user
-question. Keep financing arithmetic and explanation grounded in T40 and T130.
-The production page uses the offline interpreter.
+The private T41 transport validates the worker response through the end of the
+stream. T115 checks that each proposed field agrees with the offline
+interpreter, including blanks and percentage precision. If the worker rejects
+the request, its budget is exhausted or it is unavailable, clear the agent
+option to submit the question offline. The worker uses its offline interpreter
+when `LLM_ENABLED` is unset or `0`.
 
-Playwright covers this flow in the existing disposable local Supabase browser
-suite. The route uses the existing authentication configuration, Next.js
-16.4.6, React 19.3.1 and Zod 4.6.7. The change adds no dependencies, provider
-configuration or licence obligations. Application code remains
-AGPL-3.0-or-later.
+The server binds the proposal to the verified session, exact Equity grant and
+ledger revision from the original opening. After a worker response, it
+rechecks that binding before displaying editable inputs. The server then uses
+the submitted, explicitly confirmed terms, validates the T40 input envelope
+and checks the original binding again. T130 displays results from the
+deterministic engine. Agent runs use the existing private run history and usage
+records. The question flow creates no saved simulation, approval or ledger
+entry.
+
+## Configuration and tests
+
+The option uses the existing [private worker transport](agent-web.md). Set
+`LLM_ENABLED=1` on the worker and complete the [model
+settings](agent-model-settings.md) to enable model-backed agent
+interpretation. Use a complete `_DRAFTING` override to select a separate
+drafting route. Provider credentials stay on the worker.
+
+The disposable Playwright suite runs the private worker with models disabled
+and covers cancellation, edits, explicit confirmation, exact results and grant
+revocation. Unit tests exercise validated worker responses and denials in the
+web integration. The worker's [drafting tests](agent-drafts.md) use mocked
+providers. This feature adds no packages or licence obligations. The existing
+Next.js, React and Zod dependencies use the MIT licence, and application code
+uses AGPL-3.0-or-later.
