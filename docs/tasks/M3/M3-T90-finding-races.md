@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T90-finding-races |
 | Base | milestone/M3 |
 | Depends on | T73, T89 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Split concurrent checks from rollback tests. Serialize CI registration after T73.
+
+- in_progress — Race T32 filings against duplicate work and T89 dismissal with deterministic database barriers. Keep existing hosted checks mandatory.
