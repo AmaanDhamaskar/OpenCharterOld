@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T43-assistant-shell |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T69, T75, T118, T119, T120 |
@@ -64,3 +64,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - blocked — PR #351 at 6f840db awaits M3-T120 for both assistant reads. Runs 51713956612 and 51714286409 also reproduced the separate focus failure at assistant-panel.spec.ts:94 on branches without T43. Verify the existing Request focus synchronization in this PR when resuming.
 
 - in_progress — Resumed PR #351 at f730d3e after integrating prerequisites. T120 and T121 merged. Verify both real responses and the Request combobox focus synchronization.
+
+- in_review — PR #351 at bc6fd86. Hosted run 51734439634 passed. Independent review assigned. Real Lumen and Vault citation flows passed after preserving the authenticated request context for final stream checks.
