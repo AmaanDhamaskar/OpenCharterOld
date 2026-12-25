@@ -190,12 +190,15 @@ begin
     from public.documents as d where d.id = doc_ids[i];
   end loop;
   update public.document_extraction_jobs set status = 'succeeded', attempt = 1, available_at = null,
-    finished_at = clock_timestamp() where document_version_id in (version_ids[1], version_ids[3]);
+    finished_at = clock_timestamp() where document_version_id in (version_ids[1], version_ids[3], version_ids[4]);
   insert into public.document_extraction_results (company_id, document_id, document_version_id, created_by,
     text_status, page_count, proposal_count, text_envelope, suggestions_envelope)
   select j.company_id, j.document_id, j.document_version_id, j.created_by, 'text', 1, 1, envelope,
     envelope || '{"nonce":"BBBBBBBBBBBBBBBB"}'
-  from public.document_extraction_jobs as j where j.document_version_id in (version_ids[1], version_ids[3]);
+  from public.document_extraction_jobs as j
+  where j.document_version_id in (version_ids[1], version_ids[3], version_ids[4]);
+  get diagnostics counts = row_count;
+  perform pg_temp.assert_history_release(counts = 3, 'ready extraction fixtures include the wrong-workspace version');
 
   item := jsonb_build_object('document_id', doc_ids[1], 'version_id', version_ids[1]);
   vault := assistant || jsonb_build_object('vault', jsonb_build_array(item));
@@ -213,11 +216,14 @@ begin
     'request byte bound', p_code => '22023');
   perform pg_temp.deny_history_release(args[1], vault || '{"text":"fixture"}', 'unknown field', p_code => '22023');
   perform pg_temp.deny_history_release(args[2], vault || '{"equity_revision":"0"}', 'wrong task resource', p_code => '22023');
-  for i in 2..4 loop
+  for i in 2..3 loop
     perform pg_temp.deny_history_release(args[1], assistant || jsonb_build_object('vault', jsonb_build_array(
       jsonb_build_object('document_id', doc_ids[i], 'version_id', version_ids[i]))),
-      'privileged, other company or other workspace');
+      'privileged or other company');
   end loop;
+  perform pg_temp.deny_history_release(args[1], assistant || jsonb_build_object('vault', jsonb_build_array(
+    jsonb_build_object('document_id', doc_ids[4], 'version_id', version_ids[4]))),
+    'ready nonprivileged Vault version in the wrong workspace');
   reset role;
   insert into public.document_term_decisions (company_id, id, document_id, document_version_id, proposal_index,
     action, decision_envelope, created_by, created_at, updated_at)

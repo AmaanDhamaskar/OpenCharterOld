@@ -289,3 +289,8 @@ echo 'A waiting journal initializer reused the committed Vault envelope while li
 sql history-receipt-migration >/dev/null 2>&1 < supabase/migrations/20261201005220_agent_history_action_receipts.sql ||
   fail 'Could not apply the closure history receipt migration.'
 source scripts/db/agent_history_action_receipt_race_cases.sh
+
+# Keep the closure receipt checks at 05220, then install the release snapshot RPC.
+sql history-release-migration >/dev/null 2>&1 < supabase/migrations/20261201005230_agent_history_release.sql ||
+  fail 'Could not apply the history release snapshot migration.'
+source scripts/db/agent_history_release_race_cases.sh

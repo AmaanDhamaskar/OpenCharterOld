@@ -37,9 +37,10 @@ of the following.
   proposal. T106 may disclose the already verified run reference and status.
 - `{"kind":"assistant","vault":[],"equity_revision":null,"obligations":null}`
   describes an assistant projection. Keep all four fields. For Vault, send at
-  most eight unique `{"document_id":"…","version_id":"…"}` pairs from citations,
-  including citations in drafts or incomplete results. Keep the same array
-  order on both reads. The task must be `vault_read` when the array is nonempty.
+  most eight `{"document_id":"…","version_id":"…"}` pairs from citations,
+  with at most one version per document. Include citations in drafts and
+  incomplete results. Keep the same array order on both reads. The task must be
+  `vault_read` when the array is nonempty.
   Each pair must match a current nonprivileged version in the bound workspace
   with a supported media type and ready text extraction. The opaque state
   covers the document title and update time, extraction shape and complete
