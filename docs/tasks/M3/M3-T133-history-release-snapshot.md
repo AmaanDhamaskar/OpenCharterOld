@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T133-history-release-snapshot |
 | Base | milestone/M3 |
 | Depends on | T105, T123, T127, T130 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #374. The rollback tests do not isolate wrong-workspace denial or exercise a real committed audit and lock waits.
 
 - changes_requested — Fix 1 assigned at 11072c1. Use the disposable scripts/db concurrency harness for a committed T105 audit, resource change and expiry through lock waits. Isolate workspace denial and clarify Vault selectors.
+
+- in_review — PR #374 at fbe438d. Hosted run 51785885611 passed. Independent review assigned. Round 2 exercises an independently committed audit, two observed lock waits and a ready wrong-workspace version.
