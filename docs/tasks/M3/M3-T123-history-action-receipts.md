@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T123-history-action-receipts |
 | Base | milestone/M3 |
 | Depends on | T100, T101, T105, T107, T114, T121 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T100 requires the original reviewer session, T101 requires a lease and T114 confirms pending actions only. None can verify historical outcomes for a returning proposer.
 
 - in_progress — Implement migration 05220 to verify attributable closure outcomes under the initiating grant, including independent replacements.
+
+- in_review — PR #360 at 01e4849. Hosted run 51722703918 passed. Independent review assigned. Verify the chain limit, exact eligibility and attributable outcomes for returning proposers.
