@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T127-history-resource-checks |
 | Base | milestone/M3 |
 | Depends on | T36, T64, T104, T105, T115, T124 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate history resource checks from T106 transport and T126 closure receipts.
+
+- in_progress — Verify exact current resource eligibility for recovered assistant results without replay or active tool access.
