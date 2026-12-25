@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T135-history-web-detail |
 | Base | milestone/M3 |
 | Depends on | T41, T132, T134 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #377. The web server trusts denial headers before receiving the full response. The oversize test also fails on length mismatch.
 
 - changes_requested — Fix 1 assigned at e4a554c. Verify empty 401 and 403 responses through EOF. Test interruptions, invalid denial framing and early rejection for an oversized length.
+
+- in_review — PR #377 at eb9e9da. Hosted run 51795926107 passed. Independent review assigned. Round 2 checks empty access denials through EOF and rejects an oversized declaration before reading the body.
