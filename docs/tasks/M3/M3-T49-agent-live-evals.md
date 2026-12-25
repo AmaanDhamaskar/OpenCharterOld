@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T49-agent-live-evals |
 | Base | milestone/M3 |
 | Depends on | T22, T48 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Implement opt-in provider evaluations, conservative spend accounting and command documentation. Mock all providers. No live spend.
 
 - in_review — PR #362 at f62af57. Hosted run 51730921586 passed. Independent review assigned. Verify opt-in dispatch, local journal and cost cap with mock providers only.
+
+- changes_requested — Round 1 on PR #362. Fix 1 queued. Require verified route and case billing bounds and reconciliation on unresolved journal recovery before further dispatch. No live evaluations.
