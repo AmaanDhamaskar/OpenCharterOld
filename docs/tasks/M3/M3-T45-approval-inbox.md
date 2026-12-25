@@ -58,3 +58,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #371 at b7effd0. Hosted run 51775559719 passed. Independent review assigned. Round 2 preserves receipt checks after expiry, avoids claims about worker status and covers the full-page boundary.
 
 - changes_requested — Round 2 on PR #371. Retry reveals hidden details during a pending denial. Rendered expired-to-executed transition still needs coverage.
+
+- changes_requested — Fix 2 assigned at b7effd0. Keep unavailable review details hidden pending authorized recovery and exercise delayed denial and receipt visibility after expiry in a rendered review.
