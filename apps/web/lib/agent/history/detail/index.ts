@@ -45,9 +45,9 @@ export async function readAgentHistoryDetail(
     // T133 checks the live session, grant, sources and audited head together.
     // The web recheck awaited after the first observation, so read them again.
     const detail = await request(worker.selection, worker.bearer, liveSignal);
-    check();
     if (!isDeepStrictEqual(initial, detail))
       throw new AgentRunError("unavailable");
+    check();
     return detail;
   } catch (error) {
     check();
