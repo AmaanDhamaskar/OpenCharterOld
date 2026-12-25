@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T48-agent-eval-cases |
 | Base | milestone/M3 |
 | Depends on | T28, T29, T35 |
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #358. Exercise actual source assembly and the approval boundary. Verify calls outside callbacks.
 
 - changes_requested — Fix 1 assigned at 969de03. Add the three blocking regressions and document connector boundaries. T49 owns command descriptions.
+
+- in_review — PR #358 at 63e0c81. Hosted run 51715425120 passed. Independent review assigned. Round 2 checks production source paths, approval dispatch and reader arguments across 21 required evaluations.
