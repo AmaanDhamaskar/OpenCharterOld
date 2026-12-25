@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T130-history-authority |
 | Base | milestone/M3 |
 | Depends on | T40, T105, T123, T126 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #369 at 029b07f. Hosted run 51766771431 passed. Independent review assigned. Round 2 tests cancellation of an individual receipt read and socket closure while the verification signal remains active.
 
 - in_review — APPROVE. Hosted run 51766771431 passed. Round 2 approved. Verified original grant, independent viewer and committed read audit. Receipt cancellation closed the socket.
+
+- done — PR #369 squash-merged at 01bee48. Round 2 approved. Verified original grant, independent viewer and committed read audit. Receipt cancellation closed the socket.
