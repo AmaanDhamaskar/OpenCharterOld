@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T132-history-discovery |
 | Base | milestone/M3 |
 | Depends on | T82, T105 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use T105 under the initiating user’s bearer and verify the exact current grant. Preserve multi-row pagination and microsecond timestamps.
 
 - in_review — PR #373 at 42a886d. Hosted run 51771267312 passed. Independent review assigned. Tests cover microsecond cursors, bounded discovery and T50 viewer rechecks before and after private reads.
+
+- changes_requested — Round 1 on PR #373. A grant can change while the final session check waits, allowing stale history release.

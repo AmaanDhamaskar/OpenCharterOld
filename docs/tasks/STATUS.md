@@ -428,7 +428,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T129](M3/M3-T129-sweep-review-key-versions.md) | Accept exact Vault key versions in Equity sweep review receipts | done | `task/M3-T129-sweep-review-key-versions` | 1 | PR #368 squash-merged at ad838d4. Round 1 approved. The disposable gateway verified the full-scale key through Equity review and decision recovery. Other review integers remain canonical. |
 | [M3-T130](M3/M3-T130-history-authority.md) | Verify the history viewer and confirm the read audit | done | `task/M3-T130-history-authority` | 2 | PR #369 squash-merged at 01bee48. Round 2 approved. Verified original grant, independent viewer and committed read audit. Receipt cancellation closed the socket. |
 | [M3-T131](M3/M3-T131-history-route.md) | Carry verified run history over the private worker transport | todo | `task/M3-T131-history-route` | 0 | Separate the HTTP boundary and shared schemas from the T106 authorization and release checks for review. |
-| [M3-T132](M3/M3-T132-history-discovery.md) | List the initiating user’s interactive runs in the web server | in_review | `task/M3-T132-history-discovery` | 0 | PR #373 at 42a886d. Hosted run 51771267312 passed. Independent review assigned. Tests cover microsecond cursors, bounded discovery and T50 viewer rechecks before and after private reads. |
+| [M3-T132](M3/M3-T132-history-discovery.md) | List the initiating user’s interactive runs in the web server | changes_requested | `task/M3-T132-history-discovery` | 1 | Round 1 on PR #373. A grant can change while the final session check waits, allowing stale history release. |
 
 ## Local verification environment
 
