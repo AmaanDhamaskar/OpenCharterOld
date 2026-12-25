@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #367 at 1a0791c. Hosted run 51753799573 passed. Independent review assigned. Verify the current viewer and exact grant, historical selection, evidence and live tool separation.
 
 - changes_requested — Round 1 on PR #367. A valid ledger row can carry the wrong citation role or be included unnecessarily past the cutoff.
+
+- changes_requested — Fix 1 assigned at 1a0791c. Check the exact T23 answer and replay bundle and exercise both cases with genuine rows.
