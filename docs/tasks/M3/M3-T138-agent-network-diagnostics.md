@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #383 at 50543ca. Hosted run 51836003476 passed. Independent review assigned. Round 2 checks normal worker startup, diagnostic refusal and the protected transport environment.
 
 - changes_requested — Round 2 on PR #383. Startup refusal could retain a model reservation without a provider call.
+
+- changes_requested — Fix 2 assigned at 50543ca. Include production interactive and sweep budget guards, T49, tests and operator docs. Apply the shared startup check before reserving, preserve checks at dispatch and retain conservative accounting for ambiguous requests.
