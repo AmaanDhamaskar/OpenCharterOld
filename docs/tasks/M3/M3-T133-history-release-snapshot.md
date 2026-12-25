@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T133-history-release-snapshot |
 | Base | milestone/M3 |
 | Depends on | T105, T123, T127, T130 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Migration 05230 for one scoped release snapshot after independent audit confirmation. T106 fix 2 waits for its contract.
 
 - in_review — PR #374 at 11072c1. Hosted run 51780801487 passed. Independent review assigned. Migration 05230 verifies the audited head and release-time resource state. Compliance lists above 256 matching obligations fail closed.
+
+- changes_requested — Round 1 on PR #374. The rollback tests do not isolate wrong-workspace denial or exercise a real committed audit and lock waits.
