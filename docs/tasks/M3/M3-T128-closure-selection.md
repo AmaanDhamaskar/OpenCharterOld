@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T128-closure-selection |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T43, T91, T115, T119 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #366. An omitted document ID can reserve a slot for an invalid confirmation. Record the cryptographic decisions.
 
 - changes_requested — Fix 2 assigned at 8a63276. Require both canonical evidence IDs before lookup, test omissions and document the confirmation design in ADR 0023 and the broker guide.
+
+- in_review — PR #366 at 08dbeea. Hosted run 51765095227 passed. Independent review assigned. Round 3 verifies both IDs before lookup and records the confirmation lifecycle in decision 0023.
