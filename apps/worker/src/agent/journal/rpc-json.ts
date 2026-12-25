@@ -3,13 +3,15 @@ const canonicalInteger = /^(?:0|-?[1-9][0-9]{0,15})$/u;
 const jsonbInteger = /^-?(?:0|[1-9][0-9]{0,15})(?:\.0+)?$/u;
 const wrappedKeyVersion = /^[1-9][0-9]{0,15}(?:\.0{1,16383})?$/u;
 const integerRpcBounds = { depth: 16, tokens: 1024, integer: canonicalInteger };
+type IntegerRpcBounds = typeof integerRpcBounds & {
+  exactWrappedKeyVersions?: boolean;
+};
 
 // The caller bounds response bytes. Auth metadata may contain any JSON number.
 export function decodeUniqueJson(
   source: string,
   integerRpc = false,
-  bounds: typeof integerRpcBounds & { exactWrappedKeyVersions?: boolean } =
-    integerRpcBounds,
+  bounds: IntegerRpcBounds = integerRpcBounds,
 ): unknown {
   const tokens = /[{}[\]"]|[^ \t\r\n,:{}[\]"]+/gu;
   const stringBoundary = /["\\]/gu;
