@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T140-agent-broker-tls |
 | Base | milestone/M3 |
 | Depends on | T138 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Verify HTTPS peer identity in the web broker and guard web Agent dispatch. Test the ambient TLS override with a synthetic peer.
 
 - in_review — PR #386 at e7daf72. Hosted run 51846363981 passed. Independent review assigned. Check the broker HTTPS identity and the isolated peer regression. Web Agent Supabase dispatch must refuse unsafe settings.
+
+- changes_requested — Round 1 on PR #386. Inherited evidence requests need dispatch checks after waits. Queue fix 1 after the shared adapters are ready in T143 and T144.
