@@ -1,9 +1,19 @@
 import { getEquityPermissions } from "@opencharter/core";
 import { EmptyState, PageHeader } from "@opencharter/ui";
+import { createAgentWorkerTransport } from "../../../../../lib/agent/transport";
 import { questionOpening } from "../../../../../lib/equity/simulator-question-run";
 import { requireWorkspaceMembership } from "../../../../../lib/workspace/membership";
 import { proposeSimulatorQuestion } from "./actions";
 import { QuestionForm } from "./question-form";
+
+function isAgentAvailable() {
+  try {
+    createAgentWorkerTransport();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export default async function SimulatorQuestionPage() {
   const { membership } = await requireWorkspaceMembership();
@@ -23,7 +33,7 @@ export default async function SimulatorQuestionPage() {
       {canSimulate ? (
         <QuestionForm
           proposeAction={proposeSimulatorQuestion}
-          agentAvailable={Boolean(process.env.WORKER_SECRET)}
+          agentAvailable={isAgentAvailable()}
           opening={
             <p>
               Fictional opening with {diluted} fully diluted shares, including{" "}

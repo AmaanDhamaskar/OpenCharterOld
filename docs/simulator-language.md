@@ -52,16 +52,20 @@ when `LLM_ENABLED` is unset or `0`.
 
 The server binds the proposal to the verified session, exact Equity grant and
 ledger revision from the original opening. After a worker response, it
-rechecks that binding before displaying editable inputs. The server then uses
-the submitted, explicitly confirmed terms, validates the T40 input envelope
-and checks the original binding again. T130 displays results from the
+rechecks that binding before displaying editable inputs. If the sign-in token
+changes, return to the question and request a fresh proposal.
+[Session continuity decision](decisions/0024-simulator-session-continuity.md)
+
+The server uses the submitted, explicitly confirmed terms, validates the T40
+input envelope and checks the original binding again. T130 displays results from the
 deterministic engine. Agent runs use the existing private run history and usage
 records. The question flow creates no saved simulation, approval or ledger
 entry.
 
 ## Configuration and tests
 
-The option uses the existing [private worker transport](agent-web.md). Set
+The option appears when the server validates the origin and shared secret for
+the [private worker transport](agent-web.md). Set
 `LLM_ENABLED=1` on the worker and complete the [model
 settings](agent-model-settings.md) to enable model-backed agent
 interpretation. Use a complete `_DRAFTING` override to select a separate
