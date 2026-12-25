@@ -395,16 +395,19 @@ it.each([
     if (milliseconds === 10_000) return nativeTimeout(milliseconds);
     return expiry.signal;
   });
-  const responding = Promise.withResolvers<Socket>();
+  let announceResponse: (socket: Socket) => void;
+  const responding = new Promise<Socket>((resolve) => {
+    announceResponse = resolve;
+  });
   await worker((socket) => {
     socket.write(response().subarray(0, -1));
-    responding.resolve(socket);
+    announceResponse(socket);
   });
 
   const checked = expect(read(caller.signal)).rejects.toThrow(
     new RegExp("^" + code + "$", "u"),
   );
-  const socket = await responding.promise;
+  const socket = await responding;
   const closed = once(socket, "close");
   const controller = { caller, deadline, "viewer expiry": expiry }[source];
   controller.abort(new Error("private cancellation reason"));
