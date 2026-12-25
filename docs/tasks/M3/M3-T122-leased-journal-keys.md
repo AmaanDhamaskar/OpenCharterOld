@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T122-leased-journal-keys |
 | Base | milestone/M3 |
 | Depends on | T38, T120, T121 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Reuse T120 key version checks on the leased RPC. Keep journal event integers canonical.
 
 - todo — Test the full-scale T120 receipt through the leased worker path without broadening other response limits.
+
+- in_progress — Bind the poller to T121 leased key receipts. Reuse T120 exact decoding and verify both worker paths through the gateway.
