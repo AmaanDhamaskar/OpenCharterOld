@@ -81,6 +81,9 @@ jobs:
       - name: Test concurrent decision settlement
         timeout-minutes: 4
         run: bash scripts/db/agent_run_authority_race.sh --decision-settlement
+      - name: Test concurrent leased and interactive journal appends
+        timeout-minutes: 4
+        run: bash scripts/db/agent_run_authority_race.sh --job-history
       - name: Test concurrent sweep dispatch and authority changes
         timeout-minutes: 4
         run: bash scripts/db/agent_run_authority_race.sh --sweeps
