@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T134-history-contract |
 | Base | milestone/M3 |
 | Depends on | T40, T104, T126, T127, T132 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #375. Undecided cancellation requires a cancelled run. Chain and byte limit tests also failed on other grounds.
 
 - changes_requested — Fix 1 assigned at f9bd923. Bind cancellation to run or decision provenance and isolate chain length and byte limit checks using valid fixtures.
+
+- in_review — PR #375 at ab0a3de. Hosted run 51787319914 passed. Independent review assigned. Round 2 distinguishes run and job cancellation and isolates limits with 32 and 33 actions and a valid oversized UTF-8 fixture.
