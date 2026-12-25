@@ -38,9 +38,9 @@ const wire = vi.hoisted(() => ({
   verifyUser: vi.fn<() => Promise<void>>(async () => {}),
   createJournalTransport: vi.fn<(env: NodeJS.ProcessEnv) => void>(),
 }));
-vi.mock("../../../../../packages/core/src/agent-startup-env.ts", () => ({
-  readAgentStartupEnvironment: () => Buffer.alloc(0),
-}));
+vi.mock("@opencharter/core/server/agent-network-diagnostics", () =>
+  import("../../../../../packages/core/src/agent-startup.fixture.ts"),
+);
 vi.mock("node:dns/promises", () => ({
   Resolver: class {
     async resolve4() {
