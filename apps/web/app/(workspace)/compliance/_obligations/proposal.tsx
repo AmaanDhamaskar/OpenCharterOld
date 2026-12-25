@@ -68,7 +68,10 @@ function ProposalInteraction({
     async (submission: AssistantSubmission, signal: AbortSignal) => {
       if (submission.command.task !== "compliance_close") throw new Error();
       const { document_id, document_version_id } = submission.command.evidence;
-      const available = await confirmSelection(document_id, document_version_id);
+      const available = await confirmSelection(
+        document_id,
+        document_version_id,
+      );
       signal.throwIfAborted();
       if (!available) throw new Error();
       return browser.transport(submission, signal);

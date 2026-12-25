@@ -98,7 +98,9 @@ test("proposes the exact displayed closure through the worker under current Comp
 
   const firstReview = await selectEvidence(page, selected);
   await expect(firstReview).toContainText("Obligation revision 1");
-  await expect(firstReview).toContainText("record the selected document version");
+  await expect(firstReview).toContainText(
+    "record the selected document version",
+  );
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     360,
   );
@@ -121,7 +123,9 @@ test("proposes the exact displayed closure through the worker under current Comp
   try {
     await editor.goto(`${detail}?mode=edit`);
     await editor.getByLabel("Title", { exact: true }).fill(`${title} revised`);
-    await editor.getByRole("button", { name: "Save obligation" }).press("Enter");
+    await editor
+      .getByRole("button", { name: "Save obligation" })
+      .press("Enter");
     await expect(editor).toHaveURL(detail);
   } finally {
     await editor.close();
@@ -203,5 +207,7 @@ test("proposes the exact displayed closure through the worker under current Comp
   await page.getByRole("link", { name: "Back to obligation" }).press("Enter");
   await expect(page).toHaveURL(detail);
   await expect(page.getByText("Proposal pending approval.")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Propose closure" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Propose closure" }),
+  ).toBeVisible();
 });
