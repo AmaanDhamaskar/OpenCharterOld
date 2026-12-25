@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T134-history-contract |
 | Base | milestone/M3 |
 | Depends on | T40, T104, T126, T127, T132 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate the shared contract from T131 so each adapter can be tested against the same data.
+
+- in_progress — Define strict shared history schemas for both adapters using the T106 projection at 24c0ab7.
