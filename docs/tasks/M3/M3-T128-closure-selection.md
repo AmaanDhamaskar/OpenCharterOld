@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #366 at 8a63276. Hosted run 51760112804 passed. Independent review assigned. Round 2 checks single-use confirmation, changed authority after preflight, interruption and recovery warnings.
 
 - changes_requested — Round 2 on PR #366. An omitted document ID can reserve a slot for an invalid confirmation. Record the cryptographic decisions.
+
+- changes_requested — Fix 2 assigned at 8a63276. Require both canonical evidence IDs before lookup, test omissions and document the confirmation design in ADR 0023 and the broker guide.
