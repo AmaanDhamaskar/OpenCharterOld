@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T104-history-projection |
 | Base | milestone/M3 |
 | Depends on | T28, T29, T66, T93 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #355. Valid verified incomplete answers and unset Compliance filters can fail projection.
 
 - changes_requested — Fix 1 assigned at fbc47b7. Preserve verified incomplete results and normalize absent list filters as T88 does. Add both real journal regressions.
+
+- in_review — PR #355 at 21793ed. Hosted run 51711036436 passed. Independent review assigned. Round 2 covers both real graph regressions.
