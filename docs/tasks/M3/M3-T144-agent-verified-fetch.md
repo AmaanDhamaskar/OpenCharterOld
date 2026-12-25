@@ -67,3 +67,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #388 at ddb5cb1. Hosted run 51863621581 passed. Independent review assigned. Round 4 checks cancellation, fixed failures and prior coverage on the rewritten task.
 
 - changes_requested — Round 4 on PR #388. Check native URL state before reading the destination.
+
+- changes_requested — Rewritten task fix 1 assigned at ddb5cb1. Reject URL lookalikes before dispatch, validate configured origin and check other object conversions such as native Headers for the same class of error. Preserve valid Supabase requests and all protections.
