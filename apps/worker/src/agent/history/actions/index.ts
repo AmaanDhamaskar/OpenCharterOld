@@ -214,16 +214,24 @@ export async function verifyClosureHistoryReceipts({
     check();
 
     const receipts = checkReceiptChain(body, proposal, runStatus);
-    if (decisionId !== undefined && decisionId !== receipts[0].decision_id)
+    const [rootReceipt] = receipts;
+    if (
+      (decisionId !== undefined && decisionId !== rootReceipt.decision_id) ||
+      (rootReceipt.job_status === "succeeded" && !complete)
+    ) {
       invalid();
+    }
 
     const actions = receipts.map((receipt) => {
       const saved = outputs.get(receipt.action_id);
       if (saved) {
         checkOutcome(saved, receipt, binding);
         outputs.delete(receipt.action_id);
-      } else if (receipt.status === "executed") {
-        // T123 establishes the effect, but T126 also needs the exact T26 result.
+      } else if (
+        receipt.status === "executed" ||
+        receipt.job_status === "succeeded"
+      ) {
+        // Require journal evidence of execution or durable continuation.
         invalid();
       }
       return { receipt, journalOutcome: saved?.status ?? null };

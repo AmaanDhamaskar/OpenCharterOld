@@ -322,6 +322,32 @@ describe("private closure history receipts", () => {
     await f.deny();
   });
 
+  it("requires a complete graph and outcome for a succeeded root job", async () => {
+    const root = action(
+      0,
+      decided(0, edited, {
+        decision: "reject",
+        status: "rejected",
+        job_status: "succeeded",
+      }),
+    );
+    const f = fixture([root]);
+    await f.deny();
+    f.projection.decisionId = root.decision_id!;
+    f.projection.outcome = outcome(root);
+    await f.deny();
+    f.projection.complete = true;
+    await expect(f.verify()).resolves.toMatchObject({
+      actions: [
+        {
+          receipt: { job_status: "succeeded" },
+          journalOutcome: "rejected",
+        },
+      ],
+      graph: { complete: true },
+    });
+  });
+
   it("requires the exact saved T26 receipt for a root effect", async () => {
     const root = action(
       0,
@@ -373,6 +399,40 @@ describe("private closure history receipts", () => {
     await expect(f.verify()).resolves.toMatchObject({
       actions: [{ journalOutcome: "edited" }, { journalOutcome: "executed" }],
       graph: { paused: false, complete: true },
+    });
+  });
+
+  it("requires the saved rejection for a succeeded replacement job", async () => {
+    const [root] = editedChain();
+    const child = action(
+      1,
+      decided(1, "2026-01-02T02:00:00.123456+00:00", {
+        proposed_at: edited,
+        expires_at: childExpiry,
+        decision: "reject",
+        status: "rejected",
+      }),
+    );
+    const f = fixture([root, child]);
+    await expect(f.verify()).resolves.toMatchObject({
+      actions: [{ journalOutcome: null }, { journalOutcome: null }],
+      graph: { paused: true, complete: false },
+    });
+    child.job_status = "succeeded";
+    await f.deny();
+    f.saveReplacement(outcome(child), 8);
+    await expect(f.verify()).resolves.toMatchObject({
+      actions: [
+        {
+          receipt: { status: "edited", job_status: "queued" },
+          journalOutcome: null,
+        },
+        {
+          receipt: { status: "rejected", job_status: "succeeded" },
+          journalOutcome: "rejected",
+        },
+      ],
+      graph: { paused: true, complete: false },
     });
   });
 
@@ -438,7 +498,58 @@ describe("private closure history receipts", () => {
     });
   });
 
-  it.each(["expired", "cancelled", "unavailable"] as const)(
+  it("requires matching receipt status when the recovered run was cancelled", async () => {
+    const root = action();
+    const f = fixture([root]);
+    f.input.recovery.runStatus = "cancelled";
+    await f.deny();
+    root.status = "cancelled";
+    await expect(f.verify()).resolves.toMatchObject({
+      actions: [
+        {
+          receipt: { status: "cancelled", decision_id: null, job_id: null },
+          journalOutcome: null,
+        },
+      ],
+    });
+  });
+
+  it("accepts a cancelled continuation while the run is still running", async () => {
+    const root = action(
+      0,
+      decided(0, edited, {
+        decision: "approve",
+        status: "cancelled",
+        job_status: "cancelled",
+      }),
+    );
+    const f = fixture([root]);
+    await expect(f.verify()).resolves.toMatchObject({
+      actions: [
+        {
+          receipt: { status: "cancelled", job_status: "cancelled" },
+          journalOutcome: null,
+        },
+      ],
+    });
+    root.status = "expired";
+    await f.deny();
+  });
+
+  it("withholds cancellation without evidence in the run or continuation", async () => {
+    const f = fixture([action(0, { status: "cancelled" })]);
+    f.input.recovery.runStatus = "queued";
+    await f.deny();
+    f.input.recovery.runStatus = "running";
+    await f.deny();
+    Object.assign(
+      f.reply.actions[0],
+      decided(0, edited, { decision: "approve" }),
+    );
+    await f.deny();
+  });
+
+  it.each(["expired", "unavailable"] as const)(
     "preserves %s without inventing a decision",
     async (status) => {
       const f = fixture([action(0, { status })]);

@@ -87,7 +87,6 @@ function checkAction(receipt: ActionReceipt, runStatus: RunStatus) {
   const { status, reviewed_at, decided_at, executed_at, job_status } = receipt;
   const hasReplacement = receipt.replacement_action_id !== null;
   const cancelled = runStatus === "cancelled" || job_status === "cancelled";
-  const settledRun = runStatus === "succeeded" || runStatus === "failed";
   const allowed: ActionReceipt["status"][] =
     statusByDecision[receipt.decision ?? "undecided"];
   if (
@@ -99,7 +98,7 @@ function checkAction(receipt: ActionReceipt, runStatus: RunStatus) {
         status === "pending" ||
         status === "unavailable" ||
         status === "expired")) ||
-    (settledRun && !cancelled && status === "cancelled") ||
+    (status === "cancelled" && !cancelled) ||
     (runStatus === "failed" && (status === "pending" || status === "approved"))
   ) {
     invalid();

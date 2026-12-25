@@ -68,8 +68,12 @@ the corresponding action independently of journal order. If the current receipt
 shows execution, the validator also requires the corresponding authenticated
 T26 result with the exact decision, approver, evidence, execution time and next
 obligation revision. A saved expiry can coexist with a later cancellation of
-the same unexecuted approval. A missing execution result, substituted evidence
-or inconsistent reply withholds the projection.
+the same unexecuted approval. A cancelled action receipt requires a cancelled
+run in recovery or a cancelled job in the receipt. Every succeeded job requires
+a matching authenticated outcome, and a succeeded root job also requires a
+complete graph. If recovery lacks the evidence for a later settlement, withhold
+the projection and recover the journal again. Missing execution evidence,
+substituted evidence and inconsistent replies also withhold the projection.
 
 Before any release, repeat the receipt verification with fresh T123 data and
 compare the private result. Also recheck T105 authority, current resource
