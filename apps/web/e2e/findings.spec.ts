@@ -295,9 +295,14 @@ test("shows scheduled and targeted findings and dismisses exact facts", async ({
     ).toBeVisible();
     await expect(denied.getByText(scheduled)).toHaveCount(0);
 
+    // Simulate a missing source while keeping the production retention guard.
     query(`
+      begin;
+      alter table public.obligations disable trigger obligations_keep_occurrences;
       delete from public.obligations
       where company_id = '${companyId}' and id = '${event}';
+      alter table public.obligations enable trigger obligations_keep_occurrences;
+      commit;
     `);
     await finding(operator, event)
       .getByRole("link", { name: "Open obligation" })
