@@ -232,8 +232,6 @@ test("clears a visible answer on history restoration and sign-out", async ({
   });
   await signIn(page, user);
   const workspaceUrl = page.url();
-  // The URL stays the same so only history restoration refreshes the panel.
-  await page.evaluate(() => window.history.pushState(null, ""));
   await page.getByRole("button", { name: "Agent", exact: true }).click();
   const panel = page.getByRole("region", { name: "Agent panel" });
   const answer = page.getByRole("article", { name: "Document answer" });
@@ -253,12 +251,21 @@ test("clears a visible answer on history restoration and sign-out", async ({
 
   await choose(panel, "Workspace", "Company record");
   await showVerifiedAnswer(quote);
+  // Duplicate the current entry after the live panel confirms hydration.
+  await page.evaluate(() =>
+    window.history.pushState({ assistantEntry: true }, ""),
+  );
   authEnvironment.query(`
     update public.memberships set workspace_scopes = array['legal']
     where company_id = '${fixture.companyId}' and user_id = '${user.id}';
   `);
-  await page.goBack();
+  await expect(answer).toBeVisible();
+  await page.evaluate(() => window.history.back());
+  await expect
+    .poll(() => page.evaluate(() => window.history.state?.assistantEntry))
+    .toBeUndefined();
   await expect(page).toHaveURL(workspaceUrl);
+  await expect(panel).toBeVisible();
   await expect(workspace).toBeVisible();
   await expect(answer).toHaveCount(0);
   await expect(question).toHaveCount(0);
