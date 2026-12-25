@@ -145,6 +145,7 @@ export function createInteractiveCheckpointInvoker<
         journal,
         ownerBinding,
         signal,
+        ownership,
       );
       const saver = new JournalCheckpointSaver(
         binding.runId,

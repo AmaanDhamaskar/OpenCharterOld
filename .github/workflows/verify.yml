@@ -45,6 +45,8 @@ jobs:
         run: node .github/ci/format-diagnostics.mjs 2>/dev/null
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Run offline agent evaluations
+        run: pnpm test:evals
       - name: Verify local Supabase runner failure handling
         run: python3 .github/ci/test_local_supabase.py
       - name: Verify PostgreSQL race image preparation
@@ -55,6 +57,9 @@ jobs:
       - name: Test concurrent approvals inbox receipt visibility
         timeout-minutes: 4
         run: bash scripts/db/agent_run_authority_race.sh --inbox
+      - name: Test concurrent finding filings and dismissals
+        timeout-minutes: 4
+        run: bash scripts/db/agent_run_authority_race.sh --findings
       - name: Install Playwright browsers
         run: pnpm exec playwright install --with-deps chromium
       - name: Test migrations, row-level security and browser flows
@@ -78,9 +83,15 @@ jobs:
       - name: Test concurrent decision settlement
         timeout-minutes: 4
         run: bash scripts/db/agent_run_authority_race.sh --decision-settlement
+      - name: Test concurrent leased and interactive journal appends
+        timeout-minutes: 4
+        run: bash scripts/db/agent_run_authority_race.sh --job-history
       - name: Test concurrent sweep dispatch and authority changes
         timeout-minutes: 4
         run: bash scripts/db/agent_run_authority_race.sh --sweeps
+      - name: Test concurrent sweep and interactive model reservations
+        timeout-minutes: 4
+        run: bash scripts/db/agent_run_authority_race.sh --sweep-metering
 
   secrets:
     runs-on: ubuntu-24.04

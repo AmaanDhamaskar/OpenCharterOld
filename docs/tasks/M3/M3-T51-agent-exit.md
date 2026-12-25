@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T51-agent-exit |
 | Base | milestone/M3 |
-| Depends on | T16, T38, T43, T45, T46, T47, T48, T49, T50, T70, T73, T90, T103, T109 |
+| Depends on | T16, T38, T43, T45, T46, T47, T48, T49, T50, T70, T73, T90, T103, T109, T122 |
 | Requirements | AG-1, AG-2, AG-3, AG-4, AG-5, AG-6, AG-7, AG-8, AG-9, EQ-14, EQ-16 |
 | Security-sensitive | yes |
 
@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T109. Verify synchronized mixed reservations against the updated accounting functions.
 
 - todo — Document reconciliation for active runs when the final replacement expires or the last sibling is canceled after T107 intermediate settlement. Include safe inspection of immutable decisions and receipts. Never recommend replaying effects. Retain the integrated exit checks and repeat them at milestone review.
+
+- todo — Also depends on M3-T122. Verify the deployed worker never relies on direct key table access.

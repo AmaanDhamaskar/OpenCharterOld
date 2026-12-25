@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import type { SweepAdapters } from "@opencharter/agent";
 import { invocationDatabase } from "../invocations/fixture.ts";
+import type { TrackJobCleanup } from "../invocations/index.ts";
 import type {
   ComplianceSweepItem,
   EquitySweepItem,
@@ -332,8 +333,11 @@ export async function sweepWorkerFixture(
   });
   if (!run) throw new Error();
   return {
-    run: (receipt: unknown = claim) =>
-      run(receipt, new AbortController().signal),
+    run: (
+      receipt: unknown = claim,
+      signal = new AbortController().signal,
+      trackCleanup?: TrackJobCleanup,
+    ) => run(receipt, signal, trackCleanup),
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve());

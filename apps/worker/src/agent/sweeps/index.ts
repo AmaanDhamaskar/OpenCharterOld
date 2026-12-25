@@ -2,8 +2,12 @@ import type { SweepAdapters } from "@opencharter/agent";
 import {
   agentJobClaimSchema,
   createAgentInvocationGuard,
+  type TrackJobCleanup,
 } from "../invocations/index.ts";
-import { createAgentJobAdapters } from "../jobs/index.ts";
+import {
+  type BindSweepOperations,
+  createAgentJobAdapters,
+} from "../jobs/index.ts";
 import type { JournalKeyOptions } from "../journal/index.ts";
 import {
   createSweepDetectorInputReader,
@@ -26,7 +30,11 @@ export function createWorkerSweepRunner({
   if (!guard || !rpc) return null;
 
   const jobs = createAgentJobAdapters({ guard, journal, env });
-  return async (receipt: unknown, signal: AbortSignal) => {
+  return async (
+    receipt: unknown,
+    signal: AbortSignal,
+    trackCleanup?: TrackJobCleanup,
+  ) => {
     const parsed = agentJobClaimSchema.safeParse(receipt);
     if (
       !parsed.success ||
@@ -37,7 +45,7 @@ export function createWorkerSweepRunner({
     }
 
     const claim = Object.freeze(parsed.data);
-    return jobs.runSweep(claim, signal, ({ binding, ownership }) => {
+    const bindOperations: BindSweepOperations = ({ binding, ownership }) => {
       const readCurrent = createSweepDetectorInputReader({
         binding,
         readSweepFacts: (signal) => guard.sweepFacts(ownership, signal),
@@ -88,6 +96,7 @@ export function createWorkerSweepRunner({
         SweepAdapters,
         "readCurrent" | "preview" | "file" | "readReceipt"
       >;
-    });
+    };
+    return jobs.runSweep(claim, signal, bindOperations, trackCleanup);
   };
 }

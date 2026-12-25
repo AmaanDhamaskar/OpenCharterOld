@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | done |
 | Branch | task/M3-T109-sweep-metering-races |
 | Base | milestone/M3 |
 | Depends on | T56, T103 |
@@ -42,3 +42,11 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T56 tests mixed accounting in rollback fixtures. The concurrent T10 CI harness stops at 04250, before the shared metering routines.
 
 - todo — Clarify docs/sweep-metering.md as requested in T56 review. Expiry is checked at the end of the RPC. Verify the committed receipt separately before provider dispatch.
+
+- in_progress — Exercise shared budget contention through 05000 in both commit orders, including rollback and expiry. Keep all previous concurrency checks.
+
+- in_review — PR #356 at 579e0d6. Hosted run 51706205171 passed. Independent review assigned. Review mixed reservations in both orders, rollback and expiry under contention.
+
+- in_review — APPROVE. Hosted run 51706205171 passed. Round 1 approved. Both reservation orders, rollback and expiry passed. Rerun the fixture if it spans UTC month rollover.
+
+- done — PR #356 squash-merged at 5af4d3e. Round 1 approved. Both reservation orders, rollback and expiry passed. Rerun the fixture if it spans UTC month rollover.

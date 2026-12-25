@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | done |
 | Branch | task/M3-T90-finding-races |
 | Base | milestone/M3 |
 | Depends on | T73, T89 |
@@ -42,3 +42,15 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Split concurrent checks from rollback tests. Serialize CI registration after T73.
 
 - in_progress — Race T32 filings against duplicate work and T89 dismissal with deterministic database barriers. Keep existing hosted checks mandatory.
+
+- in_review — PR #349 at ae76e22. Hosted run 51695485579 passed. Independent review assigned. Round 1 checks observed lock waits, both commit orders, exact receipts, authority changes and retained dismissal history.
+
+- changes_requested — Round 1 on PR #349. Fixture table lacks direct RLS mutation tests.
+
+- changes_requested — Fix 1 assigned at ae76e22. Probe all four RLS operations on the disposable fixture in a rollback transaction, preserving effective privilege checks and token isolation.
+
+- in_review — PR #349 at 9811249. Hosted run 51698943380 passed. Independent review assigned. Round 2 checks direct mutation-policy probes alongside existing role ACL checks.
+
+- in_review — APPROVE. Hosted run 51698943380 passed. Round 2 approved. Observed live PostgreSQL waits, both commit orders for dismissals, stale facts and complete fixture RLS checks.
+
+- done — PR #349 squash-merged at fad9bd2. Round 2 approved. Observed live PostgreSQL waits, both commit orders for dismissals, stale facts and complete fixture RLS checks.

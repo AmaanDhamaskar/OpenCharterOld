@@ -5,6 +5,10 @@ import { createActionTransport } from "../actions/transport.ts";
 import type { BudgetActivity } from "../budget/rpc.ts";
 import type { RunInvocationOwnership } from "../checkpoints/invoke.ts";
 import {
+  bindInteractiveKeyInitializer,
+  type InteractiveKeyInitializer,
+} from "../journal/interactive-key.ts";
+import {
   claimsSchema,
   sessionSchema,
   type AgentJournalSession,
@@ -88,9 +92,12 @@ type Authority =
 type Work<Result> = (ownership: RunInvocationOwnership) => Promise<Result>;
 type Finish<Result> = (result: Result) => RunStatus | undefined;
 type DurableDecision<Result> = (result: Result) => DecisionLineage | undefined;
+export type TrackJobCleanup = (cleanup: Promise<void>) => void;
+
 type Completion<Result> = {
   finish?: Finish<Result>;
   durableResult?: DurableDecision<Result>;
+  trackCleanup?: TrackJobCleanup;
 };
 
 function timestampMicros(value: string) {
@@ -114,6 +121,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
   }
   const post = transport;
   const verifyUser = journal.verifyUser;
+  const journalRpc = journal.rpc;
   const resolveAction = actions.resolve;
   const journals = new WeakMap<
     RunInvocationOwnership,
@@ -263,6 +271,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
       let verify: RunInvocationOwnership["verify"];
       let settle: (status?: RunStatus) => Promise<void>;
       let journalRequest: OwnedJobJournalRequest | undefined;
+      let initializeKey: InteractiveKeyInitializer | undefined;
       let decisionJob:
         | {
             read: ReadDecisionLineage;
@@ -352,6 +361,38 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
         await verify(signal);
 
         const { job } = binding;
+        const claims = binding.args.p_verified_claims;
+        if (!job && claims) {
+          initializeKey = (scope, wrapped, parent) =>
+            track(async () => {
+              if (
+                scope.p_company_id !== binding.companyId ||
+                scope.p_run_id !== binding.runId ||
+                scope.p_verified_claims.session_id !== claims.session_id ||
+                scope.p_verified_claims.sub !== claims.sub
+              ) {
+                throw unavailable();
+              }
+              await verify(parent);
+              return request(
+                (signal, checkDispatch) =>
+                  journalRpc(
+                    "key",
+                    {
+                      ...scope,
+                      p_invocation_id: grant.invocation_id,
+                      p_fence: fence,
+                      p_wrapped_key: wrapped,
+                    },
+                    1,
+                    signal,
+                    checkDispatch,
+                  ),
+                parent,
+                false,
+              ).finally(() => verify(parent));
+            });
+        }
         if (job && job.kind !== "interactive") {
           const lease = {
             p_company_id: job.company_id,
@@ -714,6 +755,9 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
         check();
         const ownership = Object.freeze({ signal, verify });
         callbackActive = true;
+        const clearKey =
+          initializeKey &&
+          bindInteractiveKeyInitializer(ownership, initializeKey);
         if (journalRequest) journals.set(ownership, journalRequest);
         if (decisionJob) decisionReaders.set(ownership, decisionJob.read);
         if (bindSweepBudget) sweepBudgets.set(ownership, bindSweepBudget);
@@ -727,6 +771,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
         } finally {
           if (onWorkAbort) signal.removeEventListener("abort", onWorkAbort);
           callbackActive = false;
+          clearKey?.();
           journals.delete(ownership);
           decisionReaders.delete(ownership);
           sweepBudgets.delete(ownership);
@@ -809,12 +854,14 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
       return new Promise((resolve, reject) => {
         // The invocation still observes the callback and checks ownership before cleanup.
         const onWorkAbort = () => reject(unavailable());
-        void own(
+        const cleanup = own(
           { kind: "verifiedJob", claim, onWorkAbort },
           signal,
           work,
           completion,
         ).then(resolve, reject);
+        // The poller drains cleanup separately from the bounded result.
+        completion.trackCleanup?.(cleanup);
       });
     },
     decisionJob<Result>(

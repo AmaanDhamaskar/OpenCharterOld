@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | done |
 | Branch | task/M3-T97-finding-server |
 | Base | milestone/M3 |
 | Depends on | T89 |
@@ -40,3 +40,11 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Split the authenticated T89 server boundary from T46 browser interactions.
+
+- in_progress — Verify T89 under the viewer grant, including exact page boundaries and independent dismissal confirmation.
+
+- in_review — PR #361 at 41571fe. Hosted run 51725665058 passed. Independent review assigned. Review bounded pages and exact-version dismissal on the authenticated user path.
+
+- in_review — APPROVE. Hosted run 51725665058 passed. Round 1 approved. Scoped finding pages and two matching dismissal receipts. Document commit mode with T46.
+
+- done — PR #361 squash-merged at 0933378. Round 1 approved. Scoped finding pages and two matching dismissal receipts. Document commit mode with T46.

@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T47-simulator-model |
 | Base | milestone/M3 |
-| Depends on | T22, T25, T40, T41, T115 |
+| Depends on | T22, T25, T40, T41, T115, T125 |
 | Requirements | EQ-14, EQ-16, AG-2, AG-6, AG-7 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Offer configured model-backed financing interpretation with the exact M2 confirm
 
 ## Scope
 
-Worker financing interpreter, private validated transport and simulator question route integration, tests and docs/simulator-language.md. No arithmetic or changes to posting authority.
+Integration of the T125 interpreter with private validated transport and the simulator question route, tests and docs/simulator-language.md. No arithmetic or changes to posting authority.
 
 ## May touch
 
@@ -42,3 +42,7 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Close the M2 interpreter follow-up without exposing ledger data.
 
 - todo — T115 verifies financing drafts against the offline interpreter. Preserve that check for offline answers and verify the optional path end to end, including explicit edits and confirmation. Never trust model output as evidence or repeat the provider call during verification.
+
+- todo — Also depends on M3-T125. Use the guarded T125 implementation and keep independent deterministic verification.
+
+- todo — T125 owns worker drafting. T47 owns simulator integration and browser confirmation.

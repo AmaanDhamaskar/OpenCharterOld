@@ -16,7 +16,7 @@ Surface both scheduled and event-driven findings in authorized inboxes without l
 
 ## Scope
 
-apps/web workspace inbox findings using T97 server helpers, browser and unit tests plus docs/finding-inbox.md. Preserve existing approval navigation. No rule engine changes.
+apps/web workspace inbox findings using T97 server helpers, browser and unit tests plus docs/finding-inbox.md and the deployment note in docs/finding-server.md. Preserve existing approval navigation. No rule engine changes.
 
 ## May touch
 
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T97. Use the verified T97 server operations and preserve their authorization and recovery rules.
 
 - todo — T46 owns accessible findings navigation, user controls and integrated browser coverage.
+
+- todo — Document the normal Supabase Data API commit mode required for independent dismissal confirmation as requested in T97 review.

@@ -16,9 +16,9 @@ the workspace, detector, actor and grant from the existing
 [enrollment binding](sweep-job-authority.md). Interactive and decision jobs are ineligible.
 
 The company row serializes both budget paths. The sweep path then locks the current grant,
-eligible account, enrollment, run and job in the existing authority order. It rechecks the
-earlier of lease and invocation expiry after accounting. Expiry while a write is in progress
-rolls back that write, including any balance and run-counter changes.
+eligible account, enrollment, run and job in the existing authority order. At the end of the RPC, after accounting,
+the database checks the earlier of lease and invocation expiry. If that deadline has
+passed, the RPC fails and rolls back any balance, receipt and run-counter changes.
 
 ## Reservation and settlement
 
@@ -29,8 +29,8 @@ rolls back that write, including any balance and run-counter changes.
 
 1. Use a stable worker-owned call UUID for the same planned attempt. Send whole token
    counts and whole USD micros from the [existing model settings](agent-model-settings.md).
-   Confirm the committed receipt and current ownership before provider I/O. An initial
-   matching receipt with `created = true` and `state = 'reserved'` is required.
+   Verify that the transaction committed the initial matching receipt with `created = true`
+   and `state = 'reserved'`. Recheck current ownership before any provider I/O.
 2. Repeat the exact reservation arguments after an ambiguous response. A replay returns
    the original UTC month and reservation time, its current state and `created = false`.
    A later qualifying owner can recover that receipt under a fresh lease and invocation.
@@ -52,8 +52,18 @@ rollover can halt that prior month while other runs continue in the new month.
 Migration 05000 stores the reserving invocation ID on the existing private call record.
 Existing RLS and table privileges still apply. Keep lease tokens, fences, user sessions,
 prompts and provider payloads outside billing storage. The migration adds no environment
-variables or dependencies. The SQL, documentation and rollback fixtures use the repository's
+variables or dependencies. The SQL, documentation and test fixtures use the repository's
 AGPL-3.0-or-later licence.
+
+## Contention checks
+
+The hosted verification job runs `bash scripts/db/agent_run_authority_race.sh --sweep-metering`
+against the pinned PostgreSQL image, with synthetic data and migrations through 05000.
+Separate sessions compete for the last allowance with each caller taking the lead in turn.
+The suite checks the committed receipts and exact company and run counters, repeats the
+race with the first reservation rolled back, and lets a sweep invocation expire while
+accounting waits on the monthly balance. The check uses the existing isolated harness and
+requires no additional configuration or dependencies.
 
 [Worker metering](agent-metering.md) · [Bounded sweep graphs](sweep-graphs.md) ·
 [Database tests](../supabase/tests/sweep_metering.sql)

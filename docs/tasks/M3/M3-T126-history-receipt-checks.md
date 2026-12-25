@@ -1,0 +1,43 @@
+# M3-T126 Match closure journal outcomes to current action receipts
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T126-history-receipt-checks |
+| Base | milestone/M3 |
+| Depends on | T92, T104, T105, T123, T124 |
+| Requirements | AG-5, AG-9, ROLE-4 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give T106 a private validator for the T123 response and the authenticated T124 closure history, including independently processed replacements.
+
+## Scope
+
+apps/worker/src/agent/history/actions, focused tests and docs/agent-history-actions.md. No routes, migrations, browser changes, shared APIs or worker transport changes.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Derive the exact T123 lookup from the trusted registration, verified viewer and recovered root. Use an injected bounded RPC call for T106 to supply. Strictly validate the returned chain, root proposal, timestamps, evidence, edit links, decision and review identities and continuation jobs. Check every saved graph decision, outcome and replacement against its matching current receipt. Require exact T26 execution evidence and incremented revision before showing execution. Separate committed actions from graph progress and job status.
+- [ ] Handle paused, edited, rejected, expired, cancelled and executed outcomes, including a replacement processed ahead of the original. Withhold inconsistent or incomplete evidence. Return a bounded private result to T106. No session IDs, lease secrets, raw graph state or permission to act.
+- [ ] Test valid chains and boundaries, unrelated tenants, broken links, swapped evidence, mismatched outcomes, duplicate IDs, forged receipts, malformed replies, late expiry and cancellation. Document how to recheck before release.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Separate receipt validation from the authenticated transport in T106.
