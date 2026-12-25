@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T137-history-detail-view |
 | Base | milestone/M3 |
 | Depends on | T86, T106, T107, T134, T135 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate T50 detail rendering and tests from authorized navigation and browser integration.
 
 - in_progress — Use T134 verified detail and T86 read-only results. Show decisions and receipts separately from run status. Keep navigation in T50.
+
+- in_review — PR #379 at f210832. Hosted run 51801995506 passed. Independent review assigned. T86 output and verified closure details display the recorded action and tool state independently of observed run status.
