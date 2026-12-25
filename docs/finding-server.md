@@ -27,19 +27,21 @@ content. Finding visibility grants no additional document access.
 
 ## Dismiss the selected version
 
-Call `dismissWorkspaceFinding({ companyId, workspace, findingId, version })`
-after the user explicitly selects the displayed material version. The
+Call `dismissWorkspaceFinding({ companyId, workspace, findingId, version, reason })`
+after the user chooses a reason and confirms dismissal of the displayed
+material version. The supported choices are `reviewed` and `tracked`. The
 database allows admins and scoped members to dismiss in either workspace and
 scoped finance operators to dismiss in Compliance. Equity access for counsel
 and finance remains read-only.
 
-The server calls T89's idempotent dismissal operation again in a separate
-request with the same verified bearer and exact grant and finding keys. It
-returns `status: "dismissed"` and the receipt only when both replies agree
-on the exact dismissal. If the initial transport loses its reply, the server
-replays the same selection once to recover a candidate before confirming it.
-T89 can commit the intended dismissal on that replay if the first request
-never committed. Its audit write occurs once for the current version.
+The server calls the idempotent dismissal operation again in a separate request
+with the same verified bearer, grant, finding ID, material version and reason.
+It returns `status: "dismissed"` and the receipt when both replies match the
+request, including the audited reason, and have the same dismissal timestamp.
+If the initial transport loses its reply, the server replays the same selection
+once to recover a candidate before confirming it. The replay can commit the
+intended dismissal if the first request failed to commit. The audit write occurs
+once for the current version.
 
 The confirmation requires the Supabase Data API to run in its standard commit
 mode. Keep PostgREST's transaction end set to `commit` and disable request-level
@@ -50,8 +52,13 @@ Both operations accept an optional abort signal and return
 `status: "unavailable"` if authority or validation fails, the reply is
 uncertain, or the request is cancelled or times out. An unavailable dismissal
 can already have committed. Refresh the page or explicitly retry the same
-selection. A missing finding, another actor's receipt and a rolled-back or
-malformed reply provide no confirmation.
+selection. A missing finding, a conflicting reason, another actor's receipt
+and a rolled-back or malformed reply provide no confirmation. Legacy audit
+entries without a reason cannot confirm a new choice.
+
+Deploy migration 05240 before the server and ensure the Data API recognizes
+the new signature. See [finding access](finding-access.md#dismiss-an-exact-version)
+for the database contract and legacy behavior.
 
 No configuration or dependencies are added. The server uses the existing
 MIT-licensed Zod dependency and AGPL-3.0-or-later OpenCharter packages.

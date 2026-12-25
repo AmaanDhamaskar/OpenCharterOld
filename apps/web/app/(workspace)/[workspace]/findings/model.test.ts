@@ -49,7 +49,11 @@ it("requires a fixed reason and an exact version for dismissal", () => {
     reason: "reviewed",
   };
   expect(dismissalSelection.parse(input)).toEqual(input);
-  for (const reason of ["", "arbitrary text", undefined]) {
+  expect(dismissalSelection.parse({ ...input, reason: "tracked" })).toEqual({
+    ...input,
+    reason: "tracked",
+  });
+  for (const reason of ["", "arbitrary text", null, undefined, ["reviewed"]]) {
     expect(dismissalSelection.safeParse({ ...input, reason }).success).toBe(
       false,
     );

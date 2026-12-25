@@ -10,7 +10,7 @@ python3 .github/ci/prepare_race_image.py
 bash scripts/db/agent_run_authority_race.sh --findings
 ```
 
-The existing harness runs real migrations through 04810 using Supabase PostgreSQL `17.12.0.006`.
+The existing harness runs real migrations through 05240 using Supabase PostgreSQL `17.12.0.006`.
 It uses the local Docker and container PostgreSQL sockets. The container has no network or published
 ports. The fixtures use a fictional company with an admin, an authorized Compliance member and
 manual deadlines. For the duplicate-report case the fixture creates two runs under the same
@@ -24,7 +24,10 @@ the following outcomes in separate transactions after commit.
   version. Each attempt has its own independently verified receipt. An exact retry adds no receipt
   or audit row.
 - In both commit orders an unchanged rerun preserves the human dismissal of version one. The same
-  actor can retry without changing the original receipt or adding another dismissal audit.
+  actor can retry with the same reason and receive the original receipt.
+- Concurrent requests by the same actor for the same material version record one choice.
+  An identical concurrent retry confirms that receipt. A competing reason fails.
+  The actor loses access to the receipt when the grant is revoked.
 - When the dismissal commits first, a material deadline change reopens the same finding at version
   two and retains the version-one dismissal audit. When the change commits first, the pending
   dismissal of version one fails. Both orders retain the original version and filing history.

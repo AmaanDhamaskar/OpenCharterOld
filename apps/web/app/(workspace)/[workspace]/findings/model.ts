@@ -29,13 +29,13 @@ export function mayDismissFinding(view: RoleView, scope: FindingWorkspace) {
   );
 }
 
-const reasonKeys = ["reviewed", "tracked"] as const;
+export const dismissalSelection = dismissalInput.pick({
+  findingId: true,
+  version: true,
+  reason: true,
+});
 
 export const dismissalReasons = {
   reviewed: "Reviewed the evidence",
   tracked: "Tracked elsewhere",
-} satisfies Record<(typeof reasonKeys)[number], string>;
-
-export const dismissalSelection = dismissalInput
-  .pick({ findingId: true, version: true })
-  .extend({ reason: z.enum(reasonKeys) });
+} satisfies Record<z.infer<typeof dismissalSelection>["reason"], string>;

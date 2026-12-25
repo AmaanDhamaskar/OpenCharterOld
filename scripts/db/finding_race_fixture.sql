@@ -165,7 +165,7 @@ begin
 end;
 $$;
 
-create function finding_race.dismiss(label text, exact_version integer)
+create function finding_race.dismiss(label text, exact_version integer, reason text default 'reviewed')
 returns jsonb language plpgsql as $$
 declare
   finding_id uuid;
@@ -176,20 +176,21 @@ begin
   perform finding_race.actor('member');
   set local role authenticated;
   receipt := public.dismiss_workspace_finding(md5('tenant')::uuid, md5('member')::uuid, md5('member-grant')::uuid,
-    '2026-01-01T00:00:00Z', 'compliance', finding_id, exact_version);
+    '2026-01-01T00:00:00Z', 'compliance', finding_id, exact_version, reason);
   reset role;
   return receipt;
 end;
 $$;
 
-create function finding_race.check_dismissal(label text)
+create function finding_race.check_dismissal(label text, reason text default 'reviewed')
 returns void language plpgsql set timezone = 'UTC' as $$
 declare
-  receipt jsonb := finding_race.dismiss(label, 1);
+  receipt jsonb := finding_race.dismiss(label, 1, reason);
   expected_receipt jsonb;
 begin
   select jsonb_build_object('company_id', f.company_id, 'workspace_scope', f.workspace_scope,
-    'finding_id', f.id, 'version', 1, 'dismissed_by', a.created_by, 'dismissed_at', a.created_at)
+    'finding_id', f.id, 'version', 1, 'dismissed_by', a.created_by,
+    'dismissed_at', a.created_at, 'reason', a.details->>'reason')
   into strict expected_receipt
   from opencharter_private.agent_findings as f
   join public.audit_log as a on a.company_id = f.company_id and a.resource_id = f.id
@@ -197,12 +198,14 @@ begin
     and f.workspace_scope = 'compliance' and f.version = 1
     and f.dismissed_by = md5('member')::uuid and a.created_by = f.dismissed_by and a.created_at = f.dismissed_at
     and a.action = 'agent.finding.dismissed' and a.resource_type = 'agent_finding'
-    and a.details = '{"workspace":"compliance","version":1}';
+    and a.details = jsonb_build_object('workspace', 'compliance', 'version', 1, 'reason', reason);
   perform finding_race.ok(receipt = expected_receipt);
 end;
 $$;
 
-create function finding_race.check_head(label text, expected_version integer, filings integer, dismissals integer)
+create function finding_race.check_head(
+  label text, expected_version integer, filings integer, dismissals integer, reason text default 'reviewed'
+)
 returns void language plpgsql as $$
 declare
   head opencharter_private.agent_findings;
@@ -236,7 +239,8 @@ begin
         and a.created_by = md5('admin')::uuid
         and a.details->>'version' = x.version::text and a.details->>'run_id' = x.run_id::text)
     and (select count(*) = dismissals and coalesce(bool_and(
-        a.created_by = md5('member')::uuid and a.details = '{"workspace":"compliance","version":1}'), true)
+        a.created_by = md5('member')::uuid
+        and a.details = jsonb_build_object('workspace', 'compliance', 'version', 1, 'reason', reason)), true)
       from public.audit_log as a
       where a.company_id = head.company_id and a.resource_id = head.id
         and a.resource_type = 'agent_finding' and a.action = 'agent.finding.dismissed')
@@ -295,7 +299,7 @@ begin
 
   foreach label in array array['duplicate', 'dismiss-first', 'rerun-first', 'dismiss-before-change',
     'change-before-dismiss', 'stale-backfill', 'withdraw-before-dismiss', 'withdraw-before-file',
-    'lease-expired', 'reviewer-revoked', 'enrollment-paused']
+    'dismissal-replay', 'dismissal-conflict', 'lease-expired', 'reviewer-revoked', 'enrollment-paused']
   loop
     perform finding_race.save_source(label, '2027-04-03');
     if label <> 'duplicate' then

@@ -54,6 +54,24 @@ select finding_race.check_page('rerun-first', null);
 SQL
 echo 'An unchanged rerun and an exact dismissal preserve the dismissal in both commit orders.'
 
+race dismissal-replay \
+  "select finding_race.check_dismissal('dismissal-replay', 'tracked');" \
+  "select finding_race.check_dismissal('dismissal-replay', 'tracked');"
+race dismissal-conflict \
+  "select finding_race.check_dismissal('dismissal-conflict', 'tracked');" \
+  "select finding_race.expect_denial(
+    \$\$select finding_race.dismiss('dismissal-conflict', 1, 'reviewed')\$\$,
+    'P0002', 'Finding unavailable');"
+check_sql committed-dismissals <<'SQL'
+select finding_race.check_dismissal('dismissal-replay', 'tracked');
+select finding_race.check_dismissal('dismissal-conflict', 'tracked');
+select finding_race.check_head('dismissal-replay', 1, 1, 1, 'tracked');
+select finding_race.check_head('dismissal-conflict', 1, 1, 1, 'tracked');
+select finding_race.check_page('dismissal-replay', null);
+select finding_race.check_page('dismissal-conflict', null);
+SQL
+echo 'Concurrent dismissals commit one audited choice. Only an identical retry confirms that receipt.'
+
 race dismiss-before-change \
   "select finding_race.check_dismissal('dismiss-before-change');" \
   "select finding_race.save_source('dismiss-before-change', '2027-04-10', 1);
@@ -143,6 +161,9 @@ select finding_race.ok(not exists (select 1 from public.memberships
   where company_id = md5('tenant')::uuid and id = md5('member-grant')::uuid));
 select finding_race.check_head('reviewer-revoked', 1, 1, 0);
 select finding_race.check_page('reviewer-revoked', 1);
+select finding_race.expect_denial(
+  $$select finding_race.dismiss('dismissal-replay', 1, 'tracked')$$,
+  '42501', 'Agent run authority unavailable');
 SQL
 
 race enrollment-paused \

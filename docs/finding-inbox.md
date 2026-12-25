@@ -20,10 +20,11 @@ next step as text. Sweep explanations remain in the encrypted run journal.
 
 Admins and scoped members can dismiss findings. Finance can dismiss in
 Compliance and read in Equity. Counsel can read in Equity. Choose a reason
-and explicitly confirm the displayed material version. The reason is used
-for confirmation only. The audit receipt records the actor, finding version
-and time. The page refreshes after any attempted dismissal. An equivalent
-rerun retains the dismissal and a material change reopens the finding.
+and explicitly confirm the displayed material version. The append-only
+audit records the selected reason, actor, finding version and time.
+A confirmed dismissal shows the recorded reason. The page refreshes after
+any attempted dismissal. An equivalent rerun retains the dismissal and a
+material change reopens the finding.
 Approving an action and completing an obligation use their own workflows.
 
 The inbox uses the existing [finding server](finding-server.md) configuration
