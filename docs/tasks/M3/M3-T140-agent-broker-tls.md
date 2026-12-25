@@ -6,7 +6,7 @@
 | State | changes_requested |
 | Branch | task/M3-T140-agent-broker-tls |
 | Base | milestone/M3 |
-| Depends on | T138 |
+| Depends on | T138, T143, T144, T145 |
 | Requirements | AG-1, AG-5, AG-9 |
 | Security-sensitive | yes |
 
@@ -28,6 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Use T144's isolated fetch at all direct Agent Supabase requests and through T145's session APIs. Supply the same trusted transport and dispatch checks to the T143 shared evidence paths. Test settings changes between requests as requested in [round 1](../../reviews/tasks/M3-T140.md). Keep T142 responsible for the Core ledger page requests and shared Equity session wiring.
 - [ ] Explicitly verify HTTPS certificates and hostname for the private broker. Verify rejection of an untrusted certificate with a synthetic isolated loopback TLS test under NODE_TLS_REJECT_UNAUTHORIZED=0. No credentials may reach the test peer. Generate and discard test keys locally without logging or committing them. Keep ordinary verified HTTPS and the authorized loopback HTTP development path usable.
 - [ ] Review the other credentialed web Agent transports for the same exposure. Prevent unsafe credentialed forwarding, including at agent-specific Supabase requests under insecure ambient TLS or network diagnostics. Retain T138 protections, bounded waits, fixed errors, authorization and session checks. Test normal and denied paths.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
@@ -46,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #386 at e7daf72. Hosted run 51846363981 passed. Independent review assigned. Check the broker HTTPS identity and the isolated peer regression. Web Agent Supabase dispatch must refuse unsafe settings.
 
 - changes_requested — Round 1 on PR #386. Inherited evidence requests need dispatch checks after waits. Queue fix 1 after the shared adapters are ready in T143 and T144.
+
+- changes_requested — Round 1 requested changes. Queue fix 1 behind T143, T144 and T145 for dedicated Agent fetch and evidence checks.

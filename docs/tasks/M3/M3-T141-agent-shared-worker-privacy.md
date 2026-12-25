@@ -6,7 +6,7 @@
 | State | changes_requested |
 | Branch | task/M3-T141-agent-shared-worker-privacy |
 | Base | milestone/M3 |
-| Depends on | T138 |
+| Depends on | T138, T139, T144 |
 | Requirements | AG-1, AG-5, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Protect Agent operations that delegate network calls to shared Vault, Equity and
 
 ## Scope
 
-Shared worker network adapters outside apps/worker/src/agent, including apps/worker/src/equity-rpc-transport.ts, vault-auth.ts and documents/service-rpc-transport.ts, and their tests and docs/agent-readers.md. No changes to apps/worker/src/agent, the core package, web files, database or unrelated transports.
+Shared worker network adapters outside apps/worker/src/agent, including apps/worker/src/equity-rpc-transport.ts, vault-auth.ts and documents/service-rpc-transport.ts, and their tests and docs/agent-readers.md. Also allow the minimum necessary opt-in at Agent construction and call sites under apps/worker/src/agent. No changes to the core package, web files, database or unrelated transports.
 
 ## May touch
 
@@ -28,6 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Use the T144 isolated fetch helper for inherited Agent session reads. Select protections through trusted server code only. Apply the startup guard to Agent operations even when standalone requests run concurrently. Exercise both modes with unavailable startup verification as requested in [round 1](../../reviews/tasks/M3-T141.md). Correct the deployment documentation.
 - [ ] Trace the actual calls inherited by agent readers, history, journal and session verification. Use the T138 diagnostics guard before credentialed network dispatch in the inherited paths. Require verified TLS for remote services and reject insecure ambient TLS settings for fetch. Keep the existing loopback policy and bound responses. Document the coverage and any platform implications.
 - [ ] Preserve independent Vault, Equity and session behavior including deployment defaults, failure semantics, deadlines, audit and role checks. Avoid unnecessary restrictions on unrelated paths. Add representative synthetic regression tests for denial before dispatch and safe controls. Keep fixtures, secrets and traffic out of logs.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
@@ -46,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #384 at 75befda. Hosted run 51846363229 passed. Independent review assigned. Check worker requests inherited from Vault, Equity and Auth. T142 handles Core ledger page reads.
 
 - changes_requested — Round 1 on PR #384. Standalone operations must keep working without procfs. Queue fix 1 for caller-specific checks and T144 integration.
+
+- changes_requested — Round 1 requested changes. Queue fix 1 behind T144 and T139 to allow a small opt-in at overlapping worker call sites.
