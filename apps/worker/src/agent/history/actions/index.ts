@@ -1,8 +1,5 @@
 import { closureApprovalProposalSchema } from "@opencharter/agent";
-import {
-  agentRunRequestSchema,
-  matchesAgentBinding,
-} from "@opencharter/core";
+import { agentRunRequestSchema, matchesAgentBinding } from "@opencharter/core";
 import { z } from "zod";
 import { claimsSchema } from "../../journal/schema.ts";
 import { micros, type Outcome, outcomeSchema } from "../../resume/history.ts";

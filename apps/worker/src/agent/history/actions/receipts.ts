@@ -85,6 +85,7 @@ function checkAction(receipt: ActionReceipt, runStatus: RunStatus) {
     receipt.job_status,
   ];
   const { status, reviewed_at, decided_at, executed_at, job_status } = receipt;
+  const hasReplacement = receipt.replacement_action_id !== null;
   const cancelled = runStatus === "cancelled" || job_status === "cancelled";
   const settledRun = runStatus === "succeeded" || runStatus === "failed";
   const allowed: ActionReceipt["status"][] =
@@ -92,7 +93,7 @@ function checkAction(receipt: ActionReceipt, runStatus: RunStatus) {
   if (
     decidedFields.some((value) => (value !== null) !== decided) ||
     !allowed.includes(status) ||
-    ((status === "edited") !== (receipt.replacement_action_id !== null)) ||
+    (status === "edited") !== hasReplacement ||
     (cancelled &&
       (status === "approved" ||
         status === "pending" ||
