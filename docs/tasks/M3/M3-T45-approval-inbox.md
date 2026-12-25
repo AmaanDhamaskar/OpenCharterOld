@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T45-approval-inbox |
 | Base | milestone/M3 |
 | Depends on | T29, T38, T43, T44, T122, T128 |
@@ -60,3 +60,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 2 on PR #371. Retry reveals hidden details during a pending denial. Rendered expired-to-executed transition still needs coverage.
 
 - changes_requested — Fix 2 assigned at b7effd0. Keep unavailable review details hidden pending authorized recovery and exercise delayed denial and receipt visibility after expiry in a rendered review.
+
+- in_review — PR #371 at c020bfe. Hosted run 51779641510 passed. Independent review assigned. Round 3 verifies delayed denial after admin revocation and recovers an actual execution receipt from a simulated expired response.
