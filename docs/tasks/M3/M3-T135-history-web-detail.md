@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T135-history-web-detail |
 | Base | milestone/M3 |
 | Depends on | T41, T132, T134 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #377 at eb9e9da. Hosted run 51795926107 passed. Independent review assigned. Round 2 checks empty access denials through EOF and rejects an oversized declaration before reading the body.
 
 - in_review — APPROVE. Hosted run 51795926107 passed. Round 2 approved. The web server rechecks the live grant after the worker read and verifies the full response, including empty denials.
+
+- done — PR #377 squash-merged at b0ca5c5. Round 2 approved. The web server rechecks the live grant after the worker read and verifies the full response, including empty denials.
