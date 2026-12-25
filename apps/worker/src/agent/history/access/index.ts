@@ -9,6 +9,11 @@ import { readClaims } from "../../readers/compliance/transport.ts";
 import { micros } from "../../resume/history.ts";
 import type { verifyClosureHistoryReceipts } from "../actions/index.ts";
 import {
+  maxReleaseReplyBytes,
+  parseReleaseReply,
+  type HistoryReleaseSelection,
+} from "./release.ts";
+import {
   AgentHistoryAccessError,
   createHistoryTransport,
   HistoryReplyLost,
@@ -219,6 +224,44 @@ export function createAgentHistoryAccess(env: NodeJS.ProcessEnv) {
           viewerClaims: claims,
           recheck: (signal: AbortSignal) => within(signal, recheck),
           readReceipts,
+          verifyRelease: (
+            release: HistoryReleaseSelection,
+            signal: AbortSignal,
+          ) =>
+            within(signal, async (activity) => {
+              const { audit, runStatus, resources, expectedState } = release;
+              const body = await transport.rpc(
+                "release",
+                {
+                  ...bindingArgs,
+                  p_request_id: registration.binding.requestId,
+                  p_last_sequence: audit.last_sequence,
+                  p_run_status: runStatus,
+                  p_audit_id: audit.audit_id,
+                  p_resources: resources,
+                  p_expected_resource_state: expectedState,
+                },
+                activity.signal,
+                maxReleaseReplyBytes,
+              );
+              activity.check();
+              const reply = parseReleaseReply(body);
+              if (
+                reply.company_id !== scope.p_company_id ||
+                reply.run_id !== runId ||
+                reply.request_id !== registration.binding.requestId ||
+                reply.last_sequence !== audit.last_sequence ||
+                reply.run_status !== runStatus ||
+                reply.audit_id !== audit.audit_id ||
+                (reply.closure_receipt !== null) !==
+                  (resources.kind === "closure") ||
+                (expectedState !== undefined &&
+                  reply.resource_state !== expectedState)
+              ) {
+                denied();
+              }
+              return reply;
+            }),
           auditRead: (lastSequence: number, signal: AbortSignal) =>
             within(signal, async (activity) => {
               const args = {

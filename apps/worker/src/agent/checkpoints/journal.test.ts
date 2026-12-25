@@ -43,6 +43,7 @@ import { answerVaultQuestion } from "../../../../../packages/agent/src/skills/va
 import { createWorkerAssistant } from "../assistant/index.ts";
 import { createAssistantOutputHistory } from "../assistant-output/index.ts";
 import { createWorkerClosure } from "../closure/index.ts";
+import type { HistoryReleaseResources } from "../history/access/release.ts";
 import type { ActionReceipt } from "../history/actions/receipts.ts";
 import { createWorkerAgentHistory } from "../history/index.ts";
 import { recoverInteractiveAgentHistory } from "../history/recovery/index.ts";
@@ -143,7 +144,14 @@ type Rpc = {
   p_obligation_revision: number;
   p_evidence_document_id: string;
   p_evidence_document_version_id: string;
+  p_run_status: string;
+  p_resources: HistoryReleaseResources;
+  p_expected_resource_state?: string;
 };
+type HistoryReleaseCall = Pick<
+  Rpc,
+  "p_resources" | "p_expected_resource_state"
+>;
 type AppendMode = "normal" | "refuse" | "drop-before" | "drop-after";
 type ProposalTimes = { proposed_at: string; expires_at: string };
 
@@ -217,7 +225,10 @@ async function fixture(boundSession = session, assistantReads = false) {
     suppressHistoryAudit: false,
     beforeHistoryConfirm: undefined as (() => void) | undefined,
     duringHistoryRecovery: undefined as (() => void) | undefined,
-    duringHistoryObligationRead: undefined as (() => void) | undefined,
+    historyReleases: [] as HistoryReleaseCall[],
+    duringHistoryRelease: undefined as (() => void) | undefined,
+    beforeHistoryReleaseReply: undefined as (() => void) | undefined,
+    historyVaultSuperseded: false,
     partialHistoryPage: false,
     activeRunReads: 0,
     historyVaultTitle: undefined as string | undefined,
@@ -326,10 +337,6 @@ async function fixture(boundSession = session, assistantReads = false) {
           return reply(response, 403, {});
         }
         state.obligationReads++;
-        if (historyViewer) {
-          state.duringHistoryObligationRead?.();
-          state.duringHistoryObligationRead = undefined;
-        }
         const current =
           selection.get("revision") ===
           (state.listObligations ? null : `eq.${state.obligationRevision}`);
@@ -561,6 +568,88 @@ async function fixture(boundSession = session, assistantReads = false) {
           run_id: runId,
           request_id: state.historyRequestId,
           actions: state.historyReceipts,
+        });
+      }
+      if (procedure === "verify_agent_history_release") {
+        const { p_resources: resources, p_expected_resource_state: expected } =
+          args;
+        state.historyReleases.push({
+          p_resources: resources,
+          p_expected_resource_state: expected,
+        });
+        if (resources.kind !== "assistant" || expected !== undefined) {
+          state.duringHistoryRelease?.();
+          state.duringHistoryRelease = undefined;
+        }
+        if (
+          state.revoked ||
+          args.p_request_id !== state.historyRequestId ||
+          args.p_audit_id !== state.historyAudit?.audit_id ||
+          args.p_last_sequence !== state.historyAudit?.last_sequence ||
+          args.p_last_sequence !== rows.length ||
+          args.p_run_status !== (invocation.state.terminal ?? "running")
+        ) {
+          return reply(response, 403, {});
+        }
+
+        let closureReceipt = null;
+        let resourceSnapshot: unknown = null;
+        if (resources.kind === "assistant") {
+          const { obligations, equity_revision: revision, vault } = resources;
+          if (
+            (obligations?.kind === "exact" &&
+              obligations.revision !== state.obligationRevision) ||
+            (revision !== null && revision !== "1") ||
+            (vault.length && state.historyVaultSuperseded)
+          ) {
+            return reply(response, 403, {});
+          }
+          resourceSnapshot = {
+            obligations: obligations && state.obligationRevision,
+            vault: vault.length ? state.historyVaultTitle : null,
+          };
+        } else if (resources.kind === "closure") {
+          const [root] = state.historyReceipts;
+          if (
+            !state.evidenceAvailable ||
+            resources.action_id !== root?.action_id ||
+            resources.obligation_id !== root?.obligation_id ||
+            resources.obligation_revision !== root?.obligation_revision ||
+            resources.evidence_document_id !== root?.evidence_document_id ||
+            resources.evidence_document_version_id !==
+              root?.evidence_document_version_id
+          ) {
+            return reply(response, 403, {});
+          }
+          closureReceipt = {
+            company_id: companyId,
+            run_id: runId,
+            request_id: state.historyRequestId,
+            actions: state.historyReceipts,
+          };
+          resourceSnapshot = closureReceipt;
+        }
+        const resourceState = createHash("sha256")
+          .update(
+            JSON.stringify([args.p_audit_id, resources, resourceSnapshot]),
+          )
+          .digest("hex");
+        if (expected !== undefined && expected !== resourceState) {
+          return reply(response, 403, {});
+        }
+        // The database checks expiry in its own snapshot. This hook models
+        // time and cancellation at the handoff after that observation.
+        state.beforeHistoryReleaseReply?.();
+        state.beforeHistoryReleaseReply = undefined;
+        return reply(response, 200, {
+          company_id: companyId,
+          run_id: runId,
+          request_id: state.historyRequestId,
+          audit_id: args.p_audit_id,
+          last_sequence: args.p_last_sequence,
+          run_status: args.p_run_status,
+          resource_state: resourceState,
+          closure_receipt: closureReceipt,
         });
       }
       if (
@@ -2302,6 +2391,32 @@ it.each([
       expect(f.readers.search).toHaveBeenCalledOnce();
       expect(f.readers.readPage).toHaveBeenCalledTimes(3);
       expect(f.invocation.state.calls).toHaveLength(calls);
+      const [initial, final] = f.state.historyReleases;
+      expect(initial.p_resources).toMatchObject({
+        kind: "assistant",
+        vault: [
+          { document_id: f.target.documentId, version_id: f.target.versionId },
+        ],
+      });
+      expect(final.p_resources).toEqual(initial.p_resources);
+      expect(final.p_expected_resource_state).toMatch(/^[a-f0-9]{64}$/u);
+      expect(f.state.historyCalls.at(-1)).toBe("verify_agent_history_release");
+
+      const changeTitle = vi.fn(() => {
+        f.state.historyVaultTitle = "Changed fictional title at release";
+      });
+      f.state.duringHistoryRelease = changeTitle;
+      await expect(openHistory()).rejects.toMatchObject({ code: "denied" });
+      expect(changeTitle).toHaveBeenCalledOnce();
+
+      f.state.historyVaultTitle = "📄".repeat(255);
+      const supersede = vi.fn(() => {
+        f.state.historyVaultSuperseded = true;
+      });
+      f.state.duringHistoryRelease = supersede;
+      await expect(openHistory()).rejects.toMatchObject({ code: "denied" });
+      expect(supersede).toHaveBeenCalledOnce();
+      f.state.historyVaultSuperseded = false;
 
       f.state.beforeHistoryConfirm = () => {
         f.state.historyVaultTitle = "Changed fictional title";
@@ -2702,7 +2817,15 @@ it("withholds assistant output before successful settlement", async () => {
   });
 }, 20_000);
 
-it.each(["audit", "head", "status", "authority", "cancel", "source"] as const)(
+it.each([
+  "audit",
+  "head",
+  "status",
+  "authority",
+  "cancel",
+  "source",
+  "expired bearer",
+] as const)(
   "withholds encrypted history after a %s failure at release",
   async (failure) => {
     const f = await workerAssistantFixture({
@@ -2723,34 +2846,36 @@ it.each(["audit", "head", "status", "authority", "cancel", "source"] as const)(
     expect(f.invocation.state.terminal).toBe("succeeded");
     const appended = row(await f.prepare(f.rows.length + 1, "{}", "input"));
     f.state.suppressHistoryAudit = failure === "audit";
-    f.state.beforeHistoryConfirm = () => {
+    let raced = false;
+    f.state.duringHistoryRelease = () => {
+      raced = true;
       switch (failure) {
         case "head":
-          f.state.duringHistoryObligationRead = () => {
-            f.rows.push(appended);
-          };
+          f.rows.push(appended);
           break;
         case "status":
-          f.state.duringHistoryObligationRead = () => {
-            f.invocation.state.terminal = "failed";
-          };
+          f.invocation.state.terminal = "failed";
           break;
         case "authority":
           f.state.revoked = true;
-          break;
-        case "cancel":
-          f.cancellation.abort();
           break;
         case "source":
           f.state.obligationRevision++;
           break;
       }
     };
+    f.state.beforeHistoryReleaseReply = () => {
+      if (failure === "cancel") f.cancellation.abort();
+      if (failure === "expired bearer") {
+        vi.spyOn(Date, "now").mockReturnValue(4_000_000_000_000);
+      }
+    };
     const readHistory = f.history(f.request.binding.requestId);
     await expect(readHistory()).rejects.toMatchObject({
-      code: failure === "cancel" ? "cancelled" : expect.any(String),
+      code: failure === "cancel" ? "cancelled" : "denied",
     });
     expect(f.state.historyCalls).toContain("confirm_agent_history_read");
+    expect(raced).toBe(failure !== "audit");
     expect(f.state.unownedRead).toBe(false);
   },
   20_000,
@@ -3454,6 +3579,9 @@ describe("private worker closure invocation", () => {
     expect(f.state.historyCalls).not.toContain(
       "read_agent_history_action_receipts",
     );
+    expect(
+      f.state.historyReleases.map(({ p_resources }) => p_resources),
+    ).toEqual([{ kind: "prefix" }]);
     const expected = {
       kind: "paused",
       actionId: closureActionId,
@@ -3489,7 +3617,15 @@ describe("private worker closure invocation", () => {
       f.state.historyCalls.filter(
         (call) => call === "read_agent_history_action_receipts",
       ),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
+    const expireProposal = vi.fn(() => {
+      vi.spyOn(Date, "now").mockReturnValue(Date.parse(submitted.expires_at));
+    });
+    f.state.beforeHistoryReleaseReply = expireProposal;
+    await expect(readHistory()).rejects.toMatchObject({ code: "denied" });
+    expect(expireProposal).toHaveBeenCalledOnce();
+    vi.mocked(Date.now).mockRestore();
+
     const prefix = [...f.rows];
     const { records } = await f.bind().read();
     expect(records).toHaveLength(prefix.length);
@@ -3758,6 +3894,8 @@ describe("private worker closure invocation", () => {
           const replacement = f.state.historyReceipts[1];
           replacement.evidence_document_version_id = assistantId(48);
         });
+        const replacement = f.state.historyReceipts[1];
+        const originalVersion = replacement.evidence_document_version_id;
         f.state.beforeHistoryConfirm = () => {
           f.state.duringHistoryRecovery = changeReceipt;
         };
@@ -3765,6 +3903,17 @@ describe("private worker closure invocation", () => {
           code: "unavailable",
         });
         expect(changeReceipt).toHaveBeenCalledOnce();
+        f.state.beforeHistoryConfirm = undefined;
+        replacement.evidence_document_version_id = originalVersion;
+
+        f.state.duringHistoryRelease = changeReceipt;
+        await expect(readHistory()).rejects.toMatchObject({
+          code: "unavailable",
+        });
+        expect(changeReceipt).toHaveBeenCalledTimes(2);
+        expect(f.state.historyCalls.at(-1)).toBe(
+          "verify_agent_history_release",
+        );
       }
 
       if (status === "rejected") {

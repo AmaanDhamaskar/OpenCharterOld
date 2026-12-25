@@ -5,6 +5,7 @@ import {
   createAgentJournal,
   type AgentJournalSession,
 } from "../journal/index.ts";
+import { micros } from "../resume/history.ts";
 import {
   AgentHistoryAccessError,
   createAgentHistoryAccess,
@@ -13,6 +14,7 @@ import { verifyClosureHistoryReceipts } from "./actions/index.ts";
 import { projectHistory } from "./projection.ts";
 import { recoverInteractiveAgentHistory } from "./recovery/index.ts";
 import { createAssistantHistoryResourceCheck } from "./resources/index.ts";
+import { selectHistoryReleaseResources } from "./resources/release.ts";
 
 export { AgentHistoryAccessError } from "./access/index.ts";
 
@@ -88,46 +90,66 @@ export function createWorkerAgentHistory({
         },
       });
 
-      const verifyResources = async () => {
+      const { projection } = recovery;
+      const verifyAssistant = async () => {
         check(expiresAt);
-        if (run.task === "compliance_close") {
-          return verifyClosureHistoryReceipts({
-            recovery,
-            registration,
-            viewerClaims,
-            readReceipts,
-            signal,
-          });
-        }
-        const { projection } = recovery;
         if (
-          projection &&
+          projection?.kind === "assistant" &&
           !(await checkResources({ registration, viewer, projection, signal }))
         ) {
           throw new AgentHistoryAccessError("denied");
         }
-        return undefined;
       };
 
-      const actions = await verifyResources();
+      await verifyAssistant();
+      const actions =
+        run.task === "compliance_close"
+          ? await verifyClosureHistoryReceipts({
+              recovery,
+              registration,
+              viewerClaims,
+              readReceipts,
+              signal,
+            })
+          : undefined;
       check(expiresAt);
       const history = projectHistory(registration.binding, recovery, actions);
-      await authority.auditRead(recovery.revision, signal);
+      const audit = await authority.auditRead(recovery.revision, signal);
       const current = await journal.recover(session, signal);
       if (!isDeepStrictEqual(current, pinned)) throw new Error();
 
       await authority.recheck(signal);
-      const currentActions = await verifyResources();
-      if (!isDeepStrictEqual(currentActions, actions)) throw new Error();
+      const resources = selectHistoryReleaseResources(recovery);
+      const release = { audit, runStatus: recovery.runStatus, resources };
+      let expectedState: string | undefined;
+      if (resources.kind === "assistant") {
+        const initial = await authority.verifyRelease(release, signal);
+        expectedState = initial.resource_state;
+        await verifyAssistant();
+      }
 
-      // The scoped manifest confirms the live grant and committed head at the
-      // recovered cursor without reopening the authenticated journal prefix.
-      const status = await journal.readRecoveryStatus(
-        session,
-        recovery.revision,
+      // The release RPC observes the audited head, live grant and current
+      // resources together. All handoff checks after it are synchronous.
+      const final = await authority.verifyRelease(
+        { ...release, expectedState },
         signal,
       );
-      if (status !== recovery.runStatus) throw new Error();
+      if (actions) {
+        const verified = actions.actions.map(({ receipt }) => receipt);
+        if (!isDeepStrictEqual(final.closure_receipt?.actions, verified)) {
+          throw new Error();
+        }
+        for (const receipt of verified) {
+          if (
+            (receipt.status === "pending" ||
+              receipt.status === "approved" ||
+              receipt.status === "unavailable") &&
+            micros(receipt.expires_at) <= BigInt(Date.now()) * 1000n
+          ) {
+            throw new AgentHistoryAccessError("denied");
+          }
+        }
+      }
       check(expiresAt);
       return history;
     } catch (error) {

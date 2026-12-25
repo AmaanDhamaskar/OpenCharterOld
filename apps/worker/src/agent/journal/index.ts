@@ -675,25 +675,6 @@ export function createJournalOperations<Binding>(
       });
     },
 
-    /** Check a recovered head and read its status without reopening events. */
-    readRecoveryStatus(
-      input: Binding,
-      committedLastSequence: number,
-      signal: AbortSignal,
-    ) {
-      return run(signal, async (activity) => {
-        const session = await resolve(input, activity);
-        const page = await readManifest(
-          session,
-          committedLastSequence,
-          committedLastSequence,
-          1,
-          activity,
-        );
-        return { session, result: page.run_status };
-      });
-    },
-
     read(
       input: Binding,
       references: readonly AgentJournalReference[],

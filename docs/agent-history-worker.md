@@ -20,12 +20,18 @@ apply to terminal runs. T36's active readers keep their invocation requirement.
 The worker records a T105 read audit for the recovered head and waits for
 independent confirmation. It then authenticates the journal again and
 compares the head, references and committed status with the recovered
-snapshot. After recovery, it rechecks the T105 binding, repeats the resource
-or receipt checks and compares the closure receipts. Before release, one
-bounded manifest read confirms the exact live grant and checks that the
-committed head and status still match, without reopening the encrypted
-events. Cancellation, deadline, expiry or failed verification withholds the
-result.
+snapshot. After recovery, it rechecks the T105 binding. For assistant history,
+the worker takes a T133 resource snapshot before the final T127 checks. It
+then supplies the same selection and snapshot state to T133 to confirm the
+sources did not change during those checks. For closure history, the worker
+compares the final T133 receipt, including every replacement, with the T123
+receipt validated by T126. For a status-only prefix, no resource selector is
+needed.
+
+The final T133 request checks the exact grant, viewer session, confirmed audit,
+head, status and resources together. The worker validates the response binding
+and checks cancellation, the deadline, bearer expiry and any live proposal
+expiry before returning. It makes no further requests during handoff.
 The journal adapter and recovery clear plaintext buffers once consumed.
 The release function has a 90-second ceiling and accepts an earlier caller
 deadline through the signal.
@@ -45,9 +51,10 @@ details, journal references, checkpoints, raw receipts and job identities.
 Use `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and
 `SUPABASE_SERVICE_ROLE_KEY` for the same deployment. Provide the company key
 wrapper from the worker's existing `APP_ENCRYPTION_KEY` configuration. The
-journal and history service RPCs use the verified commit-only gateway.
-Vault citations additionally require the existing Vault commit-only gateway
-configuration for audited exact-page reads. The factory returns `null` when
+journal and history service RPCs use the verified commit-only gateway. Apply
+migration 05230 for the release RPC. Its request is bounded to 8 KiB and its
+UTF-8 response to 64 KiB. Vault citations additionally require the existing
+Vault commit-only gateway configuration for audited exact-page reads. The factory returns `null` when
 its required Supabase adapters cannot be configured. History transport and
 deployment activation are covered by T131.
 
@@ -55,4 +62,5 @@ OpenCharter uses AGPL-3.0-or-later and the existing Zod dependency uses MIT.
 There are no new dependencies or migrations.
 
 [History access](agent-history-access.md) · [Encrypted recovery](agent-history-recovery.md) ·
-[Closure receipts](agent-history-actions.md) · [Current resources](agent-history-resources.md)
+[Closure receipts](agent-history-actions.md) · [Current resources](agent-history-resources.md) ·
+[Release snapshot](agent-history-release.md)

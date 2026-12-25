@@ -3,12 +3,19 @@ import { request as requestHttps } from "node:https";
 import { parseEquityRpcOrigin } from "../../../equity-rpc-transport.ts";
 import { createJournalTransport } from "../../journal/transport.ts";
 import { maxActionReceiptBytes } from "../actions/receipts.ts";
+import { maxReleaseReplyBytes } from "./release.ts";
 
 const procedures = {
   binding: "verify_agent_history_binding",
   receipts: "read_agent_history_action_receipts",
   record: "record_agent_history_read",
   confirm: "confirm_agent_history_read",
+  release: "verify_agent_history_release",
+} as const;
+
+const receiptLimits = {
+  receipts: maxActionReceiptBytes,
+  release: maxReleaseReplyBytes,
 } as const;
 
 const jsonType =
@@ -91,14 +98,18 @@ export function createHistoryTransport(env: NodeJS.ProcessEnv) {
       parent: AbortSignal,
       maxBytes = 4096,
     ) {
-      const limit = operation === "receipts" ? maxActionReceiptBytes : 4096;
+      const limit =
+        operation === "receipts" || operation === "release"
+          ? receiptLimits[operation]
+          : 4096;
       if (!Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > limit)
         throw new Error();
       const signal = AbortSignal.any([parent, AbortSignal.timeout(5000)]);
       signal.throwIfAborted();
       const body = JSON.stringify(args);
       const length = Buffer.byteLength(body);
-      if (length > 4096) throw new Error();
+      const requestLimit = operation === "release" ? 8 * 1024 : 4096;
+      if (length > requestLimit) throw new Error();
 
       // Each RPC uses its own connection for a single request.
       const outgoing = send(

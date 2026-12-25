@@ -8,6 +8,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { maxActionReceiptBytes } from "../actions/receipts.ts";
 import { createAgentHistoryAccess } from "./index.ts";
+import { maxReleaseReplyBytes } from "./release.ts";
 
 const run = {
   kind: "interactive",
@@ -39,6 +40,7 @@ const path = {
   actions: "/rest/v1/rpc/read_agent_history_action_receipts",
   record: "/rest/v1/rpc/record_agent_history_read",
   confirm: "/rest/v1/rpc/confirm_agent_history_read",
+  release: "/rest/v1/rpc/verify_agent_history_release",
 } as const;
 
 function token(payload: object) {
@@ -434,6 +436,74 @@ describe("agent history access", () => {
       },
     );
   });
+
+  it.each(["valid", "oversize", "duplicate", "wrong audit", "wrong state"])(
+    "checks a %s release snapshot at the private service boundary",
+    async (outcome) => {
+      const state = "a".repeat(64);
+      await withGateway(
+        (call, response) => {
+          if (call.path !== path.release) return reply(call, response);
+          const result = JSON.stringify({
+            company_id: run.companyId,
+            run_id: runId,
+            request_id: requestId,
+            last_sequence: call.args.p_last_sequence,
+            audit_id:
+              outcome === "wrong audit" ? randomUUID() : call.args.p_audit_id,
+            run_status: "running",
+            resource_state: outcome === "wrong state" ? "b".repeat(64) : state,
+            closure_receipt: null,
+          });
+          response.setHeader("Content-Type", "application/json");
+          if (outcome === "duplicate") {
+            return response.end('{"last_sequence":6,' + result.slice(1));
+          }
+          const padding = outcome === "oversize" ? 1 : 0;
+          return response.end(result.padEnd(maxReleaseReplyBytes + padding));
+        },
+        async (access, calls) => {
+          const signal = cancel().signal;
+          const current = viewer();
+          const history = await access.verify(
+            { run, runId },
+            current.accessToken,
+            signal,
+          );
+          const audit = await history.auditRead(6, signal);
+          const read = history.verifyRelease(
+            {
+              audit,
+              runStatus: "running",
+              resources: { kind: "prefix" },
+              expectedState: state,
+            },
+            signal,
+          );
+          if (outcome === "valid") {
+            await expect(read).resolves.toMatchObject({
+              resource_state: state,
+            });
+          } else {
+            await expect(read).rejects.toThrow("Agent history access ");
+          }
+          expect(calls.at(-2)?.path).toBe(path.confirm);
+          const release = calls.at(-1);
+          expect(release?.path).toBe(path.release);
+          expect(release?.headers.prefer).toBe("tx=commit");
+          expect(release?.args).toMatchObject({
+            p_audit_id: audit.audit_id,
+            p_last_sequence: 6,
+            p_run_status: "running",
+            p_request_id: requestId,
+            p_verified_claims: current.claims,
+            p_resources: { kind: "prefix" },
+            p_expected_resource_state: state,
+          });
+        },
+      );
+    },
+  );
 
   it("records and confirms each audit independently", async () => {
     await withGateway(reply, async (access, calls) => {
