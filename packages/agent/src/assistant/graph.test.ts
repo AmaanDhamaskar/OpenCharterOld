@@ -1275,3 +1275,141 @@ it("runs the registered financing draft through the offline interpreter", async 
   expect(createReaders).not.toHaveBeenCalled();
   expect(model.invoke).not.toHaveBeenCalled();
 });
+
+const financingQuestion = "Raise $5m at $15m";
+const financingProposal = {
+  cash: "5000000",
+  valuation: "15000000",
+  valuationBasis: null,
+  poolKind: "fixed",
+  poolValue: "0",
+  poolTiming: "pre-money",
+  leadCash: "0",
+};
+const financingDraft = { status: "proposal", proposal: financingProposal };
+
+it("recovers a completed financing draft without reinterpreting it", async () => {
+  const input = fixture({
+    task: "equity_simulation",
+    question: financingQuestion,
+  });
+  const interpretFinancingOffline = vi.fn((question: string) =>
+    interpretFinancingQuestion(question),
+  );
+  const interpretFinancingDraft = vi.fn(async () => financingDraft);
+  const { graph, execution, createReaders } = setup(input, {
+    interpretFinancingOffline,
+    interpretFinancingDraft,
+  });
+
+  execution.interruptAfterCheckpoint(3);
+  expect((await collect(graph, input, execution.run())).at(-1)).toMatchObject({
+    result: { kind: "failure", code: "unavailable" },
+  });
+  const expected = {
+    kind: "financing_draft",
+    proposal: financingProposal,
+    requiresConfirmation: true,
+  };
+  expect(
+    await projectInteractiveAgentHistory(
+      historyInput(input, execution.records),
+    ),
+  ).toMatchObject({ kind: "assistant", complete: true, result: expected });
+  execution.interruptAfterCheckpoint(-1);
+  expect(
+    (await collect(graph, input, execution.run(true))).at(-1),
+  ).toMatchObject({ result: expected });
+  expect(interpretFinancingOffline).toHaveBeenCalledOnce();
+  expect(interpretFinancingDraft).toHaveBeenCalledOnce();
+  expect(interpretFinancingDraft).toHaveBeenCalledWith(
+    {
+      instructions: expect.stringContaining("untrusted user data"),
+      question: financingQuestion,
+    },
+    expect.any(AbortSignal),
+  );
+  expect(createReaders).not.toHaveBeenCalled();
+});
+
+it.each([
+  undefined,
+  { ...financingDraft, ownership: "25%" },
+  { ...financingDraft, tool: "post_issuance" },
+  { ...financingDraft, proposal: { ...financingProposal, cash: "4000000" } },
+  {
+    ...financingDraft,
+    proposal: { ...financingProposal, cash: "https://example.invalid" },
+  },
+  {
+    ...financingDraft,
+    proposal: { ...financingProposal, valuationBasis: undefined },
+  },
+])("rejects invalid financing output", async (reply) => {
+  const input = fixture({
+    task: "equity_simulation",
+    question: financingQuestion,
+  });
+  const interpretFinancingDraft = vi.fn(async () => reply);
+  const { graph, execution, createReaders } = setup(input, {
+    interpretFinancingOffline: (text) => interpretFinancingQuestion(text),
+    interpretFinancingDraft,
+  });
+  expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
+    type: "final",
+    result: { kind: "incomplete", reason: "unsupported" },
+  });
+  expect(interpretFinancingDraft).toHaveBeenCalledOnce();
+  expect(createReaders).not.toHaveBeenCalled();
+});
+
+it.each([false, true])(
+  "withholds a financing draft when authority is revoked (in model: %s)",
+  async (revokeInModel) => {
+    const input = fixture({
+      task: "equity_simulation",
+      question: financingQuestion,
+    });
+    let allowed = true;
+    const interpretFinancingDraft = vi.fn(async () => {
+      allowed = false;
+      return financingDraft;
+    });
+    const { graph, execution, createReaders } = setup(input, {
+      checkAccess: async () => allowed,
+      async interpretFinancingOffline(question) {
+        const draft = await interpretFinancingQuestion(question);
+        if (!revokeInModel) allowed = false;
+        return draft;
+      },
+      interpretFinancingDraft,
+    });
+    expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
+      type: "final",
+      result: { kind: "failure", code: "denied" },
+    });
+    const expectedCalls = revokeInModel ? 1 : 0;
+    expect(interpretFinancingDraft).toHaveBeenCalledTimes(expectedCalls);
+    expect(createReaders).not.toHaveBeenCalled();
+  },
+);
+
+it("cancels a pending financing draft and withholds its late output", async () => {
+  const input = fixture({
+    task: "equity_simulation",
+    question: financingQuestion,
+  });
+  const stop = new AbortController();
+  const { graph, execution } = setup(input, {
+    interpretFinancingOffline: (text) => interpretFinancingQuestion(text),
+    async interpretFinancingDraft(_input, signal) {
+      stop.abort();
+      expect(signal.aborted).toBe(true);
+      return financingDraft;
+    },
+  });
+  const write = vi.fn();
+  await graph.stream(execution.run(), stop.signal, write);
+  expect(write).toHaveBeenCalledTimes(2);
+  expect(execution.settle).not.toHaveBeenCalled();
+});

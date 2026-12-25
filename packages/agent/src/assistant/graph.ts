@@ -53,6 +53,7 @@ type Options = Readonly<{
   checkAccess: SkillDependencies["checkAccess"];
   createReaders: Parameters<typeof bindAssistantSkillReaders>[2];
   interpretFinancingOffline?: SkillDependencies["interpretFinancingOffline"];
+  interpretFinancingDraft?: SkillDependencies["interpretFinancingDraft"];
   model?: AssistantReadModel;
   outputStore: AssistantOutputStore;
   verifyResult(
@@ -88,6 +89,7 @@ export function createAssistantGraph({
   checkAccess,
   createReaders,
   interpretFinancingOffline,
+  interpretFinancingDraft,
   model,
   outputStore,
   verifyResult,
@@ -105,6 +107,7 @@ export function createAssistantGraph({
   const input: AssistantInput = Object.freeze({
     request: Buffer.from(bytes).toString("utf8"),
     selection: plan.complianceSelection ?? null,
+    // Financing drafts do not change tool selection or the checkpoint mode.
     mode: readModel ? "model" : "deterministic",
   });
 
@@ -304,6 +307,8 @@ export function createAssistantGraph({
                 interpretFinancingOffline:
                   interpretFinancingOffline &&
                   guardTool(interpretFinancingOffline),
+                interpretFinancingDraft:
+                  interpretFinancingDraft && guardTool(interpretFinancingDraft),
                 signal: current,
               };
               const proposedCall = readModel ? route.call : undefined;

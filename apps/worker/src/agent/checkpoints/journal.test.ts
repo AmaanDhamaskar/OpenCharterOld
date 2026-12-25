@@ -2720,16 +2720,16 @@ it("rejects a closure even when its wire command matches registration", async ()
   expect(f.invocation.state.calls).toHaveLength(0);
 });
 
-it("uses only the injected offline financing interpreter", async () => {
-  const question =
-    "Model a one million dollar round at four million pre-money.";
-  const f = await workerAssistantFixture({
-    task: "equity_simulation",
-    question,
-  });
-  const interpretFinancingOffline = vi.fn(async () => ({
-    status: "proposal",
-    proposal: {
+it.each(["0", "1"])(
+  "uses the injected financing interpreter with LLM_ENABLED=%s",
+  async (enabled) => {
+    const question =
+      "Model a one million dollar round at four million pre-money.";
+    const f = await workerAssistantFixture({
+      task: "equity_simulation",
+      question,
+    });
+    const proposal = {
       cash: "1000000",
       valuation: "4000000",
       valuationBasis: "pre-money",
@@ -2737,25 +2737,50 @@ it("uses only the injected offline financing interpreter", async () => {
       poolValue: null,
       poolTiming: null,
       leadCash: null,
-    },
-  }));
-  const model = vi.spyOn(workerModels, "createWorkerModelRegistry");
-  const { frames, done } = f.start(
-    {},
-    { interpretFinancingOffline, env: { LLM_ENABLED: "1" } },
-  );
-  await done;
-  expect((await f.collect(frames)).at(-1)).toMatchObject({
-    type: "final",
-    result: { kind: "financing_draft", requiresConfirmation: true },
-  });
-  expect(interpretFinancingOffline).toHaveBeenCalledExactlyOnceWith(
-    question,
-    expect.any(AbortSignal),
-  );
-  expect(model).not.toHaveBeenCalled();
-  expect(f.invocation.state.terminal).toBe("succeeded");
-}, 20_000);
+    } as const;
+    const output = { status: "proposal", proposal } as const;
+    const interpretFinancingOffline = vi.fn(async () => output);
+    const interpretDraft = vi.fn(async () => output);
+    const model = vi.spyOn(workerModels, "createWorkerModelRegistry");
+    const draft = vi.spyOn(workerModels, "createWorkerFinancingDraft");
+    if (enabled === "1") draft.mockReturnValueOnce(interpretDraft);
+
+    const { frames, done } = f.start(
+      {},
+      { interpretFinancingOffline, env: { LLM_ENABLED: enabled } },
+    );
+    await done;
+    expect((await f.collect(frames)).at(-1)).toEqual({
+      type: "final",
+      result: { kind: "financing_draft", proposal, requiresConfirmation: true },
+    });
+    expect(interpretFinancingOffline).toHaveBeenCalledExactlyOnceWith(
+      question,
+      expect.any(AbortSignal),
+    );
+    expect(draft).toHaveBeenCalledWith(
+      expect.objectContaining({ callId: f.request.binding.requestId }),
+    );
+    if (enabled === "1") {
+      expect(interpretDraft).toHaveBeenCalledExactlyOnceWith(
+        {
+          question,
+          instructions: expect.stringContaining("untrusted user data"),
+        },
+        expect.any(AbortSignal),
+      );
+      const [offlineCall] = interpretFinancingOffline.mock.invocationCallOrder;
+      const [draftCall] = interpretDraft.mock.invocationCallOrder;
+      expect(offlineCall).toBeLessThan(draftCall);
+    } else {
+      expect(interpretDraft).not.toHaveBeenCalled();
+    }
+    expect(model).not.toHaveBeenCalled();
+    expect(f.state.ledgerReads).toBe(0);
+    expect(f.invocation.state.terminal).toBe("succeeded");
+  },
+  20_000,
+);
 
 it.each(["append", "settlement", "authority", "cancelled"] as const)(
   "withholds Lumen data after %s",
