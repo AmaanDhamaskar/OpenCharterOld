@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T131-history-route |
 | Base | milestone/M3 |
 | Depends on | T40, T106, T134 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T134. Use the shared T134 schemas and binding checks. Exercise actual T106 projections in integration tests.
 
 - todo — T134 owns the shared contract. T131 owns the private worker adapter and its integration with T106.
+
+- in_progress — Serve T106 on the existing private listener with T134 framing and verified commit-only activation. Web client T135 uses Connection close and checks through EOF.
