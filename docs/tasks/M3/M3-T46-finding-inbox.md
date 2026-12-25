@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T46-finding-inbox |
 | Base | milestone/M3 |
 | Depends on | T32, T35, T37, T38, T45, T89, T97 |
@@ -68,3 +68,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #376 at d37240a. Hosted run 51799917756 passed. Independent review assigned. Round 3 isolates the shared poller fixture and checks typed target membership in the batch.
 
 - in_review — APPROVE. Hosted run 51799917756 passed. Round 3 approved. Both sweeps, exact Equity and Compliance links, paging, privilege denial and dismissal across changed facts passed in the isolated browser suite.
+
+- done — PR #376 squash-merged at 8747983. Round 3 approved. Both sweeps, exact Equity and Compliance links, paging, privilege denial and dismissal across changed facts passed in the isolated browser suite.
