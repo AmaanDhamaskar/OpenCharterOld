@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #358 at 63e0c81. Hosted run 51715425120 passed. Independent review assigned. Round 2 checks production source paths, approval dispatch and reader arguments across 21 required evaluations.
 
 - changes_requested — Round 2 on PR #358. Deadline fallback can swallow assertions about the actual model request.
+
+- changes_requested — Fix 2 assigned at 63e0c81. Capture and check the exact trusted request after completion, reject altered inputs in tests and check remaining callbacks for the same risk.
