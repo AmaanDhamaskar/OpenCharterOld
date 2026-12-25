@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T125-financing-draft |
 | Base | milestone/M3 |
 | Depends on | T22, T25, T28, T88, T104, T115 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #363 at e15fcaf. Hosted run 51742875243 passed. Independent review assigned. Recheck exact percentage preservation in the instructions and provider test.
 
 - in_review — APPROVE. Hosted run 51742875243 passed. Round 2 approved. Drafts require exact offline agreement and human confirmation. Tested preserved percentage precision and deterministic recovery.
+
+- done — PR #363 squash-merged at 5f820a2. Round 2 approved. Drafts require exact offline agreement and human confirmation. Tested preserved percentage precision and deterministic recovery.
