@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T106-history-worker |
 | Base | milestone/M3 |
-| Depends on | T40, T92, T104, T105, T60, T93, T121, T123, T124, T120, T126, T127 |
+| Depends on | T40, T92, T104, T105, T60, T93, T121, T123, T124, T120, T126, T127, T130 |
 | Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Combine verified history with fresh resource authorization and committed decisio
 
 ## Scope
 
-Private worker authorization, T124 recovery, T126 and T127 validation, T105 audit and bounded private route, shared strict data schemas as needed, tests and docs/agent-history-worker.md. No new public listener, blanket service reads, invocation or grant expansion.
+Integration of T130 authority and audit with T124 recovery, T126 and T127 validation and the bounded private route, shared strict data schemas as needed, tests and docs/agent-history-worker.md. No new public listener, blanket service reads, invocation or grant expansion.
 
 ## May touch
 
@@ -56,3 +56,7 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T127. Apply T127 to assistant history before release, including terminal runs. Preserve existing active reader restrictions.
 
 - todo — Integrate verified resources and receipts, then verify authority, independent audit confirmation and final head before release.
+
+- todo — Also depends on M3-T130. Use T130 for current viewer verification, scoped T123 transport, exact T105 binding and independent audit confirmation.
+
+- todo — T130 owns authority and audit operations. T106 owns their sequencing at release, validation and private transport.
