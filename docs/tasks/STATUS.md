@@ -420,7 +420,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T121](M3/M3-T121-journal-key-authority.md) | Authorize the existing wrapped company key for agent journals | done | `task/M3-T121-journal-key-authority` | 2 | PR #357 squash-merged at c67295e. Round 2 approved. Private journal RPCs preserve the canonical Vault envelope and enforce expiry during contention. |
 | [M3-T122](M3/M3-T122-leased-journal-keys.md) | Resolve the Vault key under the exact leased journal authority | todo | `task/M3-T122-leased-journal-keys` | 0 | The T38 poller shares T40's denied direct key lookup. Bind background access separately and serialize worker changes after T120. |
 | [M3-T123](M3/M3-T123-history-action-receipts.md) | Verify committed closure history under the initiating grant | in_progress | `task/M3-T123-history-action-receipts` | 0 | Implement migration 05220 to verify attributable closure outcomes under the initiating grant, including independent replacements. |
-| [M3-T124](M3/M3-T124-history-recovery.md) | Recover registered history from the authenticated journal after restart | in_review | `task/M3-T124-history-recovery` | 1 | PR #359 at 059d38f. Hosted run 51721254093 passed. Independent review assigned. Round 2 covers interrupted and failed T93 frames and contradictory replacement histories. |
+| [M3-T124](M3/M3-T124-history-recovery.md) | Recover registered history from the authenticated journal after restart | in_review | `task/M3-T124-history-recovery` | 2 | APPROVE. Hosted run 51721254093 passed. Round 2 approved. Restart recovery verifies the pinned head and external frames before returning private history. |
 
 ## Local verification environment
 
