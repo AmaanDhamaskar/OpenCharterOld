@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #383 at 2366f39. Hosted run 51828857204 passed. Independent review assigned. Check the shared Node guard, dispatch denials and deployment limits.
 
 - changes_requested — Round 1 on PR #383. The worker startup flags conflict with the guard. A cleared inherited TLS option is unverified outside Linux.
+
+- changes_requested — Fix 1 assigned at 2366f39. Include worker launchers, their tests and setup docs. Preserve both start and dev with safe optional .env.local settings. Verify mocked provider dispatch through those launchers and reject unsafe or unverifiable startup diagnostics on all supported platforms. Document startup requirements.
