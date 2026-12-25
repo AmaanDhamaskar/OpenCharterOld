@@ -61,5 +61,4 @@ The disposable Auth and PostgREST probe retains the table denial and injects
 the fixture's exact wrapped key through the existing private resolver
 interface. The model-disabled assistant then verifies an exact Vault citation
 and returns an incomplete result for missing evidence. Independent database
-connections confirm the checkpoint sequence and ownership release. The probe
-does not provision a deployment key store or change grants.
+connections confirm the checkpoint sequence and ownership release. Fixture key material stays in the disposable test process, and the service-role table restriction remains in force.
