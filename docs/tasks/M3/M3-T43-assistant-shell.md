@@ -60,3 +60,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - blocked — PR #351 at 6f840db. Hosted run 51699211654 passed 95 browser cases but failed both real assistant reads. Both runs stayed running with no journal entries. Diagnose the worker before resuming this branch.
 
 - blocked — Also depends on M3-T120. Resume the existing PR after T120, then verify both cited answers, draft, incomplete answer, cancellation and all access checks.
+
+- blocked — PR #351 at 6f840db awaits M3-T120 for both assistant reads. Runs 51713956612 and 51714286409 also reproduced the separate focus failure at assistant-panel.spec.ts:94 on branches without T43. Verify the existing Request focus synchronization in this PR when resuming.
