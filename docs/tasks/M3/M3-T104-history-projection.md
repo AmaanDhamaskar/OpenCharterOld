@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at fbc47b7. Preserve verified incomplete results and normalize absent list filters as T88 does. Add both real journal regressions.
 
 - in_review — PR #355 at 21793ed. Hosted run 51711036436 passed. Independent review assigned. Round 2 covers both real graph regressions.
+
+- in_review — APPROVE. Hosted run 51711036436 passed. Round 2 approved. Read-only history validates T28 and T29 lineage and retains verified incomplete answers.
