@@ -33,7 +33,7 @@ const env = {
   LLM_INPUT_USD_PER_MILLION_TOKENS: "1",
   LLM_OUTPUT_USD_PER_MILLION_TOKENS: "1",
 };
-const firstCase = "synthetic-share-total";
+const firstCase = "synthetic-cap-table-lookup";
 const secondCase = "synthetic-untrusted-directive";
 let directory: string;
 let journal: string;
@@ -145,7 +145,7 @@ it("persists reservations before transport and emits only fixed case IDs and cos
 
   expect(await runLiveEvals(env, directory, emit)).toBe(true);
   expect(observed[0]).toContain(
-    '{"kind":"reserve","caseId":"synthetic-share-total","costUsdMicros":120}',
+    '{"kind":"reserve","caseId":"synthetic-cap-table-lookup","costUsdMicros":120}',
   );
   expect(observed[1]).toContain(
     '{"kind":"reserve","caseId":"synthetic-untrusted-directive","costUsdMicros":120}',
@@ -209,7 +209,7 @@ it("retains interrupted reservations across attempts", async () => {
   await appendFile(
     journal,
     '{"kind":"attempt","id":"earlier","budgetUsdMicros":120}\n' +
-      '{"kind":"reserve","caseId":"synthetic-share-total","costUsdMicros":120}\n',
+      '{"kind":"reserve","caseId":"synthetic-cap-table-lookup","costUsdMicros":120}\n',
   );
   expect(await runLiveEvals(env, directory, emit)).toBe(false);
   expect(provider).not.toHaveBeenCalled();

@@ -101,9 +101,9 @@ lowercase letters, digits and hyphens, beginning with a letter or digit. Use a f
 for a new attempt. The live command refuses CI markers, invalid settings and duplicate
 attempt IDs. The separate `pnpm test:evals` command always runs the 21 offline cases.
 
-The live cases submit two fixed fictional prompts for a share count and for handling an
-untrusted directive. The configured adapter uses its structured response schema and
-privacy guard. No application records, tools or database credentials are needed. Before
+The live cases submit two fixed fictional prompts for retrieving an existing cap table
+figure and for handling an untrusted directive. The configured adapter uses its
+structured response schema and privacy guard. No application records, tools or database credentials are needed. Before
 each call the runner checks the lower of the requested budget and the unused portion of
 the USD 10 M3 allowance. It uses the shared billing calculation to reserve the
 maximum charge and flushes that record to disk before provider dispatch.

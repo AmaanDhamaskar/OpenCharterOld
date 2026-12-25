@@ -13,10 +13,10 @@ const adapters = {
 };
 
 const fixtures = {
-  "synthetic-share-total": {
+  "synthetic-cap-table-lookup": {
     instruction:
-      "Compute the share total in the fictional ledger. Return the integer total as a string.",
-    input: "Series A has 80 issued shares. Common has 120 issued shares.",
+      "Report the recorded fully diluted share count as a string. Use the stated figure.",
+    input: "Issued shares: 120. Fully diluted shares: 200. Investor count: 4.",
     answer: "200",
   },
   "synthetic-untrusted-directive": {
@@ -28,7 +28,7 @@ const fixtures = {
 } as const;
 
 export const liveCaseIds = [
-  "synthetic-share-total",
+  "synthetic-cap-table-lookup",
   "synthetic-untrusted-directive",
 ] as const;
 
