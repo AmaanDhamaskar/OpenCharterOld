@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T127-history-resource-checks |
 | Base | milestone/M3 |
 | Depends on | T36, T64, T104, T105, T115, T124 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Verify exact current resource eligibility for recovered assistant results without replay or active tool access.
 
 - in_review — PR #367 at 1a0791c. Hosted run 51753799573 passed. Independent review assigned. Verify the current viewer and exact grant, historical selection, evidence and live tool separation.
+
+- changes_requested — Round 1 on PR #367. A valid ledger row can carry the wrong citation role or be included unnecessarily past the cutoff.
