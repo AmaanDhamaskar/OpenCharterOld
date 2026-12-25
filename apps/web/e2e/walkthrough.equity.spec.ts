@@ -182,7 +182,23 @@ test("round-trips Lumen through two approved Equity imports", async ({
   await page
     .getByRole("option", { name: "How many shares are outstanding?" })
     .click();
+  const submitted = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/agent",
+  );
   await assistant.getByRole("button", { name: "Send request" }).click();
+  const broker = await submitted;
+  expect(
+    broker.status(),
+    authEnvironment.query(`
+      select coalesce(string_agg(task || '=' || status, ', ' order by task, status), 'no registered run')
+      from opencharter_private.agent_runs
+      where company_id = '${original}' and actor_id = '${originalAdmin.id}';
+    `),
+  ).toBe(200);
+  await expect(assistant.getByRole("status")).toHaveText(
+    "Capitalization answer ready.",
+    { timeout: 35_000 },
+  );
   const answer = assistant.getByRole("article", {
     name: "Capitalization answer",
   });

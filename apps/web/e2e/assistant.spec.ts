@@ -47,7 +47,22 @@ test("opens exact Vault evidence and clears results as authority changes", async
   const question = panel.getByRole("textbox", { name: "Question" });
   const send = panel.getByRole("button", { name: "Send request" });
   await question.fill("Starlight");
+  const submitted = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/agent",
+  );
   await send.click();
+  const broker = await submitted;
+  expect(
+    broker.status(),
+    authEnvironment.query(`
+      select coalesce(string_agg(task || '=' || status, ', ' order by task, status), 'no registered run')
+      from opencharter_private.agent_runs
+      where company_id = '${fixture.companyId}' and actor_id = '${user.id}';
+    `),
+  ).toBe(200);
+  await expect(panel.getByRole("status")).toHaveText("Document answer ready.", {
+    timeout: 35_000,
+  });
 
   const answer = panel.getByRole("article", { name: "Document answer" });
   await expect(answer).toContainText(quote, { timeout: 35_000 });

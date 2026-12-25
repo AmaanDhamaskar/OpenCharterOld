@@ -196,6 +196,7 @@ export type Command = {
 
 export function CommandPalette({ commands }: { commands: readonly Command[] }) {
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef<HTMLElement>(null);
   const deferredCommand = useRef<Command>(null);
 
@@ -241,9 +242,11 @@ export function CommandPalette({ commands }: { commands: readonly Command[] }) {
         }
       }}
       onCloseAutoFocus={(event) => {
-        if (restoreFocus.current?.isConnected) {
+        const previous = restoreFocus.current;
+        const destination = previous?.isConnected ? previous : trigger.current;
+        if (destination) {
           event.preventDefault();
-          restoreFocus.current.focus();
+          destination.focus();
         }
         restoreFocus.current = null;
         const command = deferredCommand.current;
@@ -251,7 +254,7 @@ export function CommandPalette({ commands }: { commands: readonly Command[] }) {
         command?.onSelect();
       }}
       trigger={
-        <Button aria-keyshortcuts="Control+K Meta+K">
+        <Button ref={trigger} aria-keyshortcuts="Control+K Meta+K">
           <Search aria-hidden="true" />
           Commands <kbd>⌘ K / Ctrl K</kbd>
         </Button>
