@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T130-history-authority |
 | Base | milestone/M3 |
 | Depends on | T40, T105, T123, T126 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Verify the independent viewer, original grant, bounded T123 transport and confirmed T105 audit for T106.
 
 - in_review — PR #369 at fa29fbd. Hosted run 51763082612 passed. Independent review assigned. Verified two real sessions of a fictional viewer and independent audit confirmation.
+
+- changes_requested — Round 1 on PR #369. Missing independent cancellation coverage for streaming receipt reads.
