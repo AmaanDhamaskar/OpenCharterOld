@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { setImmediate } from "node:timers/promises";
+import { JournalCheckpointSaver } from "@opencharter/agent";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   instrument,
@@ -12,6 +14,7 @@ import {
   targetBatch,
 } from "../../../../../packages/agent/src/sweeps/integrity/integrity.fixture.ts";
 import type { EquitySweepItem } from "../invocations/sweep-facts-schema.ts";
+import { pollAgentJob } from "../poller/polling.ts";
 import { complianceFacts, decisionIds, id } from "./detector-inputs.fixture.ts";
 import { sweepWorkerFixture } from "./worker.fixture.ts";
 
@@ -20,6 +23,8 @@ const rejected =
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const close of cleanups.splice(0)) await close();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
   vi.unstubAllEnvs();
 });
 
@@ -57,6 +62,100 @@ async function fixture(workspace: "equity" | "compliance" = "compliance") {
   cleanups.push(f.close);
   return f;
 }
+
+function deferred() {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+function polling(f: Awaited<ReturnType<typeof fixture>>, sweep = f.run) {
+  const queue = {
+    claim: vi.fn(async () => f.claim),
+    finish: vi.fn(),
+  };
+  const controller = new AbortController();
+  const poll = () =>
+    pollAgentJob(
+      {
+        companyId: f.claim.company_id,
+        queue,
+        sweep,
+        decision: vi.fn(),
+      },
+      controller.signal,
+    );
+  return { poll, queue, controller };
+}
+
+it.each([-180_000, 180_000])(
+  "honors database lease time when the worker clock is skewed by %i ms",
+  async (skew) => {
+    const f = await fixture();
+    const now = Date.now();
+    f.db.state.now = () => now;
+    vi.spyOn(Date, "now").mockReturnValue(now + skew);
+    const { poll, queue } = polling(f);
+    await expect(poll()).resolves.toBe("completed");
+    expect(f.db.state.claimChecks).toHaveLength(1);
+    expect(f.db.state.terminal).toBe("succeeded");
+    expect(queue.finish).not.toHaveBeenCalled();
+  },
+);
+
+it("leaves an expired lease for database recovery", async () => {
+  const f = await fixture();
+  f.db.state.now = () => Date.parse(f.claim.lease_expires_at) + 1;
+  const { poll, queue } = polling(f);
+  await expect(poll()).resolves.toBe("job_unconfirmed");
+  expect(f.db.state.claimChecks).toHaveLength(1);
+  expect(f.db.state.calls).toHaveLength(0);
+  expect(f.facts).toHaveLength(0);
+  expect(queue.finish).not.toHaveBeenCalled();
+});
+
+it("drains the production sweep callback after its invocation expires", async () => {
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "Date", "performance"],
+  });
+  const f = await fixture();
+  f.db.state.durationMs = 1_000;
+  const entered = deferred();
+  const drained = deferred();
+  vi.spyOn(JournalCheckpointSaver.prototype, "getTuple").mockImplementation(
+    async () => {
+      entered.resolve();
+      await drained.promise;
+      return undefined;
+    },
+  );
+  const cancelled = vi.fn();
+  const { poll, queue, controller } = polling(f, (...args) => {
+    const result = f.run(...args);
+    void result.catch(cancelled);
+    return result;
+  });
+  const result = poll();
+  const finished = vi.fn();
+  void result.then(finished);
+  try {
+    await Promise.race([entered.promise, result]);
+    expect(finished).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1_000);
+    await setImmediate();
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(finished).not.toHaveBeenCalled();
+  } finally {
+    controller.abort();
+    drained.resolve();
+    await result;
+  }
+  expect(finished).toHaveBeenCalledWith("job_unconfirmed");
+  expect(queue.finish).not.toHaveBeenCalled();
+  expect(f.db.state.terminal).toBeUndefined();
+});
 
 it("files and confirms a selected Equity mismatch from authenticated review pages", async () => {
   const f = await fixture("equity");

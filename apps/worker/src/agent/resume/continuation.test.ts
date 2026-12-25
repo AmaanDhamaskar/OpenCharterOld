@@ -1,4 +1,7 @@
+import { setImmediate } from "node:timers/promises";
+import { JournalCheckpointSaver } from "@opencharter/agent";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { runAgentPolling } from "../poller/polling.ts";
 import { continuationFixture } from "./fixture.ts";
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -16,7 +19,63 @@ beforeEach(() => {
 });
 afterEach(async () => {
   for (const close of cleanups.splice(0)) await close();
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
+});
+
+function deferred() {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+it("waits for the production decision callback after prompt cancellation", async () => {
+  const f = await continuationFixture(cleanups);
+  const job = f.job("approved");
+  const entered = deferred();
+  const drained = deferred();
+  const list = JournalCheckpointSaver.prototype.list;
+  vi.spyOn(JournalCheckpointSaver.prototype, "list").mockImplementation(
+    async function* (this: JournalCheckpointSaver, ...args) {
+      entered.resolve();
+      await drained.promise;
+      yield* list.apply(this, args);
+    },
+  );
+  const queue = { claim: vi.fn(async () => job.claim), finish: vi.fn() };
+  const stopped = vi.fn();
+  const cancelled = vi.fn();
+  const running = runAgentPolling(
+    {
+      companyId: job.claim.company_id,
+      queue,
+      sweep: vi.fn(),
+      decision(receipt, signal, trackCleanup) {
+        const result = f.run(receipt, signal, trackCleanup);
+        void result.catch(cancelled);
+        return result;
+      },
+    },
+    f.caller.signal,
+  ).then(stopped);
+  try {
+    await Promise.race([entered.promise, running]);
+    f.caller.abort();
+    await setImmediate();
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(stopped).not.toHaveBeenCalled();
+  } finally {
+    f.caller.abort();
+    drained.resolve();
+    await running;
+  }
+  expect(stopped).toHaveBeenCalledOnce();
+  expect(queue.claim).toHaveBeenCalledOnce();
+  expect(queue.finish).not.toHaveBeenCalled();
+  expect(f.executions).toEqual([]);
+  expect(f.settlements).toEqual([]);
 });
 
 it("waits for a durable pause and recovers a committed execution with a missing reply", async () => {

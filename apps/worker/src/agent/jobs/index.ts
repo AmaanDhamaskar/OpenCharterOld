@@ -11,6 +11,7 @@ import type { DecisionLineage } from "../invocations/decision-lineage.ts";
 import {
   agentJobClaimSchema,
   createAgentInvocationGuard,
+  type TrackJobCleanup,
 } from "../invocations/index.ts";
 import type { JournalKeyOptions } from "../journal/index.ts";
 import { createWorkerSweepExplainer } from "../models/index.ts";
@@ -26,7 +27,7 @@ type SweepOperations = Pick<
   SweepAdapters,
   "readCurrent" | "preview" | "file" | "readReceipt"
 >;
-type BindSweepOperations = (
+export type BindSweepOperations = (
   context: Readonly<{
     binding: Readonly<SweepAdapters["binding"]>;
     facts: SweepFacts;
@@ -76,6 +77,7 @@ export function createAgentJobAdapters({
       receipt: unknown,
       signal: AbortSignal,
       bindOperations: BindSweepOperations,
+      trackCleanup?: TrackJobCleanup,
     ) {
       const claim = parseClaim(receipt);
       if (
@@ -144,7 +146,7 @@ export function createAgentJobAdapters({
           await verify(signal);
           return result;
         },
-        { finish: () => "succeeded" },
+        { finish: () => "succeeded", trackCleanup },
       );
       return result;
     },
@@ -153,6 +155,7 @@ export function createAgentJobAdapters({
       receipt: unknown,
       signal: AbortSignal,
       run: RunDecision<Result>,
+      trackCleanup?: TrackJobCleanup,
     ) {
       const claim = parseClaim(receipt);
       if (claim.kind !== "action_resume") {
@@ -180,7 +183,7 @@ export function createAgentJobAdapters({
           await verify(signal);
           return { result, durableLineage };
         },
-        { durableResult: ({ durableLineage }) => durableLineage },
+        { durableResult: ({ durableLineage }) => durableLineage, trackCleanup },
       );
       return { result: result.result, settlement };
     },

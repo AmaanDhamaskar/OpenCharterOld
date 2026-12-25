@@ -7,7 +7,10 @@ import { isDeepStrictEqual } from "node:util";
 import { createAgentActionExecutor } from "../actions/index.ts";
 import { actionJob } from "../actions/schema.ts";
 import type { DecisionLineage } from "../invocations/decision-lineage.ts";
-import { createAgentInvocationGuard } from "../invocations/index.ts";
+import {
+  createAgentInvocationGuard,
+  type TrackJobCleanup,
+} from "../invocations/index.ts";
 import { createAgentJobAdapters } from "../jobs/index.ts";
 import type { JournalKeyOptions } from "../journal/index.ts";
 import {
@@ -86,6 +89,7 @@ export function createWorkerDecisionContinuation({
   return async function continueDecision(
     receipt: unknown,
     signal: AbortSignal,
+    trackCleanup?: TrackJobCleanup,
   ) {
     try {
       const claim = Object.freeze(actionJob.parse(receipt));
@@ -230,6 +234,7 @@ export function createWorkerDecisionContinuation({
           // Only the latest T108 lineage can select atomic job settlement.
           return { result: undefined, durableLineage: latest };
         },
+        trackCleanup,
       );
       return { settlement };
     } catch {
