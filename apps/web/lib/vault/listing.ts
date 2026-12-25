@@ -8,9 +8,9 @@ import {
   vaultIdSchema,
   vaultTimestampSchema,
   vaultVersionNumberSchema,
-} from "./browse-inputs";
-import { VaultError } from "./index";
-import { readVaultMetadata } from "./metadata-query";
+} from "./browse-inputs.ts";
+import { VaultError } from "./index.ts";
+import { readVaultMetadata } from "./metadata-query.ts";
 
 const pageSize = z.int().min(1).max(50).default(20);
 const rowId = z.guid().refine((id) => id === id.toLowerCase());
@@ -245,11 +245,7 @@ async function readVersions(
   selection: DocumentSelection,
   limit: number,
   filter?: { id: string } | { before: number },
-  controls?: {
-    signal: AbortSignal;
-    expectedUserId: string;
-    expectedBearer?: string;
-  },
+  controls?: ReadControls,
 ) {
   const exactId = filter && "id" in filter ? filter.id : undefined;
   const before = filter && "before" in filter ? filter.before : undefined;
@@ -345,11 +341,7 @@ export async function listVaultVersions(
 
 export async function getVaultVersion(
   input: z.input<typeof versionInput>,
-  controls?: {
-    signal: AbortSignal;
-    expectedUserId: string;
-    expectedBearer?: string;
-  },
+  controls?: ReadControls,
 ) {
   const { versionId, ...selection } = parse(
     versionInput,
