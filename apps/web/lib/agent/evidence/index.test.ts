@@ -289,7 +289,11 @@ it.each([
 ])(
   "rejects %s before looking up closure evidence",
   async (_, documentId, versionId) => {
-    const target = { companyId: company, obligationId: obligation, revision: 3 };
+    const target = {
+      companyId: company,
+      obligationId: obligation,
+      revision: 3,
+    };
     const original = await withClosureSelection(
       target,
       undefined,
