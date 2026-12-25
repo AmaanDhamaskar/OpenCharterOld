@@ -13,6 +13,7 @@ export default defineConfig({
     "**/closure-proposal.vault-worker.spec.ts",
     "**/directory.spec.ts",
     "**/obligations.spec.ts",
+    "**/findings.spec.ts",
     "**/scenario-share.spec.ts",
     "**/vault.spec.ts",
     "**/*.equity.spec.ts",

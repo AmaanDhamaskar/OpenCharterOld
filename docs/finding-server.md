@@ -41,6 +41,11 @@ replays the same selection once to recover a candidate before confirming it.
 T89 can commit the intended dismissal on that replay if the first request
 never committed. Its audit write occurs once for the current version.
 
+The confirmation requires the Supabase Data API to run in its standard commit
+mode. Keep PostgREST's transaction end set to `commit` and disable request-level
+transaction overrides so the replay observes committed database state instead of
+returning a receipt from a rolled-back transaction.
+
 Both operations accept an optional abort signal and return
 `status: "unavailable"` if authority or validation fails, the reply is
 uncertain, or the request is cancelled or times out. An unavailable dismissal

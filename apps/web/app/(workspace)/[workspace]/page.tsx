@@ -7,6 +7,7 @@ import {
 } from "../../../lib/workspace/routes";
 import { AgentApprovals } from "./approval-actions";
 import { CompanyContent } from "./company-content";
+import { findingWorkspaces } from "./findings/model.ts";
 import { WorkspaceContent } from "./workspace-content";
 import { ObligationTracker } from "../compliance/_obligations/tracker";
 import { EquityDashboard } from "../equity/dashboard";
@@ -25,6 +26,7 @@ export default async function WorkspacePage({
         page={segment}
         companyId={membership.company_id}
         companyName={membership.company_name}
+        findings={findingWorkspaces(view)}
         approvals={
           segment === "inbox" && view.role === "admin" ? (
             <AgentApprovals companyId={membership.company_id} />
@@ -44,6 +46,7 @@ export default async function WorkspacePage({
     <WorkspaceContent
       workspace={workspace}
       view={view}
+      showFindings={scope === "compliance"}
       filingTracker={
         scope === "compliance" ? (
           <ObligationTracker
