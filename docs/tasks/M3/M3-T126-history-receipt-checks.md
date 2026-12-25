@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #365 at 7ee70ac. Hosted run 51749113762 passed. Independent review assigned. Verify current status, edit links, independent outcomes and exact execution receipts.
 
 - changes_requested — Round 1 on PR #365. Require cancellation evidence and authenticated outcomes for every succeeded job.
+
+- changes_requested — Fix 1 assigned at 7ee70ac. Check T123 status consistency and T92 settlement against the recovered snapshot. Test root and replacement cases.
