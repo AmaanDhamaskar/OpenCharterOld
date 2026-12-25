@@ -7,6 +7,10 @@
   "exports": {
     ".": "./src/index.ts",
     "./agent-browser-events": "./src/agent-wire/browser-events.ts",
+    "./server/agent-network-diagnostics": {
+      "types": "./src/agent-network-diagnostics.ts",
+      "node": "./src/agent-network-diagnostics.ts"
+    },
     "./server/equity-ledger": {
       "types": "./src/equity-ledger-reader.ts",
       "node": "./src/equity-ledger-reader.ts"

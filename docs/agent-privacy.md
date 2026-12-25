@@ -4,6 +4,35 @@ OpenCharter runs agent graphs and chat models without implicit tracing. The encr
 journal is the application audit trail. `runWithAgentPrivacy` in
 `packages/agent/src/privacy/runtime.ts` is the internal boundary for Node worker code.
 
+## Network diagnostics
+
+The Node web broker, private run history transport and worker model transport
+refuse credentialed dispatch when Node network diagnostics or TLS key logging
+are enabled. They check again immediately before dispatch, including after
+authorization or DNS lookup. The web paths return their fixed unavailable
+failure. Providers use the fixed transport failure reported through the model
+adapter.
+
+Start both processes with `NODE_DEBUG`, `NODE_DEBUG_NATIVE` and
+`SSLKEYLOGFILE` unset or empty. Stop and restart any process launched with
+HTTP, HTTPS, HTTP2, NET or TLS debugging enabled because Node retains active
+debug categories after environment changes. Remove `--tls-keylog` from both
+the Node command line and `NODE_OPTIONS`. Node accepts underscore spellings and
+quoted flags in `NODE_OPTIONS`. The transports also refuse startup through
+`--env-file`, `--env-file-if-exists`, `--config-file` or the
+`--experimental-config-file` and `--experimental-default-config-file` aliases
+because those files can supply Node options. Use the normal service
+environment for deployment settings. Other `NODE_OPTIONS` such as
+`--enable-source-maps` work with these transports.
+
+On Linux the guard checks the original process environment through
+`/proc/self/environ` and requires it to be readable. Keep diagnostic settings
+disabled at process start on every platform. The live-evaluation runner has its
+own [startup requirements](agent-evals.md#local-milestone-review).
+
+The guard uses Node built-ins. OpenCharter is AGPL-3.0-or-later and the change
+adds no dependencies.
+
 ## Integration
 
 - Call `runWithAgentPrivacy(instance, method, ...args)` with the concrete compiled state graph

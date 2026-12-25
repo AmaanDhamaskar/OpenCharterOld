@@ -1,3 +1,4 @@
+import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent-network-diagnostics";
 import { Agent, request } from "node:https";
 import type { IncomingMessage } from "node:http";
 import { isIP } from "node:net";
@@ -172,6 +173,9 @@ export async function requestModelJson(
 
   try {
     checkDeadline();
+    if (hasUnsafeAgentNetworkDiagnostics())
+      throw new TransportFailure("transport_failed");
+
     if (body.length > maxRequestBytes) {
       throw new TransportFailure("request_too_large");
     }
@@ -206,6 +210,9 @@ export async function requestModelJson(
     }
 
     checkDeadline();
+    if (hasUnsafeAgentNetworkDiagnostics())
+      throw new TransportFailure("transport_failed");
+
     const value = await post(
       destination,
       address,

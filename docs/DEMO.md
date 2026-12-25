@@ -371,9 +371,12 @@ Supply the worker's Supabase URL, public key, service-role credential and
 secret with the web server for private routes. Use literal loopback HTTP
 locally or a deployment-controlled private HTTPS proxy. Preserve HTTP/1.1
 framing and disable caching, compression, redirects, retries and request,
-header and body logging. Leave runtime `NODE_DEBUG`, `NODE_DEBUG_NATIVE`,
-`SSLKEYLOGFILE`, `--tls-keylog` and ambient LangChain, LangGraph, LangSmith
-and OpenTelemetry tracing disabled.
+header and body logging. Disable Node network diagnostics and TLS key
+logging before starting both the web and worker processes. The broker,
+private history and model transports check these settings before dispatch.
+Follow the [Node startup restrictions](agent-privacy.md#network-diagnostics)
+and keep ambient LangChain, LangGraph, LangSmith and OpenTelemetry tracing
+disabled.
 
 1. On every serving PostgREST instance, use read committed and
    `PGRST_DB_TX_END=commit`. In isolation, call the raw PostgREST RPCs for

@@ -4,7 +4,7 @@ import type { IncomingMessage } from "node:http";
 import type { RequestOptions } from "node:https";
 import { PassThrough, Readable } from "node:stream";
 import type { DetailedPeerCertificate } from "node:tls";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readModelSettings } from "../settings/index.ts";
 import { reserveModelUsage, settleModelUsage } from "../usage/index.ts";
 import { isPublicAddress, providerDestination } from "./destination.ts";
@@ -95,6 +95,8 @@ beforeEach(() => {
   reply([Buffer.from('{"reply":"fictional"}')]);
 });
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe("model destinations", () => {
   it.each([
     "http://models.example.invalid/v1",
@@ -150,6 +152,37 @@ describe("model transport", () => {
       'const mod = await import(process.argv[1]); if (typeof mod.requestModelJson !== "function") process.exit(1);',
       new URL("./index.ts", import.meta.url).href,
     ]);
+  });
+
+  it.each([
+    ["NODE_DEBUG", "fixture"],
+    ["NODE_DEBUG_NATIVE", "fixture"],
+    ["SSLKEYLOGFILE", "fixture.keys"],
+    ["NODE_OPTIONS", "--tls_keylog=fixture.keys"],
+  ])("blocks %s before provider DNS or HTTPS", async (name, value) => {
+    const config = settings();
+    vi.stubEnv(name, value);
+
+    await expect(requestModelJson(config, "default", "{}")).resolves.toEqual({
+      ok: false,
+      code: "transport_failed",
+    });
+    expect(wire.resolve4.mock.calls.length).toBe(0);
+    expect(wire.resolve6.mock.calls.length).toBe(0);
+    expect(wire.request.mock.calls.length).toBe(0);
+  });
+
+  it("rechecks diagnostics after provider DNS resolution", async () => {
+    wire.resolve4.mockImplementationOnce(async () => {
+      await Promise.resolve();
+      vi.stubEnv("NODE_DEBUG_NATIVE", "fixture");
+      return [fixtureIpv4];
+    });
+
+    const result = await requestModelJson(settings(), "default", "{}");
+    expect(result).toEqual({ ok: false, code: "transport_failed" });
+    expect(wire.resolve4.mock.calls.length).toBe(1);
+    expect(wire.request.mock.calls.length).toBe(0);
   });
 
   it("pins the address and preserves HTTP and TLS identity", async () => {
