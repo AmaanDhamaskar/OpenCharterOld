@@ -6,9 +6,9 @@ import {
 } from "@opencharter/core";
 import { z } from "zod";
 
-import { civilDate, details, id, validSchedule } from "./inputs";
+import { civilDate, details, id, validSchedule } from "./inputs.ts";
 
-export { evidenceSelection, obligationFields } from "./inputs";
+export { evidenceSelection, obligationFields } from "./inputs.ts";
 
 export const storedId = z
   .guid()
