@@ -105,13 +105,9 @@ it("denies interactive jobs without a live user session", async () => {
   expect(f.decision).not.toHaveBeenCalled();
 });
 
-it("stops for a stale, malformed, foreign or unavailable claim", async () => {
+it("stops for a malformed, foreign or unavailable claim", async () => {
   const receipt = claim("compliance_sweep");
-  const f = fixture({
-    ...receipt,
-    lease_expires_at: "2000-01-01T00:00:00.000001Z",
-  });
-  await expect(f.poll()).resolves.toBe("cancelled");
+  const f = fixture(receipt);
   f.queue.claim.mockResolvedValueOnce({ ...receipt, attempt: 5 });
   await expect(f.poll()).resolves.toBe("invalid_claim");
   f.queue.claim.mockResolvedValueOnce({
@@ -123,6 +119,24 @@ it("stops for a stale, malformed, foreign or unavailable claim", async () => {
   await expect(f.poll()).resolves.toBe("claim_unavailable");
   expect(f.sweep).not.toHaveBeenCalled();
   expect(f.queue.finish).not.toHaveBeenCalled();
+});
+
+it("charges claim transit to the monotonic lease budget", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  try {
+    const receipt = claim("compliance_sweep");
+    const f = fixture(null);
+    const delayed = deferred<AgentJobClaim>();
+    f.queue.claim.mockReturnValueOnce(delayed.promise);
+    const result = f.poll();
+    vi.advanceTimersByTime(120_000);
+    delayed.resolve(receipt);
+    await expect(result).resolves.toBe("cancelled");
+    expect(f.sweep).not.toHaveBeenCalled();
+    expect(f.queue.finish).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("lets competing pollers recover only through a fresh database lease", async () => {

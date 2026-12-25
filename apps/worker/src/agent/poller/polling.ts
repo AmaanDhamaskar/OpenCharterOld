@@ -1,5 +1,8 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { agentJobClaimSchema } from "../invocations/index.ts";
+import {
+  agentJobClaimSchema,
+  type TrackJobCleanup,
+} from "../invocations/index.ts";
 import type { createWorkerDecisionContinuation } from "../resume/index.ts";
 import type { AgentJobClaim, createAgentQueue, QueueOutcome } from "./rpc.ts";
 
@@ -9,7 +12,11 @@ const leaseMs = 120_000;
 type Poller = {
   companyId: string;
   queue: NonNullable<ReturnType<typeof createAgentQueue>>;
-  sweep(claim: AgentJobClaim, signal: AbortSignal): Promise<unknown>;
+  sweep(
+    claim: AgentJobClaim,
+    signal: AbortSignal,
+    trackCleanup: TrackJobCleanup,
+  ): Promise<unknown>;
   decision: NonNullable<ReturnType<typeof createWorkerDecisionContinuation>>;
 };
 
@@ -18,7 +25,8 @@ export async function pollAgentJob(
   shutdown: AbortSignal,
 ) {
   if (shutdown.aborted) return "cancelled";
-  const started = performance.now();
+  // The database owns lease expiry. Charge claim transit to the local budget.
+  const cutoff = performance.now() + leaseMs;
   let receipt: unknown;
   try {
     receipt = await queue.claim(shutdown);
@@ -33,17 +41,20 @@ export async function pollAgentJob(
   }
 
   const claim = Object.freeze(parsed.data);
-  const expires = Date.parse(claim.lease_expires_at);
-  const cutoff = started + leaseMs;
-  const remaining = Math.min(expires - Date.now(), cutoff - performance.now());
+  const remaining = cutoff - performance.now();
   if (remaining <= 0) return "cancelled";
   const lease = new AbortController();
   const timer = setTimeout(() => lease.abort(), remaining);
   const signal = AbortSignal.any([shutdown, lease.signal]);
   function check() {
-    if (Date.now() >= expires || performance.now() >= cutoff) lease.abort();
+    if (performance.now() >= cutoff) lease.abort();
     signal.throwIfAborted();
   }
+
+  let cleanup: Promise<void> | undefined;
+  const trackCleanup: TrackJobCleanup = (completion) => {
+    cleanup = completion;
+  };
 
   try {
     let outcome: QueueOutcome;
@@ -55,7 +66,7 @@ export async function pollAgentJob(
           outcome = "fail";
           break;
         case "action_resume": {
-          const { settlement } = await decision(claim, signal);
+          const { settlement } = await decision(claim, signal, trackCleanup);
           check();
           if (settlement !== "released") return "completed";
           outcome = "retry";
@@ -63,7 +74,7 @@ export async function pollAgentJob(
         }
         case "record_integrity_sweep":
         case "compliance_sweep":
-          await sweep(claim, signal);
+          await sweep(claim, signal, trackCleanup);
           check();
           return "completed";
       }
@@ -83,6 +94,7 @@ export async function pollAgentJob(
     }
   } finally {
     clearTimeout(timer);
+    await cleanup;
   }
 }
 

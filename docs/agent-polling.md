@@ -45,10 +45,16 @@ On ambiguous delivery, the next ordinary claim checks committed queue state.
 Recovery proceeds only if the database issues a fresh eligible lease. The
 runners verify journal state and committed receipts on recovery.
 
+The local polling deadline is monotonic and starts before the claim request.
+PostgreSQL checks the actual lease expiry before dispatch and settlement. A worker
+wall-clock change has no effect on the lease checks. The queue transport checks
+that attempts are exact integers before decoding claim and settlement receipts.
+
 SIGTERM and SIGINT cancel outstanding requests, close the existing listener and
-stop new claims. The loop waits for the active runner to return. Local cancellation
-and expiry prevent further work or settlement, and abandoned leases expire in
-the database. Polling failures stay within the worker and use fixed outcomes.
+stop new claims. The invocation result rejects promptly on owner cancellation.
+The poller waits for the active callback and invocation cleanup before claiming
+again or completing shutdown. Abandoned leases expire in PostgreSQL. Polling
+failures stay within the worker and use fixed outcomes.
 No credentials, job bodies or database responses appear in diagnostics.
 
 OpenCharter uses AGPL-3.0-or-later. Polling adds no dependencies and uses the

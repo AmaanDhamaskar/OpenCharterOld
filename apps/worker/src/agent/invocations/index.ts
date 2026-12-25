@@ -88,9 +88,12 @@ type Authority =
 type Work<Result> = (ownership: RunInvocationOwnership) => Promise<Result>;
 type Finish<Result> = (result: Result) => RunStatus | undefined;
 type DurableDecision<Result> = (result: Result) => DecisionLineage | undefined;
+export type TrackJobCleanup = (cleanup: Promise<void>) => void;
+
 type Completion<Result> = {
   finish?: Finish<Result>;
   durableResult?: DurableDecision<Result>;
+  trackCleanup?: TrackJobCleanup;
 };
 
 function timestampMicros(value: string) {
@@ -809,12 +812,14 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
       return new Promise((resolve, reject) => {
         // The invocation still observes the callback and checks ownership before cleanup.
         const onWorkAbort = () => reject(unavailable());
-        void own(
+        const cleanup = own(
           { kind: "verifiedJob", claim, onWorkAbort },
           signal,
           work,
           completion,
         ).then(resolve, reject);
+        // The poller drains cleanup separately from the bounded result.
+        completion.trackCleanup?.(cleanup);
       });
     },
     decisionJob<Result>(

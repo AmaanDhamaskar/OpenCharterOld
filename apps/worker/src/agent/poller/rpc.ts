@@ -4,7 +4,7 @@ import { z } from "zod";
 import { parseEquityRpcOrigin } from "../../equity-rpc-transport.ts";
 import { isServiceCredential } from "../../holder-replay/transport.ts";
 import type { agentJobClaimSchema } from "../invocations/index.ts";
-import { decodeUniqueJson } from "../journal/rpc-json.ts";
+import { decodeIntegerRpcJson } from "../journal/rpc-json.ts";
 
 export type AgentJobClaim = Readonly<z.output<typeof agentJobClaimSchema>>;
 export type QueueOutcome = "retry" | "fail";
@@ -64,7 +64,7 @@ async function readReply(response: IncomingMessage) {
   ) {
     throw new Error();
   }
-  return decodeUniqueJson(utf8.decode(Buffer.concat(chunks, size)));
+  return decodeIntegerRpcJson(utf8.decode(Buffer.concat(chunks, size)));
 }
 
 export function createAgentQueue(env: NodeJS.ProcessEnv, companyId: string) {
