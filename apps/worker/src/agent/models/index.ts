@@ -20,7 +20,7 @@ const denied = Object.freeze({ ok: false as const });
 
 function bindInteractiveGuard(
   env: NodeJS.ProcessEnv,
-  session: AgentJournalSession,
+  session: z.output<typeof sessionSchema>,
   settings: ModelSettings,
   task: ModelTask,
 ) {
