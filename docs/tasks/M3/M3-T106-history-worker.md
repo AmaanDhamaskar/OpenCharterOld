@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T106-history-worker |
 | Base | milestone/M3 |
 | Depends on | T40, T92, T104, T105, T60, T93, T121, T123, T124, T120, T126, T127, T130, T133 |
@@ -78,3 +78,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Also depends on M3-T133. After T133, bind its release snapshot to the T130 confirmed audit and exact T124, T126 and T127 checks. Exercise changes during the final request and preserve denial on changed head or status.
 
 - changes_requested — Fix 2 assigned at 7137fb4. Use T133 to confirm the audited head, grant, status and source or decision state in a single release snapshot. Exercise changes during the last request.
+
+- in_review — PR #372 at 25dee00. Hosted run 51790452940 passed. Independent review assigned. Round 3 uses T133 for the final snapshot, compares the full closure receipt and tests changes during the last request.
