@@ -62,3 +62,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at ae560e8. Bound the key response for both full PostgreSQL numeric scales, test above 1 KiB through the gateway and retain a strict upper limit.
 
 - in_review — PR #352 at 82791b9. Hosted run 51728038601 passed. Independent review assigned. Round 3 checks full PostgreSQL numeric scale against the key-only response cap.
+
+- in_review — APPROVE. Hosted run 51728038601 passed. Round 3 approved. Real gateway verified cited and incomplete results, durable checkpoints and recovery with both full-scale key versions.
