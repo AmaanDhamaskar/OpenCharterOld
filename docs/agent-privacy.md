@@ -11,7 +11,11 @@ refuse credentialed dispatch when Node network diagnostics or TLS key logging
 are enabled. They check again immediately before dispatch, including after
 authorization or DNS lookup. The web paths return their fixed unavailable
 failure. Providers use the fixed transport failure reported through the model
-adapter.
+adapter. The worker also checks diagnostics before creating a model reservation
+for interactive calls, financing drafts or sweep explanations. If the check
+refuses the request at that point, it uses the existing denial or fallback with
+no budget charge. The worker retains the maximum charge for ambiguous outcomes
+after a reservation has been committed.
 
 Start both processes with `NODE_DEBUG`, `NODE_DEBUG_NATIVE` and
 `SSLKEYLOGFILE` unset or empty. Stop and restart any process launched with

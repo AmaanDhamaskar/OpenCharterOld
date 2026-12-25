@@ -59,12 +59,13 @@ AGPL-3.0-or-later. This task adds no dependencies or changes to the lockfile.
 
 ## Local milestone review
 
-Run the live suite from a private local Node 24 shell during the M3 review. Use a
-dedicated provider credential and the cheapest capable model. Supply the default route
-fields from the [model settings guide](agent-model-settings.md) through the private shell
-environment. Set `LLM_ENABLED=1` and configure the two billable token bounds and both
-prices. The evaluation uses its own ceiling and ignores the product run and monthly
-allowances, task overrides and token ceilings.
+Run the live suite from a private local Node 24 shell on Linux with readable
+`/proc/self/environ` during the M3 review. Use a dedicated provider credential
+and the cheapest capable model. Supply the default route fields from the
+[model settings guide](agent-model-settings.md) through the private shell
+environment. Set `LLM_ENABLED=1` and configure the two billable token bounds
+and both prices. The evaluation uses its own ceiling and ignores the product
+run and monthly allowances, task overrides and token ceilings.
 
 Independently verify the deployment's exact provider, model, endpoint and credential
 account against its official billing terms. Verify both fixed synthetic requests using
@@ -174,15 +175,18 @@ the shell environment. The runner refuses nonempty values for either variable,
 the [Node TLS keylog flag](https://nodejs.org/docs/latest-v24.x/api/cli.html#--tls-keylogfile),
 and Node flags that read environment or configuration files, including the legacy
 configuration aliases. TLS key logging can write session secrets even with HTTP
-diagnostics disabled. The runner checks both before it reads credentials.
+diagnostics disabled. The runner verifies the original process environment
+through procfs before it reads credentials. An unreadable or unavailable original
+environment blocks the attempt before it can reserve budget.
 
 The live cases submit two fixed fictional prompts for retrieving an existing cap table
 figure and for handling an untrusted directive. The configured adapter uses its
 structured response schema and privacy guard. No application records, tools or database credentials are needed. Before
 each call the runner checks the lower of the requested budget and the unused portion of
 the USD 10 M3 allowance. It uses the case's verified token bounds and the verified
-rates to reserve the maximum charge. It flushes that record to disk before provider
-dispatch.
+rates to reserve the maximum charge. It checks diagnostics again immediately
+before recording each reservation and flushes the reservation to disk before
+provider dispatch.
 
 A verified usage receipt settles to the conservative charge calculated from the
 configured upper-bound rates. Missing usage, transport errors and interrupted calls hold

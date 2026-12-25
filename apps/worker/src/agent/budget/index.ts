@@ -5,6 +5,7 @@ import {
   type ModelSettings,
   type ModelTask,
 } from "@opencharter/agent";
+import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent-network-diagnostics";
 import {
   id,
   matches,
@@ -249,6 +250,7 @@ export function createMeteredModelCall<Identity extends ModelCallIdentity>({
       p_run_cost_limit_usd_micros: available.runUsdMicros,
       p_monthly_ceiling_usd_micros: available.monthlyUsdMicros,
     });
+    if (hasUnsafeAgentNetworkDiagnostics()) return denied;
     const rows = await bounded(
       deadline,
       (activity) => database.reserve(reserve, activity),

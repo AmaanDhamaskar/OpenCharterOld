@@ -1,5 +1,5 @@
 import process from "node:process";
-import { debuglog } from "node:util";
+import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent-network-diagnostics";
 import {
   assessModelUsage,
   reserveModelUsage,
@@ -30,38 +30,12 @@ const ciMarkers = [
   "TF_BUILD",
 ];
 
-const networkDebugSections = ["http", "https", "http2", "net", "tls"];
-
-function hasUnsafeHttpDiagnostics(env: Environment) {
+function hasUnsafeLiveDiagnostics(env: Environment) {
   return (
     [env, process.env].some(
-      ({ NODE_DEBUG, NODE_DEBUG_NATIVE }) => NODE_DEBUG || NODE_DEBUG_NATIVE,
-    ) ||
-    // Node captures debug categories at startup, before the environment can be cleared.
-    networkDebugSections.some((section) => debuglog(section).enabled)
-  );
-}
-
-const tlsKeylogStartupFlags = new Set([
-  "--tls-keylog",
-  "--config-file",
-  "--experimental-config-file",
-  "--experimental-default-config-file",
-  "--env-file",
-  "--env-file-if-exists",
-]);
-
-function hasUnsafeTlsDiagnostics(env: Environment) {
-  return (
-    // NODE_OPTIONS can quote or escape flag names. Require a clean startup.
-    [env, process.env].some(
-      ({ NODE_OPTIONS, SSLKEYLOGFILE }) => NODE_OPTIONS || SSLKEYLOGFILE,
-    ) ||
-    // Node accepts dashes and underscores in option names, with inline
-    // or separate values. Startup files can supply hidden Node options.
-    process.execArgv.some((arg) =>
-      tlsKeylogStartupFlags.has(arg.split("=", 1)[0].replaceAll("_", "-")),
-    )
+      ({ NODE_DEBUG, NODE_DEBUG_NATIVE, NODE_OPTIONS, SSLKEYLOGFILE }) =>
+        NODE_DEBUG || NODE_DEBUG_NATIVE || NODE_OPTIONS || SSLKEYLOGFILE,
+    ) || hasUnsafeAgentNetworkDiagnostics()
   );
 }
 
@@ -81,8 +55,7 @@ export async function runLiveEvals(
   if (
     env.OPENCHARTER_LIVE_EVALS !== "1" ||
     ciMarkers.some((name) => env[name] !== undefined) ||
-    hasUnsafeHttpDiagnostics(env) ||
-    hasUnsafeTlsDiagnostics(env)
+    hasUnsafeLiveDiagnostics(env)
   ) {
     return false;
   }
@@ -125,7 +98,8 @@ export async function runLiveEvals(
             monthlyUsdMicros: remaining,
           },
         );
-        if (check.kind !== "reserved") return false;
+        if (check.kind !== "reserved" || hasUnsafeLiveDiagnostics(env))
+          return false;
 
         if (index === 0) {
           await journal.append({
@@ -133,6 +107,7 @@ export async function runLiveEvals(
             id: id.data,
             budgetUsdMicros: allowance,
           });
+          if (hasUnsafeLiveDiagnostics(env)) return false;
         }
         await journal.append({
           kind: "reserve",
