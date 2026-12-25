@@ -79,7 +79,10 @@ export function createAgentQueue(env: NodeJS.ProcessEnv, companyId: string) {
   const service = credential;
   const send = origin.protocol === "https:" ? requestHttps : requestHttp;
   async function post(
-    procedure: "claim_agent_job" | "verify_agent_job_claim" | "finish_agent_job",
+    procedure:
+      | "claim_agent_job"
+      | "verify_agent_job_claim"
+      | "finish_agent_job",
     args: Record<string, string | number | null>,
     parent: AbortSignal,
   ): Promise<unknown> {
