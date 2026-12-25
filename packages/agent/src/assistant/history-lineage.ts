@@ -30,7 +30,7 @@ export function readGraphLineage(
   snapshot: InteractiveHistorySnapshot,
   runId: string,
   data: GraphData,
-  verifyInput(saved: unknown): Record<string, unknown>,
+  verifyInput: (saved: unknown) => Record<string, unknown>,
   phases: readonly Phase[],
 ) {
   const { revision, checkpoints } = snapshot;

@@ -177,7 +177,7 @@ async function projectAssistant(
   request: AgentWireRequest,
   selection: Selection | null,
 ) {
-  const { snapshot, requestBytes, signal } = options;
+  const { snapshot, requestBytes } = options;
   const expectedRequest = Buffer.from(
     requestBytes.buffer,
     requestBytes.byteOffset,

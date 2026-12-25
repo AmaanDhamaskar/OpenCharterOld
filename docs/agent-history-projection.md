@@ -33,8 +33,8 @@ T93 header. The projection checks that the reference predates the durable
 outcome write and that the header binds the original Auth session and
 canonical full request, including the command. It checks the frame size,
 digest and exact T39 binding through EOF and clears the returned plaintext.
-No invocation owner, append capability or model is needed. Use the same
-cancellation signal while acquiring the snapshot and the external event.
+The call uses the authenticated read capability and the same cancellation
+signal for the snapshot and external event.
 Malformed input fails with a fixed error and a cancelled read yields a
 fixed cancellation error.
 
@@ -43,26 +43,24 @@ fixed cancellation error.
 Treat every field of the projection as private until T106 checks the
 exact original grant, present authority, current head, and applicable
 document, evidence, obligation or ledger eligibility, including reviewed
-citation identities. A selected route does not establish a tool ran.
-A verified graph result does not establish T78 settlement. Check
-committed run state and audit the authorized read separately. A graph
-with a pending result or a denied verification carries no result evidence.
+citation identities. Check committed run state and T78 settlement
+separately and audit the authorized read. The recorded route identifies
+the selected tool call. Result evidence requires completed graph verification.
 
-A proposal and its pause describe the original requested action. The
-pause alone supplies no decision or execution. The saved decision ID
-only identifies the answer to that task. Verify its review, deciding actor,
+A proposal and its pause describe the original requested action.
+The saved decision ID identifies the answer supplied to the paused task.
+Verify its review, deciding actor,
 job, status, authority, expiry and lineage independently in T92/T101 and
 the durable decision and settlement receipts. Before reporting execution,
 verify the T26 receipt for the exact action, decision, evidence versions
 and incremented obligation revision. Edits close the original action.
 Resolve the replacement chain, separate reviews, decisions and job
 settlements from independent live receipts, including T92's replacement
-output journal. A replacement never answers the original pause.
+output journal.
 
-The worker uses existing T60/T66/T93 limits and configuration. The change
-adds no dependencies or configuration variables. OpenCharter code uses
-AGPL-3.0-or-later, and the existing LangChain Core and Zod dependencies
-use MIT.
+The worker uses existing T60/T66/T93 limits and configuration.
+OpenCharter code uses AGPL-3.0-or-later and the existing LangChain Core
+and Zod dependencies use MIT.
 
 [Checkpoint format](agent-checkpoint-format.md) ·
 [Encrypted assistant output](assistant-output-history.md) ·
