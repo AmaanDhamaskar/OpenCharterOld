@@ -216,6 +216,8 @@ async function fixture(boundSession = session, assistantReads = false) {
       | undefined,
     suppressHistoryAudit: false,
     beforeHistoryConfirm: undefined as (() => void) | undefined,
+    duringHistoryRecovery: undefined as (() => void) | undefined,
+    duringHistoryObligationRead: undefined as (() => void) | undefined,
     partialHistoryPage: false,
     activeRunReads: 0,
     historyVaultTitle: undefined as string | undefined,
@@ -324,6 +326,10 @@ async function fixture(boundSession = session, assistantReads = false) {
           return reply(response, 403, {});
         }
         state.obligationReads++;
+        if (historyViewer) {
+          state.duringHistoryObligationRead?.();
+          state.duringHistoryObligationRead = undefined;
+        }
         const current =
           selection.get("revision") ===
           (state.listObligations ? null : `eq.${state.obligationRevision}`);
@@ -611,6 +617,10 @@ async function fixture(boundSession = session, assistantReads = false) {
     }
     if (request.url === "/rest/v1/rpc/read_agent_run_events") {
       state.eventReads++;
+      if (historyClaims && state.historyAudit && after < rows.length) {
+        state.duringHistoryRecovery?.();
+        state.duringHistoryRecovery = undefined;
+      }
       const limit =
         historyClaims && state.partialHistoryPage ? 0 : args.p_limit;
       return reply(response, 200, rows.slice(after, after + limit));
@@ -2297,6 +2307,23 @@ it.each([
         f.state.historyVaultTitle = "Changed fictional title";
       };
       await expect(openHistory()).rejects.toMatchObject({ code: "denied" });
+
+      f.state.historyVaultTitle = "📄".repeat(255);
+      const readPage = f.readers.readPage.getMockImplementation()!;
+      const replaceVersion = vi.fn(() => {
+        f.readers.readPage.mockImplementation(async (...args) => {
+          const receipt = await readPage(...args);
+          return {
+            ...receipt,
+            review: { ...receipt.review, isCurrent: false },
+          };
+        });
+      });
+      f.state.beforeHistoryConfirm = () => {
+        f.state.duringHistoryRecovery = replaceVersion;
+      };
+      await expect(openHistory()).rejects.toMatchObject({ code: "denied" });
+      expect(replaceVersion).toHaveBeenCalledOnce();
     }
   },
   20_000,
@@ -2697,10 +2724,14 @@ it.each(["audit", "head", "status", "authority", "cancel", "source"] as const)(
     f.state.beforeHistoryConfirm = () => {
       switch (failure) {
         case "head":
-          f.rows.push(appended);
+          f.state.duringHistoryObligationRead = () => {
+            f.rows.push(appended);
+          };
           break;
         case "status":
-          f.invocation.state.terminal = "failed";
+          f.state.duringHistoryObligationRead = () => {
+            f.invocation.state.terminal = "failed";
+          };
           break;
         case "authority":
           f.state.revoked = true;
@@ -3721,13 +3752,17 @@ describe("private worker closure invocation", () => {
       expect(json).not.toContain(rootDecision.review_id);
       expect(json).not.toContain(closureRequestId);
       if (status === "edited") {
-        f.state.beforeHistoryConfirm = () => {
+        const changeReceipt = vi.fn(() => {
           const replacement = f.state.historyReceipts[1];
           replacement.evidence_document_version_id = assistantId(48);
+        });
+        f.state.beforeHistoryConfirm = () => {
+          f.state.duringHistoryRecovery = changeReceipt;
         };
         await expect(readHistory()).rejects.toMatchObject({
           code: "unavailable",
         });
+        expect(changeReceipt).toHaveBeenCalledOnce();
       }
 
       if (status === "rejected") {

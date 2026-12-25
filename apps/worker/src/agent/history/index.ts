@@ -113,14 +113,21 @@ export function createWorkerAgentHistory({
       check(expiresAt);
       const history = projectHistory(registration.binding, recovery, actions);
       await authority.auditRead(recovery.revision, signal);
+      const current = await journal.recover(session, signal);
+      if (!isDeepStrictEqual(current, pinned)) throw new Error();
+
+      await authority.recheck(signal);
       const currentActions = await verifyResources();
       if (!isDeepStrictEqual(currentActions, actions)) throw new Error();
 
-      await authority.recheck(signal);
-      // T60 rechecks the live grant in the final manifest read. Compare the
-      // authenticated references and the committed status as well as the head.
-      const current = await journal.recover(session, signal);
-      if (!isDeepStrictEqual(current, pinned)) throw new Error();
+      // The scoped manifest confirms the live grant and committed head at the
+      // recovered cursor without reopening the authenticated journal prefix.
+      const status = await journal.readRecoveryStatus(
+        session,
+        recovery.revision,
+        signal,
+      );
+      if (status !== recovery.runStatus) throw new Error();
       check(expiresAt);
       return history;
     } catch (error) {

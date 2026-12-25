@@ -18,10 +18,14 @@ and any committed execution against fresh T123 receipts. These checks also
 apply to terminal runs. T36's active readers keep their invocation requirement.
 
 The worker records a T105 read audit for the recovered head and waits for
-independent confirmation. It then repeats the resource or receipt checks,
-compares the closure receipts, rechecks the viewer's authority and
-authenticates the current journal head, references and committed status.
-Cancellation, deadline, expiry or failed verification withholds the result.
+independent confirmation. It then authenticates the journal again and
+compares the head, references and committed status with the recovered
+snapshot. After recovery, it rechecks the T105 binding, repeats the resource
+or receipt checks and compares the closure receipts. Before release, one
+bounded manifest read confirms the exact live grant and checks that the
+committed head and status still match, without reopening the encrypted
+events. Cancellation, deadline, expiry or failed verification withholds the
+result.
 The journal adapter and recovery clear plaintext buffers once consumed.
 The release function has a 90-second ceiling and accepts an earlier caller
 deadline through the signal.
