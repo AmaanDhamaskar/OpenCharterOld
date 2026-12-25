@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #369 at fa29fbd. Hosted run 51763082612 passed. Independent review assigned. Verified two real sessions of a fictional viewer and independent audit confirmation.
 
 - changes_requested — Round 1 on PR #369. Missing independent cancellation coverage for streaming receipt reads.
+
+- changes_requested — Fix 1 assigned at fa29fbd. Abort only the T123 call during a streaming response and assert cancellation and connection closure.
