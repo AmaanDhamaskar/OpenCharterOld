@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 9bb6d57. Extend scripts/db/agent_job_history_race_cases.sh with separate connections and a dedicated fixture after the T103 assertions. Apply through 05210 there. Preserve the workflow and main race launcher.
 
 - in_review — PR #357 at efb4ccb. Hosted run 51713956612 passed. Independent review assigned. Round 2 checks the Vault winner and session expiry while the journal waits for the same key.
+
+- in_review — APPROVE. Hosted run 51713956612 passed. Round 2 approved. Private journal RPCs preserve the canonical Vault envelope and enforce expiry during contention.
