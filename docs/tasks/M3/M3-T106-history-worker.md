@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T106-history-worker |
 | Base | milestone/M3 |
-| Depends on | T40, T92, T104, T105, T60, T93, T121, T123, T124 |
+| Depends on | T40, T92, T104, T105, T60, T93, T121, T123, T124, T120 |
 | Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T124. Supply a verified viewer and independently confirmed T105 registration to T124 using a read-only T120 journal. Treat all returned data as private until the resource, receipt and audit checks pass.
 
 - todo — T124 owns reconstruction from the encrypted journal. T106 owns verification and release on the private worker.
+
+- todo — Wait for the T120 production resolver before integrating read-only recovery. Keep the current viewer session separate from the original T93 frame context.

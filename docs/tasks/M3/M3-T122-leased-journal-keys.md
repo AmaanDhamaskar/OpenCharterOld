@@ -28,7 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Use the verified company, run and exact job journal credentials to resolve the existing wrapped key under T121. Use existing signing helpers to generate and wrap a candidate only when needed. Recheck ownership before decryption and after waits. Verify exact identifiers, strict wire representation and rollback behavior. Clear owned key material. No extra configuration or parallel key store.
+- [ ] Use the verified company, run and exact job journal credentials to resolve the existing wrapped key under T121. Use existing signing helpers to generate and wrap a candidate only when needed. Recheck ownership before decryption and after waits. Verify exact identifiers, strict wire representation and rollback behavior. Support exact integral JSONB version fields such as 1.0 on wrapped keys while rejecting rounded fractions. Clear owned key material. No extra configuration or parallel key store.
 - [ ] Verify the real leased path through the disposable gateway, including a sweep without a pre-existing key, independent durable key and journal confirmation and denial on stale ownership. Test both workers, cross-tenant replies, revocation, wrong fence or decision, malformed replies and key re-use. Ensure both scheduled runs and decision recovery use the same company key as Vault and T120.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — The T38 poller shares T40's denied direct key lookup. Bind background access separately and serialize worker changes after T120.
+
+- todo — Reuse T120 key version checks on the leased RPC. Keep journal event integers canonical.
