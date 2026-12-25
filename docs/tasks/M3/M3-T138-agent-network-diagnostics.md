@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T138-agent-network-diagnostics |
 | Base | milestone/M3 |
 | Depends on | T11, T40, T41, T49, T51, T135 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 2366f39. Include worker launchers, their tests and setup docs. Preserve both start and dev with safe optional .env.local settings. Verify mocked provider dispatch through those launchers and reject unsafe or unverifiable startup diagnostics on all supported platforms. Document startup requirements.
 
 - in_review — PR #383 at 50543ca. Hosted run 51836003476 passed. Independent review assigned. Round 2 checks normal worker startup, diagnostic refusal and the protected transport environment.
+
+- changes_requested — Round 2 on PR #383. Startup refusal could retain a model reservation without a provider call.
