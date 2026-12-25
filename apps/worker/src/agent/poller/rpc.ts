@@ -9,10 +9,11 @@ import { decodeUniqueJson } from "../journal/rpc-json.ts";
 export type AgentJobClaim = Readonly<z.output<typeof agentJobClaimSchema>>;
 export type QueueOutcome = "retry" | "fail";
 
-type Procedure =
-  | "claim_agent_job"
-  | "verify_agent_job_claim"
-  | "finish_agent_job";
+const procedures = {
+  claim: "claim_agent_job",
+  verify: "verify_agent_job_claim",
+  finish: "finish_agent_job",
+} as const;
 
 const replyLimit = 1024;
 const jsonType =
@@ -84,14 +85,15 @@ export function createAgentQueue(env: NodeJS.ProcessEnv, companyId: string) {
   const service = credential;
   const send = origin.protocol === "https:" ? requestHttps : requestHttp;
   async function post(
-    procedure: Procedure,
+    operation: keyof typeof procedures,
     args: Record<string, string | number | null>,
     parent: AbortSignal,
   ): Promise<unknown> {
     const signal = AbortSignal.any([parent, AbortSignal.timeout(10_000)]);
     signal.throwIfAborted();
     const body = JSON.stringify({ ...args, p_company_id: companyId });
-    const outgoing = send(new URL("/rest/v1/rpc/" + procedure, endpoint), {
+    const url = new URL("/rest/v1/rpc/" + procedures[operation], endpoint);
+    const outgoing = send(url, {
       method: "POST",
       agent: false,
       rejectUnauthorized: true,
@@ -128,7 +130,7 @@ export function createAgentQueue(env: NodeJS.ProcessEnv, companyId: string) {
   }
 
   return {
-    claim: (signal: AbortSignal) => post("claim_agent_job", {}, signal),
+    claim: (signal: AbortSignal) => post("claim", {}, signal),
     async finish(
       claim: AgentJobClaim,
       outcome: QueueOutcome,
@@ -143,7 +145,7 @@ export function createAgentQueue(env: NodeJS.ProcessEnv, companyId: string) {
       };
       check();
       const verified = await post(
-        "verify_agent_job_claim",
+        "verify",
         {
           ...binding,
           p_kind: claim.kind,
@@ -155,14 +157,10 @@ export function createAgentQueue(env: NodeJS.ProcessEnv, companyId: string) {
       );
       if (verified !== true) throw new Error();
       check();
-      const receipt = settlementSchema.parse(
-        await post(
-          "finish_agent_job",
-          { ...binding, p_outcome: outcome },
-          signal,
-        ),
-      );
+      const finishArgs = { ...binding, p_outcome: outcome };
+      const reply = await post("finish", finishArgs, signal);
       check();
+      const receipt = settlementSchema.parse(reply);
       const retry = outcome === "retry" && claim.attempt < 4;
       const terminalCode =
         outcome === "retry" ? "attempts_exhausted" : "worker_failed";
