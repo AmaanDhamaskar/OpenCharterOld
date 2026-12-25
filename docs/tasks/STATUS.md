@@ -425,6 +425,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T126](M3/M3-T126-history-receipt-checks.md) | Match closure journal outcomes to current action receipts | todo | `task/M3-T126-history-receipt-checks` | 0 | Separate receipt validation from the authenticated transport in T106. |
 | [M3-T127](M3/M3-T127-history-resource-checks.md) | Recheck assistant history against current resource access | todo | `task/M3-T127-history-resource-checks` | 0 | Separate history resource checks from T106 transport and T126 closure receipts. |
 | [M3-T128](M3/M3-T128-closure-selection.md) | Select exact Compliance evidence and propose a closure | todo | `task/M3-T128-closure-selection` | 0 | Separate the proposer's selection from administrator review and execution. |
+| [M3-T129](M3/M3-T129-sweep-review-key-versions.md) | Accept exact Vault key versions in Equity sweep review receipts | todo | `task/M3-T129-sweep-review-key-versions` | 0 | T122 run 51738247568 failed with the full-scale key before the Equity review. Moving scaling after the review passes the gateway. T112 uses canonicalInteger for all review fields including wrapped_key. |
 
 ## Local verification environment
 
