@@ -56,3 +56,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 2 assigned at 63e0c81. Capture and check the exact trusted request after completion, reject altered inputs in tests and check remaining callbacks for the same risk.
 
 - in_review — PR #358 at db65298. Hosted run 51718585845 passed. Independent review assigned. Round 3 checks exact model requests and negative oracle tests following deadline fallback.
+
+- in_review — APPROVE. Hosted run 51718585845 passed. Round 3 approved. The hosted gate requires all 21 offline evaluations including approval, scope, citation and deadline checks.
