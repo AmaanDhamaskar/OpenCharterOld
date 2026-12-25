@@ -45,8 +45,6 @@ declare
   ordered_runs uuid[];
   tie_time timestamptz := date_trunc('hour', clock_timestamp()) - interval '1 hour' + interval '123456 microseconds';
   audit_id uuid := gen_random_uuid();
-  dropped_id uuid := gen_random_uuid();
-  prior_id uuid := gen_random_uuid();
   home_grant public.memberships;
   grant_row public.memberships;
   other_grant public.memberships;
@@ -57,7 +55,6 @@ declare
   listed record;
   binding record;
   receipt record;
-  retry record;
   actor uuid;
   session_id uuid;
   claims jsonb;
@@ -255,46 +252,23 @@ begin
     exact_args, audit_id), 'wrong history head');
   perform pg_temp.expect_history_denied(confirm_sql, 'no prior audit');
   execute write_sql into strict receipt;
-  execute write_sql into strict retry;
-  perform pg_temp.assert_history_access(to_jsonb(receipt) = to_jsonb(retry), 'lost reply idempotency');
+  perform pg_temp.assert_history_access(receipt.audit_id = audit_id and receipt.last_sequence = 1
+    and receipt.audited_at is not null, 'writer returns the exact audit receipt');
   perform pg_temp.expect_history_denied(confirm_sql, 'write transaction cannot confirm itself');
-  begin
-    execute format('select * from public.record_agent_history_read(%s, 1, %L)', exact_args, dropped_id);
-    raise sqlstate 'P0098';
-  exception when sqlstate 'P0098' then
-    null;
-  end;
-  perform pg_temp.expect_history_denied(format('select * from public.confirm_agent_history_read(%s, 1, %L)',
-    exact_args, dropped_id), 'rolled-back audit unavailable');
   reset role;
 
   perform pg_temp.assert_history_access((
     select count(*) from public.audit_log as a where a.company_id = home and a.id = audit_id
       and a.resource_id = terminal_run and a.created_by = actor and a.action = 'agent.history.read'
-  ) = 1, 'one attributed audit for exact retries');
+  ) = 1, 'one attributed audit');
   perform pg_temp.assert_history_access(not exists (
     select 1 from opencharter_private.agent_run_invocations as i where i.company_id = home
   ), 'history does not create any invocation');
-  -- Model a visible audit from a prior transaction inside the rollback runner.
-  -- The live writer's top-level transaction tag is exercised separately above.
-  insert into public.audit_log (id, company_id, action, resource_type, resource_id, details, created_by)
-    values (prior_id, home, 'agent.history.read', 'agent_run_history', terminal_run,
-      jsonb_build_object('last_sequence', 1, 'viewer_session_id', returning_session, 'transaction_id', '1'), actor);
   perform set_config('request.jwt.claims', other_claims::text, true);
   set local role authenticated;
   perform pg_temp.assert_history_access(not exists (
     select 1 from public.audit_log as a where a.company_id = home and a.resource_type = 'agent_run_history'
   ), 'audit RLS hides private references from the tenant admin');
-  reset role;
-
-  confirm_sql := format('select * from public.confirm_agent_history_read(%s, 1, %L)', exact_args, prior_id);
-  set local role service_role;
-  execute confirm_sql into strict receipt;
-  perform pg_temp.assert_history_access(receipt.audit_id = prior_id and receipt.last_sequence = 1,
-    'separate confirmation matches exact receipt');
-  wrong_args := pg_temp.history_access_arguments(home_grant, 'compliance', 'compliance_close', terminal_run, original_claims);
-  perform pg_temp.expect_history_denied(format('select * from public.confirm_agent_history_read(%s, 1, %L)',
-    wrong_args, prior_id), 'another viewer session cannot confirm audit');
   reset role;
 
   update auth.sessions set not_after = clock_timestamp() - interval '1 second' where id = returning_session;
@@ -304,18 +278,42 @@ begin
   reset role;
   set local role service_role;
   perform pg_temp.expect_history_denied(verify_sql, 'expired worker session');
-  perform pg_temp.expect_history_denied(confirm_sql, 'expired audit session');
+  perform pg_temp.expect_history_denied(write_sql, 'expired audit session');
   reset role;
 
   update auth.sessions set not_after = clock_timestamp() + interval '1 hour' where id = returning_session;
   begin
-    update public.memberships set workspace_scopes = array['equity'] where id = home_grant.id;
+    update public.memberships
+    set role = 'member', workspace_scopes = array['equity'] where id = home_grant.id;
     set local role authenticated;
     perform pg_temp.expect_history_denied(format('select * from public.list_agent_history_runs(%s)', list_args),
       'stale list grant version');
     reset role;
     set local role service_role;
     perform pg_temp.expect_history_denied(verify_sql, 'stale detail grant version');
+    reset role;
+
+    update public.memberships
+    set role = home_grant.role, workspace_scopes = home_grant.workspace_scopes
+    where id = home_grant.id returning * into strict restored_grant;
+    perform pg_temp.assert_history_access(restored_grant.id = home_grant.id
+      and restored_grant.updated_at > home_grant.updated_at, 'same grant ID at a newer version');
+
+    set local role authenticated;
+    select * into strict registered from public.create_agent_run(
+      home, actor, restored_grant.id, restored_grant.updated_at, 'compliance', 'compliance_close', gen_random_uuid()
+    );
+    select * into strict listed from public.list_agent_history_runs(
+      home, actor, restored_grant.id, restored_grant.updated_at, 'compliance'
+    );
+    perform pg_temp.assert_history_access(listed.run_id = registered.run_id,
+      'restored workspace lists only the run registered at the new version');
+    reset role;
+
+    set local role service_role;
+    wrong_args := pg_temp.history_access_arguments(restored_grant, 'compliance', 'compliance_close', terminal_run, returning_claims);
+    perform pg_temp.expect_history_denied(format('select * from public.verify_agent_history_binding(%s)', wrong_args),
+      'restored workspace cannot open history at the old version of the same grant');
     reset role;
     raise sqlstate 'P0098';
   exception when sqlstate 'P0098' then
@@ -340,7 +338,7 @@ begin
   wrong_args := pg_temp.history_access_arguments(restored_grant, 'compliance', 'compliance_close', terminal_run, returning_claims);
   perform pg_temp.expect_history_denied(format('select * from public.verify_agent_history_binding(%s)', wrong_args),
     'restored grant cannot open old history');
-  perform pg_temp.expect_history_denied(confirm_sql, 'original audit cannot reopen revoked history');
+  perform pg_temp.expect_history_denied(write_sql, 'original grant cannot retry the audit after revocation');
   reset role;
 end;
 $$;

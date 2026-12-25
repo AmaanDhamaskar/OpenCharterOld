@@ -42,13 +42,16 @@ session ID is retained solely as provenance. [T07 run authority](agent-run-autho
 3. Recheck current resource access under the viewer's grant. Verify the exact referenced
    tenant, workspace, version or revision, privilege and visibility through read-only
    resource paths. Bind each action, review, decision, replacement and execution receipt to
-   its exact company and run. Use committed T92 outcomes and T100 evidence under their
-   required authorities. T114 can independently confirm an eligible pending proposal for
-   its original proposer. For an edit, verify the distinct replacement's exact parent
-   action and decision, then check both original evidence and replacement evidence under
-   the current viewer's permissions. Keep unavailable evidence and its identifying
-   references out of the response. Run status alone cannot establish a decision, an
-   execution outcome or the existence of an eligible pending action.
+   its exact company and run. Use committed T92 outcomes. T100 requires the original reviewer's
+   live session and the exact live admin grant used for the review. T114 requires the original
+   initiating session and confirms only an eligible pending root proposal on a running
+   interactive Compliance closure. For an edit, verify the distinct replacement's exact parent
+   action and decision, then check both original and replacement evidence under the current
+   viewer's permissions. Keep unavailable evidence and its identifying references out of the
+   response. Run status alone cannot establish a decision, an execution outcome or the existence
+   of an eligible pending action.
+   [T100 review receipts](agent-inbox-reads.md#recover-the-reviewed-snapshot-and-its-outcome) ·
+   [T114 pending proposal confirmation](agent-actions.md#confirm-a-pending-proposal-for-the-initiating-user)
 4. For a sensitive release, generate a new audit UUID and call `record_agent_history_read`
    with the same verified binding and the recovered `p_last_sequence`. Then call
    `confirm_agent_history_read` in an independent request with the exact same arguments.
@@ -75,4 +78,9 @@ access through the scoped RPCs. [T60 recovery](agent-journal.md)
 Apply migration 05200 after migrations 05150 and 05160. Use commit-only PostgREST and send
 the audit confirmation as a separate request. Migration 05200 adds no configuration,
 dependencies or storage tables. It uses the repository's AGPL-3.0-or-later licence.
-[Rollback tests](../supabase/tests/agent_history_access.sql)
+
+Run `pnpm test:db` on isolated Supabase for rollback coverage. The disposable
+`pnpm test:e2e:auth` runner verifies recovery after discarding a committed write's
+reply and rejection after an audit rollback or a journal append.
+[Rollback tests](../supabase/tests/agent_history_access.sql) ·
+[Transaction tests](../scripts/auth-browser-history.mts)
