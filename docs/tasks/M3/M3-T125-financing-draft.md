@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T125-financing-draft |
 | Base | milestone/M3 |
 | Depends on | T22, T25, T28, T88, T104, T115 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement and test the guarded draft within the existing assistant graph.
 
 - in_review — PR #363 at 5d70e58. Hosted run 51734070699 passed. Independent review assigned. Verify authority, budget enforcement, offline agreement and checkpoint recovery.
+
+- changes_requested — Round 1 on PR #363. Fix 1 queued. Align draft instructions with the exact percentage string and cover trailing fractional zeros via a mocked provider.
