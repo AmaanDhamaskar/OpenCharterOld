@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T128-closure-selection |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T43, T91, T115, T119 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate the proposer's selection from administrator review and execution.
+
+- in_progress — Connect deliberate closure selection to the checked production broker. Leave separate review and execution to T45.
