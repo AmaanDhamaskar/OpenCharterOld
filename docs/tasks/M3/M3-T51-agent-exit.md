@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T51-agent-exit |
 | Base | milestone/M3 |
 | Depends on | T16, T38, T43, T45, T46, T47, T48, T49, T50, T70, T73, T90, T103, T109, T122, T129, T136 |
@@ -68,3 +68,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #382. The deployment steps require an authorized history check before configuring the necessary gateway attestation.
 
 - changes_requested — Fix 1 assigned at 2f874e2. Correct the order of gateway probes, configuration, restarts and route checks for activation and changes. Match the dismissal label.
+
+- in_review — PR #382 at 4f755ea. Hosted run 51821525493 passed. Independent review assigned. Round 2 verifies the updated isolation, restart and deployment sequence and exact dismissal label.
