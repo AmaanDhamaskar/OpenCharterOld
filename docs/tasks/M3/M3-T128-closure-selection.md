@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #366 at c0cd5a0. Hosted run 51755300812 passed. Independent review assigned. Production worker walkthrough passed, including stale selections, changed grants and pending proposal without effect.
 
 - changes_requested — Round 1 on PR #366. Confirmation can cross a changed session or grant at registration. Recovery advice risks duplicate proposals.
+
+- changes_requested — Fix 1 assigned at c0cd5a0. Bind the confirmed command and authority through the broker. Keep interrupted outcomes uncertain, with accurate guidance and regressions.
