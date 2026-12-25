@@ -65,6 +65,7 @@ declare
   action_id uuid;
   child_id uuid;
   next_id uuid;
+  lineage_ids uuid[];
   review_id uuid;
   child_review_id uuid;
   proposal_time timestamptz;
@@ -116,8 +117,8 @@ begin
   perform set_config('request.jwt.claim.sub', '', true);
   perform set_config('request.jwt.claim', '', true);
 
-  foreach mode in array array['paused', 'expired', 'rejected', 'edited', 'cancelled', 'foreign-run-job', 'executed',
-    'wrong-version', 'private-child', 'foreign-run-child', 'limit'] loop
+  foreach mode in array array['paused', 'expired', 'rejected', 'edited', 'cancelled', 'foreign-run-job', 'full-lineage',
+    'executed', 'wrong-version', 'private-child', 'foreign-run-child', 'limit'] loop
     target := gen_random_uuid();
     request_id := gen_random_uuid();
     run_id := gen_random_uuid();
@@ -192,11 +193,12 @@ begin
       reset role;
     end if;
 
-    if mode in ('private-child', 'foreign-run-child', 'limit') then
-      -- Direct inserts create histories the writers would reject or the reader must bound.
+    if mode in ('private-child', 'foreign-run-child', 'full-lineage', 'limit') then
+      -- Seed replacement chains at both sides of the receipt limit and with ineligible steps.
       child_id := action_id;
+      lineage_ids := array[action_id];
       prior_time := proposal_time;
-      for i in 1..(case when mode = 'limit' then 32 else 1 end) loop
+      for i in 1..(case mode when 'full-lineage' then 31 when 'limit' then 32 else 1 end) loop
         next_id := gen_random_uuid();
         next_time := prior_time + interval '1 second';
         insert into opencharter_private.agent_actions (
@@ -215,6 +217,7 @@ begin
           company_id, action_id, review_id, decided_by, decision, decided_at, replacement_action_id
         ) values (home, child_id, review_id, first_reviewer, 'edit', next_time, next_id);
         child_id := next_id;
+        lineage_ids := array_append(lineage_ids, next_id);
         prior_time := next_time;
       end loop;
     end if;
@@ -281,7 +284,11 @@ begin
     set local role service_role;
     execute read_sql into strict receipt;
     reset role;
-    expected_status := case when mode = 'paused' then 'pending' when mode = 'executed' then 'edited' else mode end;
+    expected_status := case
+      when mode = 'paused' then 'pending'
+      when mode in ('executed', 'full-lineage') then 'edited'
+      else mode
+    end;
     perform pg_temp.assert_history_receipt(receipt ->> 'company_id' = home::text
       and receipt ->> 'run_id' = run_id::text and receipt ->> 'request_id' = request_id::text
       and receipt #>> '{actions,0,action_id}' = action_id::text
@@ -290,7 +297,11 @@ begin
       and receipt #>> '{actions,0,obligation_revision}' = '1'
       and receipt #>> '{actions,0,evidence_document_id}' = documents[1]::text
       and receipt #>> '{actions,0,evidence_document_version_id}' = versions[1]::text
-      and jsonb_array_length(receipt -> 'actions') = case when child_id is null then 1 else 2 end,
+      and jsonb_array_length(receipt -> 'actions') = case
+        when mode = 'full-lineage' then 32
+        when child_id is null then 1
+        else 2
+      end,
       mode || ' exact original action and receipt count');
     if root_decision is not null then
       perform pg_temp.assert_history_receipt(receipt #>> '{actions,0,review_id}' = review_id::text
@@ -305,7 +316,16 @@ begin
         and receipt #>> '{actions,1,action_id}' = child_id::text
         and receipt #>> '{actions,1,evidence_document_version_id}' = versions[2]::text, 'exact replacement evidence');
     end if;
-    if mode = 'edited' then
+    if mode = 'full-lineage' then
+      perform pg_temp.assert_history_receipt((
+        select array_agg((entry ->> 'action_id')::uuid order by ordinal) = lineage_ids
+          and array_agg((entry ->> 'replacement_action_id')::uuid order by ordinal)
+            = array_append(lineage_ids[2:32], null::uuid)
+          and array_agg(entry ->> 'status' order by ordinal)
+            = array_append(array_fill('edited'::text, array[31]), 'pending')
+        from jsonb_array_elements(receipt -> 'actions') with ordinality as actions(entry, ordinal)
+      ), 'all 32 actions and replacement links in order through the pending leaf');
+    elsif mode = 'edited' then
       perform pg_temp.assert_history_receipt(receipt #>> '{actions,1,status}' = 'pending'
         and receipt #> '{actions,1,decision_id}' = 'null'::jsonb, 'edited action and independent pause');
     elsif mode = 'executed' then
