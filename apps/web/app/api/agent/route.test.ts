@@ -494,7 +494,12 @@ it("denies final output on a bearer change after evidence reads", async () => {
 
 it("rechecks the run after all evidence and denies a cancelled run", async () => {
   readStatus = "cancelled";
-  expect(await browserEvents(await submit())).toEqual([accepted, denied]);
+  const response = await submit();
+  expect(await browserEvents(response)).toEqual([accepted, denied]);
+
+  // T118 would accept the run now if the broker had stored the denied result.
+  readStatus = "succeeded";
+  await expectUnavailable(response.headers.get(assistantResultReferenceHeader));
   expect(mocks.obligation).toHaveBeenCalledTimes(2);
   expect(reads).toBe(2);
 });
@@ -511,7 +516,10 @@ it("withholds a forged fact from a correctly bound compromised worker", async ()
       }),
     );
   };
-  expect(await browserEvents(await submit())).toEqual([accepted, denied]);
+  const response = await submit();
+  expect(await browserEvents(response)).toEqual([accepted, denied]);
+  await expectUnavailable(response.headers.get(assistantResultReferenceHeader));
+  expect(mocks.obligation).toHaveBeenCalledTimes(2);
   expect(reads).toBe(1);
 });
 
