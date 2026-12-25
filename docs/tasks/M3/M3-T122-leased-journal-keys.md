@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind the poller to T121 leased key receipts. Reuse T120 exact decoding and verify both worker paths through the gateway.
 
 - in_review — PR #364 at 356686d. Hosted run 51739281546 passed. Independent review assigned. Check full-scale keys on the leased path. T129 covers the distinct T112 review receipt decoder.
+
+- in_review — APPROVE. Hosted run 51739281546 passed. Round 1 approved. Verified leased initialization, independent journal confirmation and encrypted decision recovery. T129 tracks the distinct Equity review decoder.
