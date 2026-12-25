@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #377 at e4a554c. Hosted run 51792640993 passed. Independent review assigned. The server verifies the T134 response through EOF and rechecks T132 grant and session before release.
 
 - changes_requested — Round 1 on PR #377. The web server trusts denial headers before receiving the full response. The oversize test also fails on length mismatch.
+
+- changes_requested — Fix 1 assigned at e4a554c. Verify empty 401 and 403 responses through EOF. Test interruptions, invalid denial framing and early rejection for an oversized length.
