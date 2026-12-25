@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T48-agent-eval-cases |
 | Base | milestone/M3 |
 | Depends on | T28, T29, T35 |
@@ -58,3 +58,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #358 at db65298. Hosted run 51718585845 passed. Independent review assigned. Round 3 checks exact model requests and negative oracle tests following deadline fallback.
 
 - in_review — APPROVE. Hosted run 51718585845 passed. Round 3 approved. The hosted gate requires all 21 offline evaluations including approval, scope, citation and deadline checks.
+
+- done — PR #358 squash-merged at 1edd694. Round 3 approved. The hosted gate requires all 21 offline evaluations including approval, scope, citation and deadline checks.
