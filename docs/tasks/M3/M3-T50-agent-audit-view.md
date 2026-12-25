@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T50-agent-audit-view |
 | Base | milestone/M3 |
 | Depends on | T17, T38, T43, T45, T46, T60, T106, T131, T132, T134, T135, T137 |
@@ -78,3 +78,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #381 at 4b32514. Hosted run 51812708650 passed. Independent review assigned. Round 2 checks fresh history verification after the web wait and both administrator denials while the initiator retains access.
 
 - in_review — APPROVE. Hosted run 51812708650 passed. Round 2 approved. Initiator-only run history requires matching audited projections across the session recheck. Verified grant changes, source changes and administrator denial.
+
+- done — PR #381 squash-merged at 0f5785e. Round 2 approved. Initiator-only run history requires matching audited projections across the session recheck. Verified grant changes, source changes and administrator denial.
