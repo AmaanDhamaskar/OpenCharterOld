@@ -8,7 +8,7 @@ import {
   type BindSweepOperations,
   createAgentJobAdapters,
 } from "../jobs/index.ts";
-import type { JournalKeyOptions } from "../journal/index.ts";
+import type { LeasedJournalKeyOptions } from "../journal/leased.ts";
 import {
   createSweepDetectorInputReader,
   type SweepComplianceClock,
@@ -21,7 +21,7 @@ export function createWorkerSweepRunner({
   compliance,
   env = process.env,
 }: {
-  journal: JournalKeyOptions;
+  journal: LeasedJournalKeyOptions;
   compliance: SweepComplianceClock;
   env?: NodeJS.ProcessEnv;
 }) {

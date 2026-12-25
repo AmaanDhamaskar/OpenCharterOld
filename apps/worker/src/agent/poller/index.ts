@@ -1,5 +1,4 @@
 import { loadMasterKey, type CompanyKeyWrapper } from "@opencharter/signing";
-import { createAgentRouteSupabase } from "../http/supabase.ts";
 import { agentJobClaimSchema } from "../invocations/index.ts";
 import { createWorkerDecisionContinuation } from "../resume/index.ts";
 import { createWorkerSweepRunner } from "../sweeps/index.ts";
@@ -30,15 +29,8 @@ export function createWorkerAgentPoller(
 
   const companyId = company.data;
   const queue = createAgentQueue(env, companyId);
-  const supabase = createAgentRouteSupabase(env);
-  if (!queue || !supabase) throw new Error();
-  const journal = {
-    companyKeys: companyKeys ?? loadMasterKey(),
-    readWrappedCompanyKey(id: string, signal: AbortSignal) {
-      if (id !== companyId) throw new Error();
-      return supabase.readWrappedCompanyKey(companyId, signal);
-    },
-  };
+  if (!queue) throw new Error();
+  const journal = { companyKeys: companyKeys ?? loadMasterKey() };
   const sweep = createWorkerSweepRunner({
     env,
     journal,

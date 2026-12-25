@@ -12,7 +12,7 @@ import {
   type TrackJobCleanup,
 } from "../invocations/index.ts";
 import { createAgentJobAdapters } from "../jobs/index.ts";
-import type { JournalKeyOptions } from "../journal/index.ts";
+import type { LeasedJournalKeyOptions } from "../journal/leased.ts";
 import {
   micros,
   type Outcome,
@@ -80,7 +80,7 @@ function verifyOutcome(
 export function createWorkerDecisionContinuation({
   env,
   ...journal
-}: JournalKeyOptions & { env: NodeJS.ProcessEnv }) {
+}: LeasedJournalKeyOptions & { env: NodeJS.ProcessEnv }) {
   const guard = createAgentInvocationGuard(env);
   const executeClaim = createAgentActionExecutor(env);
   if (!guard || !executeClaim) return null;

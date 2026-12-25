@@ -261,6 +261,11 @@ export async function sweepWorkerFixture(
           send(response, receipts[args.p_material]);
         } else response.writeHead(404).end();
         return;
+      case "resolve_agent_job_journal_key":
+        send(response, [
+          { company_id: companyId, run_id: runId, wrapped_key: wrappedKey },
+        ]);
+        return;
       case "read_agent_job_manifest": {
         const head = rows.length;
         const through = args.p_through_sequence ?? head;
@@ -318,7 +323,7 @@ export async function sweepWorkerFixture(
   if (!address || typeof address === "string") throw new Error();
   const url = `http://127.0.0.1:${address.port}`;
   const run = createWorkerSweepRunner({
-    journal: { companyKeys, readWrappedCompanyKey: async () => wrappedKey },
+    journal: { companyKeys },
     compliance: {
       now: () => new Date("2027-01-02T03:30:00Z"),
       timeZone: "America/New_York",

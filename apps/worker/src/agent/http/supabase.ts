@@ -16,12 +16,6 @@ const receipt = z.tuple([
     created_at: z.iso.datetime({ offset: true }),
   }),
 ]);
-const keys = z.tuple([
-  z.strictObject({
-    company_id: id,
-    wrapped_key: z.record(z.string(), z.unknown()),
-  }),
-]);
 const jsonType =
   /^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?$/iu;
 const replyBytes = 4096;
@@ -111,19 +105,6 @@ export function createAgentRouteSupabase(env: NodeJS.ProcessEnv) {
   }
 
   return {
-    async readWrappedCompanyKey(companyId: string, signal: AbortSignal) {
-      if (!id.safeParse(companyId).success) throw new AgentRouteDenied();
-      const url = new URL("/rest/v1/company_keys", origin);
-      url.search = new URLSearchParams({
-        select: "company_id,wrapped_key",
-        company_id: "eq." + companyId,
-        limit: "2",
-      }).toString();
-      const [row] = keys.parse(await lookup(url, service, service, signal));
-      if (row.company_id !== companyId) throw new AgentRouteDenied();
-      return row.wrapped_key;
-    },
-
     async confirmRegistration(
       request: AgentWireRequest,
       accessToken: string,

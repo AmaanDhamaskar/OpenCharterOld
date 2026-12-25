@@ -1,4 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import type {
+  CompanyKeyWrapper,
+  WrappedCompanyKey,
+} from "@opencharter/signing";
 import { z } from "zod";
 import { actionResolution } from "../actions/schema.ts";
 import { createActionTransport } from "../actions/transport.ts";
@@ -8,6 +13,10 @@ import {
   bindInteractiveKeyInitializer,
   type InteractiveKeyInitializer,
 } from "../journal/interactive-key.ts";
+import {
+  readJournalKeyReceipt,
+  wrapJournalKeyCandidate,
+} from "../journal/key-receipt.ts";
 import {
   claimsSchema,
   sessionSchema,
@@ -81,6 +90,13 @@ const statusSchema = z.enum(["succeeded", "failed", "cancelled"]);
 type Receipt = z.output<typeof receiptSchema>;
 type OwnedJobJournalRequest = JobJournalRequest & {
   readonly check: () => void;
+  readKey(
+    companyId: string,
+    runId: string,
+    companyKeys: CompanyKeyWrapper,
+    signal: AbortSignal,
+    allowInitialize: boolean,
+  ): Promise<unknown>;
 };
 type BindSweepBudget = (
   binding: unknown,
@@ -740,8 +756,71 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
               outstandingWork--;
             }
           };
+          const readKey: OwnedJobJournalRequest["readKey"] = (
+            companyId,
+            runId,
+            companyKeys,
+            parent,
+            allowInitialize,
+          ) =>
+            track(async () => {
+              try {
+                if (companyId !== job.company_id || runId !== job.run_id) {
+                  throw unavailable();
+                }
+                if (job.kind === "action_resume" && actionId === null) {
+                  await resolvedAction(parent);
+                }
+
+                async function resolve(candidate?: WrappedCompanyKey) {
+                  const reply = await whileOwned(parent, (signal, check) =>
+                    post(
+                      {
+                        operation: "journalKey",
+                        args: {
+                          ...lease,
+                          p_invocation_id: grant.invocation_id,
+                          p_fence: fence,
+                          p_action_id: actionId,
+                          p_decision_id: decisionId,
+                          ...(candidate && { p_wrapped_key: candidate }),
+                        },
+                      },
+                      signal,
+                      check,
+                    ),
+                  );
+                  if (!reply) return null;
+                  const payload = JSON.stringify(reply.rows);
+                  if (privateValues.some((value) => payload.includes(value))) {
+                    throw unavailable();
+                  }
+                  return readJournalKeyReceipt(reply.rows, companyId, runId);
+                }
+
+                const stored = await resolve();
+                if (stored) return stored;
+                if (!allowInitialize || job.kind === "action_resume") {
+                  throw unavailable();
+                }
+                checkActive();
+                parent.throwIfAborted();
+                const candidate = wrapJournalKeyCandidate(
+                  companyKeys,
+                  companyId,
+                );
+                const proposed = await resolve(candidate);
+                const confirmed = await resolve();
+                if (!proposed || !isDeepStrictEqual(proposed, confirmed)) {
+                  throw unavailable();
+                }
+                return confirmed;
+              } catch {
+                throw unavailable();
+              }
+            });
           journalRequest = Object.freeze(
-            Object.assign(requestJournal, { check: checkActive }),
+            Object.assign(requestJournal, { check: checkActive, readKey }),
           );
         }
       } catch {

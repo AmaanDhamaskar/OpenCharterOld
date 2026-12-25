@@ -302,6 +302,11 @@ export async function continuationFixture(cleanups: (() => Promise<void>)[]) {
         state.lineageReads++;
         state.onLineage();
         return;
+      case "resolve_agent_job_journal_key":
+        send(response, [
+          { company_id: companyId, run_id: runId, wrapped_key: wrapped },
+        ]);
+        return;
       case "read_agent_job_manifest": {
         const through = args.p_through_sequence ?? head;
         const last = Math.min(through, args.p_after_sequence + args.p_limit);
@@ -408,7 +413,6 @@ export async function continuationFixture(cleanups: (() => Promise<void>)[]) {
       AGENT_INVOCATION_COMMIT_ONLY_GATEWAY: url,
     },
     companyKeys,
-    readWrappedCompanyKey: async () => wrapped,
   };
 
   return {
