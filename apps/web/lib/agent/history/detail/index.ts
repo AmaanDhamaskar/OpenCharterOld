@@ -1,6 +1,7 @@
 import "server-only";
 
 import { agentHistoryLimits } from "@opencharter/core";
+import { isDeepStrictEqual } from "node:util";
 import { AgentRunError } from "../../run/transport.ts";
 import { authorizeAgentHistoryRun } from "../discovery/index.ts";
 import { createHistoryWorkerTransport } from "./transport.ts";
@@ -36,9 +37,16 @@ export async function readAgentHistoryDetail(
       expiry = AbortSignal.timeout(remaining);
     }
     const liveSignal = expiry ? AbortSignal.any([signal, expiry]) : signal;
-    const detail = await request(worker.selection, worker.bearer, liveSignal);
+    const initial = await request(worker.selection, worker.bearer, liveSignal);
     check();
     await authority.recheck(liveSignal);
+    check();
+
+    // T133 checks the live session, grant, sources and audited head together.
+    // The web recheck awaited after the first observation, so read them again.
+    const detail = await request(worker.selection, worker.bearer, liveSignal);
+    if (!isDeepStrictEqual(initial, detail))
+      throw new AgentRunError("unavailable");
     check();
     return detail;
   } catch (error) {

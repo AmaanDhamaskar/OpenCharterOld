@@ -546,6 +546,7 @@ async function run() {
         await verifyInvocationGateway(gatewayFixture);
         process.stdout.write("Disposable invocation gateway checks passed.\n");
         await verifyHistoryAuditCommits(gatewayFixture);
+        process.stdout.write("Disposable history gateway checks passed.\n");
 
         const extractionCompanyId = withExtraction
           ? await createExtractionCompany(projectId, workdir)
@@ -575,6 +576,8 @@ async function run() {
               officeRoot: office,
               extractionCompanyId,
             });
+            environments.web.WEB_AGENT_HISTORY_ENABLED = "1";
+            environments.worker.WORKER_AGENT_HISTORY_ENABLED = "1";
             const fixtures = await createEncryptedFixtures(
               projectId,
               workdir,

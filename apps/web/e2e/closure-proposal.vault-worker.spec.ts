@@ -1,4 +1,9 @@
 import type { Page } from "@playwright/test";
+import {
+  expectHistoryHiddenFromViewer,
+  verifyClosureHistory,
+  verifyHistoryGrantChanges,
+} from "./agent-history.fixture";
 import { expectAssistantReply } from "./assistant-response.fixture";
 import { authBrowserSettings } from "./auth-environment";
 import { expect, signIn, test } from "./auth.fixture";
@@ -319,10 +324,11 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
   page,
   browser,
   baseURL,
+  createCompany,
   createUser,
   authEnvironment,
 }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   const { companyId, closure: evidence } = authBrowserSettings().agentFixture;
   const proposer = await createUser({
     companyId,
@@ -668,6 +674,50 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
       "href",
       `/compliance/vault/${evidence.documentId}/versions/${versionId}`,
     );
+
+    await page.bringToFront();
+    const runId = await verifyClosureHistory({
+      page,
+      query: authEnvironment.query,
+      companyId,
+      actorId: proposer.id,
+      actionId: edited.actionId,
+      originalVersionId: evidence.versionId,
+      replacementVersionId: versionId,
+      executionId: execution(),
+      deciderId: admin.id,
+    });
+    const sameCompanyAdmin = await createUser({
+      companyId,
+      role: "admin",
+      workspaceScopes: [],
+    });
+    const otherCompany = await createCompany(
+      "Fictional Separate History Company",
+    );
+    const outsider = await createUser({
+      companyId: otherCompany,
+      role: "admin",
+      workspaceScopes: [],
+    });
+    for (const viewer of [sameCompanyAdmin, outsider]) {
+      const history = await browser.newPage({ baseURL });
+      try {
+        await signIn(history, viewer);
+        await expectHistoryHiddenFromViewer(history, runId);
+      } finally {
+        await history.close();
+      }
+    }
+
+    await page.bringToFront();
+    await verifyHistoryGrantChanges({
+      page,
+      query: authEnvironment.query,
+      companyId,
+      actorId: proposer.id,
+      runId,
+    });
   } finally {
     await inbox.close();
   }

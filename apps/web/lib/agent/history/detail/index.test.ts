@@ -104,7 +104,7 @@ beforeEach(() => {
       ]);
     }
     expect(url.pathname).toBe("/rest/v1/rpc/read_agent_run");
-    readRun();
+    await readRun();
     if (!grantLive) return new Response(null, { status: 403 });
     return Response.json([
       {
@@ -189,7 +189,7 @@ it("sends exactly the pinned T132 selection and releases only the bound public d
     socket.end(reply.subarray(11));
   });
   await expect(read()).resolves.toEqual(detail);
-  expect(requested).toHaveBeenCalledTimes(1);
+  expect(requested).toHaveBeenCalledTimes(2);
   const expected = JSON.stringify(selection);
   expect(requested).toHaveBeenCalledWith({
     url: agentHistoryPath,
@@ -208,6 +208,7 @@ it("sends exactly the pinned T132 selection and releases only the bound public d
     },
     body: expect.any(String),
   });
+  expect(requested.mock.calls[1]).toEqual(requested.mock.calls[0]);
   const sent: string = requested.mock.calls[0][0].body;
   const parsed: unknown = JSON.parse(sent);
   expect(parsed).toEqual(selection);
@@ -256,6 +257,38 @@ it("denies a grant revoked during the worker wait", async () => {
   await expect(read()).rejects.toThrow(/^forbidden$/u);
   expect(requested).toHaveBeenCalledTimes(1);
   expect(readRun).toHaveBeenCalledTimes(3);
+});
+
+it("denies detail when a source becomes ineligible during the final web grant wait", async () => {
+  let eligible = true;
+  readRun.mockImplementation(async () => {
+    if (readRun.mock.calls.length !== 4) return;
+    expect(requested).toHaveBeenCalledTimes(1);
+    await new Promise<void>((resolve) => {
+      setImmediate(() => {
+        eligible = false;
+        resolve();
+      });
+    });
+  });
+  await worker((socket) => {
+    socket.end(eligible ? response() : emptyResponse(403));
+  });
+  await expect(read()).rejects.toThrow(/^forbidden$/u);
+  expect(readRun).toHaveBeenCalledTimes(4);
+  expect(requested).toHaveBeenCalledTimes(2);
+});
+
+it("withholds detail when the fresh projection differs under the same binding", async () => {
+  const changed = Buffer.from(
+    encodeAgentHistoryResponse(selection, { ...detail, history: null })!,
+  );
+  await worker((socket) => {
+    socket.end(response(requested.mock.calls.length === 1 ? payload : changed));
+  });
+  await expect(read()).rejects.toThrow(/^unavailable$/u);
+  expect(readRun).toHaveBeenCalledTimes(4);
+  expect(requested).toHaveBeenCalledTimes(2);
 });
 
 it.each([
@@ -420,17 +453,18 @@ it("rejects a denial interrupted before EOF", async () => {
 });
 
 it.each([
-  ["caller", "cancelled"],
-  ["deadline", "timeout"],
-  ["viewer expiry", "unauthenticated"],
-] as const)("cancels a partial response on %s", async (source, code) => {
+  [1, "caller", "cancelled"],
+  [1, "deadline", "timeout"],
+  [1, "viewer expiry", "unauthenticated"],
+  [2, "deadline", "timeout"],
+] as const)("cancels partial reply %i on %s", async (reply, source, code) => {
   const caller = new AbortController();
   const deadline = new AbortController();
   const expiry = new AbortController();
   const nativeTimeout = AbortSignal.timeout;
-  vi.spyOn(AbortSignal, "timeout").mockImplementation((milliseconds) => {
-    if (milliseconds === agentHistoryLimits.deadlineMs) return deadline.signal;
-    if (milliseconds === 10_000) return nativeTimeout(milliseconds);
+  const timeouts = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    if (ms === agentHistoryLimits.deadlineMs) return deadline.signal;
+    if (ms === 10_000) return nativeTimeout(ms);
     return expiry.signal;
   });
   let announceResponse: (socket: Socket) => void;
@@ -438,6 +472,10 @@ it.each([
     announceResponse = resolve;
   });
   await worker((socket) => {
+    if (requested.mock.calls.length < reply) {
+      socket.end(response());
+      return;
+    }
     socket.write(response().subarray(0, -1));
     announceResponse(socket);
   });
@@ -453,7 +491,10 @@ it.each([
   controller.abort(new Error("private cancellation reason"));
   await checked;
   await closed;
-  expect(readRun).toHaveBeenCalledTimes(2);
+  expect(readRun).toHaveBeenCalledTimes(reply * 2);
+  expect(
+    timeouts.mock.calls.filter(([ms]) => ms === agentHistoryLimits.deadlineMs),
+  ).toHaveLength(1);
 });
 
 it("rejects once the viewer has expired, before releasing a complete reply", async () => {
