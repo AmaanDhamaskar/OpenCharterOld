@@ -38,9 +38,9 @@ it("source-tool_result", async () => {
   const row = {
     id: id(72),
     company_id: run.companyId,
+    revision: 1,
     title: "Fictional deadline",
     due_on: "2028-02-29",
-    revision: 1,
     status: "open",
     source_type: "manual",
     rule_reference: "Fictional internal rule",
