@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 42a886d. Verify the exact grant and live session in the final scoped database check on both paths. Test revocation during the last session lookup.
 
 - in_review — PR #373 at 2c57ed6. Hosted run 51775203733 passed. Independent review assigned. Round 2 rechecks the live session and grant together after session lookup for both list and detail.
+
+- in_review — APPROVE. Hosted run 51775203733 passed. Round 2 approved. List and detail verify the live session and grant together after the final web session lookup.
