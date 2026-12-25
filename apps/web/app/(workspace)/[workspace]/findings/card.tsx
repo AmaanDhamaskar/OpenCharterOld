@@ -92,14 +92,14 @@ export function FindingCard({
               href={
                 row.workspace_scope === "compliance"
                   ? obligationPath(row.source_id)
-                  : "/equity"
+                  : `/equity/findings/${row.source_id}`
               }
               prefetch={false}
               className={linkClass}
             >
               {row.workspace_scope === "compliance"
                 ? "Open obligation"
-                : "Open Equity records"}
+                : "Open posted transaction"}
             </Link>
           </dd>
         </div>

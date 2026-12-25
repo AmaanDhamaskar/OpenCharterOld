@@ -9,9 +9,11 @@ page and checks the current signed-in session and workspace grant again.
 The inbox shows the severity, recorded deadline when known, last detection,
 source record, finding version and suggested next step. Findings belong to the
 workspace and have no assigned individual owner. An obligation link opens the
-exact manual obligation. An Equity finding identifies the posted row and links
-to Equity records. If the filing includes eligible instrument evidence, the
-Vault link opens the exact document version through its own authorized reader.
+exact manual obligation. An Equity link uses the verified Equity reader to open
+the exact posted transaction under current access. It shows the OCF identifier,
+ledger row ID, posting revision and line, and the posted OCF record. If the
+filing includes eligible instrument evidence, the Vault link opens the exact
+document version through its own authorized reader.
 If a source is removed or access changes, the destination rechecks access and
 the next inbox read filters the finding. The inbox displays the deterministic
 next step as text. Sweep explanations remain in the encrypted run journal.

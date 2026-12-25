@@ -22,7 +22,7 @@ export function PrivateEquityView({
   pending,
   unavailable,
 }: {
-  pathname: "/equity" | "/holdings";
+  pathname: "/equity" | "/holdings" | `/equity/findings/${string}`;
   openAction: (search: string) => Promise<ReactNode>;
   pending: string;
   unavailable: string;

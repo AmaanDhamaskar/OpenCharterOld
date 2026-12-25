@@ -335,6 +335,82 @@ test("shows scheduled and targeted findings and dismisses exact facts", async ({
   }
 });
 
+test("pages through findings and refreshes to the first page", async ({
+  page,
+  createCompany,
+  createUser,
+  authEnvironment: { query },
+}) => {
+  const pagingCompany = await createCompany("Fictional findings pagination");
+  const admin = await createUser({
+    companyId: pagingCompany,
+    role: "admin",
+    workspaceScopes: [],
+  });
+  const due = civilDay(2);
+  // The sweep paths are covered above. Seed one more finding than a full page.
+  query(`
+    with obligations as (
+      insert into public.obligations (
+        company_id, title, kind, due_on, owner_id, rule_reference, source_citation,
+        last_reviewed_on, created_at, updated_at, created_by
+      )
+      select '${pagingCompany}', 'Fictional deadline ' || n, 'deadline', '${due}', '${admin.id}',
+        'Fictional rule', 'Fictional source', current_date, now(), now(), '${admin.id}'
+      from generate_series(1, 26) as series(n)
+      returning company_id, id, revision, due_on
+    ), findings as (
+      insert into opencharter_private.agent_findings (
+        company_id, workspace_scope, source_id, fact_key, version,
+        source_fact_version, severity, last_detected_at
+      )
+      select company_id, 'compliance', id,
+        concat_ws(':', 'compliance', 'manual_deadline', company_id, id),
+        1, to_jsonb(revision::text || ':' || to_char(due_on, 'YYYY-MM-DD')), 'medium', now()
+      from obligations
+      returning company_id, id, version, source_fact_version
+    )
+    insert into opencharter_private.agent_finding_versions (
+      company_id, finding_id, version, fact_version, deadline, proposed_next_step, recorded_at
+    )
+    select company_id, id, version, source_fact_version, '${due}',
+      'Review the deadline with the designated reviewer.', now()
+    from findings;
+  `);
+  const sources = z
+    .array(z.uuidv4())
+    .length(26)
+    .parse(
+      JSON.parse(
+        query(`
+          select jsonb_agg(source_id order by id) from opencharter_private.agent_findings
+          where company_id = '${pagingCompany}' and workspace_scope = 'compliance';
+        `),
+      ),
+    );
+  const first = sources[0]!;
+  const last = sources[25]!;
+
+  await signIn(page, admin);
+  await page.goto(route);
+  const cards = page.getByRole("article");
+  const next = page.getByRole("button", { name: "Next findings page" });
+  await expect(cards).toHaveCount(25);
+  await expect(cards.first()).toContainText(first);
+  await expect(finding(page, last)).toHaveCount(0);
+
+  await next.press("Enter");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText(last);
+  await expect(next).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Refresh findings" }).press("Enter");
+  await expect(cards).toHaveCount(25);
+  await expect(cards.first()).toContainText(first);
+  await expect(finding(page, last)).toHaveCount(0);
+  await expect(next).toBeVisible();
+});
+
 test("keeps privileged Equity evidence out of the findings inbox", async ({
   page,
   browser,
@@ -356,7 +432,7 @@ test("keeps privileged Equity evidence out of the findings inbox", async ({
   const document = randomUUID();
   const version = randomUUID();
   const title = "Fictional sweep instrument";
-  const { objects, issuanceA } = dashboardFixture;
+  const { objects, issuanceA, issuanceB } = dashboardFixture;
   const evidence = [
     {
       transaction_id: issuanceA.id,
@@ -431,11 +507,35 @@ test("keeps privileged Equity evidence out of the findings inbox", async ({
     `);
   }
   await expect.poll(filings, { timeout: 45_000 }).toBe("1");
+  const rowId = z.uuidv4().parse(
+    query(`
+      select id from public.ocf_objects
+      where company_id = '${companyId}' and ocf_id = '${issuanceB.id}';
+    `),
+  );
+  const transaction = `${equity}/${rowId}`;
 
   const operator = await browser.newPage({ baseURL });
   try {
     await signIn(operator, finance);
     await operator.goto(equity);
+    const sourceLink = operator
+      .getByRole("article", { name: "Missing instrument evidence" })
+      .filter({ hasText: rowId })
+      .getByRole("link", { name: "Open posted transaction" });
+    await expect(sourceLink).toHaveAttribute("href", transaction);
+    await sourceLink.press("Enter");
+    await expect(operator).toHaveURL(transaction);
+    await expect(operator.getByText(issuanceB.id, { exact: true })).toBeVisible();
+    await expect(operator.getByText(rowId, { exact: true })).toBeVisible();
+    await expect(
+      operator.getByText(issuanceA.id, { exact: true }),
+    ).toHaveCount(0);
+    await operator
+      .getByRole("link", { name: "Back to Equity findings" })
+      .press("Enter");
+    await expect(operator).toHaveURL(equity);
+
     const card = operator.getByRole("article", { name: instrumentName });
     const evidenceLink = card.getByRole("link", {
       name: "Open exact instrument version",
@@ -476,6 +576,18 @@ test("keeps privileged Equity evidence out of the findings inbox", async ({
     await expect(adminConsent.first()).toBeVisible();
     const adminCard = page.getByRole("article", { name: instrumentName });
     await expect(adminCard).toHaveCount(0);
+
+    query(`
+      update public.memberships set workspace_scopes = array['compliance']
+      where company_id = '${companyId}' and user_id = '${finance.id}';
+    `);
+    await operator.goto(transaction);
+    await expect(
+      operator.getByRole("heading", { name: "Page unavailable" }),
+    ).toBeVisible();
+    await expect(
+      operator.getByText(issuanceB.id, { exact: true }),
+    ).toHaveCount(0);
   } finally {
     await operator.close();
   }
