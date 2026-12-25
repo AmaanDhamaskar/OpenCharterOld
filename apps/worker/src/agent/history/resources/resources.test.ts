@@ -58,8 +58,9 @@ test("reauthorizes partial and draft excerpts through committed exact-page audit
   const { f, input, check } = await vaultHistory();
   const start = f.audits.length;
   await expect(check(input)).resolves.toBe(true);
+  const audits = f.audits.slice(start);
   expect(
-    f.audits.slice(start).map(({ procedure, args }) => [
+    audits.map(({ procedure, args }) => [
       procedure,
       args.p_purpose,
       args.p_derivative,
@@ -69,9 +70,8 @@ test("reauthorizes partial and draft excerpts through committed exact-page audit
     [derivative, "review", "suggestions"],
     [decisions, undefined, undefined],
   ]);
-  expect(f.calls.map(({ procedure }) => procedure)).not.toContain(
-    "read_agent_run",
-  );
+  const calls = f.calls.map(({ procedure }) => procedure);
+  expect(calls).not.toContain("read_agent_run");
   const { projection } = input;
   await expect(
     check({
