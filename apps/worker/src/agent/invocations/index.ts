@@ -121,6 +121,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
   }
   const post = transport;
   const verifyUser = journal.verifyUser;
+  const journalRpc = journal.rpc;
   const resolveAction = actions.resolve;
   const journals = new WeakMap<
     RunInvocationOwnership,
@@ -375,7 +376,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
               await verify(parent);
               return request(
                 (signal, checkDispatch) =>
-                  journal.rpc(
+                  journalRpc(
                     "key",
                     {
                       ...scope,

@@ -1,9 +1,9 @@
 # Private worker assistant graph
 
 Create the private `createWorkerAssistant` entry point with the worker’s
-Supabase environment, company key wrapper, trusted
-`readWrappedCompanyKey(companyId, signal)` resolver and offline financing
-interpreter. Pass the authenticated transport’s exact accepted registration
+Supabase environment, company key wrapper and offline financing interpreter.
+The journal resolves the wrapped key using the authorized run binding.
+Pass the authenticated transport’s exact accepted registration
 separately from the T39 request bytes. The registration includes the original
 Auth session ID, a current bearer for that session and any independently
 accepted Compliance selection. Keep the registration in server memory and
@@ -64,7 +64,8 @@ for a terminal run viewed by the same actor from a later session. Sensitive
 history release still requires the separate audit and confirmation.
 
 Deploy migration 05210 and keep the existing `APP_ENCRYPTION_KEY`, service-role
-credential and verified commit-only gateway settings. The existing dependencies and licences apply. The hosted probe verifies direct table denial,
+credential and verified commit-only gateway settings. The existing dependencies
+and licences apply. The hosted probe verifies direct table denial,
 a new key on a company with no key, encrypted checkpoints, a cited answer,
 missing evidence, and authentication of terminal journal data from a later
 Auth session. See [journal keys](agent-journal-keys.md).

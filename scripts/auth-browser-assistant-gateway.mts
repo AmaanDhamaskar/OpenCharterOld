@@ -168,19 +168,17 @@ export async function verifyAssistantGateway({
     );
     const plaintext = Buffer.from("Fictional checkpoint transport probe");
     try {
-      const readOnlyDenied = await journal
-        .prepare(
-          probeSession,
-          { sequence: 1, purpose: "checkpoint" },
-          plaintext,
-          owner.signal,
-        )
-        .then(
-          () => false,
-          (error: unknown) =>
-            error instanceof AgentJournalError &&
-            error.code === "unavailable",
-        );
+      const pending = journal.prepare(
+        probeSession,
+        { sequence: 1, purpose: "checkpoint" },
+        plaintext,
+        owner.signal,
+      );
+      const readOnlyDenied = await pending.then(
+        () => false,
+        (error: unknown) =>
+          error instanceof AgentJournalError && error.code === "unavailable",
+      );
       requireCheck(
         readOnlyDenied,
         "A read-only journal lookup accepted a missing company key.",
@@ -294,10 +292,7 @@ export async function verifyAssistantGateway({
       p_wrapped_key: wrapped,
     },
   );
-  requireCheck(
-    selected.ok,
-    "Vault could not open the initialized company key.",
-  );
+  requireCheck(selected.ok, "Vault could not open the initialized company key.");
   const stored: unknown = await selected.json();
   requireCheck(
     !isDeepStrictEqual(stored, wrapped),
