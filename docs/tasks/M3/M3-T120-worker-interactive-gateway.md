@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | blocked |
 | Branch | task/M3-T120-worker-interactive-gateway |
 | Base | milestone/M3 |
 | Depends on | T17, T40, T78, T84, T88, T121 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Reproduce the empty journal through T84 against the production worker and disposable gateway, correct the verified cause and retain the regression.
 
 - in_progress — Also depends on M3-T121. Use the verified T121 interactive journal path for T40 and T88 including closure. Remove temporary environment provisioning. Preserve a regression for direct denial.
+
+- blocked — PR #352 at 50c5ee3. Direct company key lookup denied by 00700. Run 51703169399 verified citation, incomplete answer and committed checkpoints with the correct fixture key. Temporary deployment configuration removed. Resume after T121 and verify with production resolution.
