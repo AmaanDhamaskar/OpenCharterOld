@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T45-approval-inbox |
 | Base | milestone/M3 |
 | Depends on | T29, T38, T43, T44, T122, T128 |
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — T128 owns deliberate proposal submission. T45 owns inbox review, decisions, recovery and the full execution walkthrough.
 
 - in_progress — Use T128 evidence selection and T44 committed receipts for inbox decisions. Exercise the production poller with the disposable browser fixture.
+
+- in_review — PR #371 at e955008. Hosted run 51771366330 passed. Independent review assigned. Authenticated inbox and production poller demonstrated rejection, edit, separate approval and one execution with the selected version.
