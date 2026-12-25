@@ -1,0 +1,42 @@
+# M3-T139 Guard Agent worker RPCs before credentials leave the process
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T139-worker-agent-rpc-privacy |
+| Base | milestone/M3 |
+| Depends on | T138 |
+| Requirements | AG-1, AG-3, AG-5, AG-6, AG-7, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Resolve the first finding in [security audit round 2](../../reviews/M3-security.md) across direct agent worker network operations.
+
+## Scope
+
+Direct transports under apps/worker/src/agent only, their dedicated tests and docs/agent-privacy.md. T141 handles the lower level shared worker transports. Do not change the core guard, shared transports or model registration.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the T138 guard at point of use before each credentialed network request inside the agent worker. Cover polling, action execution, findings, invocations, proposals, journal, history, Vault selection, Compliance and the route Supabase client. Keep HTTPS peer verification mandatory, including rejecting insecure ambient TLS settings for fetch. Preserve supported local loopback, cancellation, timeouts, cleanup, error redaction and normal agent operation.
+- [ ] Verify the guard across transports including retries with mock or loopback tests and synthetic settings. Prove that neither a poll nor an action resolution or execution can send service credentials under unsafe settings, including settings introduced after client creation. Check normal calls and keep real secrets and request data out of all output.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Audit round 2 requires guard coverage beyond the three T138 paths.

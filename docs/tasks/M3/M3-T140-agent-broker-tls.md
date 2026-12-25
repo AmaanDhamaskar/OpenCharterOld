@@ -1,0 +1,42 @@
+# M3-T140 Require authenticated TLS for the private assistant broker
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T140-agent-broker-tls |
+| Base | milestone/M3 |
+| Depends on | T138 |
+| Requirements | AG-1, AG-5, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Resolve the second finding in [security audit round 2](../../reviews/M3-security.md). Protect the broker's worker secret and initiating bearer even when ambient Node settings are unsafe.
+
+## Scope
+
+apps/web/lib/agent server-side broker and related Agent web transports, dedicated tests and docs/agent-web.md. No shared auth or core package changes. Preserve the established history TLS checks.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Explicitly verify HTTPS certificates and hostname for the private broker. Verify rejection of an untrusted certificate with a synthetic isolated loopback TLS test under NODE_TLS_REJECT_UNAUTHORIZED=0. No credentials may reach the test peer. Generate and discard test keys locally without logging or committing them. Keep ordinary verified HTTPS and the authorized loopback HTTP development path usable.
+- [ ] Review the other credentialed web Agent transports for the same exposure. Prevent unsafe credentialed forwarding, including at agent-specific Supabase requests under insecure ambient TLS or network diagnostics. Retain T138 protections, bounded waits, fixed errors, authorization and session checks. Test normal and denied paths.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Protect the private broker and related web Agent requests under unsafe TLS configuration.
