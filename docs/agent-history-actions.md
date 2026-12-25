@@ -44,6 +44,40 @@ authenticated replacement result against the matching row. A T124 projection and
 these receipts stay private until T106 completes its current resource, journal-head,
 authority and confirmed audit checks.
 
+## Match recovered closure history to current receipts
+
+T106 calls `verifyClosureHistoryReceipts` with the independently verified T105
+registration, verified claims from the current viewer, and T124's authenticated
+recovery. The original session stays with recovery. The validator derives the
+exact RPC arguments from the registered actor and grant and the recovered root.
+An empty or interrupted graph with no recovered proposal yields no action
+projection and needs no receipt call.
+
+Provide a commit-only service RPC for `read_agent_history_action_receipts` that
+honors the supplied abort signal and enforces the supplied 64 KiB limit while
+reading the successful UTF-8 response. The validator parses the JSON object
+with duplicate-key rejection and allows at most 32 linked actions. It checks
+proposal windows, edit times, evidence versions, decision and review identities,
+and job and execution fields. T123 supplies the current status from its database
+snapshot. The worker compares timestamps at microsecond precision.
+
+The private result retains that snapshot's action receipts and job status
+alongside graph progress and authenticated outcome status. An edit's receipt can
+exist while the original graph is paused. Replacement results are matched to
+the corresponding action independently of journal order. If the current receipt
+shows execution, the validator also requires the corresponding authenticated
+T26 result with the exact decision, approver, evidence, execution time and next
+obligation revision. A saved expiry can coexist with a later cancellation of
+the same unexecuted approval. A missing execution result, substituted evidence
+or inconsistent reply withholds the projection.
+
+Before any release, repeat the receipt verification with fresh T123 data and
+compare the private result. Also recheck T105 authority, current resource
+eligibility and the authenticated journal head, and confirm the committed audit
+in a separate request. A changed result requires fresh verification before
+release. Keep the private receipts and graph progress inside the worker and
+filter unavailable evidence and its references. History remains read-only.
+
 ## Deployment and verification
 
 Apply migration 05220 after 05210. Use the existing commit-only PostgREST gateway and
@@ -51,7 +85,8 @@ worker service credential. The receipt call makes no writes and acquires no
 invocation or job lease. It returns no session or lease identifiers, document
 contents, or unrelated reviews. T100 and T114 retain their own authorization.
 Database tests run on isolated Supabase and roll back their fixtures.
-The change adds no configuration or dependencies and uses AGPL-3.0-or-later.
+The validator adds no configuration or dependencies. OpenCharter uses
+AGPL-3.0-or-later and the existing Zod dependency uses MIT.
 
 [T105 history access](agent-history-access.md) ·
 [T104 history projection](agent-history-projection.md) ·
