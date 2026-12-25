@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import {
+  closureApprovalGraphData,
+  compileClosureApprovalGraph,
   createAssistantGraph,
   JournalCheckpointSaver,
   type AssistantReadModel,
@@ -3066,6 +3068,59 @@ describe("private worker closure invocation", () => {
     );
     f.rows.pop();
 
+    const paused = await recoverInteractiveAgentHistory(input);
+    const projection = paused.projection;
+    if (projection?.kind !== "closure" || !projection.pause) throw new Error();
+    const rootOutcome = {
+      ...outcome,
+      action_id: closureActionId,
+      decision_id: assistantId(51),
+      job_id: assistantId(52),
+      review_id: assistantId(53),
+      replacement_action_id: outcome.action_id,
+      status: "edited",
+    };
+    const saver = new JournalCheckpointSaver(
+      runId,
+      f.bind(),
+      closureApprovalGraphData,
+    );
+    const graph = compileClosureApprovalGraph(saver, {
+      kind: "decision",
+      signal: input.signal,
+      job: {
+        company_id: companyId,
+        run_id: runId,
+        decision_id: rootOutcome.decision_id,
+        job_id: rootOutcome.job_id,
+      },
+      verify: async () => {},
+      resolve: async () => rootOutcome,
+      execute: async () => {
+        throw new Error("An edit does not execute the root action");
+      },
+    });
+    await saver.resume(
+      graph,
+      projection.pause.checkpointId,
+      projection.pause.interruptId,
+      rootOutcome.decision_id,
+      input.signal,
+    );
+    f.invocation.state.terminal = "succeeded";
+    const appends = f.state.appends.length;
+    await expect(recoverInteractiveAgentHistory(input)).resolves.toMatchObject({
+      revision: f.rows.length,
+      runStatus: "succeeded",
+      projection: {
+        kind: "closure",
+        complete: true,
+        decisionId: rootOutcome.decision_id,
+        outcome: rootOutcome,
+      },
+      replacementOutputs: [{ rootActionId: closureActionId, outcome }],
+    });
+
     const records = await f.bind().read();
     const substituted = records.records[0].replace(
       membershipUpdatedAt,
@@ -3077,7 +3132,7 @@ describe("private worker closure invocation", () => {
     );
     expect(f.invocation.state.calls).toHaveLength(calls);
     expect(f.state.proposeRequests).toEqual([closureRequestId]);
-    expect(f.state.appends).toHaveLength(revision);
+    expect(f.state.appends).toHaveLength(appends);
   });
 
   it("rejects a substituted request or run", async () => {

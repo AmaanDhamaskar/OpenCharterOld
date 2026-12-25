@@ -142,7 +142,8 @@ function reconstruct(first: Checkpoint, binding: AgentWireRequest["binding"]) {
   }
 
   const saved = assistantInput.parse(input);
-  if (Buffer.byteLength(saved.request) > agentWireLimits.requestBytes) invalid();
+  if (Buffer.byteLength(saved.request) > agentWireLimits.requestBytes)
+    invalid();
   const requestBytes = Buffer.from(saved.request, "utf8");
   try {
     const request = parseAgentRequest(requestBytes);
@@ -225,7 +226,10 @@ export async function recoverInteractiveAgentHistory({
   signal: AbortSignal;
 }) {
   const deadline = performance.now() + deadlineMs;
-  const signal = AbortSignal.any([cancellation, AbortSignal.timeout(deadlineMs)]);
+  const signal = AbortSignal.any([
+    cancellation,
+    AbortSignal.timeout(deadlineMs),
+  ]);
   const check = () => {
     signal.throwIfAborted();
     if (performance.now() >= deadline) invalid();
