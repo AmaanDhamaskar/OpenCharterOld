@@ -11,8 +11,10 @@ Opening, refreshing or restoring a selection reads it again. The page clears
 the previous result when leaving the selection or hiding the tab. A changed
 grant can withhold previous runs even after the same workspace is added again.
 The original initiator and current grant must match. Each detail read also
-checks that the sources are currently eligible and records the sensitive read
-before releasing the verified projection. Source and result text are inert.
+checks that the sources are currently eligible and records the sensitive read.
+After the web session and grant recheck, the worker verifies the release again
+with the same viewer and grant. History is shown when the two verified
+projections agree. Source and result text are inert.
 
 Use the [private worker deployment and gateway checks](agent-history-worker.md)
 before enabling the [web history transport](agent-history-web.md). The web

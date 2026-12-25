@@ -17,6 +17,17 @@ export async function expectHistoryDenied(page: Page, runId: string) {
   await expect(details(page)).toHaveCount(0);
 }
 
+export async function expectHistoryHiddenFromViewer(page: Page, runId: string) {
+  await page.goto(listPath);
+  await expect(
+    page.getByText("No runs are available on this page."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: `Obligation closure · ${runId}` }),
+  ).toHaveCount(0);
+  await expectHistoryDenied(page, runId);
+}
+
 export async function verifyClosureHistory({
   page,
   query,
@@ -144,6 +155,26 @@ export async function verifyClosureHistory({
   await run.click();
   await expect(detail.getByText(runId, { exact: true })).toBeVisible();
 
+  return runId;
+}
+
+export async function verifyHistoryGrantChanges({
+  page,
+  query,
+  companyId,
+  actorId,
+  runId,
+}: {
+  page: Page;
+  query: (sql: string) => string;
+  companyId: string;
+  actorId: string;
+  runId: string;
+}) {
+  await page.goto(runPath(runId));
+  const detail = details(page);
+  await expect(detail.getByText(runId, { exact: true })).toBeVisible();
+
   const setScope = (scope: "equity" | "compliance") =>
     query(`update public.memberships set workspace_scopes = array['${scope}']
       where company_id = '${companyId}' and user_id = '${actorId}';`);
@@ -158,5 +189,4 @@ export async function verifyClosureHistory({
   await expect(
     page.getByText("No runs are available on this page."),
   ).toBeVisible();
-  return runId;
 }

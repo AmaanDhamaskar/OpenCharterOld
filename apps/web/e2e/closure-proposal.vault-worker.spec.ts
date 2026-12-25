@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
 import {
-  expectHistoryDenied,
+  expectHistoryHiddenFromViewer,
   verifyClosureHistory,
+  verifyHistoryGrantChanges,
 } from "./agent-history.fixture";
 import { expectAssistantReply } from "./assistant-response.fixture";
 import { authBrowserSettings } from "./auth-environment";
@@ -686,9 +687,11 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
       executionId: execution(),
       deciderId: admin.id,
     });
-    await inbox.bringToFront();
-    await expectHistoryDenied(inbox, runId);
-
+    const sameCompanyAdmin = await createUser({
+      companyId,
+      role: "admin",
+      workspaceScopes: [],
+    });
     const otherCompany = await createCompany(
       "Fictional Separate History Company",
     );
@@ -697,10 +700,24 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
       role: "admin",
       workspaceScopes: [],
     });
-    await inbox.getByRole("button", { name: "Sign out" }).click();
-    await expect(inbox).toHaveURL("/sign-in");
-    await signIn(inbox, outsider);
-    await expectHistoryDenied(inbox, runId);
+    for (const viewer of [sameCompanyAdmin, outsider]) {
+      const history = await browser.newPage({ baseURL });
+      try {
+        await signIn(history, viewer);
+        await expectHistoryHiddenFromViewer(history, runId);
+      } finally {
+        await history.close();
+      }
+    }
+
+    await page.bringToFront();
+    await verifyHistoryGrantChanges({
+      page,
+      query: authEnvironment.query,
+      companyId,
+      actorId: proposer.id,
+      runId,
+    });
   } finally {
     await inbox.close();
   }
