@@ -76,3 +76,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #372. Sources can change during the final manifest request. Fix 2 queued behind a scoped database release snapshot covering authority, head, status and resource freshness.
 
 - changes_requested — Also depends on M3-T133. After T133, bind its release snapshot to the T130 confirmed audit and exact T124, T126 and T127 checks. Exercise changes during the final request and preserve denial on changed head or status.
+
+- changes_requested — Fix 2 assigned at 7137fb4. Use T133 to confirm the audited head, grant, status and source or decision state in a single release snapshot. Exercise changes during the last request.
