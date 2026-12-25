@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T131-history-route |
 | Base | milestone/M3 |
 | Depends on | T40, T106, T134 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Serve T106 on the existing private listener with T134 framing and verified commit-only activation. Web client T135 uses Connection close and checks through EOF.
 
 - in_review — PR #378 at 5d9232a. Hosted run 51796182793 passed. Independent review assigned. Private history transport uses the T78 commit-only verification setting. T50 will exercise its integrated web path.
+
+- changes_requested — Round 1 on PR #378. Queued responses can outlive the final history check. The shared receive timeout, parser failures, header limit and oversize test need correction.
