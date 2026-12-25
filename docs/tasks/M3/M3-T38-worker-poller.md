@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T38-worker-poller |
 | Base | milestone/M3 |
 | Depends on | T29, T30, T35, T37, T55, T58, T67, T78, T84, T92, T108, T117 |
@@ -60,3 +60,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Connect T37 and T92 to explicit opt-in polling. Supply the Compliance clock, time zone and lead interval. Verify exact claims and avoid duplicate settlement or effects on recovery.
 
 - in_review — PR #350 at da76e3d. Hosted run 51694390407 passed. Independent review assigned. Round 1 checks opt-in startup alongside extraction, one active job per process, current lease verification and recovery after unconfirmed settlement.
+
+- changes_requested — Round 1 on PR #350. Cleanup can outlast the cancelled result. Wall-clock skew can exhaust valid claims. Fractional attempt fields can round to valid integers.
