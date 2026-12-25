@@ -419,6 +419,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T120](M3/M3-T120-worker-interactive-gateway.md) | Restore the first durable assistant checkpoint through PostgREST | blocked | `task/M3-T120-worker-interactive-gateway` | 0 | PR #352 at 50c5ee3. Direct company key lookup denied by 00700. Run 51703169399 verified citation, incomplete answer and committed checkpoints with the correct fixture key. Temporary deployment configuration removed. Resume after T121 and verify with production resolution. |
 | [M3-T121](M3/M3-T121-journal-key-authority.md) | Authorize the existing wrapped company key for agent journals | todo | `task/M3-T121-journal-key-authority` | 0 | T120 reproduced migration 00700 denying the worker direct access to company_keys. T38 uses the same resolver. Preserve the denial and the one canonical company key. |
 | [M3-T122](M3/M3-T122-leased-journal-keys.md) | Resolve the Vault key under the exact leased journal authority | todo | `task/M3-T122-leased-journal-keys` | 0 | The T38 poller shares T40's denied direct key lookup. Bind background access separately and serialize worker changes after T120. |
+| [M3-T123](M3/M3-T123-history-action-receipts.md) | Verify committed closure history under the initiating grant | todo | `task/M3-T123-history-action-receipts` | 0 | T100 requires the original reviewer session, T101 requires a lease and T114 confirms pending actions only. None can verify historical outcomes for a returning proposer. |
 
 ## Local verification environment
 
