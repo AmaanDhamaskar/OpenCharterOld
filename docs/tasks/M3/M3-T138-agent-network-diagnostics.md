@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 50543ca. Include production interactive and sweep budget guards, T49, tests and operator docs. Apply the shared startup check before reserving, preserve checks at dispatch and retain conservative accounting for ambiguous requests.
 
 - in_review — PR #383 at a2c5889. Hosted run 51839988658 passed. Independent review assigned. Round 3 checks refusal before budget reservation with the launch and transport guards in place.
+
+- in_review — APPROVE. Hosted run 51839988658 passed. Round 3 approved. Agent requests require verifiable Linux startup diagnostics. Unsafe settings block dispatch and new budget reservations. Worker launchers preserve optional local configuration.
