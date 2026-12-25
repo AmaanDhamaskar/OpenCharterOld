@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #371 at e955008. Hosted run 51771366330 passed. Independent review assigned. Authenticated inbox and production poller demonstrated rejection, edit, separate approval and one execution with the selected version.
 
 - changes_requested — Round 1 on PR #371. Expiry can precede receipt visibility, approval alone cannot prove a queued execution and empty older pages misstate the queue.
+
+- changes_requested — Fix 1 assigned at e955008. Preserve read-only checks across expiry, show uncertainty until execution is confirmed and test the full-page boundary.
