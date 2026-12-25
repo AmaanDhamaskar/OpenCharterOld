@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #358 at 969de03. Hosted run 51711379016 passed. Independent review assigned. Review all 18 mandatory offline cases and the hosted verification gate.
 
 - changes_requested — Round 1 on PR #358. Exercise actual source assembly and the approval boundary. Verify calls outside callbacks.
+
+- changes_requested — Fix 1 assigned at 969de03. Add the three blocking regressions and document connector boundaries. T49 owns command descriptions.
