@@ -93,8 +93,8 @@ function ProposalInteraction({
     version: null,
   });
   const button = useRef<HTMLButtonElement>(null);
-  const ownsMarker = useRef(false);
-  const [dispatched, setDispatched] = useState(false);
+  const [dispatch, setDispatch] = useState<{ ownsMarker: boolean }>();
+  const dispatched = dispatch !== undefined;
   const unconfirmed = useSyncExternalStore(
     subscribeToSubmission,
     () => wasDispatched(storageKey),
@@ -111,9 +111,8 @@ function ProposalInteraction({
       );
       signal.throwIfAborted();
       if (!confirmation) throw new Error();
-      ownsMarker.current = !wasDispatched(storageKey);
+      setDispatch({ ownsMarker: !wasDispatched(storageKey) });
       rememberDispatch(storageKey, true);
-      setDispatched(true);
       return browser.transport(submission, signal, confirmation);
     },
     { reset: browser.reset },
@@ -128,8 +127,8 @@ function ProposalInteraction({
       : undefined;
   const interrupted = !idle && !busy && !pending;
   useEffect(() => {
-    if (pending && ownsMarker.current) rememberDispatch(storageKey, false);
-  }, [pending, storageKey]);
+    if (pending && dispatch?.ownsMarker) rememberDispatch(storageKey, false);
+  }, [pending, dispatch, storageKey]);
 
   const current = buildClosureReview(obligation, selection);
   const detail = obligationPath(obligation.id);
