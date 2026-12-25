@@ -72,3 +72,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #381 at f0646fb. Hosted run 51808350299 passed. Independent review assigned. History pages and the server use T132, T135 and T137. Browser coverage checks sources, decision receipts, denial and navigation.
 
 - changes_requested — Round 1 on PR #381. The web wait can outlast source eligibility. Viewer denials used an already invalid initiator grant.
+
+- changes_requested — Fix 1 assigned at f0646fb. Include the web detail operation and tests. Preserve the post-EOF session and grant recheck. As the final awaited operation obtain a fresh T131 worker projection under the same authority and shared deadline, with a current T133 source, audit and head check. Fail closed on mismatches. Test this race and isolate discovery and direct detail denials while the initiator remains eligible.
