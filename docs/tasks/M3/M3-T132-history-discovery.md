@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T132-history-discovery |
 | Base | milestone/M3 |
 | Depends on | T82, T105 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #373 at 2c57ed6. Hosted run 51775203733 passed. Independent review assigned. Round 2 rechecks the live session and grant together after session lookup for both list and detail.
 
 - in_review — APPROVE. Hosted run 51775203733 passed. Round 2 approved. List and detail verify the live session and grant together after the final web session lookup.
+
+- done — PR #373 squash-merged at 36623f4. Round 2 approved. List and detail verify the live session and grant together after the final web session lookup.
