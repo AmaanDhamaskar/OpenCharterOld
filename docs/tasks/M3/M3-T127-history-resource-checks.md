@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T127-history-resource-checks |
 | Base | milestone/M3 |
 | Depends on | T36, T64, T104, T105, T115, T124 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #367 at 4741ae2. Hosted run 51758703365 passed. Independent review assigned. Round 2 checks ordered ledger evidence, including the case where a later reference is required to replay the dated result.
 
 - in_review — APPROVE. Hosted run 51758703365 passed. Round 2 approved. Verified current assistant resources and exact T23 citation roles and dated replay. Settled runs cannot invoke active readers.
+
+- done — PR #367 squash-merged at ad946f4. Round 2 approved. Verified current assistant resources and exact T23 citation roles and dated replay. Settled runs cannot invoke active readers.
