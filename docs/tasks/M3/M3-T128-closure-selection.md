@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T128-closure-selection |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T43, T91, T115, T119 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Resumed PR #366 at cce6111 after interruption. Standard CI now runs the closure walkthrough. Run 51751846724 returned accepted and pending_action as T40 specifies. Check the exact closure steps separately from four-event read streams.
 
 - in_review — PR #366 at c0cd5a0. Hosted run 51755300812 passed. Independent review assigned. Production worker walkthrough passed, including stale selections, changed grants and pending proposal without effect.
+
+- changes_requested — Round 1 on PR #366. Confirmation can cross a changed session or grant at registration. Recovery advice risks duplicate proposals.
