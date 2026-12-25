@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Reproduce the full-scale key on T112 before the Equity review and verify the same version in decision recovery.
 
 - in_review — PR #368 at b98907c. Hosted run 51757140285 passed. Independent review assigned. Real gateway exercised the same key at full decimal scale through Equity review and leased decision recovery.
+
+- in_review — APPROVE. Hosted run 51757140285 passed. Round 1 approved. The disposable gateway verified the full-scale key through Equity review and decision recovery. Other review integers remain canonical.
