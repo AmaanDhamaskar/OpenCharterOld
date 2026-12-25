@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #360 at 01e4849. Hosted run 51722703918 passed. Independent review assigned. Verify the chain limit, exact eligibility and attributable outcomes for returning proposers.
 
 - changes_requested — Round 1 on PR #360. Verify session expiry during the evidence read and success at the full 32-action boundary.
+
+- changes_requested — Fix 1 assigned at 01e4849. Use an observed lock wait in disposable Postgres and assert all 32 ordered actions. Dedicated scripts/db tests and minimal registration in the existing job history race harness are in scope.
