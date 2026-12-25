@@ -439,6 +439,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T139](M3/M3-T139-worker-agent-rpc-privacy.md) | Guard Agent worker RPCs before credentials leave the process | in_progress | `task/M3-T139-worker-agent-rpc-privacy` | 0 | Guard direct Agent RPCs including polling, decisions and history. Check all Agent worker native clients and fetch. |
 | [M3-T140](M3/M3-T140-agent-broker-tls.md) | Require authenticated TLS for the private assistant broker | in_progress | `task/M3-T140-agent-broker-tls` | 0 | Verify HTTPS peer identity in the web broker and guard web Agent dispatch. Test the ambient TLS override with a synthetic peer. |
 | [M3-T141](M3/M3-T141-agent-shared-worker-privacy.md) | Check inherited worker transports used by Agent requests | in_progress | `task/M3-T141-agent-shared-worker-privacy` | 0 | Guard inherited worker transport calls used by Agent flows. Keep coverage separate from T139. |
+| [M3-T142](M3/M3-T142-ledger-agent-transport.md) | Protect credentialed Equity page reads used by the assistant | todo | `task/M3-T142-ledger-agent-transport` | 0 | T141 inventory identified a separate credentialed page path in the Node-only core reader. Verify it after the shared worker and web guards. |
 
 ## Local verification environment
 
