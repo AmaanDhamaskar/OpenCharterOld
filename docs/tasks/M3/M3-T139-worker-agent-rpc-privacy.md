@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T139-worker-agent-rpc-privacy |
 | Base | milestone/M3 |
 | Depends on | T138 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Guard direct Agent RPCs including polling, decisions and history. Check all Agent worker native clients and fetch.
 
 - in_review — PR #385 at cf74bf2. Hosted run 51845994483 passed. Independent review assigned. Verify all direct worker transports before dispatch and on retries.
+
+- changes_requested — Round 1 on PR #385. A previous unverified connection can outlive the ambient setting. Queue fix 1 after an isolated HTTPS transport is available.
