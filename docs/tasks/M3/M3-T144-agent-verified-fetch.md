@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T144-agent-verified-fetch |
 | Base | milestone/M3 |
 | Depends on | T138 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Shared prerequisite for T139 and related credentialed Agent transports. Keep peer verification independent of prior connections.
+
+- in_progress — Provide and test a reusable verified transport for T139 and the other Agent clients.
