@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #370 at 5f5a342. Hosted run 51762927642 passed. Independent review assigned. Opt-in agent interpretation passed the authenticated browser flow with models disabled and no ledger writes.
 
 - changes_requested — Round 1 on PR #370. Session fingerprint requires a decision record. A missing worker origin can leave the option visible.
+
+- changes_requested — Fix 1 assigned at 5f5a342. Record decision 0024 for simulator session continuity and verify the transport configuration before offering the agent option.
