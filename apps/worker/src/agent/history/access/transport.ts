@@ -4,6 +4,7 @@ import { parseEquityRpcOrigin } from "../../../equity-rpc-transport.ts";
 import { createJournalTransport } from "../../journal/transport.ts";
 import { maxActionReceiptBytes } from "../actions/receipts.ts";
 import { maxReleaseReplyBytes } from "./release.ts";
+import { assertAgentRpcPrivacy } from "../../rpc-privacy.ts";
 
 const procedures = {
   binding: "verify_agent_history_binding",
@@ -118,6 +119,7 @@ export function createHistoryTransport(env: NodeJS.ProcessEnv) {
       if (length > requestLimit) throw new Error();
 
       // Each RPC uses its own connection for a single request.
+      assertAgentRpcPrivacy();
       const outgoing = send(
         new URL("/rest/v1/rpc/" + procedures[operation], origin),
         {

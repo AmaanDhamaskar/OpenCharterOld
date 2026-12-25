@@ -5,6 +5,7 @@ import { parseEquityRpcOrigin } from "../../equity-rpc-transport.ts";
 import { decodeIntegerRpcJson } from "../journal/rpc-json.ts";
 import { claimsSchema } from "../journal/schema.ts";
 import { readClaims } from "../readers/compliance/transport.ts";
+import { assertAgentRpcPrivacy } from "../rpc-privacy.ts";
 
 const id = claimsSchema.shape.sub;
 const receipt = z.tuple([
@@ -78,6 +79,10 @@ export function createAgentRouteSupabase(env: NodeJS.ProcessEnv) {
     payload?: object,
   ) {
     signal.throwIfAborted();
+    const body = payload && JSON.stringify(payload);
+    // The default fetch dispatcher inherits Node's TLS setting.
+    if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0") throw new Error();
+    assertAgentRpcPrivacy();
     const response = await fetch(url, {
       method: payload ? "POST" : "GET",
       headers: {
@@ -93,7 +98,7 @@ export function createAgentRouteSupabase(env: NodeJS.ProcessEnv) {
       },
       redirect: "error",
       cache: "no-store",
-      body: payload && JSON.stringify(payload),
+      body,
       signal,
     });
     const preference = response.headers.get("preference-applied");

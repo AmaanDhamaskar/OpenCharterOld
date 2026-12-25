@@ -4,6 +4,7 @@ import type { SweepAdapters } from "@opencharter/agent";
 import { parseEquityRpcOrigin } from "../../equity-rpc-transport.ts";
 import { isServiceCredential } from "../../holder-replay/transport.ts";
 import { decodeIntegerRpcJson } from "../journal/rpc-json.ts";
+import { assertAgentRpcPrivacy } from "../rpc-privacy.ts";
 
 const procedures = {
   preview: "check_sweep_finding",
@@ -108,6 +109,7 @@ export function createSweepFindingRpc(env: NodeJS.ProcessEnv) {
     const signal = AbortSignal.any([ownerSignal, AbortSignal.timeout(10_000)]);
     signal.throwIfAborted();
     // A separate request and connection are required to confirm a filing.
+    assertAgentRpcPrivacy();
     const outgoing = send(
       new URL(`/rest/v1/rpc/${procedures[operation]}`, origin),
       {

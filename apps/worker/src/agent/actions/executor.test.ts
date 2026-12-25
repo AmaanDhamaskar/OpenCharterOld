@@ -5,7 +5,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgentActionExecutor } from "./index.ts";
 
 const id = (value: number) =>
@@ -119,6 +119,7 @@ describe("private worker obligation closure", () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     const closed = once(server, "close");
     server.close();
     server.closeAllConnections();
@@ -149,6 +150,35 @@ describe("private worker obligation closure", () => {
       { path: resolvePath, args: leaseArgs },
       { path: executePath, args: executeArgs },
       { path: resolvePath, args: leaseArgs },
+    ]);
+  });
+
+  it.each([
+    { after: 0, expected: [] },
+    { after: 1, expected: [resolvePath] },
+    { after: 2, expected: [resolvePath, executePath] },
+  ])("guards actions after $after replies", async ({ after, expected }) => {
+    const execute = executor();
+    const responses = [approved, receipt, executed];
+    handler = (response) => {
+      if (calls.length === after) vi.stubEnv("NODE_DEBUG", "http");
+      reply(response, responses[calls.length - 1]);
+    };
+    if (after === 0) vi.stubEnv("NODE_DEBUG", "http");
+
+    expect(await execute(claim)).toEqual(unavailable);
+    expect(calls.map(({ path }) => path)).toEqual(expected);
+    expect(await execute(claim)).toEqual(unavailable);
+    expect(calls.map(({ path }) => path)).toEqual(expected);
+
+    vi.unstubAllEnvs();
+    calls.length = 0;
+    sequence(approved, receipt, executed);
+    expect(await execute(claim)).toEqual({ ...executed, receipt });
+    expect(calls.map(({ path }) => path)).toEqual([
+      resolvePath,
+      executePath,
+      resolvePath,
     ]);
   });
 

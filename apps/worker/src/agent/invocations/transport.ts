@@ -24,6 +24,7 @@ import {
   sweepPageLimitExceeded,
   type SweepFactCall,
 } from "./sweep-facts-schema.ts";
+import { assertAgentRpcPrivacy } from "../rpc-privacy.ts";
 
 const paths = {
   acquire: "/rest/v1/rpc/acquire_agent_invocation",
@@ -245,6 +246,7 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
 
     check();
     // Each request uses its own connection and bypasses redirects and retries.
+    assertAgentRpcPrivacy();
     const outgoing = send(new URL(paths[operation], endpoint), {
       method: "POST",
       agent: false,

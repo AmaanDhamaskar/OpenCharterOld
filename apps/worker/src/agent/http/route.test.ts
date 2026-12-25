@@ -95,6 +95,7 @@ function close(server: Server) {
 }
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await Promise.all([...servers].map(close));
   servers.clear();
 });
@@ -112,6 +113,7 @@ async function fixture(overrides: Partial<Worker> = {}, deadlineMs?: number) {
     company: companyId,
     membershipVersion: membershipUpdatedAt.replace("Z", "+00:00"),
     status: "queued",
+    onMembership: undefined as (() => void) | undefined,
     registrations: new Map([[requestId, runId]]),
     calls: [] as { path: string; authorization?: string; args: unknown }[],
   };
@@ -171,6 +173,7 @@ async function fixture(overrides: Partial<Worker> = {}, deadlineMs?: number) {
           created_at: "2026-01-02T03:04:05.123456+00:00",
         },
       ];
+      if (url.pathname === "/rest/v1/memberships") state.onMembership?.();
       response.setHeader("Content-Type", "application/json");
       response.end(JSON.stringify(data));
     }),
@@ -247,6 +250,30 @@ describe("private agent run route", () => {
         valuationBasis: "pre-money",
       },
     });
+  });
+
+  it.each([
+    ["NODE_DEBUG", "http"],
+    ["NODE_TLS_REJECT_UNAUTHORIZED", "0"],
+  ])("refuses a registration fetch after %s changes", async (key, value) => {
+    const { send, state, assistant } = await fixture();
+    state.onMembership = () => vi.stubEnv(key, value);
+
+    const response = await send();
+    expect(response.status).toBe(503);
+    await response.body?.cancel();
+    expect(state.calls.map(({ path }) => path)).toEqual([
+      "/auth/v1/user",
+      "/rest/v1/memberships",
+    ]);
+    expect(assistant).not.toHaveBeenCalled();
+
+    vi.unstubAllEnvs();
+    state.onMembership = undefined;
+    const retry = await send();
+    expect(retry.status).toBe(200);
+    expect(await collect(retry)).toEqual([accepted, answer]);
+    expect(assistant).toHaveBeenCalledOnce();
   });
 
   it("checks exact registration and verifies the final grant", async () => {
