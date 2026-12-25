@@ -102,6 +102,7 @@ Apply migration 05230 after 05220. Use the existing worker service credential
 and verified commit-only gateway with T130 cancellation and deadline handling.
 No configuration or dependencies are added. OpenCharter uses AGPL-3.0-or-later.
 
+[State decision](decisions/0025-history-release-state.md) ·
 [History authority](agent-history-access.md) ·
 [Assistant resources](agent-history-resources.md) ·
 [Closure receipts](agent-history-actions.md) ·
