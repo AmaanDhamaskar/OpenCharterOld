@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T137-history-detail-view |
 | Base | milestone/M3 |
 | Depends on | T86, T106, T107, T134, T135 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #379 at f210832. Hosted run 51801995506 passed. Independent review assigned. T86 output and verified closure details display the recorded action and tool state independently of observed run status.
 
 - in_review — APPROVE. Hosted run 51801995506 passed. Round 1 approved. Read-only history keeps decisions and execution distinct from status, including expired replacements and cancelled jobs.
+
+- done — PR #379 squash-merged at 8032093. Round 1 approved. Read-only history keeps decisions and execution distinct from status, including expired replacements and cancelled jobs.
