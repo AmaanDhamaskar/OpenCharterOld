@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T134-history-contract |
 | Base | milestone/M3 |
 | Depends on | T40, T104, T126, T127, T132 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate the shared contract from T131 so each adapter can be tested against the same data.
 
 - in_progress — Define strict shared history schemas for both adapters using the T106 projection at 24c0ab7.
+
+- in_review — PR #375 at f9bd923. Hosted run 51783760589 passed. Independent review assigned. Strict shared contract for T131 and T135 with one bounded JSON response and exact viewer binding.
