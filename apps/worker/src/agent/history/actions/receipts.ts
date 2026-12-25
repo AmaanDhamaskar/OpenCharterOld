@@ -47,7 +47,7 @@ const action = z.strictObject({
     closureReceipt.shape.obligation_revision.nullable(),
 });
 
-const chain = z.strictObject({
+export const closureHistoryReceiptSchema = z.strictObject({
   company_id: id,
   run_id: id,
   request_id: id,
@@ -153,7 +153,7 @@ export function checkReceiptChain(
   ) {
     invalid();
   }
-  const result = chain.parse(
+  const result = closureHistoryReceiptSchema.parse(
     decodeUniqueJson(body, true, {
       depth: 3,
       tokens: 2048,

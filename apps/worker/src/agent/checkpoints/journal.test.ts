@@ -43,6 +43,9 @@ import { answerVaultQuestion } from "../../../../../packages/agent/src/skills/va
 import { createWorkerAssistant } from "../assistant/index.ts";
 import { createAssistantOutputHistory } from "../assistant-output/index.ts";
 import { createWorkerClosure } from "../closure/index.ts";
+import type { HistoryReleaseResources } from "../history/access/release.ts";
+import type { ActionReceipt } from "../history/actions/receipts.ts";
+import { createWorkerAgentHistory } from "../history/index.ts";
 import { recoverInteractiveAgentHistory } from "../history/recovery/index.ts";
 import { invocationDatabase } from "../invocations/fixture.ts";
 import { createAgentInvocationGuard } from "../invocations/index.ts";
@@ -88,6 +91,7 @@ function token(claims: object) {
   ].join(".");
 }
 
+const historySessionId = "00000000-0000-4000-8000-000000000007";
 const serviceKey = token({ role: "service_role" });
 const publicKey = token({ role: "anon" });
 const claims = {
@@ -96,6 +100,11 @@ const claims = {
   is_anonymous: false,
   session_id: sessionId,
 };
+const historyAccessToken = token({
+  ...claims,
+  session_id: historySessionId,
+  exp: 4_000_000_000,
+});
 const session: AgentJournalSession = {
   run: {
     companyId,
@@ -128,11 +137,21 @@ type Rpc = {
   p_purpose: Row["purpose"];
   p_envelope: Row["envelope"];
   p_request_id: string;
+  p_last_sequence: number;
+  p_audit_id: string;
+  p_action_id: string;
   p_obligation_id: string;
   p_obligation_revision: number;
   p_evidence_document_id: string;
   p_evidence_document_version_id: string;
+  p_run_status: string;
+  p_resources: HistoryReleaseResources;
+  p_expected_resource_state?: string;
 };
+type HistoryReleaseCall = Pick<
+  Rpc,
+  "p_resources" | "p_expected_resource_state"
+>;
 type AppendMode = "normal" | "refuse" | "drop-before" | "drop-after";
 type ProposalTimes = { proposed_at: string; expires_at: string };
 
@@ -197,11 +216,31 @@ async function fixture(boundSession = session, assistantReads = false) {
     loseProposalReply: false,
     proposeRequests: [] as string[],
     proposal: undefined as ProposalTimes | undefined,
+    historyRequestId: undefined as string | undefined,
+    historyCalls: [] as string[],
+    historyReceipts: [] as ActionReceipt[],
+    historyAudit: undefined as
+      | { audit_id: string; audited_at: string; last_sequence: number }
+      | undefined,
+    suppressHistoryAudit: false,
+    beforeHistoryConfirm: undefined as (() => void) | undefined,
+    duringHistoryRecovery: undefined as (() => void) | undefined,
+    historyReleases: [] as HistoryReleaseCall[],
+    releaseReceiptRequestId: undefined as string | undefined,
+    duringHistoryRelease: undefined as (() => void) | undefined,
+    beforeHistoryReleaseReply: undefined as (() => void) | undefined,
+    historyVaultSuperseded: false,
+    partialHistoryPage: false,
+    activeRunReads: 0,
+    historyVaultTitle: undefined as string | undefined,
   };
   const ledgerRows = assistantReads ? ledgerReader().objects : [];
   const server = createServer(async (request, response) => {
     const { authorization, apikey } = request.headers;
     const url = new URL(request.url ?? "", "http://127.0.0.1");
+    const historyViewer =
+      state.historyRequestId !== undefined &&
+      authorization === `Bearer ${historyAccessToken}`;
     if (request.url === "/auth/v1/user") {
       return apikey === publicKey &&
         authorization?.startsWith("Bearer ") &&
@@ -229,11 +268,13 @@ async function fixture(boundSession = session, assistantReads = false) {
     }
     if (
       assistantReads &&
-      authorization === `Bearer ${boundSession.accessToken}` &&
+      (authorization === `Bearer ${boundSession.accessToken}` ||
+        historyViewer) &&
       apikey === publicKey
     ) {
       const lastOperation = invocation.state.calls.at(-1)?.operation;
       if (url.pathname === "/rest/v1/rpc/read_agent_run") {
+        state.activeRunReads++;
         state.unownedRead ||=
           lastOperation !== "verify" || invocation.state.terminal !== undefined;
         if (
@@ -286,7 +327,9 @@ async function fixture(boundSession = session, assistantReads = false) {
       }
       if (url.pathname === "/rest/v1/obligations") {
         state.unownedRead ||=
-          lastOperation !== "verify" || invocation.state.terminal !== undefined;
+          !historyViewer &&
+          (lastOperation !== "verify" ||
+            invocation.state.terminal !== undefined);
         const selection = url.searchParams;
         const [id, status] = state.listObligations
           ? [null, null]
@@ -358,9 +401,28 @@ async function fixture(boundSession = session, assistantReads = false) {
             : [],
         );
       }
+      if (historyViewer && url.pathname === "/rest/v1/documents") {
+        const documentId = url.searchParams
+          .get("id")
+          ?.match(/^in\.\(([^)]+)\)$/u)?.[1];
+        if (!documentId || !state.historyVaultTitle) {
+          return reply(response, 404, {});
+        }
+        return reply(response, 200, [
+          {
+            id: documentId,
+            company_id: companyId,
+            workspace_scope: boundSession.run.workspace,
+            privileged: false,
+            title: state.historyVaultTitle,
+          },
+        ]);
+      }
       if (url.pathname === "/rest/v1/ocf_objects") {
         state.unownedRead ||=
-          lastOperation !== "verify" || invocation.state.terminal !== undefined;
+          !historyViewer &&
+          (lastOperation !== "verify" ||
+            invocation.state.terminal !== undefined);
         if (url.searchParams.get("limit") === "1") {
           const { id, company_id, ledger_revision, position } =
             ledgerRows.at(-1)!;
@@ -404,6 +466,7 @@ async function fixture(boundSession = session, assistantReads = false) {
       args.p_membership_id !== membershipId ||
       args.p_membership_updated_at !== membershipUpdatedAt ||
       (url.pathname !== "/rest/v1/rpc/propose_obligation_closure" &&
+        url.pathname !== "/rest/v1/rpc/read_agent_history_action_receipts" &&
         (args.p_workspace_scope !== boundSession.run.workspace ||
           args.p_task !== boundSession.run.task)) ||
       args.p_run_id !== runId ||
@@ -459,6 +522,165 @@ async function fixture(boundSession = session, assistantReads = false) {
         },
       ]);
     }
+    const procedure = url.pathname.split("/").at(-1);
+    const historyClaims =
+      args.p_verified_claims.session_id === historySessionId;
+    if (state.historyRequestId && historyClaims) {
+      if (request.headers.prefer !== "tx=commit") {
+        return reply(response, 403, {});
+      }
+      if (procedure) state.historyCalls.push(procedure);
+      if (procedure === "verify_agent_history_binding") {
+        return reply(response, 200, [
+          {
+            company_id: companyId,
+            run_id: runId,
+            actor_id: userId,
+            membership_id: membershipId,
+            membership_updated_at: membershipUpdatedAt,
+            workspace_scope: boundSession.run.workspace,
+            task: boundSession.run.task,
+            request_id: state.historyRequestId,
+            invocation_session_id: sessionId,
+          },
+        ]);
+      }
+      if (procedure === "resolve_agent_run_journal_key") {
+        return reply(response, 200, [
+          { company_id: companyId, run_id: runId, wrapped_key: storedKey },
+        ]);
+      }
+      if (procedure === "read_agent_history_action_receipts") {
+        const [root] = state.historyReceipts;
+        if (
+          !state.evidenceAvailable ||
+          args.p_request_id !== state.historyRequestId ||
+          args.p_action_id !== root?.action_id ||
+          args.p_obligation_id !== root?.obligation_id ||
+          args.p_obligation_revision !== root?.obligation_revision ||
+          args.p_evidence_document_id !== root?.evidence_document_id ||
+          args.p_evidence_document_version_id !==
+            root?.evidence_document_version_id
+        ) {
+          return reply(response, 403, {});
+        }
+        return reply(response, 200, {
+          company_id: companyId,
+          run_id: runId,
+          request_id: state.historyRequestId,
+          actions: state.historyReceipts,
+        });
+      }
+      if (procedure === "verify_agent_history_release") {
+        const { p_resources: resources, p_expected_resource_state: expected } =
+          args;
+        state.historyReleases.push({
+          p_resources: resources,
+          p_expected_resource_state: expected,
+        });
+        const finalRelease =
+          resources.kind !== "assistant" || expected !== undefined;
+        if (finalRelease) {
+          state.duringHistoryRelease?.();
+          state.duringHistoryRelease = undefined;
+        }
+        if (
+          state.revoked ||
+          args.p_request_id !== state.historyRequestId ||
+          args.p_audit_id !== state.historyAudit?.audit_id ||
+          args.p_last_sequence !== state.historyAudit?.last_sequence ||
+          args.p_last_sequence !== rows.length ||
+          args.p_run_status !== (invocation.state.terminal ?? "running")
+        ) {
+          return reply(response, 403, {});
+        }
+
+        let closureReceipt = null;
+        let resourceSnapshot: unknown = null;
+        if (resources.kind === "assistant") {
+          const { obligations, equity_revision: revision, vault } = resources;
+          if (
+            (obligations?.kind === "exact" &&
+              obligations.revision !== state.obligationRevision) ||
+            (revision !== null && revision !== "1") ||
+            (vault.length && state.historyVaultSuperseded)
+          ) {
+            return reply(response, 403, {});
+          }
+          resourceSnapshot = {
+            obligations: obligations && state.obligationRevision,
+            vault: vault.length ? state.historyVaultTitle : null,
+          };
+        } else if (resources.kind === "closure") {
+          const [root] = state.historyReceipts;
+          if (
+            !state.evidenceAvailable ||
+            resources.action_id !== root?.action_id ||
+            resources.obligation_id !== root?.obligation_id ||
+            resources.obligation_revision !== root?.obligation_revision ||
+            resources.evidence_document_id !== root?.evidence_document_id ||
+            resources.evidence_document_version_id !==
+              root?.evidence_document_version_id
+          ) {
+            return reply(response, 403, {});
+          }
+          closureReceipt = {
+            company_id: companyId,
+            run_id: runId,
+            request_id: state.releaseReceiptRequestId ?? state.historyRequestId,
+            actions: state.historyReceipts,
+          };
+          resourceSnapshot = closureReceipt;
+        }
+        const resourceState = createHash("sha256")
+          .update(
+            JSON.stringify([args.p_audit_id, resources, resourceSnapshot]),
+          )
+          .digest("hex");
+        if (expected !== undefined && expected !== resourceState) {
+          return reply(response, 403, {});
+        }
+        // The database checks expiry in its own snapshot. This hook models
+        // time and cancellation at the handoff after that observation.
+        if (finalRelease) {
+          state.beforeHistoryReleaseReply?.();
+          state.beforeHistoryReleaseReply = undefined;
+        }
+        return reply(response, 200, {
+          company_id: companyId,
+          run_id: runId,
+          request_id: state.historyRequestId,
+          audit_id: args.p_audit_id,
+          last_sequence: args.p_last_sequence,
+          run_status: args.p_run_status,
+          resource_state: resourceState,
+          closure_receipt: closureReceipt,
+        });
+      }
+      if (
+        procedure === "record_agent_history_read" ||
+        procedure === "confirm_agent_history_read"
+      ) {
+        if (args.p_last_sequence !== rows.length) {
+          return reply(response, 403, {});
+        }
+        const audit = {
+          audit_id: args.p_audit_id,
+          audited_at: createdAt,
+          last_sequence: args.p_last_sequence,
+        };
+        if (procedure === "record_agent_history_read") {
+          if (!state.suppressHistoryAudit) state.historyAudit = audit;
+        } else {
+          state.beforeHistoryConfirm?.();
+          if (state.historyAudit?.audit_id !== audit.audit_id) {
+            return reply(response, 403, {});
+          }
+        }
+        return reply(response, 200, [audit]);
+      }
+    }
+
     const after = args.p_after_sequence;
     if (request.url === "/rest/v1/rpc/read_agent_run_manifest") {
       state.manifestReads++;
@@ -489,7 +711,13 @@ async function fixture(boundSession = session, assistantReads = false) {
     }
     if (request.url === "/rest/v1/rpc/read_agent_run_events") {
       state.eventReads++;
-      return reply(response, 200, rows.slice(after, after + args.p_limit));
+      if (historyClaims && state.historyAudit && after < rows.length) {
+        state.duringHistoryRecovery?.();
+        state.duringHistoryRecovery = undefined;
+      }
+      const limit =
+        historyClaims && state.partialHistoryPage ? 0 : args.p_limit;
+      return reply(response, 200, rows.slice(after, after + limit));
     }
     if (request.url !== "/rest/v1/rpc/append_agent_run_event")
       return reply(response, 404, {});
@@ -585,8 +813,26 @@ async function fixture(boundSession = session, assistantReads = false) {
       rows.push(...batch.map(row));
     }
   }
+  function history(requestId: string) {
+    state.historyRequestId = requestId;
+    state.liveAccessTokens.add(historyAccessToken);
+    state.journalSessionIds.add(historySessionId);
+    const read = createWorkerAgentHistory({
+      companyKeys,
+      env: configuration.env,
+    });
+    if (!read) throw new Error("Expected configured history");
+    return (options: Partial<Parameters<typeof read>[0]> = {}) =>
+      read({
+        selection: { run: boundSession.run, runId },
+        accessToken: historyAccessToken,
+        signal,
+        ...options,
+      });
+  }
   return {
     journal,
+    history,
     configuration,
     newJournal,
     invocation,
@@ -1810,7 +2056,7 @@ async function assistantOutputFixture(partial = false) {
     throw new Error("Expected an interactive run");
   }
   const boundSession = { run, runId, accessToken: session.accessToken };
-  const f = await fixture(boundSession);
+  const f = await fixture(boundSession, true);
   const { signal } = f.cancellation;
   function fresh(
     registeredRequest = input.request,
@@ -2119,6 +2365,88 @@ it.each([
     expect(f.invocation.state.calls).toHaveLength(calls);
     expect(f.readers.readPage).toHaveBeenCalledTimes(1);
     expect(f.rows).toHaveLength(checkpoints.revision);
+
+    if (passesVerification) {
+      f.state.historyVaultTitle = "📄".repeat(255);
+      vi.spyOn(vaultReaderAdapter, "createVaultAnswerReaders").mockReturnValue(
+        f.readers as unknown as NonNullable<
+          ReturnType<typeof vaultReaderAdapter.createVaultAnswerReaders>
+        >,
+      );
+      const openHistory = f.history(f.request.binding.requestId);
+      const released = await openHistory();
+      expect(released).toMatchObject({
+        status: "succeeded",
+        history: {
+          tool: { call: { tool: "read_vault" }, status: "completed" },
+          output: {
+            kind: partial ? "incomplete" : "vault_answer",
+            vault: {
+              reviewed: expect.arrayContaining([
+                expect.objectContaining(f.target),
+              ]),
+            },
+          },
+        },
+      });
+      expect(Buffer.byteLength(JSON.stringify(released))).toBeGreaterThan(
+        36_000,
+      );
+      expect(JSON.stringify(released)).not.toContain(output.payload_id);
+      expect(f.readers.search).toHaveBeenCalledOnce();
+      expect(f.readers.readPage).toHaveBeenCalledTimes(3);
+      expect(f.invocation.state.calls).toHaveLength(calls);
+      const [initial, final] = f.state.historyReleases;
+      expect(initial.p_resources).toMatchObject({
+        kind: "assistant",
+        vault: [
+          { document_id: f.target.documentId, version_id: f.target.versionId },
+        ],
+      });
+      expect(final.p_resources).toEqual(initial.p_resources);
+      expect(final.p_expected_resource_state).toMatch(/^[a-f0-9]{64}$/u);
+      expect(f.state.historyCalls.at(-1)).toBe("verify_agent_history_release");
+
+      const changeTitle = vi.fn(() => {
+        f.state.historyVaultTitle = "Changed fictional title at release";
+      });
+      f.state.duringHistoryRelease = changeTitle;
+      await expect(openHistory()).rejects.toMatchObject({ code: "denied" });
+      expect(changeTitle).toHaveBeenCalledOnce();
+
+      f.state.historyVaultTitle = "📄".repeat(255);
+      const supersede = vi.fn(() => {
+        f.state.historyVaultSuperseded = true;
+      });
+      f.state.duringHistoryRelease = supersede;
+      await expect(openHistory()).rejects.toMatchObject({ code: "denied" });
+      expect(supersede).toHaveBeenCalledOnce();
+      f.state.historyVaultSuperseded = false;
+
+      f.state.beforeHistoryConfirm = () => {
+        f.state.historyVaultTitle = "Changed fictional title";
+      };
+      await expect(openHistory()).rejects.toMatchObject({ code: "denied" });
+
+      f.state.historyVaultTitle = "📄".repeat(255);
+      const readPage = f.readers.readPage.getMockImplementation()!;
+      const replaceVersion = vi.fn(() => {
+        f.readers.readPage.mockImplementation(async (...args) => {
+          const receipt = (await readPage(...args)) as {
+            review: { isCurrent: boolean };
+          };
+          return {
+            ...receipt,
+            review: { ...receipt.review, isCurrent: false },
+          };
+        });
+      });
+      f.state.beforeHistoryConfirm = () => {
+        f.state.duringHistoryRecovery = replaceVersion;
+      };
+      await expect(openHistory()).rejects.toMatchObject({ code: "denied" });
+      expect(replaceVersion).toHaveBeenCalledOnce();
+    }
   },
   20_000,
 );
@@ -2407,6 +2735,199 @@ async function workerAssistantFixture(
 
   return { ...f, ...input, registration, modelKey, collect, start };
 }
+
+it("audits a settled ledger answer and preserves its evidence order", async () => {
+  const f = await workerAssistantFixture();
+  await f.start().done;
+  const { runId, requestId } = f.request.binding;
+  const readHistory = f.history(requestId);
+  const invocationCalls = f.invocation.state.calls.length;
+  const activeReads = f.state.activeRunReads;
+  const appends = f.state.appends.length;
+  const answer = await readHistory();
+  expect(answer).toMatchObject({
+    runId,
+    workspace: "equity",
+    task: "equity_cap_table",
+    status: "succeeded",
+    history: {
+      kind: "assistant",
+      input: { command: workerLedgerCommand, selection: null },
+      tool: {
+        status: "completed",
+        call: {
+          tool: "read_cap_table",
+          input: { asOf: workerLedgerCommand.asOf },
+        },
+      },
+      output: {
+        kind: "ledger_answer",
+        ledger: {
+          value: { unit: "common-equivalent shares", shares: "10000000" },
+          evidence: { lines: expect.any(Array), revision: "1" },
+        },
+      },
+    },
+  });
+  const { history } = answer;
+  if (
+    history?.kind !== "assistant" ||
+    history.output?.kind !== "ledger_answer"
+  ) {
+    throw new Error("Expected a ledger answer");
+  }
+  const { lines } = history.output.ledger.evidence;
+  expect(lines.map(({ position }) => position)).toEqual(
+    lines.map(({ position }) => position).sort((a, b) => a - b),
+  );
+  expect(f.state.historyCalls).toContain("resolve_agent_run_journal_key");
+  expect(f.state.historyCalls).not.toContain(
+    "initialize_agent_run_journal_key",
+  );
+  expect(
+    f.state.historyCalls.filter((call) => call.includes("agent_history_read")),
+  ).toEqual(["record_agent_history_read", "confirm_agent_history_read"]);
+  expect(f.state.historyAudit?.last_sequence).toBe(f.rows.length);
+  expect(f.invocation.state.calls).toHaveLength(invocationCalls);
+  expect(f.state.activeRunReads).toBe(activeReads);
+  expect(f.state.appends).toHaveLength(appends);
+  const serialized = JSON.stringify(answer);
+  const sessionFields = /"(?:originalSessionId|sessionId|session_id)":/u;
+  expect(serialized).not.toMatch(sessionFields);
+  for (const privateValue of [
+    companyId,
+    historySessionId,
+    historyAccessToken,
+    membershipId,
+    f.request.binding.run.membershipUpdatedAt,
+    requestId,
+    f.rows[0].payload_id,
+    f.state.historyAudit?.audit_id,
+  ]) {
+    expect(serialized).not.toContain(privateValue);
+  }
+}, 20_000);
+
+it("withholds assistant output before successful settlement", async () => {
+  const f = await workerAssistantFixture();
+  f.state.refuseFinish = true;
+  await f.start().done;
+  const readHistory = f.history(f.request.binding.requestId);
+  await expect(readHistory()).resolves.toMatchObject({
+    status: "running",
+    history: {
+      tool: { call: { tool: "read_cap_table" }, status: "selected" },
+      output: null,
+    },
+  });
+}, 20_000);
+
+it.each([
+  "audit",
+  "head",
+  "status",
+  "authority",
+  "cancel",
+  "source",
+  "expired bearer",
+] as const)(
+  "withholds encrypted history after a %s failure at release",
+  async (failure) => {
+    const f = await workerAssistantFixture({
+      task: "compliance_obligations",
+      question: "When is the annual review?",
+    });
+    await f.start({
+      registration: {
+        ...f.registration,
+        complianceSelection: {
+          kind: "exact",
+          obligationId,
+          revision: 1,
+          status: "open",
+        },
+      },
+    }).done;
+    expect(f.invocation.state.terminal).toBe("succeeded");
+    const appended = row(await f.prepare(f.rows.length + 1, "{}", "input"));
+    f.state.suppressHistoryAudit = failure === "audit";
+    let raced = false;
+    f.state.duringHistoryRelease = () => {
+      raced = true;
+      switch (failure) {
+        case "head":
+          f.rows.push(appended);
+          break;
+        case "status":
+          f.invocation.state.terminal = "failed";
+          break;
+        case "authority":
+          f.state.revoked = true;
+          break;
+        case "source":
+          f.state.obligationRevision++;
+          break;
+      }
+    };
+    f.state.beforeHistoryReleaseReply = () => {
+      if (failure === "cancel") f.cancellation.abort();
+      if (failure === "expired bearer") {
+        vi.spyOn(Date, "now").mockReturnValue(4_000_000_000_000);
+      }
+    };
+    const readHistory = f.history(f.request.binding.requestId);
+    await expect(readHistory()).rejects.toMatchObject({
+      code: failure === "cancel" ? "cancelled" : "denied",
+    });
+    expect(f.state.historyCalls).toContain("confirm_agent_history_read");
+    expect(raced).toBe(failure !== "audit");
+    expect(f.state.unownedRead).toBe(false);
+  },
+  20_000,
+);
+
+it("checks bearer, tenant and grant before reading the journal", async () => {
+  const f = await workerAssistantFixture();
+  const { requestId, run, runId } = f.request.binding;
+  const readHistory = f.history(requestId);
+  for (const selection of [
+    { run: { ...run, companyId: otherId }, runId },
+    { run: { ...run, membershipUpdatedAt: membershipUpdatedAt }, runId },
+  ]) {
+    await expect(readHistory({ selection })).rejects.toMatchObject({
+      code: "denied",
+    });
+  }
+  const expired = token({ ...claims, session_id: historySessionId, exp: 1 });
+  f.state.liveAccessTokens.add(expired);
+  const unverified = token({
+    ...claims,
+    session_id: otherId,
+    exp: 4_000_000_000,
+  });
+  for (const accessToken of [expired, unverified]) {
+    await expect(readHistory({ accessToken })).rejects.toMatchObject({
+      code: "denied",
+    });
+  }
+  expect(f.state.historyCalls).toEqual([]);
+  expect(f.state.manifestReads).toBe(0);
+});
+
+it.each(["partial", "corrupt", "limit"] as const)(
+  "withholds a %s encrypted prefix before audit",
+  async (failure) => {
+    const f = await workerAssistantFixture();
+    await f.start().done;
+    if (failure === "partial") f.state.partialHistoryPage = true;
+    else if (failure === "corrupt") f.rows[0].envelope.tag = "A".repeat(22);
+    else f.rows.push(...Array<Row>(257 - f.rows.length).fill(f.rows[0]));
+    const readHistory = f.history(f.request.binding.requestId);
+    await expect(readHistory()).rejects.toMatchObject({ code: "unavailable" });
+    expect(f.state.historyCalls).not.toContain("record_agent_history_read");
+  },
+  20_000,
+);
 
 const unavailableAssistantFrame = {
   type: "final",
@@ -2968,6 +3489,31 @@ it.each([
 );
 
 describe("private worker closure invocation", () => {
+  function rootReceipt(times: ProposalTimes): ActionReceipt {
+    return {
+      action_id: closureActionId,
+      effect: "close_obligation",
+      obligation_id: obligationId,
+      obligation_revision: 1,
+      evidence_document_id: closureEvidence.document_id,
+      evidence_document_version_id: closureEvidence.document_version_id,
+      ...times,
+      status: "pending",
+      review_id: null,
+      reviewed_at: null,
+      decision_id: null,
+      decision: null,
+      decided_at: null,
+      decided_by: null,
+      replacement_action_id: null,
+      job_id: null,
+      job_status: null,
+      execution_id: null,
+      executed_at: null,
+      executed_obligation_revision: null,
+    };
+  }
+
   async function closureFixture() {
     const closureSession: AgentJournalSession = {
       ...session,
@@ -3025,8 +3571,22 @@ describe("private worker closure invocation", () => {
     f.state.loseProposalReply = true;
     await expect(f.invoke()).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
     const submitted = f.state.proposal;
-    expect(submitted).toBeDefined();
+    if (!submitted) throw new Error("Expected the committed proposal");
     expect(f.state.proposeRequests).toEqual([closureRequestId]);
+    const readHistory = f.history(closureRequestId);
+    expect(await readHistory()).toEqual({
+      runId,
+      workspace: "compliance",
+      task: "compliance_close",
+      status: "running",
+      history: null,
+    });
+    expect(f.state.historyCalls).not.toContain(
+      "read_agent_history_action_receipts",
+    );
+    expect(
+      f.state.historyReleases.map(({ p_resources }) => p_resources),
+    ).toEqual([{ kind: "prefix" }]);
     const expected = {
       kind: "paused",
       actionId: closureActionId,
@@ -3038,6 +3598,44 @@ describe("private worker closure invocation", () => {
       expiresAt: submitted?.expires_at,
     };
     await expect(f.invoke()).resolves.toEqual(expected);
+    f.state.historyReceipts = [rootReceipt(submitted)];
+    await expect(readHistory()).resolves.toMatchObject({
+      status: "running",
+      history: {
+        kind: "closure",
+        input: f.request.command,
+        actions: [
+          {
+            actionId: closureActionId,
+            effect: "close_obligation",
+            obligationId,
+            obligationRevision: 1,
+            evidence: closureEvidence,
+            status: "pending",
+            decision: null,
+            execution: null,
+          },
+        ],
+      },
+    });
+    expect(
+      f.state.historyCalls.filter(
+        (call) => call === "read_agent_history_action_receipts",
+      ),
+    ).toHaveLength(1);
+
+    f.state.releaseReceiptRequestId = otherId;
+    await expect(readHistory()).rejects.toMatchObject({ code: "unavailable" });
+    f.state.releaseReceiptRequestId = undefined;
+
+    const expireProposal = vi.fn(() => {
+      vi.spyOn(Date, "now").mockReturnValue(Date.parse(submitted.expires_at));
+    });
+    f.state.beforeHistoryReleaseReply = expireProposal;
+    await expect(readHistory()).rejects.toMatchObject({ code: "denied" });
+    expect(expireProposal).toHaveBeenCalledOnce();
+    vi.mocked(Date.now).mockRestore();
+
     const prefix = [...f.rows];
     const { records } = await f.bind().read();
     expect(records).toHaveLength(prefix.length);
@@ -3059,8 +3657,8 @@ describe("private worker closure invocation", () => {
     expect(f.invocation.state.terminal).toBeUndefined();
   });
 
-  it.each(["edited", "rejected"] as const)(
-    "recovers encrypted replacement identities only with a pending or edited root (%s)",
+  it.each(["edited", "rejected", "executed"] as const)(
+    "releases verified closure decisions and execution (%s)",
     async (status) => {
       const f = await closureFixture();
       await expect(f.invoke()).resolves.toMatchObject({ kind: "paused" });
@@ -3115,7 +3713,7 @@ describe("private worker closure invocation", () => {
         decided_by: assistantId(45),
         replacement_action_id: null,
         execution_id: null,
-        status: "rejected",
+        status: "rejected" as const,
       };
       const payload = JSON.stringify({
         version: 1,
@@ -3149,16 +3747,43 @@ describe("private worker closure invocation", () => {
       if (projection?.kind !== "closure" || !projection.pause) {
         throw new Error("Expected an authenticated pause");
       }
-      if (status === "rejected") f.rows.pop();
-      const rootOutcome = {
+      if (status !== "edited") f.rows.pop();
+      if (!f.state.proposal) throw new Error("Expected a proposal");
+      const root = rootReceipt(f.state.proposal);
+      const proposedMs = Date.parse(root.proposed_at);
+      const decidedAt = new Date(proposedMs + 1000).toISOString();
+      const executedAt = new Date(Date.parse(decidedAt) + 1000).toISOString();
+      const rootDecision = {
         ...outcome,
         action_id: closureActionId,
         decision_id: assistantId(51),
         job_id: assistantId(52),
         review_id: assistantId(53),
+        decided_by: assistantId(54),
         replacement_action_id: status === "edited" ? outcome.action_id : null,
-        status,
+        status: status === "executed" ? "approved" : status,
       };
+      const executionId = status === "executed" ? assistantId(55) : null;
+      const rootOutcome = executionId
+        ? {
+            ...rootDecision,
+            status: "executed",
+            execution_id: executionId,
+            receipt: {
+              company_id: companyId,
+              run_id: runId,
+              action_id: closureActionId,
+              decision_id: rootDecision.decision_id,
+              execution_id: executionId,
+              obligation_id: obligationId,
+              obligation_revision: 2,
+              evidence_document_id: closureEvidence.document_id,
+              evidence_document_version_id: closureEvidence.document_version_id,
+              completed_by: rootDecision.decided_by,
+              executed_at: executedAt,
+            },
+          }
+        : rootDecision;
       const saver = new JournalCheckpointSaver(
         runId,
         f.bind(),
@@ -3174,8 +3799,9 @@ describe("private worker closure invocation", () => {
           job_id: rootOutcome.job_id,
         },
         verify: async () => {},
-        resolve: async () => rootOutcome,
+        resolve: async () => rootDecision,
         execute: async () => {
+          if (status === "executed") return rootOutcome;
           throw new Error("Unexpected root action execution");
         },
       });
@@ -3201,6 +3827,105 @@ describe("private worker closure invocation", () => {
         },
         replacementOutputs,
       });
+      f.state.historyReceipts = [
+        {
+          ...root,
+          status,
+          review_id: rootDecision.review_id,
+          reviewed_at: decidedAt,
+          decided_at: decidedAt,
+          decision_id: rootDecision.decision_id,
+          decided_by: rootDecision.decided_by,
+          decision:
+            status === "executed"
+              ? "approve"
+              : status === "edited"
+                ? "edit"
+                : "reject",
+          replacement_action_id: rootDecision.replacement_action_id,
+          job_id: rootDecision.job_id,
+          job_status: "succeeded",
+          execution_id: executionId,
+          executed_at: executionId ? executedAt : null,
+          executed_obligation_revision: executionId ? 2 : null,
+        },
+      ];
+      if (status === "edited") {
+        f.state.historyReceipts.push({
+          ...root,
+          action_id: outcome.action_id,
+          status: outcome.status,
+          evidence_document_id: assistantId(46),
+          evidence_document_version_id: assistantId(47),
+          proposed_at: decidedAt,
+          expires_at: new Date(proposedMs + 86_401_000).toISOString(),
+          review_id: outcome.review_id,
+          reviewed_at: decidedAt,
+          decided_at: decidedAt,
+          decision_id: outcome.decision_id,
+          decided_by: outcome.decided_by,
+          decision: "reject",
+          job_id: outcome.job_id,
+          job_status: "succeeded",
+        });
+      }
+
+      const readHistory = f.history(closureRequestId);
+      const released = await readHistory();
+      const { history } = released;
+      if (history?.kind !== "closure") {
+        throw new Error("Expected closure history");
+      }
+      expect(history.actions).toMatchObject(
+        f.state.historyReceipts.map((receipt) => ({
+          actionId: receipt.action_id,
+          status: receipt.status,
+          evidence: {
+            document_id: receipt.evidence_document_id,
+            document_version_id: receipt.evidence_document_version_id,
+          },
+          replacementActionId: receipt.replacement_action_id,
+          decision: {
+            decisionId: receipt.decision_id,
+            decidedBy: receipt.decided_by,
+            decidedAt,
+          },
+          execution: receipt.execution_id
+            ? { executionId, executedAt, obligationRevision: 2 }
+            : null,
+        })),
+      );
+      const json = JSON.stringify(released);
+      expect(json).not.toContain(rootDecision.job_id);
+      expect(json).not.toContain(rootDecision.review_id);
+      expect(json).not.toContain(closureRequestId);
+      if (status === "edited") {
+        const changeReceipt = vi.fn(() => {
+          const replacement = f.state.historyReceipts[1];
+          replacement.evidence_document_version_id = assistantId(48);
+        });
+        const replacement = f.state.historyReceipts[1];
+        const originalVersion = replacement.evidence_document_version_id;
+        f.state.beforeHistoryConfirm = () => {
+          f.state.duringHistoryRecovery = changeReceipt;
+        };
+        await expect(readHistory()).rejects.toMatchObject({
+          code: "unavailable",
+        });
+        expect(changeReceipt).toHaveBeenCalledOnce();
+        f.state.beforeHistoryConfirm = undefined;
+        replacement.evidence_document_version_id = originalVersion;
+
+        f.state.duringHistoryRelease = changeReceipt;
+        await expect(readHistory()).rejects.toMatchObject({
+          code: "unavailable",
+        });
+        expect(changeReceipt).toHaveBeenCalledTimes(2);
+        expect(f.state.historyCalls.at(-1)).toBe(
+          "verify_agent_history_release",
+        );
+      }
+
       if (status === "rejected") {
         f.rows.push(row(await f.prepare(f.rows.length + 1, payload, "output")));
         await expect(recover()).rejects.toThrow("AGENT_HISTORY_INVALID");

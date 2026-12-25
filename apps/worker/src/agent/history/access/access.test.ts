@@ -8,6 +8,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { maxActionReceiptBytes } from "../actions/receipts.ts";
 import { createAgentHistoryAccess } from "./index.ts";
+import { maxReleaseReplyBytes, parseReleaseReply } from "./release.ts";
 
 const run = {
   kind: "interactive",
@@ -39,6 +40,7 @@ const path = {
   actions: "/rest/v1/rpc/read_agent_history_action_receipts",
   record: "/rest/v1/rpc/record_agent_history_read",
   confirm: "/rest/v1/rpc/confirm_agent_history_read",
+  release: "/rest/v1/rpc/verify_agent_history_release",
 } as const;
 
 function token(payload: object) {
@@ -434,6 +436,122 @@ describe("agent history access", () => {
       },
     );
   });
+
+  it("accepts a complete release snapshot with 32 linked actions", () => {
+    const actionIds = Array.from({ length: 32 }, () => randomUUID());
+    const obligationId = randomUUID();
+    const start = Date.parse(auditedAt);
+    const actions = actionIds.map((actionId, index) => {
+      const proposed = start + index * 1000;
+      const next = actionIds[index + 1] ?? null;
+      const decided = next ? new Date(proposed + 1000).toISOString() : null;
+      return {
+        action_id: actionId,
+        effect: "close_obligation",
+        obligation_id: obligationId,
+        obligation_revision: 1,
+        evidence_document_id: randomUUID(),
+        evidence_document_version_id: randomUUID(),
+        proposed_at: new Date(proposed).toISOString(),
+        expires_at: new Date(proposed + 86_400_000).toISOString(),
+        status: next ? "edited" : "pending",
+        review_id: next ? randomUUID() : null,
+        reviewed_at: decided,
+        decision_id: next ? randomUUID() : null,
+        decision: next ? "edit" : null,
+        decided_at: decided,
+        decided_by: next ? run.userId : null,
+        replacement_action_id: next,
+        job_id: next ? randomUUID() : null,
+        job_status: next ? "queued" : null,
+        execution_id: null,
+        executed_at: null,
+        executed_obligation_revision: null,
+      };
+    });
+    const scope = {
+      company_id: run.companyId,
+      run_id: runId,
+      request_id: requestId,
+    };
+    const response = {
+      ...scope,
+      audit_id: randomUUID(),
+      last_sequence: 10,
+      run_status: "running",
+      resource_state: "a".repeat(64),
+      closure_receipt: { ...scope, actions },
+    };
+    expect(parseReleaseReply(JSON.stringify(response))).toEqual(response);
+  });
+
+  it.each(["valid", "oversize", "duplicate", "wrong audit", "wrong state"])(
+    "checks a %s release snapshot at the private service boundary",
+    async (outcome) => {
+      const state = "a".repeat(64);
+      await withGateway(
+        (call, response) => {
+          if (call.path !== path.release) return reply(call, response);
+          const result = JSON.stringify({
+            company_id: run.companyId,
+            run_id: runId,
+            request_id: requestId,
+            last_sequence: call.args.p_last_sequence,
+            audit_id:
+              outcome === "wrong audit" ? randomUUID() : call.args.p_audit_id,
+            run_status: "running",
+            resource_state: outcome === "wrong state" ? "b".repeat(64) : state,
+            closure_receipt: null,
+          });
+          response.setHeader("Content-Type", "application/json");
+          if (outcome === "duplicate") {
+            return response.end('{"last_sequence":6,' + result.slice(1));
+          }
+          const padding = outcome === "oversize" ? 1 : 0;
+          return response.end(result.padEnd(maxReleaseReplyBytes + padding));
+        },
+        async (access, calls) => {
+          const signal = cancel().signal;
+          const current = viewer();
+          const history = await access.verify(
+            { run, runId },
+            current.accessToken,
+            signal,
+          );
+          const audit = await history.auditRead(6, signal);
+          const read = history.verifyRelease(
+            {
+              audit,
+              runStatus: "running",
+              resources: { kind: "prefix" },
+              expectedState: state,
+            },
+            signal,
+          );
+          if (outcome === "valid") {
+            await expect(read).resolves.toMatchObject({
+              resource_state: state,
+            });
+          } else {
+            await expect(read).rejects.toThrow("Agent history access ");
+          }
+          expect(calls.at(-2)?.path).toBe(path.confirm);
+          const release = calls.at(-1);
+          expect(release?.path).toBe(path.release);
+          expect(release?.headers.prefer).toBe("tx=commit");
+          expect(release?.args).toMatchObject({
+            p_audit_id: audit.audit_id,
+            p_last_sequence: 6,
+            p_run_status: "running",
+            p_request_id: requestId,
+            p_verified_claims: current.claims,
+            p_resources: { kind: "prefix" },
+            p_expected_resource_state: state,
+          });
+        },
+      );
+    },
+  );
 
   it("records and confirms each audit independently", async () => {
     await withGateway(reply, async (access, calls) => {
