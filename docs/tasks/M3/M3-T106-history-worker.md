@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T106-history-worker |
 | Base | milestone/M3 |
 | Depends on | T40, T92, T104, T105, T60, T93, T121, T123, T124, T120, T126, T127, T130 |
@@ -70,3 +70,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #372. Resources or receipts may change during the final full journal recovery.
 
 - changes_requested — Fix 1 assigned at 329f7c4. Check sources and receipts after full recovery. Preserve the final head and current authority assurances and cover changes during recovery.
+
+- in_review — PR #372 at 24c0ab7. Hosted run 51775752796 passed. Independent review assigned. Round 2 checks resources after recovery and verifies current grant, head and status with a final bounded manifest read.
