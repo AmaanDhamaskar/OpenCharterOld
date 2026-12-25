@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T120-worker-interactive-gateway |
 | Base | milestone/M3 |
 | Depends on | T17, T40, T78, T84, T88, T121 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - blocked — PR #352 at 50c5ee3. Direct company key lookup denied by 00700. Run 51703169399 verified citation, incomplete answer and committed checkpoints with the correct fixture key. Temporary deployment configuration removed. Resume after T121 and verify with production resolution.
 
 - in_progress — Resumed PR #352 at 7a9e321 after integrating prerequisites. T121 merged. Verify the production interactive resolver through the disposable gateway with direct key table access still denied.
+
+- in_review — PR #352 at 2a352f2. Hosted run 51720285189 passed. Independent review assigned. Verify the production gateway on first use, separate confirmation, encrypted recovery and direct denial.
