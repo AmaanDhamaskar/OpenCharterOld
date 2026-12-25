@@ -1,6 +1,7 @@
 import "server-only";
 
 import { agentWireLimits } from "@opencharter/core";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { authorizeAssistantSelection } from "../../../lib/agent/evidence/index.ts";
 import { utcMicros } from "../../../lib/agent/evidence/contracts.ts";
 import {
@@ -94,32 +95,36 @@ export async function POST(request: Request) {
     try {
       check(signal);
       const reference = createAssistantResultReference();
+      // Next can consume the response after leaving the route's request
+      // context. Keep the original cookies available to fresh release checks.
+      const recheck = AsyncLocalStorage.bind<
+        Parameters<typeof projectAssistantBrowserStream>[2]
+      >(async (result, cancellation) => {
+        check(cancellation);
+        try {
+          if (!(await verifyEvidence(result, cancellation))) return false;
+          await registration.recheck(registered, cancellation);
+          check(cancellation);
+          if (registration.getBearer() !== bearer) return false;
+          return (
+            result.kind !== "pending_action" ||
+            utcMicros(result.expiresAt) > utcMicros(new Date().toISOString())
+          );
+        } catch (error) {
+          if (
+            error instanceof AgentRunError &&
+            (error.code === "forbidden" || error.code === "unauthenticated")
+          ) {
+            return false;
+          }
+          throw error;
+        }
+      });
       return new Response(
         projectAssistantBrowserStream(
           upstream,
           registered,
-          async (result, cancellation) => {
-            check(cancellation);
-            try {
-              if (!(await verifyEvidence(result, cancellation))) return false;
-              await registration.recheck(registered, cancellation);
-              check(cancellation);
-              if (registration.getBearer() !== bearer) return false;
-              return (
-                result.kind !== "pending_action" ||
-                utcMicros(result.expiresAt) >
-                  utcMicros(new Date().toISOString())
-              );
-            } catch (error) {
-              if (
-                error instanceof AgentRunError &&
-                (error.code === "forbidden" || error.code === "unauthenticated")
-              ) {
-                return false;
-              }
-              throw error;
-            }
-          },
+          recheck,
           signal,
           (result) =>
             rememberAssistantRelease(reference, registered, result, bearer),
