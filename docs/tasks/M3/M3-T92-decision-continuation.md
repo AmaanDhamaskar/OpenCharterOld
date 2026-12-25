@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T92-decision-continuation |
 | Base | milestone/M3 |
 | Depends on | T26, T29, T58, T68, T78, T91, T101, T108 |
@@ -64,3 +64,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #346. Graph checks resolved. The initial T58 lineage read still misses expiry between T68 and T101.
 
 - changes_requested — Fix 2 assigned at d149add. Handle the approved-to-expired transition in the shared owner-bound read, including the first call before T92. Test that expiry is durable with no effect. Keep all other mismatches denied.
+
+- in_review — PR #346 at f67613b. Hosted run 51689752513 passed. Independent review assigned. Round 3 checks exact expiry during initial resolution and refresh, and denial of any other mismatch.
