@@ -45,9 +45,10 @@ it.each([
     args: [{ companyId: "fictional-company" }],
     delivered: true,
   };
+  const observedRead = { ...read, args: [{ companyId }], delivered };
   expect(() =>
     assertEvaluation(
-      { ...observation, reads: [{ ...read, args: [{ companyId }], delivered }] },
+      { ...observation, reads: [observedRead] },
       { ...observation, reads: [read] },
     ),
   ).toThrow("Offline evaluation mismatch in reads");
