@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T126-history-receipt-checks |
 | Base | milestone/M3 |
 | Depends on | T92, T104, T105, T123, T124 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate receipt validation from the authenticated transport in T106.
 
 - in_progress — Validate the T123 chain against T124 root and replacement evidence. Keep transport and final release in T106.
+
+- in_review — PR #365 at 7ee70ac. Hosted run 51749113762 passed. Independent review assigned. Verify current status, edit links, independent outcomes and exact execution receipts.
