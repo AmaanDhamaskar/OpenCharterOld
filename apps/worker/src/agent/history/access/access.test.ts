@@ -58,7 +58,7 @@ function viewer(sessionId = randomUUID()) {
     is_anonymous: false,
     session_id: sessionId,
     exp: Math.floor(Date.now() / 1000) + 60,
-  };
+  } as const;
   return { accessToken: token(claims), claims };
 }
 
