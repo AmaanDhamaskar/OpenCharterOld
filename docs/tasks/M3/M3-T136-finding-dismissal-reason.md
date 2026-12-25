@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T136-finding-dismissal-reason |
 | Base | milestone/M3 |
 | Depends on | T46, T89, T90, T97 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #380 at 6c573dd. Hosted run 51804114285 passed. Independent review assigned. Migration 05240 and the web server verify the exact audited reason for both new dismissals and replays. Older audit rows remain unchanged.
 
 - in_review — APPROVE. Hosted run 51804114285 passed. Round 1 approved. Migration 05240 binds the selected reason to the exact finding version. Replays require a matching immutable audit. Historical dismissals keep their original scope.
+
+- done — PR #380 squash-merged at faf0493. Round 1 approved. Migration 05240 binds the selected reason to the exact finding version. Replays require a matching immutable audit. Historical dismissals keep their original scope.
