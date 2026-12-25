@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #349 at ae76e22. Hosted run 51695485579 passed. Independent review assigned. Round 1 checks observed lock waits, both commit orders, exact receipts, authority changes and retained dismissal history.
 
 - changes_requested — Round 1 on PR #349. Fixture table lacks direct RLS mutation tests.
+
+- changes_requested — Fix 1 assigned at ae76e22. Probe all four RLS operations on the disposable fixture in a rollback transaction, preserving effective privilege checks and token isolation.
