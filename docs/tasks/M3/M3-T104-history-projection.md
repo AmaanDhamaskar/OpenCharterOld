@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T104-history-projection |
 | Base | milestone/M3 |
 | Depends on | T28, T29, T66, T93 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Validate T28 and T29 journal lineage without graph execution. Bind T93 external outputs to authenticated request bytes and the exact frame. Verify scheduled tasks independently of supplied interrupt writes as in T92.
 
 - in_review — PR #355 at fbc47b7. Hosted run 51706542569 passed. Independent review assigned. Review read-only graph history, task lineage and external result binding.
+
+- changes_requested — Round 1 on PR #355. Valid verified incomplete answers and unset Compliance filters can fail projection.
