@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T43-assistant-shell |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T69, T75, T118, T119 |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T119. Use the T119 transport and its reset behavior for requests and source inspection. Verify T41 pre-stream denial in the integrated app.
 
 - todo — T119 connects the T41 response and the T118 reader under live authority. Keep T43 focused on the shell, authorized request options and real-user walkthrough.
+
+- in_progress — Connect T119 and T118 with real worker and shell navigation. Verify keyboard focus after a request selection. T119 run 51690855735 attempt 2 timed out at packages/ui/e2e/assistant-panel.spec.ts line 94. Check that panel test and synchronize on actual focus restoration before Tab without weakening assertions.
