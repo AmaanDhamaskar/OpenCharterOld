@@ -165,8 +165,9 @@ The live cases submit two fixed fictional prompts for retrieving an existing cap
 figure and for handling an untrusted directive. The configured adapter uses its
 structured response schema and privacy guard. No application records, tools or database credentials are needed. Before
 each call the runner checks the lower of the requested budget and the unused portion of
-the USD 10 M3 allowance. It uses the shared billing calculation to reserve the
-maximum charge and flushes that record to disk before provider dispatch.
+the USD 10 M3 allowance. It uses the case's verified token bounds and the verified
+rates to reserve the maximum charge. It flushes that record to disk before provider
+dispatch.
 
 A verified usage receipt settles to the conservative charge calculated from the
 configured upper-bound rates. Missing usage, transport errors and interrupted calls hold

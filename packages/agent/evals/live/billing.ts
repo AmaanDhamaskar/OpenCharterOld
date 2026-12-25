@@ -117,7 +117,7 @@ export async function describeLiveBilling(
   };
 }
 
-export async function verifyLiveBilling(
+export async function readVerifiedLiveBounds(
   directory: string,
   settings: EnabledModelSettings,
   cases: Cases,
@@ -136,17 +136,17 @@ export async function verifyLiveBilling(
       info.nlink !== 1 ||
       info.size > maxEvidenceBytes
     ) {
-      return false;
+      return;
     }
 
     const evidence = billingEvidence.parse(
       JSON.parse(await file.readFile("utf8")),
     );
     const expected = await describeLiveBilling(settings, cases);
-    return (
-      evidence.recoveryEvidence === recoveryEvidence &&
-      JSON.stringify(evidence.route) === JSON.stringify(expected.route) &&
-      evidence.cases.every(
+    if (
+      evidence.recoveryEvidence !== recoveryEvidence ||
+      JSON.stringify(evidence.route) !== JSON.stringify(expected.route) ||
+      !evidence.cases.every(
         ({ caseId, requestSha256, inputTokens, outputTokens }, index) =>
           caseId === expected.cases[index].caseId &&
           requestSha256 === expected.cases[index].requestSha256 &&
@@ -154,7 +154,13 @@ export async function verifyLiveBilling(
           inputTokens <= settings.maxInputTokens &&
           outputTokens <= settings.maxOutputTokens,
       )
-    );
+    ) {
+      return;
+    }
+    return evidence.cases.map(({ inputTokens, outputTokens }) => ({
+      input: { source: "configured-worst-case", tokens: inputTokens },
+      output: { source: "configured-worst-case", tokens: outputTokens },
+    }));
   } finally {
     await file.close();
   }

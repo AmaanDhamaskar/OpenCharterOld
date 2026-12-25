@@ -72,9 +72,9 @@ async function verifiedBilling() {
     version: 1,
     route: identity.route,
     pricingEvidence: "fixture rate card",
-    cases: identity.cases.map((item, index) => ({
+    cases: identity.cases.map((item) => ({
       ...item,
-      inputTokens: index === 0 ? 80 : 85,
+      inputTokens: 100,
       outputTokens: 20,
       tokenEvidence: "fixture token bound",
     })),
@@ -209,8 +209,38 @@ it("refuses unsafe billing evidence and evidence for a different prepared case",
     cases: [first, { ...second, outputTokens: 21 }],
   });
   expect(await runLiveEvals(env, directory, emit)).toBe(false);
+  await writeBilling({
+    ...profile,
+    cases: [first, { ...second, inputTokens: 101 }],
+  });
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
   expect(provider).not.toHaveBeenCalled();
   expect(await readFile(journal, "utf8")).toBe(header());
+});
+
+it("halts when usage exceeds the verified bound", async () => {
+  const [first, second] = profile.cases;
+  await writeBilling({
+    ...profile,
+    cases: [{ ...first, inputTokens: 80 }, second],
+  });
+  provider.mockResolvedValueOnce(
+    reply("200", {
+      prompt_tokens: 90,
+      completion_tokens: 3,
+      total_tokens: 93,
+    }),
+  );
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+  expect(emit).toHaveBeenCalledWith({
+    caseId: firstCase,
+    passed: false,
+    costUsdMicros: 100,
+  });
+  expect(await readFile(journal, "utf8")).toContain('"status":"halted"');
+  const next = { ...env, OPENCHARTER_EVAL_ATTEMPT: "review-2" };
+  expect(await runLiveEvals(next, directory, emit)).toBe(false);
+  expect(provider).toHaveBeenCalledOnce();
 });
 
 it("verifies prior spend before dispatch and refuses a missing journal", async () => {

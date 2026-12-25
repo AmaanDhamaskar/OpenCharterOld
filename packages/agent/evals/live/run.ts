@@ -4,7 +4,7 @@ import {
 } from "../../src/models/usage/index.ts";
 import {
   readLiveEvalSettings,
-  verifyLiveBilling,
+  readVerifiedLiveBounds,
   type Environment,
 } from "./billing.ts";
 import { liveCaseIds, prepareLiveCases, type LiveCaseId } from "./cases.ts";
@@ -63,28 +63,29 @@ export async function runLiveEvals(
     if (cases.length !== liveCaseIds.length) return false;
 
     return await withEvalJournal(directory, async (journal) => {
-      if (
-        journal.halted ||
-        journal.attempts.has(id.data) ||
-        !(await verifyLiveBilling(
-          directory,
-          settings,
-          cases,
-          journal.recoveryEvidence,
-        ))
-      ) {
-        return false;
-      }
+      if (journal.halted || journal.attempts.has(id.data)) return false;
+      const bounds = await readVerifiedLiveBounds(
+        directory,
+        settings,
+        cases,
+        journal.recoveryEvidence,
+      );
+      if (!bounds) return false;
 
       const allowance = Math.min(budget, milestoneLimit - journal.spent);
       let remaining = allowance;
       for (const [index, { attempt, caseId, answer }] of cases.entries()) {
-        const check = reserveModelUsage(settings, "default", attempt.evidence, {
-          runInputTokens: settings.maxInputTokens,
-          runOutputTokens: settings.maxOutputTokens,
-          runUsdMicros: remaining,
-          monthlyUsdMicros: remaining,
-        });
+        const check = reserveModelUsage(
+          settings,
+          "default",
+          { route: attempt.evidence.route, bounds: bounds[index] },
+          {
+            runInputTokens: settings.maxInputTokens,
+            runOutputTokens: settings.maxOutputTokens,
+            runUsdMicros: remaining,
+            monthlyUsdMicros: remaining,
+          },
+        );
         if (check.kind !== "reserved") return false;
 
         if (index === 0) {
