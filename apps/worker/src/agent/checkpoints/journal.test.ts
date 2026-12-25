@@ -2643,9 +2643,10 @@ it("audits a settled ledger answer and preserves its evidence order", async () =
   expect(f.state.activeRunReads).toBe(activeReads);
   expect(f.state.appends).toHaveLength(appends);
   const serialized = JSON.stringify(answer);
+  const sessionFields = /"(?:originalSessionId|sessionId|session_id)":/u;
+  expect(serialized).not.toMatch(sessionFields);
   for (const privateValue of [
     companyId,
-    sessionId,
     historySessionId,
     historyAccessToken,
     membershipId,
@@ -2736,7 +2737,11 @@ it("checks bearer, tenant and grant before reading the journal", async () => {
   }
   const expired = token({ ...claims, session_id: historySessionId, exp: 1 });
   f.state.liveAccessTokens.add(expired);
-  const unverified = token({ ...claims, exp: 4_000_000_000 });
+  const unverified = token({
+    ...claims,
+    session_id: otherId,
+    exp: 4_000_000_000,
+  });
   for (const accessToken of [expired, unverified]) {
     await expect(readHistory({ accessToken })).rejects.toMatchObject({
       code: "denied",
@@ -3593,7 +3598,8 @@ describe("private worker closure invocation", () => {
               execution_id: executionId,
               obligation_id: obligationId,
               obligation_revision: 2,
-              ...closureEvidence,
+              evidence_document_id: closureEvidence.document_id,
+              evidence_document_version_id: closureEvidence.document_version_id,
               completed_by: rootDecision.decided_by,
               executed_at: executedAt,
             },
