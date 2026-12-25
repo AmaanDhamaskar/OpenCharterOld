@@ -2,6 +2,7 @@ import { z } from "zod";
 import { agentRunRequestSchema } from "../agent-grants.ts";
 import { civilDateSchema } from "../company-record.ts";
 import { vaultSearchLimits } from "../vault-search.ts";
+import type { AssistantBrowserResult } from "./browser-events.ts";
 import {
   agentProgressEventSchema,
   agentWireLimits,
@@ -33,13 +34,17 @@ const ledgerSelection = {
   asOf: civilDateSchema,
   question: ledgerQuestion,
 };
-const command = z.discriminatedUnion("task", [
+export const agentSimulationQuestionSchema = text(600);
+const assistantCommands = [
   z.strictObject({
     task: z.literal("equity_cap_table"),
     ...ledgerSelection,
     output: z.enum(["answer", "record_summary"]),
   }),
-  z.strictObject({ task: z.literal("equity_simulation"), question: text(600) }),
+  z.strictObject({
+    task: z.literal("equity_simulation"),
+    question: agentSimulationQuestionSchema,
+  }),
   z.strictObject({
     task: z.literal("vault_read"),
     question: text(vaultSearchLimits.queryUnits),
@@ -49,20 +54,40 @@ const command = z.discriminatedUnion("task", [
     task: z.literal("compliance_obligations"),
     question: text(512),
   }),
-  z.strictObject({ task: z.literal("compliance_close"), ...closureSelection }),
+] as const;
+
+export const agentClosureCommandSchema = z.strictObject({
+  task: z.literal("compliance_close"),
+  ...closureSelection,
+});
+const agentCommandSchema = z.discriminatedUnion("task", [
+  ...assistantCommands,
+  agentClosureCommandSchema,
 ]);
 
+function validCommand(command: z.infer<typeof agentCommandSchema>) {
+  return (
+    command.task !== "equity_cap_table" ||
+    command.output === "answer" ||
+    command.question.kind === "outstanding" ||
+    command.question.kind === "fully_diluted"
+  );
+}
+
+export const agentAssistantCommandSchema = z
+  .discriminatedUnion("task", assistantCommands)
+  .refine(validCommand);
+
 export const agentWireRequestSchema = z
-  .strictObject({ version: z.literal(1), binding, command })
-  .refine(({ binding, command }) => {
-    if (binding.run.task !== command.task) return false;
-    return (
-      command.task !== "equity_cap_table" ||
-      command.output === "answer" ||
-      command.question.kind === "outstanding" ||
-      command.question.kind === "fully_diluted"
-    );
-  });
+  .strictObject({
+    version: z.literal(1),
+    binding,
+    command: agentCommandSchema,
+  })
+  .refine(
+    ({ binding, command }) =>
+      binding.run.task === command.task && validCommand(command),
+  );
 
 const ledgerEvidence = z
   .strictObject({ companyId: id, ...ledgerEvidenceShape })
@@ -120,10 +145,21 @@ export function matchesAgentEvent(
 ) {
   if (event.type === "progress") return true;
   const { result } = event;
-  const { command, binding } = request;
-  const matchesLedger = (read: z.infer<typeof ledger>) =>
+  const ledger = "ledger" in result ? result.ledger : null;
+  return (
+    (!ledger || ledger.evidence.companyId === request.binding.run.companyId) &&
+    matchesAgentCommandResult(request.command, result)
+  );
+}
+
+export function matchesAgentCommandResult(
+  command: AgentWireRequest["command"],
+  result: AssistantBrowserResult,
+) {
+  const matchesLedger = (
+    read: z.infer<typeof assistantResultVariants.ledgerAnswer.shape.ledger>,
+  ) =>
     command.task === "equity_cap_table" &&
-    read.evidence.companyId === binding.run.companyId &&
     read.evidence.revision === command.revision &&
     read.evidence.asOf === command.asOf &&
     read.question.kind === command.question.kind &&

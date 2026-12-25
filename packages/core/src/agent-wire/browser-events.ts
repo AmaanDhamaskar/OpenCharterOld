@@ -33,7 +33,7 @@ function matchesLedger(
   );
 }
 
-const result = z.discriminatedUnion("kind", [
+const successfulResults = [
   ledgerAnswer.refine(({ ledger }) => matchesLedger(ledger)),
   vaultAnswer,
   obligationsAnswer,
@@ -48,12 +48,23 @@ const result = z.discriminatedUnion("kind", [
     );
   }),
   financingDraft,
-  pendingAction,
   incomplete.refine(
     ({ vault, reason }) => !vault || reason === "partial_record",
   ),
+] as const;
+
+export const assistantBrowserSuccessSchema = z.discriminatedUnion(
+  "kind",
+  successfulResults,
+);
+
+const result = z.discriminatedUnion("kind", [
+  ...successfulResults,
+  pendingAction,
   failure,
 ]);
+
+export type AssistantBrowserResult = z.infer<typeof result>;
 
 export const assistantBrowserEventSchema = z.discriminatedUnion("type", [
   agentProgressEventSchema,

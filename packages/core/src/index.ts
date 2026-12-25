@@ -150,3 +150,22 @@ export {
   parseAgentRequest,
   readAgentStream,
 } from "./agent-wire/transport.ts";
+
+export {
+  agentHistoryDetailSchema,
+  agentHistoryRequestSchema,
+  agentHistoryResponseSchema,
+} from "./agent-history.ts";
+export type {
+  AgentHistoryDetail,
+  AgentHistoryRequest,
+  AgentHistoryResponse,
+} from "./agent-history.ts";
+export {
+  agentHistoryLimits,
+  agentHistoryPath,
+  encodeAgentHistoryRequest,
+  encodeAgentHistoryResponse,
+  parseAgentHistoryRequest,
+  parseAgentHistoryResponse,
+} from "./agent-history-transport.ts";
