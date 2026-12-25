@@ -646,7 +646,7 @@ export async function verifyInvocationGateway({
       );
     }
 
-    async function reviewGateway() {
+    async function reviewGateway(originalWrappedKey: unknown) {
       const doc = randomUUID();
       const version = randomUUID();
       const encrypted = {
@@ -814,6 +814,12 @@ export async function verifyInvocationGateway({
               receipt.document_version_id === version,
             "The worker read a receipt outside its pinned instrument.",
           );
+          requireCheck(
+            material === "status" ||
+              ("wrapped_key" in receipt &&
+                isDeepStrictEqual(receipt.wrapped_key, originalWrappedKey)),
+            "The worker did not receive the original Vault key.",
+          );
         }
         await checkAudits(1);
       });
@@ -849,6 +855,11 @@ export async function verifyInvocationGateway({
             exact.document_id === doc &&
             exact.document_version_id === version,
           "The Equity rollback probe returned a different instrument.",
+        );
+        requireCheck(
+          material === "status" ||
+            isDeepStrictEqual(exact.wrapped_key, originalWrappedKey),
+          "The Equity rollback probe did not receive the original Vault key.",
         );
       }
       await checkAudits(2);
@@ -897,7 +908,10 @@ export async function verifyInvocationGateway({
     );
     const key = firstRow(await reply.json());
     requireCheck(
-      key?.company_id === companyId && key.run_id === leased.runId,
+      key?.company_id === companyId &&
+        key.run_id === leased.runId &&
+        typeof key.wrapped_key === "object" &&
+        key.wrapped_key !== null,
       "The leased key gateway returned a different binding.",
     );
     const wrongFence = await request(keyPath, serviceKey, {
@@ -928,10 +942,11 @@ export async function verifyInvocationGateway({
       await rollbackPreference(await create(), "release");
       await rollbackPreference(await create(), "finish");
     }
-    phase = "Equity review";
-    await reviewGateway();
-    phase = "full-scale leased decision";
+    phase = "full-scale Vault key";
     await leasedWorker.scaleKey();
+    phase = "Equity review";
+    await reviewGateway(key.wrapped_key);
+    phase = "full-scale leased decision";
     await verifyDecisionGateway({
       first,
       second,
