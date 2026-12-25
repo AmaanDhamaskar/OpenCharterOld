@@ -44,10 +44,32 @@ it.each([
   const ledger = result.kind === "ledger_answer" ? result.ledger : undefined;
   const lines = ledger?.evidence.lines ?? [];
   if (complete) {
-    expect(lines.map(({ ocfId, kind }) => ({ ocfId, kind }))).toContainEqual({
-      ocfId: "lumen-tx-issue-founder-a",
-      kind: "answer",
-    });
+    const direct = lines
+      .filter(({ kind }) => kind === "answer")
+      .map(({ ocfId }) => ocfId)
+      .sort();
+    expect(direct).toEqual([
+      "lumen-common",
+      "lumen-issuer",
+      "lumen-plan",
+      "lumen-tx-amend-pool",
+      "lumen-tx-exercise-option",
+      "lumen-tx-exercise-warrant",
+      "lumen-tx-issue-active-option",
+      "lumen-tx-issue-founder-a-balance",
+      "lumen-tx-issue-founder-b",
+      "lumen-tx-issue-founder-b-transfer",
+      "lumen-tx-issue-from-option",
+      "lumen-tx-issue-from-warrant",
+      "lumen-tx-issue-restricted-award",
+      "lumen-tx-transfer-founders",
+    ]);
+    expect(lines).toContainEqual(
+      expect.objectContaining({
+        ocfId: "lumen-tx-issue-founder-a",
+        kind: "replay",
+      }),
+    );
     expect(ledger?.evidence).toMatchObject({
       companyId: input.grant.companyId,
       revision: "1",
