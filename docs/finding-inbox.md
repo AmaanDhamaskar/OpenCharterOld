@@ -33,5 +33,12 @@ and [worker](sweep-worker.md). The signed browser fixture uses a disposable
 local project and the assistant fixture company with a 7-day UTC lead window.
 The worker runs without a live model.
 
+The Compliance and Equity sweep cases register after the closure cases in
+`closure-proposal.vault-worker.spec.ts`. Playwright runs these cases in file
+order so closure writes cannot join the targeted Compliance batch. Other test
+files run in parallel. Findings pagination uses a separate company in
+`findings.spec.ts`. T50 browser cases that write records for the same poller
+company should register in the same ordered file or use an isolated fixture.
+
 No dependencies or environment variables are added. OpenCharter uses
 AGPL-3.0-or-later. React and Zod are MIT licensed.
