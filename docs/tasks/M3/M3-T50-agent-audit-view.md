@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T50-agent-audit-view |
 | Base | milestone/M3 |
 | Depends on | T17, T38, T43, T45, T46, T60, T106, T131, T132, T134, T135, T137 |
@@ -74,3 +74,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #381. The web wait can outlast source eligibility. Viewer denials used an already invalid initiator grant.
 
 - changes_requested — Fix 1 assigned at f0646fb. Include the web detail operation and tests. Preserve the post-EOF session and grant recheck. As the final awaited operation obtain a fresh T131 worker projection under the same authority and shared deadline, with a current T133 source, audit and head check. Fail closed on mismatches. Test this race and isolate discovery and direct detail denials while the initiator remains eligible.
+
+- in_review — PR #381 at 4b32514. Hosted run 51812708650 passed. Independent review assigned. Round 2 checks fresh history verification after the web wait and both administrator denials while the initiator retains access.
