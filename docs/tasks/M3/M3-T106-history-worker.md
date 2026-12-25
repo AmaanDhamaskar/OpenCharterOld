@@ -68,3 +68,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #372 at 329f7c4. Hosted run 51771702901 passed. Independent review assigned. Encrypted recovery checks include settled, interrupted, edited, rejected and executed states and changes during audit.
 
 - changes_requested — Round 1 on PR #372. Resources or receipts may change during the final full journal recovery.
+
+- changes_requested — Fix 1 assigned at 329f7c4. Check sources and receipts after full recovery. Preserve the final head and current authority assurances and cover changes during recovery.
