@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T136-finding-dismissal-reason |
 | Base | milestone/M3 |
 | Depends on | T46, T89, T90, T97 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T46 identified a gap between the required reason in DESIGN.md and the T89 receipt. Persist only the explicit choice and reject attempts to omit it.
 
 - in_progress — Use migration 05240 and T97 to require the selected reason and confirm it against the same immutable dismissal audit. Preserve T46 ordered sweep tests.
+
+- in_review — PR #380 at 6c573dd. Hosted run 51804114285 passed. Independent review assigned. Migration 05240 and the web server verify the exact audited reason for both new dismissals and replays. Older audit rows remain unchanged.
