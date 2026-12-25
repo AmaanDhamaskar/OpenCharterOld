@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #363 at 5d70e58. Hosted run 51734070699 passed. Independent review assigned. Verify authority, budget enforcement, offline agreement and checkpoint recovery.
 
 - changes_requested — Round 1 on PR #363. Fix 1 queued. Align draft instructions with the exact percentage string and cover trailing fractional zeros via a mocked provider.
+
+- changes_requested — Fix 1 assigned at 5d70e58. Match the offline parser's percentage formatting in fixed instructions. Test a mocked 12.00% minimum and preserve exact field comparison.
