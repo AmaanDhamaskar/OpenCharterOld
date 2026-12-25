@@ -85,10 +85,21 @@ for (const role of Object.keys(roleCoverage) as MembershipRole[]) {
     const navigation = page.getByRole("navigation", {
       name: "Workspace navigation",
     });
-    await expect(navigation.getByRole("link")).toHaveCount(allowed.length + 1);
+    await expect(navigation.getByRole("link")).toHaveCount(allowed.length + 2);
     await expect(
       navigation.getByRole("link", { name: "My holdings" }),
     ).toHaveAttribute("href", "/holdings");
+
+    const historyLink = navigation.getByRole("link", {
+      name: "Agent run history",
+    });
+    await expect(historyLink).toHaveAttribute("href", "/agent-history");
+    await historyLink.click();
+    await expect(page).toHaveURL("/agent-history");
+    await expect(
+      page.getByRole("heading", { name: "Agent run history", exact: true }),
+    ).toBeVisible();
+    await expect(historyLink).toHaveAttribute("aria-current", "page");
 
     for (const path of allPaths) {
       const label = protectedPages[path];
@@ -146,7 +157,7 @@ for (const role of Object.keys(roleCoverage) as MembershipRole[]) {
 }
 
 test("signed-out visitors cannot open company routes", async ({ page }) => {
-  for (const path of allPaths) {
+  for (const path of [...allPaths, "/agent-history"]) {
     await page.goto(path);
     await expect(page).toHaveURL("/sign-in");
     await expect(
@@ -219,7 +230,7 @@ test("a user without a membership has no private workspace", async ({
     page.getByRole("heading", { name: "No workspace access" }),
   ).toBeVisible();
 
-  for (const path of allPaths) {
+  for (const path of [...allPaths, "/agent-history"]) {
     await page.goto(path);
     await expect(page).toHaveURL("/");
     await expect(
@@ -362,6 +373,7 @@ test("mobile drawer exposes scoped navigation without horizontal overflow", asyn
     "Inbox",
     "Fundraising",
     "My holdings",
+    "Agent run history",
   ]);
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
@@ -372,6 +384,14 @@ test("mobile drawer exposes scoped navigation without horizontal overflow", asyn
   await expect(drawer).toBeHidden();
   await expect(page.getByRole("tab", { name: "Investor CRM" })).toBeVisible();
   await expect(agentPanel).toBeVisible();
+
+  await trigger.click();
+  await navigation.getByRole("link", { name: "Agent run history" }).click();
+  await expect(page).toHaveURL("/agent-history");
+  await expect(drawer).toBeHidden();
+  await expect(
+    page.getByRole("heading", { name: "Agent run history", exact: true }),
+  ).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
