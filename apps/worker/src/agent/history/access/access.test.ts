@@ -8,7 +8,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { maxActionReceiptBytes } from "../actions/receipts.ts";
 import { createAgentHistoryAccess } from "./index.ts";
-import { maxReleaseReplyBytes } from "./release.ts";
+import { maxReleaseReplyBytes, parseReleaseReply } from "./release.ts";
 
 const run = {
   kind: "interactive",
@@ -435,6 +435,54 @@ describe("agent history access", () => {
         expect(calls.at(-1)?.path).toBe(path.actions);
       },
     );
+  });
+
+  it("accepts a complete release snapshot with 32 linked actions", () => {
+    const actionIds = Array.from({ length: 32 }, () => randomUUID());
+    const obligationId = randomUUID();
+    const start = Date.parse(auditedAt);
+    const actions = actionIds.map((actionId, index) => {
+      const proposed = start + index * 1000;
+      const next = actionIds[index + 1] ?? null;
+      const decided = next ? new Date(proposed + 1000).toISOString() : null;
+      return {
+        action_id: actionId,
+        effect: "close_obligation",
+        obligation_id: obligationId,
+        obligation_revision: 1,
+        evidence_document_id: randomUUID(),
+        evidence_document_version_id: randomUUID(),
+        proposed_at: new Date(proposed).toISOString(),
+        expires_at: new Date(proposed + 86_400_000).toISOString(),
+        status: next ? "edited" : "pending",
+        review_id: next ? randomUUID() : null,
+        reviewed_at: decided,
+        decision_id: next ? randomUUID() : null,
+        decision: next ? "edit" : null,
+        decided_at: decided,
+        decided_by: next ? run.userId : null,
+        replacement_action_id: next,
+        job_id: next ? randomUUID() : null,
+        job_status: next ? "queued" : null,
+        execution_id: null,
+        executed_at: null,
+        executed_obligation_revision: null,
+      };
+    });
+    const scope = {
+      company_id: run.companyId,
+      run_id: runId,
+      request_id: requestId,
+    };
+    const response = {
+      ...scope,
+      audit_id: randomUUID(),
+      last_sequence: 10,
+      run_status: "running",
+      resource_state: "a".repeat(64),
+      closure_receipt: { ...scope, actions },
+    };
+    expect(parseReleaseReply(JSON.stringify(response))).toEqual(response);
   });
 
   it.each(["valid", "oversize", "duplicate", "wrong audit", "wrong state"])(

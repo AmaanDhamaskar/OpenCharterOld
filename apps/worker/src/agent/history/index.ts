@@ -136,7 +136,13 @@ export function createWorkerAgentHistory({
       );
       if (actions) {
         const verified = actions.actions.map(({ receipt }) => receipt);
-        if (!isDeepStrictEqual(final.closure_receipt?.actions, verified)) {
+        const expectedReceipt = {
+          company_id: run.companyId,
+          run_id: runId,
+          request_id: registration.binding.requestId,
+          actions: verified,
+        };
+        if (!isDeepStrictEqual(final.closure_receipt, expectedReceipt)) {
           throw new Error();
         }
         for (const receipt of verified) {

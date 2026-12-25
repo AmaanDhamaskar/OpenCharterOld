@@ -226,6 +226,7 @@ async function fixture(boundSession = session, assistantReads = false) {
     beforeHistoryConfirm: undefined as (() => void) | undefined,
     duringHistoryRecovery: undefined as (() => void) | undefined,
     historyReleases: [] as HistoryReleaseCall[],
+    releaseReceiptRequestId: undefined as string | undefined,
     duringHistoryRelease: undefined as (() => void) | undefined,
     beforeHistoryReleaseReply: undefined as (() => void) | undefined,
     historyVaultSuperseded: false,
@@ -624,7 +625,7 @@ async function fixture(boundSession = session, assistantReads = false) {
           closureReceipt = {
             company_id: companyId,
             run_id: runId,
-            request_id: state.historyRequestId,
+            request_id: state.releaseReceiptRequestId ?? state.historyRequestId,
             actions: state.historyReceipts,
           };
           resourceSnapshot = closureReceipt;
@@ -3618,6 +3619,11 @@ describe("private worker closure invocation", () => {
         (call) => call === "read_agent_history_action_receipts",
       ),
     ).toHaveLength(1);
+
+    f.state.releaseReceiptRequestId = otherId;
+    await expect(readHistory()).rejects.toMatchObject({ code: "unavailable" });
+    f.state.releaseReceiptRequestId = undefined;
+
     const expireProposal = vi.fn(() => {
       vi.spyOn(Date, "now").mockReturnValue(Date.parse(submitted.expires_at));
     });
