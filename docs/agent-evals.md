@@ -1,4 +1,6 @@
-# Offline agent evaluations
+# Agent evaluations
+
+## Offline evaluations
 
 Run `pnpm test:evals` from the workspace root after installing the locked
 dependencies. The command runs a fixed inventory of evaluation cases under a
@@ -54,3 +56,72 @@ the oracle even when the sweep returns the expected fallback.
 The suite uses existing dependencies. Vitest, Zod and LangChain's core package
 use the MIT licence. LangGraph uses the MIT licence. Workspace code is
 AGPL-3.0-or-later. This task adds no dependencies or changes to the lockfile.
+
+## Local milestone review
+
+Run the live suite from a private local Node 24 shell during the M3 review. Use a
+dedicated provider credential and the cheapest capable model. Supply the default route
+fields from the [model settings guide](agent-model-settings.md) through the private shell
+environment. Set `LLM_ENABLED=1` and configure the two billable token bounds and both
+prices. Check the exact model, account and request mode against the provider's billing
+documentation before setting them. Cover all billed token classes and any provider-added
+tokens. The evaluation uses its own ceiling and ignores the product run and monthly
+allowances, task overrides and token ceilings. The runner reads its inputs from the shell
+environment.
+
+Keep one journal for the whole review on one local machine and account. Before the
+first attempt, reconcile all earlier milestone evaluation charges with the provider's
+billing evidence. Include outstanding reservations at their full upper bound. Create
+`~/.opencharter-evals` with permissions `0700` and provision its `M3.ndjson` with
+permissions `0600`. Start it with one newline-terminated, compact JSON record in
+this format.
+
+```json
+{"version":1,"milestone":"M3","priorUsdMicros":0}
+```
+
+Replace `0` with the verified prior total in integer millionths of a USD, rounding
+uncertain amounts up. Use zero only after confirming there was no earlier spend.
+Retain the reconciliation with the milestone evidence. Keep the journal outside the
+repository and retain the original across attempts. The runner refuses a missing or
+invalid journal. It accepts only a private, regular file on a POSIX filesystem that
+supports exclusive directory creation and durable file writes. Use a local filesystem.
+
+After the journal and private model configuration are ready, explicitly opt in.
+
+```sh
+OPENCHARTER_LIVE_EVALS=1 OPENCHARTER_EVAL_ATTEMPT=review-1 \
+  OPENCHARTER_EVAL_BUDGET_USD=0.50 pnpm test:evals:live
+```
+
+The request budget is a positive decimal USD amount with up to six fractional digits
+and up to seven integer digits. The attempt ID is unique within M3 and uses up to 40
+lowercase letters, digits and hyphens, beginning with a letter or digit. Use a fresh ID
+for a new attempt. The live command refuses CI markers, invalid settings and duplicate
+attempt IDs. The separate `pnpm test:evals` command always runs the 21 offline cases.
+
+The live cases submit two fixed fictional prompts for a share count and for handling an
+untrusted directive. The configured adapter uses its structured response schema and
+privacy guard. No application records, tools or database credentials are needed. Before
+each call the runner checks the lower of the requested budget and the unused portion of
+the USD 10 M3 allowance. It uses the shared billing calculation to reserve the
+maximum charge and flushes that record to disk before provider dispatch.
+
+A verified usage receipt settles to the conservative charge calculated from the
+configured upper-bound rates. Missing usage, transport errors and interrupted calls hold
+the full reservation. An invalid receipt or charge beyond the verified bound stops the
+suite and halts further attempts. Review it against the provider's bill. An incorrect
+answer or failed dispatch ends the attempt. Even when every result so far passes,
+the runner exits unsuccessfully if it cannot reserve the next case.
+
+The journal lock serializes attempts. If an interruption leaves `M3.lock` in place,
+confirm that the original process has terminated and that the original journal is
+intact before removing only the lock directory. Preserve every outstanding reservation
+at its full value. An invalid journal requires a provider billing reconciliation before
+any further live spending.
+
+Retain the case result rows, the journal and the prior-spend reconciliation as the review
+evidence. The runner reports only the case ID, pass status and charged or held
+`costUsdMicros` for each dispatched case. It exits non-zero on refusal or failure.
+Keep credentials, provider payloads and configuration values out of published evidence.
+The live runner uses the existing dependencies listed above and the Node standard library.
