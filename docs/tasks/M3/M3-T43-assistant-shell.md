@@ -78,3 +78,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 2 assigned at a633e42. Accept that range for a verified empty collection only. Exercise first use before posting and preserve existing authority and range checks.
 
 - in_review — PR #351 at 51220e4. Hosted run 51745084540 passed. Independent review assigned. Recheck pre-posting access and PostgREST range handling.
+
+- in_review — APPROVE. Hosted run 51745084540 passed. Round 3 approved. Real worker verified Lumen at 9,250,000 outstanding shares, exact citations, first-use options, authority changes, sign-out and keyboard behavior.
