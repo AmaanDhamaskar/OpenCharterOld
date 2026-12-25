@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T131-history-route |
 | Base | milestone/M3 |
 | Depends on | T40, T106, T134 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #378. Queued responses can outlive the final history check. The shared receive timeout, parser failures, header limit and oversize test need correction.
 
 - changes_requested — Fix 1 assigned at 5d9232a. Reject queued history reads, preserve existing listener deadlines and validate complete headers and per-exchange failures. Exercise all five findings in the isolated HTTP suite.
+
+- in_review — PR #378 at eb65314. Hosted run 51800200460 passed. Independent review assigned. Round 2 rejects queued history reads and preserves the shared receive deadline. Tests cover keep-alive parser failures and header and response limits.
