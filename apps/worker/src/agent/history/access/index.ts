@@ -230,17 +230,18 @@ export function createAgentHistoryAccess(env: NodeJS.ProcessEnv) {
           ) =>
             within(signal, async (activity) => {
               const { audit, runStatus, resources, expectedState } = release;
+              const args = {
+                ...bindingArgs,
+                p_request_id: registration.binding.requestId,
+                p_last_sequence: audit.last_sequence,
+                p_run_status: runStatus,
+                p_audit_id: audit.audit_id,
+                p_resources: resources,
+                p_expected_resource_state: expectedState,
+              };
               const body = await transport.rpc(
                 "release",
-                {
-                  ...bindingArgs,
-                  p_request_id: registration.binding.requestId,
-                  p_last_sequence: audit.last_sequence,
-                  p_run_status: runStatus,
-                  p_audit_id: audit.audit_id,
-                  p_resources: resources,
-                  p_expected_resource_state: expectedState,
-                },
+                args,
                 activity.signal,
                 maxReleaseReplyBytes,
               );

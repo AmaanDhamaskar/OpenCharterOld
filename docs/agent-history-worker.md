@@ -25,8 +25,8 @@ the worker takes a T133 resource snapshot before the final T127 checks. It
 then supplies the same selection and snapshot state to T133 to confirm the
 sources did not change during those checks. For closure history, the worker
 compares the final T133 receipt, including every replacement, with the T123
-receipt validated by T126. For a status-only prefix, no resource selector is
-needed.
+receipt validated by T126. A status-only prefix uses a selector with no
+resource identifiers.
 
 The final T133 request checks the exact grant, viewer session, confirmed audit,
 head, status and resources together. The worker validates the response binding
