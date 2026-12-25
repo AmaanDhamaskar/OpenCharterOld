@@ -39,15 +39,15 @@ export default async function WorkspaceFindingsPage({
     "use server";
     const selected = dismissalSelection.safeParse(input);
     if (!canDismiss || !selected.success || !(await allowsPrivateViewOpen()))
-      return "unavailable";
-    const { findingId, version } = selected.data;
+      return { status: "unavailable" } as const;
     const result = await dismissWorkspaceFinding({
       companyId,
       workspace,
-      findingId,
-      version,
+      ...selected.data,
     });
-    return result.status;
+    return result.status === "dismissed"
+      ? { status: "dismissed" as const, reason: result.receipt.reason }
+      : result;
   }
 
   return (

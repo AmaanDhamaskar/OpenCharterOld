@@ -178,8 +178,8 @@ function DismissFinding({
       <form onSubmit={submit} className="grid gap-3">
         <p className="wrap-anywhere">Source record {row.source_id}</p>
         <p>
-          The receipt records who dismissed the finding and when. The reason is
-          used for confirmation only.
+          The audit records the reason, this finding version, who dismissed it
+          and when.
         </p>
         <label className="grid gap-1">
           Reason

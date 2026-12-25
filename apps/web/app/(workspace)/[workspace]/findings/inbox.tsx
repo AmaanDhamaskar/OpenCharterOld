@@ -5,12 +5,20 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { FindingCard } from "./card.tsx";
-import type { FindingPage, FindingWorkspace } from "./model.ts";
+import {
+  dismissalReasons,
+  type FindingPage,
+  type FindingWorkspace,
+} from "./model.ts";
+
+type DismissalResult =
+  | { status: "dismissed"; reason: keyof typeof dismissalReasons }
+  | { status: "unavailable" };
 
 type Props = {
   workspace: FindingWorkspace;
   loadAction: (after?: unknown) => Promise<FindingPage>;
-  dismissAction?: (input: unknown) => Promise<"dismissed" | "unavailable">;
+  dismissAction?: (input: unknown) => Promise<DismissalResult>;
 };
 
 const unavailable = { status: "unavailable" } as const;
@@ -83,11 +91,11 @@ function FindingQueue({ loadAction, dismissAction }: Props) {
     setPage(undefined);
     setMessage("");
     requestAnimationFrame(() => heading.current?.focus());
-    const result = await dismissAction(input).catch(() => "unavailable");
+    const result = await dismissAction(input).catch(() => unavailable);
     setPage(await loadAction().catch(() => unavailable));
     setMessage(
-      result === "dismissed"
-        ? "Finding dismissed."
+      result.status === "dismissed"
+        ? `Finding dismissed. Reason saved as “${dismissalReasons[result.reason]}”.`
         : "Could not confirm dismissal. Current findings have been checked again.",
     );
     busy.current = false;

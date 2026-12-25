@@ -20,7 +20,7 @@ elif [[ $# -eq 1 && "$suite" == --decision-settlement ]]; then
 elif [[ $# -eq 1 && "$suite" == --sweeps ]]; then
   migration=supabase/migrations/20261201004750_sweep_events.sql
 elif [[ $# -eq 1 && "$suite" == --findings ]]; then
-  migration=supabase/migrations/20261201004810_finding_access.sql
+  migration=supabase/migrations/20261201005240_finding_dismissal_reason.sql
 elif [[ $# -eq 1 && "$suite" == --job-history ]]; then
   migration=supabase/migrations/20261201004900_agent_job_history.sql
 elif [[ $# -eq 1 && "$suite" == --sweep-metering ]]; then

@@ -95,11 +95,11 @@ returns uuid[] language sql as $$
 $$;
 
 create function pg_temp.dismiss_finding(
-  grant_row public.memberships, scope text, finding_id uuid, exact_version integer
+  grant_row public.memberships, scope text, finding_id uuid, exact_version integer, reason text default 'reviewed'
 )
 returns jsonb language sql as $$
   select public.dismiss_workspace_finding(
-    grant_row.company_id, grant_row.user_id, grant_row.id, grant_row.updated_at, scope, finding_id, exact_version
+    grant_row.company_id, grant_row.user_id, grant_row.id, grant_row.updated_at, scope, finding_id, exact_version, reason
   );
 $$;
 
@@ -169,6 +169,8 @@ declare
   away_grant public.memberships;
   persona_grant public.memberships;
   dismissal jsonb;
+  legacy_dismissed_at timestamptz;
+  reason_input text;
   term_dismissal jsonb;
   consent_id uuid;
   signature_id uuid;
@@ -339,6 +341,43 @@ begin
   exception when sqlstate 'OC032' then null;
   end;
 
+  perform pg_temp.finding_denied(format('select public.dismiss_workspace_finding(%L,%L,%L,%L,%L,%L,1)',
+    home, admin_actor, grant_row.id, grant_row.updated_at, 'compliance', stable_id),
+    '42501', 'former authenticated signature cannot dismiss without a reason');
+  foreach reason_input in array array[null, '', 'Reviewed', 'reviewed ', 'free text', '["reviewed"]'] loop
+    perform pg_temp.finding_denied(format('select pg_temp.dismiss_finding(%L,%L,%L,1,%L)',
+      grant_row, 'compliance', stable_id, reason_input), '22023', 'invalid dismissal reason is rejected');
+  end loop;
+  perform pg_temp.finding_assert(pg_temp.finding_page(grant_row, 'compliance') = array[stable_id]
+    and not exists (select 1 from public.audit_log
+      where company_id = home and resource_id = stable_id and action = 'agent.finding.dismissed'),
+    'rejected reasons leave the finding and audit untouched');
+  reset role;
+
+  begin
+    -- Recreate the exact pre-05240 head and audit for an existing dismissal.
+    legacy_dismissed_at := clock_timestamp();
+    update opencharter_private.agent_findings set dismissed_at = legacy_dismissed_at, dismissed_by = admin_actor
+    where company_id = home and id = stable_id;
+    insert into public.audit_log (company_id, action, resource_type, resource_id, details, created_by, created_at, updated_at)
+    values (home, 'agent.finding.dismissed', 'agent_finding', stable_id,
+      '{"workspace":"compliance","version":1}', admin_actor, legacy_dismissed_at, legacy_dismissed_at);
+    set local role authenticated;
+    foreach reason_input in array array['reviewed', 'tracked'] loop
+      perform pg_temp.finding_denied(format('select pg_temp.dismiss_finding(%L,%L,%L,1,%L)',
+        grant_row, 'compliance', stable_id, reason_input), 'P0002', 'legacy dismissal cannot confirm a reason');
+    end loop;
+    perform pg_temp.finding_assert(pg_temp.finding_page(grant_row, 'compliance') = '{}'::uuid[]
+      and (select count(*) = 1 and bool_and(
+        a.details = '{"workspace":"compliance","version":1}'::jsonb and a.created_at = legacy_dismissed_at)
+      from public.audit_log as a
+      where a.company_id = home and a.resource_id = stable_id and a.action = 'agent.finding.dismissed'),
+      'legacy dismissal stays hidden and keeps its original audit');
+    raise sqlstate 'OC032';
+  exception when sqlstate 'OC032' then null;
+  end;
+
+  set local role authenticated;
   dismissal := pg_temp.dismiss_finding(grant_row, 'compliance', stable_id, 1);
   reset role;
   persona := gen_random_uuid();
@@ -361,18 +400,25 @@ begin
 
   perform set_config('request.jwt.claims', claims, true);
   set local role authenticated;
+  perform pg_temp.finding_denied(format('select pg_temp.dismiss_finding(%L,%L,%L,1,%L)',
+    grant_row, 'compliance', stable_id, 'tracked'), 'P0002', 'same actor cannot claim a conflicting reason');
   perform pg_temp.finding_assert(dismissal->>'finding_id' = stable_id::text
     and dismissal->>'version' = '1' and dismissal->>'dismissed_by' = admin_actor::text
+    and dismissal->>'reason' = 'reviewed'
     and dismissal = pg_temp.dismiss_finding(grant_row, 'compliance', stable_id, 1)
     and pg_temp.finding_page(grant_row, 'compliance') = '{}'::uuid[],
     'original actor still receives the exact receipt');
   perform pg_temp.finding_assert((select count(*) = 1 and bool_and(
-      a.details = '{"workspace":"compliance","version":1}'::jsonb and a.created_by = admin_actor
+      a.details = '{"workspace":"compliance","version":1,"reason":"reviewed"}'::jsonb and a.created_by = admin_actor
       and a.created_at = (dismissal->>'dismissed_at')::timestamptz)
     from public.audit_log as a
     where a.company_id = home and a.resource_id = stable_id and a.action = 'agent.finding.dismissed'),
     'the original dismissal audit is exact and written once');
   reset role;
+  perform pg_temp.finding_denied(format('update public.audit_log set details = %L where company_id = %L
+    and resource_id = %L and action = %L',
+    '{"workspace":"compliance","version":1,"reason":"tracked"}', home, stable_id, 'agent.finding.dismissed'),
+    '55000', 'the recorded dismissal reason is immutable');
   set local role service_role;
   perform pg_temp.finding_assert(public.check_sweep_finding(
     home, compliance.run_id, compliance.job_id, compliance_token, overdue) = 'dismissed',
@@ -577,14 +623,15 @@ begin
   set local role authenticated;
   perform pg_temp.finding_assert(pg_temp.finding_page(grant_row, 'equity') = equity_ids,
     'freshness-only filing restores page eligibility');
-  term_dismissal := pg_temp.dismiss_finding(grant_row, 'equity', term_id, 1);
+  term_dismissal := pg_temp.dismiss_finding(grant_row, 'equity', term_id, 1, 'tracked');
+  perform pg_temp.finding_assert(term_dismissal->>'reason' = 'tracked', 'Equity receipt confirms the explicit choice');
   reset role;
   set local role service_role;
   perform public.file_sweep_finding(home, equity.run_id, equity.job_id, equity_token, refreshed_terms, gen_random_uuid());
   reset role;
   set local role authenticated;
   perform pg_temp.finding_assert(pg_temp.finding_page(grant_row, 'equity') = array_remove(equity_ids, term_id)
-    and pg_temp.dismiss_finding(grant_row, 'equity', term_id, 1) = term_dismissal,
+    and pg_temp.dismiss_finding(grant_row, 'equity', term_id, 1, 'tracked') = term_dismissal,
     'equivalent term filing preserves the dismissal and its receipt');
   reset role;
 
@@ -824,7 +871,7 @@ begin
 
   perform pg_temp.finding_assert((select status = 'open' from public.obligations where company_id = home and id = obligation)
     and not exists (select 1 from opencharter_private.agent_actions where company_id = home),
-    'filing leaves the underlying occurrence and approval state untouched');
+    'finding filing and dismissal leave the occurrence and approval state untouched');
   begin
     set local role authenticated;
     perform public.close_obligation(home, obligation, 3, close_doc, close_version);

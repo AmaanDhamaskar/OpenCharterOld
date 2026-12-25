@@ -27,7 +27,7 @@ const detectedAt = "2026-12-01T01:02:04.987654Z";
 const dismissedAt = "2026-12-01T01:02:05.987654Z";
 const compliance = { companyId, workspace: "compliance" };
 const equity = { companyId, workspace: "equity" };
-const selection = { ...compliance, findingId, version: 2 };
+const selection = { ...compliance, findingId, version: 2, reason: "reviewed" };
 const manualFinding = {
   company_id: companyId,
   workspace_scope: "compliance",
@@ -63,6 +63,7 @@ const receipt = {
   version: 2,
   dismissed_by: actorId,
   dismissed_at: dismissedAt,
+  reason: selection.reason,
 };
 
 const list = "list_workspace_findings";
@@ -79,6 +80,7 @@ const dismissalArgs = {
   p_workspace_scope: "compliance",
   p_finding_id: findingId,
   p_version: 2,
+  p_reason: selection.reason,
 };
 
 let membership: Record<string, unknown>;
@@ -311,12 +313,12 @@ describe("workspace finding pages", () => {
 
 describe("workspace finding dismissal", () => {
   it.each([
-    ["finance", "compliance"],
-    ["member", "equity"],
-  ])("confirms %s dismissal in %s", async (role, workspace) => {
+    ["finance", "compliance", "reviewed"],
+    ["member", "equity", "tracked"],
+  ])("confirms %s dismissal in %s for %s", async (role, workspace, reason) => {
     membership.role = role;
     membership.workspace_scopes = [workspace];
-    const committed = { ...receipt, workspace_scope: workspace };
+    const committed = { ...receipt, workspace_scope: workspace, reason };
     rpc.mockReturnValueOnce(
       Response.json({
         ...committed,
@@ -325,13 +327,17 @@ describe("workspace finding dismissal", () => {
     );
     rpc.mockReturnValueOnce(Response.json(committed));
 
-    expect(await dismissWorkspaceFinding({ ...selection, workspace })).toEqual({
-      status: "dismissed",
-      receipt: committed,
-    });
+    expect(
+      await dismissWorkspaceFinding({ ...selection, workspace, reason }),
+    ).toEqual({ status: "dismissed", receipt: committed });
+    const args = {
+      ...dismissalArgs,
+      p_workspace_scope: workspace,
+      p_reason: reason,
+    };
     expect(rpc.mock.calls).toEqual([
-      [dismiss, { ...dismissalArgs, p_workspace_scope: workspace }],
-      [dismiss, { ...dismissalArgs, p_workspace_scope: workspace }],
+      [dismiss, args],
+      [dismiss, args],
     ]);
     expect(getEquityWorkerSession).toHaveBeenCalledTimes(1);
   });
@@ -341,6 +347,10 @@ describe("workspace finding dismissal", () => {
     { ...selection, sourceId: foreignId },
     { ...selection, version: 0 },
     { ...selection, version: "2" },
+    { ...compliance, findingId, version: 2 },
+    { ...selection, reason: null },
+    { ...selection, reason: ["reviewed"] },
+    { ...selection, reason: "free text" },
   ])("rejects untrusted dismissal fields", async (input) => {
     expect(await dismissWorkspaceFinding(input)).toEqual(unavailable);
     expect(requests).not.toHaveBeenCalled();
@@ -378,6 +388,9 @@ describe("workspace finding dismissal", () => {
     { reply: { ...receipt, dismissed_by: foreignId } },
     { reply: { ...receipt, workspace_scope: "equity" } },
     { reply: { ...receipt, version: 3 } },
+    { reply: { ...receipt, reason: "tracked" } },
+    { reply: { ...receipt, reason: undefined } },
+    { reply: { ...receipt, reason: "free text" } },
     { reply: { ...receipt, dismissed_at: "2026-12-01T01:02:05.987655Z" } },
     { reply: { ...receipt, explanation: "untrusted" } },
   ])("rejects a mismatched receipt", async ({ reply }) => {
@@ -396,7 +409,7 @@ describe("workspace finding dismissal", () => {
     expect(await dismissWorkspaceFinding(selection)).toEqual(unavailable);
     expect(rpc).toHaveBeenCalledTimes(1);
 
-    rpc.mockReturnValueOnce(Response.json({ ...receipt, version: 3 }));
+    rpc.mockReturnValueOnce(Response.json({ ...receipt, reason: "tracked" }));
     expect(await dismissWorkspaceFinding(selection)).toEqual(unavailable);
     expect(rpc).toHaveBeenCalledTimes(2);
   });

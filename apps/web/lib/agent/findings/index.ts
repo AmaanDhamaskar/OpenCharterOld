@@ -108,7 +108,7 @@ export function dismissWorkspaceFinding(
   cancellation = new AbortController().signal,
 ) {
   return withAgentRunDeadline(cancellation, async (activity) => {
-    const { companyId, workspace, findingId, version } =
+    const { companyId, workspace, findingId, version, reason } =
       dismissalInput.parse(input);
     const grant = await openGrant(companyId, workspace, activity);
 
@@ -117,6 +117,7 @@ export function dismissWorkspaceFinding(
         await grant.rpc("dismiss_workspace_finding", {
           p_finding_id: findingId,
           p_version: version,
+          p_reason: reason,
         }),
       );
       if (
@@ -124,7 +125,8 @@ export function dismissWorkspaceFinding(
         receipt.workspace_scope !== workspace ||
         receipt.finding_id !== findingId ||
         receipt.version !== version ||
-        receipt.dismissed_by !== grant.actorId
+        receipt.dismissed_by !== grant.actorId ||
+        receipt.reason !== reason
       ) {
         throw new Error("unavailable");
       }
@@ -135,8 +137,8 @@ export function dismissWorkspaceFinding(
       if (!(error instanceof LostFindingReply)) throw error;
       return dismiss();
     });
-    // T89 returns the original receipt only for the same actor and current
-    // version. A fresh request also rechecks live authority and the source.
+    // Replay the exact actor, version and reason in a separate request.
+    // The database rechecks live authority and current source eligibility.
     const committed = await dismiss();
     if (candidate.dismissed_at !== committed.dismissed_at) return unavailable;
     return { status: "dismissed", receipt: committed } as const;

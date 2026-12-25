@@ -119,6 +119,9 @@ async function openDismissal(page: Page, id: string, version: number) {
   const dialog = page.getByRole("dialog", { name: "Dismiss finding" });
   await expect(dialog).toContainText(`version ${version}`);
   await expect(dialog).toContainText(id);
+  await expect(dialog).toContainText(
+    "The audit records the reason, this finding version, who dismissed it and when.",
+  );
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await expect(
     dialog.getByRole("button", { name: "Confirm dismissal" }),
@@ -241,18 +244,22 @@ const checkComplianceFindings: FindingSweepTest = async ({
       .getByRole("button", { name: "Confirm dismissal" })
       .press("Enter");
     await expect(
-      operator.getByRole("status").filter({ hasText: "Finding dismissed." }),
+      operator.getByRole("status").filter({
+        hasText: "Finding dismissed. Reason saved as “Reviewed the evidence”.",
+      }),
     ).toBeVisible();
     await expect(finding(operator, scheduled)).toHaveCount(0);
     expect(unchangedObligation()).toBe("1");
 
     function receipt() {
       return query(`
-      select count(*) from public.audit_log a
+      select case when count(*) = 1 and bool_and(
+        a.created_by = '${finance.id}'
+        and a.details = '{"workspace":"compliance","version":1,"reason":"reviewed"}'
+      ) then 1 else 0 end from public.audit_log a
       join opencharter_private.agent_findings h on (h.company_id, h.id) = (a.company_id, a.resource_id)
       where a.company_id = '${companyId}' and h.source_id = '${scheduled}'
-        and a.action = 'agent.finding.dismissed' and a.created_by = '${finance.id}'
-        and a.details->>'version' = '1';
+        and a.action = 'agent.finding.dismissed' and a.resource_type = 'agent_finding';
       `);
     }
     expect(receipt()).toBe("1");

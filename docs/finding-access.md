@@ -46,22 +46,36 @@ count.
 ## Dismiss an exact version
 
 Call `dismiss_workspace_finding` with the same company, actor, grant and workspace,
-plus the displayed `p_finding_id` and material `p_version`. Dismissal locks the
-source before the finding, then rechecks the source and live authority. The
-receipt contains the exact finding version, dismissing actor and dismissal
-time. A retry by that actor returns the original receipt while the exact
-version, eligible source and authority remain current. The first dismissal
-creates one `agent.finding.dismissed` audit row.
+plus the displayed `p_finding_id`, material `p_version` and selected `p_reason`.
+Pass `reviewed` for Reviewed the evidence or `tracked` for Tracked elsewhere.
+Dismissal locks the source before the finding, then rechecks the source and
+live authority. The first dismissal writes exactly one append-only
+`agent.finding.dismissed` audit row with the workspace, version and reason.
+The receipt binds the company, workspace, finding and material version to the
+dismissing actor, timestamp and audited reason. A retry by the same actor with
+the same reason returns that receipt while the exact version, eligible source
+and authority remain current.
 
 Treat `P0002` as an unavailable finding and refresh the page. This covers a missing
 or foreign finding, an obsolete version, ineligible evidence and a dismissal
-already recorded by another user. `42501` means current authority is unavailable.
+already recorded by another actor, with a different reason or before reasons
+were audited. `42501` means current authority is unavailable. An absent or
+invalid reason passed to the new signature fails with `22023`.
 An unchanged rerun preserves dismissal. A material change reopens the finding at
 a new version. Dismissal writes the finding and audit only. Obligation completion
 and effect approval use their existing operations.
 
-This migration uses existing Supabase configuration and adds no dependencies.
+Apply [migration 05240](../supabase/migrations/20261201005240_finding_dismissal_reason.sql)
+and ensure the Data API has picked up the new signature before deploying the
+updated web server. The migration disables the former signature. Until the
+updated server is deployed, dismissal requests from the older server fail.
+Pre-migration dismissals stay dismissed until a material version change.
+Their historical audit entries have no reason, and a new choice can be
+recorded when dismissing a reopened version.
+
+This uses the existing Supabase configuration and adds no dependencies.
 OpenCharter is licensed AGPL-3.0-or-later. Run `pnpm test:db` on disposable Supabase
-to exercise the rollback fixtures. T90 covers separate transaction races. An
-explicit sealed-document flag, when introduced, must be included in the evidence
-eligibility check. [Migration](../supabase/migrations/20261201004810_finding_access.sql)
+to exercise the rollback fixtures. See [finding races](finding-races.md) for
+separate transaction coverage. An explicit sealed-document flag, when introduced,
+must be included in the evidence eligibility check.
+[Migration 04810](../supabase/migrations/20261201004810_finding_access.sql)

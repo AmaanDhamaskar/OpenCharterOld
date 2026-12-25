@@ -10,6 +10,7 @@ const timestamp = z.iso
 
 const workspace = z.enum(["equity", "compliance"]);
 const version = z.int().min(1).max(2_147_483_647);
+const dismissalReason = z.enum(["reviewed", "tracked"]);
 const scope = { companyId: id, workspace };
 const cursor = z.strictObject({ ...scope, findingId: id });
 
@@ -23,6 +24,7 @@ export const dismissalInput = z.strictObject({
   ...scope,
   findingId: id,
   version,
+  reason: dismissalReason,
 });
 
 const nextSteps = {
@@ -84,4 +86,5 @@ export const dismissalReceipt = z.strictObject({
   version,
   dismissed_by: id,
   dismissed_at: timestamp,
+  reason: dismissalReason,
 });
