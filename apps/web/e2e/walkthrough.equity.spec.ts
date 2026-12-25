@@ -8,6 +8,7 @@ import {
   type OcfPackageFileInput,
 } from "@opencharter/equity/server";
 import lumen from "../../../packages/equity/test/golden/lumen-labs-cap-totals.json";
+import { expectAssistantReply } from "./assistant-response.fixture";
 import { authBrowserSettings } from "./auth-environment";
 import { expect, signIn, test } from "./auth.fixture";
 import { readStoredOcfArchive } from "./ocf-archive-fixture";
@@ -186,15 +187,16 @@ test("round-trips Lumen through two approved Equity imports", async ({
     (response) => new URL(response.url()).pathname === "/api/agent",
   );
   await assistant.getByRole("button", { name: "Send request" }).click();
-  const broker = await submitted;
-  expect(
-    broker.status(),
+  await expectAssistantReply(await submitted, "ledger_answer", () =>
     authEnvironment.query(`
-      select coalesce(string_agg(task || '=' || status, ', ' order by task, status), 'no registered run')
-      from opencharter_private.agent_runs
-      where company_id = '${original}' and actor_id = '${originalAdmin.id}';
+      select coalesce(string_agg(r.task || '=' || r.status || ', journal=' || (
+        select count(*) from opencharter_private.agent_run_events as e
+        where e.company_id = r.company_id and e.run_id = r.id
+      )::text, '; ' order by r.task, r.status), 'no registered run')
+      from opencharter_private.agent_runs as r
+      where r.company_id = '${original}' and r.actor_id = '${originalAdmin.id}';
     `),
-  ).toBe(200);
+  );
   await expect(assistant.getByRole("status")).toHaveText(
     "Capitalization answer ready.",
     { timeout: 35_000 },
