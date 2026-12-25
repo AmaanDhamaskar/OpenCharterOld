@@ -67,6 +67,7 @@ function ApprovalQueue({ loadAction, reviewAction }: Props) {
     if (review) focusQueue.current = true;
     else heading.current?.focus();
     setReview(undefined);
+    setQueue(undefined);
     setQueue(await loadAction(before).catch(() => unavailable));
     setBusy(false);
   }

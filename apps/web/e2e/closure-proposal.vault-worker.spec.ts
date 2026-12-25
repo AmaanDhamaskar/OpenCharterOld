@@ -374,13 +374,14 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
       inbox.getByRole("status").filter({ hasText: text });
     const confirm = (name: string) =>
       inbox.getByRole("dialog", { name, exact: true });
-    const open = (actionId: string) =>
-      inbox
-        .getByRole("button", {
-          name: `Review proposal ${actionId}`,
-          exact: true,
-        })
-        .press("Enter");
+    async function open(actionId: string) {
+      const button = inbox.getByRole("button", {
+        name: `Review proposal ${actionId}`,
+        exact: true,
+      });
+      await expect(button).toBeEnabled();
+      await button.press("Enter");
+    }
     const heading = inbox.getByRole("heading", {
       name: "Review closure proposal",
     });
