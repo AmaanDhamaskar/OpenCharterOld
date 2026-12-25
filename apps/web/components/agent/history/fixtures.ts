@@ -125,7 +125,7 @@ export const capitalizationRun = {
   },
 } satisfies AgentHistoryDetail;
 
-const financingQuestion = "Record example financing assumptions";
+const question = "Record example financing assumptions";
 
 export const financingRun = {
   ...sampleRun,
@@ -135,12 +135,12 @@ export const financingRun = {
   history: {
     kind: "assistant",
     input: {
-      command: { task: "equity_simulation", question: financingQuestion },
+      command: { task: "equity_simulation", question: question },
       selection: null,
     },
     tool: {
       status: "completed",
-      call: { tool: "draft_simulation", input: { question: financingQuestion } },
+      call: { tool: "draft_simulation", input: { question: question } },
     },
     output: {
       kind: "financing_draft",

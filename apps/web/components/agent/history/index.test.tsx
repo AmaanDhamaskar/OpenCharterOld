@@ -45,7 +45,7 @@ it.each([
   expect(html).not.toMatch(/Original input|Recorded tool|Decision record/u);
 });
 
-it("keeps the accepted command separate from the selected tool and output", () => {
+it("separates the accepted command, tool selection and output", () => {
   const accepted = render(vaultRun(null));
   expect(accepted).toContain("<h2>Original input</h2>");
   expect(accepted).toContain("No tool selection is shown in this history.");
@@ -57,7 +57,7 @@ it("keeps the accepted command separate from the selected tool and output", () =
   expect(selected).not.toMatch(/<dd>Completed<\/dd>|Original excerpts/u);
 });
 
-it.each([
+const vaultOutputs = [
   ["Document answer", { kind: "vault_answer", vault: sampleVault }],
   [
     "Incomplete answer",
@@ -72,7 +72,9 @@ it.each([
       partialSearch: true,
     },
   ],
-] satisfies [string, Result][])("renders %s with inert citations", (heading, output) => {
+] satisfies [string, Result][];
+
+it.each(vaultOutputs)("renders %s with inert citations", (heading, output) => {
   const html = render(vaultRun("completed", output));
   const source = sampleVault.original[0];
   expect(html).toContain("<dt>Recorded tool state</dt><dd>Completed</dd>");
@@ -99,7 +101,7 @@ it("renders the exact Compliance selection and the cited obligation", () => {
   expect(list).not.toContain(obligation.obligationId);
 });
 
-it("preserves the capitalization cutoff, revision and exact OCF identifier", () => {
+it("preserves the capitalization cutoff, revision and OCF ID", () => {
   const html = render(capitalizationRun);
   expect(html).toContain("<dt>Holder ID</dt>");
   expect(html).toContain("holder\\u200b");
@@ -117,7 +119,7 @@ it("renders financing assumptions as a draft without handing them off", () => {
   expect(html).toContain("USD 100,000.25");
 });
 
-it("shows closure input, ordered evidence versions, attributable decisions and the receipt", () => {
+it("shows closure evidence, decision lineage and execution", () => {
   const html = render(
     closureRun(
       [
@@ -163,25 +165,25 @@ it("shows closure input, ordered evidence versions, attributable decisions and t
   expect(next).toContain("2026-01-01 00:00:00.000004 UTC");
 });
 
-it.each([
+const replacementStates = [
   ["pending", "Pending", null],
   ["approved", "Approved", approval],
   ["rejected", "Rejected", { ...approval, action: "reject" }],
   ["expired", "Expired", null],
   ["cancelled", "Cancelled", approval],
   ["unavailable", "Unavailable", null],
-] as const)("keeps a running run separate from a %s replacement", (status, label, decision) => {
-  const html = render(
-    closureRun([edited, { ...replacement, status, decision }]),
-  );
+] as const;
+
+it.each(replacementStates)("%s replacement", (status, label, decision) => {
+  const action = { ...replacement, status, decision };
+  const html = render(closureRun([edited, action]));
   const [, next] = html.split("</li>");
   expect(html).toContain("<dt>Observed run status</dt><dd>Running</dd>");
   expect(next).toContain(`<dt>Observed action state</dt><dd>${label}</dd>`);
   if (decision) {
     expect(next).toContain(decision.decisionId);
-    expect(next).toContain(
-      `<dd>${decision.action === "reject" ? "Reject" : "Approve"}</dd>`,
-    );
+    const actionLabel = decision.action === "reject" ? "Reject" : "Approve";
+    expect(next).toContain(`<dd>${actionLabel}</dd>`);
   } else {
     expect(next).toContain("No decision is shown in this history.");
   }
