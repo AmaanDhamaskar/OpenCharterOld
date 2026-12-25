@@ -1,12 +1,15 @@
-import { readModelSettings } from "../../src/models/settings/index.ts";
 import {
   assessModelUsage,
   reserveModelUsage,
 } from "../../src/models/usage/index.ts";
+import {
+  readLiveEvalSettings,
+  verifyLiveBilling,
+  type Environment,
+} from "./billing.ts";
 import { liveCaseIds, prepareLiveCases, type LiveCaseId } from "./cases.ts";
 import { attemptId, milestoneLimit, withEvalJournal } from "./journal.ts";
 
-type Environment = Readonly<Record<string, string | undefined>>;
 type Result = {
   caseId: LiveCaseId;
   passed: boolean;
@@ -50,21 +53,7 @@ export async function runLiveEvals(
   if (!id.success || budget === 0) return false;
 
   try {
-    const settings = readModelSettings({
-      LLM_ENABLED: env.LLM_ENABLED,
-      LLM_PROVIDER: env.LLM_PROVIDER,
-      LLM_MODEL: env.LLM_MODEL,
-      LLM_API_KEY: env.LLM_API_KEY,
-      LLM_BASE_URL: env.LLM_BASE_URL,
-      LLM_INPUT_USD_PER_MILLION_TOKENS: env.LLM_INPUT_USD_PER_MILLION_TOKENS,
-      LLM_OUTPUT_USD_PER_MILLION_TOKENS: env.LLM_OUTPUT_USD_PER_MILLION_TOKENS,
-      LLM_MAX_BILLABLE_INPUT_TOKENS: env.LLM_MAX_BILLABLE_INPUT_TOKENS,
-      LLM_MAX_BILLABLE_OUTPUT_TOKENS: env.LLM_MAX_BILLABLE_OUTPUT_TOKENS,
-      LLM_MAX_INPUT_TOKENS: env.LLM_MAX_BILLABLE_INPUT_TOKENS,
-      LLM_MAX_OUTPUT_TOKENS: env.LLM_MAX_BILLABLE_OUTPUT_TOKENS,
-      LLM_RUN_BUDGET_USD: "10",
-      LLM_MONTHLY_BUDGET_USD: "10",
-    });
+    const settings = readLiveEvalSettings(env);
     if (!settings.enabled) return false;
 
     const cases = prepareLiveCases(settings).flatMap(
@@ -74,7 +63,18 @@ export async function runLiveEvals(
     if (cases.length !== liveCaseIds.length) return false;
 
     return await withEvalJournal(directory, async (journal) => {
-      if (journal.halted || journal.attempts.has(id.data)) return false;
+      if (
+        journal.halted ||
+        journal.attempts.has(id.data) ||
+        !(await verifyLiveBilling(
+          directory,
+          settings,
+          cases,
+          journal.recoveryEvidence,
+        ))
+      ) {
+        return false;
+      }
 
       const allowance = Math.min(budget, milestoneLimit - journal.spent);
       let remaining = allowance;

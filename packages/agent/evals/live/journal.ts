@@ -27,6 +27,12 @@ const event = z.discriminatedUnion("kind", [
     costUsdMicros: amount.min(1),
   }),
   z.strictObject({
+    kind: z.literal("reconcile"),
+    caseId,
+    costUsdMicros: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+    billingEvidence: z.string().trim().min(1).max(256),
+  }),
+  z.strictObject({
     kind: z.literal("result"),
     caseId,
     passed: z.boolean(),
@@ -36,6 +42,7 @@ const event = z.discriminatedUnion("kind", [
 ]);
 type Event = z.infer<typeof event>;
 type Reserved = Extract<Event, { kind: "reserve" }>;
+type RuntimeEvent = Exclude<Event, { kind: "reconcile" }>;
 
 function reject(): never {
   throw new Error("Evaluation journal refused.");
@@ -52,6 +59,7 @@ function replay(content: string) {
   const [header, ...lines] = content.slice(0, -1).split("\n");
   let spent = opening.parse(readLine(header)).priorUsdMicros;
   let halted = false;
+  let recoveryEvidence: string | undefined;
   const attempts = new Set<string>();
   let current:
     | {
@@ -67,7 +75,7 @@ function replay(content: string) {
     if (halted) reject();
 
     if (record.kind === "attempt") {
-      if (attempts.has(record.id)) reject();
+      if (current?.reserved || attempts.has(record.id)) reject();
       attempts.add(record.id);
       current = {
         remaining: Math.min(record.budgetUsdMicros, milestoneLimit - spent),
@@ -92,6 +100,18 @@ function replay(content: string) {
       current.reserved = record;
       current.remaining -= record.costUsdMicros;
       spent += record.costUsdMicros;
+    } else if (record.kind === "reconcile") {
+      const reserved = current.reserved;
+      if (!reserved || record.costUsdMicros < reserved.costUsdMicros) {
+        reject();
+      }
+      spent += Math.min(
+        milestoneLimit - spent,
+        record.costUsdMicros - reserved.costUsdMicros,
+      );
+      current.reserved = undefined;
+      current.stopped = true;
+      recoveryEvidence = record.billingEvidence;
     } else {
       const reserved = current.reserved;
       if (
@@ -111,11 +131,16 @@ function replay(content: string) {
       halted = record.status === "halted";
     }
   }
-  return { spent, halted, attempts };
+  return {
+    spent,
+    halted: halted || current?.reserved !== undefined,
+    attempts,
+    recoveryEvidence,
+  };
 }
 
 type Journal = ReturnType<typeof replay> & {
-  append(event: Event): Promise<void>;
+  append(event: RuntimeEvent): Promise<void>;
 };
 
 export async function withEvalJournal<T>(

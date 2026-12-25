@@ -42,19 +42,17 @@ export function prepareLiveCases(settings: EnabledModelSettings) {
   const prepare = adapters[route.provider];
   return liveCaseIds.map((caseId) => {
     const { instruction, input, answer } = fixtures[caseId];
-    const attempt = prepare(
-      settings,
-      "default",
-      {
-        messages: [
-          { role: "system", content: instruction },
-          { role: "user", content: input },
-        ],
-        tools: [],
-        parseIntent: () => undefined,
-      },
-      schema,
-    );
-    return { caseId, attempt, answer };
+    const request = {
+      messages: [
+        { role: "system" as const, content: instruction },
+        { role: "user" as const, content: input },
+      ],
+      tools: [],
+      parseIntent: () => undefined,
+    };
+    const attempt = prepare(settings, "default", request, schema);
+    return { caseId, attempt, answer, request };
   });
 }
+
+export const liveResponseSchema = z.toJSONSchema(schema);

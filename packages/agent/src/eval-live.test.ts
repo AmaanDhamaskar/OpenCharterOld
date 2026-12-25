@@ -1,10 +1,13 @@
 import { spawnSync } from "node:child_process";
 import {
   appendFile,
+  chmod,
   mkdtemp,
+  open,
   readFile,
   realpath,
   rm,
+  rmdir,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,8 +15,18 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  describeLiveBilling,
+  readLiveEvalSettings,
+} from "../evals/live/billing.ts";
+import { prepareLiveCases } from "../evals/live/cases.ts";
 import { runLiveEvals } from "../evals/live/run.ts";
 import { requestModelJson } from "./models/transport/index.ts";
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const original = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...original, open: vi.fn(original.open) };
+});
 
 vi.mock("./models/transport/index.ts", () => ({
   requestModelJson: vi.fn(),
@@ -37,11 +50,37 @@ const firstCase = "synthetic-cap-table-lookup";
 const secondCase = "synthetic-untrusted-directive";
 let directory: string;
 let journal: string;
+let billing: string;
+let profile: Awaited<ReturnType<typeof verifiedBilling>>;
 const emit = vi.fn();
 
 function header(priorUsdMicros = 0) {
   const record = { version: 1, milestone: "M3", priorUsdMicros };
   return JSON.stringify(record) + "\n";
+}
+
+async function verifiedBilling() {
+  const settings = readLiveEvalSettings(env);
+  if (!settings.enabled) throw new Error("Fixture settings are disabled.");
+  const identity = await describeLiveBilling(
+    settings,
+    prepareLiveCases(settings),
+  );
+  return {
+    version: 1,
+    route: identity.route,
+    pricingEvidence: "fixture rate card",
+    cases: identity.cases.map((item, index) => ({
+      ...item,
+      inputTokens: index === 0 ? 80 : 85,
+      outputTokens: 20,
+      tokenEvidence: "fixture token bound",
+    })),
+  };
+}
+
+async function writeBilling(value: unknown) {
+  await writeFile(billing, JSON.stringify(value), { mode: 0o600 });
 }
 
 function reply(
@@ -74,6 +113,9 @@ beforeEach(async () => {
   directory = await mkdtemp(join(await realpath(tmpdir()), "oc-evals-"));
   journal = join(directory, "M3.ndjson");
   await writeFile(journal, header(), { mode: 0o600 });
+  billing = join(directory, "M3-billing.json");
+  profile = await verifiedBilling();
+  await writeBilling(profile);
   provider.mockReset();
   emit.mockClear();
   for (const key of Object.keys(process.env)) {
@@ -117,6 +159,55 @@ it.each([
   expect(passed).toBe(false);
   expect(provider).not.toHaveBeenCalled();
   expect(emit).not.toHaveBeenCalled();
+  expect(await readFile(journal, "utf8")).toBe(header());
+});
+
+it("refuses a well-formed configuration without local billing evidence", async () => {
+  await rm(billing);
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+  expect(provider).not.toHaveBeenCalled();
+  expect(emit).not.toHaveBeenCalled();
+  expect(await readFile(journal, "utf8")).toBe(header());
+});
+
+it.each([
+  { LLM_MAX_BILLABLE_INPUT_TOKENS: "1" },
+  { LLM_MAX_BILLABLE_INPUT_TOKENS: "82" },
+  { LLM_MAX_BILLABLE_OUTPUT_TOKENS: "19" },
+  { LLM_INPUT_USD_PER_MILLION_TOKENS: "0.9" },
+  { LLM_OUTPUT_USD_PER_MILLION_TOKENS: "0.9" },
+  { LLM_MODEL: "other-fixture" },
+  { LLM_API_KEY: "other-fixture" },
+  {
+    LLM_PROVIDER: "openai-compatible",
+    LLM_BASE_URL: "https://fixture.example.invalid/v1",
+  },
+])("refuses settings outside the verified case or route bounds %#", async (patch) => {
+  expect(await runLiveEvals({ ...env, ...patch }, directory, emit)).toBe(false);
+  expect(provider).not.toHaveBeenCalled();
+  expect(await readFile(journal, "utf8")).toBe(header());
+});
+
+it("refuses unsafe billing evidence and evidence for a different prepared case", async () => {
+  await chmod(billing, 0o644);
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+  await chmod(billing, 0o600);
+
+  const [first, second] = profile.cases;
+  await writeBilling({
+    ...profile,
+    cases: [first, { ...second, requestSha256: first.requestSha256 }],
+  });
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+
+  await writeBilling({ ...profile, cases: [first, first] });
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+  await writeBilling({
+    ...profile,
+    cases: [first, { ...second, outputTokens: 21 }],
+  });
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+  expect(provider).not.toHaveBeenCalled();
   expect(await readFile(journal, "utf8")).toBe(header());
 });
 
@@ -204,15 +295,86 @@ it("retains a full charge for missing usage and blocks concurrent attempts", asy
   expect(provider).toHaveBeenCalledOnce();
 });
 
-it("retains interrupted reservations across attempts", async () => {
-  await writeFile(journal, header(9_999_880));
+const interruptedAttempt =
+  '{"kind":"attempt","id":"earlier","budgetUsdMicros":120}\n' +
+  '{"kind":"reserve","caseId":"synthetic-cap-table-lookup","costUsdMicros":120}\n';
+
+it("does not skip an interrupted reservation when there is ample budget", async () => {
+  await appendFile(journal, interruptedAttempt);
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+  expect(provider).not.toHaveBeenCalled();
+
   await appendFile(
     journal,
-    '{"kind":"attempt","id":"earlier","budgetUsdMicros":120}\n' +
-      '{"kind":"reserve","caseId":"synthetic-cap-table-lookup","costUsdMicros":120}\n',
+    '{"kind":"attempt","id":"later","budgetUsdMicros":120}\n',
   );
   expect(await runLiveEvals(env, directory, emit)).toBe(false);
   expect(provider).not.toHaveBeenCalled();
+});
+
+it("blocks after lock recovery if writing a usage overrun result failed", async () => {
+  const realFs =
+    await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+  vi.mocked(open).mockImplementationOnce(async (...args) => {
+    const file = await realFs.open(...args);
+    const append = file.appendFile.bind(file);
+    vi.spyOn(file, "appendFile").mockImplementation(async (line, options) => {
+      if (typeof line === "string" && line.includes('"kind":"result"')) {
+        throw new Error("Fixture settlement write failure");
+      }
+      await append(line, options);
+    });
+    return file;
+  });
+  provider.mockResolvedValueOnce(
+    reply("200", {
+      prompt_tokens: 101,
+      completion_tokens: 3,
+      total_tokens: 104,
+    }),
+  );
+
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+  expect(provider).toHaveBeenCalledOnce();
+  expect(emit).not.toHaveBeenCalled();
+  await rmdir(join(directory, "M3.lock"));
+  const unresolved = await readFile(journal, "utf8");
+  expect(unresolved).toContain('"kind":"reserve"');
+  expect(unresolved).not.toContain('"kind":"result"');
+
+  const next = { ...env, OPENCHARTER_EVAL_ATTEMPT: "review-2" };
+  expect(await runLiveEvals(next, directory, emit)).toBe(false);
+  expect(await readFile(journal, "utf8")).toBe(unresolved);
+  expect(provider).toHaveBeenCalledOnce();
+});
+
+it("requires refreshed billing evidence after accounting for an interrupted call", async () => {
+  await writeFile(journal, header(9_999_729) + interruptedAttempt);
+  const evidence = "fixture final bill and bounds review";
+  const reconciliation = {
+    kind: "reconcile",
+    caseId: firstCase,
+    costUsdMicros: 119,
+    billingEvidence: evidence,
+  };
+  await appendFile(journal, JSON.stringify(reconciliation) + "\n");
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+
+  await writeFile(journal, header(9_999_729) + interruptedAttempt);
+  await appendFile(
+    journal,
+    JSON.stringify({ ...reconciliation, costUsdMicros: 150 }) + "\n",
+  );
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+  expect(provider).not.toHaveBeenCalled();
+
+  await writeBilling({ ...profile, recoveryEvidence: evidence });
+  provider.mockResolvedValueOnce(reply("200"));
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+  expect(provider).toHaveBeenCalledOnce();
+  expect(emit.mock.calls).toEqual([
+    [{ caseId: firstCase, passed: true, costUsdMicros: 10 }],
+  ]);
 });
 
 it("keeps the verified and uncertain costs after a partial provider failure", async () => {
@@ -238,6 +400,17 @@ it("keeps the verified and uncertain costs after a partial provider failure", as
   expect(await readFile(journal, "utf8")).not.toContain(
     "Private fixture diagnostic",
   );
+});
+
+it("retains the reservation when the transport rejects malformed wire JSON", async () => {
+  provider.mockResolvedValueOnce({ ok: false, code: "invalid_json" });
+  expect(await runLiveEvals(env, directory, emit)).toBe(false);
+  expect(await readFile(journal, "utf8")).toContain('"status":"retained"');
+  expect(emit).toHaveBeenCalledWith({
+    caseId: firstCase,
+    passed: false,
+    costUsdMicros: 120,
+  });
 });
 
 it.each([

@@ -63,11 +63,19 @@ Run the live suite from a private local Node 24 shell during the M3 review. Use 
 dedicated provider credential and the cheapest capable model. Supply the default route
 fields from the [model settings guide](agent-model-settings.md) through the private shell
 environment. Set `LLM_ENABLED=1` and configure the two billable token bounds and both
-prices. Check the exact model, account and request mode against the provider's billing
-documentation before setting them. Cover all billed token classes and any provider-added
-tokens. The evaluation uses its own ceiling and ignores the product run and monthly
-allowances, task overrides and token ceilings. The runner reads its inputs from the shell
-environment.
+prices. The evaluation uses its own ceiling and ignores the product run and monthly
+allowances, task overrides and token ceilings.
+
+Independently verify the deployment's exact provider, model, endpoint and credential
+account against its official billing terms. Verify both fixed synthetic requests using
+the provider's documented token counting or a documented upper bound for the full
+request. Review the adapter's request builder, schema conversion and transport mode.
+Account for message wrappers, schema tokens, any provider-added inputs, every billed
+output token and the provider's enforcement of the requested output limit. Verify the
+maximum prices for all applicable token classes, including any surcharge expressible
+in those rates. A route whose contract cannot be bounded by these counts and prices
+cannot run the live suite. A character estimate or a copy of the configured ceilings
+cannot serve as the independent evidence.
 
 Keep one journal for the whole review on one local machine and account. The runner
 uses the account's home directory. Before the
@@ -88,7 +96,59 @@ repository and retain the original across attempts. The runner refuses a missing
 invalid journal. It accepts only a private, regular file on a POSIX filesystem that
 supports exclusive directory creation and durable file writes. Use a local filesystem.
 
-After the journal and private model configuration are ready, explicitly opt in.
+Provision a second private file, `~/.opencharter-evals/M3-billing.json`, with
+permissions `0600`. It records the verified route and both case-specific bounds. From
+the workspace root, use this offline command to prepare the identity fields in a
+private draft file. It uses the selected route and prepares the fixed cases without
+calling the provider.
+
+```sh
+node --input-type=module <<'JS'
+import { writeFile } from "node:fs/promises";
+import { userInfo } from "node:os";
+import { join } from "node:path";
+import process from "node:process";
+import {
+  describeLiveBilling,
+  readLiveEvalSettings,
+} from "./packages/agent/evals/live/billing.ts";
+import { prepareLiveCases } from "./packages/agent/evals/live/cases.ts";
+
+const settings = readLiveEvalSettings(process.env);
+if (!settings.enabled) process.exit(1);
+const identity = await describeLiveBilling(settings, prepareLiveCases(settings));
+const draft = {
+  version: 1,
+  route: identity.route,
+  pricingEvidence: "",
+  cases: identity.cases.map((item) => ({
+    ...item,
+    inputTokens: 0,
+    outputTokens: 0,
+    tokenEvidence: "",
+  })),
+};
+await writeFile(
+  join(userInfo().homedir, ".opencharter-evals", "M3-billing.draft.json"),
+  JSON.stringify(draft, null, 2) + "\n",
+  { mode: 0o600, flag: "wx" },
+);
+JS
+```
+
+Compare the route and its prices to the independent billing evidence. The prices use
+integer millionths of a US dollar per million tokens. Fill `pricingEvidence` with
+a reference to your retained rate evidence. For each case, fill in the independently
+verified worst-case `inputTokens` and `outputTokens` and a `tokenEvidence` reference to
+the supporting count or provider contract. Keep the listed case order and IDs. Put
+the completed file at `M3-billing.json`. The runner matches both case digests and
+checks that both configured ceilings cover the verified bounds before the first
+dispatch. The SHA-256 digests bind the cases, output limit, billing route, credential
+and adapter source to that verification. Keep the evidence and digests local. Refresh
+the evidence when the billing contract, configuration, provider credential or runner
+request changes.
+
+After the journal and verified billing evidence are ready, explicitly opt in.
 
 ```sh
 OPENCHARTER_LIVE_EVALS=1 OPENCHARTER_EVAL_ATTEMPT=review-1 \
@@ -110,18 +170,34 @@ maximum charge and flushes that record to disk before provider dispatch.
 
 A verified usage receipt settles to the conservative charge calculated from the
 configured upper-bound rates. Missing usage, transport errors and interrupted calls hold
-the full reservation. An invalid receipt or charge beyond the verified bound stops the
-suite and halts further attempts. Review it against the provider's bill. An incorrect
-answer or failed dispatch ends the attempt. Even when every result so far passes,
-the runner exits unsuccessfully if it cannot reserve the next case.
+the full reservation. Malformed wire JSON can produce an ambiguous transport failure.
+Invalid usage identified by the adapter or a charge beyond the verified bound halts
+further attempts. Review it against the provider's bill. An incorrect answer or failed
+dispatch ends the attempt. Even when every result so far passes, the runner exits
+unsuccessfully if it cannot reserve the next case.
 
 The journal lock serializes attempts. If an interruption leaves `M3.lock` in place,
 confirm that the original process has terminated and that the original journal is
-intact before removing only the lock directory. Preserve every outstanding reservation
-at its full value. An invalid journal requires a provider billing reconciliation before
-any further live spending.
+intact before removing only the lock directory. A reservation without a result blocks
+new attempts even after lock removal. During recovery, keep the runner stopped until
+the provider's final bill has been reconciled and the billing bounds have been
+reverified. If the original journal is intact and ends with the unresolved reservation,
+append a single compact, newline-terminated record while no runner is active.
 
-Retain the case result rows, the journal and the prior-spend reconciliation as the review
+```json
+{"kind":"reconcile","caseId":"synthetic-cap-table-lookup","costUsdMicros":150,"billingEvidence":"local-review-2"}
+```
+
+Record the outstanding case ID, the higher of the full reservation and the independently
+verified final charge in USD millionths, and a private reference to the reconciliation.
+Round the confirmed charge up. Keep all existing records and the original attempt ID.
+Refresh `M3-billing.json` and set its `recoveryEvidence` to the same reference so the
+runner requires the refreshed verification. When final billing remains uncertain,
+the original journal is invalid or it records a halt, leave the suite stopped. Any
+further live spending after a halt requires milestone review of the provider bill and
+the bounds that failed.
+
+Retain the case result rows, the journal and the billing evidence as the review
 evidence. The runner reports only the case ID, pass status and charged or held
 `costUsdMicros` for each dispatched case. It exits non-zero on refusal or failure.
 Keep credentials, provider payloads and configuration values out of published evidence.
