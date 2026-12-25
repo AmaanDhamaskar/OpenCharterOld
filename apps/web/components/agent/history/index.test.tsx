@@ -28,6 +28,13 @@ function render(input: unknown) {
   return html;
 }
 
+function timestamps(html: string) {
+  return Array.from(
+    html.matchAll(/<time datetime="([^"]+)"/giu),
+    ([, timestamp]) => timestamp,
+  );
+}
+
 it.each([
   ["queued", "Queued"],
   ["running", "Running"],
@@ -108,7 +115,7 @@ it("preserves the capitalization cutoff, revision and OCF ID", () => {
   expect(html).toContain(
     "<dt>Ledger revision</dt><dd>9223372036854775807</dd>",
   );
-  expect(html.split('datetime="2026-01-31"')).toHaveLength(3);
+  expect(timestamps(html)).toEqual(["2026-01-31", "2026-01-31"]);
 });
 
 it("renders financing assumptions as a draft without handing them off", () => {
@@ -150,17 +157,17 @@ it("shows closure evidence, decision lineage and execution", () => {
   expect(next).toContain(approval.decidedBy);
   expect(next).toContain(execution.executionId);
   expect(next).toContain("<dt>Resulting obligation revision</dt><dd>6</dd>");
-  for (const timestamp of [
-    proposal.proposedAt,
-    proposal.expiresAt,
-    edited.decision.decidedAt,
-    replacement.proposedAt,
-    replacement.expiresAt,
-    approval.decidedAt,
-    execution.executedAt,
-  ]) {
-    expect(html).toContain(`datetime="${timestamp}"`);
-  }
+  expect(timestamps(html)).toEqual(
+    expect.arrayContaining([
+      proposal.proposedAt,
+      proposal.expiresAt,
+      edited.decision.decidedAt,
+      replacement.proposedAt,
+      replacement.expiresAt,
+      approval.decidedAt,
+      execution.executedAt,
+    ]),
+  );
   expect(next).toContain("2026-01-01 01:00:00.000002+01:00");
   expect(next).toContain("2026-01-01 00:00:00.000004 UTC");
 });
