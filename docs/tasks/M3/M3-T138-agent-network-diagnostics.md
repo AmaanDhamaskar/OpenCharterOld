@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T138-agent-network-diagnostics |
 | Base | milestone/M3 |
 | Depends on | T11, T40, T41, T49, T51, T135 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #383. Startup refusal could retain a model reservation without a provider call.
 
 - changes_requested — Fix 2 assigned at 50543ca. Include production interactive and sweep budget guards, T49, tests and operator docs. Apply the shared startup check before reserving, preserve checks at dispatch and retain conservative accounting for ambiguous requests.
+
+- in_review — PR #383 at a2c5889. Hosted run 51839988658 passed. Independent review assigned. Round 3 checks refusal before budget reservation with the launch and transport guards in place.
