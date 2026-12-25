@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T49-agent-live-evals |
 | Base | milestone/M3 |
 | Depends on | T22, T48 |
@@ -68,3 +68,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #362 at 4bca08e. Hosted run 51748467327 passed. Independent review assigned. Rewritten criteria passed offline TLS logging regressions and all 21 evaluations.
 
 - in_review — APPROVE. Hosted run 51748467327 passed. Round 4 approved. Verified offline TLS and HTTP diagnostic refusals, bounded spend and interrupted reservation recovery. No live calls.
+
+- done — PR #362 squash-merged at c97770f. Round 4 approved. Verified offline TLS and HTTP diagnostic refusals, bounded spend and interrupted reservation recovery. No live calls.
