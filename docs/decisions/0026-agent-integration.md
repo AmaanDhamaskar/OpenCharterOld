@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
 | Date | 2026-12-25 |
-| Decided by | Orchestrator at milestone review |
+| Decided by | Orchestrator after [M3-T51 review](../reviews/tasks/M3-T51.md) |
 | Task | [M3-T51](../tasks/M3/M3-T51-agent-exit.md) |
 
 ## Context
