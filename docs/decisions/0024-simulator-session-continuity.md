@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
 | Date | 2026-12-25 |
 | Decided by | Orchestrator after [M3-T47 review](../reviews/tasks/M3-T47.md) |
 
