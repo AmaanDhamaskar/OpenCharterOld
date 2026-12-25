@@ -1,0 +1,52 @@
+# Workspace finding server
+
+The server-only operations in `apps/web/lib/agent/findings` use the verified
+Supabase session and its active company. They resolve the current workspace
+grant with the existing interactive authorization helper before calling
+[T89](finding-access.md). The database rechecks the exact membership, session
+and source eligibility on each call. Grant and receipt timestamps use UTC with
+six fractional digits. All calls use the existing Supabase URL and publishable
+client key with the signed-in user's bearer.
+
+## List eligible findings
+
+Call `listWorkspaceFindings({ companyId, workspace, limit, after })` for the
+`equity` or `compliance` workspace. The default page size is 25 and the
+accepted range is 1 to 50. A successful response contains `status: "ok"`,
+`findings` and `next`. Pass `next` as `after` to continue in the same company
+and workspace. Each page checks the company, workspace, source shape and
+strictly increasing IDs after the exclusive cursor. A full page supplies a
+cursor and a short page, including an empty page, ends the scan.
+
+The page preserves the material version, exact detection time and source ID
+for each finding. Eligible Equity evidence carries the exact Vault document
+and version IDs. A finding about unavailable instrument evidence describes
+the Equity row and does not supply a Vault reference. Use the existing
+authorized readers for the underlying obligation, Equity row and any Vault
+content. Finding visibility grants no additional document access.
+
+## Dismiss the selected version
+
+Call `dismissWorkspaceFinding({ companyId, workspace, findingId, version })`
+after the user explicitly selects the displayed material version. The
+database allows admins and scoped members to dismiss in either workspace and
+scoped finance operators to dismiss in Compliance. Equity access for counsel
+and finance remains read-only.
+
+The server calls T89's idempotent dismissal operation again in a separate
+request with the same verified bearer and exact grant and finding keys. It
+returns `status: "dismissed"` and the receipt only when both replies agree
+on the exact dismissal. If the initial transport loses its reply, the server
+replays the same selection once to recover a candidate before confirming it.
+T89 can commit the intended dismissal on that replay if the first request
+never committed. Its audit write occurs once for the current version.
+
+Both operations accept an optional abort signal and return
+`status: "unavailable"` if authority or validation fails, the reply is
+uncertain, or the request is cancelled or times out. An unavailable dismissal
+can already have committed. Refresh the page or explicitly retry the same
+selection. A missing finding, another actor's receipt and a rolled-back or
+malformed reply provide no confirmation.
+
+No configuration or dependencies are added. The server uses the existing
+MIT-licensed Zod dependency and AGPL-3.0-or-later OpenCharter packages.
