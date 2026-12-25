@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T141-agent-shared-worker-privacy |
 | Base | milestone/M3 |
 | Depends on | T138 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Cover shared worker dependencies identified during the second review.
 
 - in_progress — Guard inherited worker transport calls used by Agent flows. Keep coverage separate from T139.
+
+- in_review — PR #384 at 75befda. Hosted run 51846363229 passed. Independent review assigned. Check worker requests inherited from Vault, Equity and Auth. T142 handles Core ledger page reads.
