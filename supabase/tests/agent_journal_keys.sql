@@ -124,10 +124,10 @@ begin
   historical := pg_temp.journal_key_read_sql(home_grant, 'vault_read', home_run, later_claims);
 
   foreach role_name in array array['anon', 'authenticated', 'service_role'] loop
-    execute format('set local role %I', role_name);
     perform pg_temp.assert_journal_key(not has_function_privilege(
       role_name, 'opencharter_private.resolve_agent_journal_key(uuid,uuid,jsonb)', 'execute'),
       'the shared resolver stays private');
+    execute format('set local role %I', role_name);
     perform pg_temp.deny_journal_key('select wrapped_key from public.company_keys', '42501', role_name || ' direct read');
     perform pg_temp.deny_journal_key('insert into public.company_keys default values', '42501', role_name || ' direct insert');
     perform pg_temp.deny_journal_key('update public.company_keys set wrapped_key = null where false',
