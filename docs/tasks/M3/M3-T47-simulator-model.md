@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T47-simulator-model |
 | Base | milestone/M3 |
 | Depends on | T22, T25, T40, T41, T115, T125 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T125. Use the guarded T125 implementation and keep independent deterministic verification.
 
 - todo — T125 owns worker drafting. T47 owns simulator integration and browser confirmation.
+
+- in_progress — Connect explicit simulator interpretation to T125 with authenticated T41 transport and independent T115 verification. Preserve the offline and editable confirmation paths.
