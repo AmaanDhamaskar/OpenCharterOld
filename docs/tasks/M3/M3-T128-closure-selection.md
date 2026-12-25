@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T128-closure-selection |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T43, T91, T115, T119 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Connect deliberate closure selection to the checked production broker. Leave separate review and execution to T45.
 
 - in_progress — Resumed PR #366 at cce6111 after interruption. Standard CI now runs the closure walkthrough. Run 51751846724 returned accepted and pending_action as T40 specifies. Check the exact closure steps separately from four-event read streams.
+
+- in_review — PR #366 at c0cd5a0. Hosted run 51755300812 passed. Independent review assigned. Production worker walkthrough passed, including stale selections, changed grants and pending proposal without effect.
