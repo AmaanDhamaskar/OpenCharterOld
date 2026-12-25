@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at b5fd1e0. Verify denial after restoring authority. Exercise the panel clear, cancel and context change paths with the transport to confirm the reference is discarded.
 
 - in_review — PR #347 at 11fa3fa. Hosted run 51690855735 passed. Independent review assigned. Round 2 checks route denial after authority restoration, real panel reference clearing and cancellation before EOF.
+
+- in_review — APPROVE. Hosted run 51690855735 passed. Round 2 approved. Exact verified source references expire after two minutes in the same web process. Attempt 2 timed out at assistant-panel.spec.ts line 94 waiting for question focus. Passed unchanged on attempt 3. T43 checks keyboard navigation.
