@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate the proposer's selection from administrator review and execution.
 
 - in_progress — Connect deliberate closure selection to the checked production broker. Leave separate review and execution to T45.
+
+- in_progress — Resumed PR #366 at cce6111 after interruption. Standard CI now runs the closure walkthrough. Run 51751846724 returned accepted and pending_action as T40 specifies. Check the exact closure steps separately from four-event read streams.
