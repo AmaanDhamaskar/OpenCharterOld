@@ -1018,5 +1018,5 @@ export async function verifyInvocationGateway({
   }
 
   // Unexpected transport and parse errors can contain private response data.
-  throw new Error(`Could not verify the disposable invocation gateway during ${phase}.`);
+  throw new Error(`Disposable invocation gateway failed during ${phase}.`);
 }
