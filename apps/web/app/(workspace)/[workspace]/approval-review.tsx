@@ -10,6 +10,7 @@ import {
   type EvidenceSelection,
 } from "../compliance/_obligations/evidence-picker";
 import type { ApprovalOutcome, OpenApproval } from "./approval-actions";
+import { approvalStatus } from "./approval-status";
 
 const choices = {
   approve: {
@@ -37,17 +38,6 @@ const choices = {
   },
 } as const;
 type Choice = keyof typeof choices;
-
-const statusText = {
-  pending: "No decision was visible in the latest receipt.",
-  approved: "Approval recorded. Execution is pending.",
-  executed: "Execution confirmed. The obligation was completed.",
-  rejected: "Rejection recorded.",
-  superseded: "Edit recorded. The replacement requires a separate review.",
-  expired: "The approval window expired before execution.",
-  unavailable:
-    "Decision or execution could not be confirmed. The proposal or your access may have changed.",
-} satisfies Record<ApprovalOutcome["status"], string>;
 
 type Attempt = {
   command: Command;
@@ -88,10 +78,9 @@ export function ApprovalReview({
   const outcome = attempt?.outcome;
   const receipt = outcome && "decisionId" in outcome ? outcome : undefined;
   const replacement = receipt?.replacementActionId;
-  const canCheck =
-    outcome?.status === "approved" ||
-    outcome?.status === "pending" ||
-    outcome?.status === "unavailable";
+  const presentation = outcome && approvalStatus[outcome.status];
+  const message =
+    presentation?.text ?? "Pending approval at the time of review.";
 
   const { document, version } = selection;
   const editing = choice === "edit";
@@ -189,11 +178,7 @@ export function ApprovalReview({
         </div>
       )}
       <p ref={status} role="status" tabIndex={-1} aria-atomic="true">
-        {busy
-          ? "Checking the recorded outcome…"
-          : outcome
-            ? statusText[outcome.status]
-            : "Pending approval at the time of review."}
+        {busy ? "Checking the recorded outcome…" : message}
       </p>
       {receipt?.decisionId && receipt.decidedAt && (
         <p>
@@ -208,7 +193,7 @@ export function ApprovalReview({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        {attempt && canCheck && (
+        {attempt && presentation?.canCheck && (
           <Button onClick={() => void check(attempt.command, true)}>
             Check recorded outcome
           </Button>

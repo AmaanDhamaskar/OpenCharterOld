@@ -11,26 +11,32 @@ link opens the reviewed version in the scoped Vault. Both destinations verify
 current access. Opening a review records a review receipt. Approve, Edit and
 Reject each require an explicit confirmation.
 
-- **Approve** records authorization for the worker. An execution receipt
-  separately confirms that the obligation was completed with the approved evidence.
+- **Approve** records authorization for the worker. The inbox shows execution as
+  unconfirmed until an execution receipt confirms completion with the approved
+  evidence.
 - **Edit** records a replacement proposal with a different evidence selection.
   Open the replacement to create a fresh review before making another decision.
 - **Reject** records the decision and leaves the obligation open.
 
-Use **Check recorded outcome** after a lost response or while an approval awaits
-execution. The check reads the receipt for the same review and sends no decision.
-It can confirm a recorded rejection, edit, approval or execution. Expiry means
-the approval window ended before execution. An unavailable result leaves the
-outcome unconfirmed. Keep the review open to check its receipt again. Leaving the
-inbox discards the displayed review and confirmation controls. Browser history
-returns to a fresh queue that checks current access.
+Keep the review open and use **Check recorded outcome** after a lost response,
+after approval or after expiry. The check reads the same review's receipts. An
+expiry result means the approval window ended.
+A closure that passed its deadline check before expiry can commit afterward and
+appear in a later receipt. An unavailable result leaves the outcome unconfirmed.
+
+**Older proposals** opens an older page. If it is empty, use **Refresh
+approvals** to return to the newest proposals. Leaving the inbox discards the displayed
+review and confirmation controls. Browser history returns to a fresh queue that
+checks current access.
 
 The inbox uses the existing [approval server](agent-approval-server.md) and
 [worker polling configuration](agent-polling.md). The browser test enables the
 production poller for the disposable assistant fixture company and uses the
 existing mocked provider. The walkthrough exercises the production proposal
 graph, continuation and closure with fictional records. It checks denial,
-stale review, lost response recovery, the separate replacement review and the
-single committed execution. Run `pnpm test:e2e` for the isolated browser suite.
+stale review, lost response recovery, the separate replacement review, the
+single committed execution and an empty older page after a full page of 25
+proposals. Unit tests cover receipt checks across expiry. Run `pnpm test:e2e`
+for the isolated browser suite.
 
 There are no new dependencies. The repository is licensed AGPL-3.0-or-later.

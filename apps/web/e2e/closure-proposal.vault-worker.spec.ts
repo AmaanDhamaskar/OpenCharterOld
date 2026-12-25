@@ -387,6 +387,36 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
     });
     const back = inbox.getByRole("button", { name: "Back to approvals" });
 
+    const proposals = inbox.getByRole("button", { name: /^Review proposal /u });
+    await expect(proposals.first()).toBeVisible();
+    const fill = 25 - (await proposals.count());
+    expect(fill).toBeGreaterThan(0);
+    // These synthetic rows become ineligible when the stale obligation changes.
+    // The original proposals came from the graph.
+    authEnvironment.query(`
+      insert into opencharter_private.agent_actions (
+        company_id, run_id, request_id, actor_id, membership_id, membership_updated_at,
+        obligation_id, obligation_revision, evidence_document_id, evidence_document_version_id,
+        proposed_at, expires_at
+      )
+      select a.company_id, a.run_id, gen_random_uuid(), a.actor_id, a.membership_id,
+        a.membership_updated_at, a.obligation_id, a.obligation_revision,
+        a.evidence_document_id, a.evidence_document_version_id, a.proposed_at, a.expires_at
+      from opencharter_private.agent_actions a
+      cross join generate_series(1, ${fill})
+      where a.company_id = '${companyId}' and a.id = '${stale.actionId}';
+    `);
+    const refresh = inbox.getByRole("button", { name: "Refresh approvals" });
+    await refresh.press("Enter");
+    await expect(proposals).toHaveCount(25);
+    await inbox.getByRole("button", { name: "Older proposals" }).press("Enter");
+    await expect(
+      inbox.getByRole("heading", { name: "No older pending approvals" }),
+    ).toBeVisible();
+    await expect(proposals).toHaveCount(0);
+    await refresh.press("Enter");
+    await expect(proposals).toHaveCount(25);
+
     await open(rejected.actionId);
     await expect(heading).toBeFocused();
     await expect(inbox.getByText(proposer.id, { exact: true })).toBeVisible();
@@ -517,7 +547,9 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
       .getByRole("button", { name: "Confirm approval" })
       .press("Enter");
     await expect(
-      outcome(/Approval recorded|Execution confirmed/u),
+      outcome(
+        /Approval recorded\. Execution is unconfirmed\.|Execution confirmed/u,
+      ),
     ).toBeVisible();
 
     const execution = () =>

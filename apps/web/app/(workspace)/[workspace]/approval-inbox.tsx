@@ -35,7 +35,8 @@ export function ApprovalInbox(props: Props) {
 }
 
 function ApprovalQueue({ loadAction, reviewAction }: Props) {
-  const [queue, setQueue] = useState<Queue>();
+  const [page, setPage] = useState<{ queue: Queue; before?: ApprovalCursor }>();
+  const queue = page?.queue;
   const [review, setReview] = useState<OpenApproval>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -47,7 +48,7 @@ function ApprovalQueue({ loadAction, reviewAction }: Props) {
     void loadAction()
       .catch(() => unavailable)
       .then((result) => {
-        if (current) setQueue(result);
+        if (current) setPage({ queue: result });
       });
     return () => {
       current = false;
@@ -67,8 +68,9 @@ function ApprovalQueue({ loadAction, reviewAction }: Props) {
     if (review) focusQueue.current = true;
     else heading.current?.focus();
     setReview(undefined);
-    setQueue(undefined);
-    setQueue(await loadAction(before).catch(() => unavailable));
+    setPage(undefined);
+    const result = await loadAction(before).catch(() => unavailable);
+    setPage({ queue: result, before });
     setBusy(false);
   }
 
@@ -141,8 +143,16 @@ function ApprovalQueue({ loadAction, reviewAction }: Props) {
               </ul>
             ) : (
               <EmptyState
-                title="No pending approvals"
-                description="Eligible proposals awaiting review will appear here."
+                title={
+                  page?.before
+                    ? "No older pending approvals"
+                    : "No pending approvals"
+                }
+                description={
+                  page?.before
+                    ? "Refresh approvals to return to the newest proposals."
+                    : "Eligible proposals awaiting review will appear here."
+                }
               />
             ))}
           <div className="flex flex-wrap gap-2">
