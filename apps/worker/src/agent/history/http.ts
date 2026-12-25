@@ -62,6 +62,9 @@ export function createAgentHistoryRoute({
     response.setHeader("Content-Length", "0");
     if (request.method !== "POST") return failPrivateRequest(response, 405);
     if (!worker || !secret) return failPrivateRequest(response, 503);
+    // The final T106 check must run with the response already on the socket.
+    if (response.socket !== request.socket)
+      return failPrivateRequest(response, 503);
 
     const headers = readHistoryHeaders(request, agentHistoryPath, secret);
     if (headers.status !== 200)

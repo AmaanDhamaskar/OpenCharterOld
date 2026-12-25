@@ -1,8 +1,10 @@
 import {
   agentHistoryLimits,
   agentHistoryPath,
+  agentHistoryResponseSchema,
   encodeAgentHistoryRequest,
   parseAgentHistoryResponse,
+  type AgentHistoryDetail,
 } from "@opencharter/core";
 import { EventEmitter, once } from "node:events";
 import type { Server } from "node:http";
@@ -66,8 +68,11 @@ afterEach(async () => {
   servers.clear();
 });
 
-async function listen(options: AgentHistoryRouteOptions) {
-  const server = createHealthServer({}, {}, {}, {}, {}, options);
+function listen(options: AgentHistoryRouteOptions) {
+  return listenOnLoopback(createHealthServer({}, {}, {}, {}, {}, options));
+}
+
+async function listenOnLoopback(server: Server) {
   servers.add(server);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -103,15 +108,23 @@ function request({
   ]);
 }
 
-async function exchange(port: number, bytes = request(), endUpload = false) {
+function connect(port: number) {
   const socket = createConnection({ host: "127.0.0.1", port });
   socket.setTimeout(3_000, () => socket.destroy(new Error("Test timed out")));
+  return socket;
+}
+
+async function exchange(port: number, bytes = request(), endUpload = false) {
+  const socket = connect(port);
   if (endUpload) socket.end(bytes);
   else socket.write(bytes);
   const chunks: Buffer[] = [];
   for await (const chunk of socket) chunks.push(chunk);
   expect(socket.readableEnded).toBe(true);
-  const response = Buffer.concat(chunks);
+  return splitResponse(Buffer.concat(chunks));
+}
+
+function splitResponse(response: Buffer) {
   const boundary = response.indexOf("\r\n\r\n");
   expect(boundary).toBeGreaterThan(0);
   return {
@@ -145,6 +158,95 @@ it("returns exactly one bound projection with a clean EOF", async () => {
   expect(parseAgentHistoryResponse(response.body, selection)).toEqual(detail);
   expect(read).toHaveBeenCalledOnce();
   expect(read.mock.calls[0][0].selection).toEqual(selection);
+});
+
+it("rejects a queued history response before reading history", async () => {
+  const read = vi.fn<Worker["read"]>(async () => detail);
+  const lifecycle = new EventEmitter();
+  const release = once(lifecycle, "release");
+  const dispatched = once(lifecycle, "dispatched");
+  const server = createHealthServer(
+    {
+      authorize: async (identity) => ({ status: 200, identity }),
+      handlers: {
+        search: async () => {
+          await release;
+          return { status: 200, body: {} };
+        },
+      },
+    },
+    {},
+    {},
+    {},
+    {},
+    { worker: { brokerSecret: secret, read } },
+  );
+  server.on("request", (incoming, response) => {
+    if (incoming.url === agentHistoryPath)
+      lifecycle.emit("dispatched", response.socket === null);
+  });
+  const vault = request({
+    start: "POST /vault HTTP/1.1",
+    content: Buffer.from(
+      JSON.stringify({
+        companyId: selection.run.companyId,
+        userId: selection.run.userId,
+        operation: "search",
+        payload: {},
+      }),
+    ),
+    headers: { Connection: "keep-alive" },
+  });
+  const port = await listenOnLoopback(server);
+  const pending = exchange(port, Buffer.concat([vault, request()]));
+  try {
+    await expect(Promise.race([dispatched, pending])).resolves.toEqual([true]);
+  } finally {
+    lifecycle.emit("release");
+  }
+  const first = await pending;
+  expect(first.headers).toMatch(/^http\/1\.1 200 /u);
+  expect(first.headers).toContain("\r\ncontent-length: 2");
+  expect(first.body.subarray(0, 2).toString()).toBe("{}");
+  expectFailure(splitResponse(first.body.subarray(2)), 503);
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("sends an empty parser failure on a reused connection", async () => {
+  const read = vi.fn<Worker["read"]>(async () => detail);
+  const port = await listen({ worker: { brokerSecret: secret, read } });
+  const socket = connect(port);
+  socket.write("HEAD /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+  const chunks: Buffer[] = [];
+  let sent = false;
+  for await (const chunk of socket) {
+    chunks.push(chunk);
+    if (!sent && Buffer.concat(chunks).includes("\r\n\r\n")) {
+      sent = true;
+      socket.write(request({ extra: ["Malformed-Header"] }));
+    }
+  }
+  expect(socket.readableEnded).toBe(true);
+  const first = splitResponse(Buffer.concat(chunks));
+  expect(first.headers).toMatch(/^http\/1\.1 200 /u);
+  expectFailure(splitResponse(first.body), 400);
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("rejects the parser header ceiling before reading history", async () => {
+  const read = vi.fn<Worker["read"]>(async () => detail);
+  const port = await listen({ worker: { brokerSecret: secret, read } });
+  // The request helper adds six headers, for 999 fields before the last one.
+  const extra = Array.from({ length: 993 }, () => "X-Fixture: a");
+  expectFailure(
+    await exchange(port, request({ extra: [...extra, "X-Fixture: a"] })),
+    400,
+  );
+  expect(read).not.toHaveBeenCalled();
+
+  const response = await exchange(port, request({ extra }));
+  expect(response.headers).toMatch(/^http\/1\.1 200 /u);
+  expect(read).toHaveBeenCalledOnce();
 });
 
 it("rejects ambiguous framing and invalid credentials", async () => {
@@ -235,18 +337,71 @@ it("rejects corrupt, noncanonical and partial request bodies", async () => {
   expect(read).not.toHaveBeenCalled();
 });
 
-it("withholds disabled, substituted and oversized detail", async () => {
+it("withholds disabled and substituted detail", async () => {
   expectFailure(await exchange(await listen({})), 503);
   const read = vi
     .fn<Worker["read"]>()
-    .mockResolvedValueOnce({ ...detail, runId: id("6") })
-    .mockResolvedValueOnce({
-      ...detail,
-      privateData: "x".repeat(agentHistoryLimits.responseBytes),
-    } as typeof detail);
+    .mockResolvedValueOnce({ ...detail, runId: id("6") });
   const port = await listen({ worker: { brokerSecret: secret, read } });
   expectFailure(await exchange(port), 503);
+});
+
+it("withholds valid detail over the UTF-8 response limit", async () => {
+  const asOf = "2026-01-01";
+  const question = { kind: "outstanding" } as const;
+  const label = "界".repeat(180);
+  const oversized: AgentHistoryDetail = {
+    ...detail,
+    status: "succeeded",
+    history: {
+      kind: "assistant",
+      input: {
+        command: {
+          task: "equity_cap_table",
+          asOf,
+          revision: "2",
+          question,
+          output: "answer",
+        },
+        selection: null,
+      },
+      tool: {
+        status: "completed",
+        call: { tool: "read_cap_table", input: { asOf } },
+      },
+      output: {
+        kind: "ledger_answer",
+        ledger: {
+          question,
+          value: { unit: "shares", shares: "1000000" },
+          evidence: {
+            revision: "2",
+            asOf,
+            lines: Array.from({ length: 128 }, (_, index) => ({
+              rowId: label + index,
+              ocfId: label + index,
+              objectType: "STOCK_ISSUANCE",
+              postedRevision: "1",
+              position: index + 1,
+              kind: "answer",
+            })),
+          },
+        },
+      },
+    },
+  };
+  const reply = { version: 1, binding: selection, detail: oversized };
+  expect(agentHistoryResponseSchema.safeParse(reply).success).toBe(true);
+  const json = JSON.stringify(reply);
+  expect(json.length).toBeLessThan(agentHistoryLimits.responseBytes);
+  expect(Buffer.byteLength(json)).toBeGreaterThan(
+    agentHistoryLimits.responseBytes,
+  );
+
+  const read = vi.fn<Worker["read"]>(async () => oversized);
+  const port = await listen({ worker: { brokerSecret: secret, read } });
   expectFailure(await exchange(port), 503);
+  expect(read).toHaveBeenCalledOnce();
 });
 
 it("cancels an in-flight read when the client disconnects", async () => {
@@ -284,10 +439,10 @@ it("applies the same deadline to uploads and verification", async () => {
         once: true,
       });
     });
-  const port = await listen({
-    worker: { brokerSecret: secret, read },
-    deadlineMs: 100,
-  });
+  const options = { worker: { brokerSecret: secret, read }, deadlineMs: 100 };
+  const server = createHealthServer({}, {}, {}, {}, {}, options);
+  expect(server.requestTimeout).toBe(25_000);
+  const port = await listenOnLoopback(server);
   const partial = request({
     content: body.subarray(0, -1),
     headers: { "Content-Length": String(body.byteLength) },

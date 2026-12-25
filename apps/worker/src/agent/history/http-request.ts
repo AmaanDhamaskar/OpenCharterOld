@@ -6,6 +6,7 @@ import { claimsSchema } from "../journal/schema.ts";
 import { readClaims } from "../readers/compliance/transport.ts";
 
 export const historyMediaType = "application/json; charset=utf-8";
+export const historyHeaderCountCeiling = 1_000;
 const bearerPattern =
   /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)(?![\s\S])/u;
 const forbiddenHeaders = [
@@ -43,6 +44,10 @@ export function readHistoryHeaders(
   path: string,
   secret: Buffer,
 ) {
+  // Node can truncate the exposed headers once the parser reaches its limit.
+  if (request.rawHeaders.length >= 2 * historyHeaderCountCeiling)
+    return { status: 400 } as const;
+
   const headers = request.headersDistinct;
   const single = (name: string) =>
     headers[name]?.length === 1 ? headers[name][0] : undefined;

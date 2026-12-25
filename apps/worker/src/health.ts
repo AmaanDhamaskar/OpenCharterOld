@@ -1,6 +1,11 @@
-import { agentHistoryLimits, agentHistoryPath } from "@opencharter/core";
-import { createServer, type RequestListener } from "node:http";
+import { agentHistoryPath } from "@opencharter/core";
+import {
+  createServer,
+  type RequestListener,
+  type ServerResponse,
+} from "node:http";
 import { Socket } from "node:net";
+import { historyHeaderCountCeiling } from "./agent/history/http-request.ts";
 import {
   createAgentHistoryRoute,
   type AgentHistoryRouteOptions,
@@ -47,6 +52,13 @@ export function createHealthServer(
   const scenarioSave = createScenarioSaveRoute(scenarioOptions);
   const agentRun = createAgentRunRoute(agentOptions);
   const agentHistory = createAgentHistoryRoute(historyOptions);
+  const responses = new WeakMap<Socket, ServerResponse>();
+  const trackResponse: RequestListener = ({ socket }, response) => {
+    responses.set(socket, response);
+    response.once("finish", () => {
+      if (responses.get(socket) === response) responses.delete(socket);
+    });
+  };
   const serve: RequestListener = (request, response) => {
     const path = request.url?.split("?", 1)[0];
     if (request.httpVersion === "1.1" && request.headers.host === undefined) {
@@ -99,15 +111,16 @@ export function createHealthServer(
     {
       requireHostHeader: false,
       headersTimeout: 10_000,
-      requestTimeout: historyOptions.worker
-        ? agentHistoryLimits.deadlineMs
-        : privateRequestDeadlineMs,
+      requestTimeout: privateRequestDeadlineMs,
       connectionsCheckingInterval: 1_000,
     },
     serve,
   );
   server.timeout = 30_000;
+  server.maxHeadersCount = historyHeaderCountCeiling;
+  server.prependListener("request", trackResponse);
   server.on("checkContinue", (request, response) => {
+    trackResponse(request, response);
     const path = request.url?.split("?", 1)[0];
     if (
       request.headers.host !== undefined &&
@@ -122,6 +135,7 @@ export function createHealthServer(
     serve(request, response);
   });
   server.on("checkExpectation", (request, response) => {
+    trackResponse(request, response);
     const path = request.url?.split("?", 1)[0];
     if (
       request.headers.host === undefined ||
@@ -135,22 +149,40 @@ export function createHealthServer(
     else response.writeHead(417).end();
   });
   server.on("clientError", (error: NodeJS.ErrnoException, socket) => {
-    // The parser can reject ambiguous framing before a route is called.
-    // Only write a failure if this socket has not sent any response bytes.
-    if (socket instanceof Socket && socket.writable && !socket.bytesWritten) {
-      const status = parserFailures.get(error.code ?? "") ?? "400 Bad Request";
-      socket.write(
-        [
-          "HTTP/1.1 " + status,
-          "Connection: close",
-          "Cache-Control: no-store",
-          "Content-Length: 0",
-          "",
-          "",
-        ].join("\r\n"),
-      );
+    if (
+      !(socket instanceof Socket) ||
+      !socket.writable ||
+      error.code === "ECONNRESET"
+    ) {
+      socket.destroy();
+      return;
     }
-    socket.destroy();
+
+    // A parser failure can use the socket when there is no pending exchange
+    // or the failure belongs to the current, unanswered upload.
+    const response = responses.get(socket);
+    if (
+      response &&
+      (response.socket !== socket ||
+        response.headersSent ||
+        response.req.complete)
+    ) {
+      socket.destroy();
+      return;
+    }
+
+    const status = parserFailures.get(error.code ?? "") ?? "400 Bad Request";
+    socket.end(
+      [
+        "HTTP/1.1 " + status,
+        "Connection: close",
+        "Cache-Control: no-store",
+        "Content-Length: 0",
+        "",
+        "",
+      ].join("\r\n"),
+    );
+    socket.destroySoon();
   });
   return server;
 }
