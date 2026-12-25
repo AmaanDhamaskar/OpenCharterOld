@@ -2,6 +2,7 @@
 check_sql() {
   local scenario=$1 diagnostic
   shift
+  if [[ $# -eq 0 ]]; then set -- -f -; fi
   if ! sql "$scenario" -v VERBOSITY=sqlstate "$@" 3>&- >/dev/null 2>"$work/$scenario.err"; then
     diagnostic=$(sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:[[:space:]]+([0-9A-Z]{5})$/SQLSTATE \2 at input line \1/p;
       s/^ERROR:[[:space:]]+([0-9A-Z]{5})$/SQLSTATE \1/p' "$work/$scenario.err")
@@ -23,7 +24,7 @@ race() {
   contender_pid=''
 }
 
-check_sql fixture -f - < scripts/db/finding_race_fixture.sql
+check_sql fixture < scripts/db/finding_race_fixture.sql
 
 race duplicate \
   "select finding_race.check_filing('duplicate', 'first-report', 1, '2027-04-03', 1);" \

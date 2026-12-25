@@ -251,14 +251,14 @@ $$;
 create function finding_race.check_page(label text, expected_version integer)
 returns void language plpgsql as $$
 declare
-  source_id uuid := finding_race.source_id(label);
+  listed_source_id uuid := finding_race.source_id(label);
   result integer[];
 begin
   perform finding_race.actor('admin');
   set local role authenticated;
   select array(select f.version from public.list_workspace_findings(md5('tenant')::uuid, md5('admin')::uuid,
     md5('admin-grant')::uuid, '2026-01-01T00:00:00Z', 'compliance', 50) as f
-    where f.source_id = check_page.source_id)
+    where f.source_id = listed_source_id)
   into result;
   reset role;
   perform finding_race.ok(result = case when expected_version is null then '{}'::integer[] else array[expected_version] end);
