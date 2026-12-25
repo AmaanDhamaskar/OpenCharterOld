@@ -22,6 +22,9 @@ const wire = vi.hoisted(() => ({
   sent: vi.fn<(body: string) => void>(),
 }));
 
+vi.mock("../../../../core/src/agent-startup-env.ts", () => ({
+  readAgentStartupEnvironment: () => Buffer.alloc(0),
+}));
 vi.mock("node:dns/promises", () => ({
   Resolver: class {
     resolve4 = wire.resolve4;

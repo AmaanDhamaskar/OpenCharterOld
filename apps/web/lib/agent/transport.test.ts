@@ -10,11 +10,15 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createHistoryWorkerTransport } from "./history/detail/transport.ts";
 import { createAgentWorkerTransport } from "./transport.ts";
 
-const { request, connect } = vi.hoisted(() => ({
+const { request, connect, readAgentStartupEnvironment } = vi.hoisted(() => ({
   request: vi.fn(),
   connect: vi.fn(),
+  readAgentStartupEnvironment: vi.fn(() => Buffer.alloc(0)),
 }));
 
+vi.mock("../../../../packages/core/src/agent-startup-env.ts", () => ({
+  readAgentStartupEnvironment,
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("./run/index.ts", async () => {
   const { AgentRunError } = await import("./run/transport.ts");
@@ -107,6 +111,7 @@ it.each([
 it.each(["http://127.0.0.1:1", "https://worker.example.invalid"])(
   "allows ordinary broker and history dispatch at %s",
   async (origin) => {
+    expect(readAgentStartupEnvironment).toHaveBeenCalled();
     vi.stubEnv("VAULT_WORKER_ORIGIN", origin);
     vi.stubEnv("NODE_OPTIONS", "--enable-source-maps");
     const streamBody = '{"fixture":true}\n';

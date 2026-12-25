@@ -32,8 +32,16 @@ block credentialed dispatch. Other `NODE_OPTIONS` such as
 Credentialed Agent requests require Linux with a readable `/proc/self/environ`.
 The guard uses that file to check the original process environment because
 Node can retain TLS key logging after startup code clears `NODE_OPTIONS`. It
-refuses dispatch when it cannot verify that environment. The live-evaluation
-runner has its own [startup requirements](agent-evals.md#local-milestone-review).
+refuses dispatch when it cannot verify that environment.
+
+On macOS or Windows, run the web server and worker in a Linux VM or development
+container with procfs mounted to exercise protected Agent flows. Install the
+repository's Node 24 and pnpm versions there and follow the
+[M3 walkthrough](DEMO.md#m3-agent-core-exit-walkthrough).
+The transport unit tests can use a synthetic startup environment for their
+mocked requests. The real launch and startup checks run in isolated Node
+processes. The live-evaluation runner has its own
+[startup requirements](agent-evals.md#local-milestone-review).
 
 The guard uses Node built-ins. OpenCharter is AGPL-3.0-or-later and the change
 adds no dependencies.

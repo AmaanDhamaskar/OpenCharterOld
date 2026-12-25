@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
 import process from "node:process";
 import { debuglog } from "node:util";
+import { readAgentStartupEnvironment } from "./agent-startup-env.ts";
 
 const networkDebug = ["http", "https", "http2", "net", "tls"].map((section) =>
   debuglog(section),
@@ -47,14 +47,9 @@ function unsafeNodeOptions(options: string | undefined) {
 function unsafeInitialEnvironment() {
   // Node can retain options that startup code removed from process.env.
   // Without the original environment, we cannot rule out active key logging.
-  if (process.platform !== "linux") return true;
+  const bytes = readAgentStartupEnvironment();
+  if (!bytes) return true;
 
-  let bytes: Buffer;
-  try {
-    bytes = readFileSync("/proc/self/environ");
-  } catch {
-    return true;
-  }
   try {
     let offset = 0;
     while (offset < bytes.length) {

@@ -38,6 +38,9 @@ const mocks = vi.hoisted(() => ({
   obligation: vi.fn(),
   version: vi.fn(),
 }));
+vi.mock("../../../../../packages/core/src/agent-startup-env.ts", () => ({
+  readAgentStartupEnvironment: () => Buffer.alloc(0),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("../../../lib/auth/session.ts", () => ({
   getEquityWorkerSession: mocks.session,
