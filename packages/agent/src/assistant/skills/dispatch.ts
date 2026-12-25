@@ -5,7 +5,10 @@ import {
   type AgentRunGrant,
   type AgentWireEvent,
 } from "@opencharter/core";
-import { proposeFinancing } from "../../skills/drafts/financing.ts";
+import {
+  proposeFinancing,
+  type FinancingModelInput,
+} from "../../skills/drafts/financing.ts";
 import { draftRecordSummary } from "../../skills/drafts/record-summary.ts";
 import { answerLedger, type ReadLedger } from "../../skills/ledger/answer.ts";
 import {
@@ -36,6 +39,10 @@ type SkillDependencies = Readonly<{
   readers?: AssistantSkillReaders;
   interpretFinancingOffline?: (
     question: string,
+    signal: AbortSignal,
+  ) => Promise<unknown>;
+  interpretFinancingDraft?: (
+    input: FinancingModelInput,
     signal: AbortSignal,
   ) => Promise<unknown>;
   signal?: AbortSignal;
@@ -255,8 +262,11 @@ function obligationsResult(
 async function execute(
   plan: AssistantSkillPlan,
   grant: AgentRunGrant,
-  readers: AssistantSkillReaders | undefined,
-  interpretFinancingOffline: SkillDependencies["interpretFinancingOffline"],
+  {
+    readers,
+    interpretFinancingOffline,
+    interpretFinancingDraft,
+  }: SkillDependencies,
   signal: AbortSignal,
   invoke: Invoke,
 ): Promise<Outcome> {
@@ -297,7 +307,14 @@ async function execute(
         const draft = await proposeFinancing(
           grant,
           { grant, text: command.question },
-          { interpretOffline },
+          {
+            interpretOffline,
+            model: interpretFinancingDraft && {
+              enabled: true,
+              interpret: (input) =>
+                invoke(() => interpretFinancingDraft(input, signal)),
+            },
+          },
         );
         if (draft.status === "denied") return { result: failure("denied") };
         if (draft.status === "unsupported") return { result: unsupported() };
@@ -323,7 +340,7 @@ export async function runAssistantSkill(
   dependencies: SkillDependencies,
   proposedCall?: unknown,
 ): Promise<DispatchResult> {
-  const { checkAccess, readers, interpretFinancingOffline } = dependencies;
+  const { checkAccess, readers, interpretFinancingDraft } = dependencies;
   if (
     !canRunAssistantSkill(plan, grant, proposedCall) ||
     (readers !== undefined && !matchesAssistantSkillReaders(plan, readers))
@@ -372,12 +389,22 @@ export async function runAssistantSkill(
   async function run(): Promise<DispatchResult> {
     if (!(await check())) return failed("denied", "access_check");
     let outcome: Outcome;
+    let draftAccessDenied = false;
     try {
       outcome = await execute(
         plan,
         grant,
-        readers,
-        interpretFinancingOffline,
+        {
+          ...dependencies,
+          interpretFinancingDraft:
+            interpretFinancingDraft &&
+            (async (input, signal) => {
+              draftAccessDenied = !(await check());
+              if (!draftAccessDenied) {
+                return interpretFinancingDraft(input, signal);
+              }
+            }),
+        },
         signal,
         invoke,
       );
@@ -385,7 +412,9 @@ export async function runAssistantSkill(
       threw = true;
       outcome = { result: failure("unavailable") };
     }
-    if (!(await check())) return failed("denied", "access_check");
+    if (!(await check()) || draftAccessDenied) {
+      return failed("denied", "access_check");
+    }
     const { result, gaps } = outcome;
     if (result.kind === "failure") {
       return failed(result.code, threw ? "threw" : "returned");

@@ -38,15 +38,24 @@ repeated terms. Pool inputs support fixed share additions and increase-only
 minimum percentages. Exact targets, reductions and maximums are unsupported.
 This skill leaves reconciliation and calculation to the confirmed simulator.
 
-An absent or disabled model uses the offline terms. When enabled, the caller
-supplies a guarded interpreter that receives only the bounded question and
-separate fixed instructions. Its proposal must agree field for field with
-the offline terms, including unresolved fields. Extra fields, changed terms,
-unsupported responses and adapter failures yield an unsupported result.
-Keep live grant rechecks, provider configuration, budget enforcement, and
-confirmation dispatch in the later integration.
+The private worker uses the offline terms when `LLM_ENABLED` is unset or
+set to `0`. With `LLM_ENABLED=1`, it rechecks the live grant after the
+offline grammar accepts the full question and invokes the
+[T22 metered drafting route](agent-models.md) using the registered request ID.
+The configured provider receives the bounded submitted question as user data
+and fixed instructions in a separate system message. The model has no tools.
+Set a complete `_DRAFTING` override to choose a separate route, or inherit
+the default. The existing [model settings](agent-model-settings.md) control
+the per-attempt limits and the run and monthly ceilings.
 
-These internal skills use Node.js 24, the existing Core workspace package
-(AGPL-3.0-or-later) and Zod 4.6.7 (MIT). They add no environment settings,
-dependencies or licences. Tests use fictional facts, the existing offline
-interpreter and mocked model responses.
+The proposal must agree field for field with the offline terms, including
+blanks and defaults. Extra fields, changed terms, a budget denial or an
+adapter failure give an unsupported result. Authority loss withholds the draft.
+The resulting terms still require explicit user confirmation before calculation.
+The worker uses the authenticated graph outcome during completed checkpoint
+recovery, and history and evidence verification remain deterministic.
+
+These internal skills use Node.js 24, Core (AGPL-3.0-or-later), Zod 4.6.7
+(MIT), and the existing MIT-licensed LangChain and LangGraph runtime. The worker
+adds no settings, dependencies or licences. Tests use fictional questions,
+the offline interpreter and mocked providers.

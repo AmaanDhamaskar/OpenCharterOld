@@ -1,8 +1,14 @@
-import { readModelSettings, type ModelTask } from "@opencharter/agent";
+import {
+  readModelSettings,
+  type ModelSettings,
+  type ModelTask,
+} from "@opencharter/agent";
 import type { z } from "zod";
 import {
+  bindFinancingModelPreparation,
   bindModelPreparation,
   bindSweepModelPreparation,
+  type FinancingModelInput,
 } from "../../../../../packages/agent/src/models/registry.ts";
 import { createSupabaseGuardedModelCall } from "../budget/supabase.ts";
 import { createSweepGuardedModelCall } from "../budget/sweep.ts";
@@ -11,6 +17,24 @@ import type { createAgentInvocationGuard } from "../invocations/index.ts";
 import { sessionSchema, type AgentJournalSession } from "../journal/schema.ts";
 
 const denied = Object.freeze({ ok: false as const });
+
+function bindInteractiveGuard(
+  env: NodeJS.ProcessEnv,
+  session: AgentJournalSession,
+  settings: ModelSettings,
+  task: ModelTask,
+) {
+  return createSupabaseGuardedModelCall({
+    env: {
+      NEXT_PUBLIC_SUPABASE_URL: env.NEXT_PUBLIC_SUPABASE_URL,
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+      SUPABASE_SERVICE_ROLE_KEY: env.SUPABASE_SERVICE_ROLE_KEY,
+    },
+    settings,
+    session,
+    task,
+  });
+}
 
 /** Bind the worker's verified interactive run and a trusted response schema. */
 export function createWorkerModelRegistry<T>({
@@ -28,12 +52,6 @@ export function createWorkerModelRegistry<T>({
   const parsed = sessionSchema.safeParse(session);
   if (!parsed.success) return undefined;
   const boundSession = parsed.data;
-  const databaseEnv = {
-    NEXT_PUBLIC_SUPABASE_URL: env.NEXT_PUBLIC_SUPABASE_URL,
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-    SUPABASE_SERVICE_ROLE_KEY: env.SUPABASE_SERVICE_ROLE_KEY,
-  };
-
   const prepareModel = bindModelPreparation({
     settings,
     authority,
@@ -45,12 +63,7 @@ export function createWorkerModelRegistry<T>({
   const bindModel = (task: ModelTask) => {
     const prepare = prepareModel(task);
     if (!prepare) return undefined;
-    const guard = createSupabaseGuardedModelCall({
-      env: databaseEnv,
-      session: boundSession,
-      settings,
-      task,
-    });
+    const guard = bindInteractiveGuard(env, boundSession, settings, task);
     if (!guard) return undefined;
 
     return Object.freeze({
@@ -82,6 +95,40 @@ export function createWorkerModelRegistry<T>({
       return model;
     },
   });
+}
+
+/** Bind a financing interpreter to the one registered request and T22 meter. */
+export function createWorkerFinancingDraft({
+  authority,
+  session,
+  callId,
+  env,
+}: {
+  authority: unknown;
+  session: AgentJournalSession;
+  callId: string;
+  env: NodeJS.ProcessEnv;
+}) {
+  if (!env.LLM_ENABLED || env.LLM_ENABLED === "0") return undefined;
+
+  // Resolve only when T25 has validated the full question. Recovery of a
+  // completed checkpoint does not prepare another provider attempt.
+  return async (input: FinancingModelInput, signal: AbortSignal) => {
+    signal.throwIfAborted();
+    const settings = readModelSettings(env);
+    const prepare = bindFinancingModelPreparation({
+      settings,
+      authority,
+      run: session.run,
+    });
+    const attempt = prepare?.(input);
+    if (!attempt) return undefined;
+    const guard = bindInteractiveGuard(env, session, settings, "drafting");
+    if (!guard) return undefined;
+
+    const result = await guard(callId, attempt, signal);
+    return result.ok ? result.value : undefined;
+  };
 }
 
 type SweepGuard = Pick<

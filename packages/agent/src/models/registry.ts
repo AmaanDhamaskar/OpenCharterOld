@@ -1,6 +1,12 @@
 import { deriveAgentRunGrant } from "@opencharter/core";
 import { z } from "zod";
 import { createAgentInputBoundary } from "../boundary/input.ts";
+import {
+  financingDraftSchema,
+  financingModelInstructions,
+  financingQuestionText,
+  type FinancingModelInput,
+} from "../skills/drafts/financing.ts";
 import { matchSweepWording } from "../sweeps/graphs/explanation.ts";
 import { prepareAnthropicChat } from "./anthropic/index.ts";
 import { prepareGoogleChat } from "./google/index.ts";
@@ -10,6 +16,8 @@ import {
   type ModelSettings,
   type ModelTask,
 } from "./settings/index.ts";
+
+export type { FinancingModelInput } from "../skills/drafts/financing.ts";
 
 const adapters = {
   anthropic: prepareAnthropicChat,
@@ -47,6 +55,48 @@ export function bindModelPreparation<T>({
       if (attempt.kind !== "prepared") return undefined;
       return { attempt, parseIntent: turn.parseIntent };
     };
+  };
+}
+
+/** Prepare only a T25 financing question under the issued simulation grant. */
+export function bindFinancingModelPreparation({
+  settings,
+  authority,
+  run,
+}: {
+  settings: ModelSettings;
+  authority: unknown;
+  run: unknown;
+}) {
+  const grant = deriveAgentRunGrant(authority, run);
+  if (grant?.kind !== "interactive" || grant.task !== "equity_simulation") {
+    return undefined;
+  }
+
+  const task = "drafting";
+  const evidence = readModelBillingEvidence(settings, task);
+  if (!evidence) return undefined;
+  const prepare = adapters[evidence.route.provider];
+
+  return ({ instructions, question }: FinancingModelInput) => {
+    if (instructions !== financingModelInstructions) return undefined;
+    const text = financingQuestionText.safeParse(question);
+    if (!text.success) return undefined;
+
+    const attempt = prepare(
+      settings,
+      task,
+      {
+        messages: [
+          { role: "system", content: financingModelInstructions },
+          { role: "user", content: text.data },
+        ],
+        tools: [],
+        parseIntent: () => undefined,
+      },
+      financingDraftSchema,
+    );
+    return attempt.kind === "prepared" ? attempt : undefined;
   };
 }
 

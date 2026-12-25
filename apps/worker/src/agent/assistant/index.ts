@@ -22,7 +22,10 @@ import {
   createAgentJournal,
   type AgentJournalSession,
 } from "../journal/index.ts";
-import { createWorkerModelRegistry } from "../models/index.ts";
+import {
+  createWorkerFinancingDraft,
+  createWorkerModelRegistry,
+} from "../models/index.ts";
 import { createAgentRunReaders } from "../readers/index.ts";
 import { createComplianceTransport } from "../readers/compliance/transport.ts";
 import { bindAgentReadSession } from "../readers/run-session.ts";
@@ -205,12 +208,23 @@ export function createWorkerAssistant(options: WorkerOptions) {
       unavailable();
     }
 
+    const interpretFinancingDraft =
+      command.task === "equity_simulation"
+        ? createWorkerFinancingDraft({
+            authority,
+            session,
+            callId: binding.requestId,
+            env,
+          })
+        : undefined;
+
     const graph = createAssistantGraph({
       bytes: canonicalBytes,
       accepted: { binding, command, complianceSelection },
       authority,
       createReaders,
       interpretFinancingOffline,
+      interpretFinancingDraft,
       model,
       outputStore: history.outputStore,
       async checkAccess(candidate, grant, signal) {
