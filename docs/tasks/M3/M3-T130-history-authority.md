@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T130-history-authority |
 | Base | milestone/M3 |
 | Depends on | T40, T105, T123, T126 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #369. Missing independent cancellation coverage for streaming receipt reads.
 
 - changes_requested — Fix 1 assigned at fa29fbd. Abort only the T123 call during a streaming response and assert cancellation and connection closure.
+
+- in_review — PR #369 at 029b07f. Hosted run 51766771431 passed. Independent review assigned. Round 2 tests cancellation of an individual receipt read and socket closure while the verification signal remains active.
