@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at ae76e22. Probe all four RLS operations on the disposable fixture in a rollback transaction, preserving effective privilege checks and token isolation.
 
 - in_review — PR #349 at 9811249. Hosted run 51698943380 passed. Independent review assigned. Round 2 checks direct mutation-policy probes alongside existing role ACL checks.
+
+- in_review — APPROVE. Hosted run 51698943380 passed. Round 2 approved. Observed live PostgreSQL waits, both commit orders for dismissals, stale facts and complete fixture RLS checks.
