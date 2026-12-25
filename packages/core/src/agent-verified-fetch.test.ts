@@ -74,6 +74,28 @@ it("rejects unsupported requests before dispatch", async () => {
   expect(localFetch).not.toHaveBeenCalled();
 });
 
+it.each(["PO\u017FT", "POST ", "POST\n", ""])(
+  "rejects the invalid HTTP method %j before dispatch",
+  async (method) => {
+    const localFetch = vi.fn().mockResolvedValue(new Response(null));
+    vi.stubGlobal("fetch", localFetch);
+    const request = createAgentSupabaseFetch(localOrigin);
+    const result = request(endpoint, {
+      method,
+      headers: {
+        Authorization: "Bearer fixture",
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+
+    await expect(result).rejects.toBeInstanceOf(TypeError);
+    await expect(result).rejects.toMatchObject(error);
+    await expect(result).rejects.not.toHaveProperty("cause");
+    expect(localFetch).not.toHaveBeenCalled();
+  },
+);
+
 it("rejects hidden or dynamic request options before dispatch", async () => {
   const localFetch = vi.fn();
   vi.stubGlobal("fetch", localFetch);

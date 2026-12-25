@@ -103,6 +103,7 @@ async function verifiedPeer() {
         response.writeHead(204).end();
         return;
       }
+      assert.equal(incoming.method, "GET");
       assert.equal(incoming.url, "/rest/v1/memberships?select=id");
       response
         .writeHead(409, "Fixture Conflict", {
@@ -120,7 +121,7 @@ async function verifiedPeer() {
       });
       const reply = await protectedFetch(
         new URL("/rest/v1/memberships?select=id", origin),
-        { headers },
+        { method: "gEt", headers },
       );
       assert.equal(reply.status, 409);
       assert.equal(reply.statusText, "Fixture Conflict");
@@ -130,7 +131,7 @@ async function verifiedPeer() {
       assert.deepEqual(await reply.json(), { synthetic: true });
       const refresh = origin + "/auth/v1/token?grant_type=refresh_token";
       const auth = await protectedFetch(refresh, {
-        method: "POST",
+        method: "pOsT",
         headers: [
           ["Authorization", "Bearer fixture"],
           ["Content-Type", "application/json;charset=UTF-8"],

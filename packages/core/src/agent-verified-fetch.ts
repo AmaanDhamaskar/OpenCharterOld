@@ -9,7 +9,7 @@ import { z } from "zod";
 import { hasUnsafeAgentNetworkDiagnostics } from "./agent-network-diagnostics.ts";
 
 const requestInitSchema = z.strictObject({
-  method: z.string().optional(),
+  method: z.string().regex(/^[A-Za-z]+$/).optional(),
   headers: z
     .union([
       z.instanceof(Headers),
