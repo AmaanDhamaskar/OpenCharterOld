@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T103-job-history-races |
 | Base | milestone/M3 |
 | Depends on | T55, T90 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T55 changes T08 and T59 while the existing interactive journal race tests stop at 04250. Serialize shared harness edits after T90.
+
+- in_progress — Exercise the shared 04900 journal under overlapping interactive and leased writes. Preserve 04200 to 04250 coverage and every prior concurrency suite.
