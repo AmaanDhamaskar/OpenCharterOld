@@ -195,10 +195,13 @@ export async function verifyHistoryAuditCommits({
       { ...audit, p_last_sequence: 2 },
       "The old history audit was confirmed against the new head.",
     );
+    return;
   } catch (error) {
     if (error instanceof CheckFailure) throw error;
-    throw new Error(
-      "Could not verify the disposable history audit transactions.",
-    );
   }
+
+  // Unexpected transport and parse errors can contain private response data.
+  throw new Error(
+    "Could not verify the disposable history audit transactions.",
+  );
 }
