@@ -578,7 +578,9 @@ async function fixture(boundSession = session, assistantReads = false) {
           p_resources: resources,
           p_expected_resource_state: expected,
         });
-        if (resources.kind !== "assistant" || expected !== undefined) {
+        const finalRelease =
+          resources.kind !== "assistant" || expected !== undefined;
+        if (finalRelease) {
           state.duringHistoryRelease?.();
           state.duringHistoryRelease = undefined;
         }
@@ -640,8 +642,10 @@ async function fixture(boundSession = session, assistantReads = false) {
         }
         // The database checks expiry in its own snapshot. This hook models
         // time and cancellation at the handoff after that observation.
-        state.beforeHistoryReleaseReply?.();
-        state.beforeHistoryReleaseReply = undefined;
+        if (finalRelease) {
+          state.beforeHistoryReleaseReply?.();
+          state.beforeHistoryReleaseReply = undefined;
+        }
         return reply(response, 200, {
           company_id: companyId,
           run_id: runId,
