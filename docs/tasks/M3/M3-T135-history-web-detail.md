@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T135-history-web-detail |
 | Base | milestone/M3 |
 | Depends on | T41, T132, T134 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate server transport validation from T50 navigation and browser coverage.
 
 - in_progress — Use the T134 private contract with T132 server session checks. Test a bounded response against an isolated worker fixture.
+
+- in_review — PR #377 at e4a554c. Hosted run 51792640993 passed. Independent review assigned. The server verifies the T134 response through EOF and rechecks T132 grant and session before release.
