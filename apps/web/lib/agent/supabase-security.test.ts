@@ -10,9 +10,9 @@ const { fetchFromSupabase, getEquityWorkerSession } = vi.hoisted(() => ({
   getEquityWorkerSession: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("@opencharter/core/server/agent-network-diagnostics", () =>
-  import("../../../../packages/core/src/agent-startup.fixture.ts"),
-);
+vi.mock("@opencharter/core/server/agent-network-diagnostics", () => {
+  return import("../../../../packages/core/src/agent-startup.fixture.ts");
+});
 vi.mock("../auth/config.ts", () => ({
   supabaseConfig: () => ({ url: "https://supabase.example", key: "test-key" }),
 }));
@@ -53,9 +53,8 @@ it.each(unsafeSettings)("denies dispatch with %s", async (name, value) => {
   await expect(
     requestFindingJson(connection, activity, "list_workspace_findings", {}),
   ).rejects.toMatchObject(fixedError);
-  await expect(
-    requestHistoryPage(connection, activity, {}),
-  ).rejects.toMatchObject(fixedError);
+  const history = requestHistoryPage(connection, activity, {});
+  await expect(history).rejects.toMatchObject(fixedError);
   expect(getEquityWorkerSession.mock.calls.length).toBe(0);
   expect(fetchFromSupabase.mock.calls.length).toBe(0);
 });

@@ -9,9 +9,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createAgentWorkerTransport } from "./transport.ts";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@opencharter/core/server/agent-network-diagnostics", () =>
-  import("../../../../packages/core/src/agent-startup.fixture.ts"),
-);
+vi.mock("@opencharter/core/server/agent-network-diagnostics", () => {
+  return import("../../../../packages/core/src/agent-startup.fixture.ts");
+});
 vi.mock("./run/index.ts", async () => {
   const { AgentRunError } = await import("./run/transport.ts");
   return { AgentRunError };
