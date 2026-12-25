@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T92-decision-continuation |
 | Base | milestone/M3 |
 | Depends on | T26, T29, T58, T68, T78, T91, T101, T108 |
@@ -68,3 +68,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #346 at f67613b. Hosted run 51689752513 passed. Independent review assigned. Round 3 checks exact expiry during initial resolution and refresh, and denial of any other mismatch.
 
 - in_review — APPROVE. Hosted run 51689752513 passed. Round 3 approved. Verified exact pause, terminal state and durable expiry on both reads with no dispatch. Both replacement claim orders passed.
+
+- done — PR #346 squash-merged at 106cc5c. Round 3 approved. Verified exact pause, terminal state and durable expiry on both reads with no dispatch. Both replacement claim orders passed.
