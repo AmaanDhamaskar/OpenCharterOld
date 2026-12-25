@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T144-agent-verified-fetch |
 | Base | milestone/M3 |
 | Depends on | T138 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Shared prerequisite for T139 and related credentialed Agent transports. Keep peer verification independent of prior connections.
 
 - in_progress — Provide and test a reusable verified transport for T139 and the other Agent clients.
+
+- in_review — PR #388 at 5ac85a8. Hosted run 51851427291 passed. Independent review assigned. Verify TLS isolation, caller compatibility, cancellation and failure behavior.
