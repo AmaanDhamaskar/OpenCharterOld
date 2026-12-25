@@ -3,6 +3,7 @@ import {
   agentHistoryDetailSchema,
   agentHistoryLimits,
   agentHistoryRequestSchema,
+  agentHistoryResponseSchema,
   encodeAgentHistoryRequest,
   encodeAgentHistoryResponse,
   parseAgentHistoryRequest,
@@ -125,6 +126,54 @@ function closure(actions: readonly unknown[], status = "running") {
   };
 }
 
+function ledgerDetail() {
+  const question = { kind: "outstanding" } as const;
+  const asOf = "2026-01-01";
+  return {
+    ...base,
+    task: "equity_cap_table",
+    workspace: "equity",
+    history: {
+      kind: "assistant",
+      input: {
+        command: {
+          task: "equity_cap_table",
+          asOf,
+          revision: "2",
+          question,
+          output: "answer",
+        },
+        selection: null,
+      },
+      tool: {
+        status: "completed",
+        call: { tool: "read_cap_table", input: { asOf } },
+      },
+      output: {
+        kind: "ledger_answer",
+        ledger: {
+          question,
+          value: { unit: "shares", shares: "1000000" },
+          evidence: {
+            revision: "2",
+            asOf,
+            lines: [
+              {
+                rowId: id(21),
+                ocfId: "example-issuance",
+                objectType: "STOCK_ISSUANCE",
+                postedRevision: "1",
+                position: 1,
+                kind: "answer",
+              },
+            ],
+          },
+        },
+      },
+    },
+  } satisfies AgentHistoryDetail;
+}
+
 describe("private history transport", () => {
   it("round-trips selection and returns only the projection", () => {
     const selectionBytes = encodeAgentHistoryRequest(request);
@@ -241,24 +290,39 @@ describe("private history transport", () => {
     ).toBeUndefined();
   });
 
-  it("rejects oversized UTF-8 requests and replies", () => {
+  it("rejects oversized requests", () => {
     expect(
       parseAgentHistoryRequest(
         new Uint8Array(agentHistoryLimits.requestBytes + 1),
       ),
     ).toBeUndefined();
-    expect(
-      parseAgentHistoryResponse(
-        new Uint8Array(agentHistoryLimits.responseBytes + 1),
-        request,
-      ),
-    ).toBeUndefined();
-    expect(
-      encodeAgentHistoryResponse(request, {
-        ...detail,
-        history: "📄".repeat(agentHistoryLimits.responseBytes / 4),
-      }),
-    ).toBeUndefined();
+  });
+
+  it("rejects a shape-valid response over the UTF-8 byte limit", () => {
+    const ledgerRequest = {
+      ...request,
+      run: { ...request.run, workspace: "equity", task: "equity_cap_table" },
+    } satisfies AgentHistoryRequest;
+    const ledger = ledgerDetail();
+    const evidence = ledger.history.output.ledger.evidence;
+    const line = evidence.lines[0];
+    const label = "界".repeat(180);
+    evidence.lines = Array.from({ length: 128 }, (_, index) => ({
+      ...line,
+      rowId: label + id(100 + index),
+      ocfId: label + index,
+      position: index + 1,
+    }));
+
+    const reply = { version: 1, binding: ledgerRequest, detail: ledger };
+    const bytes = json(reply);
+    expect(agentHistoryResponseSchema.safeParse(reply).success).toBe(true);
+    expect(JSON.stringify(reply).length).toBeLessThan(
+      agentHistoryLimits.responseBytes,
+    );
+    expect(bytes.byteLength).toBeGreaterThan(agentHistoryLimits.responseBytes);
+    expect(parseAgentHistoryResponse(bytes, ledgerRequest)).toBeUndefined();
+    expect(encodeAgentHistoryResponse(ledgerRequest, ledger)).toBeUndefined();
   });
 });
 
@@ -361,51 +425,7 @@ describe("public history projection", () => {
   });
 
   it("binds public ledger evidence to the command", () => {
-    const question = { kind: "outstanding" } as const;
-    const asOf = "2026-01-01";
-    const ledger = {
-      ...base,
-      task: "equity_cap_table",
-      workspace: "equity",
-      history: {
-        kind: "assistant",
-        input: {
-          command: {
-            task: "equity_cap_table",
-            asOf,
-            revision: "2",
-            question,
-            output: "answer",
-          },
-          selection: null,
-        },
-        tool: {
-          status: "completed",
-          call: { tool: "read_cap_table", input: { asOf } },
-        },
-        output: {
-          kind: "ledger_answer",
-          ledger: {
-            question,
-            value: { unit: "shares", shares: "1000000" },
-            evidence: {
-              revision: "2",
-              asOf,
-              lines: [
-                {
-                  rowId: id(21),
-                  ocfId: "example-issuance",
-                  objectType: "STOCK_ISSUANCE",
-                  postedRevision: "1",
-                  position: 1,
-                  kind: "answer",
-                },
-              ],
-            },
-          },
-        },
-      },
-    } satisfies AgentHistoryDetail;
+    const ledger = ledgerDetail();
     expect(agentHistoryDetailSchema.safeParse(ledger).success).toBe(true);
     ledger.history.output.ledger.evidence.revision = "3";
     expect(agentHistoryDetailSchema.safeParse(ledger).success).toBe(false);
@@ -464,7 +484,6 @@ describe("ordered closure history", () => {
       [[proposal], "running"],
       [[rejected], "succeeded"],
       [[edited, executed], "succeeded"],
-      [[{ ...proposal, status: "cancelled" }], "running"],
     ] as const) {
       const checked = agentHistoryDetailSchema.safeParse(
         closure(actions, status),
@@ -478,6 +497,64 @@ describe("ordered closure history", () => {
     const history = closure([edited, executed], "succeeded");
     const bytes = encodeAgentHistoryResponse(closeRequest, history);
     expect(parseAgentHistoryResponse(bytes!, closeRequest)).toEqual(history);
+  });
+
+  it("checks cancellation against the run status and approval", () => {
+    const cancelled = { ...proposal, status: "cancelled" };
+    const withDecision = { ...cancelled, decision: executed.decision };
+    expect(
+      agentHistoryDetailSchema.safeParse(closure([cancelled], "cancelled"))
+        .success,
+    ).toBe(true);
+    expect(
+      agentHistoryDetailSchema.safeParse(closure([withDecision], "running"))
+        .success,
+    ).toBe(true);
+    for (const status of ["running", "succeeded", "failed"]) {
+      expect(
+        agentHistoryDetailSchema.safeParse(closure([cancelled], status))
+          .success,
+      ).toBe(false);
+    }
+  });
+
+  it("accepts 32 linked actions and rejects a 33rd", () => {
+    const timestamp = (day: string, index: number) =>
+      `2026-01-${day}T00:00:00.${String(index + 1).padStart(6, "0")}Z`;
+    const proposals = Array.from({ length: 33 }, (_, index) => ({
+      ...proposal,
+      actionId: id(100 + index),
+      evidence:
+        index === 0
+          ? proposal.evidence
+          : { ...proposal.evidence, document_version_id: id(200 + index) },
+      proposedAt: timestamp("01", index),
+      expiresAt: timestamp("02", index),
+    }));
+
+    for (const [count, valid] of [
+      [32, true],
+      [33, false],
+    ] as const) {
+      const chain = proposals.slice(0, count);
+      const actions = chain.map((action, index) => {
+        const next = chain[index + 1];
+        if (!next) return action;
+        return {
+          ...action,
+          status: "edited",
+          replacementActionId: next.actionId,
+          decision: {
+            ...review,
+            decisionId: id(300 + index),
+            reviewedAt: action.proposedAt,
+            decidedAt: next.proposedAt,
+          },
+        };
+      });
+      const checked = agentHistoryDetailSchema.safeParse(closure(actions));
+      expect(checked.success).toBe(valid);
+    }
   });
 
   it("rejects invalid action order, identities, status and provenance", () => {
@@ -521,7 +598,6 @@ describe("ordered closure history", () => {
       [{ ...proposal, proposedAt: "not a timestamp" }],
       [{ ...proposal, status: "approved" }],
       [{ ...proposal, jobId: id(19) }],
-      Array.from({ length: 33 }, () => proposal),
     ];
     for (const actions of cases) {
       const checked = agentHistoryDetailSchema.safeParse(closure(actions));

@@ -87,6 +87,8 @@ including any validated citations. A closure projection carries its
 original command and up to 32 ordered actions with evidence, status,
 decision, replacement and execution provenance. The schema checks the
 action chain and timestamp relationships at microsecond precision.
+A cancelled action on a run that has not been cancelled carries the approval
+decision for its cancelled continuation job.
 Render text and citation content as escaped data and authorize source
 navigation independently.
 

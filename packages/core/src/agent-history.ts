@@ -150,7 +150,10 @@ export const agentHistoryDetailSchema = z
     }
     return (
       history.input.task === task &&
-      history.actions.every(({ status: actionStatus }) => {
+      history.actions.every(({ status: actionStatus, decision }) => {
+        if (actionStatus === "cancelled") {
+          return status === "cancelled" || decision !== null;
+        }
         if (status === "failed") {
           return actionStatus !== "pending" && actionStatus !== "approved";
         }
