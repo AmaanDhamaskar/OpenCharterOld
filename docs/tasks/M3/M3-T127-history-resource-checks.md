@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T127-history-resource-checks |
 | Base | milestone/M3 |
 | Depends on | T36, T64, T104, T105, T115, T124 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #367. A valid ledger row can carry the wrong citation role or be included unnecessarily past the cutoff.
 
 - changes_requested — Fix 1 assigned at 1a0791c. Check the exact T23 answer and replay bundle and exercise both cases with genuine rows.
+
+- in_review — PR #367 at 4741ae2. Hosted run 51758703365 passed. Independent review assigned. Round 2 checks ordered ledger evidence, including the case where a later reference is required to replay the dated result.
