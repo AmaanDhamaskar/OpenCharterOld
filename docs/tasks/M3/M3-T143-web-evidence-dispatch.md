@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T143-web-evidence-dispatch |
 | Base | milestone/M3 |
 | Depends on | T145 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T144. Use the isolated request helper for inherited Agent requests.
 
 - todo — Prerequisite for T140 fix 1 after the first review. T145 supplies the Auth binding. T140 will connect T144, so this adapter task no longer waits for either.
+
+- in_progress — Expose T145 transport and guard at shared Vault and Compliance evidence dispatches. T140 supplies the caller bindings.
