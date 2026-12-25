@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #378 at 5d9232a. Hosted run 51796182793 passed. Independent review assigned. Private history transport uses the T78 commit-only verification setting. T50 will exercise its integrated web path.
 
 - changes_requested — Round 1 on PR #378. Queued responses can outlive the final history check. The shared receive timeout, parser failures, header limit and oversize test need correction.
+
+- changes_requested — Fix 1 assigned at 5d9232a. Reject queued history reads, preserve existing listener deadlines and validate complete headers and per-exchange failures. Exercise all five findings in the isolated HTTP suite.
