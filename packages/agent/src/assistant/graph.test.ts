@@ -957,7 +957,11 @@ it.each([false, true])(
       ...options,
       readExternal,
     });
-    const reference = { purpose: "tool-result", sequence: 1, payloadId: id(90) };
+    const reference = {
+      purpose: "tool-result",
+      sequence: 1,
+      payloadId: id(90),
+    };
     expect(history).toMatchObject({
       kind: "assistant",
       complete: true,
