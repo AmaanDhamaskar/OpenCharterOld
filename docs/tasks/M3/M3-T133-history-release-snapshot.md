@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T133-history-release-snapshot |
 | Base | milestone/M3 |
 | Depends on | T105, T123, T127, T130 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #374 at fbe438d. Hosted run 51785885611 passed. Independent review assigned. Round 2 exercises an independently committed audit, two observed lock waits and a ready wrong-workspace version.
 
 - in_review — APPROVE. Hosted run 51785885611 passed. Round 2 approved. Verified a committed audit, stale source and expiry denial after lock waits, and a ready Vault version in a different workspace.
+
+- done — PR #374 squash-merged at 6692a02. Round 2 approved. Verified a committed audit, stale source and expiry denial after lock waits, and a ready Vault version in a different workspace.
