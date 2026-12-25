@@ -3529,7 +3529,7 @@ describe("private worker closure invocation", () => {
         decided_by: assistantId(45),
         replacement_action_id: null,
         execution_id: null,
-        status: "rejected",
+        status: "rejected" as const,
       };
       const payload = JSON.stringify({
         version: 1,
