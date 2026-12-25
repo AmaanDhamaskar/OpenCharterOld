@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T50-agent-audit-view |
 | Base | milestone/M3 |
-| Depends on | T17, T38, T43, T45, T60, T106, T131 |
+| Depends on | T17, T38, T43, T45, T60, T106, T131, T132, T134, T135 |
 | Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Show the initiating user an authorized run history with exact tool, approval and
 
 ## Scope
 
-apps/web scoped run list, server adapter and agent history view using T105 and T106, tests and docs/agent-run-history.md. No new blanket administrator access, credential or raw provider log view.
+apps/web run list and history view using T132 discovery and T135 detail reads over the T131 private route, tests and docs/agent-run-history.md. No new blanket administrator access, credential or raw provider log view.
 
 ## May touch
 
@@ -50,3 +50,13 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Show verified decision and execution receipts separately from run status. After T107 intermediate settlement the last pending replacement can expire or the last sibling job can be canceled, leaving an active run with no worker. Do not infer completion or a pending approval from the run status alone.
 
 - todo — Also depends on M3-T131. Use the verified T131 private route and shared schema for authorized history detail.
+
+- todo — Also depends on M3-T132. Use T132 for the authenticated discovery list and current web grant checks.
+
+- todo — T132 owns authenticated run discovery and web grant checks. T50 owns detail integration, navigation and browser coverage.
+
+- todo — Also depends on M3-T134. Use T134 for validated run details.
+
+- todo — Also depends on M3-T135. Use the authenticated T135 detail operation. Verify real worker integration in the browser suite.
+
+- todo — T50 owns list and detail presentation, navigation and integrated browser coverage using T132 and T135.

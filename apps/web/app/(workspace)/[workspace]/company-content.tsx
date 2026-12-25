@@ -1,5 +1,6 @@
 import { EmptyState, PageHeader, Tabs } from "@opencharter/ui";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { companyPages, type CompanyPage } from "../../../lib/workspace/routes";
 
 type TopLevelCompanyPage = Extract<CompanyPage, "inbox" | "settings">;
@@ -8,15 +9,17 @@ export function CompanyContent({
   page,
   companyId,
   companyName,
+  approvals,
 }: {
   page: TopLevelCompanyPage;
   companyId: string;
   companyName: string;
+  approvals?: ReactNode;
 }) {
   return (
     <>
       <PageHeader title={companyPages[page].label} />
-      {page === "inbox" && <Inbox />}
+      {page === "inbox" && <Inbox approvals={approvals} />}
       {page === "settings" && (
         <section className="grid max-w-lg gap-4 border-t border-outline-subtle py-4">
           <h2 className="text-xl font-semibold">Company</h2>
@@ -37,7 +40,7 @@ export function CompanyContent({
   );
 }
 
-function Inbox() {
+function Inbox({ approvals }: { approvals?: ReactNode }) {
   return (
     <Tabs
       label="Inbox views"
@@ -46,10 +49,10 @@ function Inbox() {
         {
           value: "approvals",
           label: "Approvals",
-          content: (
+          content: approvals ?? (
             <EmptyState
-              title="No pending approvals"
-              description="Actions awaiting approval will appear here."
+              title="Administrator access required"
+              description="Company administrators can review and decide proposed agent actions."
             />
           ),
         },

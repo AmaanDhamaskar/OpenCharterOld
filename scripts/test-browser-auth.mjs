@@ -331,7 +331,13 @@ async function runBrowser(settings, ports, configureEnvs) {
     await checkPrivateAssistant(503);
     await worker.stop();
     cancellation.signal.throwIfAborted();
-    await startWorker(environments.worker);
+    await startWorker({
+      ...environments.worker,
+      WORKER_AGENT_POLL_ENABLED: "1",
+      WORKER_AGENT_POLL_COMPANY_ID: agentFixture.companyId,
+      WORKER_AGENT_COMPLIANCE_TIME_ZONE: "UTC",
+      WORKER_AGENT_COMPLIANCE_LEAD_DAYS: "7",
+    });
     delete environments.worker.APP_ENCRYPTION_KEY;
     delete environments.worker.SUPABASE_SERVICE_ROLE_KEY;
     delete environments.worker.WORKER_SECRET;

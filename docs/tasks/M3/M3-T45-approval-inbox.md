@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | done |
 | Branch | task/M3-T45-approval-inbox |
 | Base | milestone/M3 |
 | Depends on | T29, T38, T43, T44, T122, T128 |
@@ -48,3 +48,21 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — T128 owns deliberate proposal submission. T45 owns inbox review, decisions, recovery and the full execution walkthrough.
 
 - in_progress — Use T128 evidence selection and T44 committed receipts for inbox decisions. Exercise the production poller with the disposable browser fixture.
+
+- in_review — PR #371 at e955008. Hosted run 51771366330 passed. Independent review assigned. Authenticated inbox and production poller demonstrated rejection, edit, separate approval and one execution with the selected version.
+
+- changes_requested — Round 1 on PR #371. Expiry can precede receipt visibility, approval alone cannot prove a queued execution and empty older pages misstate the queue.
+
+- changes_requested — Fix 1 assigned at e955008. Preserve read-only checks across expiry, show uncertainty until execution is confirmed and test the full-page boundary.
+
+- in_review — PR #371 at b7effd0. Hosted run 51775559719 passed. Independent review assigned. Round 2 preserves receipt checks after expiry, avoids claims about worker status and covers the full-page boundary.
+
+- changes_requested — Round 2 on PR #371. Retry reveals hidden details during a pending denial. Rendered expired-to-executed transition still needs coverage.
+
+- changes_requested — Fix 2 assigned at b7effd0. Keep unavailable review details hidden pending authorized recovery and exercise delayed denial and receipt visibility after expiry in a rendered review.
+
+- in_review — PR #371 at c020bfe. Hosted run 51779641510 passed. Independent review assigned. Round 3 verifies delayed denial after admin revocation and recovers an actual execution receipt from a simulated expired response.
+
+- in_review — APPROVE. Hosted run 51779641510 passed. Round 3 approved. Verified delayed administrator denial and one execution with selected evidence. Receipt recovery includes a simulated expired response followed by the real result.
+
+- done — PR #371 squash-merged at a514887. Round 3 approved. Verified delayed administrator denial and one execution with selected evidence. Receipt recovery includes a simulated expired response followed by the real result.

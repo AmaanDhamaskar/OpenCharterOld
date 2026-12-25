@@ -9,6 +9,7 @@ import {
   type CapTable,
   type SimulationLedger,
 } from "@opencharter/equity/server";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   EquityLedgerReadError,
@@ -26,7 +27,12 @@ type Actor = Pick<Selection, "companyId" | "userId">;
 export type SimulatorBinding = Readonly<{
   selection: Selection;
   asOf: string | null;
+  sessionFingerprint?: string;
 }>;
+
+export function simulatorSessionFingerprint(bearer: string) {
+  return createHash("sha256").update(bearer).digest("hex");
+}
 
 type SimulatorError =
   | EquityLedgerReadError["code"]
@@ -47,11 +53,21 @@ async function withSimulatorAccess<T>(
   request: LedgerRequest,
   use: (read: BoundRead) => T,
   signal?: AbortSignal,
+  sessionFingerprint?: string,
 ) {
   try {
     return await readBoundEquityLedgerSnapshot(
       request,
-      openEquityLedgerSession,
+      async (...args) => {
+        const session = await openEquityLedgerSession(...args);
+        if (
+          sessionFingerprint !== undefined &&
+          simulatorSessionFingerprint(session.bearer) !== sessionFingerprint
+        ) {
+          throw new EquityLedgerReadError("unauthenticated");
+        }
+        return session;
+      },
       async (read, activity) => {
         const { role, workspaceScopes } = read.selection;
         if (
@@ -118,6 +134,7 @@ export async function openSimulatorSession(
   actor: Actor,
   requestedCutoff: unknown,
   signal?: AbortSignal,
+  sessionFingerprint?: string,
 ) {
   const date = cutoff.nullable().safeParse(requestedCutoff);
   if (!date.success) return failure("invalid_request");
@@ -126,7 +143,11 @@ export async function openSimulatorSession(
     { mode: "initial", companyId: actor.companyId, userId: actor.userId },
     ({ selection, snapshot }) => {
       const asOf = date.data;
-      const binding: SimulatorBinding = Object.freeze({ selection, asOf });
+      const binding: SimulatorBinding = Object.freeze({
+        selection,
+        asOf,
+        ...(sessionFingerprint !== undefined && { sessionFingerprint }),
+      });
       if (asOf === null) return { ok: true, binding, choices: null } as const;
 
       const opening = buildCapTable(
@@ -144,6 +165,20 @@ export async function openSimulatorSession(
       } as const;
     },
     signal,
+    sessionFingerprint,
+  );
+}
+
+/** Recheck a draft opening without running a calculation. */
+export function recheckSimulatorSession(
+  binding: SimulatorBinding,
+  signal: AbortSignal,
+) {
+  return withSimulatorAccess(
+    { mode: "continuation", selection: binding.selection },
+    () => ({ ok: true }) as const,
+    signal,
+    binding.sessionFingerprint,
   );
 }
 
@@ -192,5 +227,6 @@ export async function runSimulatorSession(
       } as const;
     },
     signal,
+    binding.sessionFingerprint,
   );
 }

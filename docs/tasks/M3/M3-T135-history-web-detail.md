@@ -1,0 +1,42 @@
+# M3-T135 Read private run details through the authenticated web server
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T135-history-web-detail |
+| Base | milestone/M3 |
+| Depends on | T41, T132, T134 |
+| Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give T50 a server-only operation for a single authorized and audited run detail, with the exact T134 contract and T132 session checks.
+
+## Scope
+
+apps/web server-only history transport and detail operation, focused tests and docs/agent-history-web.md. Use existing web server protections and request conventions. No UI shell, worker changes or direct database service authority.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use T132 authorizeAgentHistoryRun and getWorkerInput. Authenticate the existing private worker with the broker secret and independent viewer bearer. Require opt-in configuration. Send only the T134 selection, enforce strict framing, deadlines, cancellation, byte limits, no redirects or caching and exact response binding. Handle errors without exposing sensitive details.
+- [ ] Recheck the current grant and session via T132 after the worker wait, verify expiry at release and return only validated user-facing detail. Keep credentials, claims, private bindings and raw errors out of browser responses and logs. Test revoked authority, mixed identities, unavailable configuration, malformed, oversized and interrupted responses with an isolated worker fixture. Document the integration for T50 and T131.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Separate server transport validation from T50 navigation and browser coverage.

@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T47-simulator-model |
 | Base | milestone/M3 |
 | Depends on | T22, T25, T40, T41, T115, T125 |
@@ -56,3 +56,7 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at 5f5a342. Record decision 0024 for simulator session continuity and verify the transport configuration before offering the agent option.
 
 - in_review — PR #370 at fd669a7. Hosted run 51766755337 passed. Independent review assigned. Round 2 checks transport configuration before offering agent interpretation. Decision 0024 covers the simulator bearer fingerprint.
+
+- in_review — APPROVE. Hosted run 51766755337 passed. Round 2 approved. Explicitly confirmed edits produced 13 million diluted shares and zero ledger writes. The agent option requires valid worker transport.
+
+- done — PR #370 squash-merged at add5d49. Round 2 approved. Explicitly confirmed edits produced 13 million diluted shares and zero ledger writes. The agent option requires valid worker transport.

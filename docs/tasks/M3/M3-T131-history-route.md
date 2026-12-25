@@ -6,17 +6,17 @@
 | State | todo |
 | Branch | task/M3-T131-history-route |
 | Base | milestone/M3 |
-| Depends on | T40, T106 |
+| Depends on | T40, T106, T134 |
 | Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
 ## Goal
 
-Expose only T106’s authorized and audited projection through a separately validated private request on the existing worker listener. Supply the strict transport contract to T50.
+Expose only T106’s authorized and audited projection through a separately validated private request on the existing worker listener. Use the T134 transport contract shared with T135.
 
 ## Scope
 
-Private worker HTTP history adapter, startup and configuration wiring, strict request and response schemas in packages/core as needed, focused tests and docs/agent-history-worker.md. No public web endpoints, broader authority or changes to live graph execution.
+Private worker HTTP history adapter, startup and configuration wiring, T134 strict request and response validation, focused tests and docs/agent-history-worker.md. No public web endpoints, broader authority or changes to live graph execution.
 
 ## May touch
 
@@ -41,3 +41,7 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate the HTTP boundary and shared schemas from the T106 authorization and release checks for review.
+
+- todo — Also depends on M3-T134. Use the shared T134 schemas and binding checks. Exercise actual T106 projections in integration tests.
+
+- todo — T134 owns the shared contract. T131 owns the private worker adapter and its integration with T106.

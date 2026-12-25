@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | changes_requested |
 | Branch | task/M3-T106-history-worker |
 | Base | milestone/M3 |
-| Depends on | T40, T92, T104, T105, T60, T93, T121, T123, T124, T120, T126, T127, T130 |
+| Depends on | T40, T92, T104, T105, T60, T93, T121, T123, T124, T120, T126, T127, T130, T133 |
 | Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -64,3 +64,15 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check current resources before audit and again before handoff. Release assistant results only with verified successful settlement. Do not expose closure inputs without verified proposal and evidence receipts. T131 owns the private HTTP adapter.
 
 - in_progress — Integrate T130 verification and audit with T124 recovery and T126 and T127 rechecks before releasing a filtered history. Keep HTTP wiring in T131.
+
+- in_review — PR #372 at 329f7c4. Hosted run 51771702901 passed. Independent review assigned. Encrypted recovery checks include settled, interrupted, edited, rejected and executed states and changes during audit.
+
+- changes_requested — Round 1 on PR #372. Resources or receipts may change during the final full journal recovery.
+
+- changes_requested — Fix 1 assigned at 329f7c4. Check sources and receipts after full recovery. Preserve the final head and current authority assurances and cover changes during recovery.
+
+- in_review — PR #372 at 24c0ab7. Hosted run 51775752796 passed. Independent review assigned. Round 2 checks resources after recovery and verifies current grant, head and status with a final bounded manifest read.
+
+- changes_requested — Round 2 on PR #372. Sources can change during the final manifest request. Fix 2 queued behind a scoped database release snapshot covering authority, head, status and resource freshness.
+
+- changes_requested — Also depends on M3-T133. After T133, bind its release snapshot to the T130 confirmed audit and exact T124, T126 and T127 checks. Exercise changes during the final request and preserve denial on changed head or status.

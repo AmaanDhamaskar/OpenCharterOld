@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T46-finding-inbox |
 | Base | milestone/M3 |
 | Depends on | T32, T35, T37, T38, T45, T89, T97 |
@@ -48,3 +48,7 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — T46 owns accessible findings navigation, user controls and integrated browser coverage.
 
 - todo — Document the normal Supabase Data API commit mode required for independent dismissal confirmation as requested in T97 review.
+
+- in_progress — Use T97 for scoped findings and exact dismissal. Exercise the T38 poller in isolated browser tests and preserve approval navigation.
+
+- in_progress — T97 and T89 have no reason field. Require explicit choice before server dismissal and document confirmation behavior. T136 will bind that choice to the database audit.
