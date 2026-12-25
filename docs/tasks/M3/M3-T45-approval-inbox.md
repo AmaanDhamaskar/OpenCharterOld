@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T45-approval-inbox |
 | Base | milestone/M3 |
 | Depends on | T29, T38, T43, T44, T122, T128 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T128. Exercise the T128 proposal in the complete walkthrough and reuse its evidence picker for edits.
 
 - todo — T128 owns deliberate proposal submission. T45 owns inbox review, decisions, recovery and the full execution walkthrough.
+
+- in_progress — Use T128 evidence selection and T44 committed receipts for inbox decisions. Exercise the production poller with the disposable browser fixture.
