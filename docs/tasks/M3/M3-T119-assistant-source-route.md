@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T119-assistant-source-route |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T118 |
@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #347 at 11fa3fa. Hosted run 51690855735 passed. Independent review assigned. Round 2 checks route denial after authority restoration, real panel reference clearing and cancellation before EOF.
 
 - in_review — APPROVE. Hosted run 51690855735 passed. Round 2 approved. Exact verified source references expire after two minutes in the same web process. Attempt 2 timed out at assistant-panel.spec.ts line 94 waiting for question focus. Passed unchanged on attempt 3. T43 checks keyboard navigation.
+
+- done — PR #347 squash-merged at 5e64e74. Round 2 approved. Exact verified source references expire after two minutes in the same web process. Attempt 2 timed out at assistant-panel.spec.ts line 94 waiting for question focus. Passed unchanged on attempt 3. T43 checks keyboard navigation.
