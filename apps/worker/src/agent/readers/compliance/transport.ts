@@ -18,9 +18,13 @@ export class AccessDenied extends Error {}
 
 export function readClaims(token: string) {
   const payload = jwt.exec(token)?.[1];
-  return payload
-    ? decodeUniqueJson(utf8.decode(Buffer.from(payload, "base64url")))
-    : undefined;
+  if (!payload) return undefined;
+  const bytes = Buffer.from(payload, "base64url");
+  try {
+    return decodeUniqueJson(utf8.decode(bytes));
+  } finally {
+    bytes.fill(0);
+  }
 }
 
 const paths = {

@@ -10,17 +10,22 @@ import {
   type AssistantReadModel,
 } from "@opencharter/agent";
 import {
+  agentHistoryPath,
   encodeAgentFrame,
+  encodeAgentHistoryRequest,
   encodeAgentRequest,
   readAgentStream,
   parseAgentRequest,
+  parseAgentHistoryResponse,
   projectVaultWireEvidence,
+  type AgentHistoryRequest,
   type AgentWireEvent,
   type AgentWireRequest,
 } from "@opencharter/core";
 import { loadMasterKey } from "@opencharter/signing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { createHealthServer } from "../../health.ts";
 import {
   fixture as assistantFixture,
   id as assistantId,
@@ -47,6 +52,7 @@ import type { HistoryReleaseResources } from "../history/access/release.ts";
 import type { ActionReceipt } from "../history/actions/receipts.ts";
 import { createWorkerAgentHistory } from "../history/index.ts";
 import { recoverInteractiveAgentHistory } from "../history/recovery/index.ts";
+import { createWorkerAgentHistoryOptions } from "../history/worker.ts";
 import { invocationDatabase } from "../invocations/fixture.ts";
 import { createAgentInvocationGuard } from "../invocations/index.ts";
 import {
@@ -91,6 +97,7 @@ function token(claims: object) {
   ].join(".");
 }
 
+const historyBrokerSecret = "fictional_worker_broker_history_secret";
 const historySessionId = "00000000-0000-4000-8000-000000000007";
 const serviceKey = token({ role: "service_role" });
 const publicKey = token({ role: "anon" });
@@ -154,6 +161,7 @@ type HistoryReleaseCall = Pick<
 >;
 type AppendMode = "normal" | "refuse" | "drop-before" | "drop-after";
 type ProposalTimes = { proposed_at: string; expires_at: string };
+type BeforeHistoryReply = (response: ServerResponse) => void | Promise<void>;
 
 const cleanups: (() => Promise<void>)[] = [];
 
@@ -228,7 +236,7 @@ async function fixture(boundSession = session, assistantReads = false) {
     historyReleases: [] as HistoryReleaseCall[],
     releaseReceiptRequestId: undefined as string | undefined,
     duringHistoryRelease: undefined as (() => void) | undefined,
-    beforeHistoryReleaseReply: undefined as (() => void) | undefined,
+    beforeHistoryReleaseReply: undefined as BeforeHistoryReply | undefined,
     historyVaultSuperseded: false,
     partialHistoryPage: false,
     activeRunReads: 0,
@@ -643,8 +651,10 @@ async function fixture(boundSession = session, assistantReads = false) {
         // The database checks expiry in its own snapshot. This hook models
         // time and cancellation at the handoff after that observation.
         if (finalRelease) {
-          state.beforeHistoryReleaseReply?.();
+          const beforeReply = state.beforeHistoryReleaseReply;
           state.beforeHistoryReleaseReply = undefined;
+          if (beforeReply) await beforeReply(response);
+          if (response.destroyed) return;
         }
         return reply(response, 200, {
           company_id: companyId,
@@ -813,10 +823,13 @@ async function fixture(boundSession = session, assistantReads = false) {
       rows.push(...batch.map(row));
     }
   }
-  function history(requestId: string) {
+  function registerHistory(requestId: string) {
     state.historyRequestId = requestId;
     state.liveAccessTokens.add(historyAccessToken);
     state.journalSessionIds.add(historySessionId);
+  }
+  function history(requestId: string) {
+    registerHistory(requestId);
     const read = createWorkerAgentHistory({
       companyKeys,
       env: configuration.env,
@@ -833,6 +846,7 @@ async function fixture(boundSession = session, assistantReads = false) {
   return {
     journal,
     history,
+    registerHistory,
     configuration,
     newJournal,
     invocation,
@@ -2736,15 +2750,78 @@ async function workerAssistantFixture(
   return { ...f, ...input, registration, modelKey, collect, start };
 }
 
-it("audits a settled ledger answer and preserves its evidence order", async () => {
+async function historyRoute(
+  f: Awaited<ReturnType<typeof workerAssistantFixture>>,
+  overrides: NodeJS.ProcessEnv = {},
+) {
+  const { run, runId, requestId } = f.request.binding;
+  f.registerHistory(requestId);
+  const env = {
+    ...f.configuration.env,
+    WORKER_SECRET: historyBrokerSecret,
+    WORKER_AGENT_HISTORY_ENABLED: "1",
+    AGENT_INVOCATION_COMMIT_ONLY_GATEWAY:
+      f.configuration.env.NEXT_PUBLIC_SUPABASE_URL,
+    ...overrides,
+  };
+  const options = createWorkerAgentHistoryOptions(
+    env,
+    f.configuration.companyKeys,
+  );
+  const server = createHealthServer({}, {}, {}, {}, {}, options);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  cleanups.push(
+    () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  );
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error();
+  if (run.kind !== "interactive") throw new Error("Expected interactive run");
+  const selection: AgentHistoryRequest = { run, runId };
+  const request = (
+    input = selection,
+    bearer = historyAccessToken,
+    signal?: AbortSignal,
+  ) => {
+    const body = encodeAgentHistoryRequest(input);
+    if (!body) throw new Error("Invalid synthetic history request");
+    return fetch("http://127.0.0.1:" + address.port + agentHistoryPath, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + bearer,
+        "X-OpenCharter-Worker-Secret": historyBrokerSecret,
+        "Content-Type": "application/json; charset=utf-8",
+      },
+      body: Buffer.from(body),
+      signal,
+    });
+  };
+  return { request, selection };
+}
+
+async function expectHistoryFailure(response: Response, status: number) {
+  expect(response.status).toBe(status);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(await response.text()).toBe("");
+}
+
+it("serves an audited ledger answer in evidence order", async () => {
   const f = await workerAssistantFixture();
   await f.start().done;
   const { runId, requestId } = f.request.binding;
-  const readHistory = f.history(requestId);
+  const route = await historyRoute(f);
   const invocationCalls = f.invocation.state.calls.length;
   const activeReads = f.state.activeRunReads;
   const appends = f.state.appends.length;
-  const answer = await readHistory();
+  const response = await route.request();
+  expect(response.status).toBe(200);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const answer = parseAgentHistoryResponse(bytes, route.selection);
+  if (!answer) throw new Error("Invalid history response");
   expect(answer).toMatchObject({
     runId,
     workspace: "equity",
@@ -2792,20 +2869,90 @@ it("audits a settled ledger answer and preserves its evidence order", async () =
   expect(f.state.activeRunReads).toBe(activeReads);
   expect(f.state.appends).toHaveLength(appends);
   const serialized = JSON.stringify(answer);
-  const sessionFields = /"(?:originalSessionId|sessionId|session_id)":/u;
-  expect(serialized).not.toMatch(sessionFields);
+  const sessionFields =
+    /"(?:originalSessionId|sessionId|session_id|invocation_session_id)":/u;
+  expect(sessionFields.test(serialized)).toBe(false);
   for (const privateValue of [
     companyId,
     historySessionId,
     historyAccessToken,
+    historyBrokerSecret,
+    serviceKey,
     membershipId,
     f.request.binding.run.membershipUpdatedAt,
     requestId,
     f.rows[0].payload_id,
     f.state.historyAudit?.audit_id,
   ]) {
-    expect(serialized).not.toContain(privateValue);
+    expect(serialized.includes(privateValue ?? "")).toBe(false);
   }
+  const transport = new TextDecoder().decode(bytes);
+  expect(sessionFields.test(transport)).toBe(false);
+  for (const privateValue of [
+    requestId,
+    historySessionId,
+    historyAccessToken,
+    historyBrokerSecret,
+    serviceKey,
+    f.rows[0].payload_id,
+    f.state.historyAudit?.audit_id,
+  ]) {
+    expect(transport.includes(privateValue ?? "")).toBe(false);
+  }
+}, 20_000);
+
+it("requires activation and a verified history gateway", async () => {
+  const f = await workerAssistantFixture();
+  for (const overrides of [
+    { WORKER_AGENT_HISTORY_ENABLED: undefined },
+    { WORKER_AGENT_HISTORY_ENABLED: "true" },
+    { AGENT_INVOCATION_COMMIT_ONLY_GATEWAY: undefined },
+    { AGENT_INVOCATION_COMMIT_ONLY_GATEWAY: "http://127.0.0.1:1" },
+    { WORKER_SECRET: undefined },
+    { SUPABASE_SERVICE_ROLE_KEY: undefined },
+  ]) {
+    const route = await historyRoute(f, overrides);
+    await expectHistoryFailure(await route.request(), 503);
+  }
+  expect(f.state.historyCalls).toEqual([]);
+});
+
+it("distinguishes invalid authentication and denied reads", async () => {
+  const f = await workerAssistantFixture();
+  const route = await historyRoute(f);
+  const unverified = token({
+    ...claims,
+    session_id: otherId,
+    exp: 4_000_000_000,
+  });
+  await expectHistoryFailure(
+    await route.request(route.selection, unverified),
+    401,
+  );
+  const changedCompany = {
+    ...route.selection,
+    run: { ...route.selection.run, companyId: otherId },
+  };
+  await expectHistoryFailure(await route.request(changedCompany), 403);
+  expect(f.state.manifestReads).toBe(0);
+});
+
+it("cancels T106's final release exchange on HTTP disconnect", async () => {
+  const f = await workerAssistantFixture();
+  await f.start().done;
+  const route = await historyRoute(f);
+  const caller = new AbortController();
+  const reachedRelease = deferred();
+  f.state.beforeHistoryReleaseReply = async (response) => {
+    caller.abort();
+    await once(response, "close");
+    reachedRelease.resolve();
+  };
+  await expect(
+    route.request(route.selection, historyAccessToken, caller.signal),
+  ).rejects.toHaveProperty("name", "AbortError");
+  await reachedRelease.promise;
+  expect(f.state.historyCalls).toContain("confirm_agent_history_read");
 }, 20_000);
 
 it("withholds assistant output before successful settlement", async () => {
@@ -2875,10 +3022,14 @@ it.each([
         vi.spyOn(Date, "now").mockReturnValue(4_000_000_000_000);
       }
     };
-    const readHistory = f.history(f.request.binding.requestId);
-    await expect(readHistory()).rejects.toMatchObject({
-      code: failure === "cancel" ? "cancelled" : "denied",
-    });
+    if (failure === "cancel") {
+      const readHistory = f.history(f.request.binding.requestId);
+      await expect(readHistory()).rejects.toMatchObject({ code: "cancelled" });
+    } else {
+      const route = await historyRoute(f);
+      const status = failure === "expired bearer" ? 401 : 403;
+      await expectHistoryFailure(await route.request(), status);
+    }
     expect(f.state.historyCalls).toContain("confirm_agent_history_read");
     expect(raced).toBe(failure !== "audit");
     expect(f.state.unownedRead).toBe(false);
@@ -2922,8 +3073,8 @@ it.each(["partial", "corrupt", "limit"] as const)(
     if (failure === "partial") f.state.partialHistoryPage = true;
     else if (failure === "corrupt") f.rows[0].envelope.tag = "A".repeat(22);
     else f.rows.push(...Array<Row>(257 - f.rows.length).fill(f.rows[0]));
-    const readHistory = f.history(f.request.binding.requestId);
-    await expect(readHistory()).rejects.toMatchObject({ code: "unavailable" });
+    const route = await historyRoute(f);
+    await expectHistoryFailure(await route.request(), 503);
     expect(f.state.historyCalls).not.toContain("record_agent_history_read");
   },
   20_000,

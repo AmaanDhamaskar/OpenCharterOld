@@ -55,6 +55,14 @@ const agentOptions =
         )
         .catch(() => ({}))
     : {};
+const historyOptions =
+  process.env.WORKER_AGENT_HISTORY_ENABLED === "1"
+    ? await import("./agent/history/worker.ts")
+        .then(({ createWorkerAgentHistoryOptions }) =>
+          createWorkerAgentHistoryOptions(process.env, companyKeys),
+        )
+        .catch(() => ({}))
+    : {};
 const server = createHealthServer(
   createWorkerVaultOptions(companyKeys),
   createWorkerEquityOptions(process.env),
@@ -69,6 +77,7 @@ const server = createHealthServer(
         : null,
   },
   agentOptions,
+  historyOptions,
 );
 const shutdown = new AbortController();
 function stop() {
