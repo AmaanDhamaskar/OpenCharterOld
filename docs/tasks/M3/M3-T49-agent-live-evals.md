@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T49-agent-live-evals |
 | Base | milestone/M3 |
 | Depends on | T22, T48 |
@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at f62af57. Require locally verified billing bounds and fail closed until interrupted reservations are reconciled. Keep every test offline.
 
 - in_review — PR #362 at ec61711. Hosted run 51739209859 passed. Independent review assigned. Recheck the billing bounds, settlement failures and recovery. No live spend.
+
+- changes_requested — Round 2 on PR #362. Reject ambiguous billing evidence and refuse HTTP diagnostics before provider calls.
