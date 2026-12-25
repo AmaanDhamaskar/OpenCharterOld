@@ -1,0 +1,42 @@
+# M3-T120 Restore the first durable assistant checkpoint through PostgREST
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T120-worker-interactive-gateway |
+| Base | milestone/M3 |
+| Depends on | T17, T40, T78, T84, T88 |
+| Requirements | AG-1, AG-2, AG-6, AG-9, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Reproduce and resolve the production worker failure between acquiring an interactive invocation and the first verified response.
+
+## Scope
+
+Private worker interactive path under apps/worker/src/agent and its directly affected helpers, scripts/auth-browser-invocations.mts and dedicated synthetic probes beside that module, tests and docs/worker-assistant-graph.md. No changes to T43 branch or shell, scripts/test-browser-auth.mjs, T38 poller or job cleanup, workflow, database grants or applied migrations.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the existing disposable real Auth and PostgREST harness to exercise a real, model-disabled T88 request through T78 and T17 with a registered, eligible synthetic member. Verify progress and a valid bound result including an honest incomplete result for missing evidence, independent durable journal events, and correct final state. Identify and fix the cause of zero journal rows seen in PR #351. Keep the regression mandatory in hosted verification.
+- [ ] Preserve tenant and session checks, integer and timestamp fidelity, privacy controls, authenticated encryption, commit verification and exact current grants. Include negative coverage for the actual failure boundary. No permissive transport fallback, credential material in arguments or logs, or new sensitive diagnostics. Document the exact mismatch and the proved fix.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — T43 run 51699211654 returned unavailable for both Equity and Vault before accepted progress. Both runs remained running with zero journal rows. Isolate this production boundary before retrying the shell.
