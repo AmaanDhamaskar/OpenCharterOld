@@ -16,7 +16,7 @@ Combine verified history with fresh resource authorization and committed decisio
 
 ## Scope
 
-Integration of T130 authority and audit with T124 recovery, T126 and T127 validation and the bounded private route, shared strict data schemas as needed, tests and docs/agent-history-worker.md. No new public listener, blanket service reads, invocation or grant expansion.
+Integration of T130 authority and audit with T124 recovery, T126 and T127 validation and a private worker function returning only a filtered, validated projection, tests and docs/agent-history-worker.md. No HTTP or shared API changes, new public listener, blanket service reads, invocation or grant expansion.
 
 ## May touch
 
@@ -29,7 +29,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 ## Acceptance criteria
 
 - [ ] Use T105 and T60 with an independently verified bearer. Check the exact original grant and recheck live source eligibility, including versions, revisions, privileges and replacement evidence, before releasing T104 results. Bind T92 continuations, decisions and committed execution outcomes to the same run. Audit sensitive reads. Verify current head and authority after waits. Preserve the T36 active invocation restriction. Never resume a graph to read history.
-- [ ] Exercise the production encrypted path, including terminal runs, paused proposals, edits, rejected and executed actions, changed sources, T93 large output, stale access, mixed tenants, corrupted or partial pages, cancellation, limits and unconfirmed audit. Use the existing private transport with explicit configuration. Return only validated user-facing data. Clear plaintext buffers.
+- [ ] Exercise the production encrypted path, including terminal runs, paused proposals, edits, rejected and executed actions, changed sources, T93 large output, stale access, mixed tenants, corrupted or partial pages, cancellation, limits and unconfirmed audit. Use the existing production journal and service adapters with explicit configuration. T131 owns the transport. Return only validated user-facing data. Clear plaintext buffers.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
 
@@ -60,3 +60,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T130. Use T130 for current viewer verification, scoped T123 transport, exact T105 binding and independent audit confirmation.
 
 - todo — T130 owns authority and audit operations. T106 owns their sequencing at release, validation and private transport.
+
+- todo — Check current resources before audit and again before handoff. Release assistant results only with verified successful settlement. Do not expose closure inputs without verified proposal and evidence receipts. T131 owns the private HTTP adapter.

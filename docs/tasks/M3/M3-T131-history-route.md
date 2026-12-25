@@ -1,0 +1,43 @@
+# M3-T131 Carry verified run history over the private worker transport
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T131-history-route |
+| Base | milestone/M3 |
+| Depends on | T40, T106 |
+| Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Expose only T106’s authorized and audited projection through a separately validated private request on the existing worker listener. Supply the strict transport contract to T50.
+
+## Scope
+
+Private worker HTTP history adapter, startup and configuration wiring, strict request and response schemas in packages/core as needed, focused tests and docs/agent-history-worker.md. No public web endpoints, broader authority or changes to live graph execution.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the existing private transport protections, authenticated broker secret and independent viewer bearer. Require explicit activation and a verified commit-only gateway. Limit the request to exact viewer selection and run identity. Never accept registration provenance, claims or history from the caller.
+- [ ] Use T106 and validate the exact response binding and bounded user-facing projection. Never send bytes before the final checks. Enforce a deadline, cancellation, expiry, strict byte limits, unambiguous framing, fixed failures and redaction. Clear sensitive buffers. Keep session IDs, raw receipts, claims, service data, grant details, graph internals and journal references private.
+- [ ] Exercise the private route with real HTTP and T106 integration. Cover successful and denied reads, changed access, missing or mismatched authentication, disabled configuration, corrupt, oversized or partial data, cancellation and unconfirmed audit. Document T50 usage and production deployment.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Separate the HTTP boundary and shared schemas from the T106 authorization and release checks for review.
