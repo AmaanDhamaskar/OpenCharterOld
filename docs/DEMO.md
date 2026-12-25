@@ -344,7 +344,7 @@ pnpm test:e2e:auth walkthrough.equity.spec.ts assistant.spec.ts closure-proposal
 | Cited Lumen answer (T43) | After the approved Lumen OCF import, open **Agent**, choose **Equity** and send **How many shares are outstanding?** The answer is **9,250,000 shares**. Open the `lumen-tx-issue-founder-a-balance` citation to the exact Revision 1 ledger line and compare its displayed OCF object with the posted source. The Vault test separately opens an authorized page citation and exercises an access change. |
 | Closure in Approvals (T45) | On an open manual obligation, select an exact eligible evidence version, review and submit the proposal. The obligation stays open pending a decision. Reject one request, edit another, and explicitly approve the replacement after its own review. The poller confirms one execution with the approved version and a durable receipt. |
 | Direct closure boundary (T51) | The production `createAgentActionExecutor` uses the real PostgREST service path twice with the same live lease. Both calls return the same receipt. An independent database connection sees revision 1 become revision 2, one completion event, one execution audit and one execution record. Direct fenced calls for a pending replacement, a rejected or expired action, a wrong company and a revoked grant leave closure state unchanged. |
-| Sweeps and dismissal (T46, T136) | Enroll the Compliance deadline and Equity record-integrity sweeps in the fictional workspace. The fixture distinguishes a full Compliance cadence scan from the targeted run after an eligible record change. Open the exact obligation or transaction cited by a finding. Select a dismissal reason such as **Reviewed** and confirm it. The database binds the reason to the audited version. An equivalent run preserves the dismissal, a material change creates a fresh version and a stale submission is denied. |
+| Sweeps and dismissal (T46, T136) | Enroll the Compliance deadline and Equity record-integrity sweeps in the fictional workspace. The fixture distinguishes a full Compliance cadence scan from the targeted run after an eligible record change. Open the exact obligation or transaction cited by a finding. Select a dismissal reason such as **Reviewed the evidence** and confirm it. The database binds the reason to the audited version. An equivalent run preserves the dismissal, a material change creates a fresh version and a stale submission is denied. |
 | Draft confirmation (T47) | Ask a supported financing question using the simulator's optional Agent path. Edit the proposed terms, confirm explicitly and see **13,000,000** fully diluted shares in the browser fixture. The result comes from the Equity engine. The posted revision and rows stay unchanged. |
 | Private history (T50) | Open **Agent run history** under **Personal** as the initiating user. Inspect ordered evidence and run details, plus the exact decision and receipt for a closure. Changing the current grant or source access can withhold the projection. Another tenant or administrator cannot use a copied run URL to see it. |
 | Offline evaluations (T48) | All 21 required cases pass. Injection cases exercise bounded grants, no unauthorized dispatch or effects, grounded citations and safe incomplete answers. Extraction, deadlines and usage limits also have controls. Email, web and MCP fixtures exercise the shared input boundary while production ingestion remains pending. |
@@ -362,16 +362,9 @@ key versions (T129). [Hosted workflow](../.github/workflows/verify.yml) · [Acti
 
 ### Activate a deployment
 
-Keep the switches at `0` and the attestation origins blank until you verify
-the serving paths in isolation. Apply migrations through the deployed head
+Keep the switches at `0` and the attestation origins blank while you run the
+raw gateway probes in isolation. Apply migrations through the deployed head
 before enabling the worker and broker.
-
-| Path | Enable and verify |
-| --- | --- |
-| Interactive assistant | Set `WORKER_AGENT_RUN_ENABLED=1` on the worker. The web broker uses `VAULT_WORKER_ORIGIN` and the same random `WORKER_SECRET` as the worker. The private `POST /agent/run` route receives the initiating user's current bearer and exact registered command. |
-| Background poller | Set `WORKER_AGENT_POLL_ENABLED=1` on the worker with `WORKER_AGENT_POLL_COMPANY_ID`, `WORKER_AGENT_COMPLIANCE_TIME_ZONE` and `WORKER_AGENT_COMPLIANCE_LEAD_DAYS` (0–365). This starts background leases for that company. An administrator enrolls each sweep and the database minute tick must be active for scheduled and event dispatch. |
-| Private history (T131 and T135) | Set `WORKER_AGENT_HISTORY_ENABLED=1` after the private history audit probe succeeds. Set `WEB_AGENT_HISTORY_ENABLED=1` on the web server after configuring the same broker origin and secret. The server sends the viewer's current session to `POST /agent/history`, rechecks the grant and fetches a matching fresh projection. History can be activated separately. |
-| Optional providers | Leave `LLM_ENABLED=0` for this walkthrough. Enable live routing only on the private worker with an explicit endpoint or named provider, credentials, configured prices, verified billing ceilings and per-run and monthly limits. A whole task route may override the default. |
 
 Supply the worker's Supabase URL, public key, service-role credential and
 `APP_ENCRYPTION_KEY` in its protected environment. Share only the broker
@@ -382,18 +375,44 @@ header and body logging. Leave runtime `NODE_DEBUG`, `NODE_DEBUG_NATIVE`,
 `SSLKEYLOGFILE`, `--tls-keylog` and ambient LangChain, LangGraph, LangSmith
 and OpenTelemetry tracing disabled.
 
-On every serving PostgREST instance use read committed and
-`PGRST_DB_TX_END=commit`. In isolation, probe invocation release/finish,
-decision settlement, queue claim/retry, Vault reads and history audits.
-Send an ordinary request and a fresh request with `Prefer: tx=rollback`
-for each probe. Confirm the actual state or audit commits with an independent
-database connection. Check disabled and unauthenticated private route
-denials as well as authorized success. Set
-`AGENT_INVOCATION_COMMIT_ONLY_GATEWAY` and
-`AGENT_VAULT_COMMIT_ONLY_GATEWAY` to the exact verified
-`NEXT_PUBLIC_SUPABASE_URL` after those checks. Clear the attestations and
-verify again before re-enabling the paths after a routing or transaction
-change. [Invocation gateway](agent-invocation-guard.md#verify-the-deployment-gateway) · [Vault gateway](agent-vault-reader.md#deployment-and-verification) · [History gateway](agent-history-worker.md#private-http-route) · [Cron activation](sweep-schedules.md#activation-and-operation) · [Model settings](agent-model-settings.md) · [Runtime privacy](agent-privacy.md)
+1. On every serving PostgREST instance, use read committed and
+   `PGRST_DB_TX_END=commit`. In isolation, call the raw PostgREST RPCs for
+   invocation release and finish, decision settlement, queue claim and
+   retry, Vault reads and history audits through the same service-role
+   path that the worker will use. For each probe, send an ordinary request
+   and a fresh request with `Prefer: tx=rollback`. Use an independent
+   database connection to confirm that each request commits the expected
+   state change or audit. For history, match the audit to the exact run
+   and journal head.
+2. Once the raw probes pass on every serving instance, set
+   `AGENT_INVOCATION_COMMIT_ONLY_GATEWAY` and
+   `AGENT_VAULT_COMMIT_ONLY_GATEWAY` on the isolated worker to the exact
+   verified `NEXT_PUBLIC_SUPABASE_URL`. Restart the isolated worker with the
+   route switches still off and confirm that the disabled private routes
+   deny requests. Then configure the switches for the paths you intend to
+   use and restart the isolated worker and any affected web servers.
+3. For each enabled private route, verify unauthenticated denial and
+   authorized success with the current session of a fictional user.
+   Exercise `POST /agent/run` with the exact registered command and
+   `POST /agent/history` with an authorized run selection. If you enable
+   polling, check that the worker claims an eligible job for the configured
+   fictional company. Enable the deployment paths after the isolated
+   checks pass.
+
+| Path | Configuration |
+| --- | --- |
+| Interactive assistant | Set `WORKER_AGENT_RUN_ENABLED=1` on the worker. The web broker uses `VAULT_WORKER_ORIGIN` and the same random `WORKER_SECRET` as the worker. The private `POST /agent/run` route receives the initiating user's current bearer and exact registered command. |
+| Background poller | Set `WORKER_AGENT_POLL_ENABLED=1` on the worker with `WORKER_AGENT_POLL_COMPANY_ID`, `WORKER_AGENT_COMPLIANCE_TIME_ZONE` and `WORKER_AGENT_COMPLIANCE_LEAD_DAYS` (0–365). This starts background leases for that company. An administrator enrolls each sweep and the database minute tick must be active for scheduled and event dispatch. |
+| Private history (T131 and T135) | Set `WORKER_AGENT_HISTORY_ENABLED=1` on the worker. Set `WEB_AGENT_HISTORY_ENABLED=1` on the web server with the shared broker origin and secret. The server sends the viewer's current session to `POST /agent/history`, rechecks the grant and fetches a matching fresh projection. History can be activated separately. |
+| Optional providers | Leave `LLM_ENABLED=0` for this walkthrough. Enable live routing only on the private worker with an explicit endpoint or named provider, credentials, configured prices, verified billing ceilings and per-run and monthly limits. A whole task route may override the default. |
+
+Before changing routing or transaction settings on a verified gateway,
+turn off the affected switches and clear both attestations in the worker
+configuration. Restart all affected workers and any affected web servers
+and confirm the paths are disabled before making the change. Repeat the
+activation steps in isolation against the changed gateway before restoring
+the affected deployment switches and attestations and restarting its
+processes. [Invocation gateway](agent-invocation-guard.md#verify-the-deployment-gateway) · [Vault gateway](agent-vault-reader.md#deployment-and-verification) · [History gateway](agent-history-worker.md#private-http-route) · [Cron activation](sweep-schedules.md#activation-and-operation) · [Model settings](agent-model-settings.md) · [Runtime privacy](agent-privacy.md)
 
 ### Recover or reconcile a run
 
