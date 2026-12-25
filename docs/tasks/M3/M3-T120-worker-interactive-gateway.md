@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T120-worker-interactive-gateway |
 | Base | milestone/M3 |
 | Depends on | T17, T40, T78, T84, T88 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T43 run 51699211654 returned unavailable for both Equity and Vault before accepted progress. Both runs remained running with zero journal rows. Isolate this production boundary before retrying the shell.
+
+- in_progress — Reproduce the empty journal through T84 against the production worker and disposable gateway, correct the verified cause and retain the regression.
