@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T45-approval-inbox |
 | Base | milestone/M3 |
-| Depends on | T29, T38, T43, T44 |
+| Depends on | T29, T38, T43, T44, T122 |
 | Requirements | AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Demonstrate the complete interactive approval boundary.
+
+- todo — Also depends on M3-T122. The real decision poller requires the authorized T122 resolver.

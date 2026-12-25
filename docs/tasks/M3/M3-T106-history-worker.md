@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T106-history-worker |
 | Base | milestone/M3 |
-| Depends on | T40, T92, T104, T105, T60, T93 |
+| Depends on | T40, T92, T104, T105, T60, T93, T121 |
 | Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate T50 worker authorization and audit from browser integration.
+
+- todo — Also depends on M3-T121. Use the T121 read-only path for verified historical runs. Never initialize keys on a history read.
