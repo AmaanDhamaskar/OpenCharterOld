@@ -4,7 +4,7 @@ import {
   encodeAgentHistoryRequest,
   parseAgentHistoryResponse,
 } from "@opencharter/core";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import type { Server } from "node:http";
 import { createConnection, type AddressInfo } from "node:net";
 import { afterEach, expect, it, vi } from "vitest";
@@ -250,19 +250,20 @@ it("withholds disabled, substituted and oversized detail", async () => {
 });
 
 it("cancels an in-flight read when the client disconnects", async () => {
-  const { promise: started, resolve: start } = Promise.withResolvers<void>();
-  const { promise: stopped, resolve: stop } = Promise.withResolvers<void>();
+  const lifecycle = new EventEmitter();
+  const started = once(lifecycle, "started");
+  const stopped = once(lifecycle, "stopped");
   const read: Worker["read"] = ({ signal }) =>
     new Promise((_, reject) => {
       signal.addEventListener(
         "abort",
         () => {
-          stop();
+          lifecycle.emit("stopped");
           reject(new Error());
         },
         { once: true },
       );
-      start();
+      lifecycle.emit("started");
     });
 
   const port = await listen({ worker: { brokerSecret: secret, read } });
