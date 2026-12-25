@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 8a63276. Require both canonical evidence IDs before lookup, test omissions and document the confirmation design in ADR 0023 and the broker guide.
 
 - in_review — PR #366 at 08dbeea. Hosted run 51765095227 passed. Independent review assigned. Round 3 verifies both IDs before lookup and records the confirmation lifecycle in decision 0023.
+
+- in_review — APPROVE. Hosted run 51765095227 passed. Round 3 approved. One confirmed proposal left the obligation open. Changed grants, stale evidence and interrupted requests were covered.
