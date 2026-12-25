@@ -458,6 +458,9 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
     const check = inbox.getByRole("button", { name: "Check recorded outcome" });
     await check.press("Enter");
     await expect(outcome(/Rejection recorded/u)).toBeVisible();
+    await expect(
+      inbox.getByRole("link", { name: /Fictional rejected closure/u }),
+    ).toBeVisible();
     expect(
       authEnvironment.query(`
       select count(*) from opencharter_private.agent_action_decisions d
@@ -467,27 +470,6 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
         and o.id = '${rejected.obligationId}' and o.status = 'open' and o.revision = 1;
       `),
     ).toBe("1");
-
-    await back.press("Enter");
-    await open(stale.actionId);
-    await expect(heading).toBeFocused();
-    await approve.press("Enter");
-    await page.goto(`${stale.detail}?mode=edit`);
-    await page
-      .getByLabel("Title", { exact: true })
-      .fill("Fictional changed obligation");
-    await page.getByRole("button", { name: "Save obligation" }).press("Enter");
-    await expect(page).toHaveURL(stale.detail);
-    await confirm("Confirm approval")
-      .getByRole("button", { name: "Confirm approval" })
-      .press("Enter");
-    await expect(outcome(/could not be confirmed/u)).toBeVisible();
-    expect(
-      authEnvironment.query(`
-      select count(*) from opencharter_private.agent_action_decisions
-      where company_id = '${companyId}' and action_id = '${stale.actionId}';
-      `),
-    ).toBe("0");
 
     await back.press("Enter");
     await open(edited.actionId);
@@ -543,14 +525,43 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
     ).toBe(360);
     await approve.press("Enter");
     expect(closure()).toBe("0");
+    await inbox.route(
+      "**/inbox",
+      async (route) => {
+        const response = await route.fetch();
+        try {
+          // Deliver an expiry snapshot at the browser boundary while keeping
+          // the real decision and worker execution available for recovery.
+          const body = await response.text();
+          const expired = body.replace(
+            /"status":"(?:approved|executed)"(,"decisionId":"[a-f0-9-]+","decidedAt":"[^"]+","replacementActionId":null),"executionId":(?:null|"[a-f0-9-]+"),"executedAt":(?:null|"[^"]+")/u,
+            '"status":"expired"$1,"executionId":null,"executedAt":null',
+          );
+          if (expired === body)
+            throw new Error("The approval reply did not contain a receipt.");
+          const headers = response.headers();
+          delete headers["content-encoding"];
+          delete headers["content-length"];
+          await route.fulfill({ response, headers, body: expired });
+        } finally {
+          await response.dispose();
+        }
+      },
+      { times: 1 },
+    );
     await confirm("Confirm approval")
       .getByRole("button", { name: "Confirm approval" })
       .press("Enter");
     await expect(
-      outcome(
-        /Approval recorded\. Execution is unconfirmed\.|Execution confirmed/u,
-      ),
+      outcome(/The approval window expired\. Execution is unconfirmed/u),
     ).toBeVisible();
+    await expect(check).toBeEnabled();
+    await expect(approve).toHaveCount(0);
+    await expect(inbox.getByText(/^Execution receipt /u)).toHaveCount(0);
+    const reviewedVersion = inbox.getByText(`Version ID ${versionId}`, {
+      exact: true,
+    });
+    await expect(reviewedVersion).toBeVisible();
 
     const execution = () =>
       authEnvironment.query(`
@@ -574,12 +585,75 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
     await expect
       .poll(execution, { timeout: 30_000 })
       .toMatch(/^[a-f0-9-]{36}$/u);
-    if (await check.isVisible()) await check.press("Enter");
+    await check.press("Enter");
     await expect(outcome(/Execution confirmed/u)).toBeVisible();
+    await expect(heading).toBeVisible();
+    await expect(reviewedVersion).toBeVisible();
+    await expect(check).toHaveCount(0);
     await expect(
       inbox.getByText(`Execution receipt ${execution()}`),
     ).toBeVisible();
     expect(closure()).toBe("1");
+
+    await back.press("Enter");
+    await open(stale.actionId);
+    await expect(heading).toBeFocused();
+    const staleDetails = [
+      inbox.getByText(proposer.id, { exact: true }),
+      inbox.getByRole("link", { name: /Fictional stale closure/u }),
+      inbox.getByRole("link", { name: /Version 1.*opens in a new tab/u }),
+    ];
+    for (const detail of staleDetails) await expect(detail).toBeVisible();
+    await approve.press("Enter");
+    await page.goto(`${stale.detail}?mode=edit`);
+    await page
+      .getByLabel("Title", { exact: true })
+      .fill("Fictional changed obligation");
+    await page.getByRole("button", { name: "Save obligation" }).press("Enter");
+    await expect(page).toHaveURL(stale.detail);
+    await confirm("Confirm approval")
+      .getByRole("button", { name: "Confirm approval" })
+      .press("Enter");
+    await expect(outcome(/could not be confirmed/u)).toBeVisible();
+    expect(
+      authEnvironment.query(`
+      select count(*) from opencharter_private.agent_action_decisions
+      where company_id = '${companyId}' and action_id = '${stale.actionId}';
+      `),
+    ).toBe("0");
+    for (const detail of staleDetails) await expect(detail).toHaveCount(0);
+
+    authEnvironment.query(`
+      update public.memberships set role = 'finance', workspace_scopes = array['compliance']
+      where company_id = '${companyId}' and user_id = '${admin.id}';
+    `);
+
+    let release = () => {};
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await inbox.route(
+      "**/inbox",
+      async (route) => {
+        const response = await route.fetch();
+        try {
+          await hold;
+          await route.fulfill({ response });
+        } finally {
+          await response.dispose();
+        }
+      },
+      { times: 1 },
+    );
+    try {
+      await check.press("Enter");
+      await expect(outcome(/Checking the recorded outcome/u)).toBeFocused();
+      for (const detail of staleDetails) await expect(detail).toHaveCount(0);
+    } finally {
+      release();
+    }
+    await expect(outcome(/could not be confirmed/u)).toBeVisible();
+    for (const detail of staleDetails) await expect(detail).toHaveCount(0);
 
     await inbox.goto(edited.detail);
     await expect(

@@ -100,9 +100,9 @@ export function ApprovalReview({
     if (running.current) return;
     running.current = true;
     setBusy(true);
-    setAttempt({ command, knownId: attempt?.knownId });
     if (recover) status.current?.focus();
     else {
+      setAttempt({ command });
       focusStatusAfterClose.current = true;
       setChoice(undefined);
     }
@@ -194,7 +194,10 @@ export function ApprovalReview({
       )}
       <div className="flex flex-wrap gap-2">
         {attempt && presentation?.canCheck && (
-          <Button onClick={() => void check(attempt.command, true)}>
+          <Button
+            disabled={busy}
+            onClick={() => void check(attempt.command, true)}
+          >
             Check recorded outcome
           </Button>
         )}

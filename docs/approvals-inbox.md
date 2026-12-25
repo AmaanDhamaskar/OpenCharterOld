@@ -22,7 +22,8 @@ Keep the review open and use **Check recorded outcome** after a lost response,
 after approval or after expiry. The check reads the same review's receipts. An
 expiry result means the approval window ended.
 A closure that passed its deadline check before expiry can commit afterward and
-appear in a later receipt. An unavailable result leaves the outcome unconfirmed.
+appear in a later receipt. An unavailable result leaves the outcome unconfirmed
+and hides the review details until an authorized receipt returns.
 
 **Older proposals** opens an older page. If it is empty, use **Refresh
 approvals** to return to the newest proposals. Leaving the inbox discards the displayed
@@ -36,7 +37,9 @@ existing mocked provider. The walkthrough exercises the production proposal
 graph, continuation and closure with fictional records. It checks denial,
 stale review, lost response recovery, the separate replacement review, the
 single committed execution and an empty older page after a full page of 25
-proposals. Unit tests cover receipt checks across expiry. Run `pnpm test:e2e`
+proposals. The browser test holds a denied recovery response and checks that
+the details stay hidden. It delivers an expiry snapshot before reading the
+worker's committed execution receipt from the same review. Run `pnpm test:e2e`
 for the isolated browser suite.
 
 There are no new dependencies. The repository is licensed AGPL-3.0-or-later.
