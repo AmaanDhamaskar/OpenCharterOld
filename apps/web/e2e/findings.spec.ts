@@ -531,6 +531,8 @@ test("keeps privileged Equity evidence out of the findings inbox", async ({
   try {
     await signIn(operator, finance);
     await operator.goto(equity);
+    const citedOcfId = operator.getByText(issuanceB.id, { exact: true });
+    const otherOcfId = operator.getByText(issuanceA.id, { exact: true });
     const sourceLink = operator
       .getByRole("article", { name: "Missing instrument evidence" })
       .filter({ hasText: rowId })
@@ -538,13 +540,9 @@ test("keeps privileged Equity evidence out of the findings inbox", async ({
     await expect(sourceLink).toHaveAttribute("href", transaction);
     await sourceLink.press("Enter");
     await expect(operator).toHaveURL(transaction);
-    await expect(
-      operator.getByText(issuanceB.id, { exact: true }),
-    ).toBeVisible();
+    await expect(citedOcfId).toBeVisible();
     await expect(operator.getByText(rowId, { exact: true })).toBeVisible();
-    await expect(
-      operator.getByText(issuanceA.id, { exact: true }),
-    ).toHaveCount(0);
+    await expect(otherOcfId).toHaveCount(0);
     await operator
       .getByRole("link", { name: "Back to Equity findings" })
       .press("Enter");
@@ -599,9 +597,7 @@ test("keeps privileged Equity evidence out of the findings inbox", async ({
     await expect(
       operator.getByRole("heading", { name: "Page unavailable" }),
     ).toBeVisible();
-    await expect(
-      operator.getByText(issuanceB.id, { exact: true }),
-    ).toHaveCount(0);
+    await expect(citedOcfId).toHaveCount(0);
   } finally {
     await operator.close();
   }
