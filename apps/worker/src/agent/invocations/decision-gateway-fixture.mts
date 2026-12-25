@@ -17,7 +17,7 @@ type DecisionState = {
   slot: { id: string; jobId: string | null } | null;
 };
 
-type Fixture = {
+export type DecisionGatewayFixture = {
   first: Guard;
   second: Guard;
   leasedWorker: {
@@ -60,7 +60,158 @@ function isUnavailable(error: unknown) {
   );
 }
 
-export async function verifyDecisionGateway(fixture: Fixture) {
+export async function createDecisionGatewayScenario(
+  fixture: DecisionGatewayFixture,
+) {
+  const {
+    accessToken,
+    serviceKey,
+    claims,
+    companyId,
+    userId,
+    membershipId,
+    membershipUpdatedAt,
+    deadline,
+    createRun,
+    query,
+    json,
+  } = fixture;
+  const requireCheck: Assert = fixture.requireCheck;
+  const actorScope = {
+    p_company_id: companyId,
+    p_actor_id: userId,
+    p_membership_id: membershipId,
+    p_membership_updated_at: membershipUpdatedAt,
+  };
+
+  const runId = await createRun();
+  const docs = [randomUUID(), randomUUID()];
+  const versions = [randomUUID(), randomUUID()];
+  await query(
+    `begin;
+    set local role service_role;
+    do $fixture$
+    begin
+      perform public.create_vault_document('${companyId}', '${userId}',
+        '${docs[0]}', '${versions[0]}', 'Fictional original evidence',
+        'compliance', 'compliance', false, 'application/pdf', 0, repeat('0', 64),
+        jsonb_build_object('formatVersion', 1, 'nonce', repeat('A', 16),
+          'ciphertext', '', 'tag', repeat('A', 22)));
+      perform public.create_vault_document('${companyId}', '${userId}',
+        '${docs[1]}', '${versions[1]}', 'Fictional replacement evidence',
+        'compliance', 'compliance', false, 'application/pdf', 0, repeat('0', 64),
+        jsonb_build_object('formatVersion', 1, 'nonce', repeat('A', 16),
+          'ciphertext', '', 'tag', repeat('A', 22)));
+    end;
+    $fixture$;
+    commit;`,
+    deadline,
+  );
+
+  const obligation = await json(
+    "/rest/v1/rpc/save_obligation",
+    accessToken,
+    "Could not create the fictional decision obligation.",
+    {
+      p_company_id: companyId,
+      p_title: "Fictional filing",
+      p_kind: "deadline",
+      p_due_on: "2028-06-01",
+      p_owner_id: userId,
+      p_rule_reference: "Example rule 1",
+      p_source_citation: "Fictional handbook",
+      p_last_reviewed_on: "2026-01-01",
+    },
+  );
+  requireCheck(
+    typeof obligation?.id === "string" && uuid.test(obligation.id),
+    "The fictional decision obligation is invalid.",
+  );
+  const obligationId: string = obligation.id;
+
+  async function propose(document = docs[0], version = versions[0]) {
+    const requestId = randomUUID();
+    const proposal = firstRow(
+      await json(
+        "/rest/v1/rpc/propose_obligation_closure",
+        serviceKey,
+        "Could not create the fictional decision proposal.",
+        {
+          ...actorScope,
+          p_run_id: runId,
+          p_verified_claims: claims,
+          p_request_id: requestId,
+          p_obligation_id: obligationId,
+          p_obligation_revision: 1,
+          p_evidence_document_id: document,
+          p_evidence_document_version_id: version,
+        },
+      ),
+    );
+    const rootId: unknown = proposal?.action_id;
+    requireCheck(
+      typeof rootId === "string" && uuid.test(rootId),
+      "The fictional decision proposal is invalid.",
+    );
+    return { proposal, actionId: rootId, requestId };
+  }
+
+  async function decide(
+    actionId: string,
+    choice: "approve" | "edit" | "reject",
+  ) {
+    const args = { ...actorScope, p_action_id: actionId };
+    const reviewed = await json(
+      "/rest/v1/rpc/review_agent_action",
+      accessToken,
+      "Could not review the fictional action.",
+      args,
+    );
+    const decision = await json(
+      "/rest/v1/rpc/decide_agent_action",
+      accessToken,
+      "Could not decide the fictional action.",
+      {
+        ...args,
+        p_review_id: reviewed?.review_id,
+        p_decision: choice,
+        ...(choice === "edit" && {
+          p_evidence_document_id: docs[1],
+          p_evidence_document_version_id: versions[1],
+        }),
+      },
+    );
+    const id: unknown = decision?.decision_id;
+    requireCheck(
+      typeof id === "string" && uuid.test(id),
+      "The fictional action decision is invalid.",
+    );
+    return { id, replacement: decision?.replacement_action_id };
+  }
+
+  async function claim(decisionId: string) {
+    const result = actionJob.safeParse(
+      await json(
+        "/rest/v1/rpc/claim_agent_job",
+        serviceKey,
+        "Could not claim the fictional decision job.",
+        { p_company_id: companyId },
+      ),
+    );
+    requireCheck(
+      result.success &&
+        result.data.company_id === companyId &&
+        result.data.run_id === runId &&
+        result.data.decision_id === decisionId,
+      "The fictional decision claim did not match its expected decision.",
+    );
+    return result.data;
+  }
+
+  return { runId, obligationId, docs, versions, propose, decide, claim };
+}
+
+export async function verifyDecisionGateway(fixture: DecisionGatewayFixture) {
   const {
     first,
     second,
@@ -73,89 +224,19 @@ export async function verifyDecisionGateway(fixture: Fixture) {
     membershipId,
     membershipUpdatedAt,
     deadline,
-    createRun,
     state,
     query,
     request,
     json,
   } = fixture;
   const requireCheck: Assert = fixture.requireCheck;
-  const actorScope = {
-    p_company_id: companyId,
-    p_actor_id: userId,
-    p_membership_id: membershipId,
-    p_membership_updated_at: membershipUpdatedAt,
-  };
 
   async function decisionGateway(
     mode: "root-first" | "replacement-first" | "rollback" | "stale" | "worker",
   ) {
-    const runId = await createRun();
-    const docs = [randomUUID(), randomUUID()];
-    const versions = [randomUUID(), randomUUID()];
-    await query(
-      `begin;
-      set local role service_role;
-      do $fixture$
-      begin
-        perform public.create_vault_document('${companyId}', '${userId}',
-          '${docs[0]}', '${versions[0]}', 'Fictional original evidence',
-          'compliance', 'compliance', false, 'application/pdf', 0, repeat('0', 64),
-          jsonb_build_object('formatVersion', 1, 'nonce', repeat('A', 16),
-            'ciphertext', '', 'tag', repeat('A', 22)));
-        perform public.create_vault_document('${companyId}', '${userId}',
-          '${docs[1]}', '${versions[1]}', 'Fictional replacement evidence',
-          'compliance', 'compliance', false, 'application/pdf', 0, repeat('0', 64),
-          jsonb_build_object('formatVersion', 1, 'nonce', repeat('A', 16),
-            'ciphertext', '', 'tag', repeat('A', 22)));
-      end;
-      $fixture$;
-      commit;`,
-      deadline,
-    );
-
-    const obligation = await json(
-      "/rest/v1/rpc/save_obligation",
-      accessToken,
-      "Could not create the fictional decision obligation.",
-      {
-        p_company_id: companyId,
-        p_title: "Fictional filing",
-        p_kind: "deadline",
-        p_due_on: "2028-06-01",
-        p_owner_id: userId,
-        p_rule_reference: "Example rule 1",
-        p_source_citation: "Fictional handbook",
-        p_last_reviewed_on: "2026-01-01",
-      },
-    );
-    requireCheck(
-      typeof obligation?.id === "string" && uuid.test(obligation.id),
-      "The fictional decision obligation is invalid.",
-    );
-    const requestId = randomUUID();
-    const proposal = firstRow(
-      await json(
-        "/rest/v1/rpc/propose_obligation_closure",
-        serviceKey,
-        "Could not create the fictional decision proposal.",
-        {
-          ...actorScope,
-          p_run_id: runId,
-          p_verified_claims: claims,
-          p_request_id: requestId,
-          p_obligation_id: obligation.id,
-          p_obligation_revision: 1,
-          p_evidence_document_id: docs[0],
-          p_evidence_document_version_id: versions[0],
-        },
-      ),
-    );
-    const rootId: unknown = proposal?.action_id;
-    requireCheck(
-      typeof rootId === "string" && uuid.test(rootId),
-      "The fictional decision proposal is invalid.",
-    );
+    const { runId, versions, propose, decide, claim } =
+      await createDecisionGatewayScenario(fixture);
+    const { proposal, actionId: rootId, requestId } = await propose();
     if (mode === "worker") {
       await leasedWorker
         .seedPause(runId, { ...proposal, requestId })
@@ -163,36 +244,6 @@ export async function verifyDecisionGateway(fixture: Fixture) {
           requireCheck(false, "Could not seed an encrypted interactive pause.");
         });
     }
-    async function decide(actionId: string, choice: "edit" | "reject") {
-      const args = { ...actorScope, p_action_id: actionId };
-      const reviewed = await json(
-        "/rest/v1/rpc/review_agent_action",
-        accessToken,
-        "Could not review the fictional action.",
-        args,
-      );
-      const decision = await json(
-        "/rest/v1/rpc/decide_agent_action",
-        accessToken,
-        "Could not decide the fictional action.",
-        {
-          ...args,
-          p_review_id: reviewed?.review_id,
-          p_decision: choice,
-          ...(choice === "edit" && {
-            p_evidence_document_id: docs[1],
-            p_evidence_document_version_id: versions[1],
-          }),
-        },
-      );
-      const id: unknown = decision?.decision_id;
-      requireCheck(
-        typeof id === "string" && uuid.test(id),
-        "The fictional action decision is invalid.",
-      );
-      return { id, replacement: decision?.replacement_action_id };
-    }
-
     const edited = await decide(rootId, "edit");
     requireCheck(
       typeof edited.replacement === "string" && uuid.test(edited.replacement),
@@ -210,25 +261,6 @@ export async function verifyDecisionGateway(fixture: Fixture) {
             and decision_id = '${replacementDecision}' and status = 'queued';`,
         deadline,
       );
-    }
-
-    async function claim(decisionId: string) {
-      const result = actionJob.safeParse(
-        await json(
-          "/rest/v1/rpc/claim_agent_job",
-          serviceKey,
-          "Could not claim the fictional decision job.",
-          { p_company_id: companyId },
-        ),
-      );
-      requireCheck(
-        result.success &&
-          result.data.company_id === companyId &&
-          result.data.run_id === runId &&
-          result.data.decision_id === decisionId,
-        "The fictional decision claim did not match its expected decision.",
-      );
-      return result.data;
     }
 
     const reverse = mode === "replacement-first";

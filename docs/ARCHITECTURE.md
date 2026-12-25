@@ -20,16 +20,16 @@ orchestrator records the choice in `docs/decisions/`.
 ```
 
 - The web app handles interactive requests and streams assistant responses.
-- Anything that can outlive a request (sweeps, extraction, page rendering, long agent runs) is a job
-  on the queue, executed by the worker.
+- The private worker serves interactive requests over a server-to-server route. It polls separate
+  queues for background extraction, agent decision continuations and sweeps.
 - Extraction uses a [PostgreSQL work table](decisions/0010-extraction-jobs.md) with one job per
   eligible version. Tenant policies, leases and retry state apply to the same row. The worker polls
   for its configured company.
-- Interactive agent runs, action continuations and sweeps use a [private PostgreSQL job table](decisions/0021-agent-queue.md)
-  that binds each job to its company and run. Workers claim time-limited leases and must present the
-  current lease token to settle a job.
-- The worker is the only place that holds long-lived service credentials. Every query it makes is
-  scoped by `company_id` taken from the job, never from model output.
+- The [private PostgreSQL agent queue](decisions/0021-agent-queue.md) binds decisions and sweeps to
+  their company and run. Workers claim time-limited leases and present the current token to settle
+  a job. Interactive graph ownership comes from a brokered live Auth session.
+- Long-lived service credentials stay in the worker. Worker queries bind `company_id` to verified
+  request authority or the configured tenant and exact job claim.
 
 ## 2. Repository layout
 
@@ -54,7 +54,7 @@ time fields.
 | Compliance | `obligations`, `filings`, `evidence`, `rule_runs` |
 | Fundraising | `investors` (instance copy of open data plus private fields), `investor_people`, `pipeline_entries`, `interactions`, `investor_groups`, `materials`, `rooms`, `room_members`, `share_links`, `view_sessions`, `view_events`, `network_connections` |
 | Signing | `envelopes`, `envelope_documents`, `envelope_recipients`, `envelope_fields`, `signing_events` (hash-chained) |
-| Agent | `agent_runs`, `agent_actions` (proposed, approved, executed, rejected), `findings`, `sweep_schedules`, `integrations` (encrypted tokens) |
+| Agent | Private `agent_runs`, `agent_run_events`, `agent_jobs`, `agent_actions`, `agent_action_reviews`, `agent_action_decisions`, `agent_action_executions`, `agent_findings`, `agent_finding_versions`, `sweep_schedules` |
 | Keys | `company_keys` (wrapped data keys) |
 
 Notes:
@@ -120,8 +120,9 @@ Notes:
 An active admin or Equity-scoped member may propose a native batch or import. A current active
 admin reviews the exact operation, effects, prior revision, and evidence and explicitly approves
 or rejects the immutable proposal. Approval authorizes ledger entry. The underlying corporate
-consent has its own evidence requirement. Future M3 agent actions require their own recorded
-approval and a fresh authority check.
+consent has its own evidence requirement. Agent effect approval is separately recorded and
+verified under current authority. M3's implemented effect is manual obligation closure.
+[Agent action boundary](#tool-authorization-and-untrusted-content)
 [Proposal storage](equity-proposals.md) · [Admin decisions](equity-approvals.md) · [Decision migration](../supabase/migrations/20261201002000_equity_decisions.sql)
 
 The [web decision client](../apps/web/lib/equity/decision-client.ts) records and independently
@@ -207,47 +208,71 @@ durable writes and audits through the actual gateway in an isolated deployment.
 
 ## 7. Agent (`packages/agent`, `apps/worker`)
 
-### Graphs
+### Graphs and checkpoints
 
-- `assistant`: tool-using loop for interactive requests, streamed to the UI.
-- One graph per sweep: `detect` (deterministic queries and rule evaluation) -> `dedupe` ->
-  `explain` (model writes the finding text and a proposed next step) -> `file` (insert findings).
-- `extraction`: document -> structured suggestion with per-field source spans -> pending confirmation.
+- The assistant reads current Equity, Compliance and Vault evidence and streams scoped results
+  through the authenticated web broker. Drafts include record summaries and financing inputs.
+  The simulator validates explicitly confirmed inputs and uses the deterministic Equity engine.
+  [Assistant](assistant.md) · [Simulator](simulator-language.md)
+- Sweeps read authorized facts, detect deterministically, then file deduplicated findings.
+  Optional explanations receive bounded summaries and have a deterministic fallback.
+  [Sweep worker](sweep-worker.md) · [Finding inbox](finding-inbox.md)
+- LangGraph uses the application checkpoint saver backed by the encrypted PostgreSQL run journal.
+  The worker must prove interactive invocation ownership or exact leased job authority before
+  protected reads and appends. The leased key RPC resolves the canonical Vault key.
+  [Checkpoint journal](agent-checkpoint-journal.md) · [Leased journal](leased-journal.md)
+- A deliberate Compliance closure request creates an exact proposal and pauses for human review
+  in the Approvals inbox. An edit makes a replacement that needs its own review and decision.
+  [Closure confirmation](decisions/0023-closure-confirmation.md) · [Approvals](approvals-inbox.md)
 
-State is checkpointed in Postgres. Human approval uses LangGraph interrupts tied to `agent_actions`.
+### Tool authorization and untrusted content
 
-### Tools and tiers
-
-| Tier | Examples | Gate |
+| Tier | M3 examples | Gate |
 | --- | --- | --- |
-| Read | search documents, read cap table, list obligations, read Gmail threads from allowed senders | Role scope of the requesting user or the sweep's configured scope |
-| Draft | create a document draft, create a scenario, create a Gmail draft, propose a finding | None; drafts are visibly drafts |
-| Effectful | send for signature, share a room, create a calendar event, record a ledger transaction, close an obligation, change a filing status | Row in `agent_actions` must be `approved` by a user with authority; the executor re-checks authority at execution time |
+| Read | Search Vault evidence, answer a cap table question, list manual obligations | Current tenant, workspace, role and source authority |
+| Draft | Record summary, editable financing inputs, finding explanation | Authorized run and bounded input and output. Confirmation is required to calculate an agent-drafted scenario. |
+| Effectful | Complete an open manual obligation with an exact evidence version | Immutable human approval, current grants and a valid decision-job lease. The database verifies the obligation revision and evidence, then commits the effect, history, audit and receipt together. |
 
-No tool sends email directly. Outbound investor email exists only as a Gmail draft the user sends.
+Every effectful agent tool, including future sending, sharing, filing, ledger and permission
+changes, requires a recorded approval in `agent_actions` from a user with authority and a
+fresh authority check at execution. Direct email sending is outside the agent's tool scope.
+FR-10 investor outreach uses a Gmail draft that the user sends.
+[Product requirements](PRODUCT.md#7-fundraising-workspace)
 
-### Untrusted content
-
-- Email bodies, document text, web pages and MCP tool results are wrapped and labelled as untrusted
-  before reaching the model.
-- Tool permissions come from the run's configuration, fixed before any untrusted content is read.
-- A run that read untrusted content cannot request new tools or wider scopes.
-- Prompt-injection cases are part of the evaluation suite.
+Untrusted text stays in data fields. Grant, command, scope and tool selection come from the
+trusted request or job and stay fixed during execution. An answer can cite only evidence verified
+for the run. Source navigation checks current access independently. Offline graph evaluations
+exercise forged effects, privilege and citation provenance. Email, web and MCP ingestion
+remain future production integrations. Their per-user OAuth tokens belong in encrypted
+`integrations` storage.
+[Model inputs](agent-inputs.md) · [Offline evaluations](agent-evals.md)
 
 ### Models
 
-- `packages/agent/src/models` exposes `getModel(task)` where task is `extraction`, `drafting`,
-  `reasoning` or `default`. It reads provider and model ids from configuration and returns a LangChain
-  chat model. Supported providers at launch: OpenAI, Anthropic, Google, and any OpenAI-compatible
-  endpoint.
-- Structured output with Zod schemas for every model call that feeds code.
-- Token and cost accounting per run in `agent_runs`; the worker enforces the monthly ceiling.
+The private worker can use an explicit OpenAI, Anthropic, Google or OpenAI-compatible route.
+Routes start disabled and can be overridden by task. The guarded transport validates structured
+outputs and checks atomic reservations against per-run and monthly ceilings before provider
+I/O. Prompts and replies never become identifiers or authority. The worker has deterministic
+paths for the exit walkthrough. [Model settings](agent-model-settings.md) · [Runtime privacy](agent-privacy.md)
 
-### Scheduling
+### Scheduling, continuation and history
 
-- `sweep_schedules` rows define cadence per sweep. Scheduled and record-triggered sweeps use the
-  [tenant-scoped PostgreSQL agent queue](decisions/0021-agent-queue.md). The worker claims leases
-  for its configured company. A new transaction, for example, can trigger a targeted record-integrity sweep.
+An administrator explicitly enrolls Equity record-integrity and Compliance deadline sweeps. The
+minute tick dispatches due cadences and eligible, coalesced source changes under the current
+enrollment. The poller takes leases for one configured company. The same queue carries separately
+approved, rejected or edited closure decisions. The private executor uses `execute_agent_action_job`
+and confirms an immutable receipt in a separate transaction before surfacing an execution.
+[Schedules](sweep-schedules.md) · [Event triggers](sweep-events.md) · [Decision jobs](agent-decision-jobs.md)
+
+The interactive route calls the graph under the initiating user's live session. Polling handles
+sweeps and action continuations with current grants and active leases. The separate history route
+uses the viewer's current session and exact original grant, checks sources, and confirms the
+audit before release. The web server then rechecks access and confirms a fresh worker projection.
+[Private dispatch](agent-private-route.md) · [Polling](agent-polling.md) · [Run history](agent-run-history.md)
+
+The four Agent activation switches default to off. Verify commit-only gateway behavior before
+enabling private routes or polling. The walkthrough records the expected outcomes and safe
+recovery steps. [M3 integration decision](decisions/0026-agent-integration.md) · [M3 exit walkthrough](DEMO.md#m3-agent-core-exit-walkthrough)
 
 ## 8. Rules (`packages/rules`, `rules/`)
 
