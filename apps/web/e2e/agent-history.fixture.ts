@@ -23,7 +23,6 @@ export async function verifyClosureHistory({
   companyId,
   actorId,
   actionId,
-  evidenceId,
   originalVersionId,
   replacementVersionId,
   executionId,
@@ -34,7 +33,6 @@ export async function verifyClosureHistory({
   companyId: string;
   actorId: string;
   actionId: string;
-  evidenceId: string;
   originalVersionId: string;
   replacementVersionId: string;
   executionId: string;
@@ -84,18 +82,6 @@ export async function verifyClosureHistory({
   await expect(actions.nth(1)).toContainText(executionId);
   expect(audits()).toBeGreaterThan(before);
   await expect(detail.getByRole("link")).toHaveCount(0);
-
-  const changeEvidenceScope = (scope: "record" | "compliance") =>
-    query(`update public.documents set workspace_scope = '${scope}'
-      where company_id = '${companyId}' and id = '${evidenceId}';`);
-  try {
-    changeEvidenceScope("record");
-    await expectHistoryDenied(page, runId);
-    await page.getByRole("link", { name: "Back to runs" }).click();
-    await expect(run).toBeVisible();
-  } finally {
-    changeEvidenceScope("compliance");
-  }
 
   const incomplete = randomUUID();
   const corrupted = randomUUID();

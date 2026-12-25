@@ -681,7 +681,6 @@ test("reviews, rejects, edits and executes exact closure proposals from the inbo
       companyId,
       actorId: proposer.id,
       actionId: edited.actionId,
-      evidenceId: evidence.documentId,
       originalVersionId: evidence.versionId,
       replacementVersionId: versionId,
       executionId: execution(),

@@ -26,7 +26,7 @@ test("opens exact Vault evidence and clears results as authority changes", async
   authEnvironment,
   createUser,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(150_000);
   const user = await createUser({
     companyId: fixture.companyId,
     role: "member",
@@ -92,6 +92,45 @@ test("opens exact Vault evidence and clears results as authority changes", async
   await source.getByRole("button", { name: "Back to assistant" }).click();
   await expect(citation).toBeFocused();
 
+  const runId = authEnvironment.query(`
+    select id from opencharter_private.agent_runs
+    where company_id = '${fixture.companyId}' and actor_id = '${user.id}'
+      and task = 'vault_read' and status = 'succeeded';
+  `);
+  expect(runId).toMatch(/^[a-f0-9-]{36}$/u);
+  const history = await page.context().newPage();
+  try {
+    await history.goto(
+      `/agent-history?workspace=record&task=vault_read&runId=${runId}`,
+    );
+    const verified = history.getByRole("region", { name: "Agent run details" });
+    await expect(verified).toContainText(quote, { timeout: 20_000 });
+    await expect(verified).toContainText(fixture.versionId);
+    await expect(
+      verified.getByText("read_vault", { exact: true }),
+    ).toBeVisible();
+
+    // The title is part of the exact cited source rechecked by the worker.
+    // This Record document is outside the Compliance and Equity sweep targets.
+    const rename = (title: typeof agreement | "Fictional Starlight renamed") =>
+      authEnvironment.query(`update public.documents set title = '${title}'
+        where company_id = '${fixture.companyId}' and id = '${fixture.documentId}';`);
+    try {
+      rename("Fictional Starlight renamed");
+      await history.reload();
+      await expect(
+        history.getByText("Run history is unavailable.", { exact: true }),
+      ).toBeVisible({ timeout: 20_000 });
+      await expect(verified).toHaveCount(0);
+    } finally {
+      rename(agreement);
+    }
+  } finally {
+    await history.close();
+    await page.bringToFront();
+  }
+
+  await choose(panel, "Workspace", "Company record");
   await choose(panel, "Request", "Draft a record summary");
   await question.fill("Starlight");
   await send.click();
