@@ -298,7 +298,10 @@ export async function verifyAgentExitGateway(
 
   const revoked = await createDecisionGatewayScenario(fixture);
   const revokedAction = await revoked.propose();
-  const revokedApproval = await revoked.decide(revokedAction.actionId, "approve");
+  const revokedApproval = await revoked.decide(
+    revokedAction.actionId,
+    "approve",
+  );
   const revokedLease = await revoked.claim(revokedApproval.id);
   await expectResolution(revokedLease, revokedAction.actionId, "approved");
   const changed = await query(
