@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 01e4849. Use an observed lock wait in disposable Postgres and assert all 32 ordered actions. Dedicated scripts/db tests and minimal registration in the existing job history race harness are in scope.
 
 - in_review — PR #360 at b8766c6. Hosted run 51727929046 passed. Independent review assigned. Round 2 verifies delayed evidence reads and both sides of the 32-action limit.
+
+- in_review — APPROVE. Hosted run 51727929046 passed. Round 2 approved. Verified receipt ordering through 32 actions, denial at 33 and session expiry while blocked on evidence.
