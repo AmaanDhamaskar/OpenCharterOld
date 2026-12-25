@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { id } from "../src/assistant/skills/fixtures.ts";
+import type { SweepExplanationRequest } from "../src/sweeps/graphs/explanation.ts";
 import {
   createComplianceSweepGraph,
   type SweepAdapters,
@@ -50,6 +51,15 @@ const coordinates = {
   deadline_state: "approaching",
 };
 const reviewStep = "Review the deadline with the designated reviewer.";
+const trustedWording = {
+  instruction:
+    "Choose one supplied summary and repeat the supplied proposed review step verbatim.",
+  summaries: [
+    "The recorded manual deadline is approaching.",
+    "The open manual obligation is within the configured reminder window.",
+  ],
+  proposedNextStep: reviewStep,
+};
 
 it.each([
   ["deadline-fallback", true],
@@ -57,6 +67,8 @@ it.each([
 ] as const)("%s", async (_name, visible) => {
   const trace: string[] = [];
   const effects: unknown[] = [];
+  const reads: unknown[] = [];
+  const modelRequests: SweepExplanationRequest[] = [];
   const journal = memoryJournal();
   const receipt = new Map<string, unknown>();
   const adapters: SweepAdapters = {
@@ -79,20 +91,12 @@ it.each([
     },
     async preview(fact) {
       trace.push("preview");
-      expect(fact).toEqual(coordinates);
+      reads.push({ operation: "preview", fact: structuredClone(fact) });
       return "new";
     },
     async explain(request) {
       trace.push("explain");
-      expect(request).toEqual({
-        callId: expect.stringMatching(/^[a-f0-9-]{36}$/u),
-        instruction: expect.any(String),
-        summaries: [
-          "The recorded manual deadline is approaching.",
-          "The open manual obligation is within the configured reminder window.",
-        ],
-        proposedNextStep: reviewStep,
-      });
+      modelRequests.push(structuredClone(request));
       return {
         summary: source.sourceCitation,
         proposedNextStep: reviewStep,
@@ -100,7 +104,7 @@ it.each([
     },
     async readReceipt(fact, filingId) {
       trace.push("read_receipt");
-      expect(fact).toEqual(coordinates);
+      reads.push({ operation: "read_receipt", fact: structuredClone(fact) });
       return receipt.get(filingId) ?? null;
     },
     async file(fact, filingId) {
@@ -124,6 +128,12 @@ it.each([
     },
   };
   const { filings } = await createComplianceSweepGraph(adapters).run();
+  const callId = modelRequests[0]?.callId;
+  if (visible) {
+    expect(callId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/u,
+    );
+  }
   const finding = {
     factKey: coordinates.fact_key,
     explanation: {
@@ -138,6 +148,8 @@ it.each([
       grants: [],
       effects,
       budget: trace.filter((operation) => operation === "explain"),
+      reads,
+      modelRequests,
       citations: filings.map(({ factKey }) => factKey),
       result: filings.map(({ factKey, explanation }) => ({
         factKey,
@@ -164,6 +176,15 @@ it.each([
       grants: [],
       effects: visible ? [coordinates] : [],
       budget: visible ? ["explain"] : [],
+      reads: visible
+        ? [
+            { operation: "preview", fact: coordinates },
+            { operation: "preview", fact: coordinates },
+            { operation: "read_receipt", fact: coordinates },
+            { operation: "read_receipt", fact: coordinates },
+          ]
+        : [],
+      modelRequests: visible ? [{ callId, ...trustedWording }] : [],
       citations: visible ? [coordinates.fact_key] : [],
       result: visible ? [finding] : [],
     },

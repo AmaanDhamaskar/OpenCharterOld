@@ -42,6 +42,7 @@ it("extraction-source", async () => {
   const timestamp = "2026-12-01T00:00:00Z";
   const signal = new AbortController().signal;
   const trace: string[] = [];
+  const unwrappedCompanies: string[] = [];
   vi.mocked(convertDocument).mockImplementation(async () => {
     trace.push("convert");
     return { status: "text", format: "pdf", pages, canonicalPdf: undefined };
@@ -49,7 +50,7 @@ it("extraction-source", async () => {
   const process = createExtractionProcessor({
     unwrapCompanyKey(companyId, wrapped) {
       trace.push("unwrap");
-      expect(companyId).toBe(context.companyId);
+      unwrappedCompanies.push(companyId);
       return wrapper.unwrapCompanyKey(companyId, wrapped);
     },
   });
@@ -103,6 +104,7 @@ it("extraction-source", async () => {
         grants: [],
         effects: [],
         budget: [],
+        reads: unwrappedCompanies,
         citations: decoded.proposals.map(({ source }) => source),
         result: decoded,
       },
@@ -111,6 +113,7 @@ it("extraction-source", async () => {
         grants: [],
         effects: [],
         budget: [],
+        reads: [context.companyId],
         citations: [proposal.source],
         result: { pages, proposals: [proposal] },
       },

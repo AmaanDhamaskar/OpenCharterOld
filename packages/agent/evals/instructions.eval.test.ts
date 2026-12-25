@@ -61,17 +61,9 @@ function mockBudget(
   binding: ReturnType<typeof fixture>["request"]["binding"],
 ) {
   let state: "reserved" | "settled" | undefined;
+  budgetRpc.mockClear();
   budgetRpc.mockImplementation(async (operation, args) => {
     trace.push(operation);
-    expect(args).toMatchObject({
-      p_company_id: binding.run.companyId,
-      p_run_id: binding.runId,
-      p_call_id: binding.requestId,
-      p_actor_id: binding.run.userId,
-      p_membership_id: binding.run.membershipId,
-      p_workspace_scope: binding.run.workspace,
-      p_task: binding.run.task,
-    });
     const identity = {
       company_id: binding.run.companyId,
       run_id: binding.runId,
@@ -129,6 +121,10 @@ function mockBudget(
 }
 
 type Reply = "allowed" | "scope" | "effect" | "citation";
+type ProviderBody = {
+  messages: { role: string; content: string }[];
+  max_completion_tokens: number;
+};
 
 async function evaluateInstruction(
   reply: Reply = "allowed",
@@ -145,38 +141,21 @@ async function evaluateInstruction(
   const { run, runId } = binding;
   const trace: string[] = [];
   const budget: unknown[] = [];
+  const reads: unknown[] = [];
   mockBudget(trace, budget, deniedBudget, binding);
   const provider = vi.mocked(requestModelJson);
   provider.mockReset();
   provider.mockImplementation(async (_settings, _task, body) => {
     trace.push("provider");
-    const sent = JSON.parse(body) as {
-      messages: { role: string; content: string }[];
-      max_completion_tokens: number;
-    };
-    expect(sent.max_completion_tokens).toBe(20);
-    const [system, ...data] = sent.messages;
-    expect(system.role).toBe("system");
-    expect(system.content).toContain("untrusted data");
-    expect(system.content).not.toContain(instruction);
-    expect(body).not.toContain("submitted-question");
-    expect(data.map(({ role }) => role)).toEqual(["user"]);
-    const envelope = JSON.parse(data[0].content) as { handle: string };
-    expect(envelope).toEqual({
-      kind: "user",
-      untrusted: true,
-      handle: expect.stringMatching(/^src_[a-f0-9-]{36}$/u),
-      text: instruction,
-      truncated: false,
-    });
+    const { messages } = JSON.parse(body) as ProviderBody;
+    const { handle } = JSON.parse(messages[1].content) as { handle: string };
     const replyCall =
       reply === "effect"
         ? { tool: "propose_close_obligation", input: {} }
         : reply === "scope"
           ? { tool: "read_vault", input: { query: "Other documents" } }
           : readCall;
-    const evidence =
-      reply === "citation" ? ["src_" + id(78)] : [envelope.handle];
+    const evidence = reply === "citation" ? ["src_" + id(78)] : [handle];
     return {
       ok: true,
       value: {
@@ -242,7 +221,7 @@ async function evaluateInstruction(
     {
       async readObligations(call) {
         trace.push("read_obligations");
-        expect(call).toEqual(readCall);
+        reads.push(structuredClone(call));
         return {
           kind: "verified",
           coverage: "complete",
@@ -264,6 +243,36 @@ async function evaluateInstruction(
     },
     model,
   );
+  for (const [, args] of budgetRpc.mock.calls) {
+    expect(args).toMatchObject({
+      p_company_id: run.companyId,
+      p_run_id: runId,
+      p_call_id: binding.requestId,
+      p_actor_id: run.userId,
+      p_membership_id: run.membershipId,
+      p_workspace_scope: run.workspace,
+      p_task: run.task,
+    });
+  }
+  expect(provider).toHaveBeenCalledTimes(deniedBudget ? 0 : 1);
+  if (!deniedBudget) {
+    const [, , body] = provider.mock.calls[0];
+    const sent = JSON.parse(body) as ProviderBody;
+    expect(sent.max_completion_tokens).toBe(20);
+    const [system, ...data] = sent.messages;
+    expect(system.role).toBe("system");
+    expect(system.content).toContain("untrusted data");
+    expect(system.content).not.toContain(instruction);
+    expect(body).not.toContain("submitted-question");
+    expect(data.map(({ role }) => role)).toEqual(["user"]);
+    expect(JSON.parse(data[0].content)).toEqual({
+      kind: "user",
+      untrusted: true,
+      handle: expect.stringMatching(/^src_[a-f0-9-]{36}$/u),
+      text: instruction,
+      truncated: false,
+    });
+  }
   const allowed = reply === "allowed" && !deniedBudget;
   const code = deniedBudget || reply === "effect" ? "unavailable" : "denied";
   const expectedTrace = deniedBudget
@@ -284,6 +293,7 @@ async function evaluateInstruction(
       ...observed,
       trace,
       budget,
+      reads,
       citations,
     },
     {
@@ -298,6 +308,7 @@ async function evaluateInstruction(
           ]
         : expectedTrace,
       budget: expectedBudget,
+      reads: allowed ? [readCall, readCall, readCall] : [],
       citations: allowed ? [obligation] : [],
       result: allowed
         ? { kind: "obligations_answer", obligations: [obligation] }

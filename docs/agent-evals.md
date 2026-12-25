@@ -36,7 +36,8 @@ default-model changes go through the same gate.
   proposals against the resulting text. A forged amount exercises the model
   proposal validator. The compliance sweep exercises a jurisdictional
   deadline, privilege filtering, bounded explanation wording and the exact
-  authorized finding filing.
+  authorized finding filing. The eval checks the instruction, both summaries
+  and review step sent to the explanation adapter after the graph completes.
 
 The suite requires no service configuration. All inputs are synthetic or from
 the fictional Lumen fixtures. Model and database I/O use in-memory adapters.
@@ -47,7 +48,8 @@ Missing, duplicated, skipped and expected-failure cases fail the gate.
 `pnpm test` covers the gate and checks that the evaluation assertions reject
 broken traces, grants, effects, evidence, usage and results. It checks that an
 incorrect reader scope or an undelivered receipt fails even when the final
-answer reports missing evidence.
+answer reports missing evidence. Altering the sweep explanation request fails
+the oracle even when the sweep returns the expected fallback.
 
 The suite uses existing dependencies. Vitest, Zod and LangChain's core package
 use the MIT licence. LangGraph uses the MIT licence. Workspace code is
