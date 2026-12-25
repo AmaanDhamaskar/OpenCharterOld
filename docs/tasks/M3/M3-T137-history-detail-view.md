@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use T134 verified detail and T86 read-only results. Show decisions and receipts separately from run status. Keep navigation in T50.
 
 - in_review — PR #379 at f210832. Hosted run 51801995506 passed. Independent review assigned. T86 output and verified closure details display the recorded action and tool state independently of observed run status.
+
+- in_review — APPROVE. Hosted run 51801995506 passed. Round 1 approved. Read-only history keeps decisions and execution distinct from status, including expired replacements and cancelled jobs.
