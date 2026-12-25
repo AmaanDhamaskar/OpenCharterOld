@@ -8,6 +8,7 @@ import {
   type AgentJournalSession,
 } from "../apps/worker/src/agent/journal/schema.ts";
 import { readClaims } from "../apps/worker/src/agent/readers/compliance/transport.ts";
+import { verifyAgentExitGateway } from "./auth-browser-agent-exit.mts";
 import { verifyAssistantGateway } from "./auth-browser-assistant-gateway.mts";
 import { createLeasedGatewayProbe } from "./auth-browser-leased-journal.mts";
 
@@ -947,7 +948,7 @@ export async function verifyInvocationGateway({
     phase = "Equity review";
     await reviewGateway(key.wrapped_key);
     phase = "full-scale leased decision";
-    await verifyDecisionGateway({
+    const decisions = {
       first,
       second,
       leasedWorker,
@@ -965,7 +966,8 @@ export async function verifyInvocationGateway({
       request,
       json,
       requireCheck,
-    });
+    };
+    await verifyDecisionGateway(decisions);
     phase = "interactive assistant";
     const assistantMembershipId = randomUUID();
     const assistantMembershipUpdatedAt = "2026-01-01T00:00:00.012300Z";
@@ -1027,6 +1029,13 @@ export async function verifyInvocationGateway({
       request,
       requireCheck,
     });
+    phase = "leased action exit";
+    await verifyAgentExitGateway(
+      decisions,
+      env,
+      otherCompanyId,
+      claims.session_id,
+    );
     return;
   } catch (error) {
     if (error instanceof CheckFailure) throw error;
