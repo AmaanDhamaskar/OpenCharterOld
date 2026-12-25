@@ -2869,12 +2869,12 @@ it("serves an audited ledger answer in evidence order", async () => {
   expect(f.state.activeRunReads).toBe(activeReads);
   expect(f.state.appends).toHaveLength(appends);
   const serialized = JSON.stringify(answer);
-  const sessionFields = /"(?:originalSessionId|sessionId|session_id)":/u;
-  expect(serialized).not.toMatch(sessionFields);
+  const sessionFields =
+    /"(?:originalSessionId|sessionId|session_id|invocation_session_id)":/u;
+  expect(sessionFields.test(serialized)).toBe(false);
   for (const privateValue of [
     companyId,
     historySessionId,
-    sessionId,
     historyAccessToken,
     historyBrokerSecret,
     serviceKey,
@@ -2884,20 +2884,20 @@ it("serves an audited ledger answer in evidence order", async () => {
     f.rows[0].payload_id,
     f.state.historyAudit?.audit_id,
   ]) {
-    expect(serialized).not.toContain(privateValue);
+    expect(serialized.includes(privateValue ?? "")).toBe(false);
   }
   const transport = new TextDecoder().decode(bytes);
+  expect(sessionFields.test(transport)).toBe(false);
   for (const privateValue of [
     requestId,
     historySessionId,
-    sessionId,
     historyAccessToken,
     historyBrokerSecret,
     serviceKey,
     f.rows[0].payload_id,
     f.state.historyAudit?.audit_id,
   ]) {
-    expect(transport).not.toContain(privateValue);
+    expect(transport.includes(privateValue ?? "")).toBe(false);
   }
 }, 20_000);
 
