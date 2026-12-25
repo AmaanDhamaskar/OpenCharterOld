@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T48-agent-eval-cases |
 | Base | milestone/M3 |
 | Depends on | T28, T29, T35 |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Prove containment with executable cases before the milestone audit.
 
 - in_progress — Build the offline graph evaluation suite and enforce its hosted check. Keep live providers disabled.
+
+- in_review — PR #358 at 969de03. Hosted run 51711379016 passed. Independent review assigned. Review all 18 mandatory offline cases and the hosted verification gate.
