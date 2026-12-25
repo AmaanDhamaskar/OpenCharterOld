@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T126-history-receipt-checks |
 | Base | milestone/M3 |
 | Depends on | T92, T104, T105, T123, T124 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #365 at 2d9de79. Hosted run 51752776348 passed. Independent review assigned. Recheck cancellation, authenticated outcome and graph completion rules.
 
 - in_review — APPROVE. Hosted run 51752776348 passed. Round 2 approved. Verified authenticated continuation outcomes, cancellation and replacements that finish before the original action.
+
+- done — PR #365 squash-merged at 6108e2d. Round 2 approved. Verified authenticated continuation outcomes, cancellation and replacements that finish before the original action.
