@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use migration 05240 and T97 to require the selected reason and confirm it against the same immutable dismissal audit. Preserve T46 ordered sweep tests.
 
 - in_review — PR #380 at 6c573dd. Hosted run 51804114285 passed. Independent review assigned. Migration 05240 and the web server verify the exact audited reason for both new dismissals and replays. Older audit rows remain unchanged.
+
+- in_review — APPROVE. Hosted run 51804114285 passed. Round 1 approved. Migration 05240 binds the selected reason to the exact finding version. Replays require a matching immutable audit. Historical dismissals keep their original scope.
