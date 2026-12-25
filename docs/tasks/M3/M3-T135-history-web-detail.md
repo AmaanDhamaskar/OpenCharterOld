@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T135-history-web-detail |
 | Base | milestone/M3 |
 | Depends on | T41, T132, T134 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate server transport validation from T50 navigation and browser coverage.
+
+- in_progress — Use the T134 private contract with T132 server session checks. Test a bounded response against an isolated worker fixture.
