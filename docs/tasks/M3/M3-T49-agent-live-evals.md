@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T49-agent-live-evals |
 | Base | milestone/M3 |
 | Depends on | T22, T48 |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Keep the evaluation spend gate independent from product ceilings.
 
 - todo — Reconcile command documentation with T48 and the explicit live mode. Use only offline tests for this task.
+
+- in_progress — Implement opt-in provider evaluations, conservative spend accounting and command documentation. Mock all providers. No live spend.
