@@ -5,6 +5,7 @@ import {
   mkdtemp,
   open,
   readFile,
+  readdir,
   realpath,
   rm,
   rmdir,
@@ -152,6 +153,7 @@ it.each([
   { NODE_DEBUG: "fs,HTTPS" },
   { NODE_DEBUG: "ht*" },
   { NODE_DEBUG_NATIVE: "http2" },
+  { SSLKEYLOGFILE: "fixture.keys" },
   { OPENCHARTER_EVAL_ATTEMPT: "invalid/attempt" },
   { OPENCHARTER_EVAL_BUDGET_USD: ".25" },
   { OPENCHARTER_EVAL_BUDGET_USD: "0" },
@@ -189,6 +191,69 @@ it("refuses active Node HTTP diagnostics even when the setting was cleared", () 
   expect(result.stderr).toBe("");
   expect(result.stdout).toBe("");
   expect(result.status).toBe(0);
+});
+
+it.each([
+  {
+    source: "a direct option",
+    args: ["--tls-keylog=fixture.keys"],
+    startupEnv: {},
+  },
+  {
+    source: "a direct underscore option",
+    args: ["--tls_keylog", "fixture.keys"],
+    startupEnv: {},
+  },
+  {
+    source: "an inherited option",
+    args: [],
+    startupEnv: { NODE_OPTIONS: "--tls-keylog=fixture.keys" },
+  },
+  {
+    source: "an inherited quoted option",
+    args: [],
+    startupEnv: { NODE_OPTIONS: String.raw`"--tls\_keylog" "fixture keys"` },
+  },
+  {
+    source: "a Node config file",
+    args: ["--config-file=node.config.json"],
+    startupEnv: {},
+  },
+  {
+    source: "a Node environment file",
+    args: ["--env-file=launch.env"],
+    startupEnv: {},
+  },
+])("refuses TLS key logging from $source", async ({ args, startupEnv }) => {
+  await writeFile(
+    join(directory, "node.config.json"),
+    JSON.stringify({ nodeOptions: { "tls-keylog": "fixture.keys" } }),
+  );
+  await writeFile(
+    join(directory, "launch.env"),
+    "NODE_OPTIONS=--tls-keylog=fixture.keys\n",
+  );
+  const files = (await readdir(directory)).sort();
+  const runner = new URL("../evals/live/run.ts", import.meta.url);
+  const script = `
+    import { runLiveEvals } from ${JSON.stringify(runner.href)};
+    const passed = await runLiveEvals({
+      OPENCHARTER_LIVE_EVALS: "1",
+      get OPENCHARTER_EVAL_ATTEMPT() {
+        throw new Error("TLS logging was not rejected before reading settings.");
+      },
+    }, "", () => {});
+    if (passed) process.exitCode = 1;
+  `;
+  const result = spawnSync(
+    process.execPath,
+    [...args, "--input-type=module", "-e", script],
+    { cwd: directory, encoding: "utf8", env: startupEnv },
+  );
+  expect(result.status).toBe(0);
+  expect(result.stderr.length).toBe(0);
+  expect(result.stdout.length).toBe(0);
+  expect((await readdir(directory)).sort()).toEqual(files);
 });
 
 it("refuses a well-formed configuration without local billing evidence", async () => {

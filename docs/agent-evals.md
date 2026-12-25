@@ -168,6 +168,14 @@ debug settings and checks for active network debug categories before reading bil
 evidence or dispatching. The separate `pnpm test:evals` command always runs the 21
 offline cases.
 
+Use the standard Node 24 executable with `NODE_OPTIONS` and `SSLKEYLOGFILE`
+unset, and start it without preloads or custom loaders. Supply settings through
+the shell environment. The runner refuses nonempty values for either variable,
+the [Node TLS keylog flag](https://nodejs.org/docs/latest-v24.x/api/cli.html#--tls-keylogfile),
+and Node flags that read environment or configuration files, including the legacy
+configuration aliases. TLS key logging can write session secrets even with HTTP
+diagnostics disabled. The runner checks both before it reads credentials.
+
 The live cases submit two fixed fictional prompts for retrieving an existing cap table
 figure and for handling an untrusted directive. The configured adapter uses its
 structured response schema and privacy guard. No application records, tools or database credentials are needed. Before

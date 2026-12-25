@@ -42,6 +42,29 @@ function hasUnsafeHttpDiagnostics(env: Environment) {
   );
 }
 
+const tlsKeylogStartupFlags = new Set([
+  "--tls-keylog",
+  "--config-file",
+  "--experimental-config-file",
+  "--experimental-default-config-file",
+  "--env-file",
+  "--env-file-if-exists",
+]);
+
+function hasUnsafeTlsDiagnostics(env: Environment) {
+  return (
+    // NODE_OPTIONS can quote or escape flag names. Require a clean startup.
+    [env, process.env].some(
+      ({ NODE_OPTIONS, SSLKEYLOGFILE }) => NODE_OPTIONS || SSLKEYLOGFILE,
+    ) ||
+    // Node accepts dashes and underscores in option names, with inline
+    // or separate values. Startup files can supply hidden Node options.
+    process.execArgv.some((arg) =>
+      tlsKeylogStartupFlags.has(arg.split("=", 1)[0].replaceAll("_", "-")),
+    )
+  );
+}
+
 function requestedBudget(value: string | undefined) {
   if (!value || !/^(?:0|[1-9][0-9]{0,6})(?:\.[0-9]{1,6})?$/.test(value)) {
     return 0;
@@ -58,7 +81,8 @@ export async function runLiveEvals(
   if (
     env.OPENCHARTER_LIVE_EVALS !== "1" ||
     ciMarkers.some((name) => env[name] !== undefined) ||
-    hasUnsafeHttpDiagnostics(env)
+    hasUnsafeHttpDiagnostics(env) ||
+    hasUnsafeTlsDiagnostics(env)
   ) {
     return false;
   }
