@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #375 at f9bd923. Hosted run 51783760589 passed. Independent review assigned. Strict shared contract for T131 and T135 with one bounded JSON response and exact viewer binding.
 
 - changes_requested — Round 1 on PR #375. Undecided cancellation requires a cancelled run. Chain and byte limit tests also failed on other grounds.
+
+- changes_requested — Fix 1 assigned at f9bd923. Bind cancellation to run or decision provenance and isolate chain length and byte limit checks using valid fixtures.
