@@ -17,6 +17,10 @@ vi.mock(
   () => import("../../../../../../packages/core/src/agent-startup.fixture.ts"),
 );
 vi.mock("server-only", () => ({}));
+vi.mock("@opencharter/core/server/agent-verified-fetch", () => ({
+  createAgentSupabaseFetch: () => (input: URL, init: RequestInit) =>
+    fetch(input, { ...init, redirect: "error" }),
+}));
 vi.mock("../../../auth/config.ts", () => ({
   supabaseConfig: () => ({ url: "https://supabase.example", key: "test-key" }),
 }));

@@ -11,8 +11,8 @@ import {
 import { utcTimestamp } from "../../compliance/schemas.ts";
 import type { ComplianceReadControls } from "../../compliance/access.ts";
 import {
+  createAgentSupabaseTransport,
   requestAgentRunJson,
-  requireSafeAgentSupabaseTransport,
   type RunActivity,
   type RunConnection,
 } from "../run/transport.ts";
@@ -43,10 +43,15 @@ function fact(row: Obligation): Obligations[number] {
   };
 }
 
-export const readAgentObligation: typeof getObligation = (...args) => {
-  requireSafeAgentSupabaseTransport();
-  return getObligation(...args);
-};
+export function readAgentObligation(
+  input: Parameters<typeof getObligation>[0],
+  controls: ComplianceReadControls,
+) {
+  return getObligation(input, {
+    ...controls,
+    ...createAgentSupabaseTransport(),
+  });
+}
 
 export async function readExactObligation(
   { obligationId, revision, status }: ExactSelection,
@@ -63,15 +68,15 @@ async function readSelectedList(
   status: ListSelection["status"],
   controls: ComplianceReadControls,
 ) {
+  const readControls = { ...controls, ...createAgentSupabaseTransport() };
   const facts: Obligations = [];
   let cursor: { dueOn: string; id: string } | undefined;
   // Even a short response can have more rows under a lower Data API row cap.
   while (facts.length <= factLimit) {
     controls.signal.throwIfAborted();
-    requireSafeAgentSupabaseTransport();
     const { items } = await listObligations(
       { cursor, status, limit: factLimit + 1 - facts.length },
-      controls,
+      readControls,
     );
     if (!items.length) return facts;
     facts.push(...items.map(fact));

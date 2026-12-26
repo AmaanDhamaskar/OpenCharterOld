@@ -4,8 +4,7 @@ import { decodeProposalJsonBytes } from "@opencharter/equity/server";
 import { z } from "zod";
 import { supabaseConfig } from "../../auth/config.ts";
 import { getEquityWorkerSession } from "../../auth/session.ts";
-import { fetchFromSupabase } from "../../auth/supabase.ts";
-import { requireSafeAgentSupabaseTransport } from "../run/transport.ts";
+import { createAgentSupabaseTransport } from "../run/transport.ts";
 import { id, timestamp } from "./contracts.ts";
 
 export class LostApprovalReply extends Error {}
@@ -121,12 +120,13 @@ export async function openAdministrator(
   const config = supabaseConfig();
   if (!config) throw new Error("unavailable");
   const { url, key } = config;
+  signal.throwIfAborted();
+  const { checkBeforeFetch, requestFetch } = createAgentSupabaseTransport(url);
   const check = () => {
     signal.throwIfAborted();
-    requireSafeAgentSupabaseTransport();
+    checkBeforeFetch();
   };
-  check();
-  const session = await getEquityWorkerSession(signal, check);
+  const session = await getEquityWorkerSession(signal, check, requestFetch);
   check();
   if (session.status !== "authorized" || session.companyId !== companyId)
     throw new Error("unavailable");
@@ -152,10 +152,11 @@ export async function openAdministrator(
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
       cache: "no-store",
+      redirect: "error",
       signal,
       body: body === undefined ? undefined : JSON.stringify(body),
     };
-    const response = await fetchFromSupabase(new URL(path, url), options).catch(
+    const response = await requestFetch(new URL(path, url), options).catch(
       () => {
         throw new LostApprovalReply();
       },

@@ -14,8 +14,9 @@ vi.mock("../../auth/config.ts", () => ({
   supabaseConfig: () => ({ url: "https://supabase.example", key: "test-key" }),
 }));
 vi.mock("../../auth/session.ts", () => ({ getEquityWorkerSession }));
-vi.mock("../../auth/supabase.ts", () => ({
-  fetchFromSupabase: (...args: Parameters<typeof fetch>) => fetch(...args),
+vi.mock("@opencharter/core/server/agent-verified-fetch", () => ({
+  createAgentSupabaseFetch: () => (input: URL, init: RequestInit) =>
+    fetch(input, { ...init, redirect: "error" }),
 }));
 
 function fixtureId(n: number) {

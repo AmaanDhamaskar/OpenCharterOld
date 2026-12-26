@@ -1,9 +1,8 @@
 import "server-only";
 
 import { decodeProposalJsonBytes } from "@opencharter/equity/server";
-import { fetchFromSupabase } from "../../auth/supabase.ts";
 import {
-  requireSafeAgentSupabaseTransport,
+  createAgentSupabaseTransport,
   type RunActivity,
   type RunConnection,
 } from "../run/transport.ts";
@@ -36,8 +35,8 @@ export async function requestFindingJson(
 ) {
   const limit = name === "list_workspace_findings" ? 40 * 1024 : 4 * 1024;
   check();
-  requireSafeAgentSupabaseTransport();
-  const response = await fetchFromSupabase(
+  const { requestFetch } = createAgentSupabaseTransport(url);
+  const response = await requestFetch(
     new URL("/rest/v1/rpc/" + name, url),
     {
       method: "POST",
@@ -51,6 +50,7 @@ export async function requestFindingJson(
         Prefer: "handling=strict, timezone=UTC",
       },
       cache: "no-store",
+      redirect: "error",
       signal,
       body: JSON.stringify(inputs),
     },

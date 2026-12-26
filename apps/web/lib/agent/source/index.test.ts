@@ -21,8 +21,9 @@ vi.mock("../../auth/config.ts", () => ({
 vi.mock("../../auth/session.ts", () => ({
   getEquityWorkerSession: mocks.session,
 }));
-vi.mock("../../auth/supabase.ts", () => ({
-  fetchFromSupabase: (...args: Parameters<typeof fetch>) => fetch(...args),
+vi.mock("@opencharter/core/server/agent-verified-fetch", () => ({
+  createAgentSupabaseFetch: () => (input: URL, init: RequestInit) =>
+    fetch(input, { ...init, redirect: "error" }),
 }));
 vi.mock("../evidence/ledger.ts", () => ({ readSelectedLedger: mocks.ledger }));
 vi.mock("../../vault/listing.ts", () => ({ getVaultVersion: mocks.version }));

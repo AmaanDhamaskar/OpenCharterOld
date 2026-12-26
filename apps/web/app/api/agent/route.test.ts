@@ -46,8 +46,9 @@ vi.mock("server-only", () => ({}));
 vi.mock("../../../lib/auth/session.ts", () => ({
   getEquityWorkerSession: mocks.session,
 }));
-vi.mock("../../../lib/auth/supabase.ts", () => ({
-  fetchFromSupabase: (...args: Parameters<typeof fetch>) => fetch(...args),
+vi.mock("@opencharter/core/server/agent-verified-fetch", () => ({
+  createAgentSupabaseFetch: () => (input: URL, init: RequestInit) =>
+    fetch(input, { ...init, redirect: "error" }),
 }));
 vi.mock("../../../lib/compliance/operations.ts", () => ({
   getObligation: mocks.obligation,
