@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T34-invitation-storage |
 | Base | milestone/M4 |
 | Depends on | T10, T13 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind guest verifiers to the immutable assignment and precise T13 scope with irreversible transitions. Use isolated rollback-only fixtures.
 
 - in_review — PR #426 at fe5cc07. Hosted run 52011761482 passed. Independent review assigned. Verify exact scope, expiry and retention including independent ACL and RLS probes.
+
+- changes_requested — Round 1 on PR #426. An expired or consumed invitation may still have a live challenge or session.
