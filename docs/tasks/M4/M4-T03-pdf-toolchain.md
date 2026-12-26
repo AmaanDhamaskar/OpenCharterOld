@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T03-pdf-toolchain |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 228757b. Verify stable prehashed CMS issuance and independent PDF coverage checks. Keep digests out of arguments and logs. Document isolation and failure tests for both parsing and rendering.
 
 - in_review — PR #403 at 6c5e2a3. Hosted run 51956468833 passed. Independent review assigned. Round 3 verifies OpenSSL digest signing, independent PDFBox checks and separate browser worker denial tests.
+
+- changes_requested — Round 3 on PR #403. Download evidence and parser readiness need explicit checks. Pin a released Java distribution.
