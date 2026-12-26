@@ -188,8 +188,8 @@ begin
   perform pg_temp.deny_signing_recipient(pg_temp.insert_signing_recipient(candidate || '{"mode":"sealed"}'),
     '23503', 'mode conflicts with the envelope');
   perform pg_temp.deny_signing_recipient(pg_temp.insert_signing_recipient(next_review_recipient || jsonb_build_object(
-    'assignment_id', gen_random_uuid(), 'purpose', 'secure-send', 'role', 'viewer')),
-    '23503', 'purpose conflicts with the envelope');
+    'assignment_id', gen_random_uuid(), 'principal_id', gen_random_uuid(), 'contact_version_id', gen_random_uuid(),
+    'purpose', 'secure-send', 'role', 'viewer')), '23503', 'purpose conflicts with the envelope');
 
   foreach bad in array array[
     'null'::jsonb, '[]'::jsonb, contact_wrap - 'nonce', contact_wrap - 'ciphertext', contact_wrap - 'tag',
