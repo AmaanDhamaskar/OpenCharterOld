@@ -110,8 +110,15 @@ export function getVaultSessionTransport(
     return null;
   const origin = URL.parse(configuredOrigin);
   if (!origin) return null;
-  const send =
-    mode === "agent" ? createAgentSupabaseFetch(origin.origin) : null;
+  let send: typeof fetch;
+  try {
+    send =
+      mode === "agent"
+        ? createAgentSupabaseFetch(origin.origin)
+        : (...args) => fetch(...args);
+  } catch {
+    return null;
+  }
 
   const request = (
     path: VaultSessionPath,
@@ -121,14 +128,10 @@ export function getVaultSessionTransport(
   ): Promise<SessionResponse> => {
     const url = new URL(path, origin);
     if (params) url.search = params.toString();
-    const response = fetchSupabase(
-      send ?? fetch,
-      url,
-      publicKey,
-      accessToken,
-      signal,
-    );
-    return send ? response.catch(() => ({ status: 503 })) : response;
+    const response = fetchSupabase(send, url, publicKey, accessToken, signal);
+    return mode === "agent"
+      ? response.catch(() => ({ status: 503 }))
+      : response;
   };
   return { url: origin.origin, key: publicKey, request };
 }
@@ -142,8 +145,9 @@ export function createVaultSessionRequest(
 
 export function createSupabaseVaultAuthorizer(
   env: NodeJS.ProcessEnv,
+  mode?: VaultSessionMode,
 ): VaultAuthorizer | null {
-  const request = createVaultSessionRequest(env);
+  const request = createVaultSessionRequest(env, mode);
   if (!request) return null;
 
   return async ({ userId, companyId, accessToken }, signal) => {

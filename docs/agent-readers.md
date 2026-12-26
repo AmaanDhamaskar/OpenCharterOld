@@ -73,13 +73,24 @@ opt into the same guard on the shared native service-role RPC transport for
 extraction status, audited derivatives and term decisions. The worker selects
 these protections through its adapter configuration and call sites. Guard
 failures use the existing unavailable responses.
+When the Agent evidence or source route reopens a Vault citation, the web
+server sends a `review` with `currentOnly: true` to the worker's `/vault` route.
+The worker validates that review before Auth. It verifies the actor and company
+membership with the protected session transport, then uses the guarded,
+commit-only Vault service client for the extraction status, audited derivatives,
+term decisions and final status and authority check. A missing commit-only
+gateway or a failed transport check returns an empty unavailable response.
+Checks run before each request, including the final status check.
+
 The Core Equity ledger reader issues its own requests for the ledger snapshot.
 
 Use HTTPS with a trusted certificate for remote Supabase. Protected session
 fetch opens a fresh verified connection for each HTTPS request and refuses
 `NODE_TLS_REJECT_UNAUTHORIZED=0`. The shared native RPC clients require
-certificate verification explicitly. Plain HTTP is limited to `127.0.0.1`
-for local development. The existing response limits apply.
+certificate verification explicitly. Current-only citation review also checks
+`NODE_TLS_REJECT_UNAUTHORIZED` before each HTTPS service request. Plain HTTP is
+limited to `127.0.0.1` for local development. The existing response limits
+apply.
 
 Run the protected Agent operations on Linux with readable `/proc/self/environ`.
 Start the worker with Node network diagnostics and TLS key logging disabled

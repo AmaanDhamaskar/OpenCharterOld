@@ -1,5 +1,5 @@
 import { decideResponseSchema, reviewResponseSchema } from "@opencharter/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { openTermDecisionPayload } from "./term-decision-payloads.ts";
 import {
   createdAt,
@@ -14,6 +14,10 @@ import {
   submissionId,
   userId,
 } from "./term-review-fixtures.ts";
+
+vi.mock("../../../../packages/core/src/agent-startup-env.ts", () => ({
+  readAgentStartupEnvironment: () => Buffer.alloc(0),
+}));
 
 async function expectFailure(response: Response, status: number) {
   expect(response.status).toBe(status);
@@ -104,7 +108,7 @@ describe("worker term review", () => {
         await f.post("review", { ...reviewRequest, currentOnly: true }),
         503,
       );
-      expect(f.calls).toEqual([]);
+      expect(f.requests).toEqual([]);
       expect(f.unwrapCompanyKey).not.toHaveBeenCalled();
 
       f.access.current = false;
