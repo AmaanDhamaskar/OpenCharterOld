@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T31-format-coverage |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Prioritize active code including signing paths within existing diagnostic bounds. Preserve M2-T98 redaction and all required checks.
 
 - in_review — PR #419 at 45e3886. Hosted run 51995995436 passed. Independent review assigned. Verify bounded diagnostics, safe path selection and redaction, and preserved lint behavior.
+
+- changes_requested — Round 1 on PR #419. Repeated lines beyond the alignment window cause misleading additional formatting locations.
