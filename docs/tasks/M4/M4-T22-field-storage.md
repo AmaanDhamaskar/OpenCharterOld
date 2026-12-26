@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T22-field-storage |
 | Base | milestone/M4 |
 | Depends on | T21 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Field constraints follow exact recipient grants.
 
 - in_progress — Enforce signer role, document grant and valid page geometry on the exact review. Isolate SQL fixtures from later suites using the T21 rollback pattern.
+
+- in_review — PR #418 at 475a7f0. Hosted run 51995557579 passed. Independent review assigned. Verify exact role, grant and source bindings, geometry, immutable slots and all role denials.
