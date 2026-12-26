@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #409 at 6944eb0. Hosted run 51969498924 passed. Independent review assigned. Check the header, exact immutable review bindings, mode isolation and four-operation RLS tests.
 
 - changes_requested — Round 1 on PR #409. Isolate update and delete policy tests from select and check each history trigger independently.
+
+- changes_requested — Fix 1 assigned at 6944eb0. Use constant assignment and unconditional delete against synthetic fixtures only in rollback tests. For finding 2 never issue TRUNCATE. Assert each table's enabled BEFORE TRUNCATE statement trigger, event, condition and exact shared rejection function in pg_catalog. Prove that function raises the expected SQLSTATE through safe mutation-denial tests.
