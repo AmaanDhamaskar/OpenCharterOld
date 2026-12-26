@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T13-guest-credentials |
 | Base | milestone/M4 |
 | Depends on | T01 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Prepare the invitation, independent code and session primitives.
+
+- in_progress — Implement guest credentials. Follow ADR 0033. Bind final candidate access to the attempt, distinct from initial signing or view-only access. Record the contract in ADR 0034.
