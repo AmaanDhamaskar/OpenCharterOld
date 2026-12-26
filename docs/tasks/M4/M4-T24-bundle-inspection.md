@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T24-bundle-inspection |
 | Base | milestone/M4 |
 | Depends on | T23 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #420. Constrain RSA algorithm parameters and bound the supported key structure before importing replacements.
 
 - changes_requested — Fix 1 assigned at dbc183a. Address both findings. Use the conservative two-prime format and explicit parameter and size limits before import. Keep cryptographic operations in OpenSSL and add hosted regression coverage.
+
+- in_review — PR #420 at 126e0bb. Hosted run 52000904390 passed. Independent review assigned. Verify the restricted key format, pre-import validation, controls and the full bundle inspection path.
