@@ -28,7 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Bind version, tenant, envelope, revision, exact resource and purpose to the ciphertext. Cover input PDF, entered fields, sealed PDF output for standard envelopes, certificate and private metadata with distinct contexts. Distinguish protected routing metadata for sealed delivery from sealed content, which can never use a server-recoverable key.
+- [ ] Bind format and key version, tenant and envelope GUIDs, immutable review revision GUID, exact resource GUID and purpose to the ciphertext. Cover input PDF, entered fields, sealed PDF output for standard envelopes, certificate and private metadata with distinct contexts. Reject sealed envelope content in this standard-only helper. Routing metadata for sealed delivery will have its own key boundary. Apply conservative per-purpose byte limits, including an 8 MiB source limit and a maximum 24 MiB for a completed standard PDF.
 - [ ] Strictly validate context and bytes, enforce documented bounds before allocation, and return safe errors. Test wrong resource, purpose, version, key, company, envelope, malformed byte views, tampering, replay to a different revision and interchange with Agent and Vault payloads. Verify exact binary round trips for synthetic fixtures.
 - [ ] Document the format, per-purpose limits, key ownership and clearing. Reuse the shared cipher without altering existing ciphertext formats.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Use T05 keys for standard payload protection.
+
+- todo — Use the immutable revision GUID and separate key version. Keep sealed routing metadata in a separate boundary.

@@ -16,7 +16,7 @@ Lay the private company-scoped storage foundation for immutable reviewed envelop
 
 ## Scope
 
-One additive migration after the M3 sequence in supabase/migrations, rollback-only tests in supabase/tests and docs/signing-storage.md. Start with the envelope header and mode/key constraints. Leave children, authorizing operations, audit events and service RPCs for later tasks. Follow decision 0027 and T02. Reuse T05's exact standard wrap representation and T08's sealed public parameters. Separate server-protected delivery metadata from sealed content. Ensure tenant IDs, envelope IDs and immutable revision semantics match the accepted helpers.
+One additive migration after the M3 sequence in supabase/migrations, rollback-only tests in supabase/tests and docs/signing-storage.md. Start with the envelope header and mode/key constraints. Leave children, authorizing operations, audit events and service RPCs for later tasks. Follow decision 0027 and T02. Reuse T05's exact standard wrap representation and T08's sealed public parameters. Separate server-protected delivery metadata from sealed content. Keep the company and envelope GUID identity separate from a review revision GUID. Bind each immutable review GUID to its exact positive revision number (up to 2147483647) scoped to this envelope. Reserve a valid tenant-qualified reference to both forms for T06 events and T08 sealed access. Use the separate key version for standard wraps.
 
 ## May touch
 
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — First migration in the signing sequence.
 
 - todo — Wait for T05 and T08 as well as T01 and T02. Match both key formats in the first migration.
+
+- todo — Bind review revision GUIDs and numbers together across the event and encryption formats.
