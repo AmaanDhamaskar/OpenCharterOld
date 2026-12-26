@@ -125,9 +125,15 @@ export function withAgentPageTransport<T>(
   mode: FinancingQuestionMode = "agent",
 ) {
   return withAgentRunDeadline(cancellation, async ({ signal, check }) => {
-    const refusal = mode === "offline" ? Promise.withResolvers<never>() : null;
+    let onRefusal: ((error: AgentRunError) => void) | undefined;
+    const refusal =
+      mode === "offline"
+        ? new Promise<never>((_, reject) => {
+            onRefusal = reject;
+          })
+        : null;
     const transport = refusal
-      ? createOfflineQuestionTransport(origin, refusal.reject)
+      ? createOfflineQuestionTransport(origin, onRefusal)
       : createFinancingQuestionTransport(mode, origin);
     function checkBeforeFetch() {
       check();
