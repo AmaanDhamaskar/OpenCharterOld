@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T09-recipient-storage |
 | Base | milestone/M4 |
-| Depends on | T04, T07, T14 |
+| Depends on | T04, T07, T14, T15 |
 | Requirements | SIG-1, SIG-2, SIG-4, SIG-5, SIG-9, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Second migration after the header and draft plan.
 
 - todo — Also wait for T07 and T14. Match payload contexts and keep document grants distinct from field assignments.
+
+- todo — Also depends on M4-T15. Use the protected delivery metadata format for contacts in either mode.

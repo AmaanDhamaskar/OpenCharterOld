@@ -1,0 +1,43 @@
+# M4-T15 Encrypt private delivery and signing evidence separately
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T15-signing-metadata |
+| Base | milestone/M4 |
+| Depends on | T01, T05 |
+| Requirements | SIG-2, SIG-4, SIG-5, SIG-7, SIG-9, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give both modes a narrow worker-only way to protect delivery contacts and private signing evidence. Keep identity evidence separate from sealed material shared with signers.
+
+## Scope
+
+Internal packages/signing/src/signing-metadata.ts and directly related modules, tests and ADR 0035. Use shared payload encryption under the company key in a distinct domain. Only routing and evidence that the deployment must know may enter this boundary. No server-decryptable sealed content, generic arbitrary bytes, package exports, storage, network, analytics or UI.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Define strictly validated, bounded projections for the intended contact and server-observed signing evidence, with address provenance and explicit unavailable handling. Bind each authenticated ciphertext to exact company, envelope, immutable review GUID, mode, assignment and resource purpose. Keep personal contact and IP data out of public fields. Do not admit arbitrary documents, field values, passphrases, guest credentials or viewer analytics into these schemas.
+- [ ] Reject missing or substituted identity, mode, purpose, company, assignment, evidence resource or revision. Reject unknown fields, malformed representations, tampering, over-limit data and interchange with other encrypted formats. Use safe failures. Test both modes, including failure with a synthetic shared sealed key. Test cleanup of owned private byte buffers.
+- [ ] Document which private evidence the deployment can read and what remains exclusively browser-held. Keep signed-action IP provenance and guest analytics separate. Specify who must independently authenticate the inputs and commit audited access before disclosure.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Protect only the routing and private evidence required by the deployment.

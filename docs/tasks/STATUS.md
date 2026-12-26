@@ -481,6 +481,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T12](M4/M4-T12-provider-interface.md) | Define the provider boundary for signing and secure send | todo | `task/M4-T12-provider-interface` | 0 | Define the provider boundary without enabling external services. |
 | [M4-T13](M4/M4-T13-guest-credentials.md) | Create scoped guest invitation, challenge and session credentials | todo | `task/M4-T13-guest-credentials` | 0 | Prepare the invitation, independent code and session primitives. |
 | [M4-T14](M4/M4-T14-placement-checks.md) | Reject obscured or ambiguous field placements | done | `task/M4-T14-placement-checks` | 1 | PR #404 squash-merged at 8fa1155. Round 1 approved. All 194,481 independently checked rectangle pairs agreed. Require this check before immutable review and finalization. |
+| [M4-T15](M4/M4-T15-signing-metadata.md) | Encrypt private delivery and signing evidence separately | todo | `task/M4-T15-signing-metadata` | 0 | Protect only the routing and private evidence required by the deployment. |
+| [M4-T16](M4/M4-T16-document-grants.md) | Require exact document grants for each recipient | todo | `task/M4-T16-document-grants` | 0 | Check exact recipients and documents before sharing. |
+| [M4-T17](M4/M4-T17-field-submissions.md) | Validate one signer's completed fields | todo | `task/M4-T17-field-submissions` | 0 | Bind all five entered field kinds to a single signer. |
 
 ## Local verification environment
 
