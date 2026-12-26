@@ -1,0 +1,43 @@
+# M4-T20 Separate sealed sources, renditions and candidates
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T20-sealed-resource-bindings |
+| Base | milestone/M4 |
+| Depends on | T08, T11 |
+| Requirements | SIG-4, SIG-5, SIG-6 |
+| Security-sensitive | yes |
+
+## Goal
+
+Prevent a sealed candidate, normalized rendition or original from being opened as a different type of file, even when someone accidentally reuses an artifact identifier.
+
+## Scope
+
+Internal packages/signing/src/sealed/ and related tests, docs/signing-sealed-resources.md and decision 0036. Consume T08 and T11. No changes to existing ciphertext interpretation, public exports, production transport, app or server keys.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Bind separate purposes for the original, normalized review rendition, field submission, frozen candidate and released final file. Supply authorized immutable context outside ciphertext. Keep tenant, revision, resource and exact finalization bindings unambiguous. Preserve compatibility with the accepted profile for earlier purposes. Prevent aliasing and downgrade.
+- [ ] Apply the smaller of the documented PDF and payload limits before expensive work. Require fresh immutable artifact IDs. Document exactly which bindings require later authenticated metadata and receipt checks. No shared content key for restricted evidence.
+- [ ] Verify independent wrapping and recovery, all cross-purpose denials with coincident IDs, revision changes, changed authorization contexts, malformed inputs, wrong keys, upper bounds and unchanged recovery of existing profile 1 data. No new dependencies or sensitive failure output.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Bind candidate and review artifact categories after the sealed profile is reconciled.

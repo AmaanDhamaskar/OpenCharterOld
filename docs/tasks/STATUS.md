@@ -484,6 +484,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T15](M4/M4-T15-signing-metadata.md) | Encrypt private delivery and signing evidence separately | in_progress | `task/M4-T15-signing-metadata` | 0 | Keep address routing and trusted IP evidence in narrow encrypted metadata projections for both modes. Exclude all sealed content. Record ADR 0035. |
 | [M4-T16](M4/M4-T16-document-grants.md) | Require exact document grants for each recipient | todo | `task/M4-T16-document-grants` | 0 | Check exact recipients and documents before sharing. |
 | [M4-T17](M4/M4-T17-field-submissions.md) | Validate one signer's completed fields | todo | `task/M4-T17-field-submissions` | 0 | Bind all five entered field kinds to a single signer. |
+| [M4-T18](M4/M4-T18-issuer-runtime.md) | Qualify the pinned OpenSSL runtime for signing | todo | `task/M4-T18-issuer-runtime` | 0 | Provision the stable native prerequisite before implementing the issuer. |
+| [M4-T19](M4/M4-T19-seal-reservation.md) | Encode and verify the exact PDF seal reservation | todo | `task/M4-T19-seal-reservation` | 0 | Agree on exact bytes for the unencrypted PDF signature token. |
+| [M4-T20](M4/M4-T20-sealed-resource-bindings.md) | Separate sealed sources, renditions and candidates | todo | `task/M4-T20-sealed-resource-bindings` | 0 | Bind candidate and review artifact categories after the sealed profile is reconciled. |
 
 ## Local verification environment
 
