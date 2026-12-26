@@ -32,7 +32,7 @@ returns text language sql as $$
     p_row ->> 'company_id', p_row ->> 'envelope_id', p_row ->> 'review_revision_id',
     p_row ->> 'review_revision_number', p_row ->> 'assignment_id', p_row ->> 'principal_id',
     p_row ->> 'contact_version_id', p_row ->> 'purpose', p_row ->> 'mode', p_row ->> 'role',
-    p_row ->> 'routing', p_row ->> 'serial_slot', p_row ->> 'wrapped_delivery_contact'
+    p_row ->> 'routing', p_row ->> 'serial_slot', p_row -> 'wrapped_delivery_contact'
   );
 $$;
 
@@ -192,7 +192,8 @@ begin
     'purpose', 'secure-send', 'role', 'viewer')), '23503', 'purpose conflicts with the envelope');
 
   foreach bad in array array[
-    'null'::jsonb, '[]'::jsonb, contact_wrap - 'nonce', contact_wrap - 'ciphertext', contact_wrap - 'tag',
+    'null'::jsonb, '[]'::jsonb, to_jsonb(contact_wrap::text),
+    contact_wrap - 'nonce', contact_wrap - 'ciphertext', contact_wrap - 'tag',
     contact_wrap || '{"extra":""}', contact_wrap || '{"formatVersion":"1"}', contact_wrap || '{"formatVersion":2}',
     contact_wrap || '{"nonce":123}', contact_wrap || '{"ciphertext":12345}', contact_wrap || '{"ciphertext":""}',
     contact_wrap || '{"ciphertext":"A"}', contact_wrap || '{"ciphertext":"AB"}',
