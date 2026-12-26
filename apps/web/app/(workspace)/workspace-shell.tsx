@@ -18,7 +18,6 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { signOut } from "../sign-in/actions";
 import { AssistantDock } from "./assistant-dock";
 
 function getBreadcrumb(pathname: string, groups: readonly SidebarGroup[]) {
@@ -219,7 +218,8 @@ export function WorkspaceShell({
             </Button>
             <form
               id="workspace-sign-out"
-              action={signOut}
+              action="/api/auth/sign-out"
+              method="post"
               onSubmit={() => setAgentOpen(false)}
             >
               <Button variant="quiet" type="submit">

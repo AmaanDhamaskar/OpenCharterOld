@@ -2,14 +2,13 @@ import "server-only";
 
 import { createStandaloneSupabaseFetch } from "@opencharter/core/server/standalone-verified-fetch";
 import { createServerClient } from "@supabase/ssr";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import {
   AgentRunError,
   createAgentSupabaseTransport,
   withAgentRunDeadline,
 } from "../agent/run/request-transport.ts";
 import {
-  agentWorkspaceHeader,
   financingQuestionMode,
   offlineQuestionEntry,
   sharedWorkspaceEntry,
@@ -17,8 +16,18 @@ import {
 import { supabaseConfig } from "./config.ts";
 import { authCookieOptions, fetchFromSupabase } from "./supabase.ts";
 
-const authCookieName =
-  /^(sb-[a-z0-9_-]+-auth-token)(?:-user|-code-verifier|-flows-code-verifier|-flow-[A-Za-z0-9_-]{8,64}-code-verifier)?(?:\.\d+)?$/u;
+const authStorageKey = /^sb-(?:[a-z0-9_-]+|\[[0-9a-f:]+\])-auth-token/u;
+const authCookieSuffix =
+  /^(?:-user|-code-verifier|-flows-code-verifier|-flow-[A-Za-z0-9_-]{8,64}-code-verifier)?(?:\.\d+)?$/u;
+
+function isAuthCookie(name: string, configuredKey?: string) {
+  const storageKey = configuredKey ?? authStorageKey.exec(name)?.[0];
+  return (
+    storageKey !== undefined &&
+    name.startsWith(storageKey) &&
+    authCookieSuffix.test(name.slice(storageKey.length))
+  );
+}
 
 function signOutTransport(origin: string, entry: string | null) {
   if (entry === sharedWorkspaceEntry)
@@ -41,7 +50,7 @@ function signOutTransport(origin: string, entry: string | null) {
   return createAgentSupabaseTransport(origin);
 }
 
-export async function signOutSession() {
+export async function signOutSession(entry: string | null) {
   const config = supabaseConfig();
   const cancellation = new AbortController();
   let cookieStore: ReturnType<typeof cookies> | undefined;
@@ -50,8 +59,6 @@ export async function signOutSession() {
       await withAgentRunDeadline(
         cancellation.signal,
         async ({ signal, check }) => {
-          const entry = (await headers()).get(agentWorkspaceHeader);
-          check();
           const { requestFetch, checkBeforeFetch } = signOutTransport(
             config.url,
             entry,
@@ -125,8 +132,7 @@ export async function signOutSession() {
     : undefined;
   const store = await (cookieStore ?? cookies());
   for (const { name } of store.getAll()) {
-    const match = authCookieName.exec(name);
-    if (match && (!storageKey || match[1] === storageKey)) {
+    if (isAuthCookie(name, storageKey)) {
       store.set(name, "", {
         ...authCookieOptions(),
         path: "/",

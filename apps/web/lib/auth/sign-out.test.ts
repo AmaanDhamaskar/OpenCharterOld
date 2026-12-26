@@ -1,3 +1,4 @@
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -19,6 +20,8 @@ vi.mock("../../../../packages/core/src/agent-startup-env.ts", () => ({
 }));
 
 const origin = "http://127.0.0.1:54321";
+const appUrl = "http://127.0.0.1:3000";
+const signOutPath = "/api/auth/sign-out";
 const marker = "x-opencharter-agent-workspace-entry";
 const storageKey = "sb-127-auth-token";
 const refreshPath = "/auth/v1/token?grant_type=refresh_token";
@@ -74,29 +77,45 @@ function useSession(session = fixtureSession()) {
   jar.set(storageKey + "-flows-code-verifier", "fixture");
 }
 
-function useMarker(entry: string | null) {
-  headers.mockResolvedValue(new Headers(entry ? { [marker]: entry } : {}));
-}
-
-async function proxyMarker(path: string) {
-  const { proxy } = await import("../../proxy.ts");
-  const request = new NextRequest(new URL(path, "http://127.0.0.1:3000"), {
+function signOutRequest(
+  page: string | null = "/inbox",
+  overrides: Record<string, string> = {},
+) {
+  return new NextRequest(new URL(signOutPath, appUrl), {
     method: "POST",
-    headers: { [marker]: "shared" },
+    headers: {
+      Origin: appUrl,
+      Host: new URL(appUrl).host,
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "navigate",
+      "Sec-Fetch-Dest": "document",
+      ...(page && { Referer: new URL(page, appUrl).href }),
+      ...overrides,
+    },
+    body: "workspace=shared",
   });
-  expect((await proxy(request)).status).toBe(200);
-  return request.headers.get(marker);
 }
 
-async function submitSignOut() {
-  const { signOut } = await import("../../app/sign-in/actions.ts");
-  await expect(signOut()).rejects.toThrow("redirect to /sign-in");
-  expect([...jar.keys()]).toEqual(["other-cookie"]);
-  expect(setCookie).toHaveBeenCalledTimes(4);
+async function postSignOut(request = signOutRequest()) {
+  const { POST } = await import("../../app/api/auth/sign-out/route.ts");
+  return POST(request);
+}
+
+function expectCookieExpiry(remaining = ["other-cookie"], count = 4) {
+  expect([...jar.keys()]).toEqual(remaining);
+  expect(setCookie).toHaveBeenCalledTimes(count);
   for (const [, value, options] of setCookie.mock.calls) {
     expect(value).toBe("");
     expect(options).toMatchObject({ path: "/", maxAge: 0, httpOnly: true });
   }
+}
+
+async function submitSignOut(request = signOutRequest()) {
+  const response = await postSignOut(request);
+  expect(response.status).toBe(303);
+  expect(response.headers.get("Location")).toBe(appUrl + "/sign-in");
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  expectCookieExpiry();
 }
 
 function requests() {
@@ -122,7 +141,7 @@ function requests() {
 
 beforeEach(() => {
   vi.resetModules();
-  vi.stubEnv("APP_URL", "http://127.0.0.1:3000");
+  vi.stubEnv("APP_URL", appUrl);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", origin);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "fixture-key");
   vi.stubEnv("VAULT_WORKER_ORIGIN", "http://127.0.0.1:4000");
@@ -135,7 +154,7 @@ beforeEach(() => {
     .mockImplementation(async () => new Response(null, { status: 204 }));
   vi.stubGlobal("fetch", gateway);
   cookies.mockReset().mockResolvedValue(cookieStore);
-  useMarker("1");
+  headers.mockReset().mockResolvedValue(new Headers());
   setCookie.mockClear();
   jar.clear();
   jar.set("other-cookie", "retain");
@@ -157,8 +176,7 @@ it.each([
   "/compliance/obligations/fixture?mode=propose",
   "/equity/simulator/question",
 ])("uses verified logout from %s", async (path) => {
-  useMarker(await proxyMarker(path));
-  await submitSignOut();
+  await submitSignOut(signOutRequest(path, { [marker]: "shared" }));
   expect(requests()).toEqual([
     {
       path: logoutPath,
@@ -170,9 +188,8 @@ it.each([
 });
 
 it("keeps ordinary sign-out and its pinned SDK request", async () => {
-  useMarker(await proxyMarker("/equity"));
   vi.stubEnv("NODE_DEBUG", "http");
-  await submitSignOut();
+  await submitSignOut(signOutRequest("/equity"));
   expect(requests()).toEqual([
     {
       path: logoutPath,
@@ -203,16 +220,56 @@ it("verifies refresh and logout for an expired session", async () => {
   ]);
 });
 
+it("clears cookies when protected page preflight refuses Auth", async () => {
+  vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+  const { config, proxy } = await import("../../proxy.ts");
+
+  const signOutRunsThroughProxy = unstable_doesMiddlewareMatch({
+    config,
+    url: signOutPath,
+  });
+  expect(signOutRunsThroughProxy).toBe(false);
+  expect(unstable_doesMiddlewareMatch({ config, url: "/inbox" })).toBe(true);
+  const protectedPost = new NextRequest(new URL("/inbox", appUrl), {
+    method: "POST",
+    headers: { [marker]: "shared" },
+  });
+  expect((await proxy(protectedPost)).status).toBe(503);
+
+  await submitSignOut(signOutRequest("/inbox", { [marker]: "shared" }));
+  expect(gateway).not.toHaveBeenCalled();
+});
+
 it.each([
-  ["1", "NODE_TLS_REJECT_UNAUTHORIZED", "0"],
-  [null, "NODE_DEBUG", "http"],
-  ["unknown", "NODE_DEBUG", "http"],
-  ["offline-question", "NODE_DEBUG", "http"],
-])("refuses a %s marker with unsafe %s", async (entry, setting, value) => {
-  useMarker(entry);
-  useSession(fixtureSession(true));
-  vi.stubEnv(setting, value);
-  await submitSignOut();
+  [null, {}],
+  ["/", {}],
+  ["https://elsewhere.example/equity", {}],
+  ["/equity", { "Sec-Fetch-Mode": "cors" }],
+  ["/equity", { "Sec-Fetch-Dest": "empty" }],
+] as const)(
+  "keeps the Agent guard without browser page context %#",
+  async (page, metadata) => {
+    vi.stubEnv("NODE_DEBUG", "http");
+    const request = signOutRequest(page, { ...metadata, [marker]: "shared" });
+    await submitSignOut(request);
+    expect(gateway).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  { Origin: "https://elsewhere.example" },
+  { Origin: "null" },
+  { Origin: "" },
+  { Host: "elsewhere.example", "X-Forwarded-Host": new URL(appUrl).host },
+  { "Sec-Fetch-Site": "same-site" },
+] as const)("rejects a foreign sign-out POST %#", async (overrides) => {
+  const names = [...jar.keys()];
+  const response = await postSignOut(signOutRequest("/inbox", overrides));
+  expect(response.status).toBe(403);
+  expect(response.headers.get("Location")).toBeNull();
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  expect([...jar.keys()]).toEqual(names);
+  expect(cookies).not.toHaveBeenCalled();
   expect(gateway).not.toHaveBeenCalled();
 });
 
@@ -269,20 +326,17 @@ it("clears cookies when the refresh exceeds the deadline", async () => {
 it("signs out the offline question without procfs", async () => {
   readStartup.mockReturnValue(undefined);
   vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
-  // Offline proxy binding is covered by T152.
-  useMarker("offline-question");
-  await submitSignOut();
+  await submitSignOut(signOutRequest("/equity/simulator/question"));
   expect(requests()).toEqual([
     expect.objectContaining({ path: logoutPath, verified: true, body: "{}" }),
   ]);
 });
 
-it.each(["1", null, "offline-question"])(
-  "keeps strict diagnostics without procfs for marker %s",
-  async (entry) => {
+it.each(["/inbox", null, "/equity/simulator/question"])(
+  "keeps strict diagnostics without procfs for %s",
+  async (page) => {
     readStartup.mockReturnValue(undefined);
-    useMarker(entry);
-    await submitSignOut();
+    await submitSignOut(signOutRequest(page, { [marker]: "offline-question" }));
     expect(gateway).not.toHaveBeenCalled();
   },
 );
@@ -293,21 +347,19 @@ it.each([
 ])("refuses standalone dispatch with unsafe %s", async (setting, value) => {
   readStartup.mockReturnValue(undefined);
   vi.stubEnv("VAULT_WORKER_ORIGIN", undefined);
-  useMarker("offline-question");
   vi.stubEnv(setting, value);
-  await submitSignOut();
+  await submitSignOut(signOutRequest("/equity/simulator/question"));
   expect(gateway).not.toHaveBeenCalled();
 });
 
 it("rechecks the offline mode after refresh", async () => {
   vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
-  useMarker("offline-question");
   useSession(fixtureSession(true));
   gateway.mockImplementationOnce(async () => {
     vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", undefined);
     return Response.json(fixtureSession(false, true));
   });
-  await submitSignOut();
+  await submitSignOut(signOutRequest("/equity/simulator/question"));
   expect(requests()).toEqual([
     expect.objectContaining({ path: refreshPath, verified: true }),
   ]);
@@ -327,4 +379,46 @@ it("clears local cookies with no Supabase configuration", async () => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", undefined);
   await submitSignOut();
   expect(gateway).not.toHaveBeenCalled();
+});
+
+it("expires the literal IPv6 storage key and its SDK suffixes", async () => {
+  const ipv6Key = "sb-[::1]-auth-token";
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://[::1]:54321");
+  const remaining = [...jar.keys()].filter((name) => name !== invitation);
+  for (const name of [
+    ipv6Key + "-other.0",
+    ipv6Key + "-flow-short-code-verifier",
+    ipv6Key + ".2-extra",
+    ipv6Key + "extra",
+    "sb-[::2]-auth-token.0",
+  ]) {
+    jar.set(name, "retain");
+    remaining.push(name);
+  }
+  const suffixes = [
+    "",
+    ".0",
+    ".1",
+    "-user.2",
+    "-code-verifier",
+    "-flows-code-verifier",
+    "-flow-example01-code-verifier.0",
+  ];
+  for (const suffix of suffixes) jar.set(ipv6Key + suffix, "fixture");
+
+  const response = await postSignOut();
+  expect(response.status).toBe(303);
+  expect(response.headers.get("Location")).toBe(appUrl + "/sign-in");
+  expectCookieExpiry(remaining, suffixes.length);
+  expect(gateway).not.toHaveBeenCalled();
+});
+
+it("keeps ordinary sign-out for users without a workspace", async () => {
+  const { signOut } = await import("../../app/sign-in/actions.ts");
+  headers.mockResolvedValue(new Headers({ [marker]: "shared" }));
+  await expect(signOut()).rejects.toThrow("redirect to /sign-in");
+  expectCookieExpiry();
+  expect(requests()).toEqual([
+    expect.objectContaining({ path: logoutPath, verified: false }),
+  ]);
 });

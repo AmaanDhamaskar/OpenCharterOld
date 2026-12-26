@@ -318,16 +318,25 @@ test("clears a visible answer on history restoration and sign-out", async ({
   const pendingSignOut = new Promise<void>((resolve) => {
     finishSignOut = resolve;
   });
-  await page.route(workspaceUrl, async (route) => {
+  const signOutUrl = new URL("/api/auth/sign-out", workspaceUrl).href;
+  const refused = await page.request.post(signOutUrl, {
+    headers: { Origin: "https://elsewhere.example" },
+    maxRedirects: 0,
+  });
+  expect(refused.status()).toBe(403);
+  expect(refused.headers()["set-cookie"]).toBeUndefined();
+
+  await page.route(signOutUrl, async (route) => {
     if (route.request().method() === "POST") await pendingSignOut;
     await route.continue();
   });
   try {
     const signOutSubmitted = page.waitForRequest(
-      (request) =>
-        request.url() === workspaceUrl && request.method() === "POST",
+      (request) => request.url() === signOutUrl && request.method() === "POST",
     );
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click({
+      noWaitAfter: true,
+    });
     await signOutSubmitted;
     await expect(panel).toHaveCount(0);
     await expect(answer).toHaveCount(0);

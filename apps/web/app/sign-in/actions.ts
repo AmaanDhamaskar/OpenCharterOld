@@ -1,7 +1,9 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { agentWorkspaceHeader } from "../../lib/agent/workspace-entry.ts";
 import { appOrigin } from "../../lib/auth/config";
 import {
   clearPendingInvitation,
@@ -54,7 +56,7 @@ export async function sendMagicLink(form: FormData) {
 }
 
 export async function signOut() {
-  await signOutSession();
+  await signOutSession((await headers()).get(agentWorkspaceHeader));
   await clearPendingInvitation();
   redirect("/sign-in");
 }
