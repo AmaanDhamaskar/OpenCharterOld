@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T17-field-submissions |
 | Base | milestone/M4 |
 | Depends on | T01, T14 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #423 at 626d2d4. Hosted run 52005736216 passed. Independent review assigned. Verify immutable review and signer binding, all five field kinds, safe failures and separation from consent.
 
 - in_review — APPROVE. Hosted run 52005736216 passed. Round 1 approved. Drafts bind all five field types to one reviewed assignment. Consent, signing and visual fit checks remain separate.
+
+- done — PR #423 squash-merged at 9dabf26. Round 1 approved. Drafts bind all five field types to one reviewed assignment. Consent, signing and visual fit checks remain separate.
