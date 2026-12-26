@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #401 at 651662d. Hosted run 51948769822 passed. Independent review assigned. Verify authority, sealed digest approval, guest access and completion evidence.
 
 - changes_requested — Round 1 on PR #401. Bind verified exports and required directors to exact records. Guest redemption and the provider contract need clarification.
+
+- changes_requested — Fix 1 assigned at 651662d. Cover all four findings and the route change. Align the initial sealed profile with T03's common document scope and final candidate review by the administrator and required signers.
