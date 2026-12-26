@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at fe5cc07. Clarify the replacement contract. Invalidate every affected challenge and session atomically under lock regardless of parent invitation consumption or expiry.
 
 - in_review — PR #426 at 2ded7e1. Hosted run 52015853589 passed. Independent review assigned. Check atomic replacement for every affected child credential including expired or consumed parents.
+
+- in_review — APPROVE. Hosted run 52015853589 passed. Round 2 approved. Invitation verifiers bind one reviewed assignment and purpose. Replacement must invalidate active children even for expired or consumed invitations.
