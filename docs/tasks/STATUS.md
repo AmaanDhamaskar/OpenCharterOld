@@ -28,9 +28,9 @@ M3 requires a fresh independent audit of the full milestone and an Owner: read f
 
 | Field | Value |
 | --- | --- |
-| Current milestone | M3 Agent core (in review) |
+| Current milestone | M3 Agent core (fixes in progress) |
 | Milestone branch | `milestone/M3` |
-| Review progress | All 153 tasks approved in 305 task review rounds. [Integrated exit checks](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/51935785037) on f012bba. Independent full security audit round 5 assigned from main 55222a8 through f012bba. No live evaluations on hosted runners. USD 0 spent. |
+| Review progress | [Independent audit](../reviews/M3-security.md) round 5 on f012bba returned REQUEST_CHANGES. Exit checks passed on retry after a PostgreSQL image pull failure. Protect both verified loopback HTTP clients from ambient proxy routing before another audit. |
 | Last milestone review | [M2](../reviews/M2.md) · Exit test passed · [CI](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/49645636448) · [PR #245](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/245) merged at [1b2707b](https://github.com/AmaanDhamaskar/OpenCharterOld/commit/1b2707b9612b9f440d92bcd4fc45ee23fb20da12) |
 
 ## Tasks
