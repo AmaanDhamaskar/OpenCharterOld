@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #419 at 93b657a. Hosted run 52000380457 passed. Independent review assigned. Verify the long wrap regression, redaction and the bounded scan of current sources.
 
 - changes_requested — Round 2 on PR #419. Ignored files inside active roots count against the formatter candidate cap.
+
+- changes_requested — Fix 2 assigned at 93b657a. Bound the ignore scan separately and charge only eligible files to the formatter cap. Test both caps independently with a priority-root ignored directory.
