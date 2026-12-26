@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #426 at fe5cc07. Hosted run 52011761482 passed. Independent review assigned. Verify exact scope, expiry and retention including independent ACL and RLS probes.
 
 - changes_requested — Round 1 on PR #426. An expired or consumed invitation may still have a live challenge or session.
+
+- changes_requested — Fix 1 assigned at fe5cc07. Clarify the replacement contract. Invalidate every affected challenge and session atomically under lock regardless of parent invitation consumption or expiry.
