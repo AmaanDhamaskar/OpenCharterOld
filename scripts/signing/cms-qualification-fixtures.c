@@ -12,25 +12,8 @@
 #include <openssl/crypto.h>
 #include <openssl/err.h>
 #include <openssl/pem.h>
-#include <openssl/rand.h>
 
 #define CONTENT_BYTES 128
-
-static int make_password(char password[OC_BUNDLE_PASSWORD_BYTES + 1])
-{
-    unsigned char bytes[OC_BUNDLE_PASSWORD_BYTES / 2];
-    const char hex[] = "0123456789abcdef";
-    int ok = RAND_priv_bytes(bytes, sizeof(bytes)) == 1;
-    if (ok) {
-        for (size_t i = 0; i < sizeof(bytes); i++) {
-            password[i * 2] = hex[bytes[i] >> 4];
-            password[i * 2 + 1] = hex[bytes[i] & 0x0f];
-        }
-        password[OC_BUNDLE_PASSWORD_BYTES] = '\0';
-    }
-    OPENSSL_cleanse(bytes, sizeof(bytes));
-    return ok;
-}
 
 static int independent_pin(X509 *leaf, unsigned char pin[OC_SEAL_FINGERPRINT_BYTES])
 {
@@ -123,13 +106,15 @@ int main(void)
     X509 *local_leaf = NULL, *replacement_leaf = NULL, *issuer = NULL, *root = NULL;
     X509 *large_root = NULL, *large_leaf = NULL;
     if (fstat(STDOUT_FILENO, &endpoint) != 0 || !S_ISFIFO(endpoint.st_mode) ||
-        !OPENSSL_init_crypto(OPENSSL_INIT_NO_LOAD_CONFIG, NULL) || !make_password(password) ||
-        RAND_bytes(content, sizeof(content)) != 1)
+        fstat(STDIN_FILENO, &endpoint) != 0 || !S_ISFIFO(endpoint.st_mode) ||
+        setvbuf(stdin, NULL, _IONBF, 0) != 0 ||
+        !OPENSSL_init_crypto(OPENSSL_INIT_NO_LOAD_CONFIG, NULL) ||
+        fread(password, 1, OC_BUNDLE_PASSWORD_BYTES, stdin) != OC_BUNDLE_PASSWORD_BYTES ||
+        fread(content, 1, sizeof(content), stdin) != sizeof(content) ||
+        fgetc(stdin) != EOF || ferror(stdin))
         goto done;
+    password[OC_BUNDLE_PASSWORD_BYTES] = '\0';
 
-    /* Include NUL, high-bit bytes and mixed line endings to exercise binary mode. */
-    const unsigned char binary_prefix[] = {0, 0xff, '\r', '\n', '\n', 0x80};
-    memcpy(content, binary_prefix, sizeof(binary_prefix));
     if (!EVP_Digest(content, sizeof(content), digest, &digest_length, EVP_sha256(), NULL) ||
         digest_length != sizeof(digest))
         goto done;
@@ -205,7 +190,7 @@ int main(void)
         goto done;
 
     failure = "private verification handoff";
-    if (!frame(content, sizeof(content)) || !frame(local_seal.der, local_seal.length) ||
+    if (!frame(local_seal.der, local_seal.length) ||
         !certificate_frame(local_leaf, NULL, 0) || !certificate_frame(local_leaf, NULL, 0) ||
         !frame(replacement_seal.der, replacement_seal.length) ||
         !certificate_frame(replacement_leaf, chain, 2) || !certificate_frame(root, NULL, 0) ||

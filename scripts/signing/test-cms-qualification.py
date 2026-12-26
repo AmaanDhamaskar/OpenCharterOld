@@ -3,17 +3,26 @@
 
 from collections import Counter
 from contextlib import contextmanager
+from functools import partial
+import hashlib
+import importlib.util
 from io import BytesIO
 import os
 from pathlib import Path
 import re
 import resource
+import secrets
+import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 
+DIRECTORY = Path(__file__).resolve().parent
+NATIVE = DIRECTORY.parent.parent / "packages" / "signing" / "native"
 CAPACITY = 32_768
+PRIVATE_CHANNEL_FAILURE = "Private CMS qualification data appeared in a child process channel."
+ISOLATION_FAILURE = "The host cannot guarantee safe CMS process isolation."
 CHECK_TIME = "1900000000"
 OFFLINE = {
     "LC_ALL": "C",
@@ -36,18 +45,136 @@ def require(condition, message):
         raise QualificationFailure(message)
 
 
-def run(args, data=None, fds=(), *, env=OFFLINE, capture=False, quiet=True):
-    return subprocess.run(
+def require_private(sentinels, *channels):
+    require(
+        all(sentinel not in channel for sentinel in sentinels for channel in channels),
+        PRIVATE_CHANNEL_FAILURE,
+    )
+
+
+def run(args, data=None, fds=(), *, env=OFFLINE, result_output=False, passwords=(), digests=()):
+    sentinels = (*passwords, *digests)
+    require_private(
+        sentinels,
+        b"\0".join(os.fsencode(arg) for arg in args),
+        b"\0".join(os.fsencode(f"{key}={value}") for key, value in env.items()),
+    )
+    result = subprocess.run(
         args,
         input=data,
         stdin=subprocess.DEVNULL if data is None else None,
-        stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL if quiet else None,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         pass_fds=fds,
         env=env,
         timeout=60,
         check=False,
     )
+    # DER and the CMS attribute inspection intentionally contain the covered digest.
+    require_private(sentinels, result.stderr)
+    require_private(passwords if result_output else sentinels, result.stdout)
+    return result
+
+
+def digest_sentinels(digest):
+    return digest, digest.hex().encode("ascii"), digest.hex().upper().encode("ascii")
+
+
+def test_private_channels():
+    # These disposable markers exercise the same subprocess boundary as both real children.
+    password = b"disposable-cms-channel-control"
+    digest = hashlib.sha256(b"CMS diagnostic control").digest()
+    private_run = partial(run, passwords=(password,), digests=digest_sentinels(digest))
+    echo = [
+        sys.executable, "-I", "-c",
+        "import sys; getattr(sys, sys.argv[1]).buffer.write(sys.stdin.buffer.read())",
+    ]
+    clean = private_run([*echo, "stderr"], b"Expected private diagnostic.")
+    require(clean.returncode == 0 and clean.stderr == b"Expected private diagnostic.",
+            "Private diagnostic control could not run.")
+    result = private_run([*echo, "stdout"], digest, result_output=True)
+    require(result.returncode == 0 and result.stdout == digest,
+            "Private CMS result control could not run.")
+
+    def expect_rejection(args, data=None, **options):
+        try:
+            private_run(args, data, **options)
+        except QualificationFailure as exc:
+            require(str(exc) == PRIVATE_CHANNEL_FAILURE, "Unexpected diagnostic control failure.")
+            return
+        raise QualificationFailure("A CMS process channel control accepted a private sentinel.")
+
+    for sentinel in (password, digest.hex().encode("ascii")):
+        # Preflight must reject these before creating a child with the sentinel.
+        expect_rejection([*echo, "stderr", sentinel])
+        expect_rejection([*echo, "stderr"], env={**OFFLINE, "CMS_CONTROL": sentinel.decode("ascii")})
+    expect_rejection([*echo, "stderr"], password)
+    expect_rejection([*echo, "stderr"], digest, result_output=True)
+    expect_rejection([*echo, "stdout"], digest.hex().encode("ascii"))
+    expect_rejection([*echo, "stdout"], password, result_output=True)
+
+
+def certificate_process_guard():
+    # Use the same Linux core-collector guard as offline instance certificate setup.
+    path = NATIVE / "prepare-instance-certificate.py"
+    spec = importlib.util.spec_from_file_location("instance_certificate", path)
+    setup = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True
+    spec.loader.exec_module(setup)
+    try:
+        setup.protect_process()
+    except setup.SetupError:
+        raise QualificationFailure(ISOLATION_FAILURE) from None
+    return setup
+
+
+def test_collector_controls(setup):
+    with TemporaryDirectory() as scratch:
+        pattern = Path(scratch) / "synthetic-core-pattern"
+        cases = [
+            (None, False, None),
+            (b"\n", False, None),
+            (b"@/synthetic/core-collector\n", False, None),
+            (b"|/synthetic/core-collector\n", True, None),
+            (b"core\n", True, 0),
+        ]
+        if resource.getrlimit(resource.RLIMIT_CORE)[1] == 1:
+            cases.append((b"|/synthetic/core-collector\n", False, 1))
+        for value, zero_hard_limit, expected_limit in cases:
+            if value is not None:
+                pattern.write_bytes(value)
+            child = os.fork()
+            if child == 0:
+                try:
+                    setup.CORE_PATTERN = pattern
+                    if zero_hard_limit:
+                        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+                    try:
+                        setup.protect_process()
+                    except setup.SetupError:
+                        os._exit(int(expected_limit is not None))
+                    limits = resource.getrlimit(resource.RLIMIT_CORE)
+                    os._exit(int(limits != (expected_limit, expected_limit)))
+                finally:
+                    os._exit(1)
+            _, status = os.waitpid(child, 0)
+            require(status == 0, "CMS collector configuration control failed.")
+
+        # A fresh exec resets dumpability just as it does for both fixture and verifier.
+        # Exercise the inherited core limit against the actual runner's collector.
+        child = os.fork()
+        if child == 0:
+            try:
+                os.chdir(scratch)
+                os.execve(sys.executable, [sys.executable, "-I", "-c", "import os; os.abort()"], OFFLINE)
+            finally:
+                os._exit(1)
+        _, status = os.waitpid(child, 0)
+        require(
+            os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGABRT
+            and not os.WCOREDUMP(status) and list(Path(scratch).iterdir()) == [pattern],
+            "Exec crash escaped CMS core collection protection.",
+        )
 
 
 def read_frame(frames, limit):
@@ -73,16 +200,18 @@ def fd_path(file):
     return f"/proc/self/fd/{file.fileno()}"
 
 
-def verify_case(cli, content, der, public_certificates, anchor, expected_count):
+def verify_case(run_private, cli, content, der, public_certificates, anchor, expected_count):
     expected = PEM_CERTIFICATE.findall(public_certificates)
     require(len(expected) == expected_count, "Unexpected synthetic certificate count.")
     inspect = [cli, "cms", "-cmsout", "-inform", "DER"]
-    canonical = run([*inspect, "-outform", "DER"], der, capture=True)
+    canonical = run_private([*inspect, "-outform", "DER"], der, result_output=True)
     require(canonical.returncode == 0 and canonical.stdout == der, "Noncanonical CMS DER.")
 
     with memory_file() as certs:
-        inspection = run([*inspect, "-print", "-certsout", fd_path(certs)],
-                         der, (certs.fileno(),), capture=True)
+        inspection = run_private(
+            [*inspect, "-print", "-certsout", fd_path(certs)],
+            der, (certs.fileno(),), result_output=True,
+        )
         certs.seek(0)
         embedded = PEM_CERTIFICATE.findall(certs.read())
     require(inspection.returncode == 0 and Counter(embedded) == Counter(expected),
@@ -97,62 +226,73 @@ def verify_case(cli, content, der, public_certificates, anchor, expected_count):
         "Unexpected CMS signed attributes.",
     )
 
-    verify = [cli, "cms", "-verify", "-binary", "-inform", "DER"]
+    verify = [cli, "cms", "-verify", "-binary", "-inform", "DER", "-out", "/dev/null"]
     with memory_file(expected[0]) as leaf, memory_file(content) as original:
         pinned = [*verify, "-noverify", *NO_DEFAULT_TRUST, "-nointern", "-certfile", fd_path(leaf)]
         pair = (leaf.fileno(), original.fileno())
-        good = run([*pinned, "-content", fd_path(original)], der, pair)
-        missing = run(pinned, der, (leaf.fileno(),))
+        good = run_private([*pinned, "-content", fd_path(original)], der, pair)
+        missing = run_private(pinned, der, (leaf.fileno(),))
         require(good.returncode == 0 and missing.returncode != 0,
                 "Pinned keyless verification did not require the original content.")
 
         with memory_file(anchor) as trust:
             cades = [*verify, "-cades", "-purpose", "any", "-attime", CHECK_TIME,
                      "-CAfile", fd_path(trust), "-no-CApath", "-no-CAstore"]
-            qualified = run([*cades, "-content", fd_path(original)],
-                            der, (trust.fileno(), original.fileno()))
+            qualified = run_private(
+                [*cades, "-content", fd_path(original)], der, (trust.fileno(), original.fileno()),
+            )
             require(qualified.returncode == 0, "Keyless CAdES verification failed.")
 
         changed = content[:-1] + bytes([content[-1] ^ 1])
         with memory_file(changed) as changed_content:
-            bad = run([*pinned, "-content", fd_path(changed_content)], der,
-                      (leaf.fileno(), changed_content.fileno()))
+            bad = run_private(
+                [*pinned, "-content", fd_path(changed_content)], der,
+                (leaf.fileno(), changed_content.fileno()),
+            )
         require(bad.returncode != 0, "Keyless verification accepted changed content.")
 
 
 def qualify(prefix):
-    directory = Path(__file__).resolve().parent
-    native = directory.parent.parent / "packages" / "signing" / "native"
     build_env = {**OFFLINE, "PATH": "/usr/bin:/bin"}
-    runtime = run(["/bin/bash", directory / "verify-openssl.sh", prefix], env=build_env)
+    runtime = run(["/bin/bash", DIRECTORY / "verify-openssl.sh", prefix], env=build_env)
     require(runtime.returncode == 0, "A qualified OpenSSL prefix is required.")
 
     with TemporaryDirectory() as scratch:
         fixtures = Path(scratch) / "cms-qualification-fixtures"
         compiler = run([
             "/usr/bin/gcc", "-std=c11", "-Wall", "-Wextra", "-Werror",
-            "-I", prefix / "include", "-I", native, native / "bundle-inspection.c",
-            native / "certificate-policy.c", native / "cms-qualification.c",
-            directory / "cms-qualification-fixtures.c", prefix / "lib" / "libcrypto.a",
+            "-I", prefix / "include", "-I", NATIVE, NATIVE / "bundle-inspection.c",
+            NATIVE / "certificate-policy.c", NATIVE / "cms-qualification.c",
+            DIRECTORY / "cms-qualification-fixtures.c", prefix / "lib" / "libcrypto.a",
             "-pthread", "-ldl", "-o", fixtures,
         ], env=build_env)
         require(compiler.returncode == 0, "CMS qualification fixtures could not be built.")
-        linked = run(["/usr/bin/readelf", "-dW", fixtures], capture=True)
+        linked = run(["/usr/bin/readelf", "-dW", fixtures])
         require(linked.returncode == 0 and not re.search(rb"\(NEEDED\).*lib(?:crypto|ssl)\.so", linked.stdout),
                 "CMS qualification fixtures depend on an unqualified shared library.")
-        generated = run([fixtures], capture=True, quiet=False)
+        # NUL, high-bit bytes and mixed line endings exercise binary mode.
+        binary_prefix = b"\x00\xff\r\n\n\x80"
+        content = binary_prefix + secrets.token_bytes(128 - len(binary_prefix))
+        password = secrets.token_hex(32).encode("ascii")
+        run_private = partial(
+            run,
+            passwords=(password, password.upper()),
+            digests=digest_sentinels(hashlib.sha256(content).digest()),
+        )
+        generated = run_private([fixtures], password + content, result_output=True)
         require(generated.returncode == 0, "Native CMS controls failed.")
 
-    # The issuer process has exited. Only original synthetic bytes, DER and public
-    # certificates reach fresh verifier processes, in stdin or anonymous descriptors.
+    # The issuer has exited. Only synthetic content, DER and public certificates
+    # reach the independent verifier through stdin or anonymous descriptors.
     frames = BytesIO(generated.stdout)
-    content = read_frame(frames, 128)
-    require(len(content) == 128, "Unexpected synthetic content length.")
     for expected_count in (1, 3):
         der = read_frame(frames, CAPACITY)
         public_certificates = read_frame(frames, CAPACITY)
         anchor = read_frame(frames, CAPACITY)
-        verify_case(prefix / "bin" / "openssl", content, der, public_certificates, anchor, expected_count)
+        verify_case(
+            run_private, prefix / "bin" / "openssl", content, der,
+            public_certificates, anchor, expected_count,
+        )
     require(not frames.read(1), "Unexpected trailing qualification data.")
 
 
@@ -160,12 +300,14 @@ def main():
     try:
         require(len(sys.argv) == 2, "A qualified OpenSSL prefix is required.")
         os.umask(0o077)
-        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        setup = certificate_process_guard()
+        test_collector_controls(setup)
+        test_private_channels()
         qualify(Path(sys.argv[1]).resolve(strict=True))
     except QualificationFailure as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except (Exception, KeyboardInterrupt):
         print("CMS qualification could not complete.", file=sys.stderr)
         return 1
     print("Pinned detached CMS qualification and keyless verification passed.")

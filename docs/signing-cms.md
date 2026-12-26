@@ -50,9 +50,18 @@ invalid inputs, a substituted pin, certificate expiry and an eligible path whose
 alone exceed the capacity. The fixture process exits before the verifier runs. The pinned CLI
 inspects each CMS in a separate keyless process, verifies the exact original synthetic binary
 message, checks the CAdES binding with the explicit synthetic anchor and rejects missing or
-changed content. Private pipes and anonymous descriptors carry the test bytes. The runner
-disables core dumps, suppresses native diagnostics and removes its private build scratch.
-Secrets and digests stay out of arguments, environments, paths, logs and uploaded artifacts.
+changed content. Private pipes and anonymous descriptors carry the test bytes. Before generating fixture data,
+the runner applies the [offline setup's collector guard](signing-certificates.md#outputs-and-custody).
+It makes the parent non-dumpable and sets an inherited core limit that blocks supported file
+and pipe collectors after exec. It refuses unreadable or unsupported collector configurations.
+The runner requires a trusted Linux host with stable core collector settings. Hosted controls
+simulate collector configurations and check that a synthetic crash after exec produces no
+core dump.
+
+The runner checks the fixture and verifier arguments, environments and privately captured
+diagnostics for the disposable password and digest. Synthetic controls exercise those checks.
+The runner reports fixed outcomes, removes its private build scratch and keeps private
+qualification data out of paths, logs and uploaded artifacts.
 This adds no application settings or dependencies. OpenSSL retains its Apache-2.0 notices.
 [Runtime notices](signing-runtime.md#update-and-redistribution)
 
