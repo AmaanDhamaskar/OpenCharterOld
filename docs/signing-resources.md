@@ -62,11 +62,31 @@ The initial sealed profile accepts signing documents and
 Field assignments independently control who can fill each field.
 [Document grants](signing-grants.md)
 
+## Field definitions
+
+Each row in `opencharter_private.signing_envelope_fields` names one field ID
+and one slot from 1 through 1,024 in an immutable review. IDs and slots
+are each unique within that review. The slot preserves the reviewed plan's
+field order. The exact signer assignment, document
+version and its grant must all belong to the same company, envelope and
+review. The document fixes the envelope mode and declared page count. A
+viewer grant in secure send permits document access only. Both signing
+modes use the same field rules.
+
+Fields describe `signature`, `initials`, `date`, `text` or `checkbox`
+placements. Pages start at 1 and cannot exceed the reviewed page count.
+Integer rectangles use a 10,000-unit coordinate system on each axis, with
+a top-left origin on the intrinsically rotated visible PDF page. Width and
+height are positive, and both far edges must stay within the page. A
+repeated kind, signer, document, page and rectangle is rejected even with
+a new field ID or slot. Field values and signed marks belong to downstream
+operations. [Plan validation](signing-plan.md)
+
 ## Access and review validation
 
-Explicit ACL revokes and four deny-all RLS policies restrict all three tables,
+Explicit ACL revokes and four deny-all RLS policies restrict all four tables,
 including from the shared worker role. The tables have no service
-entrypoints. Reviewed documents, grants, recipients and contacts stay
+entrypoints. Reviewed documents, grants, recipients, contacts and fields stay
 outside Agent, Vault, search, extraction and indexing. The resource rows
 store opaque identifiers, bounded metadata and protected delivery contacts.
 Document bytes and their storage locations belong to the applicable
@@ -74,12 +94,16 @@ artifact service. Updates and deletes are rejected, and statement triggers
 protect history from truncation.
 
 A later atomic review operation must validate the whole plan against its
-commitment, including complete routing, contiguous serial and document order,
-the 1–64 recipients and 1–32 documents, and all required signers and fields.
-Require at least one grant per recipient and per document, a matching
-grant for each field, and a download grant for every recipient and
-document pair in sealed mode. Persist the complete projection with the
-review in the same transaction.
+commitment, including complete routing and contiguous serial, document and field order.
+Enforce the final plan limits of 1–64 recipients, 1–32 documents and at
+most 1,024 fields in signing, with at least one signature field for every
+required signer and zero fields in secure send. Check for overlapping
+rectangles across all fields on the same page. Verify renderer fit and
+visibility in the authorized rendering context, which is the browser for
+sealed content. Require at least one grant per recipient and per document, a
+matching grant for each field, and a download grant for every recipient
+and document pair in sealed mode. Persist the complete projection with
+the review in the same transaction. [Field placement checks](signing-placement.md)
 
 The atomic operation must independently resolve exact source versions,
 verify the actual PDFs and page counts, and enforce live source eligibility
