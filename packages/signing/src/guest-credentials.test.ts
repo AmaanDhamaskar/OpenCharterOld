@@ -271,6 +271,20 @@ describe("guest credentials", () => {
     ).toBe(false);
   });
 
+  it("accepts the longest canonical invitation", () => {
+    const limit = Number.MAX_SAFE_INTEGER;
+    const credentials = loadGuestCredentials(limit);
+    const scope = scopeFor("final-confirmation");
+    const invitation = credentials.issueInvitation(scope, limit, now);
+    const verified = credentials.verifyInvitation(
+      invitation.credential,
+      scope.companyId,
+      scope.purpose,
+      limit - 1,
+    );
+    expect(verified?.expiresAt).toBe(limit);
+  });
+
   it("requires the applicable attempt and valid time limits", () => {
     const { credentials, scope, access, challenge } = fixture();
     const issueError = "Unable to issue guest credential.";

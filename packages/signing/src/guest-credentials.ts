@@ -14,7 +14,7 @@ import { z } from "zod";
 
 const formatVersion = 1;
 const secretBytes = 32;
-const maxInvitationLength = 320;
+const maxInvitationLength = 329; // Includes two 16-digit safe integers.
 const sessionLength = 84;
 const maxCodeLifetimeMs = 10 * 60 * 1000;
 const maxSessionLifetimeMs = 15 * 60 * 1000;
@@ -25,12 +25,10 @@ const idSchema = z
   .length(36)
   .regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
 const timeSchema = z.int().nonnegative();
-const encodedSecret = z
-  .string()
-  .length(43)
-  .refine(
-    (value) => Buffer.from(value, "base64url").toString("base64url") === value,
-  );
+const encodedSecret = z.string().refine((value) => {
+  if (value.length !== 43) return false;
+  return Buffer.from(value, "base64url").toString("base64url") === value;
+});
 const codeSchema = z.string().length(8).regex(/^[0-9]{8}$/);
 
 const initialScopeSchema = z.strictObject({
@@ -50,9 +48,7 @@ const scopeSchema = z.discriminatedUnion("purpose", [
 ]);
 const scopeFields = Object.keys(initialScopeSchema.shape);
 const accessSchema = z.strictObject({
-  scope: z
-    .unknown()
-    .transform((value) => scopeSchema.parse(readFields(value, scopeFields))),
+  scope: z.unknown().transform(parseScope),
   challengeId: idSchema,
   expiresAt: timeSchema,
 });
@@ -65,6 +61,12 @@ const challengeFields = Object.keys(challengeSchema.shape);
 export type GuestCredentialScope = Readonly<z.output<typeof scopeSchema>>;
 export type GuestSessionContext = Readonly<z.output<typeof accessSchema>>;
 export type GuestChallengeContext = Readonly<z.output<typeof challengeSchema>>;
+
+type MacPurpose =
+  | "invitation-signature"
+  | "invitation-verifier"
+  | "email-code"
+  | "session";
 
 function readFields(input: unknown, fields: readonly string[]) {
   if (input === null || typeof input !== "object" || types.isProxy(input)) {
@@ -87,6 +89,10 @@ function readFields(input: unknown, fields: readonly string[]) {
       return [field, descriptor.value];
     }),
   );
+}
+
+function parseScope(input: unknown) {
+  return scopeSchema.parse(readFields(input, scopeFields));
 }
 
 function scopeText(scope: GuestCredentialScope) {
@@ -158,14 +164,7 @@ export function loadGuestCredentials(keyVersion = 1) {
     }
   })();
 
-  function mac(
-    purpose:
-      | "invitation-signature"
-      | "invitation-verifier"
-      | "email-code"
-      | "session",
-    ...fields: string[]
-  ) {
+  function mac(purpose: MacPurpose, ...fields: string[]) {
     const input = [
       "opencharter",
       "guest-credentials",
@@ -208,14 +207,10 @@ export function loadGuestCredentials(keyVersion = 1) {
   }
 
   return {
-    issueInvitation(
-      scope: GuestCredentialScope,
-      expiresAt: number,
-      now: number,
-    ) {
+    issueInvitation(scope: GuestCredentialScope, expiry: number, now: number) {
       try {
-        const parsed = scopeSchema.parse(readFields(scope, scopeFields));
-        if (!active(timeSchema.parse(expiresAt), now)) {
+        const parsed = parseScope(scope);
+        if (!active(timeSchema.parse(expiry), now)) {
           throw new Error(invalidIssue);
         }
         const nonce = randomBytes(secretBytes).toString("base64url");
@@ -223,7 +218,7 @@ export function loadGuestCredentials(keyVersion = 1) {
           "gi1",
           activeKeyVersion,
           scopeText(parsed),
-          expiresAt,
+          expiry,
           nonce,
         ].join(".");
         const tag = mac("invitation-signature", claims).toString("base64url");
@@ -260,8 +255,6 @@ export function loadGuestCredentials(keyVersion = 1) {
           return undefined;
         }
         const [
-          ,
-          ,
           companyId,
           envelopeId,
           reviewRevisionId,
@@ -271,7 +264,7 @@ export function loadGuestCredentials(keyVersion = 1) {
           expiry,
           nonce,
           tag,
-        ] = fields;
+        ] = fields.slice(2);
         const scope = scopeSchema.parse({
           companyId,
           envelopeId,
