@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T38-pdf-values |
 | Base | milestone/M4 |
 | Depends on | T19, T29 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Build a shared bounded reader before structural validation.
 
 - todo — Use the single T19 reservation bound across T29 admission and value parsing.
+
+- in_progress — Implement the static PDF value reader with exact spans and shared work limits. Keep the subset explicit and reject syntax outside it.
