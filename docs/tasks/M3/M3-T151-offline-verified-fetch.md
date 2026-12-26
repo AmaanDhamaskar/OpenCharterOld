@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Reuse the verified HTTPS implementation in a separate standalone export. Keep the strict Agent diagnostics policy intact.
 
 - in_review — PR #396 at c30df62. Hosted run 51912681246 passed. Independent review assigned. Verify the two server exports, TLS connection isolation and diagnostics with missing startup evidence. PostgreSQL image pull failed before the successful retry.
+
+- in_review — APPROVE. Hosted run 51912681246 passed. Round 1 approved. Fresh verified HTTPS per standalone request. Only the standalone export can operate without procfs. Untrusted loopback peer received no HTTP from either callback.
