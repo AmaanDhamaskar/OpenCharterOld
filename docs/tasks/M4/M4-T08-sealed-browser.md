@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 1c16b8a. Check both opening and sealing with unchanged surrounding whitespace, decomposed Unicode and a supplementary character against independent Web Crypto recovery.
 
 - in_review — PR #406 at eb1a5bc. Hosted run 51965153674 passed. Independent review assigned. Round 2 checks exact UTF-8 passphrase handling in both directions.
+
+- in_review — APPROVE. Hosted run 51965153674 passed. Round 2 approved. Verified exact Unicode recovery and non-extractable browser keys. Runtime delivery and database inspection follow.
