@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Build and verify the exact canonical PDF reservation in a browser-compatible module. Separate blank authoring from issuance and bind all 65,538 bytes.
 
 - in_review — PR #425 at 77f0a53. Hosted run 52010395342 passed. Independent review assigned. Check token boundaries, profile, padding, safe snapshots and issuance digest.
+
+- in_review — APPROVE. Hosted run 52010395342 passed. Round 1 approved. pdf-seal-v1 verifies the complete 65,538-byte reservation against validated DER and a trusted receipt digest.
