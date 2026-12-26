@@ -1,0 +1,43 @@
+# M4-T31 Keep signing sources within the bounded CI formatting report
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T31-format-coverage |
+| Base | milestone/M4 |
+| Depends on | none |
+| Requirements | ADM-2 |
+| Security-sensitive | yes |
+
+## Goal
+
+Make the existing failure-only formatter guidance useful for signing and other source files in a growing checkout. M4-T13 reached a path beyond the current diagnostic scan.
+
+## Scope
+
+Only .github/ci/format-diagnostics.mjs, its focused tests and docs/CI.md. Preserve M2-T98 controls and the existing workflow, including all lint, timeout and security checks. No dependency, formatter, ignore, network, output artifact, CI permissions or product changes.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Prioritize eligible tracked source code under packages, apps and scripts ahead of historical documentation and ignored data. Bound total work, file sizes, scanned paths, output and subprocess buffers. Ensure the actual signing package is covered with current inventory. Preserve safe path and configuration checks, including plugin and EditorConfig restrictions, and fixed diagnostics without contents or raw errors.
+- [ ] When feasible, report several distinct actionable line locations for each file using only safe path, input line number and fixed formatting guidance. Keep the overall report cap. Avoid a cascade of false locations after a single wrap. Preserve lint failure and avoid writing files.
+- [ ] Test a signing path beyond 2,000 tracked entries with ignored and historical files first, multiple wrapping or whitespace defects, output limits and redaction. Run the existing safety regressions including symlinks, invalid configuration and unsupported paths. Document bounds and intentional skips.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — M4-T13 exceeded the historic 2,000-path diagnostic window. Preserve all lint checks.
