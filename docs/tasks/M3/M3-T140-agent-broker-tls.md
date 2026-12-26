@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T140-agent-broker-tls |
 | Base | milestone/M3 |
 | Depends on | T138, T143, T144, T145 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 4371ad6. Use T143, T144 and T145 at web Agent dispatches. Test all inherited and direct pathways after waits.
 
 - in_review — PR #386 at 82d31d6. Hosted run 51873651008 passed. Independent review assigned. Verify broker HTTPS and coverage of direct and inherited Agent dispatches, including after waits.
+
+- changes_requested — Round 2 on PR #386. Closure evidence pickers and approval actions still use unguarded reads. Prepare fix 2 with the necessary server call sites.
