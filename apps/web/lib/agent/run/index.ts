@@ -18,6 +18,7 @@ import {
 import { z } from "zod";
 import { supabaseConfig } from "../../auth/config.ts";
 import { getEquityWorkerSession } from "../../auth/session.ts";
+import { withAgentRunDeadline } from "./request-transport.ts";
 import {
   AgentRunError,
   LostAgentRunReply,
@@ -26,9 +27,9 @@ import {
   type RunActivity,
 } from "./transport.ts";
 
+export { withAgentRunDeadline } from "./request-transport.ts";
 export { AgentRunError } from "./transport.ts";
 export {
-  bounded as withAgentRunDeadline,
   openSession as openAgentRunSession,
   readGrant as readAgentRunGrant,
   validateRequest as validateAgentRunRequest,
@@ -43,7 +44,6 @@ type AcceptedSelection = Readonly<{
 type InteractiveRun = Extract<AgentRunRequest, { kind: "interactive" }>;
 type Session = Awaited<ReturnType<typeof openSession>>;
 
-const timeoutMs = 10_000;
 const id = z.guid().refine((value) => value === value.toLowerCase());
 const timestamp = z.iso
   .datetime({ offset: true })
@@ -79,40 +79,6 @@ const receiptRows = z.tuple([
   }),
 ]);
 type Receipt = z.output<typeof receiptRows>[0];
-
-async function bounded<T>(
-  cancellation: AbortSignal,
-  operation: (activity: RunActivity) => Promise<T>,
-): Promise<T> {
-  const deadline = performance.now() + timeoutMs;
-  const timeout = AbortSignal.timeout(timeoutMs);
-  const signal = AbortSignal.any([cancellation, timeout]);
-  let stop: (() => void) | undefined;
-  const check = () => {
-    if (cancellation.aborted) throw new AgentRunError("cancelled");
-    if (timeout.aborted || performance.now() >= deadline)
-      throw new AgentRunError("timeout");
-  };
-  try {
-    check();
-    const interrupted = new Promise<never>((_, reject) => {
-      stop = () => reject(new AgentRunError("cancelled"));
-      signal.addEventListener("abort", stop, { once: true });
-    });
-    const result = await Promise.race([
-      interrupted,
-      operation({ signal, check }),
-    ]);
-    check();
-    return result;
-  } catch (error) {
-    check();
-    if (error instanceof AgentRunError) throw error;
-    throw new AgentRunError("unavailable");
-  } finally {
-    if (stop) signal.removeEventListener("abort", stop);
-  }
-}
 
 async function openSession({ signal, check }: RunActivity) {
   const config = supabaseConfig();
@@ -337,7 +303,7 @@ export function registerInteractiveAgentRun(
   selection: AcceptedSelection,
   cancellation: AbortSignal,
 ) {
-  return bounded(cancellation, async (activity) => {
+  return withAgentRunDeadline(cancellation, async (activity) => {
     // Snapshot the accepted selection before waiting for Auth or the database.
     const {
       workspace,
@@ -448,7 +414,7 @@ export function registerInteractiveAgentRun(
         const combined = signal
           ? AbortSignal.any([cancellation, signal])
           : cancellation;
-        return bounded(combined, async (finalActivity) => {
+        return withAgentRunDeadline(combined, async (finalActivity) => {
           if (JSON.stringify(validateRequest(candidate)) !== expected)
             throw new AgentRunError("forbidden");
 

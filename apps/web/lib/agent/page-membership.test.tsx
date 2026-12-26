@@ -11,8 +11,11 @@ import { FindingInbox } from "../../app/(workspace)/[workspace]/findings/inbox.t
 import WorkspaceFindingsPage from "../../app/(workspace)/[workspace]/findings/page.tsx";
 import FindingEquitySource from "../../app/(workspace)/[workspace]/findings/[rowId]/page.tsx";
 import AgentRunHistoryPage from "../../app/(workspace)/agent-history/page.tsx";
+import ApplicationLayout from "../../app/(workspace)/layout.tsx";
+import type { WorkspaceShell } from "../../app/(workspace)/workspace-shell.tsx";
 import { PrivateEquityView } from "../../components/equity/private-equity-view.tsx";
 import { readBoundEquityLedgerWithEvidence } from "../equity/ledger-read.ts";
+import { agentWorkspaceHeader } from "./workspace-entry.ts";
 
 const { cookies, headers } = vi.hoisted(() => ({
   cookies: vi.fn(),
@@ -31,6 +34,17 @@ vi.mock("next/navigation", () => ({
   },
 }));
 vi.mock("@opencharter/ui", () => ({ PageHeader: () => null }));
+vi.mock("../../app/(workspace)/workspace-shell.tsx", () => ({
+  WorkspaceShell: ({
+    company,
+    children,
+  }: ComponentProps<typeof WorkspaceShell>) => (
+    <main>
+      <h1>{company}</h1>
+      {children}
+    </main>
+  ),
+}));
 vi.mock("../../app/(workspace)/agent-history/history.tsx", () => ({
   AgentRunHistory: () => null,
 }));
@@ -244,10 +258,17 @@ const openSource = () =>
     params: Promise.resolve({ workspace: "equity", rowId }),
     searchParams: Promise.resolve({}),
   });
+function openLayout(guarded = true) {
+  headers.mockResolvedValue(
+    new Headers(guarded ? { [agentWorkspaceHeader]: "1" } : {}),
+  );
+  return ApplicationLayout({ children: <p>Fictional workspace view</p> });
+}
 const pageEntries = [
   ["history", AgentRunHistoryPage],
   ["findings", openInbox],
   ["source", openSource],
+  ["layout", openLayout],
 ] as const;
 
 type PrivateViewProps = ComponentProps<typeof PrivateEquityView>;
@@ -296,6 +317,65 @@ describe.each(pageEntries)("%s page membership", (_title, loadPage) => {
     await expect(loadPage()).rejects.toThrow(/^redirect \/$/u);
     expect(requestedPaths()).toEqual(initialReads);
   });
+});
+
+it("guards the layout after waiting for the cookie store", async () => {
+  const store = await cookies();
+  cookies.mockImplementationOnce(async () => {
+    await Promise.resolve();
+    vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+    return store;
+  });
+  await expect(openLayout()).rejects.toMatchObject({ code: "unavailable" });
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+it("guards the layout after the last membership response before rendering", async () => {
+  beforeReply = async (url) => {
+    if (url.pathname === memberships) {
+      await Promise.resolve();
+      vi.stubEnv("NODE_DEBUG", "http");
+    }
+  };
+  await expect(openLayout()).rejects.toMatchObject({ code: "unavailable" });
+  expect(requestedPaths()).toEqual(initialReads);
+});
+
+it("renders the protected layout with scoped navigation and no session credentials", async () => {
+  const shell = await openLayout();
+  const props: ComponentProps<typeof WorkspaceShell> = shell.props;
+  expect(props.canSearch).toBe(true);
+  expect(props.groups.flatMap(({ items }) => items)).toContainEqual({
+    label: "Agent run history",
+    href: "/agent-history",
+  });
+  const markup = renderToStaticMarkup(shell);
+  expect(markup).toContain("Fictional company");
+  expect(markup).toContain("Fictional workspace view");
+  const serialized = JSON.stringify(props) + markup;
+  for (const secret of [accessToken, key, "synthetic-refresh-token"])
+    expect(serialized).not.toContain(secret);
+
+  useSession(userId, true);
+  const anonymous = await openLayout();
+  const anonymousProps: ComponentProps<typeof WorkspaceShell> = anonymous.props;
+  expect(anonymousProps.groups.map(({ label }) => label)).not.toContain(
+    "Personal",
+  );
+});
+
+it("keeps the ordinary layout on the shared Auth and membership path", async () => {
+  vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+  vi.stubEnv("NODE_DEBUG", "http");
+  const shell = await openLayout(false);
+  expect(renderToStaticMarkup(shell)).toContain("Fictional workspace view");
+  expect(requestedPaths().filter((path) => path !== auth)).toEqual([
+    defaultCompanyRpc,
+    memberships,
+  ]);
+  expect(requestedPaths()[0]).toBe(auth);
+  for (const [, init] of dispatch.mock.calls)
+    expect(new Headers(init?.headers).has("accept-encoding")).toBe(false);
 });
 
 it("blocks a tenant lookup when diagnostics change during Auth", async () => {

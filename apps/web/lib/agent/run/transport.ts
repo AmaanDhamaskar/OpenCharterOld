@@ -1,56 +1,24 @@
 import "server-only";
 
-import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent-network-diagnostics";
-import { createAgentSupabaseFetch } from "@opencharter/core/server/agent-verified-fetch";
 import { decodeProposalJsonBytes } from "@opencharter/equity/server";
 import { supabaseConfig } from "../../auth/config.ts";
+import {
+  AgentRunError,
+  createAgentSupabaseTransport,
+  type RunActivity,
+} from "./request-transport.ts";
 
-export class AgentRunError extends Error {
-  constructor(
-    readonly code:
-      | "invalid_request"
-      | "unauthenticated"
-      | "forbidden"
-      | "unavailable"
-      | "cancelled"
-      | "timeout",
-  ) {
-    super(code);
-    this.name = "AgentRunError";
-  }
-}
-
-export function requireSafeAgentSupabaseTransport() {
-  if (
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0" ||
-    hasUnsafeAgentNetworkDiagnostics()
-  ) {
-    throw new AgentRunError("unavailable");
-  }
-}
-
-export function createAgentSupabaseTransport(origin = supabaseConfig()?.url) {
-  requireSafeAgentSupabaseTransport();
-  if (!origin) throw new AgentRunError("unavailable");
-  try {
-    return {
-      checkBeforeFetch: requireSafeAgentSupabaseTransport,
-      requestFetch: createAgentSupabaseFetch(origin),
-    };
-  } catch {
-    throw new AgentRunError("unavailable");
-  }
-}
+export {
+  AgentRunError,
+  createAgentSupabaseTransport,
+  requireSafeAgentSupabaseTransport,
+  type RunActivity,
+} from "./request-transport.ts";
 
 export class LostAgentRunReply extends Error {}
 
 export type RunConnection = NonNullable<ReturnType<typeof supabaseConfig>> & {
   bearer: string;
-};
-
-export type RunActivity = {
-  signal: AbortSignal;
-  check: () => void;
 };
 
 const replyBytes = 4 * 1024;
