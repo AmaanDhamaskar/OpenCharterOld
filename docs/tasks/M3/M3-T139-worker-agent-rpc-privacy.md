@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T139-worker-agent-rpc-privacy |
 | Base | milestone/M3 |
 | Depends on | T138, T144 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 requested changes. Fix 1 queued behind T144 for credentialed route reads.
 
 - changes_requested — Fix 1 assigned at bc969fb. Use T144 for route reads. Test that the restored TLS setting cannot reuse an unverified connection.
+
+- in_review — PR #385 at de1dae5. Hosted run 51873503583 passed. Independent review assigned. Verify the isolated route reads under restored TLS settings. T141 covers the shared authorizer.
