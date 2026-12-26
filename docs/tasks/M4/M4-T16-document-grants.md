@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T16-document-grants |
 | Base | milestone/M4 |
 | Depends on | T01, T02, T14 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Check exact recipients and documents before sharing.
+
+- in_progress — Validate explicit document grants independently of field assignments. Reject incompatible sealed access before upload.
