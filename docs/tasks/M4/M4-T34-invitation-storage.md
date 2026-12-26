@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T34-invitation-storage |
 | Base | milestone/M4 |
 | Depends on | T10, T13 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Follow journal storage with the exact T13 invitation scope.
 
 - in_progress — Bind guest verifiers to the immutable assignment and precise T13 scope with irreversible transitions. Use isolated rollback-only fixtures.
+
+- in_review — PR #426 at fe5cc07. Hosted run 52011761482 passed. Independent review assigned. Verify exact scope, expiry and retention including independent ACL and RLS probes.
