@@ -41,6 +41,103 @@ it.each([
   expect(() => createAgentSupabaseFetch(origin)).toThrow(error.message);
 });
 
+it("rejects non-string configured origins without coercion", () => {
+  const override = vi.fn(() => {
+    throw new Error("fixture detail");
+  });
+  const origin = new URL(localOrigin);
+  Object.defineProperty(origin, Symbol.toPrimitive, { get: override });
+  const create = () => createAgentSupabaseFetch(origin as unknown as string);
+
+  expect(create).toThrow(new TypeError(error.message));
+  expect(override).not.toHaveBeenCalled();
+});
+
+it("rejects URL lookalikes before dispatch without coercion", async () => {
+  const localFetch = vi.fn();
+  vi.stubGlobal("fetch", localFetch);
+  const request = createAgentSupabaseFetch(localOrigin);
+  const override = vi.fn(() => {
+    throw new Error("fixture detail");
+  });
+  const input = Object.create(URL.prototype, {
+    [Symbol.toPrimitive]: { get: override },
+  }) as URL;
+
+  const result = request(input, {
+    headers: { Authorization: "Bearer fixture" },
+  });
+
+  await expect(result).rejects.toBeInstanceOf(TypeError);
+  await expect(result).rejects.toMatchObject(error);
+  await expect(result).rejects.not.toHaveProperty("cause");
+  expect(override).not.toHaveBeenCalled();
+  expect(localFetch).not.toHaveBeenCalled();
+});
+
+it("uses native URL and Headers state without invoking instance overrides", async () => {
+  const localFetch = vi.fn<typeof fetch>();
+  localFetch.mockResolvedValue(new Response(null));
+  vi.stubGlobal("fetch", localFetch);
+  const request = createAgentSupabaseFetch(localOrigin);
+  const override = vi.fn(() => {
+    throw new Error("fixture detail");
+  });
+  const input = new URL(endpoint);
+  input.searchParams.set("fixture", "value");
+  Object.defineProperties(input, {
+    href: { get: override },
+    [Symbol.toPrimitive]: { get: override },
+  });
+  const headers = new Headers({ Authorization: "Bearer fixture" });
+  Object.defineProperties(headers, {
+    forEach: { get: override },
+    [Symbol.iterator]: { get: override },
+  });
+
+  await request(input, { headers });
+
+  expect(override).not.toHaveBeenCalled();
+  expect(localFetch).toHaveBeenCalledOnce();
+  const [sentUrl, init] = localFetch.mock.calls[0] ?? [];
+  expect(sentUrl).toEqual(new URL(endpoint + "?fixture=value"));
+  const sentHeaders = new Headers(init?.headers);
+  expect(sentHeaders.get("authorization")).toBe("Bearer fixture");
+});
+
+it("rejects malformed header containers before dispatch", async () => {
+  const localFetch = vi.fn();
+  vi.stubGlobal("fetch", localFetch);
+  const request = createAgentSupabaseFetch(localOrigin);
+  const override = vi.fn(() => {
+    throw new Error("fixture detail");
+  });
+  const pair: [string, string] = ["Authorization", "Bearer fixture"];
+  const pairs = [pair];
+  const containers: HeadersInit[] = [
+    Object.create(Headers.prototype) as Headers,
+    Object.create(Headers.prototype, {
+      [Symbol.iterator]: { get: override },
+    }) as Headers,
+    new Proxy(new Headers(), { get: override }),
+    Object.defineProperty({}, "Authorization", {
+      get: override,
+      enumerable: true,
+    }),
+    Object.defineProperty(pairs, Symbol.iterator, { get: override }),
+    [Object.defineProperty(pair, "0", { get: override })],
+  ];
+
+  for (const headers of containers) {
+    const result = request(endpoint, { headers });
+    await expect(result).rejects.toBeInstanceOf(TypeError);
+    await expect(result).rejects.toMatchObject(error);
+    await expect(result).rejects.not.toHaveProperty("cause");
+  }
+  expect(override).not.toHaveBeenCalled();
+  expect(localFetch).not.toHaveBeenCalled();
+});
+
 it("rejects unsupported requests before dispatch", async () => {
   const localFetch = vi.fn();
   vi.stubGlobal("fetch", localFetch);

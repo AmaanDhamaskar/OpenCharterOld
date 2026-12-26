@@ -2,16 +2,19 @@
 
 Use the Node-only `createAgentSupabaseFetch(origin)` export from
 `@opencharter/core/server/agent-verified-fetch` for credentialed Agent requests to
-Supabase Auth and the Data API. The factory takes the deployer's Supabase origin.
+Supabase Auth and the Data API. Pass the deployer's Supabase origin as a string.
 The origin must use HTTPS or the `http://127.0.0.1` development endpoint, with an
 optional port. Each request must use that origin and an `/auth/v1/` or
 `/rest/v1/` endpoint. Discard the callback when switching Supabase origins.
 
-The callback accepts an absolute URL string or a `URL`, `GET`, or `POST` with
-a JSON string and an `application/json` content type. Use ordinary fetch headers
-and an optional abort signal. It is assignable to the Supabase server client's
-`global.fetch` option. A session adapter can forward the SDK's inputs with its
-own deadline by passing `{ ...init, signal, cache: "no-store", redirect: "error" }`.
+The callback accepts an absolute URL string or a native `URL`. Use `GET` for
+reads. For `POST`, supply a JSON string and an `application/json` content type.
+Pass headers as a native `Headers` object, a plain record of strings, or an
+array of string pairs. The callback copies native URL and header state directly.
+It validates record properties and array entries before converting them to
+headers. It accepts an optional abort signal and is assignable to the Supabase
+server client's `global.fetch` option. A session adapter can forward the SDK's
+inputs with its own deadline by passing `{ ...init, signal, cache: "no-store", redirect: "error" }`.
 For direct Data API reads, pass the same callback a URL and the caller's
 existing fetch options. Request objects, other methods, streaming uploads,
 transport-controlled headers, and unsupported fetch options are refused.

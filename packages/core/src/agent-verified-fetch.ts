@@ -4,19 +4,19 @@ import type { IncomingMessage } from "node:http";
 import { Agent, request } from "node:https";
 import process from "node:process";
 import { checkServerIdentity } from "node:tls";
+import { URL } from "node:url";
 import { types } from "node:util";
 import { z } from "zod";
 import { hasUnsafeAgentNetworkDiagnostics } from "./agent-network-diagnostics.ts";
 
+const readUrlHref = Object.getOwnPropertyDescriptor(URL.prototype, "href")?.get;
+const forEachHeader = Headers.prototype.forEach;
+const headerPairsSchema = z.array(z.tuple([z.string(), z.string()]));
+const headerRecordSchema = z.record(z.string(), z.string());
+
 const requestInitSchema = z.strictObject({
   method: z.optional(z.string().regex(/^[A-Za-z]+$/)),
-  headers: z
-    .union([
-      z.instanceof(Headers),
-      z.array(z.tuple([z.string(), z.string()])),
-      z.record(z.string(), z.string()),
-    ])
-    .optional(),
+  headers: z.unknown().transform(snapshotHeaders).optional(),
   body: z.string().nullish(),
   signal: z
     .custom<AbortSignal>(
@@ -78,6 +78,60 @@ function unavailable(signal?: AbortSignal | null) {
     : new TypeError("Agent Supabase request unavailable");
 }
 
+function dataProperty(object: object, key: PropertyKey): unknown {
+  const property = Object.getOwnPropertyDescriptor(object, key);
+  if (!property || !Object.hasOwn(property, "value")) throw unavailable();
+  return property.value;
+}
+
+function snapshotHeaderArray(input: unknown) {
+  if (
+    types.isProxy(input) ||
+    !Array.isArray(input) ||
+    Object.getPrototypeOf(input) !== Array.prototype ||
+    Reflect.ownKeys(input).length !== input.length + 1
+  ) {
+    throw unavailable();
+  }
+
+  return Array.from({ length: input.length }, (_, index) =>
+    dataProperty(input, String(index)),
+  );
+}
+
+function snapshotHeaders(input: unknown) {
+  if (typeof input !== "object" || input === null || types.isProxy(input))
+    throw unavailable();
+
+  const prototype = Object.getPrototypeOf(input);
+  if (prototype === Headers.prototype) {
+    // Use native header state without calling the caller's iterator or methods.
+    const headers = new Headers();
+    forEachHeader.call(input as Headers, (value, name) =>
+      headers.append(name, value),
+    );
+    return headers;
+  }
+  if (Array.isArray(input)) {
+    const pairs = snapshotHeaderArray(input).map(snapshotHeaderArray);
+    return new Headers(headerPairsSchema.parse(pairs));
+  }
+  if (prototype !== Object.prototype && prototype !== null)
+    throw unavailable();
+
+  const record: Record<string, unknown> = Object.create(null);
+  for (const key of Reflect.ownKeys(input)) {
+    if (
+      typeof key !== "string" ||
+      !Object.prototype.propertyIsEnumerable.call(input, key)
+    ) {
+      throw unavailable();
+    }
+    record[key] = dataProperty(input, key);
+  }
+  return new Headers(headerRecordSchema.parse(record));
+}
+
 function parseRequestInit(init: unknown) {
   if (typeof init !== "object" || init === null || types.isProxy(init))
     throw unavailable();
@@ -96,20 +150,17 @@ function parseRequestInit(init: unknown) {
   for (const key of Reflect.ownKeys(init)) {
     if (typeof key !== "string" || !Object.hasOwn(requestInitSchema.shape, key))
       throw unavailable();
-    const property = Object.getOwnPropertyDescriptor(init, key);
-    if (!property || !Object.hasOwn(property, "value")) throw unavailable();
-    snapshot[key] = property.value;
+    snapshot[key] = dataProperty(init, key);
   }
   return requestInitSchema.parse(snapshot);
 }
 
 function requestOptions({
   method: configuredMethod,
-  headers: configuredHeaders,
+  headers = new Headers(),
   body: configuredBody,
 }: z.output<typeof requestInitSchema>) {
   const method = (configuredMethod ?? "GET").toUpperCase();
-  const headers = new Headers(configuredHeaders);
   for (const [name] of headers) {
     if (transportHeaders.has(name) || name.startsWith("proxy-"))
       throw unavailable();
@@ -298,7 +349,8 @@ async function fetchLocal(
 export function createAgentSupabaseFetch(
   configuredOrigin: string,
 ): typeof fetch {
-  const origin = URL.parse(configuredOrigin);
+  const origin =
+    typeof configuredOrigin === "string" ? URL.parse(configuredOrigin) : null;
   if (
     !origin ||
     origin.href !== origin.origin + "/" ||
@@ -313,9 +365,11 @@ export function createAgentSupabaseFetch(
     try {
       const parsedInit = parseRequestInit(init);
       signal = parsedInit.signal;
-      if (typeof input !== "string" && !(input instanceof URL))
-        throw unavailable();
-      const url = new URL(input);
+      // The native getter verifies URL state and avoids user-defined coercion.
+      const href: unknown =
+        typeof input === "string" ? input : readUrlHref?.call(input);
+      if (typeof href !== "string") throw unavailable();
+      const url = new URL(href);
       if (
         url.origin !== origin.origin ||
         url.href.includes("#") ||
