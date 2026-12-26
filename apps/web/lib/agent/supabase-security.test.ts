@@ -9,7 +9,20 @@ import {
   it,
   vi,
 } from "vitest";
+import {
+  AgentApprovals,
+  type OpenApproval,
+} from "../../app/(workspace)/[workspace]/approval-actions.tsx";
+import {
+  readEvidenceDocuments,
+  readEvidenceVersions,
+} from "../../app/(workspace)/compliance/_obligations/reads.ts";
 import { openAdministrator } from "./approvals/transport.ts";
+import type { ComplianceReadControls } from "../compliance/access.ts";
+import {
+  openClosureSelection,
+  withClosureSelection,
+} from "./closure-selection.ts";
 import {
   readAgentObligation,
   verifyObligations,
@@ -24,6 +37,10 @@ import { requestAgentRunJson } from "./run/transport.ts";
 const { cookies } = vi.hoisted(() => ({ cookies: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies }));
+vi.mock("next/navigation", () => ({}));
+vi.mock("../../app/(workspace)/[workspace]/approval-inbox", () => ({
+  ApprovalInbox: () => null,
+}));
 vi.mock("@opencharter/core/server/agent-network-diagnostics", () => {
   return import("../../../../packages/core/src/agent-startup.fixture.ts");
 });
@@ -107,6 +124,55 @@ const document = {
     },
   ],
 };
+const { versions: catalogVersions, ...catalogDocument } = document;
+const displayed = { companyId, obligationId, revision: 1 };
+const obligation = {
+  company_id: companyId,
+  id: obligationId,
+  revision: displayed.revision,
+  title: "Fictional annual obligation",
+  kind: "deadline",
+  cadence: null,
+  due_on: "2026-02-01",
+  owner_id: userId,
+  rule_reference: "Example rule",
+  source_citation: "Example handbook",
+  last_reviewed_on: "2026-01-01",
+  source_type: "manual",
+  status: "open",
+  evidence_document_id: null,
+  evidence_document_version_id: null,
+  completed_at: null,
+  completed_by: null,
+  created_at: timestamp,
+  updated_at: timestamp,
+  created_by: userId,
+};
+
+const actionId = id(7);
+const reviewId = id(8);
+const reviewedAt = "2026-01-01T00:01:00.000001Z";
+const expiry = "2026-01-02T00:00:00.000001Z";
+const approval = {
+  company_id: companyId,
+  action_id: actionId,
+  run_id: id(9),
+  actor_id: userId,
+  membership_id: membershipId,
+  membership_updated_at: timestamp,
+  effect: "close_obligation",
+  obligation_id: obligationId,
+  obligation_revision: displayed.revision,
+  evidence_document_id: documentId,
+  evidence_document_version_id: versionId,
+  proposed_at: timestamp,
+  expires_at: expiry,
+  review_id: reviewId,
+  reviewed_at: reviewedAt,
+  reviewer_id: userId,
+  reviewer_membership_id: membershipId,
+  reviewer_membership_updated_at: timestamp,
+};
 const review = {
   companyId,
   userId,
@@ -127,11 +193,20 @@ const defaultCompanyPath = "/rest/v1/rpc/get_default_company_id";
 const membershipPath = "/rest/v1/memberships";
 const documentsPath = "/rest/v1/documents";
 const obligationsPath = "/rest/v1/obligations";
+const reviewPath = "/rest/v1/rpc/review_agent_action";
+const receiptPath = "/rest/v1/rpc/read_agent_action_receipt";
 const runSession = [authPath, authPath, defaultCompanyPath];
 const vaultSession = [...runSession, membershipPath];
 const requests: string[] = [];
 const vaultRequests: Array<string | undefined> = [];
+let pickerQuery: URLSearchParams | undefined;
 let blockAfter: number;
+let requestsAtDenial: number;
+let verifiedFetch: boolean;
+let currentObligation: typeof obligation | null;
+let membershipUpdatedAt: string;
+let pending: boolean;
+let afterPickerRead: () => void;
 
 const worker = createServer((request, response) => {
   vaultRequests.push(request.headers.authorization);
@@ -162,7 +237,14 @@ afterAll(async () => {
 beforeEach(() => {
   requests.length = 0;
   vaultRequests.length = 0;
+  pickerQuery = undefined;
   blockAfter = Infinity;
+  requestsAtDenial = 0;
+  verifiedFetch = true;
+  currentObligation = null;
+  membershipUpdatedAt = timestamp;
+  pending = true;
+  afterPickerRead = () => {};
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", connection.url);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", key);
   vi.stubEnv("VAULT_WORKER_ORIGIN", workerOrigin);
@@ -184,13 +266,16 @@ beforeEach(() => {
       const headers = new Headers(init.headers);
       expect(headers.get("authorization")).toBe(bearer);
       expect(headers.get("apikey")).toBe(key);
-      expect(headers.get("accept-encoding")).toBe("identity");
+      expect(headers.get("accept-encoding")).toBe(
+        verifiedFetch ? "identity" : null,
+      );
       expect(init).toMatchObject({ cache: "no-store", redirect: "error" });
       expect(init.signal).toBeInstanceOf(AbortSignal);
       expect(init.signal).not.toBe(signal);
       if (requests.length === blockAfter) {
         await Promise.resolve();
         vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+        requestsAtDenial = requests.length;
       }
       switch (url.pathname) {
         case authPath:
@@ -206,13 +291,58 @@ beforeEach(() => {
           }
           if (select.includes("updated_at")) {
             return Response.json([
-              { ...member, id: membershipId, updated_at: timestamp },
+              {
+                ...member,
+                id: membershipId,
+                updated_at: membershipUpdatedAt,
+                ...(select.includes("workspace_scopes") && {
+                  workspace_scopes: [],
+                }),
+              },
             ]);
           }
           return Response.json([{ ...member, workspace_scopes: [] }]);
         }
-        case documentsPath:
-          return Response.json([document]);
+        case documentsPath: {
+          expect(url.searchParams.get("company_id")).toBe("eq." + companyId);
+          expect(url.searchParams.get("workspace_scope")).toBe("eq.compliance");
+          const select = url.searchParams.get("select") ?? "";
+          if (!url.searchParams.has("versions.id")) {
+            pickerQuery = url.searchParams;
+            afterPickerRead();
+          }
+          return Response.json([
+            select.includes("versions:")
+              ? { ...catalogDocument, versions: catalogVersions }
+              : catalogDocument,
+          ]);
+        }
+        case obligationsPath:
+          expect(url.searchParams.get("company_id")).toBe("eq." + companyId);
+          return Response.json(currentObligation ? [currentObligation] : []);
+        case reviewPath:
+          return Response.json(approval);
+        case receiptPath:
+          return Response.json({
+            proposal: approval,
+            outcome: {
+              company_id: companyId,
+              action_id: actionId,
+              review_id: reviewId,
+              reviewer_id: userId,
+              reviewed_at: reviewedAt,
+              expires_at: expiry,
+              decision_id: null,
+              decided_by: null,
+              decision: null,
+              decided_at: null,
+              replacement_action_id: null,
+              execution_id: null,
+              executed_at: null,
+              status: pending ? "pending" : "expired",
+            },
+            replacement: null,
+          });
         default:
           return Response.json([]);
       }
@@ -330,5 +460,195 @@ it.each(complianceReads)(
     blockAfter = beforeObligations.length;
     await expect(read()).rejects.toMatchObject({ code: "unavailable" });
     expect(requests).toEqual(beforeObligations);
+  },
+);
+
+const after = `${timestamp}~${id(9)}`;
+const pickerModes = [
+  {
+    name: "document",
+    cursorFilter: "or",
+    read: (scope?: ComplianceReadControls, next = false) =>
+      readEvidenceDocuments(companyId, next ? after : undefined, scope),
+    replacement: (opened: OpenApproval, next = false) =>
+      opened.loadDocuments(next ? after : undefined),
+    expectedId: documentId,
+  },
+  {
+    name: "version",
+    cursorFilter: "versions.version_number",
+    read: (scope?: ComplianceReadControls, next = false) =>
+      readEvidenceVersions(
+        companyId,
+        documentId,
+        next ? "2" : undefined,
+        scope,
+      ),
+    replacement: (opened: OpenApproval, next = false) =>
+      opened.loadVersions(documentId, next ? "2" : undefined),
+    expectedId: versionId,
+  },
+];
+
+async function closureAuthorityAtRender() {
+  currentObligation = obligation;
+  const opened = await openClosureSelection(obligationId);
+  expect(opened).toMatchObject({ companyId, id: obligationId, revision: 1 });
+  if (!opened) throw new Error("Missing closure scope");
+  return opened.authority;
+}
+
+async function openApproval() {
+  currentObligation = obligation;
+  const props: {
+    reviewAction: (id: string) => Promise<OpenApproval | null>;
+  } = AgentApprovals({ companyId }).props;
+  return props.reviewAction(actionId);
+}
+
+const closureGrant = [...runSession, membershipPath];
+const obligationRead = [...vaultSession, membershipPath, obligationsPath];
+const vaultMetadata = [...vaultSession, documentsPath];
+const approvalReceipt = [...closureGrant, receiptPath];
+
+it.each(pickerModes)(
+  "uses verified transport for each Agent $name page",
+  async ({ read, replacement, expectedId, cursorFilter }) => {
+    const authority = await closureAuthorityAtRender();
+    const opened = await openApproval();
+    expect(opened).toMatchObject({
+      obligation: { title: obligation.title },
+      evidence: { documentId, versionId },
+    });
+    if (!opened) throw new Error("Missing approval review");
+
+    const expected = { items: [{ id: expectedId }] };
+    for (const next of [false, true]) {
+      requests.length = 0;
+      await expect(
+        withClosureSelection(displayed, authority, ({ controls }) =>
+          read(controls, next),
+        ),
+      ).resolves.toMatchObject(expected);
+      expect(pickerQuery?.has(cursorFilter)).toBe(next);
+      expect(requests).toEqual([
+        ...closureGrant,
+        ...obligationRead,
+        ...vaultMetadata,
+        ...obligationRead,
+        ...closureGrant,
+      ]);
+
+      requests.length = 0;
+      await expect(replacement(opened, next)).resolves.toMatchObject(expected);
+      expect(pickerQuery?.has(cursorFilter)).toBe(next);
+      expect(requests).toEqual([
+        ...approvalReceipt,
+        ...vaultMetadata,
+        receiptPath,
+      ]);
+    }
+  },
+);
+
+it.each(pickerModes)(
+  "stops the closure $name picker after its first Auth request",
+  async ({ read }) => {
+    const authority = await closureAuthorityAtRender();
+    const beforePicker = [...closureGrant, ...obligationRead, authPath];
+    requests.length = 0;
+    blockAfter = beforePicker.length;
+    await expect(
+      withClosureSelection(displayed, authority, ({ controls }) =>
+        read(controls, true),
+      ),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    expect(requests).toEqual(beforePicker);
+  },
+);
+
+it.each(pickerModes)(
+  "stops the approval $name picker after its session membership request",
+  async ({ replacement }) => {
+    const opened = await openApproval();
+    if (!opened) throw new Error("Missing approval review");
+    const beforePicker = [...approvalReceipt, ...vaultSession];
+    requests.length = 0;
+    blockAfter = beforePicker.length;
+    await expect(replacement(opened, true)).resolves.toBeNull();
+    expect(requests).toEqual(beforePicker);
+  },
+);
+
+it("stops review evidence after TLS settings change", async () => {
+  const beforeEvidence = [...closureGrant, reviewPath, receiptPath];
+  blockAfter = beforeEvidence.length + 1;
+  await expect(openApproval()).resolves.toBeNull();
+  expect(requests.slice(0, beforeEvidence.length)).toEqual(beforeEvidence);
+  expect(requests.slice(beforeEvidence.length)).toContain(authPath);
+  expect(requests).toHaveLength(requestsAtDenial);
+  expect(requests).not.toContain(obligationsPath);
+  expect(requests).not.toContain(documentsPath);
+});
+
+it("withholds choices after an obligation or review changes", async () => {
+  const authority = await closureAuthorityAtRender();
+  afterPickerRead = () => {
+    currentObligation = {
+      ...obligation,
+      revision: 2,
+      updated_at: reviewedAt,
+    };
+  };
+  await expect(
+    withClosureSelection(displayed, authority, ({ controls }) =>
+      readEvidenceDocuments(companyId, undefined, controls),
+    ),
+  ).rejects.toMatchObject({ code: "forbidden" });
+
+  const opened = await openApproval();
+  if (!opened) throw new Error("Missing approval review");
+  afterPickerRead = () => {
+    pending = false;
+  };
+  await expect(opened.loadVersions(documentId, "2")).resolves.toBeNull();
+  expect(requests.at(-1)).toBe(receiptPath);
+});
+
+it("blocks choices after the administrator membership changes", async () => {
+  const opened = await openApproval();
+  if (!opened) throw new Error("Missing approval review");
+  requests.length = 0;
+  membershipUpdatedAt = reviewedAt;
+  await expect(opened.loadDocuments(after)).resolves.toBeNull();
+  expect(requests).toEqual(closureGrant);
+});
+
+it("requires the original company and closure authority", async () => {
+  const authority = await closureAuthorityAtRender();
+  requests.length = 0;
+  const read = vi.fn(async () => null);
+  await expect(
+    withClosureSelection({ ...displayed, companyId: id(9) }, authority, read),
+  ).rejects.toMatchObject({ code: "forbidden" });
+  membershipUpdatedAt = reviewedAt;
+  await expect(
+    withClosureSelection(displayed, authority, read),
+  ).rejects.toMatchObject({ code: "forbidden" });
+  expect(read).not.toHaveBeenCalled();
+  expect(requests).toEqual([...closureGrant, ...closureGrant]);
+});
+
+it.each(pickerModes)(
+  "preserves the ordinary Compliance $name picker",
+  async ({ read, expectedId }) => {
+    verifiedFetch = false;
+    const expected = { items: [{ id: expectedId }] };
+    await expect(read()).resolves.toMatchObject(expected);
+    expect(requests).toEqual([
+      ...vaultSession,
+      membershipPath,
+      ...vaultMetadata,
+    ]);
   },
 );

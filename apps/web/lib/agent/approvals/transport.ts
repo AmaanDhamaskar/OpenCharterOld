@@ -183,6 +183,14 @@ export async function openAdministrator(
     actorId,
     membershipId: member.id,
     membershipUpdatedAt: member.updated_at,
+    evidenceControls: {
+      companyId,
+      userId: actorId,
+      bearer,
+      signal,
+      checkBeforeFetch: requireLiveSession,
+      requestFetch,
+    },
     rpc(name: RpcName, inputs: Record<string, unknown>) {
       return request("/rest/v1/rpc/" + name, {
         ...inputs,

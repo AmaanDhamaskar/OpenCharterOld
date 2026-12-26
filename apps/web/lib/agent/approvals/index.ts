@@ -156,10 +156,21 @@ export function listAgentApprovals(input: unknown, cancellation?: AbortSignal) {
   }, cancellation);
 }
 
-/** Open one review and confirm its receipt before returning its exact contents. */
-export function reviewAgentApproval(
+type EvidenceReader<T> = (
+  controls: Administrator["evidenceControls"],
+  reviewed: Review,
+) => Promise<T>;
+
+async function requirePending(admin: Administrator, reviewed: Review) {
+  const { outcome } = await readReceipt(admin, reviewed);
+  if (outcome.status !== "pending") throw new Error("unavailable");
+}
+
+/** Open one review and confirm its receipt around any evidence reads. */
+export function reviewAgentApproval<T>(
   input: unknown,
   cancellation?: AbortSignal,
+  readEvidence?: EvidenceReader<T>,
 ) {
   return bounded(async (signal) => {
     const { companyId, actionId } = actionInput.parse(input);
@@ -170,10 +181,32 @@ export function reviewAgentApproval(
     if (reviewed.action_id !== actionId || !exactReview(admin, reviewed)) {
       return unavailable;
     }
-    const { outcome } = await readReceipt(admin, reviewed);
-    if (outcome.status !== "pending") return unavailable;
-    return { status: "reviewed", review: reviewed } as const;
+    await requirePending(admin, reviewed);
+    const opened = { status: "reviewed", review: reviewed } as const;
+    if (!readEvidence) return opened;
+
+    const evidence = await readEvidence(admin.evidenceControls, reviewed);
+    await requirePending(admin, reviewed);
+    return { ...opened, evidence };
   }, cancellation);
+}
+
+/** Recheck the exact review around a read with a fresh administrator session. */
+export async function withPendingAgentApproval<T>(
+  snapshot: Review,
+  readEvidence: (controls: Administrator["evidenceControls"]) => Promise<T>,
+) {
+  const result = await bounded(async (signal) => {
+    const reviewed = review.parse(snapshot);
+    const admin = await openAdministrator(reviewed.company_id, signal);
+    if (!exactReview(admin, reviewed)) return unavailable;
+
+    await requirePending(admin, reviewed);
+    const evidence = await readEvidence(admin.evidenceControls);
+    await requirePending(admin, reviewed);
+    return { status: "ok", evidence } as const;
+  });
+  return result.status === "ok" ? result.evidence : null;
 }
 
 /** Submit one explicit decision on the exact reviewed proposal. */

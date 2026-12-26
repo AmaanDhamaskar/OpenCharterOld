@@ -3,8 +3,10 @@ import { notFound, redirect } from "next/navigation";
 import {
   closureSubmissionStorageKey,
   confirmClosureSelection,
+  openClosureSelection,
   withClosureSelection,
 } from "../../../../../lib/agent/closure-selection.ts";
+import { AgentRunError } from "../../../../../lib/agent/run/index.ts";
 import { getComplianceAccess } from "../../../../../lib/compliance/access";
 import {
   getObligation,
@@ -32,16 +34,19 @@ export default async function ObligationPage({
   params,
   searchParams,
 }: PageProps<"/compliance/obligations/[obligationId]">) {
-  const access = await getComplianceAccess().catch(handleReadError);
-  if (!access) return <ObligationUnavailable />;
   const selection = obligationSelection.safeParse(await params);
   const query = detailQuery.safeParse(await searchParams);
   if (!selection.success || !query.success) notFound();
+  const { mode } = query.data;
+  if (mode === "propose") {
+    return <ProposeClosure obligationId={selection.data.obligationId} />;
+  }
 
+  const access = await getComplianceAccess().catch(handleReadError);
+  if (!access) return <ObligationUnavailable />;
   const row = await getObligation(selection.data).catch(handleReadError);
   if (row === undefined) return <ObligationUnavailable />;
   if (!row || row.company_id !== access.companyId) notFound();
-  const { mode } = query.data;
   if (mode && row.status !== "open") redirect(obligationPath(row.id));
 
   const displayed = {
@@ -49,66 +54,6 @@ export default async function ObligationPage({
     obligationId: row.id,
     revision: row.revision,
   };
-  if (mode === "propose") {
-    const original = await withClosureSelection(
-      displayed,
-      undefined,
-      async ({ authority }) => authority,
-    ).catch(() => null);
-    if (!original) return <ObligationUnavailable />;
-    const authorityAtRender = original;
-    const obligation = { id: row.id, revision: row.revision, title: row.title };
-
-    async function loadDocuments(after?: string) {
-      "use server";
-      return withClosureSelection(
-        displayed,
-        authorityAtRender,
-        ({ controls }) =>
-          readEvidenceDocuments(displayed.companyId, after, controls),
-      ).catch(() => null);
-    }
-
-    async function loadVersions(documentId: string, before?: string) {
-      "use server";
-      return withClosureSelection(
-        displayed,
-        authorityAtRender,
-        ({ controls }) =>
-          readEvidenceVersions(
-            displayed.companyId,
-            documentId,
-            before,
-            controls,
-          ),
-      ).catch(() => null);
-    }
-
-    async function confirmSelection(documentId: string, versionId: string) {
-      "use server";
-      return confirmClosureSelection(
-        displayed,
-        authorityAtRender,
-        documentId,
-        versionId,
-      ).catch(() => null);
-    }
-
-    return (
-      <div className="grid min-w-0 gap-4">
-        <PageHeader title="Propose closure" />
-        <ClosureProposal
-          key={`${row.id}:${row.revision}`}
-          obligation={obligation}
-          storageKey={closureSubmissionStorageKey(authorityAtRender, row.id)}
-          loadDocuments={loadDocuments}
-          loadVersions={loadVersions}
-          confirmSelection={confirmSelection}
-        />
-      </div>
-    );
-  }
-
   if (mode === "close") {
     async function close(form: FormData) {
       "use server";
@@ -206,5 +151,71 @@ export default async function ObligationPage({
       owner={ownerLabel(access, row.owner_id, owners ?? [])}
       evidence={evidence}
     />
+  );
+}
+
+async function ProposeClosure({ obligationId }: { obligationId: string }) {
+  const opened = await openClosureSelection(obligationId).catch(
+    (error: unknown) => {
+      if (error instanceof AgentRunError && error.code === "unauthenticated")
+        redirect("/sign-in");
+      return undefined;
+    },
+  );
+  if (opened === undefined) return <ObligationUnavailable />;
+  if (!opened) notFound();
+  const { authority, id, title, revision, companyId } = opened;
+  if (opened.status !== "open") redirect(obligationPath(id));
+
+  const displayed = { companyId, obligationId: id, revision };
+  const obligation = { id, title, revision };
+
+  async function loadDocuments(after?: string) {
+    "use server";
+    return withClosureSelection(
+      displayed,
+      authority,
+      ({ controls }) =>
+        readEvidenceDocuments(displayed.companyId, after, controls),
+    ).catch(() => null);
+  }
+
+  async function loadVersions(documentId: string, before?: string) {
+    "use server";
+    return withClosureSelection(
+      displayed,
+      authority,
+      ({ controls }) =>
+        readEvidenceVersions(
+          displayed.companyId,
+          documentId,
+          before,
+          controls,
+        ),
+    ).catch(() => null);
+  }
+
+  async function confirmSelection(documentId: string, versionId: string) {
+    "use server";
+    return confirmClosureSelection(
+      displayed,
+      authority,
+      documentId,
+      versionId,
+    ).catch(() => null);
+  }
+
+  return (
+    <div className="grid min-w-0 gap-4">
+      <PageHeader title="Propose closure" />
+      <ClosureProposal
+        key={`${id}:${revision}`}
+        obligation={obligation}
+        storageKey={closureSubmissionStorageKey(authority, id)}
+        loadDocuments={loadDocuments}
+        loadVersions={loadVersions}
+        confirmSelection={confirmSelection}
+      />
+    </div>
   );
 }

@@ -35,6 +35,7 @@ export async function readSelectedVersion(
   { documentId, versionId }: Pick<Citation, "documentId" | "versionId">,
   bearer: string,
   signal: AbortSignal,
+  { checkBeforeFetch, requestFetch } = createAgentSupabaseTransport(),
 ) {
   const { companyId, userId, workspace } = run;
   const selected = await getVaultVersion(
@@ -48,7 +49,8 @@ export async function readSelectedVersion(
       expectedUserId: userId,
       expectedBearer: bearer,
       signal,
-      ...createAgentSupabaseTransport(),
+      checkBeforeFetch,
+      requestFetch,
     },
   );
   return selected && !selected.document.privileged ? selected : null;

@@ -5,39 +5,79 @@ import {
   listAgentApprovals,
   recoverAgentApproval,
   reviewAgentApproval,
-} from "../../../lib/agent/approvals";
+  withPendingAgentApproval,
+} from "../../../lib/agent/approvals/index.ts";
 import type {
   Command,
   Proposal,
   Review,
-} from "../../../lib/agent/approvals/contracts";
-import { getObligation } from "../../../lib/compliance/operations";
-import { getVaultVersion } from "../../../lib/vault/listing";
-import { vaultPath } from "../../../lib/vault/paths";
-import { obligationPath } from "../compliance/_obligations/model";
+} from "../../../lib/agent/approvals/contracts.ts";
+import type { ComplianceReadControls } from "../../../lib/compliance/access.ts";
+import { getObligation } from "../../../lib/compliance/operations.ts";
+import { getVaultVersion } from "../../../lib/vault/listing.ts";
+import { vaultPath } from "../../../lib/vault/paths.ts";
+import { obligationPath } from "../compliance/_obligations/model.ts";
 import {
   evidenceVersionLabel,
   readEvidenceDocuments,
   readEvidenceVersions,
-} from "../compliance/_obligations/reads";
+  vaultReadControls,
+} from "../compliance/_obligations/reads.ts";
 import { ApprovalInbox } from "./approval-inbox";
 
 export type ApprovalCursor = Pick<Proposal, "proposed_at" | "action_id">;
 export type ApprovalOutcome = Awaited<ReturnType<typeof recoverAgentApproval>>;
 export type OpenApproval = NonNullable<Awaited<ReturnType<typeof openReview>>>;
 
-async function stillPending(review: Review) {
-  const result = await recoverAgentApproval({
-    review,
-    command: { decision: "approve" },
-  });
-  return result.status === "pending";
+async function readReviewEvidence(
+  controls: ComplianceReadControls,
+  review: Review,
+) {
+  const {
+    company_id: companyId,
+    evidence_document_id: documentId,
+    evidence_document_version_id: versionId,
+  } = review;
+  const [obligation, source] = await Promise.all([
+    getObligation({ obligationId: review.obligation_id }, controls),
+    getVaultVersion(
+      {
+        workspaceScope: "compliance",
+        expectedCompanyId: companyId,
+        documentId,
+        versionId,
+      },
+      vaultReadControls(controls),
+    ),
+  ]);
+  if (
+    !obligation ||
+    obligation.company_id !== companyId ||
+    obligation.status !== "open" ||
+    obligation.revision !== review.obligation_revision ||
+    !source ||
+    source.document.privileged
+  ) {
+    return null;
+  }
+  return {
+    title: obligation.title,
+    label: evidenceVersionLabel(
+      source.document.title,
+      documentId,
+      source.version.version_number,
+    ),
+  };
 }
 
 async function openReview(companyId: string, actionId: string) {
-  const opened = await reviewAgentApproval({ companyId, actionId });
-  if (opened.status !== "reviewed") return null;
-  const { review } = opened;
+  const opened = await reviewAgentApproval(
+    { companyId, actionId },
+    undefined,
+    readReviewEvidence,
+  );
+  if (opened.status !== "reviewed" || !opened.evidence) return null;
+  const { review, evidence } = opened;
   const {
     evidence_document_id: documentId,
     evidence_document_version_id: versionId,
@@ -45,22 +85,21 @@ async function openReview(companyId: string, actionId: string) {
 
   async function loadDocuments(after?: string) {
     "use server";
-    if (!(await stillPending(review))) return null;
-    const choices = await readEvidenceDocuments(companyId, after).catch(
-      () => null,
+    return withPendingAgentApproval(review, (controls) =>
+      readEvidenceDocuments(review.company_id, after, controls),
     );
-    return (await stillPending(review)) ? choices : null;
   }
 
   async function loadVersions(selectedDocumentId: string, before?: string) {
     "use server";
-    if (!(await stillPending(review))) return null;
-    const choices = await readEvidenceVersions(
-      companyId,
-      selectedDocumentId,
-      before,
-    ).catch(() => null);
-    return (await stillPending(review)) ? choices : null;
+    return withPendingAgentApproval(review, (controls) =>
+      readEvidenceVersions(
+        review.company_id,
+        selectedDocumentId,
+        before,
+        controls,
+      ),
+    );
   }
 
   async function decideAction(command: Command) {
@@ -73,45 +112,20 @@ async function openReview(companyId: string, actionId: string) {
     return recoverAgentApproval({ review, command, decisionId });
   }
 
-  const [obligation, source] = await Promise.all([
-    getObligation({ obligationId: review.obligation_id }),
-    getVaultVersion({
-      workspaceScope: "compliance",
-      expectedCompanyId: companyId,
-      documentId,
-      versionId,
-    }),
-  ]).catch(() => [null, null] as const);
-  if (
-    !obligation ||
-    obligation.company_id !== companyId ||
-    obligation.status !== "open" ||
-    obligation.revision !== review.obligation_revision ||
-    !source ||
-    source.document.privileged ||
-    !(await stillPending(review))
-  ) {
-    return null;
-  }
-
   return {
     actionId,
     reviewId: review.review_id,
     actorId: review.actor_id,
     expiresAt: review.expires_at,
     obligation: {
-      title: obligation.title,
+      title: evidence.title,
       revision: review.obligation_revision,
       href: obligationPath(review.obligation_id),
     },
     evidence: {
       documentId,
       versionId,
-      label: evidenceVersionLabel(
-        source.document.title,
-        documentId,
-        source.version.version_number,
-      ),
+      label: evidence.label,
       href: vaultPath("compliance", { documentId, versionId }),
     },
     loadDocuments,
