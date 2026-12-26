@@ -13,11 +13,16 @@ import WorkspaceFindingsPage from "../../app/(workspace)/[workspace]/findings/pa
 import FindingEquitySource from "../../app/(workspace)/[workspace]/findings/[rowId]/page.tsx";
 import WorkspacePage from "../../app/(workspace)/[workspace]/page.tsx";
 import AgentRunHistoryPage from "../../app/(workspace)/agent-history/page.tsx";
+import SimulatorQuestionPage from "../../app/(workspace)/equity/simulator/question/page.tsx";
 import ApplicationLayout from "../../app/(workspace)/layout.tsx";
 import type { WorkspaceShell } from "../../app/(workspace)/workspace-shell.tsx";
 import { PrivateEquityView } from "../../components/equity/private-equity-view.tsx";
 import { readBoundEquityLedgerWithEvidence } from "../equity/ledger-read.ts";
-import { agentWorkspaceHeader } from "./workspace-entry.ts";
+import {
+  agentWorkspaceHeader,
+  offlineQuestionEntry,
+  sharedWorkspaceEntry,
+} from "./workspace-entry.ts";
 
 const { cookies, headers } = vi.hoisted(() => ({
   cookies: vi.fn(),
@@ -65,6 +70,19 @@ vi.mock("../../app/(workspace)/compliance/_obligations/tracker.tsx", () => ({
 vi.mock("../../app/(workspace)/equity/dashboard.tsx", () => ({
   EquityDashboard: () => null,
 }));
+vi.mock("../../app/(workspace)/equity/simulator/question/actions.tsx", () => ({
+  proposeSimulatorQuestion: vi.fn(),
+}));
+vi.mock(
+  "../../app/(workspace)/equity/simulator/question/question-form.tsx",
+  () => ({
+    QuestionForm: ({ agentAvailable }: { agentAvailable: boolean }) => (
+      <p>
+        {agentAvailable ? "Agent option available" : "Offline interpretation"}
+      </p>
+    ),
+  }),
+);
 vi.mock("../../app/(workspace)/agent-history/history.tsx", () => ({
   AgentRunHistory: () => null,
 }));
@@ -244,6 +262,9 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", origin);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", key);
   vi.stubEnv("WEB_AGENT_HISTORY_ENABLED", "1");
+  vi.stubEnv("VAULT_WORKER_ORIGIN", "http://127.0.0.1:3001");
+  vi.stubEnv("WORKER_SECRET", "x".repeat(32));
+  vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", undefined);
   vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", undefined);
   companyId = company;
   membership = grant;
@@ -284,14 +305,15 @@ const openSource = () =>
     params: Promise.resolve({ workspace: "equity", rowId }),
     searchParams: Promise.resolve({}),
   });
-function openLayout(guarded = true) {
+function openLayout(entry: string | null = "1") {
   headers.mockResolvedValue(
-    new Headers(guarded ? { [agentWorkspaceHeader]: "1" } : {}),
+    new Headers(entry === null ? {} : { [agentWorkspaceHeader]: entry }),
   );
   return ApplicationLayout({ children: <p>Fictional workspace view</p> });
 }
 const pageEntries = [
   ["history", AgentRunHistoryPage],
+  ["financing question", SimulatorQuestionPage],
   ["findings", openInbox],
   ["approvals inbox", openApprovalsInbox],
   ["source", openSource],
@@ -348,6 +370,7 @@ describe.each(pageEntries)("%s page membership", (_title, loadPage) => {
 
 describe.each([
   ["layout", openLayout],
+  ["financing question", SimulatorQuestionPage],
   ["approvals inbox", openApprovalsInbox],
 ] as const)("%s asynchronous membership checks", (_title, loadPage) => {
   it("checks TLS settings after waiting for the cookie store", async () => {
@@ -448,7 +471,7 @@ it("renders the protected layout with scoped navigation and no session credentia
 it("keeps the ordinary layout on the shared Auth and membership path", async () => {
   vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
   vi.stubEnv("NODE_DEBUG", "http");
-  const shell = await openLayout(false);
+  const shell = await openLayout(sharedWorkspaceEntry);
   expect(renderToStaticMarkup(shell)).toContain("Fictional workspace view");
   expect(requestedPaths().filter((path) => path !== auth)).toEqual([
     defaultCompanyRpc,
@@ -457,6 +480,64 @@ it("keeps the ordinary layout on the shared Auth and membership path", async () 
   expect(requestedPaths()[0]).toBe(auth);
   for (const [, init] of dispatch.mock.calls)
     expect(new Headers(init?.headers).has("accept-encoding")).toBe(false);
+});
+
+it.each([null, offlineQuestionEntry])(
+  "uses verified layout Auth on an Agent deployment with marker %s",
+  async (entry) => {
+    vi.stubEnv("NODE_DEBUG", "http");
+    await expect(openLayout(entry)).rejects.toMatchObject({
+      code: "unavailable",
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+  },
+);
+
+it("checks financing scope on the page after successful layout access", async () => {
+  await openLayout();
+  dispatch.mockClear();
+  membership = { ...grant, workspace_scopes: ["compliance"] };
+  expect(renderToStaticMarkup(await SimulatorQuestionPage())).toContain(
+    "Simulation unavailable",
+  );
+  expect(requestedPaths()).toEqual(initialReads);
+  expectProtectedDispatches();
+});
+
+it("renders the offline question with independent layout and page membership", async () => {
+  vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
+  vi.stubEnv("NODE_DEBUG", "http");
+  await expect(openLayout(offlineQuestionEntry)).resolves.toBeDefined();
+  const markup = renderToStaticMarkup(await SimulatorQuestionPage());
+  expect(markup).toContain("Offline interpretation");
+  expect(markup).not.toContain("Agent option available");
+  expect(requestedPaths()).toEqual([...initialReads, ...initialReads]);
+  for (const [, init] of dispatch.mock.calls) {
+    expect(new Headers(init?.headers).has("accept-encoding")).toBe(false);
+    expect(init).toMatchObject({ cache: "no-store", redirect: "error" });
+  }
+});
+
+describe.each([
+  ["layout", () => openLayout(offlineQuestionEntry)],
+  ["page", SimulatorQuestionPage],
+] as const)("offline question %s", (_name, loadPage) => {
+  it.each([false, true])(
+    "refuses disabled TLS (after Auth: %s)",
+    async (afterAuth) => {
+      vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
+      if (afterAuth) {
+        beforeReply = async () => {
+          vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+        };
+      } else {
+        vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+      }
+
+      await expect(loadPage()).rejects.toMatchObject({ code: "unavailable" });
+      expect(requestedPaths()).toEqual(afterAuth ? [auth] : []);
+    },
+  );
 });
 
 it("blocks a tenant lookup when diagnostics change during Auth", async () => {

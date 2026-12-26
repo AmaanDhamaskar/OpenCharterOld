@@ -1,7 +1,8 @@
 # Agent page access
 
-The shared company inbox, Agent run history, workspace findings inboxes and
-posted Equity finding source authorize their page reads with a request-local
+The shared company inbox, Agent run history, workspace findings inboxes,
+posted Equity finding source and Agent-capable financing question authorize their
+page reads with a request-local
 Agent Supabase transport. The server session client uses it for Auth, any token
 refresh, the default company lookup and membership filtered to the verified user
 and company.
@@ -27,14 +28,16 @@ credentials. Shared session transport wiring comes from
 requests, the proxy uses the verified transport for Auth user checks and cookie
 refresh. The workspace layout uses it to verify the user and company membership
 before rendering. Protected routes include the shared company inbox (`/inbox`),
-Agent run history, workspace findings
-and their source pages, and Compliance obligation details opened in proposal
-mode (`?mode=propose`). The inbox protection covers normal navigation,
-framework prefetches and server action requests.
+Agent run history, workspace findings and their source pages, Compliance
+obligation details opened in proposal mode (`?mode=propose`), and the
+Agent-capable financing question (`/equity/simulator/question`). Protection for
+the inbox and financing question covers normal navigation, framework prefetches
+and server action requests.
 The proxy and layout each have a ten-second deadline, with checks at
-dispatch and after asynchronous work. The proxy replaces any incoming copy
-of its routing header and forwards the header only on those paths. The
-layout uses it to choose the transport and verifies membership independently.
+dispatch and after asynchronous work. The proxy overwrites the routing header
+with its server-selected route mode. The layout verifies membership independently
+and defaults to the verified transport when a routing marker is missing or
+unrecognized.
 Page and action authorization continues to use live session, scope and role
 checks. The inbox page makes its own verified membership read before selecting
 what to show. Company administrators can see pending approvals. The Findings tab
@@ -44,12 +47,37 @@ General workspace pages, including ordinary Compliance detail and
 standalone Equity, continue to use the shared Auth and layout flows.
 Standalone Equity reads use the standalone ledger adapter.
 
+## Financing question
+
+A deployment with a configured `VAULT_WORKER_ORIGIN` uses the verified Agent
+transport for the financing question's Auth refresh, independent layout and page
+membership, input proposal and confirmation. That transport applies even when
+the user chooses offline interpretation. Selecting the Agent option still
+requires valid worker configuration. A refusal from the verified transport makes
+the request unavailable. Confirmation rechecks the authorized session and uses
+the deterministic simulator.
+
+A deployment with no `VAULT_WORKER_ORIGIN`, or with
+`WEB_FINANCING_QUESTION_OFFLINE_ONLY=1` set in its server environment, offers
+offline interpretation only. This mode uses standalone Supabase Auth and
+membership without requiring procfs. Its entry, proposal and confirmation
+refuse dispatch when `NODE_TLS_REJECT_UNAUTHORIZED=0`, including during a
+sequence of requests. The server refuses a submitted Agent option in offline
+mode before any network request. Permission checks, review and confirmation
+apply in both modes. Financing questions never write to the ledger.
+The change adds no dependencies and uses the repository's AGPL-3.0-or-later
+licence.
+
+## Verification
+
 Focused route tests use synthetic cookie sessions and a mocked Supabase
 endpoint. They exercise redirects, role and tenant checks, private-view
 restrictions, and dispatch refusal before Auth and between ledger and evidence
 pages. They also cover navigation, prefetches, inbox action requests, cookie
 rotation, the separate layout and inbox membership reads, approval visibility
-by role, and successful source opens.
+by role, and successful source opens. Financing question tests cover offline and
+protected Auth, permission changes, and refusals before dispatch and between
+Supabase requests.
 The existing isolated Supabase and browser suites cover RLS and browser
 navigation to a posted citation and a Compliance closure proposal. The inbox
 uses the existing Supabase configuration and dependencies under the project's

@@ -313,6 +313,8 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", connection.url);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", key);
   vi.stubEnv("VAULT_WORKER_ORIGIN", workerOrigin);
+  vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", undefined);
+  vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", undefined);
   const session = {
     access_token: accessToken,
     refresh_token: "fixture-refresh",
@@ -562,13 +564,26 @@ it("checks the financing assistant session and preserves standalone Equity reads
   });
 });
 
-it.each([true, false])(
-  "binds financing confirmation to the original Agent option (%s)",
-  async (useAgent) => {
-    verifiedFetch = useAgent;
+it.each([
+  ["agent", true],
+  ["agent", false],
+  ["offline", false],
+] as const)(
+  "binds financing confirmation to %s deployment mode (Agent selected: %s)",
+  async (mode, useAgent) => {
+    if (mode === "offline")
+      vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
+    verifiedFetch = mode === "agent";
+
     const review = await proposeSimulatorQuestion(
       "Raise $1m at $10m pre-money",
       useAgent,
+    );
+    expect(proposeFinancingInputs).toHaveBeenLastCalledWith(
+      "Raise $1m at $10m pre-money",
+      useAgent,
+      expect.any(Object),
+      expect.any(AbortSignal),
     );
     if (!("confirmAction" in review))
       throw new Error("Missing fixture financing confirmation");
@@ -585,20 +600,34 @@ it.each([true, false])(
 
     requests.length = 0;
     blockAfter = vaultSession.length + 3;
-    blockSetting = unsafeSettings[1];
-    const confirmed = review.confirmAction(form);
-    if (useAgent) {
-      await expect(confirmed).resolves.toEqual({
-        message: "Equity simulation is unavailable for your current session.",
-        reopen: true,
-      });
-      expect(requests).toEqual([...vaultSession, ...ledgerPages.slice(0, 3)]);
-    } else {
-      await expect(confirmed).resolves.toHaveProperty("result");
-      expect(requests.slice(0, readPages.length)).toEqual(readPages);
-    }
+    blockSetting = mode === "agent" ? unsafeSettings[1] : unsafeSettings[0];
+    await expect(review.confirmAction(form)).resolves.toEqual({
+      message: "Equity simulation is unavailable for your current session.",
+      reopen: true,
+    });
+    expect(requests).toEqual([...vaultSession, ...ledgerPages.slice(0, 3)]);
   },
 );
+
+it("refuses a submitted Agent option on an offline-only deployment", async () => {
+  vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
+  proposeFinancingInputs.mockClear();
+  await expect(
+    proposeSimulatorQuestion("Raise $1m at $10m pre-money", true),
+  ).resolves.toMatchObject({ message: expect.any(String) });
+  expect(requests).toEqual([]);
+  expect(proposeFinancingInputs).not.toHaveBeenCalled();
+});
+
+it("keeps an offline selection protected on an Agent-capable deployment", async () => {
+  vi.stubEnv("NODE_DEBUG", "http");
+  await expect(
+    proposeSimulatorQuestion("Raise $1m at $10m pre-money", false),
+  ).resolves.toEqual({
+    message: "Equity simulation is unavailable for your current session.",
+  });
+  expect(requests).toEqual([]);
+});
 
 it("rechecks transport after the approval membership read", async () => {
   const administrator = await openAdministrator(companyId, signal);

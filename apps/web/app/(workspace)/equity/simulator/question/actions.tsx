@@ -1,16 +1,19 @@
 "use server";
 
 import type { ReactNode } from "react";
-import { SimulationResults } from "../../../../../components/equity/simulation-results";
-import { createAgentSupabaseTransport } from "../../../../../lib/agent/run/transport.ts";
+import { SimulationResults } from "../../../../../components/equity/simulation-results.tsx";
+import {
+  createFinancingQuestionTransport,
+  financingQuestionMode,
+} from "../../../../../lib/agent/workspace-entry.ts";
 import { getEquityLedgerSession } from "../../../../../lib/auth/session.ts";
-import { proposeFinancingInputs } from "../../../../../lib/equity/simulator-question-interpretation";
-import type { QuestionProposal } from "../../../../../lib/equity/simulator-question";
-import { confirmSimulatorQuestion } from "../../../../../lib/equity/simulator-question-run";
+import { proposeFinancingInputs } from "../../../../../lib/equity/simulator-question-interpretation.ts";
+import type { QuestionProposal } from "../../../../../lib/equity/simulator-question.ts";
+import { confirmSimulatorQuestion } from "../../../../../lib/equity/simulator-question-run.ts";
 import {
   openSimulatorSession,
   simulatorSessionFingerprint,
-} from "../../../../../lib/equity/simulator-session";
+} from "../../../../../lib/equity/simulator-session.ts";
 
 const accessMessage =
   "Equity simulation is unavailable for your current session.";
@@ -34,17 +37,20 @@ export async function proposeSimulatorQuestion(
   useAgent = false,
 ): Promise<QuestionReview> {
   const fromAgent = useAgent === true;
+  const mode = financingQuestionMode();
+  if (fromAgent && mode === "offline") return { message: agentMessage };
+
   const signal = AbortSignal.timeout(10_000);
   let opened;
   try {
-    const transport = fromAgent ? createAgentSupabaseTransport() : undefined;
+    const transport = createFinancingQuestionTransport(mode);
     const actor = await getEquityLedgerSession(
       signal,
       () => {
         signal.throwIfAborted();
-        transport?.checkBeforeFetch();
+        transport.checkBeforeFetch();
       },
-      transport?.requestFetch,
+      transport.requestFetch,
     );
     if (actor.status !== "authorized") return { message: accessMessage };
     opened = await openSimulatorSession(
@@ -54,6 +60,8 @@ export async function proposeSimulatorQuestion(
       simulatorSessionFingerprint(actor.bearer),
       transport,
     );
+    signal.throwIfAborted();
+    transport.checkBeforeFetch();
   } catch {
     return { message: accessMessage };
   }
