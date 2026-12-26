@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement the static PDF value reader with exact spans and shared work limits. Keep the subset explicit and reject syntax outside it.
 
 - in_review — PR #429 at d2f8ce9. Hosted run 52020337914 passed. Independent review assigned. Verify value spans, bounded syntax, duplicate key rejection, reference detection and independent tests.
+
+- in_review — APPROVE. Hosted run 52020337914 passed. Round 1 approved. Bounded static values retain exact byte spans. T19 supplies the shared reservation size.
