@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T14-placement-checks |
 | Base | milestone/M4 |
 | Depends on | T02 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #404 at 39cadc7. Hosted run 51953051772 passed. Independent review assigned. Check all five marks across signer assignments including exact intersections and touching edges.
 
 - in_review — APPROVE. Hosted run 51953051772 passed. Round 1 approved. All 194,481 independently checked rectangle pairs agreed. Require this check before immutable review and finalization.
+
+- done — PR #404 squash-merged at 8fa1155. Round 1 approved. All 194,481 independently checked rectangle pairs agreed. Require this check before immutable review and finalization.
