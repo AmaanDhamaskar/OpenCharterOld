@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T11-sealed-finalization |
 | Base | milestone/M4 |
 | Depends on | T01, T02, T03, T07, T08, T14, T15 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Match the accepted cryptography and placement limits as well as the signing and PDF decisions.
 
 - todo — Wait for both metadata and standard payload formats before reconciling the shared signing guide.
+
+- in_progress — Reconcile guest access, sealed confirmation, private evidence and issuer authorization in ADR 0033. Align with the reviewed limits and T15.
