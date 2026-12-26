@@ -448,6 +448,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T148](M3/M3-T148-agent-workspace-entry.md) | Guard session refresh and layout reads on dedicated Agent pages | done | `task/M3-T148-agent-workspace-entry` | 1 | PR #393 squash-merged at ce8fbbe. Round 1 approved. The proxy protects session refresh on dedicated Agent pages. The layout verifies membership independently. Ordinary routes retain their existing behavior. |
 | [M3-T149](M3/M3-T149-inbox-entry.md) | Protect session refresh and membership for the approvals inbox | done | `task/M3-T149-inbox-entry` | 1 | PR #394 squash-merged at 44c9505. Round 1 approved. The inbox verifies the session before role discovery. Layout and page check current membership independently. |
 | [M3-T150](M3/M3-T150-financing-question-entry.md) | Guard the Agent financing question entry and preserve offline use | in_progress | `task/M3-T150-financing-question-entry` | 0 | Use the existing workspace layout. Select any offline-only mode from server configuration, independently of transport errors. Keep Core safeguards unchanged. |
+| [M3-T151](M3/M3-T151-offline-verified-fetch.md) | Isolate standalone financing requests from the shared HTTPS pool | todo | `task/M3-T151-offline-verified-fetch` | 0 | Independent transport work while T150 protects the web entry. Bind only after task approval. |
+| [M3-T152](M3/M3-T152-offline-financing-transport.md) | Bind offline-only financing to isolated HTTPS | todo | `task/M3-T152-offline-financing-transport` | 0 | Follow T150 and T151 to isolate standalone HTTPS and keep offline-only mode available without procfs. |
 
 ## Local verification environment
 
