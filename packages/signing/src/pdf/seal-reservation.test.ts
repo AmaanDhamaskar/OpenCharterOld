@@ -44,9 +44,9 @@ describe("PDF seal reservation", () => {
 
   it("encodes uppercase ASCII and hashes the entire token", async () => {
     const der = syntheticDer();
-    const { profile: issuedProfile, token, tokenSha256 } =
-      await syntheticIssuance(der);
-    expect(issuedProfile).toBe(profile);
+    const issuance = await syntheticIssuance(der);
+    const { token, tokenSha256 } = issuance;
+    expect(issuance.profile).toBe(profile);
     expect(ascii.decode(token)).toBe(
       "<30AB00FF" + "00".repeat(32_768 - der.length) + ">",
     );
