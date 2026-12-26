@@ -1,6 +1,6 @@
 # Build status
 
-**Local execution unavailable on 2026-12-24.** The cloud workspace could not load its configuration. The build continues through the GitHub connector and isolated GitHub Actions jobs. The previous session reached its usage limit. The published milestone at 8651530 passed run 49726007387. Six interrupted tasks were reconciled against their branches, open PRs and CI runs. Resume queued assignments from the task table, with up to three active subagents in this session.
+**Cloud workspace unavailable since 2026-12-24.** Continue via the connected GitHub repository and isolated GitHub Actions jobs. Check the task table for pending assignments. Local Supabase details below describe the earlier M0 probe.
 
 Updated by the orchestrator at every state change. A new session reads this first.
 
@@ -18,16 +18,18 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 ## Resume checkpoint
 
-M3 Agent core merged into main. See the [M3 review](../reviews/M3.md) and [PR #400](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/400) merged at [9a795c2](https://github.com/AmaanDhamaskar/OpenCharterOld/commit/9a795c29eca0346ad09b940668e133e69b6c5bfa). Start the next milestone from the updated main. Follow the [task folder convention](../agents/ORCHESTRATION.md#3-task-files) for every new task.
+M3 Agent core merged into main. See the [M3 review](../reviews/M3.md) and [PR #400](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/400) merged at [9a795c2](https://github.com/AmaanDhamaskar/OpenCharterOld/commit/9a795c29eca0346ad09b940668e133e69b6c5bfa). M4 Signing starts from main at 242ef32. Follow the [task folder convention](../agents/ORCHESTRATION.md#3-task-files) for every new task.
 
 The GitHub repository for this build is AmaanDhamaskar/OpenCharterOld. Local snapshots and published commits can have different commit IDs. Verify tree IDs and publish through the GitHub connector with expected branch heads. Do not touch the original Supabase project named stack. Use the development project opencharter on ports 54821/54822/54824/54825 only for approved migrations. Use isolated projects for task verification. Serialize browser builds on this host.
+
+M4 requires an independent security audit of the entire milestone and an Owner: read first section in its review. Include sealed mode behind a setting. Isolate sealed content from every Agent, search and extraction path. Carry forward the [M2 grant handoff](M2/M2-T37-grant-packets.md) and [M3 evidence restrictions](../reviews/M3.md). A recorded human decision and current authority must precede signing, sending and sharing. A signed grant can propose a ledger change. Only a separate approved operation can post it. Serialize migrations. Use synthetic signers, isolated mailboxes, isolated Supabase and offline evaluations. No live provider calls on hosted runners.
 
 ## Current state
 
 | Field | Value |
 | --- | --- |
-| Current milestone | M3 Agent core (merged) |
-| Milestone branch | `milestone/M3` |
+| Current milestone | M4 Signing (planning) |
+| Milestone branch | `milestone/M4` |
 | Last milestone review | [M3](../reviews/M3.md) · Exit test passed · [CI](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/51942240418) · [PR #400](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/400) merged at [9a795c2](https://github.com/AmaanDhamaskar/OpenCharterOld/commit/9a795c29eca0346ad09b940668e133e69b6c5bfa) |
 
 ## Tasks
@@ -449,6 +451,11 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T152](M3/M3-T152-offline-financing-transport.md) | Bind offline-only financing to isolated HTTPS | done | `task/M3-T152-offline-financing-transport` | 1 | PR #397 squash-merged at b2a8c17. Round 1 approved. Verified offline-only Auth and ledger requests with and without procfs. Browser simulation produced zero ledger writes. |
 | [M3-T153](M3/M3-T153-protected-sign-out.md) | Protect shared sign-out on Agent and financing pages | done | `task/M3-T153-protected-sign-out` | 3 | PR #398 squash-merged at 1886033. Round 3 approved. Protected sign-out clears cookies after refusal and timeout. Verified browser privacy, IPv6 cookie cleanup and ordinary localhost behavior. |
 | [M3-T154](M3/M3-T154-direct-loopback.md) | Keep verified loopback requests on direct connections | done | `task/M3-T154-direct-loopback` | 1 | PR #399 squash-merged at fd40113. Round 1 approved. Verified both clients reach the configured loopback service directly. Active proxy received only the harmless control. |
+
+### M4 Signing
+
+| Task | Title | State | Branch | Review rounds | Notes |
+| --- | --- | --- | --- | --- | --- |
 
 ## Local verification environment
 
