@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T142-ledger-agent-transport |
 | Base | milestone/M3 |
 | Depends on | T138, T139, T140, T141, T144 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #390 at 7d8c95c. Hosted run 51887037606 passed. Independent review assigned. Check dispatch protection across ledger and evidence pages, including financing confirmation. Verify offline callers remain independent.
 
 - in_review — APPROVE. Hosted run 51887037606 passed. Round 1 approved. Protected ledger and posted-evidence requests include continuations and financing confirmation.
+
+- done — PR #390 squash-merged at caef73d. Round 1 approved. Protected ledger and posted-evidence requests include continuations and financing confirmation.
