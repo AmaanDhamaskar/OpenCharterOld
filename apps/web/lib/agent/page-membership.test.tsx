@@ -1,0 +1,435 @@
+import { decodeProposalJsonBytes } from "@opencharter/equity/server";
+import {
+  Children,
+  isValidElement,
+  type ComponentProps,
+  type ReactElement,
+} from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FindingInbox } from "../../app/(workspace)/[workspace]/findings/inbox.tsx";
+import WorkspaceFindingsPage from "../../app/(workspace)/[workspace]/findings/page.tsx";
+import FindingEquitySource from "../../app/(workspace)/[workspace]/findings/[rowId]/page.tsx";
+import AgentRunHistoryPage from "../../app/(workspace)/agent-history/page.tsx";
+import { PrivateEquityView } from "../../components/equity/private-equity-view.tsx";
+import { readBoundEquityLedgerWithEvidence } from "../equity/ledger-read.ts";
+
+const { cookies, headers } = vi.hoisted(() => ({
+  cookies: vi.fn(),
+  headers: vi.fn(),
+}));
+vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ cookies, headers }));
+vi.mock("next/server", () => ({ connection: async () => {} }));
+vi.mock("next/link", () => ({ default: () => null }));
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("not found");
+  },
+  redirect: (path: string) => {
+    throw new Error("redirect " + path);
+  },
+}));
+vi.mock("@opencharter/ui", () => ({ PageHeader: () => null }));
+vi.mock("../../app/(workspace)/agent-history/history.tsx", () => ({
+  AgentRunHistory: () => null,
+}));
+vi.mock("../../app/(workspace)/[workspace]/findings/inbox.tsx", () => ({
+  FindingInbox: () => null,
+}));
+vi.mock("../../components/equity/private-equity-view.tsx", () => ({
+  PrivateEquityView: () => null,
+}));
+
+const origin = "http://127.0.0.1:54321";
+const key = "synthetic-public-key";
+const guid = (value: number) =>
+  "00000000-0000-4000-8000-" + String(value).padStart(12, "0");
+const company = guid(1);
+const userId = guid(2);
+const foreignId = guid(3);
+const grant = {
+  company_id: company,
+  user_id: userId,
+  id: guid(4),
+  role: "member",
+  workspace_scopes: ["equity"],
+  updated_at: "2026-12-01T01:02:03.123456Z",
+};
+const rows = Array.from({ length: 251 }, (_, index) => {
+  const id = "fictional-transaction-" + (index + 1);
+  return {
+    company_id: company,
+    id: guid(index + 10),
+    ledger_revision: "1",
+    position: index + 1,
+    source: "native",
+    object_type: "TX_STOCK_ISSUANCE",
+    ocf_id: id,
+    payload: {
+      id,
+      object_type: "TX_STOCK_ISSUANCE",
+      quantity: "9007199254740993.00000000001",
+    },
+  };
+});
+const rowId = rows[0].id;
+const auth = "/auth/v1/user";
+const defaultCompanyRpc = "/rest/v1/rpc/get_default_company_id";
+const memberships = "/rest/v1/memberships";
+const objects = "/rest/v1/ocf_objects";
+const postedEvidence = "/rest/v1/rpc/read_posted_equity_evidence";
+const findings = "/rest/v1/rpc/list_workspace_findings";
+const dispatch = vi.fn<typeof fetch>();
+const initialReads = [auth, defaultCompanyRpc, memberships];
+
+let companyId: string | null;
+let user: { id: string; is_anonymous: boolean };
+let accessToken: string;
+let membership: typeof grant;
+let beforeReply: (url: URL) => Promise<void>;
+
+function useSession(id = userId, anonymous = false) {
+  user = { id, is_anonymous: anonymous };
+  const expiresAt = Math.floor(Date.now() / 1_000) + 3_600;
+  const claims = Buffer.from(
+    JSON.stringify({ sub: id, role: "authenticated", exp: expiresAt }),
+  ).toString("base64url");
+  const header = Buffer.from(JSON.stringify({ alg: "HS256" })).toString(
+    "base64url",
+  );
+  accessToken = [header, claims, "fixture"].join(".");
+  const session = {
+    access_token: accessToken,
+    refresh_token: "synthetic-refresh-token",
+    expires_at: expiresAt,
+    expires_in: 3_600,
+    token_type: "bearer",
+    user,
+  };
+  const cookie = Buffer.from(JSON.stringify(session)).toString("base64url");
+  cookies.mockResolvedValue({
+    getAll: () => [{ name: "sb-127-auth-token", value: "base64-" + cookie }],
+    set: () => {},
+  });
+}
+
+function exactRows(page: unknown[], total = page.length, offset = 0) {
+  return Response.json(page, {
+    status: page.length < total ? 206 : 200,
+    headers: {
+      "Content-Range": page.length
+        ? offset + "-" + (offset + page.length - 1) + "/" + total
+        : "*/0",
+      "Preference-Applied": "handling=strict, count=exact, timezone=UTC",
+    },
+  });
+}
+
+function gatewayResponse(url: URL, init?: RequestInit) {
+  const query = url.searchParams;
+  if (url.pathname === auth) return Response.json(user);
+  if (url.pathname === defaultCompanyRpc) return Response.json(companyId);
+  if (url.pathname === memberships) {
+    expect(query.get("company_id")).toBe("eq." + company);
+    expect(query.get("user_id")).toBe("eq." + user.id);
+    if (query.get("select")?.includes("companies!inner")) {
+      const { company_id, role, workspace_scopes } = membership;
+      return Response.json([
+        {
+          company_id,
+          role,
+          workspace_scopes,
+          companies: { name: "Fictional company" },
+        },
+      ]);
+    }
+    return query.get("limit") === "1"
+      ? exactRows([membership])
+      : Response.json([membership]);
+  }
+  if (url.pathname === objects) {
+    expect(query.get("company_id")).toBe("eq." + company);
+    if (query.get("limit") === "1") {
+      const { company_id, id, ledger_revision, position } = rows.at(-1)!;
+      return exactRows(
+        [{ company_id, id, ledger_revision, position }],
+        rows.length,
+      );
+    }
+    const offset = Number(query.get("offset"));
+    return exactRows(rows.slice(offset, offset + 250), rows.length, offset);
+  }
+  if (url.pathname === postedEvidence) {
+    const request = JSON.parse(String(init?.body));
+    expect(request).toMatchObject({
+      p_company_id: company,
+      p_membership_id: grant.id,
+      p_membership_updated_at: grant.updated_at,
+    });
+    return Response.json({
+      company_id: company,
+      actor_id: userId,
+      membership_id: grant.id,
+      membership_updated_at: grant.updated_at,
+      items: rows
+        .filter(({ id }) => request.p_transaction_row_ids.includes(id))
+        .map(({ id }) => ({
+          transaction_row_id: id,
+          instrument: null,
+          consent: null,
+        })),
+    });
+  }
+  if (url.pathname === findings) {
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      p_company_id: company,
+      p_actor_id: userId,
+      p_membership_id: grant.id,
+      p_workspace_scope: "equity",
+    });
+    return Response.json([]);
+  }
+  throw new Error("Unexpected synthetic endpoint");
+}
+
+const requestedPaths = () =>
+  dispatch.mock.calls.map(([input]) => new URL(String(input)).pathname);
+
+function expectProtectedDispatches() {
+  for (const [, init] of dispatch.mock.calls) {
+    const requestHeaders = new Headers(init?.headers);
+    expect(requestHeaders.get("accept-encoding")).toBe("identity");
+    expect(requestHeaders.get("cache-control")).toBe("no-store, no-cache");
+    expect(init).toMatchObject({ cache: "no-store", redirect: "error" });
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+  }
+}
+
+beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", origin);
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", key);
+  vi.stubEnv("WEB_AGENT_HISTORY_ENABLED", "1");
+  vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", undefined);
+  companyId = company;
+  membership = grant;
+  beforeReply = async () => {};
+  useSession();
+  headers.mockResolvedValue(new Headers({ "sec-fetch-site": "same-origin" }));
+  dispatch.mockReset().mockImplementation(async (input, init) => {
+    const url = new URL(String(input));
+    expect(url.origin).toBe(origin);
+    const requestHeaders = new Headers(init?.headers);
+    expect(requestHeaders.get("apikey")).toBe(key);
+    expect(requestHeaders.get("authorization")).toBe("Bearer " + accessToken);
+    await beforeReply(url);
+    return gatewayResponse(url, init);
+  });
+  vi.stubGlobal("fetch", dispatch);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+const openInbox = (workspace = "equity") =>
+  WorkspaceFindingsPage({
+    params: Promise.resolve({ workspace }),
+    searchParams: Promise.resolve({}),
+  });
+const openSource = () =>
+  FindingEquitySource({
+    params: Promise.resolve({ workspace: "equity", rowId }),
+    searchParams: Promise.resolve({}),
+  });
+const pageEntries = [
+  ["history", AgentRunHistoryPage],
+  ["findings", openInbox],
+  ["source", openSource],
+] as const;
+
+type PrivateViewProps = ComponentProps<typeof PrivateEquityView>;
+type InboxProps = ComponentProps<typeof FindingInbox>;
+
+async function openAction() {
+  const page = await openSource();
+  const view = Children.toArray(page.props.children).find(
+    (child): child is ReactElement<PrivateViewProps> =>
+      isValidElement(child) && child.type === PrivateEquityView,
+  );
+  if (!view) throw new Error("Missing private view");
+  expect(Object.keys(view.props).sort()).toEqual([
+    "openAction",
+    "pathname",
+    "pending",
+    "unavailable",
+  ]);
+  return view.props.openAction;
+}
+
+describe.each(pageEntries)("%s page membership", (_title, loadPage) => {
+  it("uses the verified transport for Auth and membership", async () => {
+    await expect(loadPage()).resolves.toBeDefined();
+    expect(requestedPaths()).toEqual(initialReads);
+    expectProtectedDispatches();
+  });
+
+  it.each([
+    ["NODE_TLS_REJECT_UNAUTHORIZED", "0"],
+    ["NODE_DEBUG", "http"],
+  ])("refuses %s before any credentialed dispatch", async (name, value) => {
+    vi.stubEnv(name, value);
+    await expect(loadPage()).rejects.toMatchObject({ code: "unavailable" });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("redirects a signed-out visitor to sign-in", async () => {
+    cookies.mockResolvedValue({ getAll: () => [], set: () => {} });
+    await expect(loadPage()).rejects.toThrow("redirect /sign-in");
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("redirects when the membership belongs to another company", async () => {
+    membership = { ...grant, company_id: foreignId };
+    await expect(loadPage()).rejects.toThrow(/^redirect \/$/u);
+    expect(requestedPaths()).toEqual(initialReads);
+  });
+});
+
+it("blocks a tenant lookup when diagnostics change during Auth", async () => {
+  beforeReply = async () => {
+    await Promise.resolve();
+    vi.stubEnv("NODE_DEBUG", "http");
+  };
+  await expect(AgentRunHistoryPage()).rejects.toMatchObject({
+    code: "unavailable",
+  });
+  expect(requestedPaths()).toEqual([auth]);
+});
+
+it("stops the page read after the deadline expires during Auth", async () => {
+  const expired = performance.now() + 20_000;
+  beforeReply = async () => {
+    await Promise.resolve();
+    vi.spyOn(performance, "now").mockReturnValue(expired);
+  };
+  await expect(AgentRunHistoryPage()).rejects.toMatchObject({
+    code: "timeout",
+  });
+  expect(requestedPaths()).toEqual([auth]);
+});
+
+it("keeps the history flag and anonymous access restrictions", async () => {
+  vi.stubEnv("WEB_AGENT_HISTORY_ENABLED", "0");
+  await expect(AgentRunHistoryPage()).rejects.toThrow("not found");
+  vi.stubEnv("WEB_AGENT_HISTORY_ENABLED", "1");
+  useSession(userId, true);
+  await expect(AgentRunHistoryPage()).rejects.toThrow("not found");
+  await expect(openSource()).rejects.toThrow("not found");
+});
+
+it("limits the findings list to the authorized workspace", async () => {
+  await expect(openInbox("compliance")).rejects.toThrow("not found");
+  const page = await openInbox();
+  const view = Children.toArray(page.props.children).find(
+    (child): child is ReactElement<InboxProps> =>
+      isValidElement(child) && child.type === FindingInbox,
+  );
+  if (!view) throw new Error("Missing findings view");
+  await expect(view.props.loadAction()).resolves.toEqual({
+    status: "ok",
+    findings: [],
+    next: null,
+  });
+  expectProtectedDispatches();
+});
+
+describe("private posted Equity source action", () => {
+  it("renders the exact posted record after fresh checks", async () => {
+    const open = await openAction();
+    dispatch.mockClear();
+    const content = renderToStaticMarkup(await open(""));
+    expect(content).toContain(rows[0].ocf_id);
+    expect(content).toContain(rows[0].payload.quantity);
+    expect(content).not.toContain(rows.at(-1)!.ocf_id);
+    const paths = requestedPaths();
+    expect(paths.filter((path) => path === postedEvidence)).toHaveLength(2);
+    expect(paths.filter((path) => path === auth)).toHaveLength(5);
+    expectProtectedDispatches();
+  });
+
+  it("rejects query strings and prefetches without dispatch", async () => {
+    const open = await openAction();
+    dispatch.mockClear();
+    await expect(open("source=other")).resolves.toBeNull();
+    headers.mockResolvedValue(
+      new Headers({
+        "sec-fetch-site": "same-origin",
+        "next-router-prefetch": "1",
+      }),
+    );
+    await expect(open("")).resolves.toBeNull();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["NODE_TLS_REJECT_UNAUTHORIZED", "0"],
+    ["NODE_DEBUG", "http"],
+  ])("checks %s again when invoked", async (name, value) => {
+    const open = await openAction();
+    dispatch.mockClear();
+    vi.stubEnv(name, value);
+    await expect(open("")).resolves.toBeNull();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it.each(["company", "user", "role"])(
+    "returns no source after a %s change",
+    async (changed) => {
+      const open = await openAction();
+      dispatch.mockClear();
+      if (changed === "company") companyId = foreignId;
+      if (changed === "user") useSession(foreignId);
+      if (changed === "role") membership = { ...grant, workspace_scopes: [] };
+      await expect(open("")).resolves.toBeNull();
+      expect(requestedPaths()).not.toContain(objects);
+      expect(requestedPaths()).not.toContain(postedEvidence);
+    },
+  );
+
+  it.each([
+    { path: objects, env: "NODE_TLS_REJECT_UNAUTHORIZED", value: "0" },
+    { path: postedEvidence, env: "NODE_DEBUG", value: "http" },
+  ])("stops before the next page of $path", async ({ path, env, value }) => {
+    const open = await openAction();
+    dispatch.mockClear();
+    beforeReply = async (url) => {
+      if (
+        url.pathname === path &&
+        (path !== objects || url.searchParams.get("offset") === "0")
+      ) {
+        await Promise.resolve();
+        vi.stubEnv(env, value);
+      }
+    };
+    await expect(open("")).resolves.toBeNull();
+    const paths = requestedPaths();
+    expect(paths.at(-1)).toBe(path);
+    expect(paths.filter((entry) => entry === path)).toHaveLength(
+      path === objects ? 2 : 1,
+    );
+  });
+});
+
+it("keeps independent Equity reads on the standalone transport", async () => {
+  vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+  const { snapshot } = await readBoundEquityLedgerWithEvidence(
+    { mode: "initial", companyId: company, userId },
+    decodeProposalJsonBytes,
+  );
+  expect(snapshot.postedEvidence).toHaveLength(rows.length);
+  const first = dispatch.mock.calls[0][1];
+  expect(new Headers(first?.headers).has("accept-encoding")).toBe(false);
+});

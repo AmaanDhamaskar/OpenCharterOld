@@ -3,13 +3,13 @@ import { decodeProposalJsonBytes } from "@opencharter/equity/server";
 import { PageHeader } from "@opencharter/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PrivateEquityView } from "../../../../../components/equity/private-equity-view";
+import { PrivateEquityView } from "../../../../../components/equity/private-equity-view.tsx";
 import { id as findingSourceId } from "../../../../../lib/agent/evidence/contracts.ts";
-import { getSessionUser } from "../../../../../lib/auth/session";
-import { readBoundEquityLedgerWithEvidence } from "../../../../../lib/equity/ledger-read";
-import { allowsPrivateViewOpen } from "../../../../../lib/equity/private-view-request";
-import { visibleIdentifier } from "../../../../../lib/equity/visible-identifier";
-import { requireWorkspaceMembership } from "../../../../../lib/workspace/membership";
+import { requireAgentPageMembership } from "../../../../../lib/agent/page-membership.ts";
+import { createAgentSupabaseTransport } from "../../../../../lib/agent/run/transport.ts";
+import { readBoundEquityLedgerWithEvidence } from "../../../../../lib/equity/ledger-read.ts";
+import { allowsPrivateViewOpen } from "../../../../../lib/equity/private-view-request.ts";
+import { visibleIdentifier } from "../../../../../lib/equity/visible-identifier.ts";
 
 export default async function FindingEquitySource({
   params,
@@ -17,11 +17,10 @@ export default async function FindingEquitySource({
   const { workspace, rowId } = await params;
   if (workspace !== "equity" || !findingSourceId.safeParse(rowId).success)
     notFound();
-  const { membership } = await requireWorkspaceMembership();
-  const user = await getSessionUser();
+  const { membership, user } = await requireAgentPageMembership();
   const { company_id: companyId, role, workspace_scopes } = membership;
   if (
-    user?.is_anonymous !== false ||
+    user.is_anonymous !== false ||
     !getEquityPermissions({ role, workspace_scopes }).canReadLedger
   )
     notFound();
@@ -31,11 +30,17 @@ export default async function FindingEquitySource({
     "use server";
 
     if (search || !(await allowsPrivateViewOpen())) return null;
-    const ledger = await readBoundEquityLedgerWithEvidence(
-      { mode: "initial", companyId, userId },
-      decodeProposalJsonBytes,
-    ).catch(() => null);
-    if (!ledger) return null;
+    let ledger;
+    try {
+      ledger = await readBoundEquityLedgerWithEvidence(
+        { mode: "initial", companyId, userId },
+        decodeProposalJsonBytes,
+        undefined,
+        createAgentSupabaseTransport(),
+      );
+    } catch {
+      return null;
+    }
 
     const { snapshot } = ledger;
     const source = snapshot.postedEvidence.find(

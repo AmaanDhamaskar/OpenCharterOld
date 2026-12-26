@@ -5,8 +5,8 @@ import {
   dismissWorkspaceFinding,
   listWorkspaceFindings,
 } from "../../../../lib/agent/findings/index.ts";
+import { requireAgentPageMembership } from "../../../../lib/agent/page-membership.ts";
 import { allowsPrivateViewOpen } from "../../../../lib/equity/private-view-request.ts";
-import { requireWorkspaceMembership } from "../../../../lib/workspace/membership.ts";
 import { workspacePages } from "../../../../lib/workspace/routes.ts";
 import { FindingInbox } from "./inbox.tsx";
 import {
@@ -20,7 +20,7 @@ export default async function WorkspaceFindingsPage({
   params,
 }: PageProps<"/[workspace]/findings">) {
   const scope = findingWorkspace.safeParse((await params).workspace);
-  const { membership, view } = await requireWorkspaceMembership();
+  const { membership, view } = await requireAgentPageMembership();
   if (!scope.success || !findingWorkspaces(view).includes(scope.data))
     notFound();
   const workspace = scope.data;

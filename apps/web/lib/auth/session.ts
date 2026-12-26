@@ -73,6 +73,26 @@ export const getSessionMembership = cache(async (companyId: string) => {
   return session ? loadSessionMembership(session, companyId) : null;
 });
 
+/** Read the page's company membership using one verified, request-local client. */
+export async function readVerifiedWorkspaceSession(
+  signal: AbortSignal,
+  checkBeforeFetch: () => void,
+  requestFetch: typeof fetch,
+) {
+  const session = await verifySession(signal, checkBeforeFetch, requestFetch);
+  if (!session) return null;
+
+  const companyId = await loadDefaultCompanyId(session);
+  const membership = companyId
+    ? await loadSessionMembership(session, companyId)
+    : null;
+  const { id, is_anonymous } = session.user;
+  return {
+    user: { id, is_anonymous },
+    membership: membership?.company_id === companyId ? membership : null,
+  };
+}
+
 const workerCredentialSchema = z.object({
   access_token: z
     .string()
