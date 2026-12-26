@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T24-bundle-inspection |
 | Base | milestone/M4 |
 | Depends on | T23 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #420 at 126e0bb. Hosted run 52000904390 passed. Independent review assigned. Verify the restricted key format, pre-import validation, controls and the full bundle inspection path.
 
 - in_review — APPROVE. Hosted run 52000904390 passed. Round 2 approved. Check the bounded protected bundle before import. Certificate policy and authorized activation remain separate.
+
+- done — PR #420 squash-merged at 14c0466. Round 2 approved. Check the bounded protected bundle before import. Certificate policy and authorized activation remain separate.
