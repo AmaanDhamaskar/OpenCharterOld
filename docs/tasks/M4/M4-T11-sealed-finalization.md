@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T11-sealed-finalization |
 | Base | milestone/M4 |
 | Depends on | T01, T02, T03, T07, T08, T14, T15 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #414 at f074058. Hosted run 51985431098 passed. Independent review assigned. Recheck all four findings including changed marks and private staging through complete assembly authorization.
 
 - in_review — APPROVE. Hosted run 51985431098 passed. Round 2 approved. Enforce own-field verification and private staging. Recheck the designated assembler at final ciphertext acceptance during integration.
+
+- done — PR #414 squash-merged at eb8ab61. Round 2 approved. Enforce own-field verification and private staging. Recheck the designated assembler at final ciphertext acceptance during integration.
