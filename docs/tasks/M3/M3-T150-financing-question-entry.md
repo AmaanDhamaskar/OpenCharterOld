@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Protect the financing question entry and preserve offline interpretation without an Agent provider. Test unsafe TLS and diagnostics across the proxy, layout and page.
 
 - in_progress — Use the existing workspace layout. Select any offline-only mode from server configuration, independently of transport errors. Keep Core safeguards unchanged.
+
+- in_progress — PR #395 protects Agent-capable entry and refuses disabled TLS in offline-only mode. T151 and T152 separately address pooled HTTPS after settings are restored and diagnostics when procfs is unavailable. All three are required for milestone review.
