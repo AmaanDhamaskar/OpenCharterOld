@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T10-event-storage |
 | Base | milestone/M4 |
-| Depends on | T06, T09 |
+| Depends on | T06, T09, T22 |
 | Requirements | SIG-7, SIG-9, REC-6, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Third migration after the canonical vectors.
+
+- todo — Also depends on M4-T22. Serialize the journal migration after field constraints.

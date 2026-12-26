@@ -475,7 +475,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T06](M4/M4-T06-event-chain.md) | Define a verifiable signing event chain | done | `task/M4-T06-event-chain` | 1 | PR #407 squash-merged at ee13ea1. Round 1 approved. Independent expected head and count required. T10 will run the matching PostgreSQL vectors. |
 | [M4-T07](M4/M4-T07-standard-payloads.md) | Protect standard envelope contents by resource and purpose | done | `task/M4-T07-standard-payloads` | 1 | PR #408 squash-merged at 3b8dcb2. Round 1 approved. Standard encryption binds five purposes to exact company, envelope, review, resource and key version. |
 | [M4-T08](M4/M4-T08-sealed-browser.md) | Derive and use a sealed envelope key in the browser | done | `task/M4-T08-sealed-browser` | 2 | PR #406 squash-merged at d1ac93b. Round 2 approved. Verified exact Unicode recovery and non-extractable browser keys. Runtime delivery and database inspection follow. |
-| [M4-T09](M4/M4-T09-recipient-storage.md) | Constrain recipients, documents and field assignments | todo | `task/M4-T09-recipient-storage` | 0 | Also wait for T07 and T14. Match payload contexts and keep document grants distinct from field assignments. |
+| [M4-T09](M4/M4-T09-recipient-storage.md) | Constrain recipients, documents and field assignments | todo | `task/M4-T09-recipient-storage` | 0 | Scope T09 to recipient storage. T21 and T22 handle documents, grants and field definitions separately. |
 | [M4-T10](M4/M4-T10-event-storage.md) | Store and verify an append-only signing journal | todo | `task/M4-T10-event-storage` | 0 | Third migration after the canonical vectors. |
 | [M4-T11](M4/M4-T11-sealed-finalization.md) | Reconcile sealed confirmation and recipient access | todo | `task/M4-T11-sealed-finalization` | 0 | Wait for both metadata and standard payload formats before reconciling the shared signing guide. |
 | [M4-T12](M4/M4-T12-provider-interface.md) | Define the provider boundary for signing and secure send | todo | `task/M4-T12-provider-interface` | 0 | Define the provider boundary without enabling external services. |
@@ -487,6 +487,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T18](M4/M4-T18-issuer-runtime.md) | Qualify the pinned OpenSSL runtime for signing | in_review | `task/M4-T18-issuer-runtime` | 0 | PR #411 at f1f10c7. Hosted run 51975263815 passed. Independent review assigned. Verify checksum and staging, static linkage, version and failure controls. Rerun signing and workspace jobs. |
 | [M4-T19](M4/M4-T19-seal-reservation.md) | Encode and verify the exact PDF seal reservation | todo | `task/M4-T19-seal-reservation` | 0 | Agree on exact bytes for the unencrypted PDF signature token. |
 | [M4-T20](M4/M4-T20-sealed-resource-bindings.md) | Separate sealed sources, renditions and candidates | todo | `task/M4-T20-sealed-resource-bindings` | 0 | Bind candidate and review artifact categories after the sealed profile is reconciled. |
+| [M4-T21](M4/M4-T21-document-storage.md) | Bind reviewed documents to exact recipient grants | todo | `task/M4-T21-document-storage` | 0 | Document and grant migration follows recipient storage. |
+| [M4-T22](M4/M4-T22-field-storage.md) | Constrain field assignments to granted documents | todo | `task/M4-T22-field-storage` | 0 | Field constraints follow exact recipient grants. |
 
 ## Local verification environment
 

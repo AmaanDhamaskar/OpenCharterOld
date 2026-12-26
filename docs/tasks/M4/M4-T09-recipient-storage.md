@@ -12,11 +12,11 @@
 
 ## Goal
 
-Give signing operations tenant-bound child records that cannot reference a document, signer or envelope revision from another plan.
+Store the recipient side of the reviewed plan. T21 adds documents and grants and T22 binds fields to those grants.
 
 ## Scope
 
-One new migration in supabase/migrations plus rollback-only supabase/tests and docs/signing-resources.md. Build on T04, T02, T07 and T14. Distinguish exact document grants from field assignments. A recipient needs the relevant document grant for each field. The sealed signing profile requires identical full document scope. Preserve narrower access in standard mode. No public entrypoints, storage bucket changes, claims, event journal, guest authentication or service RPCs.
+One new migration in supabase/migrations plus rollback-only supabase/tests and docs/signing-resources.md. Use T04 headers and reviews, T02 routing and T15 encrypted delivery contacts. No public entrypoints, storage buckets, journal, guest authentication, service RPCs, documents, grants or fields.
 
 ## May touch
 
@@ -28,9 +28,9 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Constrain tenant, envelope and revision together. Bind fields to one document and recipient inside that exact envelope. Enforce unique slots and valid geometry and kinds. Describe how the later atomic draft operation enforces whole-plan requirements. No plaintext private identity, filenames, filled values, passphrases or raw capability material.
-- [ ] Keep every resource private, outside Vault indexing and all Agent source and extraction paths. Use company keys on all tables, RLS for every operation and explicit grants. Test each role and operation, privileged fixtures, mismatched references, forbidden direct writes and cross-tenant reads with positive controls.
-- [ ] Include a multi-document, two-director fixture, negative geometry, mode and routing examples, and a viewer-only secure send. State which constraints require business operation tests later.
+- [ ] Constrain tenant, envelope and immutable review together. Keep recipient assignment, opaque identity and contact version unambiguous. Enforce signer or viewer role by purpose and unique bounded serial slots or parallel routing. Use the T15 wrapper for both modes with the company key reference and strict format bounds. No plaintext identity, raw capabilities or sealed content.
+- [ ] Test two directors, secure send, routing and role conflicts, malformed wrappers and cross-tenant, cross-envelope and cross-revision substitutions. Document which guarantees require later authenticated encryption, authoritative contact and approval checks or whole-plan validation. Keep every resource outside Agent and Vault access.
+- [ ] Keep every table private with company_id, tenant-qualified foreign keys, RLS for all operations and explicit ACL revokes including service_role. Test CRUD denials against populated rollback-only synthetic fixtures for browser and worker roles, independent RLS denials with temporary grants for non-bypass roles, constant updates, unconditional deletes and positive owner controls. Verify immutability and trigger configuration without destructive commands.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
 
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also wait for T07 and T14. Match payload contexts and keep document grants distinct from field assignments.
 
 - todo — Also depends on M4-T15. Use the protected delivery metadata format for contacts in either mode.
+
+- todo — Scope T09 to recipient storage. T21 and T22 handle documents, grants and field definitions separately.
