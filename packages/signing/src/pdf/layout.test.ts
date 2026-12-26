@@ -181,8 +181,7 @@ describe("single classic PDF revision", () => {
     ],
     [
       "numeric overflow",
-      (pdf: string) =>
-        pdf.replace("xref\n0 6", "xref\n0 9007199254740992"),
+      (pdf: string) => pdf.replace("xref\n0 6", "xref\n0 9007199254740992"),
     ],
     ["wrong size", (pdf: string) => pdf.replace("/Size 6", "/Size 5")],
     ["short size token", (pdf: string) => pdf.replace("/Size 6", "/Size")],
@@ -196,8 +195,7 @@ describe("single classic PDF revision", () => {
     ["appended bytes", (pdf: string) => pdf + "\nsynthetic"],
     [
       "missing footer line break",
-      (pdf: string) =>
-        pdf.replace(/\n%%EOF$/, "%%EOF"),
+      (pdf: string) => pdf.replace(/\n%%EOF$/, "%%EOF"),
     ],
     [
       "unsupported header",
@@ -239,10 +237,9 @@ describe("single classic PDF revision", () => {
 
     const { text, xrefStart } = fixture();
     const nextTable = text.length + 1;
-    const appended = text.slice(xrefStart).replace(
-      "\nstartxref\n" + xrefStart + "\n",
-      "\nstartxref\n" + nextTable + "\n",
-    );
+    const oldFooter = "\nstartxref\n" + xrefStart + "\n";
+    const newFooter = "\nstartxref\n" + nextTable + "\n";
+    const appended = text.slice(xrefStart).replace(oldFooter, newFooter);
     expect(() => parse(text + "\n" + appended)).toThrow("invalid_pdf_layout");
   });
 
