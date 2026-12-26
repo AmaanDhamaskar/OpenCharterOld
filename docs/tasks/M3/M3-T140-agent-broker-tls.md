@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #386. Inherited evidence requests need dispatch checks after waits. Queue fix 1 after the shared adapters are ready in T143 and T144.
 
 - changes_requested — Round 1 requested changes. Queue fix 1 behind T143, T144 and T145 for dedicated Agent fetch and evidence checks.
+
+- changes_requested — Fix 1 assigned at 4371ad6. Use T143, T144 and T145 at web Agent dispatches. Test all inherited and direct pathways after waits.

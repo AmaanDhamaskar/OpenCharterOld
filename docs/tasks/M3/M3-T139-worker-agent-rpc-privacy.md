@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #385. A previous unverified connection can outlive the ambient setting. Queue fix 1 after an isolated HTTPS transport is available.
 
 - changes_requested — Round 1 requested changes. Fix 1 queued behind T144 for credentialed route reads.
+
+- changes_requested — Fix 1 assigned at bc969fb. Use T144 for route reads. Test that the restored TLS setting cannot reuse an unverified connection.
