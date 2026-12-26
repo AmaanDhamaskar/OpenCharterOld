@@ -467,7 +467,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
-| [M4-T01](M4/M4-T01-signing-boundaries.md) | Define who can authorize, sign and receive an envelope | changes_requested | `task/M4-T01-signing-boundaries` | 1 | Fix 1 assigned at 651662d. Cover all four findings and the route change. Align the initial sealed profile with T03's common document scope and final candidate review by the administrator and required signers. |
+| [M4-T01](M4/M4-T01-signing-boundaries.md) | Define who can authorize, sign and receive an envelope | in_review | `task/M4-T01-signing-boundaries` | 1 | PR #401 at 8a696c0. Hosted run 51952795161 passed. Independent review assigned. Round 2 checks the required directors, explicit guest redemption, exports against the issuance record and provider responsibilities. |
 | [M4-T02](M4/M4-T02-envelope-plan.md) | Validate document, recipient and field assignments | done | `task/M4-T02-envelope-plan` | 1 | PR #402 squash-merged at 9e07750. Round 1 approved. Validated multi-PDF routing, five field types, scaled placement and viewer-only delivery. The final PDF profile will impose additional fit and visibility checks. |
 | [M4-T03](M4/M4-T03-pdf-toolchain.md) | Verify the PDF sealing and verification toolchain | in_review | `task/M4-T03-pdf-toolchain` | 1 | PR #403 at 228757b. Hosted run 51952590331 passed. Independent review assigned. Round 2 checks common access before upload and at release, along with native PDF worker startup. |
 | [M4-T04](M4/M4-T04-envelope-storage.md) | Isolate envelope state and key references | todo | `task/M4-T04-envelope-storage` | 0 | First migration in the signing sequence. |
