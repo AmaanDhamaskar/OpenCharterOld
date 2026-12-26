@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Define canonical event bytes with tenant, immutable revision, actor and evidence binding. Check the external head and count. Include portable SQL fixtures in ADR 0030.
 
 - in_review — PR #407 at 726677a. Hosted run 51965788191 passed. Independent review assigned. Check portable chain bytes, trusted head and count, tampering and cross-company denials.
+
+- in_review — APPROVE. Hosted run 51965788191 passed. Round 1 approved. Independent expected head and count required. T10 will run the matching PostgreSQL vectors.
