@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #415 at 997bdaf. Hosted run 51986948885 passed. Independent review assigned. Verify all five fixes, including crash collection, nonblocking private pipes and cancellation at the publication boundary.
 
 - changes_requested — Round 2 on PR #415. Verify actual staged output and enforce the documented private file modes even with inherited default ACLs.
+
+- changes_requested — Fix 2 assigned at 997bdaf. Check the complete staged bundle and public leaf before publication. Exercise exporter success with corrupt output and explicit owner-only modes under a default ACL. Retain all round 1 protections.
