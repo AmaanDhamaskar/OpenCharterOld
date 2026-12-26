@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T31-format-coverage |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 45e3886. Use conservative corroborated alignment or stop after an uncertain wrap. Test one long array followed by a formatted array with repeated values. Retain bounded hints and redaction.
 
 - in_review — PR #419 at 93b657a. Hosted run 52000380457 passed. Independent review assigned. Verify the long wrap regression, redaction and the bounded scan of current sources.
+
+- changes_requested — Round 2 on PR #419. Ignored files inside active roots count against the formatter candidate cap.
