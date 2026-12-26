@@ -85,7 +85,23 @@ describe("sealed envelope payloads", () => {
     },
   );
 
-  it("matches an independent WebCrypto derivation", async () => {
+  it("preserves exact UTF-8 in both Web Crypto directions", async () => {
+    const recoveryPassphrase = "\t Cafe\u0301 sealed recovery \u{1F512} \n";
+    // Use the specified UTF-8 bytes for the whitespace and Unicode code points.
+    const recoveryBytes = Uint8Array.from([
+      0x09,
+      0x20,
+      ...utf8.encode("Cafe"),
+      0xcc,
+      0x81,
+      ...utf8.encode(" sealed recovery "),
+      0xf0,
+      0x9f,
+      0x94,
+      0x92,
+      0x20,
+      0x0a,
+    ]);
     const prefix = utf8.encode(
       "opencharter:sealed-envelope:kdf:1:" +
         "aaaaaaaa-0000-4000-8000-000000000001:" +
@@ -97,7 +113,7 @@ describe("sealed envelope payloads", () => {
     ]);
     const material = await crypto.subtle.importKey(
       "raw",
-      utf8.encode(passphrase),
+      recoveryBytes,
       "PBKDF2",
       false,
       ["deriveKey"],
@@ -107,19 +123,40 @@ describe("sealed envelope payloads", () => {
       material,
       { name: "AES-GCM", length: 256 },
       false,
-      ["decrypt"],
+      ["encrypt", "decrypt"],
+    );
+    const algorithm = {
+      name: "AES-GCM",
+      additionalData: aadForFixture(),
+      tagLength: 128,
+    };
+
+    const senderPayload = await sealEnvelopePayload(
+      recoveryPassphrase,
+      parameters,
+      context,
+      message,
     );
     const plaintext = await crypto.subtle.decrypt(
-      {
-        name: "AES-GCM",
-        iv: sealed.nonce,
-        additionalData: aadForFixture(),
-        tagLength: 128,
-      },
+      { ...algorithm, iv: senderPayload.nonce },
       key,
-      sealed.ciphertext,
+      senderPayload.ciphertext,
     );
     expect(new Uint8Array(plaintext)).toEqual(message);
+
+    const nonce = crypto.getRandomValues(new Uint8Array(12));
+    const ciphertext = await crypto.subtle.encrypt(
+      { ...algorithm, iv: nonce },
+      key,
+      message,
+    );
+    await expect(
+      openEnvelopePayload(recoveryPassphrase, parameters, context, {
+        version: 1,
+        nonce,
+        ciphertext: new Uint8Array(ciphertext),
+      }),
+    ).resolves.toEqual(message);
   });
 
   it("uses fresh salts, fresh nonces and non-extractable keys", async () => {
