@@ -287,135 +287,130 @@ describe("private agent run route", () => {
     expect(assistant).toHaveBeenCalledOnce();
   });
 
-  it(
-    "keeps registration and final reads out of the unverified fetch pool",
-    async () => {
-      const directory = mkdtempSync(join(tmpdir(), "opencharter-route-https-"));
-      const defaultCAs = getCACertificates();
-      const authorizer = vi
-        .spyOn(equityAuth, "createSupabaseEquityAuthorizer")
-        .mockReturnValue(async ({ company_id, actor_id }, accessToken) => ({
-          status: 200,
-          grant: {
-            company_id,
-            actor_id,
-            accessToken,
-            membership_id: membershipId,
-            membership_updated_at: membershipUpdatedAt.replace("Z", "+00:00"),
-            role: "member",
-            workspace_scopes: ["compliance"],
-          },
-        }));
-      let peer: HttpsServer | undefined;
-      try {
-        const keyPath = join(directory, "peer.key");
-        const certPath = join(directory, "peer.crt");
-        execFileSync(
-          "openssl",
-          [
-            "req",
-            "-x509",
-            "-newkey",
-            "rsa:2048",
-            "-nodes",
-            "-keyout",
-            keyPath,
-            "-out",
-            certPath,
-            "-days",
-            "1",
-            "-subj",
-            "/CN=OpenCharter fixture",
-            "-addext",
-            "subjectAltName=IP:127.0.0.1",
-          ],
-          { stdio: "ignore", timeout: 5000 },
+  it("isolates Agent HTTPS reads from the unverified pool", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "opencharter-route-https-"));
+    const defaultCAs = getCACertificates();
+    const authorizer = vi
+      .spyOn(equityAuth, "createSupabaseEquityAuthorizer")
+      .mockReturnValue(async ({ company_id, actor_id }, accessToken) => ({
+        status: 200,
+        grant: {
+          company_id,
+          actor_id,
+          accessToken,
+          membership_id: membershipId,
+          membership_updated_at: membershipUpdatedAt.replace("Z", "+00:00"),
+          role: "member",
+          workspace_scopes: ["compliance"],
+        },
+      }));
+    let peer: HttpsServer | undefined;
+    try {
+      const keyPath = join(directory, "peer.key");
+      const certPath = join(directory, "peer.crt");
+      execFileSync(
+        "openssl",
+        [
+          "req",
+          "-x509",
+          "-newkey",
+          "rsa:2048",
+          "-nodes",
+          "-keyout",
+          keyPath,
+          "-out",
+          certPath,
+          "-days",
+          "1",
+          "-subj",
+          "/CN=OpenCharter fixture",
+          "-addext",
+          "subjectAltName=IP:127.0.0.1",
+        ],
+        { stdio: "ignore", timeout: 5000 },
+      );
+      const cert = readFileSync(certPath, "utf8");
+      const key = readFileSync(keyPath);
+      const warmPath = "/auth/v1/user";
+      const registrationPath = "/rest/v1/rpc/verify_agent_run_registration";
+      const finalPath = "/rest/v1/rpc/read_agent_run";
+      const requests: { path: string; credentials: boolean }[] = [];
+      const pool = new Set<Socket>();
+      peer = createHttpsServer({ key, cert }, (incoming, response) => {
+        incoming.resume();
+        const path = incoming.url ?? "";
+        const credentials = Boolean(
+          incoming.headers.authorization || incoming.headers.apikey,
         );
-        const cert = readFileSync(certPath, "utf8");
-        const key = readFileSync(keyPath);
-        const warmPath = "/auth/v1/user";
-        const registrationPath = "/rest/v1/rpc/verify_agent_run_registration";
-        const finalPath = "/rest/v1/rpc/read_agent_run";
-        const requests: { path: string; credentials: boolean }[] = [];
-        const pool = new Set<Socket>();
-        peer = createHttpsServer({ key, cert }, (incoming, response) => {
-          incoming.resume();
-          const path = incoming.url ?? "";
-          const credentials = Boolean(
-            incoming.headers.authorization || incoming.headers.apikey,
-          );
-          requests.push({ path, credentials });
-          if (path === warmPath) {
-            pool.add(incoming.socket);
-            response.writeHead(204).end();
-            return;
-          }
-          const status = path === registrationPath ? "queued" : "succeeded";
-          const data = JSON.stringify([
-            {
-              run_id: runId,
-              workspace_scope: run.workspace,
-              task: run.task,
-              status,
-              created_at: membershipUpdatedAt,
-            },
-          ]);
-          response
-            .writeHead(200, { "Content-Type": "application/json" })
-            .end(data);
-        });
-        key.fill(0);
-        await once(peer.listen(0, "127.0.0.1"), "listening");
-        const { port } = peer.address() as AddressInfo;
-        const origin = "https://127.0.0.1:" + port;
-        const supabase = createAgentRouteSupabase({
-          NEXT_PUBLIC_SUPABASE_URL: origin,
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: "fictional-anon",
-          SUPABASE_SERVICE_ROLE_KEY: "fictional-service",
-        });
-        if (!supabase) throw new Error("Test gateway setup failed.");
-        const signal = new AbortController().signal;
-        const accessToken = token();
-        const register = () =>
-          supabase.confirmRegistration(request, accessToken, sessionId, signal);
-        const probe = async () => {
-          const response = await fetch(origin + warmPath, { signal });
-          expect(response.status).toBe(204);
-          await setImmediate();
-        };
-
-        vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", undefined);
-        setDefaultCACertificates([...defaultCAs, cert]);
-        const recheck = await register();
-        await recheck("succeeded");
-        setDefaultCACertificates(defaultCAs);
-
-        vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
-        await probe();
-        vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", undefined);
-        // The next probe confirms that the unverified connection can be reused.
-        await probe();
-        expect(pool.size).toBe(1);
-
-        const unavailable = { message: "Agent Supabase request unavailable" };
-        await expect(recheck("succeeded")).rejects.toMatchObject(unavailable);
-        await expect(register()).rejects.toMatchObject(unavailable);
-        expect(requests).toEqual([
-          { path: registrationPath, credentials: true },
-          { path: finalPath, credentials: true },
-          { path: warmPath, credentials: false },
-          { path: warmPath, credentials: false },
+        requests.push({ path, credentials });
+        if (path === warmPath) {
+          pool.add(incoming.socket);
+          response.writeHead(204).end();
+          return;
+        }
+        const status = path === registrationPath ? "queued" : "succeeded";
+        const data = JSON.stringify([
+          {
+            run_id: runId,
+            workspace_scope: run.workspace,
+            task: run.task,
+            status,
+            created_at: membershipUpdatedAt,
+          },
         ]);
-      } finally {
-        authorizer.mockRestore();
-        vi.unstubAllEnvs();
-        setDefaultCACertificates(defaultCAs);
-        if (peer) await close(peer);
-        rmSync(directory, { force: true, recursive: true });
-      }
-    },
-    10_000,
-  );
+        response.setHeader("Content-Type", "application/json");
+        response.end(data);
+      });
+      key.fill(0);
+      await once(peer.listen(0, "127.0.0.1"), "listening");
+      const { port } = peer.address() as AddressInfo;
+      const origin = "https://127.0.0.1:" + port;
+      const supabase = createAgentRouteSupabase({
+        NEXT_PUBLIC_SUPABASE_URL: origin,
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: "fictional-anon",
+        SUPABASE_SERVICE_ROLE_KEY: "fictional-service",
+      });
+      if (!supabase) throw new Error("Test gateway setup failed.");
+      const signal = new AbortController().signal;
+      const accessToken = token();
+      const register = () =>
+        supabase.confirmRegistration(request, accessToken, sessionId, signal);
+      const probe = async () => {
+        const response = await fetch(origin + warmPath, { signal });
+        expect(response.status).toBe(204);
+        await setImmediate();
+      };
+
+      vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", undefined);
+      setDefaultCACertificates([...defaultCAs, cert]);
+      const recheck = await register();
+      await recheck("succeeded");
+      setDefaultCACertificates(defaultCAs);
+
+      vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+      await probe();
+      vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", undefined);
+      // The next probe confirms that the unverified connection can be reused.
+      await probe();
+      expect(pool.size).toBe(1);
+
+      const unavailable = { message: "Agent Supabase request unavailable" };
+      await expect(recheck("succeeded")).rejects.toMatchObject(unavailable);
+      await expect(register()).rejects.toMatchObject(unavailable);
+      expect(requests).toEqual([
+        { path: registrationPath, credentials: true },
+        { path: finalPath, credentials: true },
+        { path: warmPath, credentials: false },
+        { path: warmPath, credentials: false },
+      ]);
+    } finally {
+      authorizer.mockRestore();
+      vi.unstubAllEnvs();
+      setDefaultCACertificates(defaultCAs);
+      if (peer) await close(peer);
+      rmSync(directory, { force: true, recursive: true });
+    }
+  }, 10_000);
 
   it("checks exact registration and verifies the final grant", async () => {
     const { send, state, assistant } = await fixture();
