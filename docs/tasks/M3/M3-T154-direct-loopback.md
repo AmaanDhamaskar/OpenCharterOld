@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T154-direct-loopback |
 | Base | milestone/M3 |
 | Depends on | T144, T151, T152, T153 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Shared fix for Agent and standalone loopback HTTP. Keep non-loopback behavior unchanged.
+
+- in_progress — Use direct loopback for both verified clients and test a live local environment proxy with harmless control traffic.
