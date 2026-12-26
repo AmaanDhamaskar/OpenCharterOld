@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T29-pdf-limits |
 | Base | milestone/M4 |
 | Depends on | T11, T16 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Share the resolved processing ceilings across the private and browser paths.
 
 - in_progress — Enforce the PDF profile limits before allocation. Check measured projections against exact reviewed slots for both standard and sealed sets.
+
+- in_review — PR #427 at 403be3f. Hosted run 52015278439 passed. Independent review assigned. Verify review identity, stage-specific counts and reservation overhead in both modes.
