@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #403 at d05a92e. Hosted run 51949133013 passed. Independent review assigned. Check API support, dependency licensing, PDF isolation and the sealed signing workflow.
 
 - changes_requested — Round 1 on PR #403. The candidate review could disclose a restricted document to another signer.
+
+- changes_requested — Fix 1 assigned at d05a92e. Require common access to the sealed candidate set before upload, reject disjoint assignments and check at release. Include a denial example and the PDF.js worker startup failure test.
