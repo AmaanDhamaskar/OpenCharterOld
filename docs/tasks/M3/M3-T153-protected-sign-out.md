@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T153-protected-sign-out |
 | Base | milestone/M3 |
 | Depends on | T148, T149, T150, T151 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate the shared server action from T150's financing actions. Required before repeating milestone review.
 
 - in_progress — Protect logout and refresh on all protected routes. Verify local session removal and safe failure behavior.
+
+- in_review — PR #398 at b3472c9. Hosted run 51919442596 passed. Independent review assigned. Verify protected and ordinary sign-out, cookie expiry, diagnostics and deadline behavior. The initial PostgreSQL image preparation failure cleared on retry.
