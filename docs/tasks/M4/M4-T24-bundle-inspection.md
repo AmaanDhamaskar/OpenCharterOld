@@ -1,0 +1,43 @@
+# M4-T24 Check the structure of a protected certificate bundle
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T24-bundle-inspection |
+| Base | milestone/M4 |
+| Depends on | T23 |
+| Requirements | SIG-6 |
+| Security-sensitive | yes |
+
+## Goal
+
+Reject ambiguous or unsupported PKCS#12 containers before selecting the key.
+
+## Scope
+
+Use packages/signing/native/, focused tests under scripts/signing/, the signing job in .github/workflows/verify.yml and docs/signing-certificates.md. Follow decision 0028, docs/signing-pdf.md and T18. Keep existing checks intact. Use disposable synthetic material only. No issuer endpoint, application configuration changes, network at runtime, uploads, live credentials or test artifacts. Internal libcrypto routines only. Leave certificate policy, chain evaluation and activation to later tasks.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the pinned public OpenSSL APIs. Bound bytes, work factors and accepted algorithms before costly operations. Accept one complete integrity-protected bundle and authenticate its MAC. Enumerate supported authenticated safes and bags with finite counts before PKCS12_parse. Require exactly one protected private key and one matching leaf. Reject ambiguous, nested, unknown, trailing and extra key material. Define a conservative supported subset for operator replacements.
+- [ ] Use fixed private failures, no secrets in diagnostics, bounded memory and cleanup of owned sensitive buffers and OpenSSL resources. Document remaining resource isolation and key policy checks before use.
+- [ ] Run positive setup and independently prepared replacement controls, incorrect password, altered MAC, bad encoding, oversized input, unsafe work factors, multiple keys, ambiguous leaf and unsupported safe controls in the hosted signing job.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Authenticate and inspect the complete bundle before key selection.
