@@ -579,6 +579,33 @@ describe("agent history access", () => {
     });
   });
 
+  it("checks diagnostics before confirming a lost audit reply", async () => {
+    try {
+      await withGateway(
+        (call, response) => {
+          if (call.path !== path.record) return reply(call, response);
+          vi.stubEnv("NODE_DEBUG", "http");
+          response.writeHead(503).end();
+        },
+        async (access, calls) => {
+          const signal = cancel().signal;
+          const history = await access.verify(
+            { run, runId },
+            viewer().accessToken,
+            signal,
+          );
+          await expect(history.auditRead(6, signal)).rejects.toMatchObject({
+            code: "unavailable",
+          });
+          expect(calls.at(-1)?.path).toBe(path.record);
+          expect(calls.some((call) => call.path === path.confirm)).toBe(false);
+        },
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it.each(["committed", "rolled back"])(
     "confirms a lost %s write reply by the same audit UUID",
     async (outcome) => {

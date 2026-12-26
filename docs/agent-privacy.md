@@ -17,6 +17,21 @@ refuses the request at that point, it uses the existing denial or fallback with
 no budget charge. The worker retains the maximum charge for ambiguous outcomes
 after a reservation has been committed.
 
+The worker checks the same settings before each direct Supabase request. This
+covers job polling and settlement, action resolution and execution, findings,
+invocations, proposals, the journal, history, Vault selection, Compliance, and
+the route's run registration and final read. Follow-up requests and retries
+check the live process settings again. Guard failures use the operation's
+existing unavailable path.
+
+Native worker RPCs require HTTPS certificate verification. Run registration
+and final reads use the [verified Agent Supabase transport](agent-https.md).
+Each HTTPS call opens a fresh connection and verifies the certificate and
+hostname using Node's trusted CAs, independently of the global fetch pool.
+Keep `NODE_TLS_REJECT_UNAUTHORIZED` unset or set to `1` throughout the worker's
+lifetime. The route refuses to dispatch when it is `0`. The configured local
+`127.0.0.1` HTTP development gateway remains supported with safe settings.
+
 Start both processes with `NODE_DEBUG`, `NODE_DEBUG_NATIVE` and
 `SSLKEYLOGFILE` unset or empty. Stop and restart any process launched with
 HTTP, HTTPS, HTTP2, NET or TLS debugging enabled because Node retains active

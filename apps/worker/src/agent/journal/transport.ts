@@ -16,6 +16,7 @@ import {
   decodeUniqueJson,
 } from "./rpc-json.ts";
 import { maxCiphertextChars, maxPageSize } from "./schema.ts";
+import { assertAgentRpcPrivacy } from "../rpc-privacy.ts";
 
 export const rowOverheadBytes = 1024;
 const rowLimit = maxCiphertextChars + rowOverheadBytes;
@@ -172,6 +173,7 @@ export function createJournalTransport(env: NodeJS.ProcessEnv) {
       }
       const send = url.protocol === "https:" ? requestHttps : requestHttp;
       checkAuthority();
+      assertAgentRpcPrivacy();
       const outgoing = send(url, {
         method: "POST",
         agent: false,

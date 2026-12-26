@@ -94,3 +94,55 @@ it.each([
     });
   }
 });
+
+it("rechecks process diagnostics before each attempt to claim a job", async () => {
+  const calls: (string | undefined)[] = [];
+  const server = createServer((request, response) => {
+    request.resume();
+    calls.push(request.url);
+    const authenticated =
+      request.headers.apikey === token &&
+      request.headers.authorization === "Bearer " + token;
+    response
+      .writeHead(authenticated ? 200 : 403, {
+        "Content-Type": "application/json",
+      })
+      .end("null");
+  });
+  server.listen(0, host);
+  try {
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error();
+    const url = `http://${host}:${address.port}`;
+    const companyId = randomUUID();
+    const queue = createAgentQueue(
+      {
+        NEXT_PUBLIC_SUPABASE_URL: url,
+        SUPABASE_SERVICE_ROLE_KEY: token,
+        AGENT_INVOCATION_COMMIT_ONLY_GATEWAY: url,
+      },
+      companyId,
+    );
+    if (!queue) throw new Error();
+    const poller = { companyId, queue, sweep: vi.fn(), decision: vi.fn() };
+    const signal = new AbortController().signal;
+    const claimPath = "/rest/v1/rpc/claim_agent_job";
+    expect(await pollAgentJob(poller, signal)).toBe("idle");
+
+    vi.stubEnv("NODE_DEBUG_NATIVE", "http");
+    expect(await pollAgentJob(poller, signal)).toBe("claim_unavailable");
+    expect(await pollAgentJob(poller, signal)).toBe("claim_unavailable");
+    expect(calls).toEqual([claimPath]);
+
+    vi.unstubAllEnvs();
+    expect(await pollAgentJob(poller, signal)).toBe("idle");
+    expect(calls).toEqual([claimPath, claimPath]);
+  } finally {
+    vi.unstubAllEnvs();
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
+  }
+});
