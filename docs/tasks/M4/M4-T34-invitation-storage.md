@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T34-invitation-storage |
 | Base | milestone/M4 |
 | Depends on | T10, T13 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #426 at 2ded7e1. Hosted run 52015853589 passed. Independent review assigned. Check atomic replacement for every affected child credential including expired or consumed parents.
 
 - in_review — APPROVE. Hosted run 52015853589 passed. Round 2 approved. Invitation verifiers bind one reviewed assignment and purpose. Replacement must invalidate active children even for expired or consumed invitations.
+
+- done — PR #426 squash-merged at c84b853. Round 2 approved. Invitation verifiers bind one reviewed assignment and purpose. Replacement must invalidate active children even for expired or consumed invitations.
