@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T148-agent-workspace-entry |
 | Base | milestone/M3 |
 | Depends on | T140, T144, T145, T147 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #393 at 9a7a941. Hosted run 51899876637 passed. Independent review assigned. Verify dedicated route detection, cookie refresh, CSP, layout membership and standalone access.
 
 - in_review — APPROVE. Hosted run 51899876637 passed. Round 1 approved. The proxy protects session refresh on dedicated Agent pages. The layout verifies membership independently. Ordinary routes retain their existing behavior.
+
+- done — PR #393 squash-merged at ce8fbbe. Round 1 approved. The proxy protects session refresh on dedicated Agent pages. The layout verifies membership independently. Ordinary routes retain their existing behavior.
