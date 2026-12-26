@@ -311,7 +311,7 @@ describe("private signing metadata", () => {
 
   it("rejects malformed, tampered and over-limit ciphertext", () => {
     const sealed = sealSigningMetadata(companyKey, context, contact);
-    const { tag, ...withoutTag } = sealed;
+    const { formatVersion, nonce, ciphertext } = sealed;
     const tampered = (["nonce", "tag", "ciphertext"] as const).map((field) => {
       const bytes = Buffer.from(sealed[field], "base64url");
       bytes.writeUInt8(bytes.readUInt8(0) ^ 1, 0);
@@ -322,7 +322,7 @@ describe("private signing metadata", () => {
       ...tampered,
       null,
       JSON.stringify(sealed),
-      withoutTag,
+      { formatVersion, nonce, ciphertext },
       { ...sealed, formatVersion: 2 },
       { ...sealed, nonce: sealed.nonce.slice(1) },
       { ...sealed, ciphertext: sealed.ciphertext.slice(1) },
