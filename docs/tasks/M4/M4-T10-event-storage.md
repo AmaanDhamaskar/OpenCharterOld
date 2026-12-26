@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T10-event-storage |
 | Base | milestone/M4 |
 | Depends on | T06, T09, T22, T32 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Build the private serialized append operation and immutable journal using T32. Match the recipient principal to assignment ID, keep a stable per-envelope sequence across reviews and test continuity and isolation.
 
 - in_review — PR #422 at f988554. Hosted run 52004598307 passed. Independent review assigned. Check append serialization, scope, integrity, frozen prefixes, ACLs and RLS.
+
+- changes_requested — Round 1 on PR #422. The journal excludes a UUID accepted by the recipient schema and canonical verifier.
