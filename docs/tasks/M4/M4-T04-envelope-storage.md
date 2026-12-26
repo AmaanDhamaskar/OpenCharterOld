@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T04-envelope-storage |
 | Base | milestone/M4 |
 | Depends on | T01, T02, T05, T08 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Wait for T05 and T08 as well as T01 and T02. Match both key formats in the first migration.
 
 - todo — Bind review revision GUIDs and numbers together across the event and encryption formats.
+
+- in_progress — First signing migration. Bind both review identifiers to one revision and distinguish standard wrapped keys from sealed public parameters. Test all roles and operations.
