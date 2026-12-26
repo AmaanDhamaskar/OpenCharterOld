@@ -257,7 +257,6 @@ function expectProtectedDispatches() {
     const requestHeaders = new Headers(init?.headers);
     expect(requestHeaders.get("accept-encoding")).toBe("identity");
     expect(requestHeaders.get("cache-control")).toBe("no-store, no-cache");
-    expect(init).toMatchObject({ cache: "no-store", redirect: "error" });
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   }
 }

@@ -31,10 +31,9 @@ TLS sessions with the global fetch pool. The
 dispatch, and HTTPS requests also refuse `NODE_TLS_REJECT_UNAUTHORIZED=0`.
 For both verified callbacks, loopback HTTP opens a fresh native connection to
 `127.0.0.1` on the configured port, with the same destination and diagnostic
-checks as HTTPS. The loopback connection uses a private agent with no proxy
-configuration. Node's global fetch dispatcher, global HTTP agent and environment
-proxy settings cannot route these requests. Requests ask for identity encoding
-and disable caching.
+checks as HTTPS. A private HTTP agent connects to that endpoint independently
+of Node's global fetch dispatcher, global HTTP agent and environment proxy
+settings. Requests ask for identity encoding and disable caching.
 The helper refuses redirects and unexpected response encodings. The callback
 makes one request per call. When using an SDK with its own retry policy,
 configure that policy separately, such as `db.retry: false` for Data API reads.

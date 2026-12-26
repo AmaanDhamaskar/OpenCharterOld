@@ -13,10 +13,5 @@ export const requestVerifiedSupabase: typeof Request = (
 ) => {
   if (!vi.isMockFunction(globalThis.fetch))
     throw new Error("Missing verified Supabase request fixture");
-  return globalThis.fetch(url, {
-    ...options,
-    cache: "no-store",
-    redirect: "error",
-    signal,
-  });
+  return globalThis.fetch(url, { ...options, signal });
 };

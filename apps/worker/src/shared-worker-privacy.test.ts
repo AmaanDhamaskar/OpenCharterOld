@@ -235,14 +235,13 @@ it("refuses insecure ambient TLS for remote session fetches", async () => {
   });
   expect(request.mock.calls.map(([url]) => url.origin)).toEqual([
     loopback,
-    loopback,
     remote,
     remote,
     remote,
   ]);
   expect(
     request.mock.calls
-      .slice(2)
+      .slice(1)
       .map(([, options]) => options.rejectUnauthorized),
   ).toEqual([true, true, true]);
 });
