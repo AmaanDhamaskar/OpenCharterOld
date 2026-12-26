@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T150-financing-question-entry |
 | Base | milestone/M3 |
 | Depends on | T142, T147, T148, T149 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Follow the inbox change to serialize edits to the shared proxy and routing rules.
+
+- in_progress — Protect the financing question entry and preserve offline interpretation without an Agent provider. Test unsafe TLS and diagnostics across the proxy, layout and page.
