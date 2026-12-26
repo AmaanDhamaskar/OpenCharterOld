@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T03-pdf-toolchain |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -70,3 +70,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 4 on PR #403. Authenticate the exact serialized signature token in addition to the covered bytes.
 
 - changes_requested — Rewritten task fix 1 assigned at e9e4e2c. Have the issuer commit to the complete canonical reserved token at issuance. Verify it on download alongside the covered bytes. Test distinct valid issuances over identical covered data.
+
+- in_review — PR #403 at e0de2da. Hosted run 51964819829 passed. Independent review assigned. Round 5 checks issuer authentication of the complete signature token and the covered bytes.
