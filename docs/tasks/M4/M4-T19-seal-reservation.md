@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T19-seal-reservation |
 | Base | milestone/M4 |
 | Depends on | T03 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Agree on exact bytes for the unencrypted PDF signature token.
+
+- in_progress — Build and verify the exact canonical PDF reservation in a browser-compatible module. Separate blank authoring from issuance and bind all 65,538 bytes.
