@@ -62,3 +62,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 in progress. The proposal page opens the first evidence selection, so its server read also needs the verified transport. Keep standalone page reads unchanged.
 
 - in_review — PR #386 at a602123. Hosted run 51881028244 passed. Independent review assigned. Verify closure and review evidence, pending decisions and active company checks in addition to all transport fixes.
+
+- in_review — APPROVE. Hosted run 51881028244 passed. Round 3 approved. Broker TLS and Agent Supabase protections extend to proposal and approval evidence pages.
