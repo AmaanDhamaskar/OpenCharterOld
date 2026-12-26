@@ -8,6 +8,11 @@ const { cookies, headers, readStartup } = vi.hoisted(() => ({
   readStartup: vi.fn(),
 }));
 
+vi.mock(
+  "../../../../packages/core/src/verified-supabase-request.ts",
+  () => import("../../../../packages/core/src/verified-supabase-request.fixture.ts"),
+);
+
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies, headers }));
 vi.mock("next/navigation", () => ({

@@ -3,6 +3,11 @@ import { readEquityLedgerSnapshotWithEvidence } from "@opencharter/core/server/e
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeProposalJsonBytes } from "../../../../packages/equity/src/ocf/json-bytes.ts";
 
+vi.mock(
+  "../../../../packages/core/src/verified-supabase-request.ts",
+  () => import("../../../../packages/core/src/verified-supabase-request.fixture.ts"),
+);
+
 vi.mock("../../../../packages/core/src/agent-network-diagnostics.ts", () => {
   return import("../../../../packages/core/src/agent-startup.fixture.ts");
 });

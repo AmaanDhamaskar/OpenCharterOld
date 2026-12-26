@@ -1,12 +1,11 @@
-import { Buffer } from "node:buffer";
-import { addAbortListener } from "node:events";
-import type { IncomingMessage } from "node:http";
-import { Agent, request } from "node:https";
 import process from "node:process";
-import { checkServerIdentity } from "node:tls";
 import { URL } from "node:url";
 import { types } from "node:util";
 import { z } from "zod";
+import {
+  requestVerifiedSupabase,
+  unavailable,
+} from "./verified-supabase-request.ts";
 
 const readUrlHref = Object.getOwnPropertyDescriptor(URL.prototype, "href")?.get;
 const forEachHeader = Headers.prototype.forEach;
@@ -65,18 +64,6 @@ const transportHeaders = new Set([
 const requestPath = /^\/(?:auth|rest)\/v1\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*$/iu;
 const jsonType =
   /^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?$/iu;
-const redirects = new Set([301, 302, 303, 307, 308]);
-const emptyStatuses = new Set([204, 205, 304]);
-
-function aborted() {
-  return new DOMException("Agent Supabase request aborted", "AbortError");
-}
-
-function unavailable(signal?: AbortSignal | null) {
-  return signal?.aborted
-    ? aborted()
-    : new TypeError("Agent Supabase request unavailable");
-}
 
 function dataProperty(object: object, key: PropertyKey): unknown {
   const property = Object.getOwnPropertyDescriptor(object, key);
@@ -183,171 +170,6 @@ function requestOptions({
   return { method, headers, body };
 }
 
-function requireReadableReply(status: number, headers: Headers) {
-  const coding = headers.get("content-encoding") ?? "identity";
-  const framing = headers.get("transfer-encoding") ?? "chunked";
-  if (
-    redirects.has(status) ||
-    coding.toLowerCase() !== "identity" ||
-    framing.toLowerCase() !== "chunked"
-  ) {
-    throw unavailable();
-  }
-}
-
-type Chunk = { done?: false; value: Uint8Array } | { done: true };
-
-function streamBody(
-  read: () => Promise<Chunk>,
-  cancel: () => void,
-  signal?: AbortSignal | null,
-) {
-  return new ReadableStream<Uint8Array>(
-    {
-      async pull(controller) {
-        try {
-          if (signal?.aborted) throw unavailable(signal);
-          const next = await read();
-          if (signal?.aborted) throw unavailable(signal);
-          if (next.done) controller.close();
-          else controller.enqueue(next.value);
-        } catch {
-          cancel();
-          controller.error(unavailable(signal));
-        }
-      },
-      cancel,
-    },
-    { highWaterMark: 0 },
-  );
-}
-
-async function readHttpsResponse(
-  response: IncomingMessage,
-  signal?: AbortSignal | null,
-) {
-  const status = response.statusCode ?? 0;
-  const statusText = response.statusMessage;
-  const headers = new Headers();
-  for (const [name, values] of Object.entries(response.headersDistinct)) {
-    for (const value of values ?? []) headers.append(name, value);
-  }
-  requireReadableReply(status, headers);
-
-  const chunks = response[Symbol.asyncIterator]();
-  async function read(): Promise<Chunk> {
-    const next = await chunks.next();
-    if (next.done && !response.complete) throw unavailable(signal);
-    return next;
-  }
-
-  const options = { status, statusText, headers };
-  if (emptyStatuses.has(status)) {
-    if (!(await read()).done || signal?.aborted) throw unavailable(signal);
-    return new Response(null, options);
-  }
-
-  function cancel() {
-    response.destroy();
-    void chunks.return?.().catch(() => {});
-  }
-
-  return new Response(streamBody(read, cancel, signal), options);
-}
-
-function fetchHttps(
-  url: URL,
-  { method, headers, body }: ReturnType<typeof requestOptions>,
-  signal?: AbortSignal | null,
-) {
-  return new Promise<Response>((resolve, reject) => {
-    if (body !== undefined)
-      headers.set("content-length", String(Buffer.byteLength(body)));
-
-    const outgoing = request(url, {
-      method,
-      headers: Object.fromEntries(headers),
-      // Each request owns its connections and cannot resume a cached TLS session.
-      agent: new Agent({ keepAlive: false, maxCachedSessions: 0 }),
-      rejectUnauthorized: true,
-      checkServerIdentity,
-    });
-    const fail = () => reject(unavailable(signal));
-    // Keep the native byte limit while parsing every header entry.
-    outgoing.maxHeadersCount = 0;
-    outgoing.once("error", fail);
-    outgoing.once("upgrade", (_response, socket) => {
-      socket.destroy();
-      fail();
-    });
-    outgoing.once("response", (response) => {
-      // The socket may fail before the consumer first reads the body.
-      response.on("error", () => {});
-      void readHttpsResponse(response, signal).then(resolve, () => {
-        response.destroy();
-        fail();
-      });
-    });
-    if (signal) {
-      const subscription = addAbortListener(signal, () => {
-        outgoing.destroy();
-        fail();
-      });
-      outgoing.once("close", () => subscription[Symbol.dispose]());
-    }
-    outgoing.end(body);
-  });
-}
-
-async function fetchLocal(
-  url: URL,
-  options: ReturnType<typeof requestOptions>,
-  signal?: AbortSignal | null,
-) {
-  // Undici can use a signal's reason for its own errors. Forward cancellation
-  // with a fixed reason and release the listener alongside the underlying body.
-  const controller = signal && new AbortController();
-  const subscription =
-    signal && controller
-      ? addAbortListener(signal, () => controller.abort(aborted()))
-      : undefined;
-  const dispose = () => subscription?.[Symbol.dispose]();
-  let response: Response | undefined;
-  try {
-    response = await fetch(url, {
-      ...options,
-      cache: "no-store",
-      redirect: "error",
-      signal: controller ? controller.signal : signal,
-    });
-    if (signal?.aborted || response.redirected) throw unavailable(signal);
-    requireReadableReply(response.status, response.headers);
-    if (!response.body) {
-      dispose();
-      return response;
-    }
-
-    const reader = response.body.getReader();
-    const body = streamBody(
-      async () => {
-        const chunk = await reader.read();
-        if (chunk.done) dispose();
-        return chunk;
-      },
-      () => {
-        dispose();
-        void reader.cancel().catch(() => {});
-      },
-      signal,
-    );
-    return new Response(body, response);
-  } catch {
-    dispose();
-    void response?.body?.cancel().catch(() => {});
-    throw unavailable(signal);
-  }
-}
-
 export function createVerifiedSupabaseFetch(
   configuredOrigin: string,
   hasUnsafeNetworkDiagnostics: () => boolean,
@@ -393,9 +215,7 @@ export function createVerifiedSupabaseFetch(
         throw unavailable(signal);
       }
 
-      return await (url.protocol === "https:"
-        ? fetchHttps(url, options, signal)
-        : fetchLocal(url, options, signal));
+      return await requestVerifiedSupabase(url, options, signal);
     } catch {
       throw unavailable(signal);
     }

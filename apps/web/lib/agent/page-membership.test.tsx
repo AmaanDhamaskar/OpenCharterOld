@@ -29,6 +29,11 @@ const { cookies, headers } = vi.hoisted(() => ({
   cookies: vi.fn(),
   headers: vi.fn(),
 }));
+vi.mock(
+  "../../../../packages/core/src/verified-supabase-request.ts",
+  () => import("../../../../packages/core/src/verified-supabase-request.fixture.ts"),
+);
+
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies, headers }));
 vi.mock("next/server", () => ({ connection: async () => {} }));

@@ -10,6 +10,11 @@ import {
 } from "./lib/agent/workspace-entry.ts";
 import { config, proxy } from "./proxy.ts";
 
+vi.mock(
+  "../../packages/core/src/verified-supabase-request.ts",
+  () => import("../../packages/core/src/verified-supabase-request.fixture.ts"),
+);
+
 vi.mock("server-only", () => ({}));
 
 const app = "http://127.0.0.1:3000";
