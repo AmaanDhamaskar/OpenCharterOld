@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at dbc183a. Address both findings. Use the conservative two-prime format and explicit parameter and size limits before import. Keep cryptographic operations in OpenSSL and add hosted regression coverage.
 
 - in_review — PR #420 at 126e0bb. Hosted run 52000904390 passed. Independent review assigned. Verify the restricted key format, pre-import validation, controls and the full bundle inspection path.
+
+- in_review — APPROVE. Hosted run 52000904390 passed. Round 2 approved. Check the bounded protected bundle before import. Certificate policy and authorized activation remain separate.
