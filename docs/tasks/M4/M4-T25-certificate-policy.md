@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T25-certificate-policy |
 | Base | milestone/M4 |
 | Depends on | T24 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #424 at c552df5. Hosted run 52014588145 passed. Independent review assigned. Check offline setup denial and four-extension controls. Rerun native signing and workspace checks.
 
 - in_review — APPROVE. Hosted run 52014588145 passed. Round 2 approved. Offline seal eligibility checks include the supplied path and exact leaf fingerprint. Trust and owner activation remain separate.
+
+- done — PR #424 squash-merged at 0cd652f. Round 2 approved. Offline seal eligibility checks include the supplied path and exact leaf fingerprint. Trust and owner activation remain separate.
