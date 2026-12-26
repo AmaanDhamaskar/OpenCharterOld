@@ -16,7 +16,7 @@ Resolve the second finding in [security audit round 2](../../reviews/M3-security
 
 ## Scope
 
-apps/web/lib/agent server-side broker and related Agent web transports, dedicated tests and docs/agent-web.md. No shared auth or core package changes. Preserve the established history TLS checks.
+apps/web/lib/agent server-side broker and related Agent web transports, dedicated tests and docs/agent-web.md. Include the server-only evidence bindings in apps/web/app/(workspace)/[workspace]/approval-actions.tsx and compliance/_obligations/{reads,proposal-selection}.ts under that workspace, and focused tests. No shared auth or core package changes. Preserve the established history TLS checks.
 
 ## May touch
 
@@ -28,6 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Cover both paths from [round 2](../../reviews/tasks/M3-T140.md), including every page of document and version choices. Recheck exact company and authorized identity, pending decision and evidence scope across waits. Bind the transport, check, bearer and deadline on the server for each invocation. Never capture credentials or transport functions in serialized server actions, responses, logs or client props. Preserve ordinary Compliance flows. Add denial and control tests.
 - [ ] Use T144's isolated fetch at all direct Agent Supabase requests and through T145's session APIs. Supply the same trusted transport and dispatch checks to the T143 shared evidence paths. Test settings changes between requests as requested in [round 1](../../reviews/tasks/M3-T140.md). Keep T142 responsible for the Core ledger page requests and shared Equity session wiring.
 - [ ] Explicitly verify HTTPS certificates and hostname for the private broker. Verify rejection of an untrusted certificate with a synthetic isolated loopback TLS test under NODE_TLS_REJECT_UNAUTHORIZED=0. No credentials may reach the test peer. Generate and discard test keys locally without logging or committing them. Keep ordinary verified HTTPS and the authorized loopback HTTP development path usable.
 - [ ] Review the other credentialed web Agent transports for the same exposure. Prevent unsafe credentialed forwarding, including at agent-specific Supabase requests under insecure ambient TLS or network diagnostics. Retain T138 protections, bounded waits, fixed errors, authorization and session checks. Test normal and denied paths.
@@ -55,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #386 at 82d31d6. Hosted run 51873651008 passed. Independent review assigned. Verify broker HTTPS and coverage of direct and inherited Agent dispatches, including after waits.
 
 - changes_requested — Round 2 on PR #386. Closure evidence pickers and approval actions still use unguarded reads. Prepare fix 2 with the necessary server call sites.
+
+- changes_requested — Fix 2 assigned at 82d31d6. Extend verified reads to both closure pickers and administrator review evidence, including replacements.
