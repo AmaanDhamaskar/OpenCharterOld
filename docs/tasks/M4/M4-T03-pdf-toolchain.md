@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T03-pdf-toolchain |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Check PDF and certificate APIs and independent verification before adding dependencies.
+
+- in_progress — Check PDF processing, sealing and independent verification with the supported runtimes. ADR 0028.

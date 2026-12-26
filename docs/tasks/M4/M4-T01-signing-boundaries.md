@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T01-signing-boundaries |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Plan the signing trust boundaries before storage or delivery.
+
+- in_progress — Define decisions, key boundaries, guest access, sealed delivery and record links. ADR 0027.

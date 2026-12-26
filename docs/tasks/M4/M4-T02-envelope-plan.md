@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T02-envelope-plan |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Independent pure draft contract for signing and secure send.
+
+- in_progress — Implement the internal plan validator for multiple PDFs, five field types and secure send.
