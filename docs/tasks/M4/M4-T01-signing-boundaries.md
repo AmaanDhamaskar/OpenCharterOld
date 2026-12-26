@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T01-signing-boundaries |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 651662d. Cover all four findings and the route change. Align the initial sealed profile with T03's common document scope and final candidate review by the administrator and required signers.
 
 - in_review — PR #401 at 8a696c0. Hosted run 51952795161 passed. Independent review assigned. Round 2 checks the required directors, explicit guest redemption, exports against the issuance record and provider responsibilities.
+
+- changes_requested — Round 2 on PR #401. The reviewed mailbox must belong to the required director in the authoritative record.
