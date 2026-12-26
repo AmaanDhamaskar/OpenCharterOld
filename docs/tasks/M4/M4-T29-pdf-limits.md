@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Enforce the PDF profile limits before allocation. Check measured projections against exact reviewed slots for both standard and sealed sets.
 
 - in_review — PR #427 at 403be3f. Hosted run 52015278439 passed. Independent review assigned. Verify review identity, stage-specific counts and reservation overhead in both modes.
+
+- in_review — APPROVE. Hosted run 52015278439 passed. Round 1 approved. Ordered PDF measurements, projected reservation overhead and render limits checked. Consolidate the reservation constant in T38.
