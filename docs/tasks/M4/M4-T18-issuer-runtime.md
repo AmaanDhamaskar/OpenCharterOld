@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T18-issuer-runtime |
 | Base | milestone/M4 |
 | Depends on | T03 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Provision the stable native prerequisite before implementing the issuer.
+
+- in_progress — Qualify the pinned OpenSSL toolchain in a separate read-only signing job. Verify release integrity before building and prove runtime linkage. Preserve all existing checks.
