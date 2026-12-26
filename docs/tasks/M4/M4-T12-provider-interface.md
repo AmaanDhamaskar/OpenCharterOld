@@ -1,0 +1,43 @@
+# M4-T12 Define the provider boundary for signing and secure send
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T12-provider-interface |
+| Base | milestone/M4 |
+| Depends on | T01, T02 |
+| Requirements | SIG-1, SIG-8, SIG-9, SIG-10 |
+| Security-sensitive | yes |
+
+## Goal
+
+Specify a small typed provider interface and a test-only fake that cannot confuse a pending delivery with a completed signature.
+
+## Scope
+
+Internal packages/signing/src/provider.ts and focused tests, docs/signing-provider.md. No new package exports, credentials, network, registrations, provider SDKs, persistence or production adapters. Leave the built-in implementation and dispatch selection to later tasks.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use typed inputs, closed Zod results and opaque references to tenant-bound persisted operations. Model a reviewed send or share, status lookup, revocation, finalization and receipt recovery with explicit retry semantics. Distinguish attempted, accepted, unknown and committed outcomes. No raw key, passphrase, recipient credentials, arbitrary outbound target or document bytes in the common contract.
+- [ ] Require implementers to resolve approval and authority from the trusted store inside each effect and enforce the same restrictions for retries. Caller flags, model output and provider assertions cannot authorize a send, signature, closure or ledger operation. Preserve signed-grant proposal and consent completion as separate local operations.
+- [ ] Use a fake in tests to cover serial, parallel, secure-send, unknown delivery, revoked, replayed and mismatched operation receipts. Demonstrate denial of an external provider in the absence of an approved implementation. List which guarantees require database-backed integration.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Define the provider boundary without enabling external services.

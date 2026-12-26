@@ -477,6 +477,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T08](M4/M4-T08-sealed-browser.md) | Derive and use a sealed envelope key in the browser | todo | `task/M4-T08-sealed-browser` | 0 | Implement the default-off sealed mode primitive after T01. |
 | [M4-T09](M4/M4-T09-recipient-storage.md) | Constrain recipients, documents and field assignments | todo | `task/M4-T09-recipient-storage` | 0 | Second migration after the header and draft plan. |
 | [M4-T10](M4/M4-T10-event-storage.md) | Store and verify an append-only signing journal | todo | `task/M4-T10-event-storage` | 0 | Third migration after the canonical vectors. |
+| [M4-T11](M4/M4-T11-sealed-finalization.md) | Reconcile sealed confirmation and recipient access | todo | `task/M4-T11-sealed-finalization` | 0 | Reconcile the PDF and signing decisions before sealed finalization. |
+| [M4-T12](M4/M4-T12-provider-interface.md) | Define the provider boundary for signing and secure send | todo | `task/M4-T12-provider-interface` | 0 | Define the provider boundary without enabling external services. |
+| [M4-T13](M4/M4-T13-guest-credentials.md) | Create scoped guest invitation, challenge and session credentials | todo | `task/M4-T13-guest-credentials` | 0 | Prepare the invitation, independent code and session primitives. |
 
 ## Local verification environment
 

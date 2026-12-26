@@ -1,0 +1,43 @@
+# M4-T11 Reconcile sealed confirmation and recipient access
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T11-sealed-finalization |
+| Base | milestone/M4 |
+| Depends on | T01, T02, T03 |
+| Requirements | SIG-1, SIG-2, SIG-3, SIG-5, SIG-6, SIG-7, SIG-9, ROLE-5, FR-20 |
+| Security-sensitive | yes |
+
+## Goal
+
+Set one unambiguous finalization procedure across the signing and PDF contracts before issuing a certificate. Avoid giving any recipient an unassigned artifact or another signer's private evidence.
+
+## Scope
+
+Documentation only. Reconcile docs/signing.md, docs/signing-pdf.md and relevant sections of docs/ARCHITECTURE.md. Record the resolution in docs/decisions/0033-sealed-finalization.md with links to 0027, 0028 and the draft validator. Preserve existing decision history.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Bind the exact candidate set to prior individual signatures and a separate, current administrator authorization. Require every applicable signer to review and explicitly confirm their candidate bytes. Make the initial sealed profile support a single common document access set across all signers. Reject narrower sealed combinations before upload unless separately isolated. No other party's private certificate or routing evidence in that set. Keep standard ordered and parallel signing and viewer-only delivery distinct.
+- [ ] Explain how earlier ordered signers reverify for the final step after all signatures. Preserve a frozen evidence prefix while permitting authorized later view and final-confirmation events. Resolve replay, replacement, changed permissions, stale or lost sessions, revocation and partially completed issuance. Cover actual document limits, unreadable and overlapping marks, candidate blinding and certificate changes. Include a testable two-signer example.
+- [ ] Reconcile the neutral guest landing URL and invitation fragment with the architecture, and the signing IP evidence requirement with mandatory notice and truncated analytics. Define separate private signing evidence, retention, encrypted metadata and browser-only content. Map the limits of server assertions to exact user-facing warnings. No change to human authorization or the default-off setting.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Reconcile the PDF and signing decisions before sealed finalization.
