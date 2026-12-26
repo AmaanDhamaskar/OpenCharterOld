@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T10-event-storage |
 | Base | milestone/M4 |
 | Depends on | T06, T09, T22, T32 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #422. The journal excludes a UUID accepted by the recipient schema and canonical verifier.
 
 - changes_requested — Fix 1 assigned at f988554. Align the unmerged migration with T09 and T32 while preserving exact origin checks. Add a rollback-only positive and wrong-scope control for the nil assignment.
+
+- in_review — PR #422 at 218c991. Hosted run 52007958934 passed. Independent review assigned. Verify UUID compatibility and exact-scope rejection, continuity, ACLs and RLS.
