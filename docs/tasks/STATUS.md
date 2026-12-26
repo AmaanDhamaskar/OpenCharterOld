@@ -497,7 +497,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T28](M4/M4-T28-standard-artifacts.md) | Bind standard review and candidate PDF bytes to separate purposes | todo | `task/M4-T28-standard-artifacts` | 0 | Implement the standard counterparts to T20 for reviewed and candidate bytes. |
 | [M4-T29](M4/M4-T29-pdf-limits.md) | Enforce PDF input and output limits for each reviewed set | todo | `task/M4-T29-pdf-limits` | 0 | Share the resolved processing ceilings across the private and browser paths. |
 | [M4-T30](M4/M4-T30-private-submissions.md) | Keep each sealed signer’s private submission separate from the shared PDFs | todo | `task/M4-T30-private-submissions` | 0 | Bind the designated assembler from the approved review into the private submission context. |
-| [M4-T31](M4/M4-T31-format-coverage.md) | Keep signing sources within the bounded CI formatting report | todo | `task/M4-T31-format-coverage` | 0 | M4-T13 exceeded the historic 2,000-path diagnostic window. Preserve all lint checks. |
+| [M4-T31](M4/M4-T31-format-coverage.md) | Keep signing sources within the bounded CI formatting report | in_progress | `task/M4-T31-format-coverage` | 0 | Prioritize active code including signing paths within existing diagnostic bounds. Preserve M2-T98 redaction and all required checks. |
 
 ## Local verification environment
 
