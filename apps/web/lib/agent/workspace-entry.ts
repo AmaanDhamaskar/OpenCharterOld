@@ -1,6 +1,7 @@
 import "server-only";
 
-import { fetchFromSupabase } from "../auth/supabase.ts";
+import { createStandaloneSupabaseFetch } from "@opencharter/core/server/standalone-verified-fetch";
+import { supabaseConfig } from "../auth/config.ts";
 import {
   AgentRunError,
   createAgentSupabaseTransport,
@@ -25,23 +26,48 @@ export function financingQuestionMode(): FinancingQuestionMode {
     : "agent";
 }
 
-export function createFinancingQuestionTransport(
-  mode: FinancingQuestionMode,
-  origin?: string,
+function createOfflineQuestionTransport(
+  origin: string | undefined,
+  onRefusal?: (error: AgentRunError) => void,
 ) {
-  if (mode === "agent") return createAgentSupabaseTransport(origin);
+  const configuredOrigin = origin ?? supabaseConfig()?.url;
+  if (!configuredOrigin) throw new AgentRunError("unavailable");
 
+  let refused = false;
   function checkBeforeFetch() {
-    if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0")
+    if (refused || process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0")
       throw new AgentRunError("unavailable");
   }
 
   checkBeforeFetch();
-  const requestFetch: typeof fetch = (input, init) => {
-    checkBeforeFetch();
-    return fetchFromSupabase(input, init);
-  };
-  return { checkBeforeFetch, requestFetch };
+  try {
+    const verifiedFetch = createStandaloneSupabaseFetch(configuredOrigin);
+    const requestFetch: typeof fetch = async (input, init) => {
+      checkBeforeFetch();
+      try {
+        return await verifiedFetch(input, init);
+      } catch {
+        // Auth can retry a rejected refresh. Close the operation immediately
+        // and keep any later SDK attempts from dispatching.
+        refused = true;
+        const error = new AgentRunError("unavailable");
+        onRefusal?.(error);
+        throw error;
+      }
+    };
+    return { checkBeforeFetch, requestFetch };
+  } catch {
+    throw new AgentRunError("unavailable");
+  }
+}
+
+export function createFinancingQuestionTransport(
+  mode: FinancingQuestionMode,
+  origin?: string,
+) {
+  return mode === "agent"
+    ? createAgentSupabaseTransport(origin)
+    : createOfflineQuestionTransport(origin);
 }
 
 type PageTransport = ReturnType<typeof createAgentSupabaseTransport> & {
@@ -55,17 +81,27 @@ export function withAgentPageTransport<T>(
   mode: FinancingQuestionMode = "agent",
 ) {
   return withAgentRunDeadline(cancellation, async ({ signal, check }) => {
-    const transport = createFinancingQuestionTransport(mode, origin);
+    let onRefusal: ((error: AgentRunError) => void) | undefined;
+    const refusal =
+      mode === "offline"
+        ? new Promise<never>((_, reject) => {
+            onRefusal = reject;
+          })
+        : null;
+    const transport = refusal
+      ? createOfflineQuestionTransport(origin, onRefusal)
+      : createFinancingQuestionTransport(mode, origin);
     function checkBeforeFetch() {
       check();
       transport.checkBeforeFetch();
     }
 
-    const result = await operation({
+    const pending = operation({
       signal,
       checkBeforeFetch,
       requestFetch: transport.requestFetch,
     });
+    const result = await (refusal ? Promise.race([pending, refusal]) : pending);
     checkBeforeFetch();
     return result;
   });
