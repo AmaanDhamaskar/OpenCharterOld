@@ -288,6 +288,8 @@ begin
   -- Exercise RLS with actual DML grants, for both non-bypass roles.
   insert into public.memberships (company_id, user_id, role) values (home, actor, 'admin');
   grant select, insert, update, delete on opencharter_private.signing_envelope_recipients to anon, authenticated;
+  -- A denied CHECK helper also raises 42501. Allow it here so only RLS can deny the valid insert.
+  grant execute on function opencharter_private.valid_agent_envelope(jsonb) to anon, authenticated;
   foreach db_role in array array['anon', 'authenticated'] loop
     perform set_config('request.jwt.claims', jsonb_build_object('role', db_role, 'sub', actor)::text, true);
     execute format('set local role %I', db_role);
@@ -314,6 +316,7 @@ begin
     set local row_security = on;
     reset role;
   end loop;
+  revoke execute on function opencharter_private.valid_agent_envelope(jsonb) from anon, authenticated;
   revoke select, insert, update, delete on opencharter_private.signing_envelope_recipients from anon, authenticated;
   if not anon_had_usage then
     revoke usage on schema opencharter_private from anon;
