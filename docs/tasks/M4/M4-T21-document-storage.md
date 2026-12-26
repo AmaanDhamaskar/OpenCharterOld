@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Add document and grant records for the immutable review, including full sealed download rights and standard preview-only access. Verify independent RLS denials.
 
 - in_review — PR #416 at 18ef751. Hosted run 51989318587 passed. Independent review assigned. Check grant keys and modes, independent role denials, immutable history and fixture isolation.
+
+- in_review — APPROVE. Hosted run 51989318587 passed. Round 1 approved. Immutable document and grant records match the exact source version, assignment and review. Enforce whole-set coverage in the later draft transaction.
