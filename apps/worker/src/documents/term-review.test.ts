@@ -15,6 +15,10 @@ import {
   userId,
 } from "./term-review-fixtures.ts";
 
+vi.mock("../../../../packages/core/src/agent-startup-env.ts", () => ({
+  readAgentStartupEnvironment: () => Buffer.alloc(0),
+}));
+
 async function expectFailure(response: Response, status: number) {
   expect(response.status).toBe(status);
   expect(response.headers.get("cache-control")).toBe("no-store");
@@ -104,7 +108,7 @@ describe("worker term review", () => {
         await f.post("review", { ...reviewRequest, currentOnly: true }),
         503,
       );
-      expect(f.calls).toEqual([]);
+      expect(f.requests).toEqual([]);
       expect(f.unwrapCompanyKey).not.toHaveBeenCalled();
 
       f.access.current = false;

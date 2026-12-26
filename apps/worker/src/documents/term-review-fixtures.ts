@@ -6,8 +6,6 @@ import {
 import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { afterEach, vi } from "vitest";
-import { createHealthServer } from "../health.ts";
-import { createWorkerVaultOptions } from "../worker-vault.ts";
 import { extractTermProposals } from "./proposals.ts";
 
 export const source = {
@@ -84,7 +82,10 @@ type Intercept = (call: Call, reply: Reply) => Reply | undefined;
 
 export async function setup(
   gateway: "verified" | "unconfigured" | "mismatched" = "verified",
+  protocol: "http" | "https" = "http",
 ) {
+  const [{ createHealthServer }, { createWorkerVaultOptions }] =
+    await Promise.all([import("../health.ts"), import("../worker-vault.ts")]);
   const companyKey = generateCompanyKey();
   const masterKey = generateCompanyKey();
   keys.push(companyKey, masterKey);
@@ -107,6 +108,12 @@ export async function setup(
     suggestions: seal("suggestions", proposals),
   };
   const calls: Call[] = [];
+  const requests: string[] = [];
+  const serviceKey = [
+    Buffer.from('{"alg":"HS256"}').toString("base64url"),
+    Buffer.from('{"role":"service_role"}').toString("base64url"),
+    randomBytes(32).toString("base64url"),
+  ].join(".");
   const records: Record<string, unknown>[] = [];
   const storeDismissal = (actorId: string, proposal = proposals[0]) => {
     const context = {
@@ -229,6 +236,15 @@ export async function setup(
           .writeHead(status, { "Content-Type": "application/json" })
           .end(JSON.stringify(body));
       };
+      requests.push(path);
+      const isRpc = path.startsWith("/rest/v1/rpc/");
+      const bearer = isRpc ? serviceKey : "synthetic-review-token";
+      const apiKey = isRpc ? serviceKey : "synthetic-public-key";
+      if (
+        request.headers.authorization !== `Bearer ${bearer}` ||
+        request.headers.apikey !== apiKey
+      )
+        return send({}, 403);
       if (path === "/auth/v1/user") return send({ id: userId });
       if (path === "/rest/v1/memberships")
         return send(
@@ -249,20 +265,18 @@ export async function setup(
       return send(body, http, preferenceApplied);
     }),
   );
-  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", upstream);
+  const configuredOrigin = upstream.replace(/^http:/, protocol + ":");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", configuredOrigin);
   vi.stubEnv(
     "AGENT_VAULT_COMMIT_ONLY_GATEWAY",
     {
-      verified: upstream,
+      verified: configuredOrigin,
       unconfigured: undefined,
       mismatched: "http://127.0.0.1:1",
     }[gateway],
   );
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "synthetic-public-key");
-  vi.stubEnv(
-    "SUPABASE_SERVICE_ROLE_KEY",
-    `${Buffer.from('{"alg":"HS256"}').toString("base64url")}.${Buffer.from('{"role":"service_role"}').toString("base64url")}.${randomBytes(32).toString("base64url")}`,
-  );
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", serviceKey);
   const worker = await listen(
     createHealthServer(
       createWorkerVaultOptions({ ...companyKeys, unwrapCompanyKey }),
@@ -288,6 +302,7 @@ export async function setup(
     envelopes,
     post,
     records,
+    requests,
     seal,
     storeDismissal,
     unwrapCompanyKey,

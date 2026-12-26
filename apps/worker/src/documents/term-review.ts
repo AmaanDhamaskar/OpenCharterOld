@@ -5,15 +5,14 @@ import {
   hasValidReviewState,
   matchesDecideResponse,
   matchesReviewResponse,
-  reviewRequestSchema,
   reviewResponseSchema,
   type ReviewRequest,
 } from "@opencharter/core";
 import type { DocumentDecisionEncryptionContext } from "@opencharter/signing";
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
 import {
   defineVaultHandler,
+  reviewPayloadSchema,
   type VaultIdentity,
   type VaultResult,
 } from "../vault.ts";
@@ -33,10 +32,6 @@ import {
   sealTermDecisionPayload,
   TermDecisionPayloadError,
 } from "./term-decision-payloads.ts";
-
-const reviewPayloadSchema = reviewRequestSchema.extend({
-  currentOnly: z.literal(true).optional(),
-});
 
 const rpcFailureStatus = {
   inaccessible: 404,
