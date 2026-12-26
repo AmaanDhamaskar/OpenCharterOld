@@ -28,9 +28,9 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Use an independent browser-held high-entropy secret per signer for the private field context and any private commitment openings, shared only out of band with the authorized assembler. Bind authenticated context to exact tenant, envelope, review, assignment and immutable submission. Distinguish these records from all existing purposes including profile 1 field submissions. Never derive the secret from the common passphrase or enable server recovery.
+- [ ] Use an independent browser-held high-entropy secret per signer for the private field context and any private commitment openings, shared only out of band with the authorized assembler. Bind authenticated context to exact tenant, envelope, review, assignment, approved assembler identity and immutable submission. Distinguish these records from all existing purposes including profile 1 field submissions. Never derive the secret from the common passphrase or enable server recovery.
 - [ ] Validate exact submitted fields and bounds before expensive work. Require fresh parameters and nonces, authenticated opening under caller-resolved context and safe fixed failures. Avoid persistent browser storage. Document custody, independent handoff, reuse prevention, loss and replacement rules, visible marks versus private inputs and later audited authorization checks.
-- [ ] Test separate synthetic signer and assembler round trips, denials with common key alone, wrong assignment, review, resource, opening, envelope, tenant, secret or profile, malformed input and cleanup of owned byte buffers. Verify no capability for a holder of shared documents to request other signers’ private resources is introduced.
+- [ ] Test separate synthetic signer and assembler round trips, denials with common key alone, wrong assignment, assembler, review, resource, opening, envelope, tenant, secret or profile, malformed input and cleanup of owned byte buffers. Verify no capability for a holder of shared documents to request other signers’ private resources is introduced.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Apply the separate key requirement from T11 review to private input records.
+
+- todo — Bind the designated assembler from the approved review into the private submission context.

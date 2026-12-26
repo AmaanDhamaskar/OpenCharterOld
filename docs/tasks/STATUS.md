@@ -496,7 +496,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T27](M4/M4-T27-director-roster.md) | Verify a consent review against current director appointments | todo | `task/M4-T27-director-roster` | 0 | Check the same authority snapshot across review, signing and completion. |
 | [M4-T28](M4/M4-T28-standard-artifacts.md) | Bind standard review and candidate PDF bytes to separate purposes | todo | `task/M4-T28-standard-artifacts` | 0 | Implement the standard counterparts to T20 for reviewed and candidate bytes. |
 | [M4-T29](M4/M4-T29-pdf-limits.md) | Enforce PDF input and output limits for each reviewed set | todo | `task/M4-T29-pdf-limits` | 0 | Share the resolved processing ceilings across the private and browser paths. |
-| [M4-T30](M4/M4-T30-private-submissions.md) | Keep each sealed signer’s private submission separate from the shared PDFs | todo | `task/M4-T30-private-submissions` | 0 | Apply the separate key requirement from T11 review to private input records. |
+| [M4-T30](M4/M4-T30-private-submissions.md) | Keep each sealed signer’s private submission separate from the shared PDFs | todo | `task/M4-T30-private-submissions` | 0 | Bind the designated assembler from the approved review into the private submission context. |
 
 ## Local verification environment
 
