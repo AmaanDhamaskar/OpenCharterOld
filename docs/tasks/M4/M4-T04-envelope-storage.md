@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T04-envelope-storage |
 | Base | milestone/M4 |
-| Depends on | T01, T02 |
+| Depends on | T01, T02, T05, T08 |
 | Requirements | SIG-1, SIG-4, SIG-5, SIG-8, SIG-9, ROLE-3, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Lay the private company-scoped storage foundation for immutable reviewed envelop
 
 ## Scope
 
-One additive migration after the M3 sequence in supabase/migrations, rollback-only tests in supabase/tests and docs/signing-storage.md. Start with the envelope header and mode/key constraints. Leave children, authorizing operations, audit events and service RPCs for later tasks. Follow decision 0027 and T02.
+One additive migration after the M3 sequence in supabase/migrations, rollback-only tests in supabase/tests and docs/signing-storage.md. Start with the envelope header and mode/key constraints. Leave children, authorizing operations, audit events and service RPCs for later tasks. Follow decision 0027 and T02. Reuse T05's exact standard wrap representation and T08's sealed public parameters. Separate server-protected delivery metadata from sealed content. Ensure tenant IDs, envelope IDs and immutable revision semantics match the accepted helpers.
 
 ## May touch
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — First migration in the signing sequence.
+
+- todo — Wait for T05 and T08 as well as T01 and T02. Match both key formats in the first migration.

@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T09-recipient-storage |
 | Base | milestone/M4 |
-| Depends on | T04 |
+| Depends on | T04, T07, T14 |
 | Requirements | SIG-1, SIG-2, SIG-4, SIG-5, SIG-9, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Give signing operations tenant-bound child records that cannot reference a docum
 
 ## Scope
 
-One new migration in supabase/migrations plus rollback-only supabase/tests and docs/signing-resources.md. Build on T04 and T02. No public entrypoints, storage bucket changes, claims, event journal, guest authentication or service RPCs.
+One new migration in supabase/migrations plus rollback-only supabase/tests and docs/signing-resources.md. Build on T04, T02, T07 and T14. Distinguish exact document grants from field assignments. A recipient needs the relevant document grant for each field. The sealed signing profile requires identical full document scope. Preserve narrower access in standard mode. No public entrypoints, storage bucket changes, claims, event journal, guest authentication or service RPCs.
 
 ## May touch
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Second migration after the header and draft plan.
+
+- todo — Also wait for T07 and T14. Match payload contexts and keep document grants distinct from field assignments.
