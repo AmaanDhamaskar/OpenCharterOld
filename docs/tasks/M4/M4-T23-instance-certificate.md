@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T23-instance-certificate |
 | Base | milestone/M4 |
 | Depends on | T18 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 80aa343. Resolve all five findings including new linked decision docs/decisions/0039-instance-certificate.md. No host-wide changes to the runner or operator machine. Exercise only disposable controls.
 
 - in_review — PR #415 at 997bdaf. Hosted run 51986948885 passed. Independent review assigned. Verify all five fixes, including crash collection, nonblocking private pipes and cancellation at the publication boundary.
+
+- changes_requested — Round 2 on PR #415. Verify actual staged output and enforce the documented private file modes even with inherited default ACLs.
