@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T23-instance-certificate |
 | Base | milestone/M4 |
 | Depends on | T18 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #415 at 1066da2. Hosted run 51991632433 passed. Independent review assigned. Check complete staged verification before publication, private file modes and prior protections.
 
 - in_review — APPROVE. Hosted run 51991632433 passed. Round 3 approved. Offline setup verifies protected output before publishing. Activation requires a separate deployment owner action.
+
+- done — PR #415 squash-merged at 674a8ed. Round 3 approved. Offline setup verifies protected output before publishing. Activation requires a separate deployment owner action.
