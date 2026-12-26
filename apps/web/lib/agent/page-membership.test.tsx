@@ -131,7 +131,7 @@ function gatewayResponse(url: URL, init?: RequestInit) {
   if (url.pathname === auth) return Response.json(user);
   if (url.pathname === defaultCompanyRpc) return Response.json(companyId);
   if (url.pathname === memberships) {
-    expect(query.get("company_id")).toBe("eq." + company);
+    expect(query.get("company_id")).toBe("eq." + companyId);
     expect(query.get("user_id")).toBe("eq." + user.id);
     if (query.get("select")?.includes("companies!inner")) {
       const { company_id, role, workspace_scopes } = membership;
@@ -390,7 +390,10 @@ describe("private posted Equity source action", () => {
     async (changed) => {
       const open = await openAction();
       dispatch.mockClear();
-      if (changed === "company") companyId = foreignId;
+      if (changed === "company") {
+        companyId = foreignId;
+        membership = { ...grant, company_id: foreignId };
+      }
       if (changed === "user") useSession(foreignId);
       if (changed === "role") membership = { ...grant, workspace_scopes: [] };
       await expect(open("")).resolves.toBeNull();
