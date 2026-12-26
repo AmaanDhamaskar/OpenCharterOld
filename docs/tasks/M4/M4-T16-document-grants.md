@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T16-document-grants |
 | Base | milestone/M4 |
 | Depends on | T01, T02, T14 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #412 at ead20ad. Hosted run 51977548721 passed. Independent review assigned. Check matching assignments, source versions and explicit grants for both standard and sealed plans.
 
 - in_review — APPROVE. Hosted run 51977548721 passed. Round 1 approved. Enforce explicit signer and viewer document scopes. Recheck grants and eligibility at each live operation.
+
+- done — PR #412 squash-merged at ea4ec50. Round 1 approved. Enforce explicit signer and viewer document scopes. Recheck grants and eligibility at each live operation.
