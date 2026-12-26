@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T34-invitation-storage |
 | Base | milestone/M4 |
 | Depends on | T10, T13 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #426. An expired or consumed invitation may still have a live challenge or session.
 
 - changes_requested — Fix 1 assigned at fe5cc07. Clarify the replacement contract. Invalidate every affected challenge and session atomically under lock regardless of parent invitation consumption or expiry.
+
+- in_review — PR #426 at 2ded7e1. Hosted run 52015853589 passed. Independent review assigned. Check atomic replacement for every affected child credential including expired or consumed parents.
