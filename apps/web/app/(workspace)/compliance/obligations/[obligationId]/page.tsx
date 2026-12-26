@@ -172,26 +172,15 @@ async function ProposeClosure({ obligationId }: { obligationId: string }) {
 
   async function loadDocuments(after?: string) {
     "use server";
-    return withClosureSelection(
-      displayed,
-      authority,
-      ({ controls }) =>
-        readEvidenceDocuments(displayed.companyId, after, controls),
+    return withClosureSelection(displayed, authority, ({ controls }) =>
+      readEvidenceDocuments(companyId, after, controls),
     ).catch(() => null);
   }
 
   async function loadVersions(documentId: string, before?: string) {
     "use server";
-    return withClosureSelection(
-      displayed,
-      authority,
-      ({ controls }) =>
-        readEvidenceVersions(
-          displayed.companyId,
-          documentId,
-          before,
-          controls,
-        ),
+    return withClosureSelection(displayed, authority, ({ controls }) =>
+      readEvidenceVersions(companyId, documentId, before, controls),
     ).catch(() => null);
   }
 

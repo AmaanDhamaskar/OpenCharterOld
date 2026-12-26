@@ -156,6 +156,12 @@ export function listAgentApprovals(input: unknown, cancellation?: AbortSignal) {
   }, cancellation);
 }
 
+type OpenedReview<T> = {
+  status: "reviewed";
+  review: Review;
+  evidence?: T;
+};
+
 type EvidenceReader<T> = (
   controls: Administrator["evidenceControls"],
   reviewed: Review,
@@ -172,7 +178,7 @@ export function reviewAgentApproval<T>(
   cancellation?: AbortSignal,
   readEvidence?: EvidenceReader<T>,
 ) {
-  return bounded(async (signal) => {
+  return bounded<OpenedReview<T> | typeof unavailable>(async (signal) => {
     const { companyId, actionId } = actionInput.parse(input);
     const admin = await openAdministrator(companyId, signal);
     const reviewed = review.parse(
