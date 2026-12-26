@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T144-agent-verified-fetch |
 | Base | milestone/M3 |
 | Depends on | T138 |
@@ -69,3 +69,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 4 on PR #388. Check native URL state before reading the destination.
 
 - changes_requested — Rewritten task fix 1 assigned at ddb5cb1. Reject URL lookalikes before dispatch, validate configured origin and check other object conversions such as native Headers for the same class of error. Preserve valid Supabase requests and all protections.
+
+- in_review — PR #388 at a155a2a. Hosted run 51868866677 passed. Independent review assigned. Round 5 checks native URL and header validation and prior protections.
