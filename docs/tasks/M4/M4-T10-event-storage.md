@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #422 at f988554. Hosted run 52004598307 passed. Independent review assigned. Check append serialization, scope, integrity, frozen prefixes, ACLs and RLS.
 
 - changes_requested — Round 1 on PR #422. The journal excludes a UUID accepted by the recipient schema and canonical verifier.
+
+- changes_requested — Fix 1 assigned at f988554. Align the unmerged migration with T09 and T32 while preserving exact origin checks. Add a rollback-only positive and wrong-scope control for the nil assignment.
