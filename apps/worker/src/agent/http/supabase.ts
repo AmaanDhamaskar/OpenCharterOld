@@ -1,11 +1,11 @@
 import { deriveAgentRunGrant, type AgentWireRequest } from "@opencharter/core";
+import { createAgentSupabaseFetch } from "@opencharter/core/server/agent-verified-fetch";
 import { z } from "zod";
 import { createSupabaseEquityAuthorizer } from "../../equity-auth.ts";
 import { parseEquityRpcOrigin } from "../../equity-rpc-transport.ts";
 import { decodeIntegerRpcJson } from "../journal/rpc-json.ts";
 import { claimsSchema } from "../journal/schema.ts";
 import { readClaims } from "../readers/compliance/transport.ts";
-import { assertAgentRpcPrivacy } from "../rpc-privacy.ts";
 
 const id = claimsSchema.shape.sub;
 const receipt = z.tuple([
@@ -70,35 +70,27 @@ export function createAgentRouteSupabase(env: NodeJS.ProcessEnv) {
   const service = env.SUPABASE_SERVICE_ROLE_KEY;
   const authorize = createSupabaseEquityAuthorizer(env);
   if (!origin || !anon || !service || !authorize) return null;
+  const fetchSupabase = createAgentSupabaseFetch(origin.origin);
 
   async function lookup(
     url: URL,
     key: string,
     bearer: string,
     signal: AbortSignal,
-    payload?: object,
+    payload: object,
   ) {
     signal.throwIfAborted();
-    const body = payload && JSON.stringify(payload);
-    // The default fetch dispatcher inherits Node's TLS setting.
     if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0") throw new Error();
-    assertAgentRpcPrivacy();
-    const response = await fetch(url, {
-      method: payload ? "POST" : "GET",
+    const response = await fetchSupabase(url, {
+      method: "POST",
       headers: {
         apikey: key,
         Authorization: "Bearer " + bearer,
         Accept: "application/json",
-        "Accept-Encoding": "identity",
-        "Cache-Control": "no-store",
-        ...(payload && {
-          "Content-Type": "application/json",
-          Prefer: "tx=commit",
-        }),
+        "Content-Type": "application/json",
+        Prefer: "tx=commit",
       },
-      redirect: "error",
-      cache: "no-store",
-      body,
+      body: JSON.stringify(payload),
       signal,
     });
     const preference = response.headers.get("preference-applied");

@@ -24,13 +24,13 @@ the route's run registration and final read. Follow-up requests and retries
 check the live process settings again. Guard failures use the operation's
 existing unavailable path.
 
-Native worker requests require HTTPS certificate verification explicitly. Leave
-`NODE_TLS_REJECT_UNAUTHORIZED` unset or set to `1` when starting the worker and
-throughout its lifetime. The route's fetch calls refuse to dispatch when it is
-`0`. Keep the default, trusted Node fetch dispatcher and establish connections
-with certificate verification enabled. The configured local `127.0.0.1` HTTP
-development gateway remains supported with safe settings. This change adds no
-dependencies.
+Native worker RPCs require HTTPS certificate verification. Run registration
+and final reads use the [verified Agent Supabase transport](agent-https.md).
+Each HTTPS call opens a fresh connection and verifies the certificate and
+hostname using Node's trusted CAs, independently of the global fetch pool.
+Keep `NODE_TLS_REJECT_UNAUTHORIZED` unset or set to `1` throughout the worker's
+lifetime. The route refuses to dispatch when it is `0`. The configured local
+`127.0.0.1` HTTP development gateway remains supported with safe settings.
 
 Start both processes with `NODE_DEBUG`, `NODE_DEBUG_NATIVE` and
 `SSLKEYLOGFILE` unset or empty. Stop and restart any process launched with
