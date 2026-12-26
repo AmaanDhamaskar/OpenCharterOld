@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at bc969fb. Use T144 for route reads. Test that the restored TLS setting cannot reuse an unverified connection.
 
 - in_review — PR #385 at de1dae5. Hosted run 51873503583 passed. Independent review assigned. Verify the isolated route reads under restored TLS settings. T141 covers the shared authorizer.
+
+- in_review — APPROVE. Hosted run 51873503583 passed. Round 2 approved. All direct worker requests check diagnostics. Registration and final verification use the isolated client.
