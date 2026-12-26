@@ -36,8 +36,10 @@ env -i /usr/bin/python3 -I packages/signing/native/prepare-instance-certificate.
 
 The immediate parent must already exist, be owned by the operator and have mode 0700. Use a fresh
 directory name beneath it. Setup rejects symlinked destination components and preexisting files
-or directories, including dangling destination links. It publishes both outputs together with an
-atomic no-replace rename.
+or directories, including dangling destination links. Before the atomic no-replace rename,
+setup reads back both staged files with the qualified OpenSSL library. It checks the complete
+PKCS#12 encoding and MAC, loads and checks the protected key in memory, and matches the bundled
+leaf to the exact public PEM. If verification fails, setup removes the staged files.
 
 ## Outputs and custody
 
@@ -46,7 +48,8 @@ atomic no-replace rename.
 | instance-seal.p12 | One private key and its leaf certificate in a password-protected PKCS#12 bundle |
 | instance-cert.pem | The public certificate for fingerprinting and independent verification |
 
-Setup applies mode 0700 to the destination and 0600 to both files. OpenSSL uses an unrestricted
+Setup applies mode 0700 to the destination and mode 0600 to both files, even when an inherited
+default ACL overrides the file creation umask. OpenSSL uses an unrestricted
 3072-bit RSA key and a SHA-256 self-signature. The leaf has critical non-CA basic constraints and
 critical digital-signature key usage. It is valid for 90 days from preparation on the operator
 host. Check that host's clock and plan replacement before expiration. PKCS#12 uses PBES2 with

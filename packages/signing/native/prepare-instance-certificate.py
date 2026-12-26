@@ -32,6 +32,9 @@ DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 RUNTIME_CHECK = (
     Path(__file__).resolve().parents[3] / "scripts/signing/verify-openssl.sh"
 )
+CERTIFICATE = "instance-cert.pem"
+BUNDLE = "instance-seal.p12"
+STAGED_CHECK = Path(__file__).with_name("verify-staged-instance-certificate.c").resolve()
 OPENSSL_ENV = {
     "LC_ALL": "C",
     "OPENSSL_CONF": "/dev/null",
@@ -166,13 +169,13 @@ def password_pipe(password):
         os.close(read_fd)
 
 
-def run_child(args, *, cwd, env, timeout, cancellation, pass_fds=()):
+def run_child(args, *, cwd, env, timeout, cancellation, pass_fds=(), stdin=subprocess.DEVNULL):
     cancellation.check()
     with subprocess.Popen(
         args,
         cwd=cwd,
         env=env,
-        stdin=subprocess.DEVNULL,
+        stdin=stdin,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         pass_fds=pass_fds,
@@ -235,6 +238,14 @@ def openssl(cli, staging, args, pass_fds, cancellation):
 
 
 def create_bundle(cli, staging, password, cancellation):
+    # Explicit creation modes cap any inherited default ACL before OpenSSL writes.
+    for filename in (CERTIFICATE, BUNDLE):
+        fd = os.open(os.path.join(staging, filename), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+        finally:
+            os.close(fd)
+
     # The encrypted intermediate key has no filesystem entry and closes on exit.
     key_fd = os.memfd_create("opencharter-instance-key", os.MFD_CLOEXEC)
     try:
@@ -253,7 +264,7 @@ def create_bundle(cli, staging, password, cancellation):
                     "-addext", "keyUsage=critical,digitalSignature",
                     "-keyout", key_path,
                     "-passout", pass_arg,
-                    "-out", "instance-cert.pem",
+                    "-out", CERTIFICATE,
                 ],
                 (key_fd, pass_fd),
                 cancellation,
@@ -265,7 +276,7 @@ def create_bundle(cli, staging, password, cancellation):
                     staging,
                     [
                         "pkcs12", "-export", "-inkey", key_path,
-                        "-in", "instance-cert.pem", "-out", "instance-seal.p12",
+                        "-in", CERTIFICATE, "-out", BUNDLE,
                         "-passin", in_arg, "-passout", out_arg,
                         "-keypbe", "AES-256-CBC", "-certpbe", "AES-256-CBC",
                         "-macalg", "sha256", "-iter", "100000",
@@ -275,6 +286,35 @@ def create_bundle(cli, staging, password, cancellation):
                 )
     finally:
         os.close(key_fd)
+
+
+def verify_staged_bundle(prefix, staging, password, cancellation):
+    try:
+        with tempfile.TemporaryDirectory(dir=staging, prefix=".check-") as scratch:
+            # Compile against the same qualified static library. The checker
+            # imports the private key in memory and never exports it.
+            run_child(
+                [
+                    "/usr/bin/gcc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                    "-I", os.path.join(prefix, "include"), str(STAGED_CHECK),
+                    os.path.join(prefix, "lib/libcrypto.a"), "-pthread", "-ldl", "-o", "verify",
+                ],
+                cwd=scratch,
+                env={"LC_ALL": "C", "PATH": "/usr/bin:/bin", "TMPDIR": "."},
+                timeout=QUALIFICATION_TIMEOUT,
+                cancellation=cancellation,
+            )
+            with password_pipe(password) as (_, pass_fd):
+                run_child(
+                    [f"./{os.path.basename(scratch)}/verify", BUNDLE, CERTIFICATE],
+                    cwd=staging,
+                    env=OPENSSL_ENV,
+                    stdin=pass_fd,
+                    timeout=90,
+                    cancellation=cancellation,
+                )
+    except (OSError, subprocess.SubprocessError):
+        raise SetupError("Staged instance certificate verification failed.") from None
 
 
 def publish(staging, parent_fd, leaf, cancellation):
@@ -302,8 +342,10 @@ def setup(prefix, destination):
             with tempfile.TemporaryDirectory(
                 dir=f"/proc/self/fd/{parent_fd}", prefix=".opencharter-seal-"
             ) as staging:
+                os.chmod(staging, 0o700)
                 cli = qualify_openssl(prefix, staging, cancellation)
                 create_bundle(cli, staging, password, cancellation)
+                verify_staged_bundle(prefix, staging, password, cancellation)
                 # Once the rename succeeds, any handled signal leaves success intact.
                 publish(staging, parent_fd, leaf, cancellation)
     finally:

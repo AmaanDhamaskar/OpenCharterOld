@@ -8,6 +8,7 @@ import resource
 import shutil
 import signal
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,7 @@ PASSPHRASE_FAILURE = b"Supply 64 random lowercase hex characters on private desc
 ISOLATION_FAILURE = b"The host cannot guarantee safe certificate process isolation.\n"
 INTERRUPTED = b"Instance certificate setup was interrupted.\n"
 QUALIFICATION_FAILURE = b"Pinned OpenSSL runtime qualification failed.\n"
+VERIFICATION_FAILURE = b"Staged instance certificate verification failed.\n"
 PAUSE_QUALIFICATION = """\
 set -eu
 work=$(mktemp -d)
@@ -33,7 +35,7 @@ wait
 """
 
 # Forward qualification and normal operations to the real CLI, but pause during
-# export so tests can inspect process metadata and exercise failure and signals.
+# export so tests can inspect metadata, inject an output, and exercise signals.
 PAUSE_EXPORT = r"""
 #include <signal.h>
 #include <stdio.h>
@@ -42,13 +44,19 @@ PAUSE_EXPORT = r"""
 
 int main(int argc, char **argv)
 {
-    if (argc > 1 && strcmp(argv[1], "pkcs12") == 0) {
+    if (argc > 2 && strcmp(argv[1], "pkcs12") == 0 && strcmp(argv[2], "-export") == 0) {
         FILE *marker = fopen("instance-seal.p12", "w");
         if (marker == NULL)
             return 1;
         fprintf(marker, "%ld\n", (long)getpid());
         if (fclose(marker) != 0 || raise(SIGSTOP) != 0)
             return 1;
+        char override[4096];
+        int length = snprintf(override, sizeof(override), "%s-inject", argv[0]);
+        if (length < 0 || (size_t)length >= sizeof(override))
+            return 1;
+        if (access(override, F_OK) == 0)
+            return 0;
     }
     char cli[4096];
     int length = snprintf(cli, sizeof(cli), "%s-real", argv[0]);
@@ -154,7 +162,7 @@ def wait_for_export(parent, process):
             if re.fullmatch(rb"[0-9]+", pid):
                 status = Path(f"/proc/{int(pid)}/status")
                 if re.search(r"^State:\s+T\b", status.read_text(), re.M):
-                    return int(pid)
+                    return int(pid), marker
         time.sleep(0.02)
     raise RuntimeError("Export pause control")
 
@@ -174,7 +182,7 @@ def inject_export_controls(candidate, parent, password):
         process = prepare(candidate, destination, password)
         export_pid = None
         try:
-            export_pid = wait_for_export(parent, process)
+            export_pid, _ = wait_for_export(parent, process)
             proc = Path(f"/proc/{export_pid}")
             secret = password.rstrip()
             for entry in ("cmdline", "environ"):
@@ -215,6 +223,55 @@ def inject_export_controls(candidate, parent, password):
                         pass
                 process.terminate()
                 process.communicate(timeout=10)
+
+
+def test_incomplete_export(candidate, parent, password, valid_bundle, valid_cert):
+    override = candidate / "bin/openssl-inject"
+    override.touch()
+    for control, bundle, certificate in (
+        ("empty-bundle", b"", None),
+        ("truncated-bundle", valid_bundle[:len(valid_bundle) // 2], valid_cert),
+        ("trailing-bundle-data", valid_bundle + b"extra", valid_cert),
+        ("wrong-leaf", valid_bundle, None),
+        ("truncated-pem", valid_bundle, valid_cert[:-16]),
+    ):
+        destination = parent / control
+        process = prepare(candidate, destination, password)
+        try:
+            export_pid, staged_bundle = wait_for_export(parent, process)
+            staged_bundle.write_bytes(bundle)
+            if certificate is not None:
+                staged_bundle.with_name("instance-cert.pem").write_bytes(certificate)
+            # The shim returns success without replacing the injected bytes.
+            os.kill(export_pid, signal.SIGCONT)
+            expect(process, VERIFICATION_FAILURE, control)
+            verify(not destination.exists() and not list(parent.glob(".opencharter-seal-*")),
+                   "Invalid staged output was published or left behind")
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                process.communicate(timeout=10)
+
+
+def test_default_acl(prefix, work, password, checker):
+    parent = work / "default-acl"
+    parent.mkdir(mode=0o700)
+    # Linux POSIX ACL xattr v2: owner rwx, group r-x, other r-x.
+    entries = ((0x01, 0o7), (0x04, 0o5), (0x20, 0o5))
+    acl = struct.pack("<I", 2) + b"".join(
+        struct.pack("<HHI", tag, mode, 0xFFFFFFFF) for tag, mode in entries
+    )
+    os.setxattr(parent, "system.posix_acl_default", acl)
+    probe_dir = parent / "probe"
+    probe_dir.mkdir(mode=0o700)
+    probe = probe_dir / "pem-without-explicit-mode"
+    probe.touch()
+    verify(stat.S_IMODE(probe.stat().st_mode) == 0o644, "Default ACL overrides the private umask")
+    shutil.rmtree(probe_dir)
+
+    output = parent / "instance"
+    expect(prepare(prefix, output, password), None, "Instance generation with default ACL")
+    check_generated(prefix, output, password, checker)
 
 
 def run_control(mode, *args):
@@ -439,6 +496,8 @@ def tests(prefix, work):
     candidate = work / "candidate"
     shutil.copytree(prefix, candidate)
     inject_export_controls(candidate, parent, password)
+    test_incomplete_export(candidate, parent, password, saved, (first / "instance-cert.pem").read_bytes())
+    test_default_acl(prefix, work, password, checker)
 
 
 if __name__ == "__main__":
