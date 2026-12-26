@@ -66,3 +66,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 07f7a70. Fix both round 2 findings. Preserve supported ordinary Auth configuration, protected sign-out and the browser privacy test.
 
 - changes_requested — Fix 2 at 260acff cannot start PR checks. GitHub reports a conflict in workspace-entry.ts with T152. Integrate the current milestone into the task, preserving T152 transport and the T153 path extraction, then run CI.
+
+- changes_requested — Verified the two parents and all 13 task files at 644ac70. The routing helpers moved intact and T152's verified client is unchanged. CI started again on #398.
