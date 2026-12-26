@@ -123,6 +123,7 @@ export const config = {
   matcher: [
     "/((?!api/|auth/confirm|_next/|favicon.ico|.*\\.[a-zA-Z0-9]+$).*)",
     "/agent-history",
+    "/inbox",
     "/:workspace/findings/:rowId?",
     "/compliance/obligations/:obligationId",
   ],
