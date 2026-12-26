@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T05-envelope-keys |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind fresh standard keys to company, envelope and key version. Reuse shared byte handling, prevent sealed use and document ADR 0029.
 
 - in_review — PR #405 at fb322ed. Hosted run 51956985734 passed. Independent review assigned. Verify key ownership and separation by tenant, envelope, key revision and mode.
+
+- changes_requested — Round 1 on PR #405. Missing regression for generated key cleanup on a failed wrap.
