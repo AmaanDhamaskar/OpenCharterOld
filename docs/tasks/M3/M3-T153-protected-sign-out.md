@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Authorize a narrow change to sign-out routing for local cleanup when the proxy cannot reach Auth. Preserve CSRF protections and every unrelated route.
 
 - changes_requested — Fix 1 assigned at b3472c9. Address both findings. Exercise the browser request path, including refusal, timeout, cross-origin rejection and IPv6 cookie cleanup.
+
+- changes_requested — Fix 1 in progress on #398. The workspace POST now defaults to verified Auth. Run 51925062003 stopped at the assistant panel check during pending sign-out. Verify removal in the original document and after Back.
