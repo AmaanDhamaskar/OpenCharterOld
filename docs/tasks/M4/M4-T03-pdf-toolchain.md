@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #403 at 228757b. Hosted run 51952590331 passed. Independent review assigned. Round 2 checks common access before upload and at release, along with native PDF worker startup.
 
 - changes_requested — Round 2 on PR #403. Replace the beta PDF dependency and prevent drawing fallback into the frame.
+
+- changes_requested — Fix 2 assigned at 228757b. Verify stable prehashed CMS issuance and independent PDF coverage checks. Keep digests out of arguments and logs. Document isolation and failure tests for both parsing and rendering.
