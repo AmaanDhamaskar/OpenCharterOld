@@ -2,6 +2,7 @@
 
 import { Buffer } from "node:buffer";
 import { Cipheriv, randomUUID } from "node:crypto";
+import { types } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateCompanyKey } from "./company-keys.ts";
 import {
@@ -47,7 +48,7 @@ const openError = /^Unable to open signing metadata\.$/;
 
 function hasClearedBytes(value: unknown): boolean {
   return (
-    Buffer.isBuffer(value) &&
+    types.isUint8Array(value) &&
     value.length > 0 &&
     value.every((byte) => byte === 0)
   );
