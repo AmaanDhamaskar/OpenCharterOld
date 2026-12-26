@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T14-placement-checks |
 | Base | milestone/M4 |
 | Depends on | T02 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Check mark visibility before an immutable review.
+
+- in_progress — Check integer geometry across every recipient before review. Preserve editable drafts and keep renderer checks separate.

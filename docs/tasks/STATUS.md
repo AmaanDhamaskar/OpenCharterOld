@@ -480,7 +480,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T11](M4/M4-T11-sealed-finalization.md) | Reconcile sealed confirmation and recipient access | todo | `task/M4-T11-sealed-finalization` | 0 | Reconcile the PDF and signing decisions before sealed finalization. |
 | [M4-T12](M4/M4-T12-provider-interface.md) | Define the provider boundary for signing and secure send | todo | `task/M4-T12-provider-interface` | 0 | Define the provider boundary without enabling external services. |
 | [M4-T13](M4/M4-T13-guest-credentials.md) | Create scoped guest invitation, challenge and session credentials | todo | `task/M4-T13-guest-credentials` | 0 | Prepare the invitation, independent code and session primitives. |
-| [M4-T14](M4/M4-T14-placement-checks.md) | Reject obscured or ambiguous field placements | todo | `task/M4-T14-placement-checks` | 0 | Check mark visibility before an immutable review. |
+| [M4-T14](M4/M4-T14-placement-checks.md) | Reject obscured or ambiguous field placements | in_progress | `task/M4-T14-placement-checks` | 0 | Check integer geometry across every recipient before review. Preserve editable drafts and keep renderer checks separate. |
 
 ## Local verification environment
 
