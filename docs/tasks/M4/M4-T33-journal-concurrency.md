@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T33-journal-concurrency |
 | Base | milestone/M4 |
 | Depends on | T10 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Run after journal storage. Serialize workflow edits with certificate tasks.
+
+- in_progress — Verify serialized appends, rollback and tenant independence with the pinned race harness. Keep migration and certificate checks intact.
