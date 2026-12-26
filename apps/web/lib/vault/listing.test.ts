@@ -600,6 +600,35 @@ it("applies the deadline and aborts I/O", async () => {
   expect(upstream.mock.calls[0][1]?.signal?.aborted).toBe(true);
 });
 
+it("withholds a version if the transport becomes unsafe during its response", async () => {
+  let allowed = true;
+  const requestFetch = vi.fn<typeof fetch>(async () => {
+    allowed = false;
+    return Response.json([{ ...document(), versions: [version(3)] }]);
+  });
+  const checkBeforeFetch = () => {
+    if (!allowed) throw new Error("Synthetic dispatch denied");
+  };
+
+  await expect(
+    getVaultVersion(
+      { ...selection, versionId: version(3).id, expectedCompanyId: company },
+      {
+        expectedUserId: actor,
+        expectedBearer: "Bearer synthetic.verified.member",
+        signal: new AbortController().signal,
+        checkBeforeFetch,
+        requestFetch,
+      },
+    ),
+  ).rejects.toMatchObject({
+    code: "unavailable",
+    message: "The vault is unavailable.",
+  });
+  expect(requestFetch).toHaveBeenCalledOnce();
+  expect(upstream).not.toHaveBeenCalled();
+});
+
 it("refuses to query when the fresh session switched away from the route company", async () => {
   const expected = { ...selection, expectedCompanyId: otherCompany };
   await expect(getVaultDocument(expected)).rejects.toMatchObject({

@@ -1,0 +1,49 @@
+# Verified Agent Supabase requests
+
+Use the Node-only `createAgentSupabaseFetch(origin)` export from
+`@opencharter/core/server/agent-verified-fetch` for credentialed Agent requests to
+Supabase Auth and the Data API. Pass the deployer's Supabase origin as a string.
+The origin must use HTTPS or the `http://127.0.0.1` development endpoint, with an
+optional port. Each request must use that origin and an `/auth/v1/` or
+`/rest/v1/` endpoint. Discard the callback when switching Supabase origins.
+
+The callback accepts an absolute URL string or a native `URL`. Use `GET` for
+reads. For `POST`, supply a JSON string and an `application/json` content type.
+Pass headers as a native `Headers` object, a plain record of strings, or an
+array of string pairs. The callback copies native URL and header state directly.
+It validates record properties and array entries before converting them to
+headers. It accepts an optional abort signal and is assignable to the Supabase
+server client's `global.fetch` option. A session adapter can forward the SDK's
+inputs with its own deadline by passing `{ ...init, signal, cache: "no-store", redirect: "error" }`.
+For direct Data API reads, pass the same callback a URL and the caller's
+existing fetch options. Request objects, other methods, streaming uploads,
+transport-controlled headers, and unsupported fetch options are refused.
+Pass options in a plain object with own data properties. The callback checks
+non-enumerable options and refuses inherited options and accessors. Pass an
+unmodified native `AbortSignal`, such as an `AbortController` signal or
+`AbortSignal.timeout()`. The callback tracks native cancellation state and
+reports a fixed abort error without exposing the signal's reason.
+
+HTTPS uses a fresh native connection with certificate and hostname verification
+for every dispatch. It uses Node's trusted CAs and does not share sockets or
+TLS sessions with the global fetch pool. The
+[network diagnostics guard](agent-privacy.md#network-diagnostics) runs before
+dispatch, and HTTPS requests also refuse `NODE_TLS_REJECT_UNAUTHORIZED=0`.
+Loopback HTTP uses the ordinary Node fetch path with the same destination
+and diagnostic checks. Requests ask for identity encoding and disable caching.
+The helper refuses redirects and unexpected response encodings. The callback
+makes one request per call. When using an SDK with its own retry policy,
+configure that policy separately, such as `db.retry: false` for Data API reads.
+
+The response exposes the upstream status, status text, headers and a byte
+stream. Apply the endpoint's existing deadline, body size limit and response
+validation at the call site. Cancel any unconsumed body. Cancellation and abort
+close the in-flight response, and an incomplete framed reply fails the stream.
+The callback returns fixed errors for transport failures and aborts without
+attaching the underlying error or including request details.
+
+This helper is available for server integrations. It uses Node 24 built-ins
+and adds no dependencies to OpenCharter's AGPL-3.0-or-later source. HTTPS tests
+generate disposable certificates with the test runner's OpenSSL command. The
+Supabase callback integration test uses the pinned Supabase SDK and SSR
+packages already in the web workspace, both MIT-licensed.

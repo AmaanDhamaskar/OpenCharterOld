@@ -1,14 +1,14 @@
 import "server-only";
 
 import { z } from "zod";
-import { getVaultSession } from "../auth/session";
+import { getVaultSession } from "../auth/session.ts";
 import {
   postPrivateWorker,
   privateWorkerEndpoint,
   PrivateWorkerResponseError,
   readPrivateWorkerBody,
   type PrivateWorkerResponseKind,
-} from "../private-worker";
+} from "../private-worker.ts";
 
 const REQUEST_LIMIT = 12 * 1024 * 1024;
 const JSON_LIMIT = 12 * 1024 * 1024;
@@ -23,7 +23,12 @@ const jsonOperations = z.enum([
   "search",
 ]);
 type VaultJsonOperation = z.infer<typeof jsonOperations>;
-type VaultRequestControls = {
+export type VaultRequestTransport = Readonly<{
+  checkBeforeFetch?: () => void;
+  requestFetch?: typeof fetch;
+}>;
+
+type VaultRequestControls = VaultRequestTransport & {
   signal: AbortSignal;
   expectedCompanyId: string;
   expectedUserId: string;
@@ -49,8 +54,11 @@ const errorMessages = {
 export type VaultErrorCode = keyof typeof errorMessages;
 
 export class VaultError extends Error {
-  constructor(readonly code: VaultErrorCode) {
+  readonly code: VaultErrorCode;
+
+  constructor(code: VaultErrorCode) {
     super(errorMessages[code]);
+    this.code = code;
     this.name = "VaultError";
   }
 }
@@ -74,6 +82,7 @@ async function callVault(
   kind: PrivateWorkerResponseKind,
   controls?: VaultRequestControls,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  const { checkBeforeFetch, requestFetch } = controls ?? {};
   const controller = new AbortController();
   const signal = controls
     ? AbortSignal.any([controls.signal, controller.signal])
@@ -86,7 +95,11 @@ async function callVault(
     const endpoint = privateWorkerEndpoint("/vault");
     const validated = payloadSchema.strict().safeParse(payload);
     if (!validated.success) throw new VaultError("invalid_request");
-    const session = await getVaultSession(signal);
+    const session = await getVaultSession(
+      signal,
+      checkBeforeFetch,
+      requestFetch,
+    );
     signal.throwIfAborted();
     if (session.status !== "authorized") throw new VaultError(session.status);
     if (
@@ -127,6 +140,7 @@ async function callVault(
       length,
       kind,
       signal,
+      checkBeforeFetch,
     );
     try {
       signal.throwIfAborted();
@@ -143,7 +157,9 @@ async function callVault(
         );
       }
       const limit = kind === "application/json" ? JSON_LIMIT : DOWNLOAD_LIMIT;
-      return await readPrivateWorkerBody(response, kind, signal, limit);
+      const bytes = await readPrivateWorkerBody(response, kind, signal, limit);
+      checkBeforeFetch?.();
+      return bytes;
     } catch (error) {
       response.destroy();
       if (error instanceof PrivateWorkerResponseError) {
