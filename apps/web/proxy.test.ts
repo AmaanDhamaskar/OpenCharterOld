@@ -156,7 +156,7 @@ it("protects a segment prefetch after Next strips its RSC suffix", async () => {
   expectProtectedDispatches();
 });
 
-it.each(["/agent-history", "/sign-in"])("rotates cookies on %s", async (path) => {
+it.each(["/agent-history", "/sign-in"])("refreshes %s", async (path) => {
   const guarded = path === "/agent-history";
   rotated = session(3_600, guarded);
   const input = request(path, session(-3_600, guarded));
