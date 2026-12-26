@@ -314,6 +314,26 @@ test("clears a visible answer on history restoration and sign-out", async ({
   await page.getByRole("option", { name: "Legal", exact: true }).click();
 
   await showVerifiedAnswer("Starlight renews after the legal team approves.");
+  let assistantCleared = false;
+  await page.exposeFunction("noteAssistantCleared", () => {
+    assistantCleared = true;
+  });
+  // Observe the old document before submitting. Locator assertions wait for
+  // the native navigation to finish, even while its response is held below.
+  await answer.evaluate((element) => {
+    const panel = document.getElementById("workspace-agent");
+    if (!panel?.contains(element)) throw new Error("Assistant answer is missing");
+    const browser = window as Window & {
+      noteAssistantCleared(): Promise<void>;
+    };
+    const observer = new MutationObserver(() => {
+      if (panel.isConnected || element.isConnected) return;
+      observer.disconnect();
+      void browser.noteAssistantCleared();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+
   let finishSignOut = () => {};
   const pendingSignOut = new Promise<void>((resolve) => {
     finishSignOut = resolve;
@@ -338,8 +358,7 @@ test("clears a visible answer on history restoration and sign-out", async ({
       noWaitAfter: true,
     });
     await signOutSubmitted;
-    await expect(panel).toHaveCount(0);
-    await expect(answer).toHaveCount(0);
+    await expect.poll(() => assistantCleared).toBe(true);
   } finally {
     finishSignOut();
   }
