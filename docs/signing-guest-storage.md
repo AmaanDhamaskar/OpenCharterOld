@@ -56,11 +56,13 @@ transaction. A replay cannot create a second challenge. Enforce challenge
 issuance and attempt limits across invitations and resends for the exact tenant
 and assignment.
 
-When reissuing, serialize on the same scope, supersede affected live
-invitations, invalidate their downstream challenges and sessions, and install a
-fresh verifier in one transaction. Apply the same downstream invalidation on
-revocation or loss of eligibility and recheck the live grant at each subsequent
-protected use. Keep lookup and mutation behind the authorized private service.
+When reissuing, hold the same scope locks and perform replacement in one
+transaction. Supersede affected live invitations, invalidate every affected
+challenge and session, and install a fresh verifier. Invalidate downstream
+credentials even when their parent invitation has been consumed or has expired.
+Apply the same downstream invalidation on revocation or loss of eligibility and
+recheck the live grant at each subsequent protected use. Keep lookup and
+mutation behind the authorized private service.
 Return a generic unavailable response and omit credentials, verifiers,
 identities and underlying database errors from logs and traces.
 
