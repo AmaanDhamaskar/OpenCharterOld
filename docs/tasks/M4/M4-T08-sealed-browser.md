@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T08-sealed-browser |
 | Base | milestone/M4 |
 | Depends on | T01 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Implement the default-off sealed mode primitive after T01.
+
+- in_progress — Use a non-extractable browser key. Bind sealed payloads to immutable GUIDs and revisions. Document public parameters and recovery limits in ADR 0032.
