@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T15-signing-metadata |
 | Base | milestone/M4 |
 | Depends on | T01, T05 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Protect only the routing and private evidence required by the deployment.
 
 - in_progress — Keep address routing and trusted IP evidence in narrow encrypted metadata projections for both modes. Exclude all sealed content. Record ADR 0035.
+
+- in_review — PR #410 at a475a0e. Hosted run 51970995491 passed. Independent review assigned. Verify the contact and observed-address schemas, domain separation from sealed content and plaintext cleanup.
