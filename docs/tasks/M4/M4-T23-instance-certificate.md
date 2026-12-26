@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T23-instance-certificate |
 | Base | milestone/M4 |
 | Depends on | T18 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #415. Protect against piped core collection, unsafe pipes, weak repeated secrets and interrupted setup. Record the protection profile.
 
 - changes_requested — Fix 1 assigned at 80aa343. Resolve all five findings including new linked decision docs/decisions/0039-instance-certificate.md. No host-wide changes to the runner or operator machine. Exercise only disposable controls.
+
+- in_review — PR #415 at 997bdaf. Hosted run 51986948885 passed. Independent review assigned. Verify all five fixes, including crash collection, nonblocking private pipes and cancellation at the publication boundary.
