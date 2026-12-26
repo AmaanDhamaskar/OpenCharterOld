@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #420 at dbc183a. Hosted run 51996856664 passed. Independent review assigned. Review the bounded profile, complete structural checks, memory handling and pinned library integration. Rerun signing and workspace.
 
 - changes_requested — Round 1 on PR #420. Constrain RSA algorithm parameters and bound the supported key structure before importing replacements.
+
+- changes_requested — Fix 1 assigned at dbc183a. Address both findings. Use the conservative two-prime format and explicit parameter and size limits before import. Keep cryptographic operations in OpenSSL and add hosted regression coverage.
