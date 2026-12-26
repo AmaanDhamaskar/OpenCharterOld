@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #405 at fb322ed. Hosted run 51956985734 passed. Independent review assigned. Verify key ownership and separation by tenant, envelope, key revision and mode.
 
 - changes_requested — Round 1 on PR #405. Missing regression for generated key cleanup on a failed wrap.
+
+- changes_requested — Fix 1 assigned at fb322ed. Prove the generated buffer is cleared after a wrapping failure using a boolean assertion and no secret output. Preserve runtime behavior.
