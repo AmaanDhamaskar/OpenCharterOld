@@ -27,10 +27,7 @@ const idSchema = z
   .length(36)
   .regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
 const timeSchema = z.int().nonnegative();
-const encoded32 = z.string().refine((value) => {
-  if (value.length !== 43) return false;
-  return Buffer.from(value, "base64url").toString("base64url") === value;
-});
+const encoded32 = z.string().refine(isCanonicalCredentialEncoding);
 const codeSchema = z.string().length(8).regex(/^[0-9]{8}$/);
 
 const initialScopeSchema = z.strictObject({
@@ -62,11 +59,13 @@ export type GuestCredentialScope = Readonly<z.output<typeof scopeSchema>>;
 export type GuestSessionContext = Readonly<z.output<typeof accessSchema>>;
 export type GuestChallengeContext = Readonly<z.output<typeof challengeSchema>>;
 
-type MacPurpose =
-  | "invitation-signature"
-  | "invitation-verifier"
-  | "email-code"
-  | "session";
+type MacPurpose = "invite-sign" | "invite-store" | "email-code" | "session";
+
+function isCanonicalCredentialEncoding(value: string): boolean {
+  if (value.length !== 43) return false;
+  const bytes = Buffer.from(value, "base64url");
+  return bytes.toString("base64url") === value;
+}
 
 function readFields(input: unknown, fields: readonly string[]) {
   if (input === null || typeof input !== "object" || types.isProxy(input)) {
@@ -203,8 +202,8 @@ export function loadGuestCredentials(keyVersion = 1) {
         const nonce = randomBytes(secretBytes).toString("base64url");
         const header = ["gi1", activeKeyVersion, scopeText(parsed)];
         const claims = [...header, expiry, nonce].join(".");
-        const tag = mac("invitation-signature", claims).toString("base64url");
-        const verifier = mac("invitation-verifier", claims);
+        const tag = mac("invite-sign", claims).toString("base64url");
+        const verifier = mac("invite-store", claims);
         return {
           credential: claims + "." + tag,
           verifier: verifier.toString("base64url"),
@@ -245,10 +244,10 @@ export function loadGuestCredentials(keyVersion = 1) {
         if (!encoded32.safeParse(fields[9]).success) return undefined;
         const tag = fields[10];
         const claims = fields.slice(0, -1).join(".");
-        if (!matches(mac("invitation-signature", claims), tag)) {
+        if (!matches(mac("invite-sign", claims), tag)) {
           return undefined;
         }
-        const verifier = mac("invitation-verifier", claims);
+        const verifier = mac("invite-store", claims);
         return { scope, expiresAt, verifier: verifier.toString("base64url") };
       } catch {
         return undefined;
