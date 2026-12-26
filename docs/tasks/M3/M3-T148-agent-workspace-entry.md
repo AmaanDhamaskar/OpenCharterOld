@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T148-agent-workspace-entry |
 | Base | milestone/M3 |
 | Depends on | T140, T144, T145, T147 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — The proxy and shared layout can perform their own credentialed requests on the affected pages. Reuse the T147 page bindings after they land.
+
+- in_progress — Guard the shared proxy and layout on dedicated Agent page requests, preserving standalone access.
