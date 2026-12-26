@@ -1,7 +1,7 @@
 "use server";
 
 import type { ReactNode } from "react";
-import { SimulationResults } from "../../../../../components/equity/simulation-results.tsx";
+import { SimulationResults } from "../../../../../components/equity/simulation-results/index.tsx";
 import {
   createFinancingQuestionTransport,
   financingQuestionMode,
@@ -84,13 +84,13 @@ export async function proposeSimulatorQuestion(
     "use server";
     let run;
     try {
-      const transport = fromAgent ? createAgentSupabaseTransport() : undefined;
-      run = await confirmSimulatorQuestion(
-        binding,
-        form,
-        AbortSignal.timeout(10_000),
-        transport,
-      );
+      if (mode !== financingQuestionMode())
+        return { message: accessMessage, reopen: true };
+      const signal = AbortSignal.timeout(10_000);
+      const transport = createFinancingQuestionTransport(mode);
+      run = await confirmSimulatorQuestion(binding, form, signal, transport);
+      signal.throwIfAborted();
+      transport.checkBeforeFetch();
     } catch {
       return { message: accessMessage, reopen: true };
     }
