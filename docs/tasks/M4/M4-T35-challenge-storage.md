@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind challenge verifiers to T34 invitations, enforce the ten-minute and five-failure limits and document cross-replacement controls.
 
 - in_review — PR #430 at 3e67c7d. Hosted run 52020478556 passed. Independent review assigned. Check counter transitions, single use, parent and resend rules, independent role and policy tests.
+
+- in_review — APPROVE. Hosted run 52020478556 passed. Round 1 approved. One open challenge per invitation, ten-minute expiry and five failed attempts. Cross-invitation limits require the authorized service.
