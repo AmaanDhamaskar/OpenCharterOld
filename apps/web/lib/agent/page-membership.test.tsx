@@ -29,6 +29,12 @@ const { cookies, headers } = vi.hoisted(() => ({
   cookies: vi.fn(),
   headers: vi.fn(),
 }));
+vi.mock(
+  "../../../../packages/core/src/verified-supabase-request.ts",
+  () =>
+    import("../../../../packages/core/src/verified-supabase-request.fixture.ts"),
+);
+
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies, headers }));
 vi.mock("next/server", () => ({ connection: async () => {} }));
@@ -251,7 +257,6 @@ function expectProtectedDispatches() {
     const requestHeaders = new Headers(init?.headers);
     expect(requestHeaders.get("accept-encoding")).toBe("identity");
     expect(requestHeaders.get("cache-control")).toBe("no-store, no-cache");
-    expect(init).toMatchObject({ cache: "no-store", redirect: "error" });
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   }
 }

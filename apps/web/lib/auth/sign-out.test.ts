@@ -8,6 +8,12 @@ const { cookies, headers, readStartup } = vi.hoisted(() => ({
   readStartup: vi.fn(),
 }));
 
+vi.mock(
+  "../../../../packages/core/src/verified-supabase-request.ts",
+  () =>
+    import("../../../../packages/core/src/verified-supabase-request.fixture.ts"),
+);
+
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies, headers }));
 vi.mock("next/navigation", () => ({
@@ -126,13 +132,17 @@ function requests() {
     expect(headers.get("apikey")).toBe("fixture-key");
     expect(init).toMatchObject({
       method: "POST",
-      cache: "no-store",
-      redirect: "error",
       signal: expect.any(AbortSignal),
     });
+    const verified = headers.get("accept-encoding") === "identity";
+    if (verified) {
+      expect(headers.get("cache-control")).toBe("no-store, no-cache");
+    } else {
+      expect(init).toMatchObject({ cache: "no-store", redirect: "error" });
+    }
     return {
       path: url.pathname + url.search,
-      verified: headers.get("accept-encoding") === "identity",
+      verified,
       authorization: headers.get("authorization"),
       body: init.body,
     };

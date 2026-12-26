@@ -204,8 +204,9 @@ it("dispatches inherited sessions to the loopback development gateway", async ()
     ok: true,
     data: receipt,
   });
-  expect(request).toHaveBeenCalledTimes(2);
-  expect(fetchFixture).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledTimes(3);
+  for (const [url] of request.mock.calls) expect(url.origin).toBe(loopback);
+  expect(fetchFixture).not.toHaveBeenCalled();
 });
 
 it("refuses insecure ambient TLS for remote session fetches", async () => {
@@ -232,7 +233,15 @@ it("refuses insecure ambient TLS for remote session fetches", async () => {
   await expect(hosted.agent.vault(vaultReads[1])).resolves.toMatchObject({
     ok: true,
   });
+  expect(request.mock.calls.map(([url]) => url.origin)).toEqual([
+    loopback,
+    remote,
+    remote,
+    remote,
+  ]);
   expect(
-    request.mock.calls.map(([, options]) => options.rejectUnauthorized),
+    request.mock.calls
+      .slice(1)
+      .map(([, options]) => options.rejectUnauthorized),
   ).toEqual([true, true, true]);
 });

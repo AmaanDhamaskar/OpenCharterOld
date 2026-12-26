@@ -1,13 +1,18 @@
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { once } from "node:events";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { expect, it } from "vitest";
 
 const agent = new URL("./agent-verified-fetch.ts", import.meta.url);
 const standalone = new URL("./standalone-verified-fetch.ts", import.meta.url);
 
-function checkChild({
+const run = promisify(execFile);
+
+async function checkChild({
   args = [],
   env = {},
   cwd,
@@ -22,26 +27,32 @@ function checkChild({
   denied?: boolean;
   standaloneDenied?: boolean;
 }) {
-  const program = `
+  let requests = 0;
+  const server = createServer((_request, response) => {
+    requests++;
+    response.writeHead(204).end();
+  });
+
+  try {
+    await once(server.listen(0, "127.0.0.1"), "listening");
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("Missing fixture destination address");
+    const origin = "http://127.0.0.1:" + address.port;
+    const program = `
     ${beforeImport}
     const { createAgentSupabaseFetch } = await import(${JSON.stringify(agent.href)});
     const { createStandaloneSupabaseFetch } = await import(${JSON.stringify(standalone.href)});
 
-    const origin = "http://127.0.0.1:54321";
+    const origin = ${JSON.stringify(origin)};
     async function checkDispatch(createFetch, denied) {
-      let calls = 0;
-      globalThis.fetch = async () => {
-        calls++;
-        return new Response(null, { status: 204 });
-      };
       try {
         const request = createFetch(origin);
         const response = await request(origin + "/auth/v1/user");
-        if (denied || response.status !== 204 || calls !== 1) process.exitCode = 1;
+        if (denied || response.status !== 204) process.exitCode = 1;
       } catch (error) {
         if (
           !denied ||
-          calls !== 0 ||
           !(error instanceof TypeError) ||
           error.message !== "Agent Supabase request unavailable" ||
           "cause" in error
@@ -50,22 +61,28 @@ function checkChild({
     }
     await checkDispatch(createAgentSupabaseFetch, ${denied});
     await checkDispatch(createStandaloneSupabaseFetch, ${standaloneDenied});
-  `;
-  const child = spawnSync(
-    process.execPath,
-    [...args, "--input-type=module", "--eval", program],
-    { cwd, env, timeout: 10_000 },
-  );
+    `;
+    const passed = await run(
+      process.execPath,
+      [...args, "--input-type=module", "--eval", program],
+      { cwd, env, timeout: 4_000 },
+    ).then(
+      ({ stdout, stderr }) => stdout.length === 0 && stderr.length === 0,
+      () => false,
+    );
 
-  expect(child.status).toBe(0);
-  expect(child.stdout?.length).toBe(0);
-  expect(child.stderr?.length).toBe(0);
+    expect(requests).toBe(Number(!denied) + Number(!standaloneDenied));
+    expect(passed).toBe(true);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 }
 
 it.each(["hTtP", "https", "http2", "net", "tls", "fs,Ht*"])(
   "refuses active startup debug category %s after clearing the environment",
-  (category) => {
-    checkChild({
+  async (category) => {
+    await checkChild({
       env: { NODE_DEBUG: category },
       beforeImport: "delete process.env.NODE_DEBUG;",
     });
@@ -74,8 +91,8 @@ it.each(["hTtP", "https", "http2", "net", "tls", "fs,Ht*"])(
 
 it.skipIf(process.platform !== "linux")(
   "permits benign Node startup options and empty diagnostics",
-  () => {
-    checkChild({
+  async () => {
+    await checkChild({
       env: {
         NODE_OPTIONS: '"--enable-source-maps" --max-old-space-size=256',
         NODE_DEBUG: "",
@@ -87,8 +104,8 @@ it.skipIf(process.platform !== "linux")(
   },
 );
 
-it("refuses an inherited TLS keylog option cleared before the guard is loaded", () => {
-  checkChild({
+it("refuses an inherited TLS keylog option cleared before the guard is loaded", async () => {
+  await checkChild({
     env: { NODE_OPTIONS: "--tls-keylog=fixture.keys" },
     beforeImport: "delete process.env.NODE_OPTIONS;",
     standaloneDenied: process.platform === "linux",
@@ -97,8 +114,8 @@ it("refuses an inherited TLS keylog option cleared before the guard is loaded", 
 
 it.each(["darwin", "win32"])(
   "allows only standalone dispatch without startup diagnostics on %s",
-  (platform) => {
-    checkChild({
+  async (platform) => {
+    await checkChild({
       beforeImport: `Object.defineProperty(process, "platform", { value: "${platform}" });`,
       standaloneDenied: false,
     });
@@ -107,8 +124,8 @@ it.each(["darwin", "win32"])(
 
 it.skipIf(process.platform !== "linux")(
   "allows only standalone dispatch when the original environment is unreadable",
-  () => {
-    checkChild({
+  async () => {
+    await checkChild({
       beforeImport: `
         const { default: fs } = await import("node:fs");
         const { syncBuiltinESMExports } = await import("node:module");
@@ -158,7 +175,7 @@ it.each([
       join(cwd, "fixture.env"),
       "NODE_OPTIONS=--tls-keylog=fixture.keys\n",
     );
-    checkChild({ ...startup, cwd });
+    await checkChild({ ...startup, cwd });
     expect((await readdir(cwd)).length).toBe(3);
   } finally {
     await rm(cwd, { recursive: true, force: true });

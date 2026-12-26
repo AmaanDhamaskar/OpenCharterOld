@@ -48,6 +48,12 @@ const { cookies, proposeFinancingInputs } = vi.hoisted(() => ({
   cookies: vi.fn(),
   proposeFinancingInputs: vi.fn(),
 }));
+vi.mock(
+  "../../../../packages/core/src/verified-supabase-request.ts",
+  () =>
+    import("../../../../packages/core/src/verified-supabase-request.fixture.ts"),
+);
+
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies }));
 vi.mock("next/navigation", () => ({}));
@@ -339,7 +345,11 @@ beforeEach(() => {
       expect(headers.get("accept-encoding")).toBe(
         verifiedFetch ? "identity" : null,
       );
-      expect(init).toMatchObject({ cache: "no-store", redirect: "error" });
+      if (verifiedFetch) {
+        expect(headers.get("cache-control")).toBe("no-store, no-cache");
+      } else {
+        expect(init).toMatchObject({ cache: "no-store", redirect: "error" });
+      }
       expect(init.signal).toBeInstanceOf(AbortSignal);
       expect(init.signal).not.toBe(signal);
       if (requests.length === blockAfter) {

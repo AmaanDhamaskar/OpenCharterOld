@@ -10,6 +10,11 @@ import {
 } from "./lib/agent/workspace-entry.ts";
 import { config, proxy } from "./proxy.ts";
 
+vi.mock(
+  "../../packages/core/src/verified-supabase-request.ts",
+  () => import("../../packages/core/src/verified-supabase-request.fixture.ts"),
+);
+
 vi.mock("server-only", () => ({}));
 
 const app = "http://127.0.0.1:3000";
@@ -85,7 +90,6 @@ function expectProtectedDispatches() {
     const headers = new Headers(init?.headers);
     expect(headers.get("accept-encoding")).toBe("identity");
     expect(headers.get("cache-control")).toBe("no-store, no-cache");
-    expect(init).toMatchObject({ cache: "no-store", redirect: "error" });
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   }
 }

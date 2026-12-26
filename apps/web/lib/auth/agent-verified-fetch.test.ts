@@ -2,6 +2,12 @@ import { createAgentSupabaseFetch } from "@opencharter/core/server/agent-verifie
 import { createServerClient } from "@supabase/ssr";
 import { expect, it, vi } from "vitest";
 
+vi.mock(
+  "../../../../packages/core/src/verified-supabase-request.ts",
+  () =>
+    import("../../../../packages/core/src/verified-supabase-request.fixture.ts"),
+);
+
 vi.mock("../../../../packages/core/src/agent-network-diagnostics.ts", () => {
   return import("../../../../packages/core/src/agent-startup.fixture.ts");
 });

@@ -7,17 +7,22 @@ import {
   afterAll,
   afterEach,
   beforeAll,
+  beforeEach,
   describe,
   expect,
   it,
   vi,
 } from "vitest";
 import { createAgentSupabaseFetch } from "./agent-verified-fetch.ts";
+import { requestVerifiedSupabase } from "./verified-supabase-request.ts";
 
 vi.mock("./agent-network-diagnostics.ts", () => {
   return import("./agent-startup.fixture.ts");
 });
 
+vi.mock("./verified-supabase-request.ts", { spy: true });
+
+const sendRequest = vi.mocked(requestVerifiedSupabase);
 const localOrigin = "http://127.0.0.1:54321";
 const endpoint = localOrigin + "/auth/v1/user";
 const error = { message: "Agent Supabase request unavailable" };
@@ -26,9 +31,13 @@ const aborted = {
   message: "Agent Supabase request aborted",
 };
 
+beforeEach(() => {
+  sendRequest.mockReset();
+  sendRequest.mockRejectedValue(new Error("Unexpected fixture request"));
+});
+
 afterEach(() => {
   vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
 });
 
 it.each([
@@ -54,8 +63,6 @@ it("rejects non-string configured origins without coercion", () => {
 });
 
 it("rejects URL lookalikes before dispatch without coercion", async () => {
-  const localFetch = vi.fn();
-  vi.stubGlobal("fetch", localFetch);
   const request = createAgentSupabaseFetch(localOrigin);
   const override = vi.fn(() => {
     throw new Error("fixture detail");
@@ -72,13 +79,11 @@ it("rejects URL lookalikes before dispatch without coercion", async () => {
   await expect(result).rejects.toMatchObject(error);
   await expect(result).rejects.not.toHaveProperty("cause");
   expect(override).not.toHaveBeenCalled();
-  expect(localFetch).not.toHaveBeenCalled();
+  expect(sendRequest).not.toHaveBeenCalled();
 });
 
 it("uses native URL and Headers state without invoking instance overrides", async () => {
-  const localFetch = vi.fn<typeof fetch>();
-  localFetch.mockResolvedValue(new Response(null));
-  vi.stubGlobal("fetch", localFetch);
+  sendRequest.mockResolvedValue(new Response(null));
   const request = createAgentSupabaseFetch(localOrigin);
   const override = vi.fn(() => {
     throw new Error("fixture detail");
@@ -98,16 +103,14 @@ it("uses native URL and Headers state without invoking instance overrides", asyn
   await request(input, { headers });
 
   expect(override).not.toHaveBeenCalled();
-  expect(localFetch).toHaveBeenCalledOnce();
-  const [sentUrl, init] = localFetch.mock.calls[0] ?? [];
+  expect(sendRequest).toHaveBeenCalledOnce();
+  const [sentUrl, init] = sendRequest.mock.calls[0] ?? [];
   expect(sentUrl).toEqual(new URL(endpoint + "?fixture=value"));
   const sentHeaders = new Headers(init?.headers);
   expect(sentHeaders.get("authorization")).toBe("Bearer fixture");
 });
 
 it("rejects malformed header containers before dispatch", async () => {
-  const localFetch = vi.fn();
-  vi.stubGlobal("fetch", localFetch);
   const request = createAgentSupabaseFetch(localOrigin);
   const override = vi.fn(() => {
     throw new Error("fixture detail");
@@ -143,12 +146,10 @@ it("rejects malformed header containers before dispatch", async () => {
     await expect(result).rejects.not.toHaveProperty("cause");
   }
   expect(override).not.toHaveBeenCalled();
-  expect(localFetch).not.toHaveBeenCalled();
+  expect(sendRequest).not.toHaveBeenCalled();
 });
 
 it("rejects unsupported requests before dispatch", async () => {
-  const localFetch = vi.fn();
-  vi.stubGlobal("fetch", localFetch);
   const request = createAgentSupabaseFetch(localOrigin);
   for (const input of [
     new Request(endpoint),
@@ -180,14 +181,12 @@ it("rejects unsupported requests before dispatch", async () => {
   }
   vi.stubEnv("NODE_DEBUG", "http");
   await expect(request(endpoint)).rejects.toMatchObject(error);
-  expect(localFetch).not.toHaveBeenCalled();
+  expect(sendRequest).not.toHaveBeenCalled();
 });
 
 it.each(["PO\u017FT", "POST ", "POST\n", ""])(
   "rejects the invalid HTTP method %j before dispatch",
   async (method) => {
-    const localFetch = vi.fn().mockResolvedValue(new Response(null));
-    vi.stubGlobal("fetch", localFetch);
     const request = createAgentSupabaseFetch(localOrigin);
     const result = request(endpoint, {
       method,
@@ -201,13 +200,11 @@ it.each(["PO\u017FT", "POST ", "POST\n", ""])(
     await expect(result).rejects.toBeInstanceOf(TypeError);
     await expect(result).rejects.toMatchObject(error);
     await expect(result).rejects.not.toHaveProperty("cause");
-    expect(localFetch).not.toHaveBeenCalled();
+    expect(sendRequest).not.toHaveBeenCalled();
   },
 );
 
 it("rejects non-string request fields without inspecting their type", async () => {
-  const localFetch = vi.fn();
-  vi.stubGlobal("fetch", localFetch);
   const request = createAgentSupabaseFetch(localOrigin);
   const override = vi.fn(() => {
     throw new Error("fixture detail");
@@ -221,12 +218,10 @@ it("rejects non-string request fields without inspecting their type", async () =
     await expect(result).rejects.not.toHaveProperty("cause");
   }
   expect(override).not.toHaveBeenCalled();
-  expect(localFetch).not.toHaveBeenCalled();
+  expect(sendRequest).not.toHaveBeenCalled();
 });
 
 it("rejects hidden or dynamic request options before dispatch", async () => {
-  const localFetch = vi.fn();
-  vi.stubGlobal("fetch", localFetch);
   const request = createAgentSupabaseFetch(localOrigin);
   const headers = { Authorization: "Bearer fixture" };
   const accessor = vi.fn(() => "GET");
@@ -246,14 +241,12 @@ it("rejects hidden or dynamic request options before dispatch", async () => {
     await expect(failed).rejects.toMatchObject(error);
     await expect(failed).rejects.not.toHaveProperty("cause");
   }
-  expect(localFetch).not.toHaveBeenCalled();
+  expect(sendRequest).not.toHaveBeenCalled();
   expect(accessor).not.toHaveBeenCalled();
   expect(proxyRead).not.toHaveBeenCalled();
 });
 
 it("rejects malformed or shadowed signals before dispatch", async () => {
-  const localFetch = vi.fn();
-  vi.stubGlobal("fetch", localFetch);
   const request = createAgentSupabaseFetch(localOrigin);
   const override = vi.fn(() => {
     throw new Error("fixture detail", { cause: new Error("fixture") });
@@ -279,26 +272,23 @@ it("rejects malformed or shadowed signals before dispatch", async () => {
     await expect(result).rejects.not.toHaveProperty("cause");
   }
   expect(override).not.toHaveBeenCalled();
-  expect(localFetch).not.toHaveBeenCalled();
+  expect(sendRequest).not.toHaveBeenCalled();
 });
 
-it("preserves native abort state across local dispatch and streaming", async () => {
-  const cancel = vi.fn();
-  const upstream = new Response(new ReadableStream({ cancel }));
-  const localFetch = vi.fn<typeof fetch>().mockResolvedValue(upstream);
-  vi.stubGlobal("fetch", localFetch);
+it("passes only private native abort state to the transport", async () => {
+  sendRequest.mockResolvedValue(new Response(null));
   const request = createAgentSupabaseFetch(localOrigin);
   const reason = new Error("fixture detail", { cause: new Error("fixture") });
 
   const stopped = request(endpoint, { signal: AbortSignal.abort(reason) });
   await expect(stopped).rejects.toMatchObject(aborted);
   await expect(stopped).rejects.not.toHaveProperty("cause");
-  expect(localFetch).not.toHaveBeenCalled();
+  expect(sendRequest).not.toHaveBeenCalled();
 
   const controller = new AbortController();
   const signal = AbortSignal.any([controller.signal]);
-  const response = await request(endpoint, { signal });
-  const forwarded = localFetch.mock.calls[0]?.[1]?.signal;
+  await request(endpoint, { signal });
+  const forwarded = sendRequest.mock.calls[0]?.[2];
   expect(forwarded).toBeInstanceOf(AbortSignal);
   expect(forwarded).not.toBe(signal);
   const override = vi.fn(() => {
@@ -309,46 +299,32 @@ it("preserves native abort state across local dispatch and streaming", async () 
   expect(forwarded?.aborted).toBe(false);
 
   controller.abort(reason);
-  const reading = response.text();
-  await expect(reading).rejects.toMatchObject(aborted);
-  await expect(reading).rejects.not.toHaveProperty("cause");
-  expect(forwarded?.reason).toMatchObject(aborted);
-  expect(forwarded?.reason).not.toHaveProperty("cause");
+  expect(forwarded?.aborted).toBe(true);
   expect(override).not.toHaveBeenCalled();
-  expect(cancel).toHaveBeenCalledOnce();
 });
 
-it("forwards a native deadline while local fetch awaits headers", async () => {
-  const localFetch = vi.fn<typeof fetch>();
-  localFetch.mockImplementation(
-    (_input, init) =>
+it("forwards a native deadline while awaiting headers", async () => {
+  sendRequest.mockImplementation(
+    (_input, _options, signal) =>
       new Promise((_resolve, reject) => {
-        const signal = init?.signal;
         if (!signal) throw new Error("Missing transport signal");
         signal.addEventListener("abort", () => reject(signal.reason), {
           once: true,
         });
       }),
   );
-  vi.stubGlobal("fetch", localFetch);
   const request = createAgentSupabaseFetch(localOrigin);
   const result = request(endpoint, { signal: AbortSignal.timeout(0) });
   await expect(result).rejects.toMatchObject(aborted);
   await expect(result).rejects.not.toHaveProperty("cause");
-  expect(localFetch).toHaveBeenCalledOnce();
+  expect(sendRequest).toHaveBeenCalledOnce();
 });
 
-it("uses the local fetch and redacts failures", async () => {
+it("uses the bound transport and redacts failures", async () => {
   const rawError = new Error("fixture detail", { cause: new Error("fixture") });
-  const encoded = new Response("fixture", {
-    headers: { "Content-Encoding": "gzip" },
-  });
-  const localFetch = vi
-    .fn()
+  sendRequest
     .mockResolvedValueOnce(new Response("fixture", { status: 401 }))
-    .mockRejectedValueOnce(rawError)
-    .mockResolvedValueOnce(encoded);
-  vi.stubGlobal("fetch", localFetch);
+    .mockRejectedValueOnce(rawError);
   const signal = new AbortController().signal;
   const request = createAgentSupabaseFetch(localOrigin);
   const reply = await request(
@@ -359,22 +335,22 @@ it("uses the local fetch and redacts failures", async () => {
   );
   expect(reply.status).toBe(401);
   expect(await reply.text()).toBe("fixture");
-  expect(localFetch).toHaveBeenCalledWith(new URL(endpoint), {
-    method: "GET",
-    headers: new Headers({
-      "Accept-Encoding": "identity",
-      Authorization: "Bearer fixture",
-      "Cache-Control": "no-store, no-cache",
-    }),
-    body: undefined,
-    cache: "no-store",
-    redirect: "error",
-    signal: expect.any(AbortSignal),
-  });
+  expect(sendRequest).toHaveBeenCalledWith(
+    new URL(endpoint),
+    {
+      method: "GET",
+      headers: new Headers({
+        "Accept-Encoding": "identity",
+        Authorization: "Bearer fixture",
+        "Cache-Control": "no-store, no-cache",
+      }),
+      body: undefined,
+    },
+    expect.any(AbortSignal),
+  );
   const unavailable = request(endpoint);
   await expect(unavailable).rejects.toMatchObject(error);
   await expect(unavailable).rejects.not.toHaveProperty("cause");
-  await expect(request(endpoint)).rejects.toMatchObject(error);
 });
 
 describe.skipIf(process.platform !== "linux")("native verified HTTPS", () => {
