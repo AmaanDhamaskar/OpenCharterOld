@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T22-field-storage |
 | Base | milestone/M4 |
 | Depends on | T21 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Field constraints follow exact recipient grants.
+
+- in_progress — Enforce signer role, document grant and valid page geometry on the exact review. Isolate SQL fixtures from later suites using the T21 rollback pattern.
