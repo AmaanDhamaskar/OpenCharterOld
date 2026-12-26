@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T32-event-canonical-sql |
 | Base | milestone/M4 |
 | Depends on | T06, T22 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Extract SQL encoding and vectors from the larger journal migration.
+
+- in_progress — Match decision 0030 with private SQL helpers and portable vector tests. Retain explicit grants and isolated rollback fixtures. No event tables yet.
