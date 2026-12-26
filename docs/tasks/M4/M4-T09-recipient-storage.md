@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T09-recipient-storage |
 | Base | milestone/M4 |
 | Depends on | T04, T07, T14, T15 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #413 at c6bd42c. Hosted run 51981894460 passed. Independent review assigned. Verify every role, routing constraints, exact wrapper shape and immutable review binding.
 
 - in_review — APPROVE. Hosted run 51981894460 passed. Round 1 approved. Keep assignments bound to an exact review with explicit routing, opaque identity and protected delivery contact.
+
+- done — PR #413 squash-merged at 6687ef2. Round 1 approved. Keep assignments bound to an exact review with explicit routing, opaque identity and protected delivery contact.
