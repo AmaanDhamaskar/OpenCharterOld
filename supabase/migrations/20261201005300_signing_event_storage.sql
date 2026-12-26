@@ -8,7 +8,7 @@ create table opencharter_private.signing_events (
   occurred_at timestamptz not null,
   event_type text collate "C" not null,
   principal_kind text collate "C" not null,
-  principal_id uuid not null check (principal_id <> '00000000-0000-0000-0000-000000000000'),
+  principal_id uuid not null,
   source_commitment bytea not null,
   evidence_id uuid not null,
   previous_digest bytea not null,

@@ -43,15 +43,16 @@ Its statement-level history trigger also guards truncation.
 Pass the tenant, envelope and exact immutable review GUID, the event type,
 principal kind and ID, the 32-byte source commitment and the opaque
 evidence ID. The member ID identifies a current same-tenant membership
-row. The recipient ID identifies its exact assignment in the review. The
-calling operation resolves and authenticates a service principal, checks
-live authority and lifecycle eligibility, and selects the authorized
-source and evidence. Store evidence separately as an immutable,
-authenticated encrypted record. The event schema carries only the opaque
-evidence reference and the canonical fields. Keep contacts, IP details,
-field values, credentials and document bytes in their protected channels.
-Issuance, evidence persistence, idempotency and lifecycle decisions belong
-to the integrating operations.
+row. The recipient ID can be any UUID stored as an assignment ID, including
+the nil UUID. It must match the assignment in the exact tenant, envelope
+and review. The calling operation resolves and authenticates a service
+principal, checks live authority and lifecycle eligibility, and selects
+the authorized source and evidence. Store evidence separately as an
+immutable, authenticated encrypted record. The event schema carries only
+the opaque evidence reference and the canonical fields. Keep contacts, IP
+details, field values, credentials and document bytes in their protected
+channels. Issuance, evidence persistence, idempotency and lifecycle
+decisions belong to the integrating operations.
 
 The writer locks the stable `signing_envelopes` row by `(company_id, id)`.
 It chooses the database clock time at UTC millisecond precision after

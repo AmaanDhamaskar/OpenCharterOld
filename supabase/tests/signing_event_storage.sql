@@ -76,6 +76,7 @@ declare
   other_review uuid := gen_random_uuid();
   service_principal uuid := gen_random_uuid();
   assignment uuid := gen_random_uuid();
+  nil_assignment constant uuid := '00000000-0000-0000-0000-000000000000';
   recipient_principal uuid := gen_random_uuid();
   away_assignment uuid := gen_random_uuid();
   actor uuid := gen_random_uuid();
@@ -140,6 +141,8 @@ begin
     principal_id, contact_version_id, purpose, mode, role, routing, wrapped_delivery_contact
   ) values
     (home, envelope, first_review, 1, assignment, recipient_principal, gen_random_uuid(),
+      'secure-send', 'standard', 'viewer', 'parallel', contact_wrap),
+    (home, envelope, next_review, 2, nil_assignment, gen_random_uuid(), gen_random_uuid(),
       'secure-send', 'standard', 'viewer', 'parallel', contact_wrap),
     (away, envelope, away_review, 1, away_assignment, gen_random_uuid(), gen_random_uuid(),
       'secure-send', 'standard', 'viewer', 'parallel', contact_wrap);
@@ -232,6 +235,9 @@ begin
     (home, other_envelope, first_review, 'viewed', 'recipient', assignment, source_ab, 'cross-envelope review'),
     (home, envelope, other_review, 'viewed', 'recipient', assignment, source_ab, 'review belongs to another envelope'),
     (home, envelope, next_review, 'viewed', 'recipient', assignment, source_ab, 'assignment from another revision'),
+    (home, envelope, first_review, 'viewed', 'recipient', nil_assignment, source_ab, 'nil assignment from another revision'),
+    (home, other_envelope, other_review, 'viewed', 'recipient', nil_assignment, source_ab, 'nil assignment from another envelope'),
+    (away, envelope, away_review, 'viewed', 'recipient', nil_assignment, source_ab, 'nil assignment from another tenant'),
     (home, envelope, first_review, 'viewed', 'recipient', away_assignment, source_ab, 'assignment from another tenant'),
     (home, envelope, first_review, 'viewed', 'recipient', recipient_principal, source_ab, 'recipient principal in place of assignment'),
     (away, envelope, away_review, 'sent', 'member', member_origin, source_ab, 'member from another tenant'),
@@ -392,6 +398,18 @@ begin
     and (select (journal_head_sequence, journal_head_digest) = (4, receipt.head_digest)
       from opencharter_private.signing_envelopes where (company_id, id) = (home, envelope)),
     'owner can retry the next append after rollback');
+
+  select * into receipt from opencharter_private.append_signing_event(
+    home, envelope, next_review, 'viewed', 'recipient', nil_assignment, source_cd, gen_random_uuid());
+  select * into strict probe from opencharter_private.signing_events
+    where (company_id, envelope_id, sequence) = (home, envelope, 5);
+  perform pg_temp.assert_signing_journal(receipt.event_count = 5
+    and receipt.head_digest = probe.event_digest and probe.event_digest = pg_temp.signing_journal_digest(probe)
+    and probe.review_revision_id = next_review and probe.principal_kind = 'recipient'
+    and probe.principal_id = nil_assignment and probe.recipient_assignment_id = nil_assignment
+    and (select (journal_head_sequence, journal_head_digest) = (5, receipt.head_digest)
+      from opencharter_private.signing_envelopes where (company_id, id) = (home, envelope)),
+    'nil recipient assignment appends in its exact review and advances the canonical head');
 
   raise exception 'Roll back signing journal fixtures' using errcode = 'OC200';
 exception when sqlstate 'OC200' then
