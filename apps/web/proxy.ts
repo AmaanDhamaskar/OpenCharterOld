@@ -4,7 +4,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { AgentRunError } from "./lib/agent/run/request-transport.ts";
 import {
   agentWorkspaceHeader,
+  financingQuestionMode,
   isAgentWorkspaceEntry,
+  isFinancingQuestionEntry,
+  offlineQuestionEntry,
+  sharedWorkspaceEntry,
   withAgentPageTransport,
 } from "./lib/agent/workspace-entry.ts";
 import { supabaseConfig } from "./lib/auth/config.ts";
@@ -23,10 +27,15 @@ export async function proxy(request: NextRequest) {
     "frame-ancestors 'none'",
   ].join("; ");
 
-  const guarded = isAgentWorkspaceEntry(request.nextUrl);
-  // Replace any incoming marker before handing the request to the layout.
-  request.headers.delete(agentWorkspaceHeader);
-  if (guarded) request.headers.set(agentWorkspaceHeader, "1");
+  const question = isFinancingQuestionEntry(request.nextUrl.pathname);
+  const questionMode = question ? financingQuestionMode() : undefined;
+  const guarded = question || isAgentWorkspaceEntry(request.nextUrl);
+  // Overwrite any incoming marker before handing the request to the layout.
+  const entry = guarded ? "1" : sharedWorkspaceEntry;
+  request.headers.set(
+    agentWorkspaceHeader,
+    questionMode === "offline" ? offlineQuestionEntry : entry,
+  );
 
   // Next.js reads the request policy to nonce its scripts in the rendered document.
   request.headers.set("Content-Security-Policy", policy);
@@ -107,9 +116,14 @@ export async function proxy(request: NextRequest) {
         checkSession();
         return response;
       },
+      questionMode,
     );
   } catch {
-    return new NextResponse("Agent page unavailable.", {
+    const message =
+      questionMode === "offline"
+        ? "Financing question unavailable."
+        : "Agent page unavailable.";
+    return new NextResponse(message, {
       status: 503,
       headers: {
         "Cache-Control": "private, no-store",
@@ -121,9 +135,10 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!api/|auth/confirm|_next/|favicon.ico|.*\\.[a-zA-Z0-9]+$).*)",
+    "/((?!api/|auth/confirm|_next/|favicon.ico|.*\\.(?!rsc$|segment$)[a-zA-Z0-9]+$).*)",
     "/agent-history",
     "/inbox",
+    "/equity/simulator/question",
     "/:workspace/findings/:rowId?",
     "/compliance/obligations/:obligationId",
   ],

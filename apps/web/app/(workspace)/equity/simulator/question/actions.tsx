@@ -1,16 +1,19 @@
 "use server";
 
 import type { ReactNode } from "react";
-import { SimulationResults } from "../../../../../components/equity/simulation-results";
-import { createAgentSupabaseTransport } from "../../../../../lib/agent/run/transport.ts";
+import { SimulationResults } from "../../../../../components/equity/simulation-results/index.tsx";
+import {
+  financingQuestionMode,
+  withAgentPageTransport,
+} from "../../../../../lib/agent/workspace-entry.ts";
 import { getEquityLedgerSession } from "../../../../../lib/auth/session.ts";
-import { proposeFinancingInputs } from "../../../../../lib/equity/simulator-question-interpretation";
-import type { QuestionProposal } from "../../../../../lib/equity/simulator-question";
-import { confirmSimulatorQuestion } from "../../../../../lib/equity/simulator-question-run";
+import { proposeFinancingInputs } from "../../../../../lib/equity/simulator-question-interpretation.ts";
+import type { QuestionProposal } from "../../../../../lib/equity/simulator-question.ts";
+import { confirmSimulatorQuestion } from "../../../../../lib/equity/simulator-question-run.ts";
 import {
   openSimulatorSession,
   simulatorSessionFingerprint,
-} from "../../../../../lib/equity/simulator-session";
+} from "../../../../../lib/equity/simulator-session.ts";
 
 const accessMessage =
   "Equity simulation is unavailable for your current session.";
@@ -34,30 +37,36 @@ export async function proposeSimulatorQuestion(
   useAgent = false,
 ): Promise<QuestionReview> {
   const fromAgent = useAgent === true;
-  const signal = AbortSignal.timeout(10_000);
+  const mode = financingQuestionMode();
+  if (fromAgent && mode === "offline") return { message: agentMessage };
+
   let opened;
   try {
-    const transport = fromAgent ? createAgentSupabaseTransport() : undefined;
-    const actor = await getEquityLedgerSession(
-      signal,
-      () => {
-        signal.throwIfAborted();
-        transport?.checkBeforeFetch();
+    opened = await withAgentPageTransport(
+      undefined,
+      new AbortController().signal,
+      async ({ signal, ...transport }) => {
+        const actor = await getEquityLedgerSession(
+          signal,
+          transport.checkBeforeFetch,
+          transport.requestFetch,
+        );
+        transport.checkBeforeFetch();
+        if (actor.status !== "authorized") return null;
+        return openSimulatorSession(
+          actor,
+          null,
+          signal,
+          simulatorSessionFingerprint(actor.bearer),
+          transport,
+        );
       },
-      transport?.requestFetch,
-    );
-    if (actor.status !== "authorized") return { message: accessMessage };
-    opened = await openSimulatorSession(
-      actor,
-      null,
-      signal,
-      simulatorSessionFingerprint(actor.bearer),
-      transport,
+      mode,
     );
   } catch {
     return { message: accessMessage };
   }
-  if (!opened.ok) return { message: accessMessage };
+  if (!opened?.ok) return { message: accessMessage };
 
   const { binding } = opened;
   const interpreted = await proposeFinancingInputs(
@@ -76,12 +85,19 @@ export async function proposeSimulatorQuestion(
     "use server";
     let run;
     try {
-      const transport = fromAgent ? createAgentSupabaseTransport() : undefined;
-      run = await confirmSimulatorQuestion(
-        binding,
-        form,
-        AbortSignal.timeout(10_000),
-        transport,
+      if (mode !== financingQuestionMode()) {
+        return {
+          message:
+            "The financing question mode changed. Review a fresh proposal.",
+          reopen: true,
+        };
+      }
+      run = await withAgentPageTransport(
+        undefined,
+        new AbortController().signal,
+        ({ signal, ...transport }) =>
+          confirmSimulatorQuestion(binding, form, signal, transport),
+        mode,
       );
     } catch {
       return { message: accessMessage, reopen: true };

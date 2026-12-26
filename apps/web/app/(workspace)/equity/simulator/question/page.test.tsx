@@ -1,14 +1,14 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
-import SimulatorQuestionPage from "./page";
+import SimulatorQuestionPage from "./page.tsx";
 
 vi.mock("server-only", () => ({}));
-vi.mock("../../../../../lib/workspace/membership", () => ({
-  requireWorkspaceMembership: async () => ({
+vi.mock("../../../../../lib/agent/page-membership.ts", () => ({
+  requireFinancingQuestionMembership: async () => ({
     membership: { role: "member", workspace_scopes: ["equity"] },
   }),
 }));
-vi.mock("./actions", () => ({ proposeSimulatorQuestion: vi.fn() }));
+vi.mock("./actions.tsx", () => ({ proposeSimulatorQuestion: vi.fn() }));
 
 const workerOrigin = "https://worker.example.test";
 const workerSecret = "x".repeat(32);
@@ -45,3 +45,13 @@ it.each([workerOrigin, "http://127.0.0.1:3001"])(
     expect(html).toContain('name="useAgent"');
   },
 );
+
+it("keeps the Agent option hidden when the deployment is offline-only", async () => {
+  vi.stubEnv("VAULT_WORKER_ORIGIN", workerOrigin);
+  vi.stubEnv("WORKER_SECRET", workerSecret);
+  vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
+
+  const html = renderToStaticMarkup(await SimulatorQuestionPage());
+  expect(html).toContain("Propose inputs");
+  expect(html).not.toContain('name="useAgent"');
+});

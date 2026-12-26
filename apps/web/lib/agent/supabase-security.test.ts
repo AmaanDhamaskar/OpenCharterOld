@@ -106,6 +106,19 @@ const unsafeSettings = [
   ["NODE_TLS_REJECT_UNAUTHORIZED", "0"],
   ["NODE_DEBUG", "http"],
 ] as const;
+const financingQuestion = "Raise $1m at $10m pre-money";
+const financingProposal = {
+  status: "proposal",
+  proposal: {
+    cash: "1000000",
+    valuation: "10000000",
+    valuationBasis: "pre-money",
+    poolKind: "fixed",
+    poolValue: "0",
+    poolTiming: "pre-money",
+    leadCash: "0",
+  },
+};
 
 const member = {
   company_id: companyId,
@@ -298,21 +311,12 @@ beforeEach(() => {
   selectedCompanyId = companyId;
   pending = true;
   afterPickerRead = () => {};
-  proposeFinancingInputs.mockResolvedValue({
-    status: "proposal",
-    proposal: {
-      cash: "1000000",
-      valuation: "10000000",
-      valuationBasis: "pre-money",
-      poolKind: "fixed",
-      poolValue: "0",
-      poolTiming: "pre-money",
-      leadCash: "0",
-    },
-  });
+  proposeFinancingInputs.mockReset().mockResolvedValue(financingProposal);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", connection.url);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", key);
   vi.stubEnv("VAULT_WORKER_ORIGIN", workerOrigin);
+  vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", undefined);
+  vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", undefined);
   const session = {
     access_token: accessToken,
     refresh_token: "fixture-refresh",
@@ -448,6 +452,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -562,22 +567,51 @@ it("checks the financing assistant session and preserves standalone Equity reads
   });
 });
 
-it.each([true, false])(
-  "binds financing confirmation to the original Agent option (%s)",
-  async (useAgent) => {
-    verifiedFetch = useAgent;
+function financingConfirmationForm(proposal: Record<string, string | null>) {
+  const form = new FormData();
+  form.set("confirmed", "yes");
+  for (const [name, value] of Object.entries(proposal)) {
+    if (value !== null) form.set(name, value);
+  }
+  return form;
+}
+
+function expireDuringCookieRead() {
+  const readCookieStore = cookies.getMockImplementation();
+  if (!readCookieStore) throw new Error("Missing fixture cookie store");
+  const expired = performance.now() + 20_000;
+  cookies.mockImplementationOnce(async () => {
+    const store = await readCookieStore();
+    vi.spyOn(performance, "now").mockReturnValue(expired);
+    return store;
+  });
+}
+
+it.each([
+  ["agent", true],
+  ["agent", false],
+  ["offline", false],
+] as const)(
+  "binds financing confirmation to %s deployment mode (Agent selected: %s)",
+  async (mode, useAgent) => {
+    if (mode === "offline")
+      vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
+    verifiedFetch = mode === "agent";
+
     const review = await proposeSimulatorQuestion(
       "Raise $1m at $10m pre-money",
       useAgent,
     );
+    expect(proposeFinancingInputs).toHaveBeenLastCalledWith(
+      "Raise $1m at $10m pre-money",
+      useAgent,
+      expect.any(Object),
+      expect.any(AbortSignal),
+    );
     if (!("confirmAction" in review))
       throw new Error("Missing fixture financing confirmation");
 
-    const form = new FormData();
-    form.set("confirmed", "yes");
-    for (const [name, value] of Object.entries(review.proposal)) {
-      if (value !== null) form.set(name, value);
-    }
+    const form = financingConfirmationForm(review.proposal);
     const readPages = [...vaultSession, ...ledgerPages];
     requests.length = 0;
     await expect(review.confirmAction(form)).resolves.toHaveProperty("result");
@@ -585,20 +619,106 @@ it.each([true, false])(
 
     requests.length = 0;
     blockAfter = vaultSession.length + 3;
-    blockSetting = unsafeSettings[1];
-    const confirmed = review.confirmAction(form);
-    if (useAgent) {
-      await expect(confirmed).resolves.toEqual({
-        message: "Equity simulation is unavailable for your current session.",
-        reopen: true,
-      });
-      expect(requests).toEqual([...vaultSession, ...ledgerPages.slice(0, 3)]);
-    } else {
-      await expect(confirmed).resolves.toHaveProperty("result");
-      expect(requests.slice(0, readPages.length)).toEqual(readPages);
-    }
+    blockSetting = mode === "agent" ? unsafeSettings[1] : unsafeSettings[0];
+    await expect(review.confirmAction(form)).resolves.toEqual({
+      message: "Equity simulation is unavailable for your current session.",
+      reopen: true,
+    });
+    expect(requests).toEqual([...vaultSession, ...ledgerPages.slice(0, 3)]);
   },
 );
+
+it.each(["agent", "offline"] as const)(
+  "stops a %s financing proposal when the deadline expires during cookie access",
+  async (mode) => {
+    if (mode === "offline")
+      vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
+    verifiedFetch = mode === "agent";
+    expireDuringCookieRead();
+
+    await expect(proposeSimulatorQuestion(financingQuestion)).resolves.toEqual({
+      message: "Equity simulation is unavailable for your current session.",
+    });
+    expect(requests).toEqual([]);
+    expect(proposeFinancingInputs).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["agent", "offline"] as const)(
+  "stops a %s financing confirmation when the deadline expires during cookie access",
+  async (mode) => {
+    if (mode === "offline")
+      vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
+    verifiedFetch = mode === "agent";
+    const review = await proposeSimulatorQuestion(financingQuestion);
+    if (!("confirmAction" in review))
+      throw new Error("Missing fixture financing confirmation");
+
+    requests.length = 0;
+    expireDuringCookieRead();
+
+    await expect(
+      review.confirmAction(financingConfirmationForm(review.proposal)),
+    ).resolves.toEqual({
+      message: "Equity simulation is unavailable for your current session.",
+      reopen: true,
+    });
+    expect(requests).toEqual([]);
+  },
+);
+
+it("requires a fresh financing proposal when Agent mode is enabled before confirmation", async () => {
+  vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
+  verifiedFetch = false;
+  const review = await proposeSimulatorQuestion(financingQuestion);
+  if (!("confirmAction" in review))
+    throw new Error("Missing fixture financing confirmation");
+
+  vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", undefined);
+  verifiedFetch = true;
+  requests.length = 0;
+
+  await expect(
+    review.confirmAction(financingConfirmationForm(review.proposal)),
+  ).resolves.toEqual({
+    message: "The financing question mode changed. Review a fresh proposal.",
+    reopen: true,
+  });
+  expect(requests).toEqual([]);
+});
+
+it("keeps authorized worker interpretation outside the financing session deadline", async () => {
+  const expired = performance.now() + 20_000;
+  proposeFinancingInputs.mockImplementationOnce(async () => {
+    await Promise.resolve();
+    vi.spyOn(performance, "now").mockReturnValue(expired);
+    return financingProposal;
+  });
+
+  await expect(
+    proposeSimulatorQuestion(financingQuestion, true),
+  ).resolves.toMatchObject({ proposal: financingProposal.proposal });
+});
+
+it("refuses a submitted Agent option on an offline-only deployment", async () => {
+  vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
+  proposeFinancingInputs.mockClear();
+  await expect(
+    proposeSimulatorQuestion("Raise $1m at $10m pre-money", true),
+  ).resolves.toMatchObject({ message: expect.any(String) });
+  expect(requests).toEqual([]);
+  expect(proposeFinancingInputs).not.toHaveBeenCalled();
+});
+
+it("keeps an offline selection protected on an Agent-capable deployment", async () => {
+  vi.stubEnv("NODE_DEBUG", "http");
+  await expect(
+    proposeSimulatorQuestion("Raise $1m at $10m pre-money", false),
+  ).resolves.toEqual({
+    message: "Equity simulation is unavailable for your current session.",
+  });
+  expect(requests).toEqual([]);
+});
 
 it("rechecks transport after the approval membership read", async () => {
   const administrator = await openAdministrator(companyId, signal);

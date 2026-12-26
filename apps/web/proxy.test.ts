@@ -3,13 +3,18 @@ import "next/dist/server/node-environment-baseline";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { agentWorkspaceHeader } from "./lib/agent/workspace-entry.ts";
+import {
+  agentWorkspaceHeader,
+  offlineQuestionEntry,
+  sharedWorkspaceEntry,
+} from "./lib/agent/workspace-entry.ts";
 import { config, proxy } from "./proxy.ts";
 
 vi.mock("server-only", () => ({}));
 
 const app = "http://127.0.0.1:3000";
 const origin = "http://127.0.0.1:54321";
+const question = "/equity/simulator/question";
 const user = {
   id: "00000000-0000-4000-8000-000000000001",
   is_anonymous: false,
@@ -90,6 +95,8 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", origin);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", key);
   vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", undefined);
+  vi.stubEnv("VAULT_WORKER_ORIGIN", "http://127.0.0.1:3001");
+  vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", undefined);
   beforeReply = () => {};
   rotated = session(3_600);
   send.mockReset().mockImplementation(async (input, init) => {
@@ -127,6 +134,12 @@ it.each([
   "/inbox?_rsc=fixture",
   "/inbox.rsc",
   "/inbox.segments/_tree.segment.rsc",
+  question,
+  question + "/",
+  question + "?_rsc=fixture",
+  question + ".rsc",
+  "/%65quity/simulator/%71uestion.rsc",
+  question + ".segments/_tree.segment.rsc",
   "/equity/findings",
   "/%65quity/findings",
   "/equity/findings/fictional-row",
@@ -143,7 +156,7 @@ it.each([
   expect(unstable_doesMiddlewareMatch({ config, url: path })).toBe(true);
   const response = await proxy(
     request(path, rotated, {
-      [agentWorkspaceHeader]: "0",
+      [agentWorkspaceHeader]: sharedWorkspaceEntry,
       "next-router-prefetch": "1",
       "Content-Security-Policy": "default-src *",
     }),
@@ -159,6 +172,7 @@ it.each([
 it.each([
   "/equity/findings/fictional-row.segments/_tree.segment",
   "/inbox.segments/_tree.segment",
+  question + ".segments/_tree.segment",
 ])("protects %s after Next strips the RSC suffix", async (path) => {
   const response = await proxy(request(path));
   expect(response.status).toBe(200);
@@ -167,7 +181,7 @@ it.each([
   expectProtectedDispatches();
 });
 
-it.each(["/agent-history", "/inbox", "/sign-in"])(
+it.each(["/agent-history", "/inbox", question, "/sign-in"])(
   "refreshes %s",
   async (path) => {
     const guarded = path !== "/sign-in";
@@ -193,7 +207,9 @@ it.each(["/agent-history", "/inbox", "/sign-in"])(
       cookieName + "=" + cookie?.value,
     );
     expect(response.headers.get(forwardedCookie)).not.toBe(oldCookie);
-    expect(response.headers.get(forwardedMarker)).toBe(guarded ? "1" : null);
+    expect(response.headers.get(forwardedMarker)).toBe(
+      guarded ? "1" : sharedWorkspaceEntry,
+    );
     expect(response.headers.get("Cache-Control")).toMatch(/no-store/u);
   },
 );
@@ -203,6 +219,8 @@ it.each([
   ["/agent-history", "NODE_DEBUG", "http"],
   ["/inbox", "NODE_TLS_REJECT_UNAUTHORIZED", "0"],
   ["/inbox", "NODE_DEBUG", "http"],
+  [question, "NODE_TLS_REJECT_UNAUTHORIZED", "0"],
+  [question, "NODE_DEBUG", "http"],
 ])("refuses %s refresh under %s before dispatch", async (path, env, value) => {
   vi.stubEnv(env, value);
   const response = await proxy(request(path, session(-3_600)));
@@ -219,6 +237,8 @@ it.each([
   ["/equity/findings", "NODE_DEBUG", "http"],
   ["/inbox", "NODE_DEBUG", "http"],
   ["/inbox", "NODE_TLS_REJECT_UNAUTHORIZED", "0"],
+  [question, "NODE_DEBUG", "http"],
+  [question, "NODE_TLS_REJECT_UNAUTHORIZED", "0"],
 ])("stops %s refresh when %s becomes unsafe", async (path, env, value) => {
   beforeReply = (endpoint) => {
     if (endpoint === "/auth/v1/token") vi.stubEnv(env, value);
@@ -230,26 +250,74 @@ it.each([
   expect(response.headers.has(forwardedCookie)).toBe(false);
 });
 
-it("protects Auth on an inbox action request", async () => {
-  const action = request(
-    "/inbox",
-    rotated,
-    { "next-action": "fixture", [agentWorkspaceHeader]: "0" },
-    "POST",
-  );
-  expect(unstable_doesMiddlewareMatch({ config, url: action.url })).toBe(true);
-  const response = await proxy(action);
-  expect(response.status).toBe(200);
-  expect(response.headers.get(forwardedMarker)).toBe("1");
-  expectPolicy(response);
-  expect(requestedPaths()).toEqual([authPath]);
-  expectProtectedDispatches();
+it.each(["/inbox", question])(
+  "protects Auth on a %s action request",
+  async (path) => {
+    const action = request(
+      path,
+      rotated,
+      {
+        "next-action": "fixture",
+        [agentWorkspaceHeader]: offlineQuestionEntry,
+      },
+      "POST",
+    );
+    const matches = unstable_doesMiddlewareMatch({ config, url: action.url });
+    expect(matches).toBe(true);
+    const response = await proxy(action);
+    expect(response.status).toBe(200);
+    expect(response.headers.get(forwardedMarker)).toBe("1");
+    expectPolicy(response);
+    expect(requestedPaths()).toEqual([authPath]);
+    expectProtectedDispatches();
 
-  send.mockClear();
-  vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
-  expect((await proxy(action)).status).toBe(503);
-  expect(send).not.toHaveBeenCalled();
-});
+    send.mockClear();
+    vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+    expect((await proxy(action)).status).toBe(503);
+    expect(send).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["unset worker origin", "explicit offline configuration"])(
+  "refreshes the offline question with %s",
+  async (mode) => {
+    if (mode === "unset worker origin")
+      vi.stubEnv("VAULT_WORKER_ORIGIN", undefined);
+    else vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
+
+    vi.stubEnv("NODE_DEBUG", "http");
+    const response = await proxy(
+      request(question, session(-3_600), { [agentWorkspaceHeader]: "1" }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get(forwardedMarker)).toBe(offlineQuestionEntry);
+    expectPolicy(response);
+    expect(requestedPaths()).toEqual([refreshPath, authPath]);
+    expect(response.cookies.get(cookieName)).toBeDefined();
+    for (const [, init] of send.mock.calls) {
+      expect(new Headers(init?.headers).has("accept-encoding")).toBe(false);
+      expect(init).toMatchObject({ cache: "no-store", redirect: "error" });
+    }
+  },
+);
+
+it.each([false, true])(
+  "refuses offline refresh when TLS is disabled (during refresh: %s)",
+  async (duringRefresh) => {
+    vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
+    if (duringRefresh) {
+      beforeReply = () => vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+    } else {
+      vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+    }
+
+    const response = await proxy(request(question, session(-3_600)));
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe("Financing question unavailable.");
+    expect(requestedPaths()).toEqual(duringRefresh ? [refreshPath] : []);
+    expect(response.cookies.getAll()).toEqual([]);
+  },
+);
 
 it("checks the deadline again after Auth resolves", async () => {
   const expired = performance.now() + 20_000;
@@ -272,20 +340,21 @@ it.each([
   "/sign-in",
   "/settings",
   "/equity/changes",
+  "/equity/simulator",
   "/equity/findings-archive",
   "/equity/findings/row/extra",
   "/compliance/obligations/fictional-obligation",
   "/compliance/obligations/fictional-obligation?mode=close",
   "/compliance/obligations/fictional-obligation?mode=edit",
   "/compliance/obligations/new?mode=propose",
-])("keeps %s on the shared path and strips the marker", async (path) => {
+])("keeps %s on the shared path and replaces the marker", async (path) => {
   vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
   vi.stubEnv("NODE_DEBUG", "http");
   const response = await proxy(
     request(path, session(3_600, false), { [agentWorkspaceHeader]: "1" }),
   );
   expect(response.status).toBe(200);
-  expect(response.headers.has(forwardedMarker)).toBe(false);
+  expect(response.headers.get(forwardedMarker)).toBe(sharedWorkspaceEntry);
   expectPolicy(response);
   expect(requestedPaths()).toEqual([authPath]);
   const headers = new Headers(send.mock.calls[0][1]?.headers);
@@ -299,6 +368,7 @@ it.each([
   "/favicon.ico",
   "/auth/confirm",
   "/api/health",
+  "/public-file.txt",
 ])("keeps %s outside the proxy matcher", (url) => {
   expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false);
 });

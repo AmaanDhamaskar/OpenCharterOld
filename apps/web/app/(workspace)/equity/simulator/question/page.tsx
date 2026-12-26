@@ -1,10 +1,11 @@
 import { getEquityPermissions } from "@opencharter/core";
 import { EmptyState, PageHeader } from "@opencharter/ui";
-import { createAgentWorkerTransport } from "../../../../../lib/agent/transport";
-import { questionOpening } from "../../../../../lib/equity/simulator-question-run";
-import { requireWorkspaceMembership } from "../../../../../lib/workspace/membership";
-import { proposeSimulatorQuestion } from "./actions";
-import { QuestionForm } from "./question-form";
+import { requireFinancingQuestionMembership } from "../../../../../lib/agent/page-membership.ts";
+import { createAgentWorkerTransport } from "../../../../../lib/agent/transport.ts";
+import { financingQuestionMode } from "../../../../../lib/agent/workspace-entry.ts";
+import { questionOpening } from "../../../../../lib/equity/simulator-question-run.ts";
+import { proposeSimulatorQuestion } from "./actions.tsx";
+import { QuestionForm } from "./question-form.tsx";
 
 function isAgentAvailable() {
   try {
@@ -16,7 +17,8 @@ function isAgentAvailable() {
 }
 
 export default async function SimulatorQuestionPage() {
-  const { membership } = await requireWorkspaceMembership();
+  const mode = financingQuestionMode();
+  const { membership } = await requireFinancingQuestionMembership(mode);
   const { canSimulate } = getEquityPermissions({
     role: membership.role,
     workspace_scopes: membership.workspace_scopes,
@@ -33,7 +35,7 @@ export default async function SimulatorQuestionPage() {
       {canSimulate ? (
         <QuestionForm
           proposeAction={proposeSimulatorQuestion}
-          agentAvailable={isAgentAvailable()}
+          agentAvailable={mode === "agent" && isAgentAvailable()}
           opening={
             <p>
               Fictional opening with {diluted} fully diluted shares, including{" "}
