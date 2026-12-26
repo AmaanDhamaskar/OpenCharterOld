@@ -445,6 +445,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T145](M3/M3-T145-web-session-transport.md) | Support a dedicated transport for verified web sessions | done | `task/M3-T145-web-session-transport` | 1 | PR #387 squash-merged at 39c2779. Round 1 approved. Request-local checks and fetch apply to Auth, refresh and tenant reads. |
 | [M3-T146](M3/M3-T146-vault-citation-dispatch.md) | Protect worker authorization and reads for current Vault citations | in_progress | `task/M3-T146-vault-citation-dispatch` | 0 | Guard the worker side of current-only Vault citation review, including Auth and service requests. |
 | [M3-T147](M3/M3-T147-agent-page-access.md) | Protect Agent history and findings page reads | in_progress | `task/M3-T147-agent-page-access` | 0 | Guard the dedicated web routes and private finding evidence action. Cover history, the findings inbox and its source. |
+| [M3-T148](M3/M3-T148-agent-workspace-entry.md) | Guard session refresh and layout reads on dedicated Agent pages | todo | `task/M3-T148-agent-workspace-entry` | 0 | The proxy and shared layout can perform their own credentialed requests on the affected pages. Reuse the T147 page bindings after they land. |
 
 ## Local verification environment
 
