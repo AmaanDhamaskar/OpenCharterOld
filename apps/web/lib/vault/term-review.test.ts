@@ -274,7 +274,15 @@ it("reads the exact historical version and page through the uncached scoped cata
 });
 
 it("requests current-only review without falling back on an older worker", async () => {
-  const current = { expectedBearer: bearer, title: catalogRow.title };
+  const checkBeforeFetch = vi.fn();
+  const requestFetch = vi.fn<typeof fetch>();
+  requestFetch.mockImplementation(async () => Response.json(catalogRows));
+  const current = {
+    expectedBearer: bearer,
+    title: catalogRow.title,
+    checkBeforeFetch,
+    requestFetch,
+  };
   await expect(
     readVaultTermReview(target, 2, undefined, current),
   ).resolves.toEqual({
@@ -297,7 +305,57 @@ it("requests current-only review without falling back on an older worker", async
     { documentId, versionId, page: 2, currentOnly: true },
   ]);
   expect(calls.every(({ authorized }) => authorized)).toBe(true);
+  expect(requestFetch).toHaveBeenCalledTimes(2);
+  expect(supabase).not.toHaveBeenCalled();
+  expect(auth).toHaveBeenCalledTimes(4);
+  for (const [signal, check, transport] of auth.mock.calls) {
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(check).toBe(checkBeforeFetch);
+    expect(transport).toBe(requestFetch);
+  }
 });
+
+it.each([
+  { phase: "catalog session", catalogRequests: 0, workerRequests: 0 },
+  { phase: "worker session", catalogRequests: 1, workerRequests: 0 },
+  { phase: "worker response", catalogRequests: 1, workerRequests: 1 },
+])(
+  "withholds the review if TLS becomes unsafe during the $phase",
+  async ({ phase, catalogRequests, workerRequests }) => {
+    vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "1");
+    const checkBeforeFetch = () => {
+      if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0")
+        throw new Error("Synthetic dispatch denied");
+    };
+    const requestFetch = vi.fn<typeof fetch>();
+    requestFetch.mockImplementation(async () => Response.json(catalogRows));
+
+    if (phase === "worker response") {
+      serve = (response) => {
+        vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+        responseJson(response, review);
+      };
+    } else {
+      if (phase === "worker session") auth.mockResolvedValueOnce(session());
+      auth.mockImplementationOnce(async () => {
+        vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+        return session();
+      });
+    }
+
+    await expect(
+      readVaultTermReview(target, 2, undefined, {
+        expectedBearer: bearer,
+        title: catalogRow.title,
+        checkBeforeFetch,
+        requestFetch,
+      }),
+    ).resolves.toEqual({ ok: false, code: "unavailable" });
+    expect(requestFetch).toHaveBeenCalledTimes(catalogRequests);
+    expect(supabase).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(workerRequests);
+  },
+);
 
 it("rejects a historical page returned for a current-only review", async () => {
   serve = (response) => responseJson(response, { ...review, isCurrent: false });

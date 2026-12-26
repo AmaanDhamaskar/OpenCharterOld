@@ -3,6 +3,7 @@ import { request as requestHttps } from "node:https";
 import { parseEquityRpcOrigin } from "../../equity-rpc-transport.ts";
 import { isServiceCredential } from "../../holder-replay/transport.ts";
 import { decodeIntegerRpcJson } from "../journal/rpc-json.ts";
+import { assertAgentRpcPrivacy } from "../rpc-privacy.ts";
 
 const jsonType =
   /^application\/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?$/iu;
@@ -96,6 +97,7 @@ export function createActionTransport(
     const deadline = performance.now() + timeoutMs;
     signal.throwIfAborted();
     const body = JSON.stringify(args);
+    assertAgentRpcPrivacy();
     const outgoing = send(new URL(paths[operation], endpoint), {
       method: "POST",
       agent: false,

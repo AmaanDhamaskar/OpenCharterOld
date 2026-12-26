@@ -5,6 +5,7 @@ import { parseEquityRpcOrigin } from "../../equity-rpc-transport.ts";
 import { isServiceCredential } from "../../holder-replay/transport.ts";
 import type { agentJobClaimSchema } from "../invocations/index.ts";
 import { decodeIntegerRpcJson } from "../journal/rpc-json.ts";
+import { assertAgentRpcPrivacy } from "../rpc-privacy.ts";
 
 export type AgentJobClaim = Readonly<z.output<typeof agentJobClaimSchema>>;
 export type QueueOutcome = "retry" | "fail";
@@ -93,6 +94,7 @@ export function createAgentQueue(env: NodeJS.ProcessEnv, companyId: string) {
     signal.throwIfAborted();
     const body = JSON.stringify({ ...args, p_company_id: companyId });
     const url = new URL("/rest/v1/rpc/" + procedures[operation], endpoint);
+    assertAgentRpcPrivacy();
     const outgoing = send(url, {
       method: "POST",
       agent: false,

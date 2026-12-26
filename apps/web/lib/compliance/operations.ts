@@ -1,14 +1,14 @@
 import "server-only";
 
 import { z } from "zod";
-import { getVaultVersion } from "../vault/listing";
+import { getVaultVersion } from "../vault/listing.ts";
 import {
   ObligationError,
   parse,
   withComplianceSession,
   type ComplianceReadControls,
   type ComplianceSession,
-} from "./access";
+} from "./access.ts";
 import {
   companyTarget,
   evidenceSelection,
@@ -19,7 +19,7 @@ import {
   obligationSelection,
   obligationTarget,
   ownerRow,
-} from "./schemas";
+} from "./schemas.ts";
 
 export type Obligation = z.output<typeof obligationRow>;
 export type ObligationCompanyTarget = Readonly<z.input<typeof companyTarget>>;

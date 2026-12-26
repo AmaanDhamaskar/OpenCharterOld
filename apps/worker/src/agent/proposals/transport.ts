@@ -3,6 +3,7 @@ import { request as requestHttps } from "node:https";
 import { parseEquityRpcOrigin } from "../../equity-rpc-transport.ts";
 import { decodeIntegerRpcJson } from "../journal/rpc-json.ts";
 import { createJournalTransport } from "../journal/transport.ts";
+import { assertAgentRpcPrivacy } from "../rpc-privacy.ts";
 
 const limit = 2048;
 const jsonType =
@@ -86,6 +87,7 @@ export function createClosureTransport(env: NodeJS.ProcessEnv) {
     }
     const request = url.protocol === "https:" ? requestHttps : requestHttp;
     activity.check();
+    assertAgentRpcPrivacy();
     const outgoing = request(url, {
       method: "POST",
       agent: false,

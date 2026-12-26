@@ -10,6 +10,7 @@ import {
   decodeIntegerRpcJson,
   decodeUniqueJson,
 } from "../../journal/rpc-json.ts";
+import { assertAgentRpcPrivacy } from "../../rpc-privacy.ts";
 
 const maxBytes = 64 * 1024;
 const jsonType =
@@ -107,6 +108,7 @@ export function createSelectionTransport(env: NodeJS.ProcessEnv) {
     const send = endpoint.protocol === "https:" ? requestHttps : requestHttp;
     const credential = operation === "status" ? service : token;
     const key = operation === "status" ? service : publicKey;
+    assertAgentRpcPrivacy();
     const outgoing = send(endpoint, {
       method: body === undefined ? "GET" : "POST",
       agent: false,

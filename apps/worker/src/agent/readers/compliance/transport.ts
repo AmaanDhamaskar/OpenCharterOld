@@ -7,6 +7,7 @@ import {
   decodeIntegerRpcJson,
   decodeUniqueJson,
 } from "../../journal/rpc-json.ts";
+import { assertAgentRpcPrivacy } from "../../rpc-privacy.ts";
 
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const jwt = /^[\w-]+\.([\w-]+)\.[\w-]+(?![\s\S])/u;
@@ -60,6 +61,7 @@ export function createComplianceTransport(env: NodeJS.ProcessEnv) {
     signal.throwIfAborted();
     const url = new URL(paths[resource], endpoint);
     if (query) url.search = query.toString();
+    assertAgentRpcPrivacy();
     const outgoing = send(url, {
       method: body === undefined ? "GET" : "POST",
       agent: false,

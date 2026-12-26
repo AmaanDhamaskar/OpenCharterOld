@@ -7,8 +7,11 @@ export type PrivateWorkerResponseKind =
   "application/json" | "application/octet-stream";
 
 export class PrivateWorkerResponseError extends Error {
-  constructor(readonly code: "invalid_response" | "too_large") {
+  readonly code: "invalid_response" | "too_large";
+
+  constructor(code: PrivateWorkerResponseError["code"]) {
     super("The private worker returned an invalid response.");
+    this.code = code;
   }
 }
 
@@ -46,16 +49,20 @@ export function postPrivateWorker(
   length: number,
   kind: PrivateWorkerResponseKind,
   signal: AbortSignal,
+  checkBeforeFetch?: () => void,
 ): Promise<{ response: IncomingMessage }> {
   // Node's transport bypasses the framework fetch cache, including in development.
-  const request = endpoint.protocol === "https:" ? requestHttps : requestHttp;
+  const secure = endpoint.protocol === "https:";
+  const request = secure ? requestHttps : requestHttp;
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
+    checkBeforeFetch?.();
     const outgoing = request(
       endpoint,
       {
         method: "POST",
         agent: false,
+        ...(secure && { rejectUnauthorized: true }),
         joinDuplicateHeaders: true,
         headers: {
           Authorization: bearer,
