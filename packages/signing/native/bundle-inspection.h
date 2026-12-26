@@ -5,6 +5,7 @@
 #include <openssl/pkcs12.h>
 
 #define OC_BUNDLE_MAX_BYTES 65536
+#define OC_BUNDLE_MAX_CERTIFICATES 8
 #define OC_BUNDLE_PASSWORD_BYTES 64
 
 struct oc_certificate_bundle {

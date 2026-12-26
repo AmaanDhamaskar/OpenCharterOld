@@ -124,3 +124,6 @@ jobs:
       - name: Test authenticated PKCS#12 bundle structure
         timeout-minutes: 2
         run: bash scripts/signing/test-bundle-inspection.sh "$RUNNER_TEMP/opencharter-openssl"
+      - name: Test seal certificate eligibility and fingerprint pinning
+        timeout-minutes: 3
+        run: bash scripts/signing/test-certificate-policy.sh "$RUNNER_TEMP/opencharter-openssl"
