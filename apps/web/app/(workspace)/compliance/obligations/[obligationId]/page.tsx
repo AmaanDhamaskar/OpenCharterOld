@@ -157,8 +157,10 @@ export default async function ObligationPage({
 async function ProposeClosure({ obligationId }: { obligationId: string }) {
   const opened = await openClosureSelection(obligationId).catch(
     (error: unknown) => {
-      if (error instanceof AgentRunError && error.code === "unauthenticated")
-        redirect("/sign-in");
+      if (error instanceof AgentRunError) {
+        if (error.code === "unauthenticated") redirect("/sign-in");
+        if (error.code === "forbidden") notFound();
+      }
       return undefined;
     },
   );
