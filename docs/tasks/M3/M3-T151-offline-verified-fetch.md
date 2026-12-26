@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T151-offline-verified-fetch |
 | Base | milestone/M3 |
 | Depends on | T138, T144 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #396 at c30df62. Hosted run 51912681246 passed. Independent review assigned. Verify the two server exports, TLS connection isolation and diagnostics with missing startup evidence. PostgreSQL image pull failed before the successful retry.
 
 - in_review — APPROVE. Hosted run 51912681246 passed. Round 1 approved. Fresh verified HTTPS per standalone request. Only the standalone export can operate without procfs. Untrusted loopback peer received no HTTP from either callback.
+
+- done — PR #396 squash-merged at b605f8e. Round 1 approved. Fresh verified HTTPS per standalone request. Only the standalone export can operate without procfs. Untrusted loopback peer received no HTTP from either callback.
