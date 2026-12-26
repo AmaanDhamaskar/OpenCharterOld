@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T31-format-coverage |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #419. Ignored files inside active roots count against the formatter candidate cap.
 
 - changes_requested — Fix 2 assigned at 93b657a. Bound the ignore scan separately and charge only eligible files to the formatter cap. Test both caps independently with a priority-root ignored directory.
+
+- in_review — PR #419 at e20f4a8. Hosted run 52004871848 passed. Independent review assigned. Check the independent scan and candidate limits, signing coverage, wrapping and redaction.
