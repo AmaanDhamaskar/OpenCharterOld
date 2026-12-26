@@ -6,13 +6,13 @@
 | State | todo |
 | Branch | task/M4-T10-event-storage |
 | Base | milestone/M4 |
-| Depends on | T06, T09, T22 |
+| Depends on | T06, T09, T22, T32 |
 | Requirements | SIG-7, SIG-9, REC-6, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
 ## Goal
 
-Reproduce the canonical event bytes in Postgres and append immutable events against a serialized envelope head.
+Append immutable events against a serialized envelope head using the reviewed T32 byte and digest helpers.
 
 ## Scope
 
@@ -29,7 +29,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 ## Acceptance criteria
 
 - [ ] Record trusted UTC time, exact tenant, envelope, ordered sequence, event type, actor reference, commitments and previous event digest. Use a safe search path and explicit grants. Restrict appends to authorized private callers. Serialize writers and reject update, delete, duplicate sequence, invalid origins and cross-tenant input. Keep private details encrypted.
-- [ ] Reproduce canonical bytes and SHA-256 for T06 fixtures in SQL, including non-default session settings. Test continuity, ordering, tamper detection on a detached copy, denial of trigger bypass and tenant isolation. Preserve the real immutable journal throughout.
+- [ ] Use the exact T32 helper on each append. Compare stored event and head digests against the same canonical format. Test continuity, ordering, tamper detection on a detached copy, denial of trigger bypass and tenant isolation. Preserve the real immutable journal throughout. Assert enabled unconditional history triggers through the catalog without executing destructive commands. Preserve frozen prefix checkpoints as later events append.
 - [ ] RLS for every table and all four operations, all roles with positive and negative tests. No browser, Agent or direct service table access. Document anchoring, atomicity and query scope.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
@@ -43,3 +43,7 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Third migration after the canonical vectors.
 
 - todo — Also depends on M4-T22. Serialize the journal migration after field constraints.
+
+- todo — Also depends on M4-T32. Use the verified T32 encoding and hash helpers directly.
+
+- todo — T32 verifies SQL canonicalization. T10 handles journal storage and private appends, followed by T33 concurrency.
