@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T04-envelope-storage |
 | Base | milestone/M4 |
 | Depends on | T01, T02, T05, T08 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — First signing migration. Bind both review identifiers to one revision and distinguish standard wrapped keys from sealed public parameters. Test all roles and operations.
 
 - in_review — PR #409 at 6944eb0. Hosted run 51969498924 passed. Independent review assigned. Check the header, exact immutable review bindings, mode isolation and four-operation RLS tests.
+
+- changes_requested — Round 1 on PR #409. Isolate update and delete policy tests from select and check each history trigger independently.
