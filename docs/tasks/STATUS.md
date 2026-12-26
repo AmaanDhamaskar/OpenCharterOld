@@ -24,6 +24,17 @@ The GitHub repository for this build is AmaanDhamaskar/OpenCharterOld. Local sna
 
 M4 requires an independent security audit of the entire milestone and an Owner: read first section in its review. Include sealed mode behind a setting. Isolate sealed content from every Agent, search and extraction path. Carry forward the [M2 grant handoff](M2/M2-T37-grant-packets.md) and [M3 evidence restrictions](../reviews/M3.md). A recorded human decision and current authority must precede signing, sending and sharing. A signed grant can propose a ledger change. Only a separate approved operation can post it. Serialize migrations. Use synthetic signers, isolated mailboxes, isolated Supabase and offline evaluations. No live provider calls on hosted runners.
 
+### Signing implementation order
+
+1. Set the boundaries and PDF tooling. Build plan validation, encrypted storage, browser-only sealed keys and the signing journal. Serialize all migrations.
+2. Implement the provider interface and the built-in provider. Validate and render PDFs in isolation. Add certificate setup, a verified installer for replacements and independent PDF verification.
+3. Prepare immutable drafts and field placement. Record each exact administrator decision. Recheck authority, sources and recipients before delivery. Deliver only through configured mail, including view-only secure send.
+4. Verify a guest link and one-time code. Audit access and require explicit electronic consent and separate signing confirmation. Enforce order, expiry, revocation and idempotency. Exercise mobile and keyboard use.
+5. Complete and seal PDFs. Export the certificate of completion with signer and document evidence. Close the matching consent approval once. Link grants to proposals only. Exercise the default-off sealed path without a server key or Agent access.
+6. Run the two-director demo, independent verification of the exported PDF, event tamper test and the sealed database-plus-master-key test. Check architecture and design, run all suites and obtain the additional security audit before opening the owner review.
+
+Create the next dependent task files as the reviewed contracts settle. Keep complete task and review history here and in [the task reviews](../reviews/tasks/).
+
 ## Current state
 
 | Field | Value |
@@ -462,6 +473,10 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T04](M4/M4-T04-envelope-storage.md) | Isolate envelope state and key references | todo | `task/M4-T04-envelope-storage` | 0 | First migration in the signing sequence. |
 | [M4-T05](M4/M4-T05-envelope-keys.md) | Wrap a fresh key for each standard envelope | todo | `task/M4-T05-envelope-keys` | 0 | Independent standard key wrapping after T01. |
 | [M4-T06](M4/M4-T06-event-chain.md) | Define a verifiable signing event chain | todo | `task/M4-T06-event-chain` | 0 | Design portable verification before persistence. |
+| [M4-T07](M4/M4-T07-standard-payloads.md) | Protect standard envelope contents by resource and purpose | todo | `task/M4-T07-standard-payloads` | 0 | Use T05 keys for standard payload protection. |
+| [M4-T08](M4/M4-T08-sealed-browser.md) | Derive and use a sealed envelope key in the browser | todo | `task/M4-T08-sealed-browser` | 0 | Implement the default-off sealed mode primitive after T01. |
+| [M4-T09](M4/M4-T09-recipient-storage.md) | Constrain recipients, documents and field assignments | todo | `task/M4-T09-recipient-storage` | 0 | Second migration after the header and draft plan. |
+| [M4-T10](M4/M4-T10-event-storage.md) | Store and verify an append-only signing journal | todo | `task/M4-T10-event-storage` | 0 | Third migration after the canonical vectors. |
 
 ## Local verification environment
 
