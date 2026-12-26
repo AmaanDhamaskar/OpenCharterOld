@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T147-agent-page-access |
 | Base | milestone/M3 |
 | Depends on | T140, T142, T143, T144, T145 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #392 at 2854c08. Hosted run 51894099346 passed. Independent review assigned. Verify Agent page membership and posted Equity evidence, including the corrected company-change fixture. T148 covers the shared proxy and layout.
 
 - in_review — APPROVE. Hosted run 51894099346 passed. Round 1 approved. Verified Auth and membership for history and findings, with fresh protection for every page of posted Equity evidence.
+
+- done — PR #392 squash-merged at f937fb5. Round 1 approved. Verified Auth and membership for history and findings, with fresh protection for every page of posted Equity evidence.
