@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T141-agent-shared-worker-privacy |
 | Base | milestone/M3 |
 | Depends on | T138, T139, T144 |
@@ -58,3 +58,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #384 at 67ec0ca. Hosted run 51879232379 passed. Independent review assigned. Confirm standalone session behavior, protected Agent authorization and preserved native journal checks.
 
 - in_review — APPROVE. Hosted run 51879232379 passed. Round 2 approved. Agent protections apply per caller. Standalone operations work without procfs and journal Auth still rejects undeclared trailers.
+
+- done — PR #384 squash-merged at 8d15f38. Round 2 approved. Agent protections apply per caller. Standalone operations work without procfs and journal Auth still rejects undeclared trailers.
