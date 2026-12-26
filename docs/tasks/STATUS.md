@@ -492,6 +492,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T23](M4/M4-T23-instance-certificate.md) | Prepare an instance document seal certificate offline | todo | `task/M4-T23-instance-certificate` | 0 | Build operator setup separately from activation and issuance. |
 | [M4-T24](M4/M4-T24-bundle-inspection.md) | Check the structure of a protected certificate bundle | todo | `task/M4-T24-bundle-inspection` | 0 | Authenticate and inspect the complete bundle before key selection. |
 | [M4-T25](M4/M4-T25-certificate-policy.md) | Validate the selected seal key and public certificate chain | todo | `task/M4-T25-certificate-policy` | 0 | Validate identity and suitability before allowing selection. |
+| [M4-T26](M4/M4-T26-contact-protection.md) | Protect authoritative director contacts before review | todo | `task/M4-T26-contact-protection` | 0 | Separate governance contact provenance from per-envelope routing. |
+| [M4-T27](M4/M4-T27-director-roster.md) | Verify a consent review against current director appointments | todo | `task/M4-T27-director-roster` | 0 | Check the same authority snapshot across review, signing and completion. |
 
 ## Local verification environment
 
