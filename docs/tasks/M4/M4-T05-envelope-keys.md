@@ -1,0 +1,43 @@
+# M4-T05 Wrap a fresh key for each standard envelope
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T05-envelope-keys |
+| Base | milestone/M4 |
+| Depends on | T01 |
+| Requirements | SIG-4, SIG-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Let the signing worker generate a new standard envelope key and protect it under the existing company key.
+
+## Scope
+
+Internal packages/signing/src/envelope-keys.ts and related internal helpers, ADR 0029 under docs/decisions and tests. Use the established company-key helper conventions. Leave package exports, server I/O, sealed mode key derivation and document encryption for later.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use platform cryptography, a fresh 256-bit data key per envelope and authenticated encryption with domain separation, fresh nonce and versioned associated data binding the company, envelope and key version. Reuse established byte validation. Reject sealed use, malformed values and noncanonical encodings. No settings lookup or key persistence.
+- [ ] Test independent generations, round trip, cross-tenant, cross-envelope, cross-purpose and version substitutions, wrong key, mutation and truncated inputs. Specify caller-owned buffers and clearing temporary data. Tests and error messages must disclose no key material.
+- [ ] Record choices, lifecycle, usage limitations and recovery boundaries in the ADR. Keep key handling within packages/signing.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Independent standard key wrapping after T01.

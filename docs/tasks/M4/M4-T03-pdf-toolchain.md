@@ -1,0 +1,43 @@
+# M4-T03 Verify the PDF sealing and verification toolchain
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T03-pdf-toolchain |
+| Base | milestone/M4 |
+| Depends on | none |
+| Requirements | SIG-1, SIG-5, SIG-6, SIG-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Select a deployable way to prepare and independently verify digitally sealed PDFs, including a path that keeps sealed contents browser-only.
+
+## Scope
+
+Write docs/decisions/0028-signing-pdf-tools.md and docs/signing-pdf.md using official upstream references. Documentation only. Check existing workspace, licence gating, CI images and supported runtimes. No dependencies, keys, uploads, new services or runner changes in this task.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Compare maintained licence-compatible tooling against the actual Node 24 worker, browser and hosted CI. Pin proposed stable versions and cite checked APIs for PDF inspection, safe field rendering, certificate setup and replacement, standards-based PDF digital signing and verification. Distinguish verification of file integrity from certificate trust. Identify any licence or lockfile constraints.
+- [ ] Provide a credible isolated processing design for untrusted PDFs. Address active content, resource limits, no network, existing signatures, multiple documents, malformed coverage, incremental changes and independent validation of a signed export after tampering. Define what is rejected and how errors stay private.
+- [ ] Specify how sealed mode can bind a browser-prepared PDF digest to the reviewed envelope, the authenticated signers and a scoped certificate operation without a generic signing endpoint, server plaintext or key disclosure. Enumerate what the server can and cannot attest. Define tests using disposable certificates without secret output.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Check PDF and certificate APIs and independent verification before adding dependencies.

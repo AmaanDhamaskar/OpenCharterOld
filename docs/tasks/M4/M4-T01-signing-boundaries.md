@@ -1,0 +1,44 @@
+# M4-T01 Define who can authorize, sign and receive an envelope
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T01-signing-boundaries |
+| Base | milestone/M4 |
+| Depends on | none |
+| Requirements | SIG-1, SIG-2, SIG-3, SIG-4, SIG-5, SIG-6, SIG-7, SIG-8, SIG-9, SIG-10, ROLE-3, ROLE-4, ROLE-5, REC-10, GOV-3, EQ-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give implementers a reviewable contract for the built-in signer, including where decrypted bytes can exist and which human decisions permit each effect.
+
+## Scope
+
+Write docs/decisions/0027-signing-boundaries.md and docs/signing.md. Cross-link existing decisions, grants and security constraints. Documentation only. Keep concrete library choices, wire schemas and product code for their own tasks.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Trace draft, immutable exact review, recorded administrator send or share decision, fresh authority and source recheck, dispatch, verified guest, audited view, separate electronic consent and signature confirmation, finalization, certificate and authorized export. Specify ordered and parallel multi-document behavior, viewer-only secure send, revocation, expiry, retry, concurrent and partial failure handling. External providers stay disabled. No Agent effect.
+- [ ] List the protected fields, principals and evidence for each transition. Use company-scoped RPCs, RLS, hashed purpose-limited guest credentials and codes, append-only events, idempotent receipts, trusted time and IP provenance. Cover leakage from logs, URLs, referrers, browser history, caches, proxies and diagnostics. Keep signing evidence distinct from configurable viewer analytics.
+- [ ] Specify a default-off sealed path using direct browser input, out-of-band passphrase and encrypted artifacts only. Describe signed PDF digest handling without ever releasing document bytes or a decryption key to the server, and the risks of trusting a browser to present the right content. No generic certificate signing oracle. Exclude sealed material at ingestion from Vault, extraction, search, embeddings and Agent history. Document what metadata remains visible and how to avoid losing access.
+- [ ] Map two verified directors to one scoped consent approval. Distinguish a pending grant proposal from the already posted award reviewed by M2. No duplicate issuance, implied ledger authorization or direct ledger mutation. Give concrete test cases for all four exit assertions and link each requirement to the proposed control.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Plan the signing trust boundaries before storage or delivery.

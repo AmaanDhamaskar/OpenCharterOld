@@ -1,0 +1,43 @@
+# M4-T04 Isolate envelope state and key references
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T04-envelope-storage |
+| Base | milestone/M4 |
+| Depends on | T01, T02 |
+| Requirements | SIG-1, SIG-4, SIG-5, SIG-8, SIG-9, ROLE-3, ROLE-4 |
+| Security-sensitive | yes |
+
+## Goal
+
+Lay the private company-scoped storage foundation for immutable reviewed envelopes and secure sends.
+
+## Scope
+
+One additive migration after the M3 sequence in supabase/migrations, rollback-only tests in supabase/tests and docs/signing-storage.md. Start with the envelope header and mode/key constraints. Leave children, authorizing operations, audit events and service RPCs for later tasks. Follow decision 0027 and T02.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use compound tenant and resource references, immutable identity and explicit version and lifecycle constraints. No plaintext document, field value, recipient address, content key, passphrase or raw capability in storage. Standard requires a wrapped data key. Sealed must never accept a server-recoverable key. Reject mixed modes.
+- [ ] Keep envelope rows inaccessible to browsers, Agent routines and unrelated workers. Enable RLS, all four operation policies and least privilege including default grants. Use shared helpers. Exercise every role and operation with positive authorized control, cross-tenant and bypass denials. Test malformed keys, mode mismatches and altered identities.
+- [ ] Document where later operations enforce transitions, current authority, revocation, linked approvals and version checks. No exposed approval or send path in this task.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — First migration in the signing sequence.

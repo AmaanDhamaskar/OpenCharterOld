@@ -456,6 +456,12 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
+| [M4-T01](M4/M4-T01-signing-boundaries.md) | Define who can authorize, sign and receive an envelope | todo | `task/M4-T01-signing-boundaries` | 0 | Plan the signing trust boundaries before storage or delivery. |
+| [M4-T02](M4/M4-T02-envelope-plan.md) | Validate document, recipient and field assignments | todo | `task/M4-T02-envelope-plan` | 0 | Independent pure draft contract for signing and secure send. |
+| [M4-T03](M4/M4-T03-pdf-toolchain.md) | Verify the PDF sealing and verification toolchain | todo | `task/M4-T03-pdf-toolchain` | 0 | Check PDF and certificate APIs and independent verification before adding dependencies. |
+| [M4-T04](M4/M4-T04-envelope-storage.md) | Isolate envelope state and key references | todo | `task/M4-T04-envelope-storage` | 0 | First migration in the signing sequence. |
+| [M4-T05](M4/M4-T05-envelope-keys.md) | Wrap a fresh key for each standard envelope | todo | `task/M4-T05-envelope-keys` | 0 | Independent standard key wrapping after T01. |
+| [M4-T06](M4/M4-T06-event-chain.md) | Define a verifiable signing event chain | todo | `task/M4-T06-event-chain` | 0 | Design portable verification before persistence. |
 
 ## Local verification environment
 
