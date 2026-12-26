@@ -43,7 +43,7 @@ export async function verifyHistoryVault(
   signal: AbortSignal,
 ) {
   const reader = createVaultAnswerReaders(env, grant, accessToken, companyKeys);
-  const request = createVaultSessionRequest(env);
+  const request = createVaultSessionRequest(env, "agent");
   if (!reader || !request) return false;
 
   const { companyId, userId, membershipId, membershipUpdatedAt, workspace } =

@@ -68,7 +68,7 @@ export function createAgentRouteSupabase(env: NodeJS.ProcessEnv) {
   const origin = parseEquityRpcOrigin(env.NEXT_PUBLIC_SUPABASE_URL);
   const anon = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const service = env.SUPABASE_SERVICE_ROLE_KEY;
-  const authorize = createSupabaseEquityAuthorizer(env);
+  const authorize = createSupabaseEquityAuthorizer(env, "agent");
   if (!origin || !anon || !service || !authorize) return null;
   const fetchSupabase = createAgentSupabaseFetch(origin.origin);
 

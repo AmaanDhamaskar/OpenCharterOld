@@ -1,3 +1,4 @@
+import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent-network-diagnostics";
 import {
   request as requestHttp,
   type ClientRequest,
@@ -206,6 +207,7 @@ function containsCredential(value: unknown, credential: string): boolean {
 export function createServiceRpcTransport(
   env: NodeJS.ProcessEnv,
   timeoutMs = defaultTimeoutMs,
+  agentProtected = false,
 ): ServiceRpcTransport | null {
   const origin = parseOrigin(env.NEXT_PUBLIC_SUPABASE_URL);
   const credential = env.SUPABASE_SERVICE_ROLE_KEY;
@@ -248,6 +250,8 @@ export function createServiceRpcTransport(
       const endpoint = new URL(`/rest/v1/rpc/${call.procedure}`, origin);
       // The lease timer cannot fire while request preparation runs synchronously.
       if (performance.now() >= deadline || call.canDispatch?.() === false)
+        return failure("unavailable");
+      if (agentProtected && hasUnsafeAgentNetworkDiagnostics())
         return failure("unavailable");
       const pending = post(endpoint, credential, body, length, signal);
       outgoing = pending.outgoing;

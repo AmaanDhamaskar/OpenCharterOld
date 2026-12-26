@@ -61,6 +61,33 @@ to verify commit-only gateway behavior before setting
 the actor bearer throughout. Keep the Data API row limit at least 250 to
 support full Equity pages and the vault metadata lookahead.
 
+## Shared worker transports
+
+The Agent worker uses the [verified Agent Supabase transport](agent-https.md)
+for inherited Auth, membership and document reads. These include Vault history
+titles, closure evidence checks and actor authorization in the assistant,
+private route and record readers. Journal and history session verification
+opt into the diagnostics guard on the shared native Auth exchange, which
+checks response framing and trailers. Agent Vault page and search readers
+opt into the same guard on the shared native service-role RPC transport for
+extraction status, audited derivatives and term decisions. The worker selects
+these protections through its adapter configuration and call sites. Guard
+failures use the existing unavailable responses.
+The Core Equity ledger reader issues its own requests for the ledger snapshot.
+
+Use HTTPS with a trusted certificate for remote Supabase. Protected session
+fetch opens a fresh verified connection for each HTTPS request and refuses
+`NODE_TLS_REJECT_UNAUTHORIZED=0`. The shared native RPC clients require
+certificate verification explicitly. Plain HTTP is limited to `127.0.0.1`
+for local development. The existing response limits apply.
+
+Run the protected Agent operations on Linux with readable `/proc/self/environ`.
+Start the worker with Node network diagnostics and TLS key logging disabled
+and leave them off while it runs. Standalone Vault, Equity and scenario
+operations keep their independent transport configuration and can run without
+procfs, including in a worker that also serves Agent requests.
+[Agent network diagnostics](agent-privacy.md#network-diagnostics)
+
 The readers use Node.js 24 and existing OpenCharter worker, Core, Equity,
 Agent and Signing code under AGPL-3.0-or-later. Zod 4.6.7 uses MIT. No new
 dependencies, environment settings, migrations or model calls are required.

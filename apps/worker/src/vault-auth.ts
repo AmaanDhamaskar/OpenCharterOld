@@ -1,3 +1,4 @@
+import { createAgentSupabaseFetch } from "@opencharter/core/server/agent-verified-fetch";
 import { z } from "zod";
 import type { VaultAuthorizer } from "./vault.ts";
 
@@ -16,13 +17,24 @@ const memberships = z
   )
   .max(1);
 
+export type VaultSessionMode = "standalone" | "agent";
+type SessionResponse = { status: number; data?: unknown };
+
 async function fetchSupabase(
+  send: typeof fetch,
   url: URL,
   publicKey: string,
   accessToken: string,
   signal: AbortSignal,
 ) {
-  const response = await fetch(url, {
+  signal.throwIfAborted();
+  if (
+    url.protocol === "https:" &&
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0"
+  ) {
+    return { status: 503 };
+  }
+  const response = await send(url, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
       apikey: publicKey,
@@ -76,7 +88,10 @@ async function fetchSupabase(
 type VaultSessionPath =
   "/auth/v1/user" | "/rest/v1/memberships" | "/rest/v1/documents";
 
-export function getVaultSessionTransport(env: NodeJS.ProcessEnv) {
+export function getVaultSessionTransport(
+  env: NodeJS.ProcessEnv,
+  mode: VaultSessionMode = "standalone",
+) {
   const configuredOrigin = env.NEXT_PUBLIC_SUPABASE_URL;
   const publicKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const match = originPattern.exec(configuredOrigin ?? "");
@@ -95,22 +110,34 @@ export function getVaultSessionTransport(env: NodeJS.ProcessEnv) {
     return null;
   const origin = URL.parse(configuredOrigin);
   if (!origin) return null;
+  const send =
+    mode === "agent" ? createAgentSupabaseFetch(origin.origin) : null;
 
   const request = (
     path: VaultSessionPath,
     accessToken: string,
     signal: AbortSignal,
     params?: URLSearchParams,
-  ) => {
+  ): Promise<SessionResponse> => {
     const url = new URL(path, origin);
     if (params) url.search = params.toString();
-    return fetchSupabase(url, publicKey, accessToken, signal);
+    const response = fetchSupabase(
+      send ?? fetch,
+      url,
+      publicKey,
+      accessToken,
+      signal,
+    );
+    return send ? response.catch(() => ({ status: 503 })) : response;
   };
   return { url: origin.origin, key: publicKey, request };
 }
 
-export function createVaultSessionRequest(env: NodeJS.ProcessEnv) {
-  return getVaultSessionTransport(env)?.request ?? null;
+export function createVaultSessionRequest(
+  env: NodeJS.ProcessEnv,
+  mode?: VaultSessionMode,
+) {
+  return getVaultSessionTransport(env, mode)?.request ?? null;
 }
 
 export function createSupabaseVaultAuthorizer(

@@ -139,6 +139,7 @@ export function createJournalTransport(env: NodeJS.ProcessEnv) {
             "user",
             undefined,
             signal,
+            { agent: true },
           );
           const data = bytes ? decodeUniqueJson(utf8.decode(bytes)) : undefined;
           return { status, data };
