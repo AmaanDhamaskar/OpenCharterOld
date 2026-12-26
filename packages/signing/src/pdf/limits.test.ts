@@ -95,7 +95,9 @@ describe.each(profiles)("%s %s PDF sets", (mode, stage, cap, token) => {
     });
     input.documents[0].byteLength += 1;
     expect(checkPdfSetProjection(input)).toEqual(overLimit);
-    expect(result).toMatchObject({ set: { documents: [document(1, cap, 128)] } });
+    expect(result).toMatchObject({
+      set: { documents: [document(1, cap, 128)] },
+    });
   });
 
   it("enforces the 32 MiB limit across all projected documents", () => {
