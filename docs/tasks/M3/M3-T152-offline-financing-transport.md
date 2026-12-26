@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T152-offline-financing-transport |
 | Base | milestone/M3 |
 | Depends on | T150, T151 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #397 at 299d831. Hosted run 51920363591 passed. Independent review assigned. Verify standalone transport through the proxy, membership, authorization and ledger reads without weakening the strict Agent path.
 
 - in_review — APPROVE. Hosted run 51920363591 passed. Round 1 approved. Verified offline-only Auth and ledger requests with and without procfs. Browser simulation produced zero ledger writes.
+
+- done — PR #397 squash-merged at b2a8c17. Round 1 approved. Verified offline-only Auth and ledger requests with and without procfs. Browser simulation produced zero ledger writes.
