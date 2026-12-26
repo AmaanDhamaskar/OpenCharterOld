@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T06-event-chain |
 | Base | milestone/M4 |
 | Depends on | T01 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #407 at 726677a. Hosted run 51965788191 passed. Independent review assigned. Check portable chain bytes, trusted head and count, tampering and cross-company denials.
 
 - in_review — APPROVE. Hosted run 51965788191 passed. Round 1 approved. Independent expected head and count required. T10 will run the matching PostgreSQL vectors.
+
+- done — PR #407 squash-merged at ee13ea1. Round 1 approved. Independent expected head and count required. T10 will run the matching PostgreSQL vectors.
