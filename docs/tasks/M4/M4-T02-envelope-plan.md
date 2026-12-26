@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T02-envelope-plan |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Independent pure draft contract for signing and secure send.
 
 - in_progress — Implement the internal plan validator for multiple PDFs, five field types and secure send.
+
+- in_review — PR #402 at 11ef63e. Hosted run 51948972529 passed. Independent review assigned. Verify multi-document coordinates, signer coverage, routing and viewer-only secure sends.

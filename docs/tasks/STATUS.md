@@ -468,7 +468,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
 | [M4-T01](M4/M4-T01-signing-boundaries.md) | Define who can authorize, sign and receive an envelope | in_progress | `task/M4-T01-signing-boundaries` | 0 | Define decisions, key boundaries, guest access, sealed delivery and record links. ADR 0027. |
-| [M4-T02](M4/M4-T02-envelope-plan.md) | Validate document, recipient and field assignments | in_progress | `task/M4-T02-envelope-plan` | 0 | Implement the internal plan validator for multiple PDFs, five field types and secure send. |
+| [M4-T02](M4/M4-T02-envelope-plan.md) | Validate document, recipient and field assignments | in_review | `task/M4-T02-envelope-plan` | 0 | PR #402 at 11ef63e. Hosted run 51948972529 passed. Independent review assigned. Verify multi-document coordinates, signer coverage, routing and viewer-only secure sends. |
 | [M4-T03](M4/M4-T03-pdf-toolchain.md) | Verify the PDF sealing and verification toolchain | in_progress | `task/M4-T03-pdf-toolchain` | 0 | Check PDF processing, sealing and independent verification with the supported runtimes. ADR 0028. |
 | [M4-T04](M4/M4-T04-envelope-storage.md) | Isolate envelope state and key references | todo | `task/M4-T04-envelope-storage` | 0 | First migration in the signing sequence. |
 | [M4-T05](M4/M4-T05-envelope-keys.md) | Wrap a fresh key for each standard envelope | todo | `task/M4-T05-envelope-keys` | 0 | Independent standard key wrapping after T01. |
