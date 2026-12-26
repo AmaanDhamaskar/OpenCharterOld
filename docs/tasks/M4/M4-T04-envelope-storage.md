@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T04-envelope-storage |
 | Base | milestone/M4 |
 | Depends on | T01, T02, T05, T08 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Bind review revision GUIDs and numbers together across the event and encryption formats.
 
 - in_progress — First signing migration. Bind both review identifiers to one revision and distinguish standard wrapped keys from sealed public parameters. Test all roles and operations.
+
+- in_review — PR #409 at 6944eb0. Hosted run 51969498924 passed. Independent review assigned. Check the header, exact immutable review bindings, mode isolation and four-operation RLS tests.
