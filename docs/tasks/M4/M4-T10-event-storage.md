@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at f988554. Align the unmerged migration with T09 and T32 while preserving exact origin checks. Add a rollback-only positive and wrong-scope control for the nil assignment.
 
 - in_review — PR #422 at 218c991. Hosted run 52007958934 passed. Independent review assigned. Verify UUID compatibility and exact-scope rejection, continuity, ACLs and RLS.
+
+- in_review — APPROVE. Hosted run 52007958934 passed. Round 2 approved. Private serialized appends match the canonical UUID domain and retain immutable event history across reviews.
