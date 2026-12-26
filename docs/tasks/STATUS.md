@@ -500,6 +500,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T31](M4/M4-T31-format-coverage.md) | Keep signing sources within the bounded CI formatting report | in_progress | `task/M4-T31-format-coverage` | 0 | Prioritize active code including signing paths within existing diagnostic bounds. Preserve M2-T98 redaction and all required checks. |
 | [M4-T32](M4/M4-T32-event-canonical-sql.md) | Match signing event bytes and digests in PostgreSQL | todo | `task/M4-T32-event-canonical-sql` | 0 | Extract SQL encoding and vectors from the larger journal migration. |
 | [M4-T33](M4/M4-T33-journal-concurrency.md) | Verify signing journal serialization and rollback | todo | `task/M4-T33-journal-concurrency` | 0 | Run after journal storage. Serialize workflow edits with certificate tasks. |
+| [M4-T34](M4/M4-T34-invitation-storage.md) | Bind each guest invitation verifier to one purpose and assignment | todo | `task/M4-T34-invitation-storage` | 0 | Follow journal storage with the exact T13 invitation scope. |
+| [M4-T35](M4/M4-T35-challenge-storage.md) | Constrain single-use challenge verifiers and attempt counts | todo | `task/M4-T35-challenge-storage` | 0 | Follow invitation storage with bounded, single-use verification challenges. |
+| [M4-T36](M4/M4-T36-guest-session-storage.md) | Bind guest sessions to a successful challenge | todo | `task/M4-T36-guest-session-storage` | 0 | Complete private guest credential storage before implementing authority-checked access. |
 
 ## Local verification environment
 
