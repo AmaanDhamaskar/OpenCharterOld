@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Match decision 0030 with private SQL helpers and portable vector tests. Retain explicit grants and isolated rollback fixtures. No event tables yet.
 
 - in_review — PR #421 at 3d3ef5e. Hosted run 52000097387 passed. Independent review assigned. Verify byte parity with both fixtures under nondefault settings, input bounds, and private execution controls.
+
+- in_review — APPROVE. Hosted run 52000097387 passed. Round 1 approved. PostgreSQL and TypeScript agree on both published vectors. Use these functions for private journal appends.
