@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { authCookieOptions } from "./supabase";
+import { authCookieOptions } from "./supabase.ts";
 
 const cookieName = "opencharter-invitation";
 export const invitationTokenSchema = z.string().regex(/^[0-9a-f]{64}$/u);

@@ -29,9 +29,7 @@ test("a Record member manages people and organizations with a keyboard at a comp
   );
   await page.getByRole("link", { name: "Open directory" }).press("Enter");
   await expect(page.getByText("No people yet.")).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Agent activity" }),
-  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Agent panel" })).toBeVisible();
 
   const name = page.getByRole("textbox", { name: "Name", exact: true });
   const add = page.getByRole("button", { name: "Add person" });

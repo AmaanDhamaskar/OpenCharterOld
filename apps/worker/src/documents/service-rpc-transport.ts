@@ -1,3 +1,4 @@
+import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent-network-diagnostics";
 import {
   request as requestHttp,
   type ClientRequest,
@@ -47,6 +48,7 @@ type RpcCall<Data> = {
   decode: (value: unknown) => z.ZodSafeParseResult<Data>;
   matches?: (data: Data) => boolean;
   canDispatch?: () => boolean;
+  checkTransactionPreference?: boolean;
 };
 
 type ServiceRpcTransport = <Data>(
@@ -205,6 +207,7 @@ function containsCredential(value: unknown, credential: string): boolean {
 export function createServiceRpcTransport(
   env: NodeJS.ProcessEnv,
   timeoutMs = defaultTimeoutMs,
+  agentProtected = false,
 ): ServiceRpcTransport | null {
   const origin = parseOrigin(env.NEXT_PUBLIC_SUPABASE_URL);
   const credential = env.SUPABASE_SERVICE_ROLE_KEY;
@@ -248,12 +251,23 @@ export function createServiceRpcTransport(
       // The lease timer cannot fire while request preparation runs synchronously.
       if (performance.now() >= deadline || call.canDispatch?.() === false)
         return failure("unavailable");
+      if (agentProtected && hasUnsafeAgentNetworkDiagnostics())
+        return failure("unavailable");
       const pending = post(endpoint, credential, body, length, signal);
       outgoing = pending.outgoing;
       response = await pending.response;
       const status = response.statusCode ?? 0;
       if (![200, 400, 403, 404, 409, 500].includes(status))
         return failure("unavailable");
+      if (status === 200 && call.checkTransactionPreference) {
+        const applied = response.headersDistinct["preference-applied"];
+        if (
+          applied &&
+          (applied.length !== 1 || applied[0].toLowerCase() !== "tx=commit")
+        ) {
+          return failure("unavailable");
+        }
+      }
       const value = await readJson(
         response,
         status === 200 ? bodyLimit : errorBodyLimit,
@@ -262,7 +276,12 @@ export function createServiceRpcTransport(
       signal.throwIfAborted();
       if (performance.now() >= deadline) return failure("unavailable");
       if (status !== 200) return databaseFailure(status, value);
-      if (containsCredential(value, credential)) return failure("unavailable");
+      if (
+        (call.checkTransactionPreference && response.rawTrailers.length > 0) ||
+        containsCredential(value, credential)
+      ) {
+        return failure("unavailable");
+      }
 
       const parsed = call.decode(value);
       if (

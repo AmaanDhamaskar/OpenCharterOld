@@ -42,10 +42,14 @@ mapping. The production holdings document and its open response both specify
 can decline to restore that combination. The test checks both headers and
 observes whether Back restores the existing document or requests a fresh one.
 The suite explicitly enables the back/forward cache in headless Chromium.
-A loopback proxy in a second browser context defers the authorized open so the
-test can require a persisted `pageshow` and check that holdings stay absent
-throughout the delay. If the production document requires a fresh request,
-the proxy changes the cache header on the disposable HTML shell for that test.
+A loopback proxy in a second browser context holds the fresh holdings POST
+before forwarding it for authorization. The test uses Playwright (Apache-2.0)
+to select the prior Chromium history entry and waits for the exact top-level
+navigation and same-origin POST. The waits use the existing test timeout and
+are cancelled if traversal fails. The test requires a persisted `pageshow`
+and checks that holdings stay absent throughout the delay. If the production
+document requires a fresh request, the proxy changes the cache header on the
+disposable HTML shell for that test.
 [Chromium's no-store behavior](https://developer.chrome.com/docs/web-platform/bfcache-ccns).
 
 A unit test reopens the same Equity shell across a UTC date rollover.

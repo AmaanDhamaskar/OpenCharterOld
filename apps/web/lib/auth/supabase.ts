@@ -1,7 +1,7 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { secureAuthCookies, supabaseConfig } from "./config";
+import { secureAuthCookies, supabaseConfig } from "./config.ts";
 
 export function authCookieOptions() {
   return {
@@ -17,23 +17,27 @@ export const fetchFromSupabase: typeof fetch = (input, init) =>
 export async function createSessionClient(
   signal?: AbortSignal,
   checkBeforeFetch?: () => void,
+  requestFetch?: typeof fetch,
 ) {
   const config = supabaseConfig();
   if (!config) return null;
   const store = await cookies();
+  const scopedFetch: typeof fetch = (input, init) => {
+    const options: RequestInit = {
+      ...init,
+      cache: "no-store",
+      redirect: "error",
+      ...(signal && { signal }),
+    };
+    checkBeforeFetch?.();
+    return (requestFetch ?? fetch)(input, options);
+  };
   return createServerClient(config.url, config.key, {
     global: {
-      // Deadline-bound calls bypass fetch memoization.
+      // Deadline-bound and dedicated transports bypass fetch memoization.
       fetch:
-        signal || checkBeforeFetch
-          ? (input, init) => {
-              checkBeforeFetch?.();
-              return fetchFromSupabase(input, {
-                ...init,
-                cache: "no-store",
-                ...(signal && { signal }),
-              });
-            }
+        signal || checkBeforeFetch || requestFetch
+          ? scopedFetch
           : fetchFromSupabase,
     },
     cookieOptions: authCookieOptions(),

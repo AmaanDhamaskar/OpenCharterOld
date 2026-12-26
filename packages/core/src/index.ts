@@ -117,3 +117,55 @@ export type {
   EquityCommandContext,
   EquityResponse,
 } from "./equity-wire.ts";
+
+export {
+  agentAuthoritySchema,
+  agentRunRequestSchema,
+  agentToolCallSchema,
+  agentToolCatalog,
+  deriveAgentRunGrant,
+  parseAgentClosureSelection,
+  parseAgentToolCall,
+} from "./agent-grants.ts";
+export type {
+  AgentAuthority,
+  AgentClosureSelection,
+  AgentRunGrant,
+  AgentRunRequest,
+  AgentToolCall,
+  AgentToolName,
+} from "./agent-grants.ts";
+
+export {
+  agentWireLimits,
+  matchesAgentBinding,
+  projectLedgerWireSubjectLabel,
+  projectVaultWireEvidence,
+} from "./agent-wire/schemas.ts";
+export type { AgentWireEvent, AgentWireRequest } from "./agent-wire/schemas.ts";
+export {
+  AgentWireStreamError,
+  encodeAgentFrame,
+  encodeAgentRequest,
+  parseAgentRequest,
+  readAgentStream,
+} from "./agent-wire/transport.ts";
+
+export {
+  agentHistoryDetailSchema,
+  agentHistoryRequestSchema,
+  agentHistoryResponseSchema,
+} from "./agent-history.ts";
+export type {
+  AgentHistoryDetail,
+  AgentHistoryRequest,
+  AgentHistoryResponse,
+} from "./agent-history.ts";
+export {
+  agentHistoryLimits,
+  agentHistoryPath,
+  encodeAgentHistoryRequest,
+  encodeAgentHistoryResponse,
+  parseAgentHistoryRequest,
+  parseAgentHistoryResponse,
+} from "./agent-history-transport.ts";

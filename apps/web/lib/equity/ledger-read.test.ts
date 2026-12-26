@@ -204,6 +204,7 @@ describe("readEquityLedger", () => {
     expect(createSessionClient).toHaveBeenCalledExactlyOnceWith(
       verify.mock.calls[0][0],
       verify.mock.calls[0][1],
+      undefined,
     );
     expect(getUser).toHaveBeenCalledExactlyOnceWith("fake-caller-token");
     expect(fetchMock.mock.invocationCallOrder.at(-3)).toBeLessThan(

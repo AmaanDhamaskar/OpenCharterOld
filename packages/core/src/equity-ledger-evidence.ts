@@ -103,6 +103,7 @@ export async function readPostedEquityEvidence(
       headers: Record<string, string>;
       signal: AbortSignal;
     };
+    requestFetch: typeof fetch;
     requireLiveSession: () => void;
   },
 ) {
@@ -113,14 +114,14 @@ export async function readPostedEquityEvidence(
       object_type === "CE_STAKEHOLDER_RELATIONSHIP" ||
       object_type === "CE_STAKEHOLDER_STATUS",
   );
-  const { origin, request, requireLiveSession } = transport;
+  const { origin, request, requestFetch, requireLiveSession } = transport;
   const evidence: PostedEquityEvidence[] = [];
   const versionDocuments = new Map<string, string>();
   for (let offset = 0; offset < transactions.length; offset += pageSize) {
     // The ledger reader has already checked that row UUIDs are unique.
     const batch = transactions.slice(offset, offset + pageSize);
     requireLiveSession();
-    const response = await fetch(
+    const response = await requestFetch(
       new URL("/rest/v1/rpc/read_posted_equity_evidence", origin),
       {
         ...request,

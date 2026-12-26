@@ -68,8 +68,12 @@ checks can run with no credentials. They verify that each process is serving HTT
 
 For database features, start the local Supabase project with `pnpm db:start` and apply the
 migrations with `pnpm db:migrate`. Configuration keys are listed in [`.env.example`](.env.example).
-The worker reads `.env.local` in the repository root. Next.js reads `apps/web/.env.local`. Configure the
-public Supabase URL and client key for each service that uses Supabase. Keep worker credentials in the
+The worker's `start` and `dev` commands load the optional repository-root `.env.local` before importing
+the worker application. Inherited environment values take precedence. Restart the worker after editing
+`.env.local` in development. Next.js reads `apps/web/.env.local`.
+Credentialed Agent requests require Linux with a readable `/proc/self/environ` and diagnostics disabled
+at startup. See the [Agent runtime privacy requirements](docs/agent-privacy.md#network-diagnostics).
+Configure the public Supabase URL and client key for each service that uses Supabase. Keep worker credentials in the
 root file. Root `pnpm dev` runs Turbo in strict mode. Both tasks receive `APP_URL`, `NEXT_PUBLIC_*`
 and `PORT` from the shell. The web task also receives SMTP settings and `VAULT_WORKER_ORIGIN`.
 The worker task also receives `WORKER_HEALTH_PORT`, `WORKER_EXTRACTION_COMPANY_ID`,
@@ -106,7 +110,8 @@ framework behavior and the upgrade check.
 | `pnpm test:e2e:auth` | Authenticated browser tests with a production web build, a disposable local Supabase database and Mailpit. |
 | `pnpm test:db` | Database and RLS tests against the local Supabase stack |
 | `pnpm db:seed` | Opt-in seed for [the local Lumen Labs demo](docs/DEMO.md) |
-| `pnpm test:evals` | Agent evaluation suite, when present and explicitly run |
+| `pnpm test:evals` | Offline agent evaluations, required in CI |
+| `pnpm test:evals:live` | Explicit local opt-in for [milestone review](docs/agent-evals.md#local-milestone-review) |
 | `python3 data/investors/tools/validate.py` | Investor dataset validation. Install the [Python requirements](data/investors/tools/requirements.txt) first. |
 
 The database commands expect scripts under `scripts/db/`. An unavailable database script or an
@@ -123,6 +128,17 @@ for deployment logging requirements.
 
 For local browser tests that exercise worker authorization, encryption and document inspection,
 enable the [disposable vault worker](docs/vault-browser-testing.md).
+
+The hosted workflow prepares the pinned PostgreSQL image separately from the six concurrency
+checks. It checks the local Docker socket for `public.ecr.aws/supabase/postgres:17.12.0.006` before
+the inbox check and again after the database and browser suites. If the image is missing, the
+helper allows three pull attempts and waits 5 and 10 seconds after transient registry failures.
+Each pull has a 90-second timeout, each local inspection has a 10-second timeout, and each
+preparation step has a six-minute limit. Setup fails if a command times out, the pull fails
+permanently or exhausts retries, or the image is absent after a successful pull. Docker output
+stays out of the diagnostics. Run the isolated helper tests with
+`python3 .github/ci/test_prepare_race_image.py`. The helper uses the existing runner tools and
+the Python standard library.
 
 ## Licence
 

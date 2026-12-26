@@ -219,6 +219,7 @@ it.each([
   "returns raw download bytes through the private HTTPS origin %s",
   async (origin, endpoint) => {
     vi.stubEnv("VAULT_WORKER_ORIGIN", origin);
+    vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
     const bytes = Uint8Array.of(0, 255, 128);
     serve(
       response(Buffer.from(bytes), {
@@ -233,6 +234,7 @@ it.each([
     ).resolves.toEqual(bytes);
     const [url, request] = httpsVault.mock.calls[0]!;
     expect(url).toEqual(new URL(endpoint));
+    expect(request).toMatchObject({ agent: false, rejectUnauthorized: true });
     expect(request?.headers).toMatchObject({
       Accept: "application/octet-stream",
     });

@@ -1,3 +1,4 @@
+import { reviewRequestSchema } from "@opencharter/core";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import {
@@ -24,6 +25,11 @@ const operationSchema = z.enum([
   "decide",
   "search",
 ]);
+export const reviewPayloadSchema = reviewRequestSchema
+  .extend({
+    currentOnly: z.literal(true).optional(),
+  })
+  .strict();
 const envelope = z.strictObject({
   companyId: z.guid().toLowerCase(),
   userId: z.guid().toLowerCase(),
@@ -72,6 +78,7 @@ export function defineVaultHandler<Shape extends z.ZodRawShape>(
 
 export type VaultRouteOptions = {
   authorize?: VaultAuthorizer | null;
+  authorizeCurrentReview?: VaultAuthorizer | null;
   handlers?: Partial<Record<z.infer<typeof operationSchema>, VaultHandler>>;
   deadlineMs?: number;
 };
@@ -137,6 +144,7 @@ function sendResult(
 
 export function createVaultRoute({
   authorize,
+  authorizeCurrentReview,
   handlers,
   deadlineMs = privateRequestDeadlineMs,
 }: VaultRouteOptions) {
@@ -145,7 +153,8 @@ export function createVaultRoute({
     const headers = readPrivateRequestHeaders(request, "/vault", requestLimit);
     if (headers.status !== 200)
       return failPrivateRequest(response, headers.status);
-    if (!authorize) return failPrivateRequest(response, 503);
+    if (!authorize && !authorizeCurrentReview)
+      return failPrivateRequest(response, 503);
 
     try {
       const body = await readRequest(request);
@@ -153,7 +162,17 @@ export function createVaultRoute({
       if (body.status !== 200) return failPrivateRequest(response, body.status);
 
       const { companyId, userId, operation, payload } = body.data;
-      const authorizationResult = await authorize(
+      const currentOnly = Object.hasOwn(payload, "currentOnly");
+      if (
+        currentOnly &&
+        (operation !== "review" ||
+          !reviewPayloadSchema.safeParse(payload).success)
+      )
+        return failPrivateRequest(response, 400);
+
+      const verify = currentOnly ? authorizeCurrentReview : authorize;
+      if (!verify) return failPrivateRequest(response, 503);
+      const authorizationResult = await verify(
         { companyId, userId, accessToken: headers.token },
         signal,
       );

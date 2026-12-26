@@ -9,12 +9,14 @@ import {
   type CapTable,
   type SimulationLedger,
 } from "@opencharter/equity/server";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   EquityLedgerReadError,
   openEquityLedgerSession,
+  type EquityLedgerTransport,
   type readBoundEquityLedger,
-} from "./ledger-read";
+} from "./ledger-read.ts";
 
 const maxEnvelopeBytes = 64 * 1024;
 const cutoff = z.iso.date().refine((date) => !date.startsWith("0000-"));
@@ -26,7 +28,12 @@ type Actor = Pick<Selection, "companyId" | "userId">;
 export type SimulatorBinding = Readonly<{
   selection: Selection;
   asOf: string | null;
+  sessionFingerprint?: string;
 }>;
+
+export function simulatorSessionFingerprint(bearer: string) {
+  return createHash("sha256").update(bearer).digest("hex");
+}
 
 type SimulatorError =
   | EquityLedgerReadError["code"]
@@ -47,11 +54,22 @@ async function withSimulatorAccess<T>(
   request: LedgerRequest,
   use: (read: BoundRead) => T,
   signal?: AbortSignal,
+  sessionFingerprint?: string,
+  transport?: EquityLedgerTransport,
 ) {
   try {
     return await readBoundEquityLedgerSnapshot(
       request,
-      openEquityLedgerSession,
+      async (...args) => {
+        const session = await openEquityLedgerSession(...args, transport);
+        if (
+          sessionFingerprint !== undefined &&
+          simulatorSessionFingerprint(session.bearer) !== sessionFingerprint
+        ) {
+          throw new EquityLedgerReadError("unauthenticated");
+        }
+        return session;
+      },
       async (read, activity) => {
         const { role, workspaceScopes } = read.selection;
         if (
@@ -118,6 +136,8 @@ export async function openSimulatorSession(
   actor: Actor,
   requestedCutoff: unknown,
   signal?: AbortSignal,
+  sessionFingerprint?: string,
+  transport?: EquityLedgerTransport,
 ) {
   const date = cutoff.nullable().safeParse(requestedCutoff);
   if (!date.success) return failure("invalid_request");
@@ -126,7 +146,11 @@ export async function openSimulatorSession(
     { mode: "initial", companyId: actor.companyId, userId: actor.userId },
     ({ selection, snapshot }) => {
       const asOf = date.data;
-      const binding: SimulatorBinding = Object.freeze({ selection, asOf });
+      const binding: SimulatorBinding = Object.freeze({
+        selection,
+        asOf,
+        ...(sessionFingerprint !== undefined && { sessionFingerprint }),
+      });
       if (asOf === null) return { ok: true, binding, choices: null } as const;
 
       const opening = buildCapTable(
@@ -144,6 +168,23 @@ export async function openSimulatorSession(
       } as const;
     },
     signal,
+    sessionFingerprint,
+    transport,
+  );
+}
+
+/** Recheck a draft opening without running a calculation. */
+export function recheckSimulatorSession(
+  binding: SimulatorBinding,
+  signal: AbortSignal,
+  transport?: EquityLedgerTransport,
+) {
+  return withSimulatorAccess(
+    { mode: "continuation", selection: binding.selection },
+    () => ({ ok: true }) as const,
+    signal,
+    binding.sessionFingerprint,
+    transport,
   );
 }
 
@@ -152,6 +193,7 @@ export async function runSimulatorSession(
   binding: SimulatorBinding,
   input: unknown,
   signal?: AbortSignal,
+  transport?: EquityLedgerTransport,
 ) {
   const parsed = parseSimulationEnvelope(input);
   if (
@@ -192,5 +234,7 @@ export async function runSimulatorSession(
       } as const;
     },
     signal,
+    binding.sessionFingerprint,
+    transport,
   );
 }

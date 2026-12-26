@@ -14,11 +14,15 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
+import { assistantBrowserFixture } from "./auth-browser-assistant-fixture.mts";
 import {
   browserDatabaseCommand,
   inspectBrowserDatabase,
 } from "./auth-browser-database.mts";
+import { verifyComplianceGateway } from "./auth-browser-compliance.mts";
 import { holderBrowserFixture } from "./auth-browser-holder-fixture.mts";
+import { verifyHistoryAuditCommits } from "./auth-browser-history.mts";
+import { verifyInvocationGateway } from "./auth-browser-invocations.mts";
 import {
   assertCallbackTraceClean,
   authBrowserWorkerMode,
@@ -33,6 +37,8 @@ import {
   webPort,
   workerPort,
 } from "./auth-browser-process.mts";
+import { verifySignOutHttp } from "./auth-browser-sign-out.mts";
+import { verifyVaultAuditCommits } from "./auth-browser-vault-audit.mts";
 
 /* global AbortController, AbortSignal, fetch */
 
@@ -184,17 +190,19 @@ async function createExtractionCompany(projectId, workdir) {
   return id;
 }
 
-async function createHolderFixture(projectId, workdir, masterKey) {
-  const failure = "Could not provision the disposable holder document fixture.";
+async function createEncryptedFixtures(projectId, workdir, masterKey) {
+  const failure = "Could not provision disposable encrypted browser fixtures.";
   const { stdout } = await docker(
     inspectBrowserDatabase(projectId),
     failure,
     setup,
   );
   const db = browserDatabaseCommand(stdout.trim(), projectId, workdir);
-  const { sql, ...fixture } = holderBrowserFixture(masterKey);
-  await docker([...db, "--command", sql], failure, setup);
-  return fixture;
+  const { sql: holderSql, ...holderFixture } = holderBrowserFixture(masterKey);
+  const { sql: agentSql, ...agentFixture } = assistantBrowserFixture(masterKey);
+  await docker([...db, "--command", holderSql], failure, setup);
+  await docker([...db, "--command", agentSql], failure, setup);
+  return { holderFixture, agentFixture };
 }
 
 async function officeRoot() {
@@ -258,6 +266,49 @@ async function sendCallbackProbe(marker) {
   throw new Error(failure);
 }
 
+async function checkPrivateAssistant(status) {
+  const failure = "The private assistant activation probe failed.";
+  try {
+    const response = await fetch(`${workerUrl}/agent/run`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer fictional-activation-probe",
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+      redirect: "error",
+      signal: AbortSignal.any([
+        cancellation.signal,
+        AbortSignal.timeout(10_000),
+      ]),
+    });
+    await response.body?.cancel();
+    if (response.status === status) return;
+  } catch {
+    // Report a fixed error without request or response details.
+  }
+  throw new Error(failure);
+}
+
+async function startWeb(next, webEnv) {
+  const server = launchBrowserProcess(
+    [next, "start", "--hostname", "127.0.0.1", "--port", String(webPort)],
+    { cwd: webDir, env: webEnv, marker: "Ready in " },
+  );
+  try {
+    await waitForServer(
+      server,
+      `${webUrl}/api/health`,
+      60_000,
+      "The authenticated browser web app did not start.",
+    );
+    return server;
+  } catch (error) {
+    await server.stop();
+    throw error;
+  }
+}
+
 async function runBrowser(settings, ports, configureEnvs) {
   const next = nextCli.resolve("next/dist/bin/next");
   let build;
@@ -276,39 +327,60 @@ async function runBrowser(settings, ports, configureEnvs) {
     await build.stop();
     build = undefined;
     cancellation.signal.throwIfAborted();
-    const { environments, holderFixture } = await configureEnvs();
+    const { environments, holderFixture, agentFixture } = await configureEnvs();
     await releasePort(ports.worker);
     cancellation.signal.throwIfAborted();
-    worker = launchBrowserProcess([workerEntry], {
-      cwd: rootDir,
-      env: environments.worker,
-      marker: `Worker health server listening at ${workerUrl}/health`,
+    async function startWorker(workerEnv) {
+      worker = launchBrowserProcess([workerEntry], {
+        cwd: rootDir,
+        env: workerEnv,
+        marker: `Worker health server listening at ${workerUrl}/health`,
+      });
+      await waitForServer(
+        worker,
+        `${workerUrl}/health`,
+        30_000,
+        "The disposable browser worker did not start.",
+      );
+    }
+
+    await startWorker({
+      ...environments.worker,
+      WORKER_AGENT_RUN_ENABLED: "0",
+    });
+    await checkPrivateAssistant(503);
+    await worker.stop();
+    cancellation.signal.throwIfAborted();
+    await startWorker({
+      ...environments.worker,
+      WORKER_AGENT_POLL_ENABLED: "1",
+      WORKER_AGENT_POLL_COMPANY_ID: agentFixture.companyId,
+      WORKER_AGENT_COMPLIANCE_TIME_ZONE: "UTC",
+      WORKER_AGENT_COMPLIANCE_LEAD_DAYS: "7",
     });
     delete environments.worker.APP_ENCRYPTION_KEY;
     delete environments.worker.SUPABASE_SERVICE_ROLE_KEY;
-    await waitForServer(
-      worker,
-      `${workerUrl}/health`,
-      30_000,
-      "The disposable browser worker did not start.",
-    );
+    delete environments.worker.WORKER_SECRET;
+    await checkPrivateAssistant(401);
+    process.stdout.write("Disposable assistant activation checks passed.\n");
     cancellation.signal.throwIfAborted();
     await releasePort(ports.web);
+    await verifySignOutHttp(webUrl, cancellation.signal, async (api, check) => {
+      const probe = await startWeb(next, {
+        ...env,
+        APP_URL: webUrl,
+        NEXT_PUBLIC_SUPABASE_URL: api,
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture-sign-out-key",
+      });
+      try {
+        await check();
+      } finally {
+        await probe.stop();
+      }
+    });
+    process.stdout.write("Protected sign-out HTTP checks passed.\n");
     cancellation.signal.throwIfAborted();
-    web = launchBrowserProcess(
-      [next, "start", "--hostname", "127.0.0.1", "--port", String(webPort)],
-      {
-        cwd: webDir,
-        env: environments.web,
-        marker: "Ready in ",
-      },
-    );
-    await waitForServer(
-      web,
-      `${webUrl}/api/health`,
-      60_000,
-      "The authenticated browser web app did not start.",
-    );
+    web = await startWeb(next, environments.web);
     // The dot makes this deliberately invalid as an authorization code.
     callbackProbe = `synthetic-callback.${randomBytes(12).toString("hex")}`;
     await sendCallbackProbe(callbackProbe);
@@ -330,6 +402,7 @@ async function runBrowser(settings, ports, configureEnvs) {
           OPENCHARTER_AUTH_BROWSER: JSON.stringify({
             ...settings,
             holderFixture,
+            agentFixture,
           }),
         },
         relay: true,
@@ -461,6 +534,41 @@ async function run() {
           { signal: cancellation.signal },
         );
 
+        const fixtureFailure =
+          "Could not query the disposable gateway fixtures.";
+        const inspection = await docker(
+          inspectBrowserDatabase(projectId),
+          fixtureFailure,
+          setup,
+        );
+        const fixtureDb = browserDatabaseCommand(
+          inspection.stdout.trim(),
+          projectId,
+          workdir,
+        );
+        const gatewayFixture = {
+          apiPort,
+          anonKey,
+          serviceKey,
+          signal: cancellation.signal,
+          async query(sql, signal) {
+            const { stdout } = await docker(
+              [...fixtureDb, "--command", sql],
+              fixtureFailure,
+              { signal, timeout: 10_000 },
+            );
+            return stdout.trim();
+          },
+        };
+        await verifyVaultAuditCommits(gatewayFixture);
+        process.stdout.write("Disposable vault gateway audit checks passed.\n");
+        await verifyComplianceGateway(gatewayFixture);
+        process.stdout.write("Disposable Compliance gateway checks passed.\n");
+        await verifyInvocationGateway(gatewayFixture);
+        process.stdout.write("Disposable invocation gateway checks passed.\n");
+        await verifyHistoryAuditCommits(gatewayFixture);
+        process.stdout.write("Disposable history gateway checks passed.\n");
+
         const extractionCompanyId = withExtraction
           ? await createExtractionCompany(projectId, workdir)
           : undefined;
@@ -485,15 +593,18 @@ async function run() {
               smtpPort,
               serviceKey,
               withVault: true,
+              withAssistant: true,
               officeRoot: office,
               extractionCompanyId,
             });
-            const holderFixture = await createHolderFixture(
+            environments.web.WEB_AGENT_HISTORY_ENABLED = "1";
+            environments.worker.WORKER_AGENT_HISTORY_ENABLED = "1";
+            const fixtures = await createEncryptedFixtures(
               projectId,
               workdir,
               environments.worker.APP_ENCRYPTION_KEY,
             );
-            return { environments, holderFixture };
+            return { environments, ...fixtures };
           },
         ).finally(async () => {
           // Check logs even if cancellation stopped the browser.

@@ -125,6 +125,7 @@ export type OpenEquityLedgerSession = (
   key: string;
   bearer: string;
   expiry: number;
+  requestFetch?: typeof fetch;
   expectedGrant?: z.infer<typeof membershipSchema>;
   recheckSession?: () => Promise<void>;
   verifyBearer: () => Promise<void>;
@@ -159,6 +160,7 @@ async function openRead(
     key,
     bearer,
     expiry,
+    requestFetch = fetch,
     expectedGrant,
     recheckSession,
     verifyBearer,
@@ -195,7 +197,7 @@ async function openRead(
       ...query,
       company_id: `eq.${companyId}`,
     }).toString();
-    const response = await fetch(url, {
+    const response = await requestFetch(url, {
       ...requestOptions,
       headers: {
         ...requestOptions.headers,
@@ -333,6 +335,7 @@ async function openRead(
     (await readPostedEquityEvidence(objects, grant, decodeEvidenceJson, {
       origin,
       request: requestOptions,
+      requestFetch,
       requireLiveSession,
     }));
 

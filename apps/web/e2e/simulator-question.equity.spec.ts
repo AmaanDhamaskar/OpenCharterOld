@@ -4,7 +4,7 @@ const questionPath = "/equity/simulator/question";
 const question =
   "What happens if we raise $4m at $20m pre-money, add 1,000,000 pool shares pre-money, and allocate $3m to the lead?";
 
-test("confirms edited terms through the offline question flow", async ({
+test("confirms edited terms after the private worker proposes inputs", async ({
   page,
   authEnvironment,
   createCompany,
@@ -21,6 +21,11 @@ test("confirms edited terms through the offline question flow", async ({
   await page.goto(questionPath);
   const input = page.getByRole("textbox", { name: "Financing question" });
   const propose = page.getByRole("button", { name: "Propose inputs" });
+  const agent = page.getByRole("checkbox", {
+    name: /Use the agent to propose inputs/,
+  });
+  await expect(agent).not.toBeChecked();
+  await agent.check();
   const result = page.getByRole("region", {
     name: "Hypothetical simulation results",
   });
@@ -32,7 +37,9 @@ test("confirms edited terms through the offline question flow", async ({
 
   await input.fill("Raise $4m at $20m");
   await propose.click();
-  await expect(page.getByLabel("Valuation basis")).toHaveValue("");
+  await expect(page.getByLabel("Valuation basis")).toHaveValue("", {
+    timeout: 45_000,
+  });
   const review = page.getByRole("form", { name: "Review proposed inputs" });
   await expect(review.getByRole("status")).toContainText("ambiguous");
   await page.getByRole("button", { name: "Cancel proposal" }).click();
@@ -40,9 +47,10 @@ test("confirms edited terms through the offline question flow", async ({
   await expect(result).toHaveCount(0);
 
   await input.fill(question);
+  await agent.check();
   await propose.click();
   const valuation = page.getByLabel("Valuation (USD)");
-  await expect(valuation).toHaveValue("20000000");
+  await expect(valuation).toHaveValue("20000000", { timeout: 45_000 });
   await expect(page.getByLabel("Lead check (USD)")).toHaveValue("3000000");
   const run = page.getByRole("button", { name: "Run confirmed simulation" });
   const confirm = page.getByRole("checkbox", {
@@ -69,7 +77,11 @@ test("confirms edited terms through the offline question flow", async ({
 
   expect(
     authEnvironment.query(`
-      select not exists (
+      select (
+        select count(*) from opencharter_private.agent_runs
+        where company_id = '${companyId}' and actor_id = '${user.id}'
+          and task = 'equity_simulation' and status = 'succeeded'
+      ) = 2 and not exists (
         select 1 from public.ocf_objects where company_id = '${companyId}'
       ) and not exists (
         select 1 from public.equity_postings where company_id = '${companyId}'
@@ -142,6 +154,7 @@ test("withholds results after an Equity grant changes", async ({
   createCompany,
   createUser,
 }) => {
+  test.setTimeout(90_000);
   const companyId = await createCompany("Fictional Confirmation Company");
   const user = await createUser({
     companyId,
@@ -151,13 +164,16 @@ test("withholds results after an Equity grant changes", async ({
   await signIn(page, user);
   await page.goto(questionPath);
   await page
+    .getByRole("checkbox", { name: /Use the agent to propose inputs/ })
+    .check();
+  await page
     .getByRole("textbox", { name: "Financing question" })
     .fill(question);
   await page.getByRole("button", { name: "Propose inputs" }).click();
   const confirm = page.getByRole("checkbox", {
     name: /I confirm these inputs/,
   });
-  await expect(confirm).toBeVisible();
+  await expect(confirm).toBeVisible({ timeout: 45_000 });
   authEnvironment.query(`
     update public.memberships set workspace_scopes = '{}'
     where company_id = '${companyId}' and user_id = '${user.id}';

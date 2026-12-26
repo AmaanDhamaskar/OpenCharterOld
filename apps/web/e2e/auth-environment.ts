@@ -22,6 +22,16 @@ const environmentSchema = z
       versionId: z.uuidv4(),
       laterVersionId: z.uuidv4(),
     }),
+    agentFixture: z.strictObject({
+      companyId: z.uuidv4(),
+      documentId: z.uuidv4(),
+      versionId: z.uuidv4(),
+      closure: z.strictObject({
+        documentId: z.uuidv4(),
+        versionId: z.uuidv4(),
+        otherDocumentId: z.uuidv4(),
+      }),
+    }),
     extractionCompanyId: z.uuidv4().optional(),
   })
   .refine(
@@ -51,6 +61,7 @@ export function authBrowserSettings() {
     workerPort,
     withVault,
     holderFixture,
+    agentFixture,
     extractionCompanyId,
   } = settings.data;
   return {
@@ -62,6 +73,7 @@ export function authBrowserSettings() {
     production,
     withVault,
     holderFixture,
+    agentFixture,
     extractionCompanyId,
     worker: `http://127.0.0.1:${workerPort}`,
   };

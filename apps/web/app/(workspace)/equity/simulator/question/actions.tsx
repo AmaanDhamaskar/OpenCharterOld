@@ -1,19 +1,26 @@
 "use server";
 
 import type { ReactNode } from "react";
-import { SimulationResults } from "../../../../../components/equity/simulation-results";
-import { getEquityLedgerSession } from "../../../../../lib/auth/session";
+import { SimulationResults } from "../../../../../components/equity/simulation-results/index.tsx";
 import {
-  interpretFinancingQuestion,
-  type QuestionProposal,
-} from "../../../../../lib/equity/simulator-question";
-import { confirmSimulatorQuestion } from "../../../../../lib/equity/simulator-question-run";
-import { openSimulatorSession } from "../../../../../lib/equity/simulator-session";
+  financingQuestionMode,
+  withAgentPageTransport,
+} from "../../../../../lib/agent/workspace-entry.ts";
+import { getEquityLedgerSession } from "../../../../../lib/auth/session.ts";
+import { proposeFinancingInputs } from "../../../../../lib/equity/simulator-question-interpretation.ts";
+import type { QuestionProposal } from "../../../../../lib/equity/simulator-question.ts";
+import { confirmSimulatorQuestion } from "../../../../../lib/equity/simulator-question-run.ts";
+import {
+  openSimulatorSession,
+  simulatorSessionFingerprint,
+} from "../../../../../lib/equity/simulator-session.ts";
 
 const accessMessage =
   "Equity simulation is unavailable for your current session.";
 const unsupportedMessage =
   "Use a priced-round question in the supported format. Remove any unrelated instructions.";
+const agentMessage =
+  "The agent could not propose inputs. Clear the agent option to use offline interpretation.";
 
 type QuestionFailure = { message: string; reopen?: boolean };
 export type QuestionConfirmation = { result: ReactNode } | QuestionFailure;
@@ -27,32 +34,74 @@ type QuestionReview =
 
 export async function proposeSimulatorQuestion(
   input: unknown,
+  useAgent = false,
 ): Promise<QuestionReview> {
-  const signal = AbortSignal.timeout(10_000);
+  const fromAgent = useAgent === true;
+  const mode = financingQuestionMode();
+  if (fromAgent && mode === "offline") return { message: agentMessage };
+
   let opened;
   try {
-    const actor = await getEquityLedgerSession(signal, () =>
-      signal.throwIfAborted(),
+    opened = await withAgentPageTransport(
+      undefined,
+      new AbortController().signal,
+      async ({ signal, ...transport }) => {
+        const actor = await getEquityLedgerSession(
+          signal,
+          transport.checkBeforeFetch,
+          transport.requestFetch,
+        );
+        transport.checkBeforeFetch();
+        if (actor.status !== "authorized") return null;
+        return openSimulatorSession(
+          actor,
+          null,
+          signal,
+          simulatorSessionFingerprint(actor.bearer),
+          transport,
+        );
+      },
+      mode,
     );
-    if (actor.status !== "authorized") return { message: accessMessage };
-    opened = await openSimulatorSession(actor, null, signal);
   } catch {
     return { message: accessMessage };
   }
-  if (!opened.ok) return { message: accessMessage };
+  if (!opened?.ok) return { message: accessMessage };
 
-  const interpreted = await interpretFinancingQuestion(input);
+  const { binding } = opened;
+  const interpreted = await proposeFinancingInputs(
+    input,
+    fromAgent,
+    binding,
+    AbortSignal.timeout(45_000),
+  );
   if (interpreted.status === "unsupported")
     return { message: unsupportedMessage };
-  const { binding } = opened;
+  if (interpreted.status === "agent_unavailable")
+    return { message: agentMessage };
+  if (interpreted.status === "denied") return { message: accessMessage };
 
   async function confirmAction(form: FormData): Promise<QuestionConfirmation> {
     "use server";
-    const run = await confirmSimulatorQuestion(
-      binding,
-      form,
-      AbortSignal.timeout(10_000),
-    );
+    let run;
+    try {
+      if (mode !== financingQuestionMode()) {
+        return {
+          message:
+            "The financing question mode changed. Review a fresh proposal.",
+          reopen: true,
+        };
+      }
+      run = await withAgentPageTransport(
+        undefined,
+        new AbortController().signal,
+        ({ signal, ...transport }) =>
+          confirmSimulatorQuestion(binding, form, signal, transport),
+        mode,
+      );
+    } catch {
+      return { message: accessMessage, reopen: true };
+    }
     if (run.ok) return { result: <SimulationResults result={run.result} /> };
     if (run.code === "changed") {
       return {

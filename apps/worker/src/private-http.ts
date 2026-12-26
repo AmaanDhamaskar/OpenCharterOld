@@ -88,6 +88,7 @@ export function startPrivateRequest(
   request: IncomingMessage,
   response: ServerResponse,
   deadlineMs: number,
+  timeoutStatus: PrivateFailureStatus = 503,
 ) {
   const deadline = performance.now() + deadlineMs;
   const controller = new AbortController();
@@ -105,7 +106,7 @@ export function startPrivateRequest(
     if (response.headersSent) {
       terminateWrite();
     } else {
-      failPrivateRequest(response, 503);
+      failPrivateRequest(response, timeoutStatus);
       // Give the empty error a turn to flush and close any blocked write.
       setImmediate(terminateWrite);
     }

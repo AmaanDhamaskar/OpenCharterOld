@@ -18,6 +18,13 @@ describe("worker dev command", () => {
           join(cwd, "scripts/dev.sh"),
         );
         await mkdir(join(cwd, "src"));
+        await Promise.all([
+          cp(new URL("./start.ts", import.meta.url), join(cwd, "src/start.ts")),
+          cp(
+            new URL("../package.json", import.meta.url),
+            join(cwd, "package.json"),
+          ),
+        ]);
         await writeFile(
           join(cwd, "src/index.ts"),
           `

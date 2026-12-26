@@ -16,6 +16,7 @@
     "test:db": "node scripts/run-db.mjs test",
     "test:e2e": "playwright test && pnpm test:e2e:auth && pnpm --filter @opencharter/ui test:e2e",
     "test:evals": "vitest run --config vitest.evals.config.ts",
+    "test:evals:live": "node packages/agent/evals/live/cli.ts",
     "db:migrate": "node scripts/run-db.mjs migrate",
     "db:seed": "node scripts/run-db.mjs seed",
     "supabase": "env DO_NOT_TRACK=1 SUPABASE_TELEMETRY_DISABLED=1 supabase",

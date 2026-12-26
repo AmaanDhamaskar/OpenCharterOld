@@ -35,6 +35,34 @@ if (rpc) {
   }
 }
 
+let agentPoller: ((signal: AbortSignal) => Promise<void>) | undefined;
+const polling = process.env.WORKER_AGENT_POLL_ENABLED;
+if (polling && polling !== "0") {
+  try {
+    const { createWorkerAgentPoller } = await import("./agent/poller/index.ts");
+    agentPoller = createWorkerAgentPoller(process.env, companyKeys);
+  } catch {
+    console.error("Agent polling requires valid private worker configuration.");
+    process.exit(1);
+  }
+}
+
+const agentOptions =
+  process.env.WORKER_AGENT_RUN_ENABLED === "1"
+    ? await import("./agent/http/worker.ts")
+        .then(({ createWorkerAgentOptions }) =>
+          createWorkerAgentOptions(process.env),
+        )
+        .catch(() => ({}))
+    : {};
+const historyOptions =
+  process.env.WORKER_AGENT_HISTORY_ENABLED === "1"
+    ? await import("./agent/history/worker.ts")
+        .then(({ createWorkerAgentHistoryOptions }) =>
+          createWorkerAgentHistoryOptions(process.env, companyKeys),
+        )
+        .catch(() => ({}))
+    : {};
 const server = createHealthServer(
   createWorkerVaultOptions(companyKeys),
   createWorkerEquityOptions(process.env),
@@ -48,6 +76,8 @@ const server = createHealthServer(
         ? createScenarioSaveHandler(process.env)
         : null,
   },
+  agentOptions,
+  historyOptions,
 );
 const shutdown = new AbortController();
 function stop() {
@@ -69,12 +99,23 @@ server.listen(port, host, async () => {
   console.info(
     `Worker health server listening at http://${host}:${port}/health`,
   );
-  if (!rpc || !companyKeys) return;
-  try {
-    await runDocumentExtraction({ rpc, companyKeys, signal: shutdown.signal });
-  } catch {
-    console.error("Worker extraction stopped unexpectedly.");
+  const polling = agentPoller?.(shutdown.signal).catch(() => {
+    console.error("Worker agent polling stopped unexpectedly.");
     process.exitCode = 1;
     stop();
+  });
+  if (rpc && companyKeys) {
+    try {
+      await runDocumentExtraction({
+        rpc,
+        companyKeys,
+        signal: shutdown.signal,
+      });
+    } catch {
+      console.error("Worker extraction stopped unexpectedly.");
+      process.exitCode = 1;
+      stop();
+    }
   }
+  await polling;
 });

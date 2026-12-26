@@ -1,8 +1,8 @@
 import "server-only";
 
-import { supabaseConfig } from "../auth/config";
-import { getVaultSession } from "../auth/session";
-import { VaultError } from "./index";
+import { supabaseConfig } from "../auth/config.ts";
+import { getVaultSession } from "../auth/session.ts";
+import { VaultError, type VaultRequestTransport } from "./index.ts";
 
 const deadlineMs = 10_000;
 const responseLimit = 512 * 1024;
@@ -49,8 +49,13 @@ async function readJson(
 export async function readVaultMetadata(
   makeParams: (companyId: string) => URLSearchParams,
   expectedCompanyId?: string,
-  controls?: { signal: AbortSignal; expectedUserId: string },
+  controls?: VaultRequestTransport & {
+    signal: AbortSignal;
+    expectedUserId: string;
+    expectedBearer?: string;
+  },
 ) {
+  const { checkBeforeFetch, requestFetch } = controls ?? {};
   const controller = new AbortController();
   const signal = controls
     ? AbortSignal.any([controls.signal, controller.signal])
@@ -62,21 +67,28 @@ export async function readVaultMetadata(
     signal.throwIfAborted();
     const config = supabaseConfig();
     if (!config) throw new VaultError("unavailable");
-    const session = await getVaultSession(signal);
+    const session = await getVaultSession(
+      signal,
+      checkBeforeFetch,
+      requestFetch,
+    );
     signal.throwIfAborted();
     if (session.status !== "authorized") throw new VaultError(session.status);
 
     const { bearer, companyId, expiry } = session;
     if (
       (expectedCompanyId !== undefined && companyId !== expectedCompanyId) ||
-      (controls && session.userId !== controls.expectedUserId)
+      (controls && session.userId !== controls.expectedUserId) ||
+      (controls?.expectedBearer !== undefined &&
+        bearer !== controls.expectedBearer)
     ) {
       throw new VaultError("forbidden");
     }
     const url = new URL("/rest/v1/documents", config.url);
     url.search = makeParams(companyId).toString();
     if (expiry <= Date.now()) throw new VaultError("unauthenticated");
-    const response = await fetch(url, {
+    checkBeforeFetch?.();
+    const response = await (requestFetch ?? fetch)(url, {
       cache: "no-store",
       redirect: "error",
       headers: {
@@ -97,6 +109,7 @@ export async function readVaultMetadata(
     const data = await readJson(response, signal);
     signal.throwIfAborted();
     if (expiry <= Date.now()) throw new VaultError("unauthenticated");
+    checkBeforeFetch?.();
     return { companyId, data };
   }
 

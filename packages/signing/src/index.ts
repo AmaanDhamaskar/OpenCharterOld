@@ -16,3 +16,12 @@ export {
   type DocumentPayloadPurpose,
   type SealedDocumentPayload,
 } from "./document-payloads.ts";
+
+export {
+  MAX_AGENT_PAYLOAD_BYTES,
+  openAgentPayload,
+  sealAgentPayload,
+  type AgentEncryptionContext,
+  type AgentPayloadPurpose,
+  type SealedAgentPayload,
+} from "./agent-payloads.ts";

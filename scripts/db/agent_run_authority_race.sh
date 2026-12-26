@@ -1,0 +1,379 @@
+#!/usr/bin/env bash
+set +x
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+fail() { echo "$*" >&2; exit 1; }
+suite=${1:-}
+if [[ $# -eq 0 ]]; then
+  migration=supabase/migrations/20261201004200_agent_budget.sql
+elif [[ $# -eq 1 && "$suite" == --actions ]]; then
+  migration=supabase/migrations/20261201004500_agent_closure.sql
+elif [[ $# -eq 1 && "$suite" == --jobs ]]; then
+  migration=supabase/migrations/20261201004600_agent_jobs.sql
+elif [[ $# -eq 1 && "$suite" == --invocations ]]; then
+  migration=supabase/migrations/20261201004651_agent_run_invocations.sql
+elif [[ $# -eq 1 && "$suite" == --inbox ]]; then
+  migration=supabase/migrations/20261201004820_agent_action_receipts.sql
+elif [[ $# -eq 1 && "$suite" == --decision-settlement ]]; then
+  migration=supabase/migrations/20261201005150_agent_decision_settlement.sql
+elif [[ $# -eq 1 && "$suite" == --sweeps ]]; then
+  migration=supabase/migrations/20261201004750_sweep_events.sql
+elif [[ $# -eq 1 && "$suite" == --findings ]]; then
+  migration=supabase/migrations/20261201005240_finding_dismissal_reason.sql
+elif [[ $# -eq 1 && "$suite" == --job-history ]]; then
+  migration=supabase/migrations/20261201004900_agent_job_history.sql
+elif [[ $# -eq 1 && "$suite" == --sweep-metering ]]; then
+  migration=supabase/migrations/20261201005000_sweep_metering.sql
+else
+  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering]'
+fi
+[[ -f "$migration" ]] || fail 'The final migration for this race suite is missing.'
+image=public.ecr.aws/supabase/postgres:17.12.0.006
+local_docker=(docker --host unix:///var/run/docker.sock)
+timeout --kill-after=2s 10s "${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail 'The pinned local Supabase Postgres image is required.'
+
+work=$(mktemp -d)
+container=''
+writer_pid=''
+contender_pid=''
+cleanup() {
+  local status=$?
+  exec 3>&-
+  if [[ -s "$work/container-id" ]]; then container=$(<"$work/container-id"); fi
+  if [[ -n "$container" ]] && ! timeout --kill-after=2s 15s "${local_docker[@]}" rm --force --volumes "$container" >/dev/null 2>&1; then
+    echo 'Could not remove the disposable agent run test container.' >&2
+    status=1
+  fi
+  if [[ -n "$writer_pid" ]]; then wait "$writer_pid" || true; fi
+  if [[ -n "$contender_pid" ]]; then wait "$contender_pid" || true; fi
+  rm -r -- "$work"
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# The fixture database has no network, published ports, or external connection settings.
+container=$(timeout --kill-after=2s 20s "${local_docker[@]}" run --pull=never --detach --cidfile "$work/container-id" \
+  --network=none --log-driver=none --user postgres \
+  --tmpfs /tmp:rw,nosuid,nodev,size=300m,mode=1777 --entrypoint /bin/sh "$image" -ec '
+    initdb -D /tmp/agent-run-test -E UTF8 --locale=C -U postgres --auth-local=trust --auth-host=reject >/dev/null
+    exec postgres -D /tmp/agent-run-test -k /tmp -c listen_addresses="" -c shared_buffers=32MB \
+      -c statement_timeout=25000 -c idle_in_transaction_session_timeout=60000
+  ' 2>/dev/null) || fail 'Could not create the disposable agent run test container.'
+
+sql() {
+  local session=$1
+  shift
+  timeout --kill-after=2s 70s "${local_docker[@]}" exec -i -u postgres "$container" \
+    env PGAPPNAME="$session" PGCONNECT_TIMEOUT=5 \
+    psql -XqAtw -h /tmp -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"
+}
+
+ready=false
+for attempt in {1..100}; do
+  if sql setup -c 'select 1' </dev/null >/dev/null 2>&1; then ready=true; break; fi
+  sleep 0.2
+done
+[[ "$ready" == true ]] || fail 'The disposable agent run database did not start.'
+
+{
+  cat <<'SQL'
+create role anon;
+create role authenticated;
+create role service_role bypassrls;
+create role supabase_auth_admin;
+create schema auth;
+grant usage on schema auth to authenticated, service_role;
+create table auth.users (
+  id uuid primary key, email text, email_confirmed_at timestamptz, encrypted_password text,
+  is_anonymous boolean not null default false, deleted_at timestamptz, banned_until timestamptz
+);
+create table auth.sessions (id uuid primary key, user_id uuid not null references auth.users, not_after timestamptz);
+create function auth.jwt() returns jsonb language sql stable as $$
+  select nullif(current_setting('request.jwt.claims', true), '')::jsonb;
+$$;
+create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid; $$;
+SQL
+  for file in supabase/migrations/*.sql; do
+    cat "$file" || exit 1
+    printf '\n'
+    if [[ "$file" == "$migration" ]]; then break; fi
+  done
+  cat <<'SQL'
+insert into auth.users (id, email_confirmed_at)
+select md5(who)::uuid, now() from unnest(array['admin', 'member']) as users(who);
+insert into auth.sessions (id, user_id)
+select md5(who || '-session')::uuid, md5(who)::uuid from unnest(array['admin', 'member']) as users(who);
+insert into public.companies (id, name) values (md5('tenant')::uuid, 'Fictional Run Company');
+insert into public.memberships (id, company_id, user_id, role, workspace_scopes, updated_at)
+values
+  (md5('admin-grant')::uuid, md5('tenant')::uuid, md5('admin')::uuid, 'admin', '{}', '2026-01-01T00:00:00Z'),
+  (md5('member-grant')::uuid, md5('tenant')::uuid, md5('member')::uuid, 'member', '{compliance}', '2026-01-01T00:00:00Z');
+SQL
+} 2>/dev/null | sql setup >/dev/null 2>&1 || fail 'Could not migrate or seed the disposable agent run database.'
+
+start_writer() {
+  local writer=$1 setup=$2 message=$3 attempt
+  mkfifo "$work/$writer.in"
+  sql "$writer" < "$work/$writer.in" > "$work/$writer.out" 2>/dev/null &
+  writer_pid=$!
+  exec 3> "$work/$writer.in"
+  printf '%s\n' 'begin;' "$setup" '\echo ready' >&3
+  for attempt in {1..100}; do
+    if grep -Fxq ready "$work/$writer.out"; then return; fi
+    kill -0 "$writer_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  fail "$message"
+}
+
+wait_for_blocker() {
+  local contender=$1 writer=$2 message=$3 attempt
+  for attempt in {1..100}; do
+    if [[ $(sql observer -v "contender=$contender" -v "writer=$writer" 3>&- 2>/dev/null <<'SQL'
+select exists (
+  select 1 from pg_stat_activity as contender, pg_stat_activity as writer
+  where contender.application_name = :'contender' and writer.application_name = :'writer'
+    and writer.pid = any (pg_blocking_pids(contender.pid))
+);
+SQL
+    ) == t ]]; then return; fi
+    kill -0 "$contender_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  fail "$message"
+}
+
+if [[ "$suite" == --actions ]]; then
+  source scripts/db/agent_action_race_cases.sh
+  exit
+elif [[ "$suite" == --jobs ]]; then
+  source scripts/db/agent_job_race_cases.sh
+  exit
+elif [[ "$suite" == --invocations ]]; then
+  source scripts/db/agent_invocation_race_cases.sh
+  exit
+elif [[ "$suite" == --inbox ]]; then
+  source scripts/db/agent_inbox_read_cases.sh
+  exit
+elif [[ "$suite" == --decision-settlement ]]; then
+  source scripts/db/agent_decision_settlement_cases.sh
+  exit
+elif [[ "$suite" == --sweeps ]]; then
+  source scripts/db/sweep_race_cases.sh
+  exit
+elif [[ "$suite" == --findings ]]; then
+  source scripts/db/finding_race_cases.sh
+  exit
+elif [[ "$suite" == --job-history ]]; then
+  source scripts/db/agent_job_history_race_cases.sh
+  exit
+elif [[ "$suite" == --sweep-metering ]]; then
+  source scripts/db/sweep_metering_race_cases.sh
+  exit
+fi
+
+member_claims="select set_config('request.jwt.claims', jsonb_build_object(
+  'sub', md5('member')::uuid, 'role', 'authenticated', 'is_anonymous', false,
+  'session_id', md5('member-session')::uuid)::text, true);"
+create_run="public.create_agent_run(md5('tenant')::uuid, md5('member')::uuid,
+  md5('member-grant')::uuid, '2026-01-01T00:00:00Z', 'compliance', 'compliance_obligations', md5('request')::uuid)"
+
+sql creator -c "begin; $member_claims set local role authenticated; select run_id from $create_run; rollback;" >/dev/null 2>&1 ||
+  fail 'The exact synthetic grant could not create a run in the rollback check.'
+
+# Pause after the revoker's first lock, before it can reach the membership.
+start_writer revoker "select id from public.companies where id = md5('tenant')::uuid for update;" \
+  'The revoker did not acquire the company lock.'
+
+sql creator 3>&- >/dev/null 2>&1 <<SQL &
+begin;
+$member_claims
+set local role authenticated;
+do \$\$
+begin
+  perform run_id from $create_run;
+  raise exception 'Stale grant created a run';
+exception when insufficient_privilege then
+  if sqlerrm <> 'Agent run authority unavailable' then raise; end if;
+end;
+\$\$;
+commit;
+SQL
+contender_pid=$!
+
+wait_for_blocker creator revoker 'Run creation did not wait behind the revoker.'
+
+cat >&3 <<'SQL'
+select set_config('request.jwt.claims',
+  jsonb_build_object('sub', md5('admin')::uuid, 'role', 'authenticated', 'is_anonymous', false)::text, true);
+set local role authenticated;
+select public.revoke_membership_access(md5('tenant')::uuid, md5('member-grant')::uuid, '2026-01-01T00:00:00Z', true);
+commit;
+\q
+SQL
+exec 3>&-
+wait "$writer_pid" || fail 'The approved revocation failed while the run was waiting.'
+writer_pid=''
+wait "$contender_pid" || fail 'The waiting run did not receive the expected authority denial.'
+contender_pid=''
+
+sql observer >/dev/null 2>&1 <<'SQL' || fail 'The revocation race left unexpected database state.'
+do $$
+begin
+  if exists (select 1 from public.memberships where id = md5('member-grant')::uuid)
+    or not exists (
+      select 1 from public.audit_log where company_id = md5('tenant')::uuid
+        and action = 'membership.revoke.approved' and resource_id = md5('member-grant')::uuid
+        and created_by = md5('admin')::uuid
+    )
+    or exists (select 1 from opencharter_private.agent_runs where company_id = md5('tenant')::uuid)
+  then
+    raise exception 'Expected committed revocation and no agent run';
+  end if;
+end;
+$$;
+SQL
+echo 'Run creation waited for the approved revocation and rejected the stale grant.'
+
+admin_grant="md5('tenant')::uuid, md5('admin')::uuid, md5('admin-grant')::uuid, '2026-01-01T00:00:00Z',
+  'compliance', 'compliance_obligations'"
+admin_claims="jsonb_build_object('sub', md5('admin')::uuid, 'role', 'authenticated',
+  'is_anonymous', false, 'session_id', md5('admin-session')::uuid)"
+history_run=$(sql setup 2>/dev/null <<SQL
+begin;
+select set_config('request.jwt.claims', ($admin_claims)::text, true) as claims \gset
+set local role authenticated;
+select run_id from public.create_agent_run($admin_grant, md5('history-request')::uuid);
+commit;
+SQL
+) || fail 'Could not create the synthetic history run.'
+[[ "$history_run" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] ||
+  fail 'The history run did not return a single run UUID.'
+
+# Install the manifest only within the observer transaction. The second call
+# exercises migration over the event already persisted by T08.
+check_manifest() {
+  local expected_sequence=$1 observed
+  observed=$(
+    {
+      printf '%s\n' 'begin;'
+      cat supabase/migrations/20261201004250_agent_journal_manifest.sql || exit 1
+      cat <<SQL
+set local role service_role;
+select run_status = 'queued' and committed_last_sequence = $expected_sequence
+  and through_sequence = $expected_sequence and next_after_sequence is null
+  and entries = case when $expected_sequence = 0 then '[]'::jsonb else jsonb_build_array(
+    jsonb_build_object('sequence', 1, 'payload_id', md5('history-payload')::uuid, 'purpose', 'checkpoint')
+  ) end
+from public.read_agent_run_manifest($admin_grant, '$history_run', $admin_claims, 0, null, 1);
+rollback;
+SQL
+    } | sql observer 3>&- 2>/dev/null
+  ) || fail 'The rollback-only manifest observer failed.'
+  [[ "$observed" == 't' ]] || fail 'The manifest did not match the committed history snapshot.'
+}
+
+append_event="set local role service_role;
+select * from public.append_agent_run_event($admin_grant, '$history_run', $admin_claims,
+  1, md5('history-payload')::uuid, 'checkpoint',
+  '{\"formatVersion\":1,\"nonce\":\"AAAAAAAAAAAAAAAA\",\"ciphertext\":\"\",\"tag\":\"AAAAAAAAAAAAAAAAAAAAAA\"}');"
+
+# Keep the first receipt uncommitted until the observer sees the exact retry waiting.
+start_writer appender "$append_event" 'The first history append did not reach its pause before commit.'
+sql retry 3>&- > "$work/retry.out" 2>/dev/null <<SQL &
+begin;
+$append_event
+commit;
+SQL
+contender_pid=$!
+wait_for_blocker retry appender 'The exact history retry did not wait behind the original append.'
+check_manifest 0
+
+printf '%s\n' 'commit;' '\q' >&3
+exec 3>&-
+wait "$writer_pid" || fail 'The original history append could not commit.'
+writer_pid=''
+wait "$contender_pid" || fail 'The waiting history retry did not return the original receipt.'
+contender_pid=''
+
+mapfile -t appender_output < "$work/appender.out"
+mapfile -t retry_output < "$work/retry.out"
+[[ ${#appender_output[@]} == 2 && ${#retry_output[@]} == 1 &&
+  -n "${appender_output[0]}" && "${appender_output[0]}" == "${retry_output[0]}" ]] ||
+  fail 'The history append and retry did not return identical single receipts.'
+
+stored_receipt=$(sql observer -v "run_id=$history_run" 2>/dev/null <<'SQL'
+select e.company_id, e.run_id, e.sequence, e.payload_id, e.purpose, r.actor_id, e.created_at
+from opencharter_private.agent_run_events as e
+join opencharter_private.agent_runs as r on r.company_id = e.company_id and r.id = e.run_id
+where e.company_id = md5('tenant')::uuid and e.run_id = :'run_id'::uuid;
+SQL
+) || fail 'Could not verify the stored history event.'
+[[ "$stored_receipt" == "${appender_output[0]}" ]] ||
+  fail 'The history run did not retain exactly one event matching the original receipt.'
+echo 'The overlapping history append returned the original receipt and retained one event.'
+check_manifest 1
+echo 'The journal manifest excluded the in-flight append and discovered the existing event after rollout.'
+
+budget_run=$(sql setup 2>/dev/null <<SQL
+begin;
+select set_config('request.jwt.claims', ($admin_claims)::text, true) as claims \gset
+set local role authenticated;
+select run_id from public.create_agent_run($admin_grant, md5('budget-request')::uuid);
+commit;
+SQL
+) || fail 'Could not create the competing synthetic budget run.'
+[[ "$budget_run" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ && "$budget_run" != "$history_run" ]] ||
+  fail 'The competing budget run did not return a distinct UUID.'
+
+reserving_call="public.reserve_agent_model_call($admin_grant, '$history_run', $admin_claims,
+  md5('budget-winner')::uuid, 4, 4, 100, 10, 10, 100, 100)"
+competing_call="public.reserve_agent_model_call($admin_grant, '$budget_run', $admin_claims,
+  md5('budget-contender')::uuid, 4, 4, 100, 10, 10, 100, 100)"
+
+# Each run fits on its own. Hold the first receipt until a second run reaches the lock.
+start_writer reserver "set local role service_role; select created from $reserving_call;" \
+  'The first reservation did not reach its pause before commit.'
+
+sql competing_reserver 3>&- >/dev/null 2>&1 <<SQL &
+begin;
+set local role service_role;
+do \$\$
+begin
+  perform created from $competing_call;
+  raise exception 'A competing reservation consumed the same balance';
+exception when invalid_parameter_value then
+  if sqlerrm <> 'Agent model monthly budget exhausted' then raise; end if;
+end;
+\$\$;
+commit;
+SQL
+contender_pid=$!
+wait_for_blocker competing_reserver reserver 'The competing reservation did not wait on the company budget.'
+
+printf '%s\n' 'commit;' '\q' >&3
+exec 3>&-
+wait "$writer_pid" || fail 'The original reservation could not commit.'
+writer_pid=''
+wait "$contender_pid" || fail 'The waiting reservation did not see the committed monthly charge.'
+contender_pid=''
+
+race_state=$(sql observer -v "first_run=$history_run" -v "second_run=$budget_run" 2>/dev/null <<'SQL'
+select (select count(*) from opencharter_private.agent_model_calls
+  where company_id = md5('tenant')::uuid) = 1
+  and exists (select 1 from opencharter_private.agent_model_calls
+    where company_id = md5('tenant')::uuid and run_id = :'first_run'::uuid
+      and call_id = md5('budget-winner')::uuid and state = 'reserved' and reserved_cost_usd_micros = 100)
+  and exists (select 1 from opencharter_private.agent_model_months
+    where company_id = md5('tenant')::uuid and accounted_usd_micros = 100)
+  and exists (select 1 from opencharter_private.agent_runs
+    where company_id = md5('tenant')::uuid and id = :'first_run'::uuid and reserved_cost_usd_micros = 100)
+  and exists (select 1 from opencharter_private.agent_runs
+    where company_id = md5('tenant')::uuid and id = :'second_run'::uuid and reserved_cost_usd_micros = 0);
+SQL
+) || fail 'Could not inspect the reservation race state.'
+[[ "$race_state" == t ]] || fail 'The reservation race did not leave exactly one charge and receipt.'
+echo 'Competing runs serialized and only one consumed the remaining monthly balance.'

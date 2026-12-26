@@ -68,6 +68,12 @@ const closed = {
 const target = { companyId, obligationId, revision: 1 };
 const evidence = { documentId, versionId };
 const selection = { obligationId };
+const actorMembership = {
+  company_id: companyId,
+  user_id: userId,
+  role: "member",
+  workspace_scopes: ["compliance"],
+};
 
 const version = {
   id: versionId,
@@ -192,6 +198,97 @@ it("requires a live verified default company and checks Compliance on every call
   expect(verified).toHaveBeenCalledTimes(7);
   expect(upstream).toHaveBeenCalledTimes(5);
 });
+
+it("uses the same checked transport for membership and controlled obligation reads", async () => {
+  const requestFetch = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json([actorMembership]))
+    .mockResolvedValueOnce(Response.json([row]))
+    .mockResolvedValueOnce(Response.json([actorMembership]))
+    .mockResolvedValueOnce(Response.json([row]));
+  const checkBeforeFetch = vi.fn();
+  const controls = {
+    companyId,
+    userId,
+    bearer,
+    signal: new AbortController().signal,
+    checkBeforeFetch,
+    requestFetch,
+  };
+
+  await expect(getObligation(selection, controls)).resolves.toMatchObject({
+    id: obligationId,
+  });
+  await expect(listObligations({}, controls)).resolves.toMatchObject({
+    items: [{ id: obligationId }],
+  });
+  expect(verified).toHaveBeenCalledTimes(2);
+  for (const [signal, check, transport] of verified.mock.calls) {
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(check).toBe(checkBeforeFetch);
+    expect(transport).toBe(requestFetch);
+  }
+  const paths = requestFetch.mock.calls.map(([url]) => (url as URL).pathname);
+  expect(paths).toEqual([
+    "/rest/v1/memberships",
+    "/rest/v1/obligations",
+    "/rest/v1/memberships",
+    "/rest/v1/obligations",
+  ]);
+  for (const [index, [url, options]] of requestFetch.mock.calls.entries()) {
+    expect((url as URL).searchParams.get("company_id")).toBe(`eq.${companyId}`);
+    expect(options).toMatchObject({
+      cache: "no-store",
+      redirect: "error",
+      signal: verified.mock.calls[Math.floor(index / 2)][0],
+      headers: { Authorization: bearer },
+    });
+    expect(checkBeforeFetch.mock.invocationCallOrder).toContain(
+      requestFetch.mock.invocationCallOrder[index] - 1,
+    );
+  }
+  expect(upstream).not.toHaveBeenCalled();
+});
+
+it.each([
+  { phase: "membership", requests: 1 },
+  { phase: "obligation", requests: 2 },
+])(
+  "withholds obligations if TLS becomes unsafe during the $phase read",
+  async ({ phase, requests }) => {
+    vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "1");
+    const checkBeforeFetch = () => {
+      if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0")
+        throw new Error("Synthetic dispatch denied");
+    };
+    const requestFetch = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(async () => {
+        if (phase === "membership")
+          vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+        return Response.json([actorMembership]);
+      })
+      .mockImplementationOnce(async () => {
+        vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+        return Response.json([row]);
+      });
+
+    const controls = {
+      companyId,
+      userId,
+      bearer,
+      signal: new AbortController().signal,
+      checkBeforeFetch,
+      requestFetch,
+    };
+    await expect(listObligations({}, controls)).rejects.toMatchObject({
+      code: "unavailable",
+      message: "The obligation operation is unavailable.",
+    });
+    expect(requestFetch).toHaveBeenCalledTimes(requests);
+    expect(upstream).not.toHaveBeenCalled();
+  },
+);
 
 it("rejects a different membership identity or expired verified session before reading obligations", async () => {
   respond([

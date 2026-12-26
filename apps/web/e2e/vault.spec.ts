@@ -117,9 +117,7 @@ test("a Record catalog and its immutable versions page with a keyboard at compac
   await page.goto("/record");
   await page.getByRole("button", { name: "Agent", exact: true }).press("Enter");
   await page.getByRole("link", { name: "Open vault" }).press("Enter");
-  await expect(
-    page.getByRole("heading", { name: "Agent activity" }),
-  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Agent panel" })).toBeVisible();
   const folders = page.getByRole("navigation", { name: "Folders" });
   const formation = folders.getByRole("link", { name: "Formation" });
   await formation.press("Enter");

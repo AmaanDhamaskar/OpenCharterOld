@@ -85,10 +85,21 @@ for (const role of Object.keys(roleCoverage) as MembershipRole[]) {
     const navigation = page.getByRole("navigation", {
       name: "Workspace navigation",
     });
-    await expect(navigation.getByRole("link")).toHaveCount(allowed.length + 1);
+    await expect(navigation.getByRole("link")).toHaveCount(allowed.length + 2);
     await expect(
       navigation.getByRole("link", { name: "My holdings" }),
     ).toHaveAttribute("href", "/holdings");
+
+    const historyLink = navigation.getByRole("link", {
+      name: "Agent run history",
+    });
+    await expect(historyLink).toHaveAttribute("href", "/agent-history");
+    await historyLink.click();
+    await expect(page).toHaveURL("/agent-history");
+    await expect(
+      page.getByRole("heading", { name: "Agent run history", exact: true }),
+    ).toBeVisible();
+    await expect(historyLink).toHaveAttribute("aria-current", "page");
 
     for (const path of allPaths) {
       const label = protectedPages[path];
@@ -146,7 +157,7 @@ for (const role of Object.keys(roleCoverage) as MembershipRole[]) {
 }
 
 test("signed-out visitors cannot open company routes", async ({ page }) => {
-  for (const path of allPaths) {
+  for (const path of [...allPaths, "/agent-history"]) {
     await page.goto(path);
     await expect(page).toHaveURL("/sign-in");
     await expect(
@@ -219,7 +230,7 @@ test("a user without a membership has no private workspace", async ({
     page.getByRole("heading", { name: "No workspace access" }),
   ).toBeVisible();
 
-  for (const path of allPaths) {
+  for (const path of [...allPaths, "/agent-history"]) {
     await page.goto(path);
     await expect(page).toHaveURL("/");
     await expect(
@@ -275,9 +286,7 @@ test("desktop navigation, inbox tabs and keyboard palette work within the assign
 
   const agent = page.getByRole("button", { name: "Agent", exact: true });
   await agent.click();
-  await expect(
-    page.getByRole("heading", { name: "Agent activity" }),
-  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Agent panel" })).toBeVisible();
   await page.keyboard.press("Control+k");
   await search.fill("Vault");
   await expect(palette.getByRole("option", { name: "Vault" })).toBeVisible();
@@ -294,11 +303,15 @@ test("desktop navigation, inbox tabs and keyboard palette work within the assign
   await expect(
     page.getByRole("heading", { name: "Company record", exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Agent activity" }),
-  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Agent panel" })).toBeVisible();
 
+  const signOutRequest = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/record",
+  );
   await page.getByRole("button", { name: "Sign out" }).click();
+  await signOutRequest;
   await expect(page).toHaveURL("/sign-in");
   await page.goto("/vault");
   await expect(page).toHaveURL("/sign-in");
@@ -320,7 +333,7 @@ test("the agent panel stays open when following a breadcrumb", async ({
   );
   await page.goto("/legal/privileged");
   await page.getByRole("button", { name: "Agent", exact: true }).click();
-  const agentPanel = page.getByRole("heading", { name: "Agent activity" });
+  const agentPanel = page.getByRole("region", { name: "Agent panel" });
   await expect(agentPanel).toBeVisible();
 
   const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
@@ -351,7 +364,7 @@ test("mobile drawer exposes scoped navigation without horizontal overflow", asyn
   await expect(page).toHaveURL("/inbox", { timeout: 20_000 });
 
   await page.getByRole("button", { name: "Agent", exact: true }).click();
-  const agentPanel = page.getByRole("heading", { name: "Agent activity" });
+  const agentPanel = page.getByRole("region", { name: "Agent panel" });
   await expect(agentPanel).toBeVisible();
 
   const trigger = page.getByRole("button", { name: "Navigation", exact: true });
@@ -366,6 +379,7 @@ test("mobile drawer exposes scoped navigation without horizontal overflow", asyn
     "Inbox",
     "Fundraising",
     "My holdings",
+    "Agent run history",
   ]);
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
@@ -376,6 +390,14 @@ test("mobile drawer exposes scoped navigation without horizontal overflow", asyn
   await expect(drawer).toBeHidden();
   await expect(page.getByRole("tab", { name: "Investor CRM" })).toBeVisible();
   await expect(agentPanel).toBeVisible();
+
+  await trigger.click();
+  await navigation.getByRole("link", { name: "Agent run history" }).click();
+  await expect(page).toHaveURL("/agent-history");
+  await expect(drawer).toBeHidden();
+  await expect(
+    page.getByRole("heading", { name: "Agent run history", exact: true }),
+  ).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,

@@ -104,6 +104,7 @@ test("reads the dated cap table and exact evidence at compact width", async ({
   await expect(workflows.getByRole("link")).toHaveText([
     "Plans and grants",
     "Open timeline",
+    "Equity findings",
     "Open vault",
     "Equity downloads",
     "Equity setup",

@@ -2,8 +2,8 @@ import "server-only";
 import { membershipRoleSchema, workspaceScopesSchema } from "@opencharter/core";
 import { cache } from "react";
 import { z } from "zod";
-import { companyIdSchema } from "./access-inputs";
-import { createSessionClient } from "./supabase";
+import { companyIdSchema } from "./access-inputs.ts";
+import { createSessionClient } from "./supabase.ts";
 
 const membershipSchema = z.object({
   company_id: z.guid(),
@@ -15,8 +15,13 @@ const membershipSchema = z.object({
 async function verifySession(
   signal?: AbortSignal,
   checkBeforeFetch?: () => void,
+  requestFetch?: typeof fetch,
 ) {
-  const client = await createSessionClient(signal, checkBeforeFetch);
+  const client = await createSessionClient(
+    signal,
+    checkBeforeFetch,
+    requestFetch,
+  );
   if (!client) return null;
   const { data, error } = await client.auth.getUser();
   return error || !data.user ? null : { client, user: data.user };
@@ -68,6 +73,26 @@ export const getSessionMembership = cache(async (companyId: string) => {
   return session ? loadSessionMembership(session, companyId) : null;
 });
 
+/** Read the page's company membership using one verified, request-local client. */
+export async function readVerifiedWorkspaceSession(
+  signal: AbortSignal,
+  checkBeforeFetch: () => void,
+  requestFetch: typeof fetch,
+) {
+  const session = await verifySession(signal, checkBeforeFetch, requestFetch);
+  if (!session) return null;
+
+  const companyId = await loadDefaultCompanyId(session);
+  const membership = companyId
+    ? await loadSessionMembership(session, companyId)
+    : null;
+  const { id, is_anonymous } = session.user;
+  return {
+    user: { id, is_anonymous },
+    membership: membership?.company_id === companyId ? membership : null,
+  };
+}
+
 const workerCredentialSchema = z.object({
   access_token: z
     .string()
@@ -83,8 +108,9 @@ async function getWorkerSession(
   signal: AbortSignal,
   checkBeforeFetch: (() => void) | undefined,
   requireEquityIdentity: boolean,
+  requestFetch?: typeof fetch,
 ) {
-  const verified = await verifySession(signal, checkBeforeFetch);
+  const verified = await verifySession(signal, checkBeforeFetch, requestFetch);
   signal.throwIfAborted();
   if (
     !verified ||
@@ -142,15 +168,17 @@ async function getWorkerSession(
 export function getPrivateWorkerSession(
   signal: AbortSignal,
   checkBeforeFetch?: () => void,
+  requestFetch?: typeof fetch,
 ) {
-  return getWorkerSession(signal, checkBeforeFetch, false);
+  return getWorkerSession(signal, checkBeforeFetch, false, requestFetch);
 }
 
 export function getEquityWorkerSession(
   signal: AbortSignal,
   checkBeforeFetch: () => void,
+  requestFetch?: typeof fetch,
 ) {
-  return getWorkerSession(signal, checkBeforeFetch, true);
+  return getWorkerSession(signal, checkBeforeFetch, true, requestFetch);
 }
 
 async function loadScopedWorkerSession(
@@ -176,15 +204,22 @@ async function loadScopedWorkerSession(
   } as const;
 }
 
-export async function getVaultSession(signal: AbortSignal) {
-  return loadScopedWorkerSession(await getPrivateWorkerSession(signal));
+export async function getVaultSession(
+  signal: AbortSignal,
+  checkBeforeFetch?: () => void,
+  requestFetch?: typeof fetch,
+) {
+  return loadScopedWorkerSession(
+    await getPrivateWorkerSession(signal, checkBeforeFetch, requestFetch),
+  );
 }
 
 export async function getEquityLedgerSession(
   signal: AbortSignal,
   checkBeforeFetch: () => void,
+  requestFetch?: typeof fetch,
 ) {
   return loadScopedWorkerSession(
-    await getEquityWorkerSession(signal, checkBeforeFetch),
+    await getEquityWorkerSession(signal, checkBeforeFetch, requestFetch),
   );
 }

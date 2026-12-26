@@ -17,11 +17,15 @@ import {
   type ReviewResponse,
 } from "@opencharter/core";
 import { z } from "zod";
-import { supabaseConfig } from "../auth/config";
-import { getVaultSession } from "../auth/session";
-import { vaultIdSchema } from "./browse-inputs";
-import { VaultError, vaultJson } from "./index";
-import { getVaultVersion } from "./listing";
+import { supabaseConfig } from "../auth/config.ts";
+import { getVaultSession } from "../auth/session.ts";
+import { vaultIdSchema } from "./browse-inputs.ts";
+import { VaultError, vaultJson, type VaultRequestTransport } from "./index.ts";
+import { getVaultVersion } from "./listing.ts";
+
+const currentReviewRequestSchema = reviewRequestSchema.extend({
+  currentOnly: z.literal(true),
+});
 
 const targetSchema = reviewRequestSchema.omit({ page: true }).extend({
   companyId: vaultIdSchema,
@@ -67,14 +71,39 @@ function failure(error: unknown): Failure {
   return { ok: false, code: "unavailable" };
 }
 
+const extractable = new Set([
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+]);
+
+export function matchesCurrentVaultTermReviewVersion(
+  selection: NonNullable<Awaited<ReturnType<typeof getVaultVersion>>>,
+  expected: { versionId: string; title: string },
+) {
+  return (
+    selection.document.head.id === expected.versionId &&
+    selection.document.title === expected.title &&
+    extractable.has(selection.version.media_type)
+  );
+}
+
 async function selectVisibleVersion(
   target: z.output<typeof targetSchema>,
   signal: AbortSignal,
+  {
+    expectedBearer,
+    checkBeforeFetch,
+    requestFetch,
+  }: VaultRequestTransport & { expectedBearer?: string } = {},
 ) {
   const { companyId, userId, workspaceScope, documentId, versionId } = target;
   const controls = {
     expectedCompanyId: companyId,
     expectedUserId: userId,
+    expectedBearer,
+    checkBeforeFetch,
+    requestFetch,
     signal,
   };
   const selected = await getVaultVersion(
@@ -163,6 +192,7 @@ export async function readVaultTermReview(
   displayed: VaultTermReviewTarget,
   page: unknown,
   signal = new AbortController().signal,
+  current?: VaultRequestTransport & { expectedBearer: string; title: string },
 ): Promise<ReviewResult> {
   const target = targetSchema.safeParse(displayed);
   if (!target.success) return { ok: false, code: "invalid_request" };
@@ -175,17 +205,27 @@ export async function readVaultTermReview(
   if (!request.success) return { ok: false, code: "invalid_request" };
 
   try {
-    const { controls } = await selectVisibleVersion(target.data, signal);
+    const selection = await selectVisibleVersion(target.data, signal, current);
+    if (
+      current &&
+      !matchesCurrentVaultTermReviewVersion(selection, {
+        versionId,
+        title: current.title,
+      })
+    ) {
+      return { ok: false, code: "not_found" };
+    }
     const review = await vaultJson(
       "review",
-      request.data,
-      reviewRequestSchema,
+      current ? { ...request.data, currentOnly: true } : request.data,
+      current ? currentReviewRequestSchema : reviewRequestSchema,
       reviewResponseSchema,
-      controls,
+      selection.controls,
     );
     if (
       !hasValidReviewState(review) ||
-      !matchesReviewResponse(review, request.data, target.data)
+      !matchesReviewResponse(review, request.data, target.data) ||
+      (current && (!review.isCurrent || review.status !== "ready"))
     ) {
       throw new VaultError("invalid_response");
     }

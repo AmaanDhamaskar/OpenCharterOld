@@ -1,10 +1,10 @@
 import "server-only";
 
 import { z } from "zod";
-import { supabaseConfig } from "../auth/config";
-import { getVaultSession } from "../auth/session";
-import { VaultError } from "../vault";
-import { grantsCompliance, membershipRow } from "./schemas";
+import { supabaseConfig } from "../auth/config.ts";
+import { getVaultSession } from "../auth/session.ts";
+import { VaultError, type VaultRequestTransport } from "../vault/index.ts";
+import { grantsCompliance, membershipRow } from "./schemas.ts";
 
 const messages = {
   invalid_request: "Check the obligation fields and try again.",
@@ -21,8 +21,11 @@ const messages = {
 type ErrorCode = keyof typeof messages;
 
 export class ObligationError extends Error {
-  constructor(readonly code: ErrorCode) {
+  readonly code: ErrorCode;
+
+  constructor(code: ErrorCode) {
     super(messages[code]);
+    this.code = code;
     this.name = "ObligationError";
   }
 }
@@ -102,15 +105,34 @@ type Resource =
   | "rpc/save_obligation"
   | "rpc/close_obligation";
 
-async function openComplianceSession() {
-  const signal = AbortSignal.timeout(10_000);
+export type ComplianceReadControls = VaultRequestTransport & {
+  readonly companyId: string;
+  readonly userId: string;
+  readonly bearer: string;
+  readonly signal: AbortSignal;
+};
+
+async function openComplianceSession(controls?: ComplianceReadControls) {
+  const { checkBeforeFetch, requestFetch } = controls ?? {};
+  const timeout = AbortSignal.timeout(10_000);
+  const signal = controls
+    ? AbortSignal.any([controls.signal, timeout])
+    : timeout;
   const config = supabaseConfig();
   if (!config) throw new ObligationError("unavailable");
   const { url: origin, key } = config;
-  const session = await getVaultSession(signal);
+  const session = await getVaultSession(signal, checkBeforeFetch, requestFetch);
   if (session.status !== "authorized")
     throw new ObligationError(session.status);
   const { companyId, userId, bearer, expiry } = session;
+  if (
+    controls &&
+    (companyId !== controls.companyId ||
+      userId !== controls.userId ||
+      bearer !== controls.bearer)
+  ) {
+    throw new ObligationError("forbidden");
+  }
 
   function requireLiveSession() {
     if (expiry <= Date.now()) throw new ObligationError("unauthenticated");
@@ -125,7 +147,9 @@ async function openComplianceSession() {
     requireLiveSession();
     const url = new URL(`/rest/v1/${resource}`, origin);
     url.search = params.toString();
-    const response = await fetch(url, {
+    const body = payload === undefined ? undefined : JSON.stringify(payload);
+    checkBeforeFetch?.();
+    const response = await (requestFetch ?? fetch)(url, {
       cache: "no-store",
       redirect: "error",
       method: payload === undefined ? "GET" : "POST",
@@ -137,7 +161,7 @@ async function openComplianceSession() {
         Prefer: "timezone=UTC",
         ...(payload !== undefined && { "Content-Type": "application/json" }),
       },
-      body: payload === undefined ? undefined : JSON.stringify(payload),
+      body,
       signal,
     });
     const data = await readJson(response);
@@ -180,11 +204,13 @@ export type ComplianceSession = Awaited<
 
 export async function withComplianceSession<T>(
   operation: (session: ComplianceSession) => Promise<T> | T,
+  controls?: ComplianceReadControls,
 ) {
   try {
-    const session = await openComplianceSession();
+    const session = await openComplianceSession(controls);
     const result = await operation(session);
     session.requireLiveSession();
+    controls?.checkBeforeFetch?.();
     return result;
   } catch (error) {
     if (error instanceof ObligationError) throw error;

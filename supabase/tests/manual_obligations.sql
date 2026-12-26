@@ -374,7 +374,14 @@ begin
     where company_id = %L and id = %L', pg_temp.obligation_id('receipt-3'), home, current_setting('opencharter.obligation_primary')),
     '55000', 'completed evidence protected at storage boundary', 'Completed obligation is immutable');
   perform pg_temp.obligation_reject(format('delete from public.obligations where company_id = %L', home), '55000', 'retain occurrences');
-  perform pg_temp.obligation_reject('truncate public.obligations', '55000', 'retain occurrences on truncate');
+  -- Referencing tables can reject the statement before the history trigger runs.
+  perform pg_temp.obligation_assert(exists (
+    select 1 from pg_catalog.pg_trigger as t
+    where t.tgrelid = 'public.obligations'::regclass and t.tgname = 'obligations_keep_occurrences'
+      and (t.tgtype & 35) = 34 and t.tgenabled = 'O' and not t.tgisinternal
+      and t.tgqual is null and t.tgnargs = 0
+      and t.tgfoid = 'opencharter_private.reject_history_mutation()'::regprocedure
+  ), 'retain occurrences with an unconditional before truncate guard');
   perform pg_temp.obligation_reject(format('update public.events set payload = ''{}'' where company_id = %L', home), '55000', 'history immutable');
   perform pg_temp.obligation_reject(format('delete from public.events where company_id = %L', home), '55000', 'history retained');
   perform pg_temp.obligation_reject('truncate public.events', '55000', 'history retained on truncate');

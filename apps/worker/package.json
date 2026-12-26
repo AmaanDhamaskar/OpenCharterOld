@@ -6,10 +6,11 @@
   "type": "module",
   "scripts": {
     "dev": "sh scripts/dev.sh",
-    "start": "node --env-file-if-exists=../../.env.local src/index.ts",
+    "start": "node src/start.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@opencharter/agent": "workspace:*",
     "@opencharter/core": "workspace:*",
     "@opencharter/equity": "workspace:*",
     "@opencharter/signing": "workspace:*",

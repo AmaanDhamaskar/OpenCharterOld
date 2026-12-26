@@ -18,33 +18,37 @@ import {
   vi,
 } from "vitest";
 import { proxy } from "../../proxy";
+import { getEquityLedgerSession, getVaultSession } from "./session";
 import { createSessionClient } from "./supabase";
 
+const { requestCookies } = vi.hoisted(() => ({ requestCookies: vi.fn() }));
 vi.mock("server-only", () => ({}));
-vi.mock("next/headers", () => ({
-  cookies: async () => ({ getAll: () => [], set: () => {} }),
-}));
+vi.mock("next/headers", () => ({ cookies: requestCookies }));
 
 const apiKey = "synthetic-api-key";
 const login = { email: "member@example.test", password: "synthetic-password" };
 const user = { id: "00000000-0000-4000-8000-000000000001" };
 const deadline = () => new AbortController().signal;
 
-function session() {
-  const expiresAt = Math.floor(Date.now() / 1_000) + 3_600;
+function session(sessionUser = user, expiresIn = 3_600) {
+  const expiresAt = Math.floor(Date.now() / 1_000) + expiresIn;
   const header = Buffer.from(JSON.stringify({ alg: "HS256" })).toString(
     "base64url",
   );
-  const claims = Buffer.from(JSON.stringify({ exp: expiresAt })).toString(
-    "base64url",
-  );
+  const claims = Buffer.from(
+    JSON.stringify({
+      exp: expiresAt,
+      role: "authenticated",
+      sub: sessionUser.id,
+    }),
+  ).toString("base64url");
   return {
     access_token: `${header}.${claims}.fixture`,
     refresh_token: "synthetic-refresh-token",
-    expires_in: 3_600,
+    expires_in: expiresIn,
     expires_at: expiresAt,
     token_type: "bearer",
-    user,
+    user: sessionUser,
   };
 }
 
@@ -111,6 +115,10 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
+  requestCookies.mockReset().mockResolvedValue({
+    getAll: () => [],
+    set: () => {},
+  });
   requests.length = 0;
   otherOriginRequests.length = 0;
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", origin);
@@ -252,3 +260,218 @@ it.each(["direct", "same-origin", "different-origin"])(
     );
   },
 );
+
+const member = { ...user, is_anonymous: false };
+const companyId = "00000000-0000-4000-8000-000000000002";
+
+function useCookieSession(signedIn: ReturnType<typeof session>) {
+  const name = "sb-127-auth-token";
+  const encoded = Buffer.from(JSON.stringify(signedIn)).toString("base64url");
+  const jar = new Map([[name, `base64-${encoded}`]]);
+  const set = vi.fn((name: string, value: string) => jar.set(name, value));
+  requestCookies.mockResolvedValueOnce({
+    getAll: () => Array.from(jar, ([name, value]) => ({ name, value })),
+    set,
+  });
+  return set;
+}
+
+function workerTransport(
+  signedIn: ReturnType<typeof session>,
+  companyId: string,
+) {
+  return vi.fn<typeof fetch>(async (input) => {
+    const { pathname } = new URL(String(input));
+    switch (pathname) {
+      case "/auth/v1/token":
+        return Response.json(signedIn);
+      case "/auth/v1/user":
+        return Response.json(signedIn.user);
+      case "/rest/v1/rpc/get_default_company_id":
+        return Response.json(companyId);
+      case "/rest/v1/memberships":
+        return Response.json([
+          {
+            company_id: companyId,
+            role: "member",
+            workspace_scopes: ["record"],
+            companies: { name: "Fictional company" },
+          },
+        ]);
+      default:
+        throw new Error("Unexpected fixture request");
+    }
+  });
+}
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+describe("request-local verified session transport", () => {
+  it("uses one guarded fetch for refresh, Auth and tenant reads", async () => {
+    const expired = session(member, -3_600);
+    const refreshed = session(member);
+    const setCookie = useCookieSession(expired);
+    const signal = deadline();
+    const check = vi.fn();
+    const requestFetch = workerTransport(refreshed, companyId);
+    const ambientFetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected platform fetch"));
+
+    await expect(
+      getEquityLedgerSession(signal, check, requestFetch),
+    ).resolves.toEqual({
+      status: "authorized",
+      bearer: `Bearer ${refreshed.access_token}`,
+      expiry: refreshed.expires_at * 1_000,
+      companyId,
+      userId: member.id,
+    });
+
+    expect(
+      requestFetch.mock.calls.map(([input, init]) => [
+        new URL(String(input)).pathname,
+        init?.method,
+      ]),
+    ).toEqual([
+      ["/auth/v1/token", "POST"],
+      ["/auth/v1/user", "GET"],
+      ["/auth/v1/user", "GET"],
+      ["/rest/v1/rpc/get_default_company_id", "POST"],
+      ["/rest/v1/memberships", "GET"],
+    ]);
+    expect(check.mock.invocationCallOrder).toEqual(
+      requestFetch.mock.invocationCallOrder.map((order) => order - 1),
+    );
+    for (const [, init] of requestFetch.mock.calls) {
+      expect(init).toMatchObject({ cache: "no-store", redirect: "error" });
+      expect(init?.signal).toBe(signal);
+      expect(new Headers(init?.headers).get("apikey")).toBe(apiKey);
+    }
+    expect(requestFetch.mock.calls[0]?.[1]?.body).toContain(
+      expired.refresh_token,
+    );
+    for (const [, init] of requestFetch.mock.calls.slice(1)) {
+      expect(new Headers(init?.headers).get("authorization")).toBe(
+        `Bearer ${refreshed.access_token}`,
+      );
+    }
+    const membershipUrl = new URL(String(requestFetch.mock.calls[4]?.[0]));
+    expect(membershipUrl.searchParams.get("user_id")).toBe(`eq.${member.id}`);
+    expect(membershipUrl.searchParams.get("company_id")).toBe(
+      `eq.${companyId}`,
+    );
+    expect(setCookie).toHaveBeenCalledWith(
+      "sb-127-auth-token",
+      expect.stringMatching(/^base64-/u),
+      expect.objectContaining({ httpOnly: true, sameSite: "lax" }),
+    );
+    expect(ambientFetch).not.toHaveBeenCalled();
+  });
+
+  it("refuses the next dispatch after an Auth wait", async () => {
+    const signedIn = session(member);
+    useCookieSession(signedIn);
+    const started = deferred();
+    const release = deferred();
+    const requestFetch = workerTransport(signedIn, companyId);
+    requestFetch.mockImplementationOnce(async () => {
+      started.resolve();
+      await release.promise;
+      return Response.json(member);
+    });
+    let allowed = true;
+    const check = vi.fn(() => {
+      if (!allowed) throw new Error("Fixture dispatch blocked");
+    });
+
+    const pending = getVaultSession(deadline(), check, requestFetch);
+    await started.promise;
+    allowed = false;
+    release.resolve();
+
+    await expect(pending).resolves.toEqual({ status: "unauthenticated" });
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(requestFetch).toHaveBeenCalledOnce();
+  });
+
+  it("isolates transports and cookies across overlapping calls", async () => {
+    const otherMember = {
+      id: "00000000-0000-4000-8000-000000000003",
+      is_anonymous: false,
+    };
+    const otherCompanyId = "00000000-0000-4000-8000-000000000004";
+    const firstSession = session(member);
+    const secondSession = session(otherMember);
+    useCookieSession(firstSession);
+    useCookieSession(secondSession);
+    const started = deferred();
+    const release = deferred();
+    const firstFetch = workerTransport(firstSession, companyId);
+    const secondFetch = workerTransport(secondSession, otherCompanyId);
+    const firstCheck = vi.fn();
+    const secondCheck = vi.fn();
+    firstFetch.mockImplementationOnce(async () => {
+      started.resolve();
+      await release.promise;
+      return Response.json(member);
+    });
+
+    const first = getVaultSession(deadline(), firstCheck, firstFetch);
+    await started.promise;
+    try {
+      await expect(
+        getEquityLedgerSession(deadline(), secondCheck, secondFetch),
+      ).resolves.toMatchObject({
+        status: "authorized",
+        userId: otherMember.id,
+        companyId: otherCompanyId,
+        bearer: `Bearer ${secondSession.access_token}`,
+      });
+    } finally {
+      release.resolve();
+    }
+    await expect(first).resolves.toMatchObject({
+      status: "authorized",
+      userId: member.id,
+      companyId,
+      bearer: `Bearer ${firstSession.access_token}`,
+    });
+    expect(firstCheck).toHaveBeenCalledTimes(4);
+    expect(secondCheck).toHaveBeenCalledTimes(4);
+    for (const [transport, signedIn] of [
+      [firstFetch, firstSession],
+      [secondFetch, secondSession],
+    ] as const) {
+      expect(transport).toHaveBeenCalledTimes(4);
+      for (const [, init] of transport.mock.calls) {
+        expect(new Headers(init?.headers).get("authorization")).toBe(
+          `Bearer ${signedIn.access_token}`,
+        );
+      }
+    }
+  });
+
+  it("keeps fetch failures on the supplied transport", async () => {
+    useCookieSession(session(member));
+    const requestFetch = vi
+      .fn<typeof fetch>()
+      .mockRejectedValue(new Error("Fixture transport failure"));
+    const ambientFetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected platform fetch"));
+
+    await expect(
+      getVaultSession(deadline(), undefined, requestFetch),
+    ).resolves.toEqual({ status: "unauthenticated" });
+
+    expect(requestFetch).toHaveBeenCalledOnce();
+    expect(ambientFetch).not.toHaveBeenCalled();
+  });
+});

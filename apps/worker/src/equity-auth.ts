@@ -5,7 +5,10 @@ import {
 } from "@opencharter/core";
 import { z } from "zod";
 import { verifyEquityUser } from "./equity-session.ts";
-import { createVaultSessionRequest } from "./vault-auth.ts";
+import {
+  createVaultSessionRequest,
+  type VaultSessionMode,
+} from "./vault-auth.ts";
 
 const guid = z.guid().refine((value) => value === value.toLowerCase());
 const memberships = z
@@ -42,8 +45,9 @@ export type EquityAuthorizer = (
 
 export function createSupabaseEquityAuthorizer(
   env: NodeJS.ProcessEnv,
+  mode?: VaultSessionMode,
 ): EquityAuthorizer | null {
-  const request = createVaultSessionRequest(env);
+  const request = createVaultSessionRequest(env, mode);
   if (!request) return null;
 
   return async ({ company_id, actor_id }, accessToken, signal) => {
