@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T142-ledger-agent-transport |
 | Base | milestone/M3 |
 | Depends on | T138, T139, T140, T141, T144 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T141 inventory identified a separate credentialed page path in the Node-only core reader. Verify it after the shared worker and web guards.
 
 - todo — Also depends on M3-T144. Use the isolated request helper for Agent ledger reads.
+
+- in_progress — Use T144 for every credentialed Agent ledger page and evidence request. Bind T145 for web Equity sessions. Preserve independent Equity behavior.
