@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T01-signing-boundaries |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -60,3 +60,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #401 at d9a9a42. Hosted run 51956632050 passed. Independent review assigned. Round 3 verifies exact appointment, person, contact revision and mailbox through the final transaction.
 
 - in_review — APPROVE. Hosted run 51956632050 passed. Round 3 approved. The design requires authoritative director contact versions and exact export bindings. Implementation and runtime verification follow.
+
+- done — PR #401 squash-merged at e631b23. Round 3 approved. The design requires authoritative director contact versions and exact export bindings. Implementation and runtime verification follow.
