@@ -60,15 +60,22 @@ font, CMap and Wasm fetching. Keep parser and draw code away from the frame and 
 
 Build a sealed-only PDF.js display adapter from the pinned source with these requirements.
 
-- Start the disposable native parser and renderer workers in the frame. Await
-  `PDFWorker.promise` and check that `port` is the frame's native `Worker`, since the stock
-  parser can enter fake-worker mode. Supply that exact parser to `getDocument`. Supply one
-  caller-owned native renderer worker using `GlobalWorkerOptions.rendererPorts`, with no
-  `rendererSrc` fallback. In the adapter, require the renderer capability, identity and
-  version-matched ready handshake within the startup deadline. Gate the parser's
-  `GetDocRequest` for the supplied `data` on both ready workers. The upstream
-  `getDocument` waits only for parser startup.
-  [Parser startup](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/api.js#L2155-L2264) · [Document setup](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/api.js#L330-L429) · [Renderer handshake](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/renderer_worker_proxy.js#L427-L505)
+- Start fresh native parser and renderer workers from the pinned bundles. Verify that
+  the parser's `PDFWorker.port` is the exact native `Worker` created for this job. Stock
+  PDF.js resolves `PDFWorker.promise` immediately for a supplied port and ignores its
+  `ready` message. Patch the supplied-port path to wait for the actual parser's `ready`
+  message with its typed-array transfer probe, sent after the parser installs its handlers.
+  Then require an acknowledgement to a fresh per-job challenge from a probe handler installed
+  by that same parser setup. Validate the echoed challenge and pinned parser build identity
+  on the same native worker before resolving readiness. The probe carries no document data.
+  Supply that exact parser to `getDocument`. Supply one caller-owned native renderer worker
+  through `GlobalWorkerOptions.rendererPorts` with no `rendererSrc` fallback. Require a
+  version-matched renderer handshake and supported capabilities on that worker as well.
+  Within a bounded startup deadline, require both handshakes before calling `getDocument`
+  with `data` and enforce the same gate at the `GetDocRequest` transfer. Reject a missing
+  or mismatched acknowledgement, worker error or timeout with `processing_unavailable`.
+  Disable fake-parser fallback in the sealed build.
+  [Supplied-port initialization](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/api.js#L2184-L2191) · [Parser handlers](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/core/worker.js#L73-L77) · [Parser ready message](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/core/worker.js#L1120-L1127) · [Document transfer](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/api.js#L420-L428) · [Renderer handshake](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/renderer_worker_proxy.js#L427-L505)
 - In the sealed build, require a renderer task and successful `InitializeGraphics`
   acknowledgement for each page. Replace the frame-thread graphics initialization and
   operator execution branches with rejection. Treat a missing task, false initialization
@@ -153,10 +160,12 @@ Reserve up to 32 KiB for DER including the selected chain, and reject oversized 
 Write only the encoded DER and zero padding inside the reserved hex token. Require a canonical
 DER object with only the permitted trailing zero padding. Recompute the covered digest and the
 whole-file SHA-256 before release. Treat them as different evidence.
-Standard mode computes and verifies both in the isolated worker. The completed artifact and
-certificate of completion remain separately protected. The certificate of completion records
-the ordered document hashes, recorded signers, UTC times and IP provenance under the
-authorized audit evidence policy. It does not change the signed PDF bytes.
+Standard mode computes and verifies both in the isolated worker. The private finalizer
+records issuance evidence for each ordered document slot and commits it with the completed
+artifact set, finalization and certificate references. The completed artifact and certificate
+of completion remain separately protected. The certificate of completion records the ordered
+document hashes, recorded signers, UTC times and IP provenance under the authorized audit
+evidence policy. It does not change the signed PDF bytes.
 
 ### Sealed mode
 
@@ -198,10 +207,10 @@ out-of-band passphrase handoff.
    event head, approved document grant versions, ordered opaque document IDs, their SHA-256
    covered digests, encrypted candidate versions, seal profile, certificate fingerprint and
    an expiring finalization nonce. Keep signer and PDF plaintext outside the manifest.
-   Require the current authorized sender and all required signers to explicitly confirm the
-   same manifest and ordered digest set in their own authenticated browser sessions. Before
-   releasing a candidate, verify the current common grants and the requester's exact document
-   grant, session, purpose and stage.
+   Require the current authorized administrator to separately authorize sealing and all
+   required signers to explicitly confirm the same manifest and ordered digest set in their own
+   authenticated browser sessions. Before releasing a candidate, verify the current common
+   grants and the requester's exact document grant, session, purpose and stage.
    Each confirmer decrypts the same frozen set under those grants, checks it against the
    pinned plan and approvals, validates the candidate profile, recomputes each digest and
    reviews the rendered pages. Changes to versions, recipients, document grants, order,
@@ -218,11 +227,14 @@ out-of-band passphrase handoff.
    exchange offers no key selection, CMS attributes, algorithm, generic digest, signature or
    key-operation endpoint. Reject stale, replayed, omitted, duplicated and swapped documents
    and cross-envelope or cross-company requests. Use a dedicated document-seal key, separate
-   from other purposes. Render only bounded CMS responses and expose the derived receipt only
-   to an authorized browser on the same operation. Reuse an exact durable receipt across
-   retries. Stage all document receipts together. If a crash occurs before recording a
-   result, resume the identical authorization under a single owner and never publish results
-   from competing attempts.
+   from other purposes. Return only bounded CMS responses and a scoped receipt to an authorized
+   browser on the same operation. Store each immutable issuance receipt from the worker's
+   successful operation keyed to the exact company, envelope, review revision, finalization,
+   document slot and document ID. Record the manifest commitment, authorized covered-byte
+   digest, seal profile and selected leaf certificate fingerprint. Reuse an exact durable
+   receipt across retries. Stage all document receipts together. If a crash occurs before
+   recording a result, resume the identical authorization under a single owner and never
+   publish results from competing attempts.
 4. **Assemble and release.** The authorized browser checks each receipt against the frozen
    candidate, certificate and manifest, inserts CMS within the reservation and verifies the
    resulting local artifact. Encrypt that exact final file and submit the ciphertext and
@@ -234,9 +246,6 @@ out-of-band passphrase handoff.
    revoked or narrowed grant blocks release for the attempt, including retry delivery. Store
    retry receipts and enforce grants on event and export reads. Keep partial or revoked results
    unreachable by the service. Copies already released remain available to their holders.
-   On download the browser checks the encrypted artifact's context and the recorded hash,
-   then independently checks PDF coverage, CMS integrity and the expected certificate. Only
-   display a locally verified result after these checks pass.
 
 The server can attest current authorization and recorded approval, email-code authentication,
 consent and signature confirmations, the exact commitments and ciphertext revisions received,
@@ -252,7 +261,8 @@ independent PDF verification, or the evidence of the people's actions.
 ## Verify a downloaded PDF independently
 
 Use a fresh read of the exported file as the verifier's only PDF input. Give the bounded,
-offline PDFBox 3.0.7 child no key, writable runtime or application session access. Open
+offline PDFBox 3.0.7 child on the pinned Eclipse Temurin JRE no key, writable runtime or
+application session access. Open
 a bounded random-access buffer with `PDFParser.parse(false)`. Require exactly one signature
 field and one signature dictionary through the document catalog. Read the resolved signature's
 `getByteRange()` and `getContents()` and cross-check them with an independent byte-level
@@ -285,7 +295,8 @@ the browser uses its constrained local parser and PKI.js. Use the PDFBox and Ope
 for exports opened by authorized receivers or synthetic offline tests.
 [CMS verification options](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man1/openssl-cms.pod.in#L524-L567) · [CAdES option constraints](https://github.com/openssl/openssl/blob/openssl-3.5.10/apps/cms.c#L809-L820)
 
-Report integrity, whole-file receipt match and certificate trust separately. Trust requires a
+Report PDF and CMS integrity, authorized issuance binding, whole-file receipt match and
+certificate trust as separate results. Trust requires a
 locally configured root or explicit out-of-band leaf pin, compatible key usage and policy,
 validity at the evaluated time and applicable revocation evidence. For chain verification,
 provide the approved roots and intermediates explicitly, disable system trust when testing and
@@ -295,6 +306,35 @@ or unsuitable key policy fails the corresponding trust check. Missing revocation
 under an offline policy yields an undetermined result. The application audit time and CMS
 signing time do not establish a trusted external timestamp. This profile makes no long-term
 validation or qualification claim.
+
+### Bind each download to authorized issuance
+
+Require a live, audited export scoped to each requested document. A current administrator
+explicitly requests the exact completed revision and certificate. A verified recipient
+can request only their assigned completed artifacts and permitted evidence under the original
+share and current grants. Commit the export audit before releasing the artifact and its
+evidence. Return a scoped projection from the signing service's stored issuance receipt
+and completion record over the authenticated export session. Keep it within the current
+company, document, recipient and purpose grants. Bind the projection to the authorized
+company, envelope, exact review revision, finalization, ordered document slot and document
+ID, manifest commitment, covered-byte SHA-256, pinned leaf fingerprint and released artifact
+version. The sealed response also identifies the receipt and the expected ciphertext
+version and context. Obtain these bindings from committed issuance and release records.
+For sealed publication, the uploader supplies only the ciphertext and reported whole-file hash.
+
+The recipient browser checks the trusted export selection against the authenticated
+projection and checks the artifact version and, in sealed mode, the authenticated encryption
+context when decrypting. After validating full current-file coverage, recompute SHA-256
+over the covered bytes and verify detached CMS integrity and the signing leaf. Compare the
+recomputed digest and the SHA-256 fingerprint of the leaf's DER certificate with the
+authenticated issuance evidence for that exact slot. Use the historically pinned leaf
+after certificate replacement and report its trust result separately. Check the recorded
+whole-file hash independently. Reject missing or mismatched evidence before presenting a
+verified export, including a PDF with a valid seal from the expected leaf and a matching
+uploader-reported whole-file hash. Standalone offline verification can establish integrity
+and evaluate certificate trust. An authorized issuance match also requires the authenticated
+evidence for the requested slot.
+[Signing authorization and export contract](https://github.com/AmaanDhamaskar/OpenCharterOld/blob/d9a9a42e9316f70f1e4e48f10513c3a2e684f5fa/docs/signing.md#seal-the-exact-browser-prepared-pdf)
 
 ## Deployment and certificate replacement
 
@@ -339,8 +379,9 @@ result codes and synthetic fixture descriptions.
 | Certificate and output | Exercise self-signed integrity with unknown default trust, explicit leaf pin, a separate approved chain, wrong trust root, multi-key and ambiguous bundles, mismatch on import, rotation during a job, wrong key usage, expiry and simulated revocation evidence. Compare a synthetic covered-byte digest supplied through private IPC with the signed messageDigest attribute. Confirm bounds and fixed failures for invalid requests, and assert with a synthetic sentinel that argv, environment and diagnostics contain no digest or secret. Verify a real static export with the independent PDFBox and raw-layout checker and the detached CMS with OpenSSL. Confirm that the browser independently reaches the same integrity result. |
 | Tampering | Modify a covered page or field, the CMS bytes, padding and range offsets. Reject shifted holes, ranges excluding extra bytes, numeric overflow, extra or ambiguous signature objects, truncated data, appended payload, omission or reordering of documents and substitution of a seal from another document. Append a structurally valid revision to a previously verified file, authenticate the original revision in the harness, and require current-file rejection. Alter an audit event and require chain validation to fail. |
 | Sealed access and finalization | Complete a sealed export in isolated Chromium against local Supabase with disposable certificates and authenticated synthetic signers. Prove the database plus master key cannot decrypt it. Capture only fixed privacy assertions that the parser frame makes no requests and the server receives ciphertext and scoped commitments instead of PDF, values or keys. Deny wrong-company, wrong-purpose, stale, replayed or missing evidence, swapped document hashes, altered recipients, post-approval edits and arbitrary digest submissions. Test a shared two-PDF set where both signers have both document grants and each has fields on a separate PDF. Deny two PDFs with disjoint document grants before ciphertext upload, invitations or passphrase sharing. Revoke or narrow one grant after approval and after confirmation in separate cases. Deny candidate or final artifact release and retry delivery, and prevent any pending completion. Test concurrent issuance, abort halfway through multiple documents, retry and ciphertext tampering. Require no partial publication and local verification failure on an unrelated artifact. |
-| Browser worker isolation | In a fresh frame per case, run a valid PDF as a positive control and confirm native parser and renderer handshakes, successful worker graphics initialization and zero frame-side PDF operator runs. Fail only the parser worker startup while the fake-worker module remains available. Then fail only the renderer worker startup while the parser handshake succeeds. Require `processing_unavailable` and zero PDF bytes sent to the PDF.js parser in each startup case. With both workers healthy at startup, fail only renderer graphics initialization, and separately terminate the renderer after initialization. Require `processing_unavailable`, no frame-side PDF operator runs and no candidate or partial output. In every case check worker, frame and port cleanup. Run these probes against the packaged browser build, with instrumentation that distinguishes frame bitmap presentation from PDF drawing. |
-| Runtime compatibility | Repeat the offline fixtures in Node 24 on Linux x86-64 and arm64 with the intended worker image, and in the pinned Chromium and supported browser builds on a secure origin. Exercise packaged assets, the output parser, bounded resources, the certificate chain and setup, CSP and lifecycle cleanup. Run a pinned image with network disabled for the PDF lane. The existing Ubuntu hosted workflow checks project health and its current database/browser paths. Provision and exercise the PDF-specific fixtures separately when implementing the proposal. |
+| Download issuance binding | Download the correct artifact with current grants and matching authenticated evidence. Reject missing evidence and wrong company, envelope, revision, finalization, slot, digest or certificate. Substitute a different valid PDF issued by the same certificate for another slot in the same envelope, then one from another envelope. In each sealed case, encrypt the substitute under the target artifact context and report its correct whole-file hash while keeping the target slot's committed issuance evidence. Confirm that file hash, CMS, coverage and leaf checks can pass and the covered-digest mismatch still prevents a verified export. Test an exact historical export after certificate replacement. |
+| Browser worker isolation | In a fresh frame per case, run a valid PDF as a positive control and confirm native parser and renderer handshakes, successful worker graphics initialization and zero frame-side PDF operator runs. Fail only the parser worker startup while the fake-worker module remains available. Separately create the expected native parser worker successfully, keep a working renderer through its ready handshake and withhold the parser's ready message until timeout. Also test a missing probe acknowledgement or a wrong parser build identity after the ready message. Then fail only the renderer worker startup while the parser handshake succeeds. Require `processing_unavailable` and zero PDF bytes sent to the PDF.js parser in each startup case. With both workers healthy at startup, fail only renderer graphics initialization, and separately terminate the renderer after initialization. Require `processing_unavailable`, no frame-side PDF operator runs and no candidate or partial output. In every case check worker, frame and port cleanup. Run these probes against the packaged browser build, with instrumentation that distinguishes frame bitmap presentation from PDF drawing. |
+| Runtime compatibility | Repeat the offline fixtures in Node 24 on Linux x86-64 and arm64 with the intended worker image and the checksum-pinned Temurin verifier runtime, and in the pinned Chromium and supported browser builds on a secure origin. Exercise packaged assets, the output parser, bounded resources, the certificate chain and setup, CSP and lifecycle cleanup. Run a pinned image with network disabled for the PDF lane. The existing Ubuntu hosted workflow checks project health and its current database/browser paths. Provision and exercise the PDF-specific fixtures separately when implementing the proposal. |
 
 Run frozen install, lint, typecheck, unit tests and offline evals through the current workflow
 for this documentation change. When implementing the feature, run the matrix and the isolated
