@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #406 at 1c16b8a. Hosted run 51961416914 passed. Independent review assigned. Verify Web Crypto isolation, non-extractable keys, work limits, immutable contexts and denial with deployment keys.
 
 - changes_requested — Round 1 on PR #406. The independent recovery fixture needs exact Unicode and whitespace coverage.
+
+- changes_requested — Fix 1 assigned at 1c16b8a. Check both opening and sealing with unchanged surrounding whitespace, decomposed Unicode and a supplementary character against independent Web Crypto recovery.
