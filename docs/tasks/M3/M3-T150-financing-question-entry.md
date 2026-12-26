@@ -1,0 +1,43 @@
+# M3-T150 Guard the Agent financing question entry and preserve offline use
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T150-financing-question-entry |
+| Base | milestone/M3 |
+| Depends on | T142, T147, T148, T149 |
+| Requirements | AG-1, AG-2, EQ-14, EQ-16, ROLE-4, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Resolve finding 2 from [security audit round 4](../../reviews/M3-security.md). The financing question can offer Agent interpretation. Its proxy, layout and page start before the action chooses a transport.
+
+## Scope
+
+apps/web/app/(workspace)/equity/simulator/question entry, apps/web/lib/agent/workspace-entry.ts, apps/web/proxy.ts and narrow server-only configuration or membership helpers if necessary. Focused tests and docs/agent-page-access.md. Do not change arithmetic, the review and confirmation protocol, other pages, worker or database.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Protect entry to /equity/simulator/question before any credentialed dispatch through the proxy, layout and independent page membership. Use the T148 verified, deadline-bound transport on the Agent-capable path including refresh, navigation, prefetches and actions. Unsafe TLS or diagnostics must never cause a fallback to unverified Auth. Preserve scope checks, signed-out behavior, confirmation and user choice. Do not rely on a client claim or the absence of the routing marker for safety.
+- [ ] Keep the existing offline question and deterministic simulation available without an Agent provider, including on standalone installations without procfs. Separate an offline-only entry if necessary and document how the server determines eligibility. A purely offline route must never present or start Agent interpretation, and disabled TLS verification must not cause credentialed dispatch to unverified HTTPS.
+- [ ] Test actual proxy, layout and page with synthetic sessions including unsafe TLS or diagnostics before and between calls, cookie refresh, protected and offline flows, permission denials, unrelated routes and existing browser interpretation and confirmation. Keep standalone offline action behavior and no ledger writes.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Follow the inbox change to serialize edits to the shared proxy and routing rules.

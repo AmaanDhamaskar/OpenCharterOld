@@ -446,6 +446,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T146](M3/M3-T146-vault-citation-dispatch.md) | Protect worker authorization and reads for current Vault citations | done | `task/M3-T146-vault-citation-dispatch` | 1 | PR #391 squash-merged at bde3842. Round 1 approved. Current Vault citations use protected Auth, membership and commit-only worker requests through final reauthorization. |
 | [M3-T147](M3/M3-T147-agent-page-access.md) | Protect Agent history and findings page reads | done | `task/M3-T147-agent-page-access` | 1 | PR #392 squash-merged at f937fb5. Round 1 approved. Verified Auth and membership for history and findings, with fresh protection for every page of posted Equity evidence. |
 | [M3-T148](M3/M3-T148-agent-workspace-entry.md) | Guard session refresh and layout reads on dedicated Agent pages | done | `task/M3-T148-agent-workspace-entry` | 1 | PR #393 squash-merged at ce8fbbe. Round 1 approved. The proxy protects session refresh on dedicated Agent pages. The layout verifies membership independently. Ordinary routes retain their existing behavior. |
+| [M3-T149](M3/M3-T149-inbox-entry.md) | Protect session refresh and membership for the approvals inbox | todo | `task/M3-T149-inbox-entry` | 0 | Resolve the approvals entry finding before the financing entry touches the same routing files. |
+| [M3-T150](M3/M3-T150-financing-question-entry.md) | Guard the Agent financing question entry and preserve offline use | todo | `task/M3-T150-financing-question-entry` | 0 | Follow the inbox change to serialize edits to the shared proxy and routing rules. |
 
 ## Local verification environment
 
