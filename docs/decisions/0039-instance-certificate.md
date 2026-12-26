@@ -2,7 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
+| Date | 2026-12-26 |
+| Decided by | Orchestrator after [M4-T23 review](../reviews/tasks/M4-T23.md) |
 | Task | [M4-T23](../tasks/M4/M4-T23-instance-certificate.md) |
 | Related | [0028 PDF preparation, digital seals and verification](0028-signing-pdf-tools.md) |
 
