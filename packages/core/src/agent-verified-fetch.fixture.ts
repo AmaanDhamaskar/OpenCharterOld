@@ -6,6 +6,12 @@ import { createServer } from "node:https";
 import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { createAgentSupabaseFetch } from "@opencharter/core/server/agent-verified-fetch";
+import { createStandaloneSupabaseFetch } from "@opencharter/core/server/standalone-verified-fetch";
+
+const createProtectedFetch =
+  process.argv[4] === "standalone"
+    ? createStandaloneSupabaseFetch
+    : createAgentSupabaseFetch;
 
 const failure = { message: "Agent Supabase request unavailable" };
 function isRedactedAbort(error: unknown) {
@@ -65,7 +71,7 @@ async function warmPool() {
     },
     async ({ port, connections, open }) => {
       const origin = "https://127.0.0.1:" + port;
-      const protectedFetch = createAgentSupabaseFetch(origin);
+      const protectedFetch = createProtectedFetch(origin);
       const url = new URL("/auth/v1/user", origin);
       const options = { headers: { Authorization: "Bearer fixture" } };
       process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
@@ -118,7 +124,7 @@ async function verifiedPeer() {
     },
     async ({ port, connections }) => {
       const origin = "https://localhost:" + port;
-      const protectedFetch = createAgentSupabaseFetch(origin);
+      const protectedFetch = createProtectedFetch(origin);
       const headers = new Headers({
         Authorization: "Bearer fixture",
         "Accept-Encoding": "gzip",
@@ -146,15 +152,40 @@ async function verifiedPeer() {
       assert.equal(auth.body, null);
       assert.equal(connections(), 2);
 
+      for (const [name, value] of [
+        ["NODE_DEBUG", "https"],
+        ["NODE_DEBUG_NATIVE", "tls"],
+        ["SSLKEYLOGFILE", "fixture.keys"],
+        ["NODE_OPTIONS", '"--tls_keylog=fixture.keys"'],
+      ]) {
+        process.env[name] = value;
+        try {
+          await assert.rejects(
+            protectedFetch(origin + "/auth/v1/user", { headers }),
+            failure,
+          );
+          assert.equal(connections(), 2);
+        } finally {
+          delete process.env[name];
+        }
+      }
+
+      const recovered = await protectedFetch(
+        origin + "/rest/v1/memberships?select=id",
+        { headers },
+      );
+      assert.deepEqual(await recovered.json(), { synthetic: true });
+      assert.equal(connections(), 3);
+
       const wrongOrigin = "https://127.0.0.1:" + port;
       await assert.rejects(
-        createAgentSupabaseFetch(wrongOrigin)(wrongOrigin + "/auth/v1/user", {
+        createProtectedFetch(wrongOrigin)(wrongOrigin + "/auth/v1/user", {
           headers,
         }),
         failure,
       );
-      assert.equal(requests, 2);
-      assert.equal(connections(), 3);
+      assert.equal(requests, 3);
+      assert.equal(connections(), 4);
     },
   );
 }
@@ -189,7 +220,7 @@ async function streamedReplies() {
     },
     async ({ port }) => {
       const origin = "https://localhost:" + port;
-      const protectedFetch = createAgentSupabaseFetch(origin);
+      const protectedFetch = createProtectedFetch(origin);
       const read = (name: string, signal?: AbortSignal) =>
         protectedFetch(origin + "/rest/v1/" + name, { signal });
 

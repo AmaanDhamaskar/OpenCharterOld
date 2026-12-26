@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-const guard = new URL("./agent-network-diagnostics.ts", import.meta.url);
+const agent = new URL("./agent-verified-fetch.ts", import.meta.url);
+const standalone = new URL("./standalone-verified-fetch.ts", import.meta.url);
 
 function checkChild({
   args = [],
@@ -12,17 +13,43 @@ function checkChild({
   cwd,
   beforeImport = "",
   denied = true,
+  standaloneDenied = denied,
 }: {
   args?: string[];
   env?: NodeJS.ProcessEnv;
   cwd?: string;
   beforeImport?: string;
   denied?: boolean;
+  standaloneDenied?: boolean;
 }) {
   const program = `
     ${beforeImport}
-    const { hasUnsafeAgentNetworkDiagnostics } = await import(${JSON.stringify(guard.href)});
-    if (hasUnsafeAgentNetworkDiagnostics() !== ${denied}) process.exitCode = 1;
+    const { createAgentSupabaseFetch } = await import(${JSON.stringify(agent.href)});
+    const { createStandaloneSupabaseFetch } = await import(${JSON.stringify(standalone.href)});
+
+    const origin = "http://127.0.0.1:54321";
+    async function checkDispatch(createFetch, denied) {
+      let calls = 0;
+      globalThis.fetch = async () => {
+        calls++;
+        return new Response(null, { status: 204 });
+      };
+      try {
+        const request = createFetch(origin);
+        const response = await request(origin + "/auth/v1/user");
+        if (denied || response.status !== 204 || calls !== 1) process.exitCode = 1;
+      } catch (error) {
+        if (
+          !denied ||
+          calls !== 0 ||
+          !(error instanceof TypeError) ||
+          error.message !== "Agent Supabase request unavailable" ||
+          "cause" in error
+        ) process.exitCode = 1;
+      }
+    }
+    await checkDispatch(createAgentSupabaseFetch, ${denied});
+    await checkDispatch(createStandaloneSupabaseFetch, ${standaloneDenied});
   `;
   const child = spawnSync(
     process.execPath,
@@ -64,20 +91,22 @@ it("refuses an inherited TLS keylog option cleared before the guard is loaded", 
   checkChild({
     env: { NODE_OPTIONS: "--tls-keylog=fixture.keys" },
     beforeImport: "delete process.env.NODE_OPTIONS;",
+    standaloneDenied: process.platform === "linux",
   });
 });
 
 it.each(["darwin", "win32"])(
-  "refuses startup when the original environment cannot be verified on %s",
+  "allows only standalone dispatch without startup diagnostics on %s",
   (platform) => {
     checkChild({
       beforeImport: `Object.defineProperty(process, "platform", { value: "${platform}" });`,
+      standaloneDenied: false,
     });
   },
 );
 
 it.skipIf(process.platform !== "linux")(
-  "refuses startup when the original environment is unreadable",
+  "allows only standalone dispatch when the original environment is unreadable",
   () => {
     checkChild({
       beforeImport: `
@@ -90,6 +119,7 @@ it.skipIf(process.platform !== "linux")(
         };
         syncBuiltinESMExports();
       `,
+      standaloneDenied: false,
     });
   },
 );

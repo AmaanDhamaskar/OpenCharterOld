@@ -47,3 +47,26 @@ and adds no dependencies to OpenCharter's AGPL-3.0-or-later source. HTTPS tests
 generate disposable certificates with the test runner's OpenSSL command. The
 Supabase callback integration test uses the pinned Supabase SDK and SSR
 packages already in the web workspace, both MIT-licensed.
+
+## Offline-only financing
+
+Use the Node-only `createStandaloneSupabaseFetch(origin)` export from
+`@opencharter/core/server/standalone-verified-fetch` for the server-selected
+offline-only financing flow. It uses the same request and response contract
+and opens a fresh verified HTTPS connection for each request. The Agent
+export still requires a readable Linux `/proc/self/environ` startup snapshot.
+
+Both exports check the current diagnostic settings and active Node network
+debug categories at dispatch. They also check Node command-line flags and the
+original environment when available. The standalone callback can dispatch
+when only the startup snapshot is unavailable, including on macOS and Windows.
+On those hosts and on Linux without readable procfs, the callback cannot
+detect retained TLS key logging or native diagnostics from original
+environment settings that startup code erased before the guard loaded.
+Follow the [diagnostics startup configuration](agent-privacy.md#network-diagnostics)
+on every platform and keep TLS verification enabled. Select the standalone
+callback from server configuration before constructing the session client.
+Agent operations always use the strict export.
+
+The standalone export adds no dependencies. It uses the same Node 24
+built-ins and AGPL-3.0-or-later source as the Agent export.

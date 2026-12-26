@@ -18,6 +18,10 @@
     "./server/equity-ledger": {
       "types": "./src/equity-ledger-reader.ts",
       "node": "./src/equity-ledger-reader.ts"
+    },
+    "./server/standalone-verified-fetch": {
+      "types": "./src/standalone-verified-fetch.ts",
+      "node": "./src/standalone-verified-fetch.ts"
     }
   },
   "scripts": {
