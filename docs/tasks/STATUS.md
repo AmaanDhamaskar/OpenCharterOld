@@ -512,6 +512,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T43](M4/M4-T43-private-signing-evidence.md) | Bind protected address evidence to the exact signing event | todo | `task/M4-T43-private-signing-evidence` | 0 | Protect SIG-7 evidence beyond the viewer analytics lifecycle. |
 | [M4-T44](M4/M4-T44-address-provenance.md) | Select signing address evidence from the trusted ingress | todo | `task/M4-T44-address-provenance` | 0 | Choose signing evidence independently from optional viewer tracking. |
 | [M4-T45](M4/M4-T45-guest-limit-concurrency.md) | Verify guest limits under simultaneous issuance and verification | todo | `task/M4-T45-guest-limit-concurrency` | 0 | Serialize workflow edits after T37. Keep fixtures private to the race harness. |
+| [M4-T46](M4/M4-T46-certificate-test-isolation.md) | Contain diagnostics and crash dumps in the certificate test suites | todo | `task/M4-T46-certificate-test-isolation` | 0 | T37 review prompted a check of T23 through T25. Apply collector-aware protections to the fixture runners. |
 
 ## Local verification environment
 
