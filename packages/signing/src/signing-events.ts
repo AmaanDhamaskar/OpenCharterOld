@@ -17,9 +17,7 @@ const sequenceSchema = z.int().min(1).max(MAX_SEQUENCE);
 const instantSchema = z
   .string()
   .length(24)
-  .regex(
-    /^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/,
-  )
+  .regex(/^(?!0000)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
   .refine((value) => {
     const milliseconds = Date.parse(value);
     return (
@@ -121,9 +119,8 @@ function parseEvent(input: unknown): SigningEvent | undefined {
 }
 
 function canonicalJson(event: SigningEvent): string {
-  return JSON.stringify(
-    Object.fromEntries(eventKeys.map((key) => [key, event[key]])),
-  );
+  const fields = eventKeys.map((key) => [key, event[key]]);
+  return JSON.stringify(Object.fromEntries(fields));
 }
 
 function hashEvent(event: SigningEvent): string {
@@ -144,10 +141,7 @@ export function digestSigningEvent(input: unknown): string | undefined {
 }
 
 /** Verify a nonempty evidence prefix against a separately trusted anchor. */
-export function verifySigningEventChain(
-  input: unknown,
-  expected: unknown,
-): boolean {
+export function verifySigningEventChain(input: unknown, expected: unknown) {
   const parsed = anchorSchema.safeParse(snapshotRecord(expected, anchorKeys));
   if (!parsed.success || types.isProxy(input) || !Array.isArray(input)) {
     return false;
