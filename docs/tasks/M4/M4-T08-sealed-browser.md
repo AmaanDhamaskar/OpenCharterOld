@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T08-sealed-browser |
 | Base | milestone/M4 |
 | Depends on | T01 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #406. The independent recovery fixture needs exact Unicode and whitespace coverage.
 
 - changes_requested — Fix 1 assigned at 1c16b8a. Check both opening and sealing with unchanged surrounding whitespace, decomposed Unicode and a supplementary character against independent Web Crypto recovery.
+
+- in_review — PR #406 at eb1a5bc. Hosted run 51965153674 passed. Independent review assigned. Round 2 checks exact UTF-8 passphrase handling in both directions.
