@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T23-instance-certificate |
 | Base | milestone/M4 |
 | Depends on | T18 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Build operator setup separately from activation and issuance.
 
 - in_progress — Prepare offline certificate setup using the pinned runtime. Test disposable bundles and safe failure paths. No activation or document signing.
+
+- in_review — PR #415 at 80aa343. Hosted run 51981815448 passed. Independent review assigned. Review private descriptors, credential custody, setup isolation and no-replace publishing. Rerun signing and workspace.
