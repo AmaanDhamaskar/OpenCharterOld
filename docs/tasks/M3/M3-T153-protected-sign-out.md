@@ -16,7 +16,7 @@ Resolve finding 1 in [T150 round 1](../../reviews/tasks/M3-T150.md) for all prot
 
 ## Scope
 
-apps/web/app/sign-in/actions.ts signOut and a dedicated server helper under apps/web/lib/auth as necessary, focused tests and docs/agent-sign-out.md. Read the T150 routing contract. No edits to proxy, workspace layout, financing, Core, other sign-in actions or other authentication workflows.
+apps/web/app/sign-in/actions.ts signOut and a dedicated server helper under apps/web/lib/auth as necessary, focused tests and docs/agent-sign-out.md. Read the T150 routing contract. Also allowed after round 1 are a narrow sign-out routing change, the sign-out form in apps/web/app/(workspace)/workspace-shell.tsx and a dedicated POST handler and tests if needed. Leave proxy.ts unchanged if the dedicated route is already outside the matcher. No changes to the workspace layout, financing, Core, other sign-in actions or other authentication workflows.
 
 ## May touch
 
@@ -28,6 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Ensure an actual same-origin sign-out POST reaches local cleanup on refusal or timeout. Preserve request forgery protections. Reject cross-origin requests and never bypass Auth on other protected actions or pages. Test the real routing path, cookie cleanup, redirect and literal IPv6 storage key with valid suffixes and unrelated cookie controls.
 - [ ] Use the verified Agent transport with the T148 monotonic deadline on protected requests including the financing question when Agent-capable. Protect logout and any Auth refresh before each dispatch and after asynchronous waits. For a server-selected offline-only question use the T151 standalone verified callback without procfs. Missing or unknown markers must never weaken protected access. Do not trust user form fields or expose cookies. Preserve ordinary sign-out and pending invitation handling.
 - [ ] Keep sign-out usable on safe settings. Verify the pinned SDK logout request is accepted with a synthetic session and mock gateway. If needed adapt only the expected logout request in the private server helper. Keep the verified client's existing request restrictions. Handle failures without leaking credentials or claiming successful revocation, and avoid leaving a usable local session after a user signs out.
 - [ ] Cover safe sign-out, expired-token refresh, unsafe settings and changes mid-request, timer delays, company inbox and other Agent routes, offline-only financing and standalone controls with synthetic tests. Keep the browser sign-out checks passing. Document behavior when remote revocation is unavailable.
@@ -47,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #398 at b3472c9. Hosted run 51919442596 passed. Independent review assigned. Verify protected and ordinary sign-out, cookie expiry, diagnostics and deadline behavior. The initial PostgreSQL image preparation failure cleared on retry.
 
 - changes_requested — Round 1 on PR #398. A proxy preflight failure can prevent local sign-out. The cookie matcher misses the IPv6 storage key.
+
+- changes_requested — Authorize a narrow change to sign-out routing for local cleanup when the proxy cannot reach Auth. Preserve CSRF protections and every unrelated route.
