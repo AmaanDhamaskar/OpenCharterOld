@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T33-journal-concurrency |
 | Base | milestone/M4 |
 | Depends on | T10 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #428 at 40b7dad. Hosted run 52020161495 passed. Independent review assigned. Verify lock observation, exact receipts, tenant independence and cleanup. Authenticator is a local fixture inside the disposable database.
 
 - in_review — APPROVE. Hosted run 52020161495 passed. Round 1 approved. Concurrent journal commits, rollback, tenant independence and forced cleanup passed in the isolated database.
+
+- done — PR #428 squash-merged at 73b991f. Round 1 approved. Concurrent journal commits, rollback, tenant independence and forced cleanup passed in the isolated database.
