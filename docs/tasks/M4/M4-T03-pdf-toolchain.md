@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T03-pdf-toolchain |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at d05a92e. Require common access to the sealed candidate set before upload, reject disjoint assignments and check at release. Include a denial example and the PDF.js worker startup failure test.
 
 - in_review — PR #403 at 228757b. Hosted run 51952590331 passed. Independent review assigned. Round 2 checks common access before upload and at release, along with native PDF worker startup.
+
+- changes_requested — Round 2 on PR #403. Replace the beta PDF dependency and prevent drawing fallback into the frame.
