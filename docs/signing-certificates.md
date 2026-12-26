@@ -2,8 +2,9 @@
 
 An operator can prepare a dedicated self-signed certificate for a deployment. A separate
 owner decision is required to select and activate a certificate. This setup command prepares
-material for that decision. See [the certificate preparation decision](decisions/0039-instance-certificate.md)
-and the [certificate replacement contract](signing-pdf.md#deployment-and-certificate-replacement).
+material for that decision. See the [preparation decision](decisions/0039-instance-certificate.md),
+the [seal certificate policy](decisions/0041-certificate-policy.md) and the
+[certificate replacement contract](signing-pdf.md#deployment-and-certificate-replacement).
 
 ## Prepare the runtime and protection
 
@@ -38,8 +39,9 @@ The immediate parent must already exist, be owned by the operator and have mode 
 directory name beneath it. Setup rejects symlinked destination components and preexisting files
 or directories, including dangling destination links. Before the atomic no-replace rename,
 setup reads back both staged files with the qualified OpenSSL library. It authenticates and
-inspects the complete PKCS#12 bundle before selecting the key, checks the key in memory and
-matches the bundled leaf to the exact public PEM. If verification fails, setup removes the staged files.
+inspects the complete PKCS#12 bundle before selecting the key, checks the seal policy at the
+operator host's current time and matches the bundled leaf to the
+exact public PEM. If verification fails, setup removes the staged files.
 
 ## Prepare a compatible replacement bundle
 
@@ -52,7 +54,8 @@ and exactly two authenticated safes, in either order.
   the modulus and private exponent to 4,096 bits, the public exponent to 32 bits and each
   prime and CRT component to 2,048 bits before import.
 - The encrypted safe contains one to eight distinct X.509 certificates. Exactly one must match
-  the key. Include the leaf and any intermediates needed by the intended trust policy.
+  the key. For a CA-issued replacement, include its leaf, each issuing intermediate and the
+  self-signed root. Certificate order in the bundle is immaterial.
 - Both encrypted objects use PBES2 with AES-256-CBC and PBKDF2 HMAC-SHA-256. The MAC and
   both KDFs use 100,000 to 300,000 iterations and salts of 8 to 64 bytes. Use fresh salts.
 - OpenSSL's optional `friendlyName` and `localKeyID` attributes are accepted once per bag
@@ -66,11 +69,37 @@ restricted channels. The inspector rejects unsupported algorithms and safe types
 keys, nested or unknown bags, trailing data and ambiguous certificate matches.
 [Decision 0040](decisions/0040-bundle-inspection.md)
 
-The structure check runs in the offline setup process and exposes an internal native API for
-the future replacement workflow. That workflow needs a dedicated short-lived, resource-limited
-process with restricted memory and descriptor access and no network or core dumps. Before use,
-the deployment must validate the key and certificate policy, certificate validity, usage,
-chain and trust, and CMS size. A separate owner decision is required to activate a replacement.
+## Check seal eligibility
+
+The native suitability check uses the inspected bundle inside the same private process. It
+requires an unrestricted, consistent RSA leaf key of 3,072 to 4,096 bits with public exponent
+65,537. The leaf must have critical `CA:FALSE` basic constraints and critical key usage limited
+to `digitalSignature`. Every certificate must be valid at the selected time, including the
+start of its validity interval and excluding its expiry. The supported certificate signature
+algorithms are RSA PKCS#1 v1.5 with SHA-256, SHA-384 or SHA-512.
+
+One self-issued leaf can qualify after its self-signature is verified. For a CA-issued leaf,
+the supplied certificates must form one complete path. Each issuer must have critical CA
+basic constraints, critical `keyCertSign` usage with optional `cRLSign`, and an unrestricted
+RSA key of 2,048 to 4,096 bits with exponent 65,537. The check enforces path length and all
+provided signatures, including the terminal CA's self-signature. It rejects missing issuers,
+competing issuer names and unused certificates. The supported extension set is basic constraints,
+key usage and optional noncritical subject and authority key identifiers with 1 to 64 bytes of
+key ID. Authority key identifiers use the key ID form. CA-issued paths must satisfy OpenSSL
+strict mode's requirements for these identifiers. Optional extensions outside this set,
+including extended key usage and certificate policies, require a different qualified profile.
+
+The check returns the 32-byte SHA-256 fingerprint of the leaf's DER on success. When comparing
+with an existing pin, supply the exact 32 bytes and reject a mismatch before using the key.
+The supplied root is used only to check the path's structure and signatures. Establish
+deployment trust, issuer authorization and revocation policy separately. The check makes
+no network requests and loads no system trust paths.
+
+A future replacement workflow needs a dedicated short-lived, resource-limited process with
+restricted memory and descriptor access and no network or core dumps. Use private descriptors
+for the protected bundle, passphrase and results. Keep OpenSSL diagnostics private. Qualify
+the resulting detached CMS size against the fixed PDF reservation before seeking a separate
+owner activation decision. Setup adds no replacement command or setting.
 
 ## Outputs and custody
 

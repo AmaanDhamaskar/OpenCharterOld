@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "bundle-inspection.h"
+#include "certificate-policy.h"
 
 #include <openssl/crypto.h>
 #include <openssl/pem.h>
@@ -27,7 +27,7 @@ int main(int argc, char **argv)
     unsigned char data[OUTPUT_LIMIT];
     char password[OC_BUNDLE_PASSWORD_BYTES + 2] = {0};
     struct oc_certificate_bundle bundle = {0};
-    EVP_PKEY_CTX *key_check = NULL;
+    unsigned char fingerprint[OC_SEAL_FINGERPRINT_BYTES];
     BIO *pem = NULL;
     char *encoded = NULL;
     int ok = 0;
@@ -39,12 +39,11 @@ int main(int argc, char **argv)
         goto done;
 
     size_t length = read_complete(argv[1], data);
-    if (!oc_inspect_bundle(data, length, password, OC_BUNDLE_PASSWORD_BYTES, &bundle) ||
-        sk_X509_num(bundle.chain) > 0 || X509_verify(bundle.leaf, bundle.key) != 1)
-        goto done;
-
-    key_check = EVP_PKEY_CTX_new_from_pkey(NULL, bundle.key, NULL);
-    if (key_check == NULL || EVP_PKEY_pairwise_check(key_check) != 1)
+    time_t now = time(NULL);
+    if (now == (time_t)-1 ||
+        !oc_inspect_bundle(data, length, password, OC_BUNDLE_PASSWORD_BYTES, &bundle) ||
+        sk_X509_num(bundle.chain) > 0 ||
+        !oc_check_seal_certificate(&bundle, now, NULL, 0, fingerprint))
         goto done;
 
     /* The public file must be exactly the PEM OpenSSL writes for this leaf. */
@@ -60,7 +59,6 @@ done:
     OPENSSL_cleanse(password, sizeof(password));
     OPENSSL_cleanse(data, sizeof(data));
     BIO_free(pem);
-    EVP_PKEY_CTX_free(key_check);
     oc_certificate_bundle_clear(&bundle);
     return ok ? 0 : 1;
 }

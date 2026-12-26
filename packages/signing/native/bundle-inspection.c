@@ -7,7 +7,6 @@
 #include <openssl/crypto.h>
 #include <openssl/err.h>
 
-#define MAX_CERTIFICATES 8
 #define MIN_ITERATIONS 100000
 #define MAX_ITERATIONS 300000
 #define AES_BLOCK_BYTES 16
@@ -306,7 +305,7 @@ static X509 *read_certificate(struct bytes *bags)
     return NULL;
 }
 
-static int collect_certificates(struct bytes input, X509 *certificates[MAX_CERTIFICATES],
+static int collect_certificates(struct bytes input, X509 *certificates[OC_BUNDLE_MAX_CERTIFICATES],
                                 int *count)
 {
     struct bytes bags;
@@ -314,7 +313,7 @@ static int collect_certificates(struct bytes input, X509 *certificates[MAX_CERTI
         return 0;
 
     while (bags.start != bags.end) {
-        if (*count == MAX_CERTIFICATES)
+        if (*count == OC_BUNDLE_MAX_CERTIFICATES)
             return 0;
         X509 *cert = read_certificate(&bags);
         if (cert == NULL)
@@ -331,7 +330,7 @@ static int collect_certificates(struct bytes input, X509 *certificates[MAX_CERTI
 }
 
 static int inspect_certificates(struct bytes encoded, const char *password,
-                                X509 *certificates[MAX_CERTIFICATES], int *count)
+                                X509 *certificates[OC_BUNDLE_MAX_CERTIFICATES], int *count)
 {
     const unsigned char *cursor = encoded.start;
     PKCS7 *safe = d2i_PKCS7(NULL, &cursor, encoded.end - cursor);
@@ -352,7 +351,7 @@ static int inspect_certificates(struct bytes encoded, const char *password,
 }
 
 static int inspect_safes(struct bytes input, const char *password,
-                         X509 *certificates[MAX_CERTIFICATES], int *count)
+                         X509 *certificates[OC_BUNDLE_MAX_CERTIFICATES], int *count)
 {
     struct bytes safes, key = {0}, certs = {0};
     if (!take_sequence(&input, &safes) || input.start != input.end)
@@ -409,7 +408,7 @@ int oc_inspect_bundle(const unsigned char *data, size_t length,
 {
     char pass[OC_BUNDLE_PASSWORD_BYTES + 1] = {0};
     PKCS12 *bundle = NULL;
-    X509 *certificates[MAX_CERTIFICATES];
+    X509 *certificates[OC_BUNDLE_MAX_CERTIFICATES];
     struct oc_certificate_bundle parsed = {0};
     int count = 0, ok = 0;
 
