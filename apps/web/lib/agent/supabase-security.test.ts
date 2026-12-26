@@ -261,7 +261,8 @@ beforeEach(() => {
   });
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: URL, init: RequestInit) => {
+    vi.fn(async (input: string | URL, init: RequestInit) => {
+      const url = new URL(input);
       requests.push(url.pathname);
       const headers = new Headers(init.headers);
       expect(headers.get("authorization")).toBe(bearer);
