@@ -414,9 +414,14 @@ describe.skipIf(process.platform !== "linux")("native verified HTTPS", () => {
     if (directory) rmSync(directory, { force: true, recursive: true });
   });
 
-  it.each(["warmPool", "verifiedPeer", "streamedReplies"])(
-    "%s",
-    (scenario) => {
+  const scenarios = ["warmPool", "verifiedPeer", "streamedReplies"];
+  const cases = ["agent", "standalone"].flatMap((client) =>
+    scenarios.map((scenario) => ({ client, scenario })),
+  );
+
+  it.each(cases)(
+    "$client $scenario",
+    ({ client, scenario }) => {
       const fixture = fileURLToPath(
         new URL("./agent-verified-fetch.fixture.ts", import.meta.url),
       );
@@ -428,6 +433,7 @@ describe.skipIf(process.platform !== "linux")("native verified HTTPS", () => {
           fixture,
           scenario,
           directory,
+          client,
         ],
         {
           env: { NODE_EXTRA_CA_CERTS: join(directory, "trusted.crt") },

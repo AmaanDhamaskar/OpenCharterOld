@@ -45,9 +45,8 @@ function unsafeNodeOptions(options: string | undefined) {
 
 function unsafeInitialEnvironment(readEnvironment: () => Buffer | undefined) {
   // Node can retain options that startup code removed from process.env.
-  // Without the original environment, we cannot rule out active key logging.
   const bytes = readEnvironment();
-  if (!bytes) return true;
+  if (!bytes) return undefined;
 
   try {
     let offset = 0;
@@ -75,16 +74,17 @@ function unsafeInitialEnvironment(readEnvironment: () => Buffer | undefined) {
   }
 }
 
-export function createAgentNetworkDiagnostics(
+function createNetworkDiagnostics(
   readEnvironment: () => Buffer | undefined,
+  requireStartupEnvironment: boolean,
 ) {
   const unsafeAtInitialization =
     process.execArgv.some(unsafeFlag) ||
     Boolean(process.env.SSLKEYLOGFILE || process.env.NODE_DEBUG_NATIVE) ||
     unsafeNodeOptions(process.env.NODE_OPTIONS) ||
-    unsafeInitialEnvironment(readEnvironment);
+    (unsafeInitialEnvironment(readEnvironment) ?? requireStartupEnvironment);
 
-  return function hasUnsafeAgentNetworkDiagnostics() {
+  return function hasUnsafeNetworkDiagnostics() {
     return (
       unsafeAtInitialization ||
       Boolean(
@@ -97,4 +97,16 @@ export function createAgentNetworkDiagnostics(
       networkDebug.some((logger) => logger.enabled)
     );
   };
+}
+
+export function createAgentNetworkDiagnostics(
+  readEnvironment: () => Buffer | undefined,
+) {
+  return createNetworkDiagnostics(readEnvironment, true);
+}
+
+export function createStandaloneNetworkDiagnostics(
+  readEnvironment: () => Buffer | undefined,
+) {
+  return createNetworkDiagnostics(readEnvironment, false);
 }
