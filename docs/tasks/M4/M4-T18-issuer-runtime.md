@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Qualify the pinned OpenSSL toolchain in a separate read-only signing job. Verify release integrity before building and prove runtime linkage. Preserve all existing checks.
 
 - in_review — PR #411 at f1f10c7. Hosted run 51975263815 passed. Independent review assigned. Verify checksum and staging, static linkage, version and failure controls. Rerun signing and workspace jobs.
+
+- in_review — APPROVE. Hosted run 51975263815 passed. Round 1 approved. Verified the pinned build and static linkage on Linux x86-64. Arm64 qualification remains in the deployment matrix.
