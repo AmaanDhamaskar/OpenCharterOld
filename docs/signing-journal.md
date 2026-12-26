@@ -1,4 +1,4 @@
-# Signing journal encoding
+# Signing journal
 
 [Decision 0030](decisions/0030-signing-event-chain.md) specifies the exact
 version 1 event bytes shared by PostgreSQL and the signing verifier.
@@ -12,7 +12,7 @@ of session time zone, date style and bytea output settings.
 
 ## Input and access boundaries
 
-The helpers enforce version 1, the event and principal vocabulary, the
+The encoding helpers enforce version 1, the event and principal vocabulary, the
 required fields, signed 32-bit sequence bounds from 1 through 2,147,483,647,
 and 32 bytes for each commitment. Instants must fall in Gregorian AD
 years 0001 through 9999 in UTC and have exact millisecond precision.
@@ -31,21 +31,65 @@ the required event metadata. Sensitive contact, proof and document
 details belong in the protected evidence flow for the referenced record.
 [Signing authority and content boundaries](decisions/0027-signing-boundaries.md)
 
-## Writer and verifier responsibilities
+## Private append
 
-The journal writer must resolve the exact tenant, envelope, immutable
-review, principal, authorized source commitment and evidence from
-trusted records. Check current authority and event eligibility. Allocate
-the sequence and link the previous digest under the serialized envelope
-head. The first event uses sequence 1 and a 32-byte zero predecessor.
-Subsequent events use the preceding digest. Time selection and link
-validation belong to the writer.
+`opencharter_private.append_signing_event` runs with invoker rights and is
+available to the database owner. The private journal has deny policies for
+each operation and explicit ACL revokes, including for the shared service
+role. There are no public, browser, Agent or worker entry points. The event
+table rejects updates and deletes with unconditional history triggers.
+Its statement-level history trigger also guards truncation.
 
-The verifier checks the committed prefix against a separately trusted
-head and event count. Recipient identity, lifecycle authorization and
-certificate trust require their respective evidence checks.
+Pass the tenant, envelope and exact immutable review GUID, the event type,
+principal kind and ID, the 32-byte source commitment and the opaque
+evidence ID. The member ID identifies a current same-tenant membership
+row. The recipient ID can be any UUID stored as an assignment ID, including
+the nil UUID. It must match the assignment in the exact tenant, envelope
+and review. The calling operation resolves and authenticates a service
+principal, checks live authority and lifecycle eligibility, and selects
+the authorized source and evidence. Store evidence separately as an
+immutable, authenticated encrypted record. The event schema carries only
+the opaque evidence reference and the canonical fields. Keep contacts, IP
+details, field values, credentials and document bytes in their protected
+channels. Issuance, evidence persistence, idempotency and lifecycle
+decisions belong to the integrating operations.
+
+The writer locks the stable `signing_envelopes` row by `(company_id, id)`.
+It chooses the database clock time at UTC millisecond precision after
+acquiring the lock, calls the reviewed digest helper and adds one event.
+It advances the stored head and returns `event_count` and `head_digest`
+in the same transaction. Commit related state and evidence in that
+transaction. Rollback restores both the previous head and the event set.
+Callers running at higher isolation levels should retry the entire
+transaction if PostgreSQL returns a serialization failure.
+
+The first event uses sequence 1 and a 32-byte zero predecessor. A null
+head pair represents an empty journal with count zero. Foreign keys bind
+each later event to the exact predecessor sequence and digest in the same
+tenant and envelope, and bind the head to its exact event. The sequence
+runs across reviews. Order by sequence even when the database clock
+moves backward. Advancing the live head also updates the envelope's
+normal modification timestamp.
+
+## Checkpoints and verification
+
+Capture the returned head and count as part of the independently
+authenticated evidence that freezes a signing prefix or completes an
+envelope. Use that checkpoint only after the transaction commits. Keep
+the checkpoint independent of future reads of the mutable live head.
+
+Read a journal prefix using the exact `company_id` and `envelope_id` and
+`sequence <= event_count`, ordered by sequence. Each event carries its
+own immutable review GUID. Recompute each digest from the canonical
+fields, compare it with the stored digest, and verify exact scope,
+contiguous sequence, predecessor links and the separately expected head
+and count. A later append extends the chain while the same bounded query
+continues to verify the earlier checkpoint. Recipient identity, lifecycle
+authorization and certificate trust require their own evidence checks.
 [Decision 0030](decisions/0030-signing-event-chain.md#verification-and-privacy)
 
 The migration uses built-in PostgreSQL features and adds no configuration,
-dependencies or licence changes. The isolated database suite checks both
-published vectors and owner and role controls with synthetic fixtures.
+dependencies or licence changes. Isolated rollback-only suites check the
+published vector bytes, stored journal digests, append and rollback,
+detached verification and the owner and role controls with synthetic
+fixtures.
