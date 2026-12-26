@@ -130,3 +130,6 @@ jobs:
       - name: Test seal certificate eligibility and fingerprint pinning
         timeout-minutes: 3
         run: bash scripts/signing/test-certificate-policy.sh "$RUNNER_TEMP/opencharter-openssl"
+      - name: Qualify detached CMS and verify it in a keyless process
+        timeout-minutes: 3
+        run: python3 -I scripts/signing/test-cms-qualification.py "$RUNNER_TEMP/opencharter-openssl"
