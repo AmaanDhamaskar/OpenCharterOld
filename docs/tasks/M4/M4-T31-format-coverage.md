@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T31-format-coverage |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #419 at e20f4a8. Hosted run 52004871848 passed. Independent review assigned. Check the independent scan and candidate limits, signing coverage, wrapping and redaction.
 
 - in_review — APPROVE. Hosted run 52004871848 passed. Round 3 approved. Bounded scan covers signing sources and keeps ignored paths outside the formatter budget.
+
+- done — PR #419 squash-merged at 4b148c3. Round 3 approved. Bounded scan covers signing sources and keeps ignored paths outside the formatter budget.
