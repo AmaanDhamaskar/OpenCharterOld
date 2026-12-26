@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T39-pdf-layout |
 | Base | milestone/M4 |
 | Depends on | T38 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check layout and stream boundaries before inspecting pages or signatures.
 
 - in_progress — Build the bounded single-revision layout reader on T38. Verify actual token and comment boundaries across indexed spans and reject unindexed data.
+
+- in_review — PR #433 at ee7ba9f. Hosted run 52024981273 passed. Independent review assigned. Check coverage, xref rows, exact stream spans and current-file boundaries.
