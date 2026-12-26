@@ -1,0 +1,76 @@
+# Prepare an offline instance document seal certificate
+
+An operator can prepare a dedicated self-signed certificate for a deployment. A separate
+owner decision is required to select and activate a certificate. This setup command prepares
+material for that decision. See [decision 0028](decisions/0028-signing-pdf-tools.md) and the
+[certificate replacement contract](signing-pdf.md#deployment-and-certificate-replacement).
+
+## Prepare the runtime and protection
+
+Use a dedicated unprivileged operator account on a trusted, offline Linux glibc host. Build or
+transfer the checksum-pinned OpenSSL runtime by following [the runtime guide](signing-runtime.md).
+Keep that installation read-only during preparation. The command rechecks the pinned version and
+static linkage with the T18 verifier before invoking OpenSSL. Provision Python 3.11 or later,
+Bash, GCC, binutils and coreutils for the local checks. The host needs procfs and a private local
+filesystem that supports an atomic no-replace directory rename.
+
+Use a password manager or secret provider that can generate and retain 32 random bytes encoded
+as 64 lowercase hexadecimal characters. Supply that single value, optionally ending in one LF,
+through descriptor 3. The source must close the pipe to signal EOF. A regular-file source must be
+owned by the operator and inaccessible to the group and other users. The command bounds the
+input length and read time and rejects low-diversity values. Use the secret provider's random
+generator for entropy and keep its secret out of shell variables, process environments, command
+arguments, terminal output, histories and traces.
+
+For example, with protection already provisioned in a private file, make a private parent
+directory and pass the protection through descriptor 3. Run from the repository checkout with
+absolute paths for the installation and destination.
+
+~~~bash
+mkdir -m 700 /srv/opencharter/operator-seals
+env -i /usr/bin/python3 -I packages/signing/native/prepare-instance-certificate.py \
+  /srv/opencharter/pinned-openssl /srv/opencharter/operator-seals/instance-01 \
+  3</run/user/1000/private-secrets/document-seal
+~~~
+
+The immediate parent must already exist, be owned by the operator and have mode 0700. Use a fresh
+directory name beneath it. Setup rejects symlinked destination components and preexisting files
+or directories, including dangling destination links. It publishes both outputs together with an
+atomic no-replace rename.
+
+## Outputs and custody
+
+| File | Contents |
+| --- | --- |
+| instance-seal.p12 | One private key and its leaf certificate in a password-protected PKCS#12 bundle |
+| instance-cert.pem | The public certificate for fingerprinting and independent verification |
+
+Setup applies mode 0700 to the destination and 0600 to both files. OpenSSL uses an unrestricted
+3072-bit RSA key and a SHA-256 self-signature. The leaf has critical non-CA basic constraints and
+critical digital-signature key usage. It is valid for 90 days from preparation on the operator
+host. Check that host's clock and plan replacement before expiration. PKCS#12 uses PBES2 with
+AES-256-CBC for the key and certificate, a SHA-256 MAC and 100,000 iterations.
+
+OpenSSL runs with a clean environment and configuration. Setup disables core dumps and holds
+the encrypted intermediate key in an anonymous file descriptor. Failures and handled HUP, INT
+and TERM interruptions remove unpublished staging files and emit a fixed diagnostic. After a
+power loss or an uncatchable interruption, inspect the private parent for an unpublished
+.opencharter-seal-* directory and remove it under the operator account. A staged bundle remains
+password protected. Keep the host and account dedicated to certificate operations so other
+processes cannot inspect live process memory or descriptors.
+
+Keep the bundle in restricted deployment custody and its passphrase in a separate secret store.
+Restrict offline backups to authorized operators and store the public fingerprint in the owner's
+change record. Repeat preparation with a fresh destination and passphrase for replacement. Keep
+historical public certificates for verification and retire superseded private material according to
+the deployment's custody policy.
+
+A self-signed certificate can verify a cryptographic seal once the verifier trusts the exact
+certificate through an independently established fingerprint or explicit policy. An external PDF
+viewer may show an unknown issuer, and the certificate alone supplies no third-party confirmation
+of the deployment's identity. The setup command has no application configuration, trust-store,
+activation or document-signing interface.
+
+Setup reuses the OpenSSL release and Apache-2.0 notices described in the
+[runtime guide](signing-runtime.md#update-and-redistribution). It adds no package or lockfile
+dependencies.
