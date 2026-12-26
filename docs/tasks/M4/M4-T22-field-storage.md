@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Enforce signer role, document grant and valid page geometry on the exact review. Isolate SQL fixtures from later suites using the T21 rollback pattern.
 
 - in_review — PR #418 at 475a7f0. Hosted run 51995557579 passed. Independent review assigned. Verify exact role, grant and source bindings, geometry, immutable slots and all role denials.
+
+- in_review — APPROVE. Hosted run 51995557579 passed. Round 1 approved. Require the exact signer grant and reviewed page geometry. Recheck overlap, required marks and lower PDF limits before approval.
