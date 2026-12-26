@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T153-protected-sign-out |
 | Base | milestone/M3 |
 | Depends on | T148, T149, T150, T151 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Protect logout and refresh on all protected routes. Verify local session removal and safe failure behavior.
 
 - in_review — PR #398 at b3472c9. Hosted run 51919442596 passed. Independent review assigned. Verify protected and ordinary sign-out, cookie expiry, diagnostics and deadline behavior. The initial PostgreSQL image preparation failure cleared on retry.
+
+- changes_requested — Round 1 on PR #398. A proxy preflight failure can prevent local sign-out. The cookie matcher misses the IPv6 storage key.
