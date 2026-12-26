@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T03-pdf-toolchain |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -74,3 +74,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #403 at e0de2da. Hosted run 51964819829 passed. Independent review assigned. Round 5 checks issuer authentication of the complete signature token and the covered bytes.
 
 - in_review — APPROVE. Hosted run 51964819829 passed. Round 5 approved the PDF toolchain design. Authenticate both signature token and covered bytes. Runtime qualification remains required before activation.
+
+- done — PR #403 squash-merged at 2caf728. Round 5 approved the PDF toolchain design. Authenticate both signature token and covered bytes. Runtime qualification remains required before activation.
