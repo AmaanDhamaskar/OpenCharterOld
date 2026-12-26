@@ -1,0 +1,34 @@
+# Sign-out from Agent and financing pages
+
+Signing out from the company inbox, Agent run history, workspace findings and
+their source pages, Compliance proposals, or the Agent-capable financing
+question uses the verified Agent Supabase transport. The sign-out action opens
+its own client after the proxy runs. The proxy overwrites the workspace entry
+marker. The action defaults to the Agent transport when that marker is missing
+or unrecognized. General workspace pages keep their ordinary Auth transport.
+
+A financing question uses the standalone verified callback when the proxy
+selects offline-only mode and server configuration still allows it. Set
+`WEB_FINANCING_QUESTION_OFFLINE_ONLY=1` or leave `VAULT_WORKER_ORIGIN` unset to
+enable that mode. The standalone callback uses verified connections without
+requiring procfs. See the
+[verified Supabase transport](agent-https.md#offline-only-financing) for its
+startup diagnostics limits and supported origins.
+
+The sign-out action applies the Agent run's ten-second monotonic deadline to
+remote Auth work, including token refresh and local-scope logout. It checks
+the deadline around asynchronous work and checks transport safety at dispatch.
+The verified callbacks keep their existing request restrictions. The action
+supplies an empty JSON object for the pinned SDK's bodyless local-scope logout
+request so that it satisfies the verified POST contract.
+
+The action expires this browser's Supabase session cookies and clears its
+pending invitation before redirecting to sign-in. Refreshed credentials stay
+inside the sign-out client. If remote Auth is unavailable, unsafe, or too slow,
+the browser still signs out locally. The redirect confirms only the local
+sign-out. Supabase may still accept a refresh token that it could not revoke,
+and an issued access token can remain valid until it expires.
+
+The implementation uses the existing MIT-licensed Supabase SDK and SSR
+packages and adds no dependencies. OpenCharter's code and documentation are
+licensed under AGPL-3.0-or-later.
