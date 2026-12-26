@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #419 at 45e3886. Hosted run 51995995436 passed. Independent review assigned. Verify bounded diagnostics, safe path selection and redaction, and preserved lint behavior.
 
 - changes_requested — Round 1 on PR #419. Repeated lines beyond the alignment window cause misleading additional formatting locations.
+
+- changes_requested — Fix 1 assigned at 45e3886. Use conservative corroborated alignment or stop after an uncertain wrap. Test one long array followed by a formatted array with repeated values. Retain bounded hints and redaction.
