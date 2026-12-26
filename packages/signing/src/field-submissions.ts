@@ -13,12 +13,13 @@ const unsupportedText =
   /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u;
 
 function markText(maxLength: number) {
-  return z.string().refine(
-    (value) =>
+  return z.string().refine((value) => {
+    return (
       value.length <= maxLength &&
       !unsupportedText.test(value) &&
-      value.trim().length > 0,
-  );
+      value.trim().length > 0
+    );
+  });
 }
 
 const civilDate = z
