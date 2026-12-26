@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T10-event-storage |
 | Base | milestone/M4 |
 | Depends on | T06, T09, T22, T32 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M4-T32. Use the verified T32 encoding and hash helpers directly.
 
 - todo — T32 verifies SQL canonicalization. T10 handles journal storage and private appends, followed by T33 concurrency.
+
+- in_progress — Build the private serialized append operation and immutable journal using T32. Match the recipient principal to assignment ID, keep a stable per-envelope sequence across reviews and test continuity and isolation.
