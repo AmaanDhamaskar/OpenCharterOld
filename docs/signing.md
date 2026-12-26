@@ -66,36 +66,41 @@ See the [interaction guide](DESIGN.md#5-interaction).
 1. **Draft and review.** Select the precise authorized PDF versions and
    link any approval, instrument or grant proposal and its version. For a
    Governance consent, include the approval revision's authoritative signer
-   requirements in the immutable review. Validate document order, distinct
+   requirements and each director's exact assignment and current contact
+   revision in the immutable review. Validate document order, distinct
    recipient assignments, scope, sequence and the recipient's fields on
    each document. Allow signature, initials, date, text and checkbox fields
-   for signing. Show the exact PDF
-   previews, field positions, purpose, recipients, expiry, disclosure and
-   download policy. Freeze an immutable review that binds these inputs,
-   mode, commitments and source versions with a versioned digest. Record
-   the reviewer, current grant, review revision and digest. Edits make a
-   new review.
+   for signing. Show the exact PDF previews, field positions, purpose,
+   recipients, expiry, disclosure and download policy. Freeze an immutable
+   review that binds these inputs, mode, commitments and source versions
+   with a versioned digest. Record the reviewer, current grant, review
+   revision and digest. Edits make a new review.
+   [Director contact binding](#linked-governance-and-equity-records)
 2. **Authorize delivery.** The current authenticated administrator
    confirms the exact immutable review and its send or share effect.
    The RPC checks the live session, company, exact grant version,
-   source access and expected linked record state. It records the
-   administrator, decision, trusted time and exact review digest with
-   an audit and an idempotent receipt. Rejection, expiry and changed
-   inputs leave delivery unauthorized. A prior Vault, agent, corporate
-   or ledger approval cannot authorize this send.
+   source access, expected linked record state and any required director
+   contact bindings. It records the administrator, decision, trusted time
+   and exact review digest with an audit and an idempotent receipt.
+   Rejection, expiry and changed inputs leave delivery unauthorized.
+   A prior Vault, agent, corporate or ledger approval cannot authorize
+   this send.
 3. **Dispatch.** A scoped worker claims a durable delivery job for a
    specific recipient and approved revision. Immediately before the
    external effect, serialize the state transition and recheck the
    original administrator grant version, exact unexpired decision,
-   live source eligibility, mode settings, recipient stage, reservation
-   and revocation state. Record the attempt and the authoritative
-   handoff outcome by recipient. Delivery acceptance means the configured
-   mailer accepted the message. Record mailbox verification separately.
+   live source eligibility, mode settings, recipient stage, reservation,
+   revocation state and any required director contact binding. Record
+   the attempt and the authoritative handoff outcome by recipient.
+   Delivery acceptance means the configured mailer accepted the
+   message. Record mailbox verification separately.
    Email contains a scoped invitation or code and the minimum necessary
    context. Omit attachments and private contents.
 4. **Verify guest and audit access.** After the guest explicitly requests
    a code, validate and redeem the invitation in a private request. Verify
-   the independent one-time code sent to the approved address.
+   the independent one-time code sent to the approved address. For a
+   Governance signer, recheck the director contact binding before
+   issuing or redeeming the code and bind the verified session to it.
    Issue a short-lived, purpose-bound guest session through a mobile-friendly,
    keyboard-accessible flow. For every document
    access, verify the live session and exact assignment, document version,
@@ -111,20 +116,22 @@ See the [interaction guide](DESIGN.md#5-interaction).
    assigned document set in the consent receipt. Obtain a separate
    explicit confirmation of the exact completed fields and reviewed
    content. In the signature transaction, require the current
-   recipient session, eligible stage, committed consent and valid field
-   assignment. Bind the reviewed inputs, field values or their
-   commitments, signer identity, trusted time and IP provenance.
+   recipient session, eligible stage, committed consent, valid field
+   assignment and any required director contact binding. Bind the
+   reviewed inputs, field values or their commitments, signer identity,
+   trusted time and IP provenance.
    Finalize all that signer's assigned PDFs as one confirmation.
    A declined or expired consent, a changed review or missing required
    field prevents that signature.
 6. **Finalize and certify.** After the required confirmations commit,
    a private, narrowly authorized finalizer uses only their exact approved
    revision and document set. Check current approval, linked source state,
-   revocation and mode again before issuing the seal and committing
-   completion. In standard mode build the final PDFs using the approved
-   sources and accepted fields, seal each with the instance certificate
-   and verify each sealed artifact. Commit the completed artifact set,
-   finalization and certificate references together. The certificate of
+   revocation, mode and any required director contact bindings before
+   issuing the seal and committing completion. In standard mode build
+   the final PDFs using the approved sources and accepted fields, seal
+   each with the instance certificate and verify each sealed artifact.
+   Commit the completed artifact set, finalization and certificate
+   references together. The certificate of
    completion binds the envelope and all reviewed and finished document
    commitments to the verified recipients, consent and signature
    receipts, recorded timestamps and IP provenance, instance certificate
@@ -403,16 +410,42 @@ the [PDF tooling task](tasks/M4/M4-T03-pdf-toolchain.md).
 
 Bind the consent envelope to one pending company Governance approval
 and its exact subject, revision and authoritative signer requirements.
-For the M4 consent those requirements identify the two distinct
-required director identities. Take them from the Governance record
-and bind each to a reviewed assignment and intended mailbox. A verified
-guest may confirm only the assigned director's signature. The closure
-transaction re-reads the pending approval and live source state and
-requires the same approval revision and signer requirements. Verify
-that both receipts come from the required current directors, through
-their exact verified assignments and for that review revision. Commit
-closure, envelope and certificate links and completion receipt together
-after successful sealing. Two current directors outside the approval's
+For the M4 consent, take the two distinct required director identities
+from the Governance approval revision and resolve their current
+appointments and person IDs in the [company record](company-record.md#appointment-persistence).
+For each person, resolve the active mailbox from a protected,
+versioned contact record in the same company that Governance recognizes
+as authoritative for signing. An authorized administrator establishes
+that binding with independent company evidence before envelope review.
+Record the actor, source and contact revision in an access-restricted
+audit. Recipient input and draft mailbox edits carry no authority to
+establish a contact.
+Require a distinct, individually assigned mailbox for each director.
+
+The immutable review binds the company, approval revision, director
+appointment and person IDs, contact record and version, exact
+recipient assignment and approved mailbox. Protect the address and
+contact evidence under the same controls as other signing identity data.
+Resolve the mail destination from the bound contact revision at
+dispatch and code issuance. Code verification demonstrates control of
+that mailbox. The verification, consent and signature receipts bind the
+same director, contact revision and recipient assignment to the exact
+envelope review. Each director can confirm only their own assignment.
+
+Recheck that binding during send approval, dispatch, guest verification
+and subsequent signing access and confirmation, including any sealed
+candidate review. The closure transaction re-reads the pending approval,
+live source state, required appointments and active contact revisions.
+Require the same approval revision and signer requirements. Serialize
+these checks with concurrent changes to authority and contact records.
+Require both verified signature receipts to match their exact current
+bindings and the approved envelope review. Commit closure, envelope and
+certificate links and completion receipt together after successful sealing. A contact mismatch, missing or inactive binding,
+or any changed contact revision stops the affected pending actions and
+leaves the approval open. Retire stale invitations, challenges and
+sessions. A replacement contact requires a new review and send decision.
+Verify recipients again and collect consent and signatures for that review.
+Preserve prior receipts as history. Two current directors outside the approval's
 requirements, a duplicate signer, stale roster, changed proposal,
 wrong approval or wrong tenant cannot close it. A revoked or expired
 incomplete envelope leaves the approval open.
@@ -458,15 +491,26 @@ with synthetic users, disposable certificates and isolated mail and
 database services.
 
 1. **Two director confirmations.** Create one pending approval that
-   requires two named demo directors and authorize their exact consent
-   envelope. Drive link and code verification, view, explicit consent
+   requires two named demo directors with current authoritative contact
+   records and authorize their exact consent envelope. Drive link and
+   code verification, view, explicit consent
    and signature separately for each. After the first receipt the
    approval stays pending. After the second receipt and successful
    sealing, completion closes only the bound approval. Replay each
    request and check one signature per director and one closure.
    Substitute two other current directors with otherwise valid
    verified assignments and confirmations. Require the closure check
-   to reject them and leave the approval pending. Also require zero
+   to reject them and leave the approval pending. Swap the two
+   directors' mailboxes in a draft and require rejection before send.
+   Check that otherwise valid verification and signature receipts
+   bound to the other director's contact cannot close the approval.
+   Replace a contact after send approval and require denial at dispatch.
+   Test a contact change after invitation dispatch and another after code
+   issuance. Require denial at the next verification step in each case.
+   Repeat after both signatures and race the contact update with closure.
+   If the contact change commits first, require closure to fail, including
+   when the mailbox value stays the same in a newer contact revision. In each denied case, assert that the approval
+   stays pending and no completion links commit. Also require zero
    closure for a duplicate director, stale roster, changed approval
    signer requirements, revoked session or wrong-company approval.
 2. **Verifiable export.** Complete a standard multi-document envelope
@@ -534,7 +578,8 @@ and keep live models outside hosted verification.
   verification. [Finalization](#review-through-export) · [Sealed PDF](#seal-the-exact-browser-prepared-pdf)
 - **SIG-7** Committed, hash-chained evidence with trusted actor, time and
   IP provenance, and a scoped completion certificate. [Evidence privacy](#guest-credentials-and-evidence-privacy)
-- **SIG-8**, **REC-10**, **GOV-3**, **EQ-7** One exact Governance closure,
+- **SIG-8**, **REC-10**, **GOV-3**, **EQ-7** One exact Governance closure
+  bound to the required directors and their current verified contacts,
   linked signing evidence and a separate Equity posting boundary.
   [Linked records](#linked-governance-and-equity-records)
 - **SIG-9** Encrypted viewer-only delivery with audited release and

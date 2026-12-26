@@ -50,11 +50,14 @@ are in [Signing](../signing.md).
   by envelope, approved revision, document slot, digest, certificate and
   completion attempt. Match the exported PDF's digest and certificate to
   the authenticated issuance evidence for its exact slot.
-- Close one exact Governance approval with the verified receipts of the
-  directors required by that approval revision. Recheck those requirements
-  atomically with closure. A signed pending grant can supply a transaction
-  proposal for separate Equity review. A signed packet for an already
-  posted award adds evidence to that award.
+- Bind each director required by the Governance approval revision to
+  their current authoritative contact version and exact recipient
+  assignment in the immutable review. Mailbox verification supplies
+  evidence for that binding. Recheck the binding through signing and
+  atomically with closure. If a contact changes, keep the approval
+  pending and require a new review and send decision. A signed pending
+  grant can supply a transaction proposal for separate Equity review.
+  A signed packet for an already posted award adds evidence to that award.
 
 ## Consequences
 
