@@ -145,9 +145,7 @@ export function withAgentPageTransport<T>(
       checkBeforeFetch,
       requestFetch: transport.requestFetch,
     });
-    const result = await (refusal
-      ? Promise.race([pending, refusal.promise])
-      : pending);
+    const result = await (refusal ? Promise.race([pending, refusal]) : pending);
     checkBeforeFetch();
     return result;
   });
