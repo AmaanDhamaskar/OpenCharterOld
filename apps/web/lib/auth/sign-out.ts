@@ -120,8 +120,9 @@ export async function signOutSession() {
   }
 
   // Match the pinned SDK's default storage key and its SSR cookie variants.
-  const storageKey =
-    config && "sb-" + new URL(config.url).hostname.split(".")[0] + "-auth-token";
+  const storageKey = config
+    ? `sb-${new URL(config.url).hostname.split(".")[0]}-auth-token`
+    : undefined;
   const store = await (cookieStore ?? cookies());
   for (const { name } of store.getAll()) {
     const match = authCookieName.exec(name);
