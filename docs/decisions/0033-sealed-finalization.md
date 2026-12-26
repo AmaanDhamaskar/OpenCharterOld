@@ -29,13 +29,25 @@ defines the PDF and issuance-token verification profile.
   Pin the exact candidate set and the prior send, consent and signature
   receipts. Re-verify each signer for the final attempt and collect their
   own explicit candidate confirmation and a separate current administrator
-  authorization. A fresh attempt after candidate or certificate replacement
-  requires fresh final confirmations. Changed reviewed inputs require a
-  new review and send. Preserve the exact director appointment, contact
-  revision and recipient bindings from ADR 0027 through closure.
+  authorization. Each confirming browser independently validates the
+  candidate profile and pinned review and compares its own rendered marks
+  with the values bound to its prior signature receipt. Keep raw
+  submissions and commitment openings in a separate browser-held key
+  scope and authenticated context for the submitting signer and designated
+  assembler. A fresh attempt after candidate or certificate replacement
+  requires fresh final confirmations and sealing authorization. Only the
+  deployment owner can install and activate a replacement certificate.
+  Changed reviewed inputs require a new review and send. Preserve the
+  exact director appointment, contact revision and recipient bindings from
+  ADR 0027 through closure.
   [Signing workflow](../signing.md#seal-the-exact-browser-prepared-pdf)
 - Issue only for the authorized ordered slots under one fenced attempt.
-  Publish only the complete set. Recipient verification matches the covered
+  Keep individual CMS results and receipts private to the issuer during
+  partial issuance. After every slot is durably staged, authorize only
+  the designated assembler browser to retrieve the complete set for that
+  attempt under the live grants and exact manifest. Recipients can
+  retrieve their artifacts and permitted evidence after publication.
+  Recipient verification matches the covered
   PDF bytes, the full canonical serialized `/Contents` token including
   its delimiters and padding, and the pinned leaf to the authenticated
   issuance receipt for the exact slot. Evaluate whole-file integrity and
@@ -62,13 +74,26 @@ defines the PDF and issuance-token verification profile.
    the frozen head and count and that no recipient sees the other's private
    routing data or certificate evidence. Omit any one final confirmation
    or the administrator authorization and require zero issuance.
-3. Stop the issuer after the first eligible slot commits. Confirm that no
-   final PDF or certificate is released and no linked approval closes.
-   Retry under the same current authorization and get the identical first
-   token and receipt, then issue the second. Verify each completed download
-   against its own slot. Substitute another valid token from the same leaf
-   over the same covered bytes and require issuance verification to fail.
-4. Repeat with a narrowed or revoked grant before issuance or publication,
+3. In a separate attempt, change A's visible signature mark while keeping
+   A's earlier receipt and the unchanged reviewed page and field rectangle.
+   Present the altered candidate as a pinned fixture with valid layout
+   and matching manifest digests. Require A's browser to reject the mark
+   against its own earlier signed fields and prevent confirmation and issuance. Repeat for B's
+   field. Confirm that each signer can validate their own mark without
+   opening the other signer's submission. Give A the shared passphrase
+   and B's submission ciphertext and require decryption to fail.
+4. Stop the issuer after the first eligible slot commits. Request that slot
+   through status, retry and artifact reads as a verified recipient and
+   as the designated assembler. Require no CMS, token or issuance receipt
+   disclosure, no final PDF or certificate release and no linked approval
+   closure. On retry the private issuer recovers the identical staged
+   result and receipt and completes the second slot. Test that assembly
+   requires the exact complete set and an authorized assembler session
+   and that a verified recipient still cannot retrieve issuer results.
+   After publication verify each completed download against its own slot.
+   Substitute another valid token from the same leaf over the same
+   covered bytes and require issuance verification to fail.
+5. Repeat with a narrowed or revoked grant before issuance or publication,
    a director contact revision change, an expired attempt, and a certificate
    replacement. Confirm denial under the invalid authorization. For a
    certificate-only change, keep the original signatures and obtain new
@@ -78,9 +103,11 @@ defines the PDF and issuance-token verification profile.
 ## Consequences
 
 Sealed mode stays off by default. Integration must implement and qualify
-the separate normalized and candidate payload purpose bindings, the exact
-artifact mappings, the audit and retention paths, the constrained issuer
-and independent browser verification before enabling sealed issuance.
+the separate normalized and candidate payload purpose bindings, the
+signer-private submission key scope and context, the exact artifact
+mappings, the audit and retention paths, the constrained issuer and
+assembly gate, and independent browser verification before enabling
+sealed issuance.
 The [PDF limits](../signing-pdf.md#isolation-and-bounds) apply alongside the
 authenticated formats. Document the browser trust limits in the guest
 flow. This documentation adds no runtime configuration, dependencies

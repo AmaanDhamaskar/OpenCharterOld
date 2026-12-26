@@ -201,6 +201,9 @@ needs live access to the entire set. Every signer needs `preview-and-download` f
 exact reviewed document version. Reject preview-only, disjoint and viewer-only plans
 before upload, invitations or passphrase sharing. Keep other signers' private evidence
 and routing information outside the candidate set and shared key.
+Encrypt raw field submissions and private commitment openings in the
+[separate browser-held key scope](signing.md#sealed-mode) for the precise
+signer and designated assembler.
 
 #### Authenticated artifact contexts
 
@@ -227,9 +230,13 @@ versioned formats. Standard processing can keep intermediary bytes in bounded is
 memory with checked provenance until persistence support exists. Sealed processing
 requires these bindings before distributing either artifact. Never encrypt normalized
 or candidate bytes as input or as final output. Keep generated display bitmaps transient.
-Persisted previews also require their own purpose and resource. Keep sealed PDF and field
-plaintext, previews, passphrase and key in authorized browsers and out of Vault and
-Agent paths.
+Persisted previews also require their own purpose and resource. For signer-private
+material, implement a separate, versioned authenticated context that also binds
+the signer assignment, designated assembler and exact submission resource to the
+company, envelope and immutable review. Resolve the context from authorized records
+and use it with the separate browser-held key material. Keep sealed PDF and field
+plaintext, previews, passphrases and keys in authorized browsers and out of Vault
+and Agent paths.
 
 #### Manifest and issuance
 
@@ -247,11 +254,26 @@ Agent paths.
    commitment, original send decision, frozen prefix and signature receipts, approved
    grant versions, ordered document slots and IDs, source and normalized versions,
    candidate resource and ciphertext versions, SHA-256 covered-byte digests, seal
-   profile, certificate version and leaf fingerprint, and an expiring unique
-   finalization nonce. Require every signer and the current administrator to review
-   these exact decrypted bytes and recompute all digests. Require each signer's
-   explicit confirmation and the administrator's independent sealing authorization
-   for that manifest and those audited views before issuance.
+   profile, certificate version and leaf fingerprint, approved assembler
+   identity and an expiring unique finalization nonce. In each confirming browser, independently authenticate the
+   pinned review and decrypt the pinned candidate set. Enforce the static PDF and
+   seal profiles, including the exact empty reservation, covered ranges, byte and
+   page limits, and recompute and verify the manifest and covered-byte digests.
+   Confirm document order, versions, page identities and geometry against the
+   pinned review. Match the candidate page backgrounds to the reviewed normalized
+   pages and require all rendered changes to be confined to the approved field
+   rectangles. Check placement and mark visibility on the rendered candidate
+   pages. For each of the signer's own fields, authenticate the earlier signature
+   receipt and verify its field commitment using that signer's own retained
+   evidence or private submission and opening. Reproduce the expected mark from
+   the bound value and placement using the approved renderer and compare it with
+   the corresponding mark on the actual candidate. Each signer verifies their own
+   fields using only their own private evidence. Fail closed before confirmation
+   on unavailable or mismatched evidence, unsupported structure or a changed,
+   obscured or unreadable mark. Each signer explicitly confirms the exact validated
+   and displayed set. The current administrator independently checks the profile
+   and review bindings and records separate sealing authorization for that same
+   manifest and those audited views before issuance.
 3. **Issue only from recorded finalization.** The private worker takes an authorized job
    reference. A company-scoped transaction checks the immutable records under the envelope
    lock, including approval, live authority, purpose and verification at confirmation,
@@ -268,23 +290,34 @@ Agent paths.
    operation keyed to the exact company, envelope, review revision, finalization, document
    slot and document ID. Record the manifest commitment, authorized covered-byte digest, seal
    profile, selected leaf certificate fingerprint and issuer-computed SHA-256 of the complete
-   canonical `/Contents` token. Commit the exact bounded CMS result together with its receipt
-   for retry recovery before returning either to an authorized browser on the same operation.
-   Stage per-slot receipts under one fenced attempt. Replay the exact durable result and
-   receipt on authorized retries. If a crash occurs before recording a result, resume the
-   identical authorization under a single owner, discard uncommitted output and publish
-   only the winning committed result. A stale attempt cannot issue or publish further slots.
-4. **Assemble and release.** The authorized browser checks each receipt against the frozen
-   candidate, certificate and manifest, serializes and inserts the canonical token, and
-   verifies the resulting local artifact against both issuer digests. Encrypt that exact
-   final file and submit the ciphertext and browser-reported whole-file hash against the
-   receipt. Bind final authenticated encryption to the receipt, PDF identity and manifest.
-   Atomically publish one authorized envelope completion and the ordered final ciphertext
-   versions only when every file has an eligible receipt and the exact approved common grants
-   still hold. Recheck current document and purpose grants under the envelope lock at
-   publication and at each artifact release. A revoked or narrowed grant blocks release for
-   the attempt, including retry delivery. Store retry receipts and enforce grants on event and
-   export reads. Keep partial or revoked results unreachable by the service. Copies already
+   canonical `/Contents` token. Commit the exact bounded CMS result with its receipt and
+   stage both in private issuer storage under one fenced attempt. Only the private issuer
+   may recover an individual result and receipt on an exact retry. Keep CMS, canonical
+   tokens and staged receipts out of all browser responses, status and audit reads and
+   download paths while any slot is missing. If a crash occurs before recording a result,
+   resume the identical authorization under a single owner and discard uncommitted output.
+   A stale attempt cannot issue or publish further slots.
+4. **Assemble and release.** Once every required slot has an exact durable result and
+   receipt, authorize assembly under the envelope lock. Recheck live authority, source
+   and common grants, expiry, revocation, active certificate and the exact complete
+   ordered slot set. Bind the short-lived assembly authorization to the designated
+   assembler principal and live session, assembly purpose, company, envelope, review,
+   manifest, finalization attempt and exact result set. Confirm the assembler identity
+   matches the approved review and manifest. Require the same live checks and a
+   committed sensitive-access audit before each delivery or retry. Release only
+   the complete ordered set to that assembler browser. A recipient session and a
+   per-slot request cannot retrieve issuer results. The assembler checks each receipt
+   against the frozen candidate, certificate and manifest, inserts the exact canonical
+   token, and verifies the resulting local artifact against both issuer digests.
+   Encrypt that exact final file and submit the ciphertext and browser-reported
+   whole-file hash against the receipt. Bind final authenticated encryption to the
+   receipt, PDF identity and manifest. Atomically publish one authorized envelope
+   completion and the ordered final ciphertext versions only when every file has an
+   eligible receipt and the exact approved common grants still hold. Recheck current
+   document and purpose grants under the envelope lock at publication and at each
+   artifact release. A revoked or narrowed grant blocks release for the attempt,
+   including retry delivery. Recipient delivery and export reads release only the
+   authorized published artifacts and permitted verification evidence. Copies already
    released remain available to their holders.
 
 The server can attest current authorization and recorded approval, email-code authentication,
@@ -383,8 +416,8 @@ the authenticated evidence for the requested slot.
 
 Configure a dedicated document-seal certificate using worker-only secret configuration. The
 default setup generates a local self-signed certificate with a non-CA RSA key of at least
-3,072 bits and digital-signature usage. A deployment owner can substitute a PKCS#12 bundle
-with the matching private key, leaf and intermediates. Use OpenSSL `req -x509` and
+3,072 bits and digital-signature usage. Only the deployment owner can install and activate
+a replacement PKCS#12 bundle with the matching private key, leaf and intermediates. Use OpenSSL `req -x509` and
 `pkcs12 -export` for setup. In the restricted certificate adapter, verify the bundle MAC
 and inspect the authenticated safes and bag types with the public PKCS#12 APIs before calling
 `PKCS12_parse`, which returns only the first matching key. Require a bounded, unambiguous
@@ -395,9 +428,10 @@ material from the deployment secret boundary in a dedicated short-lived process 
 provider. Keep private keys outside PDF tools, Vercel, browsers, Supabase, CLI arguments,
 URLs and logs. [PKCS#12 APIs](https://github.com/openssl/openssl/blob/openssl-3.5.10/include/openssl/pkcs12.h.in#L172-L186) · [First match behavior](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man3/PKCS12_parse.pod#L46-L56) · [Key matching](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man3/X509_check_private_key.pod)
 
-Require an authorized owner action to activate a replacement. Record its public fingerprint,
-version and trust-relevant public metadata. Commit certificate selection to a finalization
-attempt and never silently fall back to another key. Retain historical public certificates
+Record the deployment owner's authorized activation with the replacement's public
+fingerprint, version and trust-relevant public metadata. Separately record the envelope
+administrator's sealing authorization for the exact manifest and pinned active certificate.
+A finalization attempt uses only its pinned certificate. Retain historical public certificates
 for verification and retire old key material according to deployment policy. Revocation or
 a change in active certificate invalidates unfinished authorizations under the old version.
 If the certificate, isolated runtime or verifier is unavailable, report a fixed private
@@ -421,7 +455,7 @@ result codes and synthetic fixture descriptions.
 | Source inspection and authoring | Compare server and browser on a supported static control. Render rotated and cropped pages, multiple documents in order, all five field kinds, parallel and ordered signers and boundary coordinates. Reject source forms, existing signatures, encrypted and incremental PDFs, malformed xref and duplicate objects, active content, incorrect MIME, oversized images, bomb streams, timeout, network attempts, substituted pages and inconsistent field assignments. Test actual no-network and filesystem confinement with the worker image and the browser build. |
 | Certificate and output | Exercise self-signed integrity with unknown default trust, explicit leaf pin, a separate approved chain, wrong trust root, multi-key and ambiguous bundles, mismatch on import, rotation during a job, wrong key usage, expiry and simulated revocation evidence. Compare a synthetic covered-byte digest supplied through private IPC with the signed messageDigest attribute. Confirm bounds and fixed failures for invalid requests, and assert with a synthetic sentinel that argv, environment and diagnostics contain no digest or secret. Verify a real static export with the independent PDFBox and raw-layout checker and the detached CMS with OpenSSL. Confirm that the browser independently reaches the same integrity result. |
 | Tampering | Modify a covered page or field, the CMS bytes, padding and range offsets. Reject shifted holes, ranges excluding extra bytes, numeric overflow, extra or ambiguous signature objects, truncated data, appended payload, omission or reordering of documents and substitution of a seal from another document. Append a structurally valid revision to a previously verified file, authenticate the original revision in the harness, and require current-file rejection. Alter an audit event and require chain validation to fail. |
-| Sealed access and finalization | Complete a sealed export in isolated Chromium against local Supabase with disposable certificates and authenticated synthetic signers. Prove the database plus master key cannot decrypt it. Capture only fixed privacy assertions that the parser frame makes no requests and the server receives ciphertext and scoped commitments instead of PDF, values or keys. Deny wrong-company, wrong-purpose, stale, replayed or missing evidence, swapped document hashes, altered recipients, post-approval edits and arbitrary digest submissions. Test a shared two-PDF set where both signers have both document grants and each has fields on a separate PDF. Deny two PDFs with disjoint document grants before ciphertext upload, invitations or passphrase sharing. Revoke or narrow one grant after approval and after confirmation in separate cases. Deny candidate or final artifact release and retry delivery, and prevent any pending completion. Test concurrent issuance, abort halfway through multiple documents, retry and ciphertext tampering. Require no partial publication and local verification failure on an unrelated artifact. |
+| Sealed access and finalization | Complete a sealed export in isolated Chromium against local Supabase with disposable certificates and authenticated synthetic signers. Prove the database plus master key cannot decrypt it. Capture only fixed privacy assertions that the parser frame makes no requests and the server receives ciphertext and scoped commitments instead of PDF, values or keys. Deny wrong-company, wrong-purpose, stale, replayed or missing evidence, swapped document hashes, altered recipients, post-approval edits and arbitrary digest submissions. Test a shared two-PDF set where both signers have both document grants and each has fields on a separate PDF. Deny two PDFs with disjoint document grants before ciphertext upload, invitations or passphrase sharing. Revoke or narrow one grant after approval and after confirmation in separate cases. Deny candidate or final artifact release and retry delivery, and prevent any pending completion. Test concurrent issuance, abort halfway through multiple documents, retry and ciphertext tampering. Before all slots are staged, request the committed slot as a verified recipient and as the designated assembler through status, retry and artifact reads. Require zero result, token or receipt disclosure and zero publication. Exercise authorized complete-set assembly and verify that the recipient can use issuance evidence only after publication. Require local verification failure on an unrelated artifact. |
 | Download issuance binding | Download the correct artifact with current grants and matching authenticated evidence. Reject missing evidence and wrong company, envelope, revision, finalization, slot, covered digest, token digest or certificate. Substitute a different valid PDF issued by the same certificate for another slot in the same envelope, then one from another envelope. In each sealed case, encrypt the substitute under the target artifact context and report its correct whole-file hash while keeping the target slot's committed issuance evidence. Confirm that file hash, CMS, coverage and leaf checks can pass and the covered-digest mismatch still prevents a verified export. Test an exact historical export after certificate replacement. |
 | Exact token binding | In two separate synthetic issuances, sign the same frozen candidate using the same disposable leaf and key. Use distinct controlled signing times in the fixture to obtain different valid CMS results without changing the covered bytes. Leaf fingerprints, covered digests, ranges and canonical token lengths must agree, and both intact PDFs must pass independent CMS and layout verification. Encrypt the export from the second issuance under the first artifact's authenticated context and report its correct whole-file hash. Keep the first issuance receipt and require `verification_failed` on the recomputed token digest. Verify that exact retrieval and retry of the first result still pass. Reject lowercase hex, whitespace and alternate padding or reservation length even when the decoded CMS can verify. [OpenSSL signing time](https://github.com/openssl/openssl/blob/openssl-3.5.10/crypto/cms/cms_sd.c#L865-L870) |
 | Browser worker isolation | In a fresh frame per case, run a valid PDF as a positive control and confirm native parser and renderer handshakes, successful worker graphics initialization and zero frame-side PDF operator runs. Fail only the parser worker startup while the fake-worker module remains available. Separately create the expected native parser worker successfully, keep a working renderer through its ready handshake and withhold the parser's ready message until timeout. Also test a missing probe acknowledgement or a wrong parser build identity after the ready message. Then fail only the renderer worker startup while the parser handshake succeeds. Require `processing_unavailable` and zero PDF bytes sent to the PDF.js parser in each startup case. With both workers healthy at startup, fail only renderer graphics initialization, and separately terminate the renderer after initialization. Require `processing_unavailable`, no frame-side PDF operator runs and no candidate or partial output. In every case check worker, frame and port cleanup. Run these probes against the packaged browser build, with instrumentation that distinguishes frame bitmap presentation from PDF drawing. |

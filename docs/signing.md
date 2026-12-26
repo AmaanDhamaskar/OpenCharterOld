@@ -321,11 +321,13 @@ and purge analytics on their own retention schedule.
 Retain private signing evidence and certificate projections according to
 the company's disclosed signing records retention policy and applicable
 holds. Expire guest credentials independently. Purge operational delivery
-copies after their purpose ends and retain the authoritative contact and
-provenance needed for retained evidence within the private evidence
-boundary. When the retention policy permits disposal, audit authorized
-removal of the private projection, preserve the chain's opaque references
-and checkpoints, and report an expired projection as unavailable.
+copies, such as transient routing and mail-job copies of the address,
+after their delivery purpose ends. Retain the immutable reviewed contact
+snapshot, committed mailbox verification and exact signing-event address
+and provenance in the private evidence boundary for the disclosed
+retention period and any holds. When the retention policy permits disposal, audit
+authorized removal of the private projection, preserve the chain's opaque
+references and checkpoints, and report an expired projection as unavailable.
 Analytics purges never remove signed-action evidence.
 [Security and viewer privacy](SECURITY.md#3-threats-and-required-controls)
 
@@ -333,13 +335,13 @@ Analytics purges never remove signed-action evidence.
 
 An administrator must enable sealed mode and select it for the envelope
 before adding content. Take PDFs and any additional content directly into
-the trusted browser surface. Encrypt every artifact before upload using
-the browser-derived envelope key and bind ciphertext to the intended
-artifact and envelope context. Keep original PDFs, field data, rendered
-previews and finalized PDFs encrypted. Upload only authenticated
-ciphertext, necessary commitments and technical metadata. Never send the passphrase, decryption key or decrypted
-bytes to the server or include a server-wrapped copy of the key. Share a
-high-entropy passphrase out of band with the approved recipients.
+the trusted browser surface. Encrypt shared document artifacts before
+upload using the browser-derived envelope key and bind each to its exact
+artifact context. This scope includes original, normalized, candidate and
+final PDFs and any persisted shared previews. Upload only authenticated
+ciphertext, necessary commitments and technical metadata. Keep the
+passphrase, decryption keys and decrypted bytes in authorized browsers.
+Share a high-entropy passphrase out of band with the approved recipients.
 
 The initial sealed signing profile has one common document access set.
 The current administrator needs live access to all reviewed sources and
@@ -359,10 +361,16 @@ for their recipients. Keep private completion certificate details,
 other recipients' contact and routing information and restricted
 evidence outside the candidate and its shared key. Release a scoped
 private certificate projection under an independently authorized audit.
-Restrict raw field-submission resources to their authorized signer and
-assembler. Data that must stay private from other signers needs separate
-browser-held key material and authenticated context. The shared
-passphrase decrypts every artifact under it if its ciphertext is obtained.
+Exclude raw field submissions, commitment openings and other signer-private
+content from shared-key encryption. Restrict each submission to its
+signer and the assembler browser designated in the approved review.
+Check the designated assembler's live authority before granting access.
+Use separate browser-held key material for that signer and assembler,
+independent of the shared passphrase, with a distinct authenticated
+submission context. Implement and qualify this key scope, context and
+authorized key access before enabling sealed finalization. The
+`field-submission` purpose available in [ADR 0032](decisions/0032-sealed-browser-crypto.md)
+alone does not isolate a submission under the shared passphrase.
 
 Admission must assign sealed handling before any bytes meet a Vault
 upload or background ingestion surface. Reject mixed standard and
@@ -411,12 +419,18 @@ cuts off server-mediated access and cannot undo earlier disclosure.
    through the same flow, checking the bound contact and grant. Retire
    superseded credentials. A signature-stage session cannot enter final
    review. Each signer, in their own verified session, decrypts the
-   complete set, verifies the manifest and covered-byte digests and
-   explicitly confirms the rendered pages. The current administrator
-   independently reviews the same set and records a separate sealing
-   authorization. Bind each receipt to the exact manifest and committed
-   candidate view authorizations. A view, earlier signature, verified
-   mailbox or send decision cannot serve as a final confirmation.
+   complete set and independently validates the candidate profile,
+   manifest and covered-byte digests. Compare the rendered candidates
+   with the pinned normalized review and approved placement plan. Check
+   each of the signer's marks against the exact field values bound to
+   their earlier committed signature receipt, using only their own
+   private submission or retained evidence. Require every signer to
+   pass these checks and explicitly confirm the rendered pages. The current
+   administrator independently validates and reviews the same set and
+   records a separate sealing authorization. Bind each receipt to the
+   exact manifest and committed candidate view authorizations. A view,
+   earlier signature, verified mailbox or send decision cannot serve as
+   a final confirmation.
 3. **Authorize issuance.** Append authorized candidate view, verification
    and confirmation events after the frozen prefix. The finalization
    fence checks the immutable prefix and exact referenced receipts. Later
@@ -429,22 +443,27 @@ cuts off server-mediated access and cannot undo earlier disclosure.
    [private issuer](signing-pdf.md#sealed-mode) accepts only the recorded
    slots and pinned digests.
 4. **Recover or replace.** Use one fenced attempt and one durable result
-   per slot. An exact retry recovers the scoped committed receipt and
-   identical result while authorized. Reject changed inputs and
-   cross-context replay. Partial issuance publishes no completed set and
-   closes no linked approval. While current, resume the same attempt and
-   finish its missing slots. Otherwise retire it, retain audited history
-   and deny pending results. A changed candidate or certificate requires
-   a fresh attempt, fresh candidate confirmations and new sealing
+   per slot. Only the private issuer recovers individual staged results and
+   receipts on an exact retry. Reject changed inputs and cross-context
+   replay. Partial issuance releases no result or receipt to any browser
+   and closes no linked approval. While current, resume the same attempt
+   and finish its missing slots. Otherwise retire it, retain audited
+   history and deny pending results. A changed candidate or certificate
+   requires a fresh attempt, fresh candidate confirmations and new sealing
    authorization. Reuse prior signatures only while the reviewed plan
    and consent, source, field, identity and authority bindings still hold.
    Changes to reviewed sources, grants, assignments, linked records or
    required signature inputs need a new review, send decision and
    signatures. Enforce expiry and revocation at the next checked boundary.
-5. **Publish and verify.** The browser embeds the exact issued token,
-   verifies each finished PDF and encrypts it under its final resource
-   context. Publish the full set, issuance references and separately
-   protected completion certificate in one transaction after live checks.
+5. **Publish and verify.** After every slot is durably staged, the
+   service authorizes only the designated assembler browser to retrieve
+   the complete result and receipt set under the
+   [scoped assembly authorization](signing-pdf.md#manifest-and-issuance).
+   That browser embeds the exact issued tokens, verifies each finished
+   PDF and encrypts it under its final resource context. Publish the
+   full set, issuance references and separately protected completion
+   certificate in one transaction after live checks. Recipients receive
+   only the committed artifacts and authorized verification evidence.
    Preserve a distinct trusted completion head and count. At export the
    browser matches the covered-byte digest, exact serialized
    `/Contents` token digest and pinned leaf fingerprint to the
@@ -456,10 +475,13 @@ Show these warnings before enabling sealed mode and in candidate review.
 The server can attest recorded authorization, event order and token
 issuance for a browser-reported digest.
 
-- **OpenCharter seals the digest your browser reports. Review every page
-  and signature field in a browser you trust.** The server cannot see the
-  sealed pages, verify what was displayed or establish that the supplied
-  digest comes from a PDF or matches the encrypted upload.
+- **OpenCharter seals the digest your browser reports. Use your
+  deployment's trusted OpenCharter origin. The browser code it delivers
+  handles your passphrase and sealed documents. Use a browser you trust
+  and review every page and signature field before confirming.** The server
+  cannot see the sealed pages, verify what was displayed or establish
+  that the supplied digest comes from a PDF or matches the encrypted
+  upload.
 - **Email verification proves control of the assigned mailbox. Confirm
   only after you have reviewed the complete set.** It establishes neither
   the physical identity of the user nor informed intent.
@@ -542,9 +564,11 @@ envelope evidence links. Recheck access on every navigation.
 
 The proposal uses the built-in provider with a configured mail transport
 and deployment-managed certificate. The instance may use its setup
-certificate or an administrator-installed replacement. Preserve the
-pinned certificate identity and verification evidence for historical
-exports and audit certificate changes. A self-signed setup certificate
+certificate or a replacement that only the deployment owner can
+install and activate. The envelope administrator separately authorizes
+sealing the exact candidate set using the pinned active certificate.
+Preserve the pinned certificate identity and verification evidence for
+historical exports and audit certificate changes. A self-signed setup certificate
 requires a separately established trust anchor. Keep sealed mode off
 by default and external providers disabled. Keep signing audits on
 regardless of optional viewer tracking. This task adds no runtime

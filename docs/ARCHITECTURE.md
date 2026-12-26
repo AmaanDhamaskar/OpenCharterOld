@@ -110,9 +110,11 @@ Notes:
   from the company key.
 - The [standard payload helper](signing-payloads.md) protects scoped standard envelope content
   under a per-envelope key wrapped by the company key.
-- Sealed mode keeps the passphrase, derived key and decrypted content in authorized browsers.
-  The deployment stores ciphertext and the opaque bindings required for authorization and
-  issuance. Extraction, Agent access and server watermarking are unavailable for sealed
+- Sealed mode keeps passphrases, keys and decrypted content in authorized browsers.
+  The shared document key covers only artifacts approved for every participant. Signer-private
+  submissions use separate browser-held key material and authenticated contexts scoped to the
+  respective signer and designated assembler. The deployment stores ciphertext and the opaque
+  bindings required for authorization and issuance. Extraction, Agent access and server watermarking are unavailable for sealed
   content. The [PDF contract](signing-pdf.md#authenticated-artifact-contexts) defines separate
   contexts for input, normalized, candidate and final bytes.
 - The private mail and signing service uses a [separate company-key domain](decisions/0035-signing-metadata.md)
@@ -320,16 +322,19 @@ recovery steps. [M3 integration decision](decisions/0026-agent-integration.md) Â
   Standard viewer-only secure send ends at audited viewing or download.
 - Sealed mode stays off by default. After individual signatures, freeze the signing event
   prefix and bind the candidates to it. Each required signer explicitly confirms the full
-  pinned candidate set in an attempt-scoped verified session. A current administrator
-  separately authorizes sealing. Apply the instance certificate using the private issuer
-  and verify exact covered bytes and the serialized issuance token on download.
+  pinned candidate set in an attempt-scoped verified session after their browser validates
+  the profile, the pinned review and their own prior signed fields. A current administrator
+  separately authorizes sealing. The private issuer stages slot results and receipts
+  privately. Only the designated assembler browser can retrieve a staged result set after
+  all slots commit, under scoped assembly authorization. Verify exact covered bytes and
+  the serialized issuance token on download after publication.
   [Sealed finalization](signing.md#seal-the-exact-browser-prepared-pdf)
 - `signing_events` is append-only and hash-chained. Preserve the trusted frozen prefix and
   completion head and count separately. Keep private completion certificate evidence
   outside the delivered PDFs.
-- The instance certificate is self-signed by default and replaceable through an authorized
-  owner action. The provider adapter carries out approved operations. External providers
-  remain disabled in M4.
+- The instance certificate is self-signed by default. Only the deployment owner can install
+  and activate a replacement. The provider adapter carries out approved operations. External
+  providers remain disabled in M4.
 
 ## 11. Integrations
 
