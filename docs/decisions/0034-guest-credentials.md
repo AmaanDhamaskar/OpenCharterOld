@@ -2,8 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed |
+| Status | accepted |
 | Date | 2026-12-26 |
+| Decided by | Orchestrator after [M4-T13 review](../reviews/tasks/M4-T13.md) |
 | Task | [M4-T13](../tasks/M4/M4-T13-guest-credentials.md) |
 
 [ADR 0027](0027-signing-boundaries.md) defines guest access. [ADR 0033](0033-sealed-finalization.md)
