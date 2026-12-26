@@ -47,6 +47,7 @@ function request(
   path: string,
   sessionData: ReturnType<typeof session> | null = rotated,
   headers?: HeadersInit,
+  method = "GET",
 ) {
   const input = new Headers(headers);
   if (sessionData) {
@@ -56,7 +57,7 @@ function request(
       cookieName + "=base64-" + serialized.toString("base64url"),
     );
   }
-  return new NextRequest(new URL(path, app), { headers: input });
+  return new NextRequest(new URL(path, app), { headers: input, method });
 }
 
 function requestedPaths() {
@@ -120,6 +121,12 @@ afterEach(() => {
 it.each([
   "/agent-history",
   "/agent-history/",
+  "/inbox",
+  "/inbox/",
+  "/%69nbox",
+  "/inbox?_rsc=fixture",
+  "/inbox.rsc",
+  "/inbox.segments/_tree.segment.rsc",
   "/equity/findings",
   "/%65quity/findings",
   "/equity/findings/fictional-row",
@@ -149,8 +156,10 @@ it.each([
   expectProtectedDispatches();
 });
 
-it("protects a segment prefetch after Next strips its RSC suffix", async () => {
-  const path = "/equity/findings/fictional-row.segments/_tree.segment";
+it.each([
+  "/equity/findings/fictional-row.segments/_tree.segment",
+  "/inbox.segments/_tree.segment",
+])("protects %s after Next strips the RSC suffix", async (path) => {
   const response = await proxy(request(path));
   expect(response.status).toBe(200);
   expect(response.headers.get(forwardedMarker)).toBe("1");
@@ -158,40 +167,45 @@ it("protects a segment prefetch after Next strips its RSC suffix", async () => {
   expectProtectedDispatches();
 });
 
-it.each(["/agent-history", "/sign-in"])("refreshes %s", async (path) => {
-  const guarded = path === "/agent-history";
-  rotated = session(3_600, guarded);
-  const input = request(path, session(-3_600, guarded));
-  const oldCookie = input.headers.get("cookie");
-  const response = await proxy(input);
-  expect(response.status).toBe(200);
-  expect(requestedPaths()).toEqual([refreshPath, authPath]);
-  if (guarded) expectProtectedDispatches();
-  const authHeaders = new Headers(send.mock.calls[1][1]?.headers);
-  expect(authHeaders.get("authorization")).toBe(
-    "Bearer " + rotated.access_token,
-  );
-  expectPolicy(response);
-  const cookie = response.cookies.get(cookieName);
-  expect(cookie).toMatchObject({
-    httpOnly: true,
-    sameSite: "lax",
-  });
-  expect(response.headers.get("Set-Cookie")).not.toMatch(/; secure\b/iu);
-  expect(response.headers.get(forwardedCookie)).toBe(
-    cookieName + "=" + cookie?.value,
-  );
-  expect(response.headers.get(forwardedCookie)).not.toBe(oldCookie);
-  expect(response.headers.get(forwardedMarker)).toBe(guarded ? "1" : null);
-  expect(response.headers.get("Cache-Control")).toMatch(/no-store/u);
-});
+it.each(["/agent-history", "/inbox", "/sign-in"])(
+  "refreshes %s",
+  async (path) => {
+    const guarded = path !== "/sign-in";
+    rotated = session(3_600, guarded);
+    const input = request(path, session(-3_600, guarded));
+    const oldCookie = input.headers.get("cookie");
+    const response = await proxy(input);
+    expect(response.status).toBe(200);
+    expect(requestedPaths()).toEqual([refreshPath, authPath]);
+    if (guarded) expectProtectedDispatches();
+    const authHeaders = new Headers(send.mock.calls[1][1]?.headers);
+    expect(authHeaders.get("authorization")).toBe(
+      "Bearer " + rotated.access_token,
+    );
+    expectPolicy(response);
+    const cookie = response.cookies.get(cookieName);
+    expect(cookie).toMatchObject({
+      httpOnly: true,
+      sameSite: "lax",
+    });
+    expect(response.headers.get("Set-Cookie")).not.toMatch(/; secure\b/iu);
+    expect(response.headers.get(forwardedCookie)).toBe(
+      cookieName + "=" + cookie?.value,
+    );
+    expect(response.headers.get(forwardedCookie)).not.toBe(oldCookie);
+    expect(response.headers.get(forwardedMarker)).toBe(guarded ? "1" : null);
+    expect(response.headers.get("Cache-Control")).toMatch(/no-store/u);
+  },
+);
 
 it.each([
-  ["NODE_TLS_REJECT_UNAUTHORIZED", "0"],
-  ["NODE_DEBUG", "http"],
-])("refuses protected refresh under %s before dispatch", async (env, value) => {
+  ["/agent-history", "NODE_TLS_REJECT_UNAUTHORIZED", "0"],
+  ["/agent-history", "NODE_DEBUG", "http"],
+  ["/inbox", "NODE_TLS_REJECT_UNAUTHORIZED", "0"],
+  ["/inbox", "NODE_DEBUG", "http"],
+])("refuses %s refresh under %s before dispatch", async (path, env, value) => {
   vi.stubEnv(env, value);
-  const response = await proxy(request("/agent-history", session(-3_600)));
+  const response = await proxy(request(path, session(-3_600)));
   expect(response.status).toBe(503);
   expect(await response.text()).toBe("Agent page unavailable.");
   expect(response.headers.get("Content-Security-Policy")).toContain(
@@ -201,14 +215,40 @@ it.each([
   expect(send).not.toHaveBeenCalled();
 });
 
-it("refuses further Auth and rendering when diagnostics change during refresh", async () => {
-  beforeReply = (path) => {
-    if (path === "/auth/v1/token") vi.stubEnv("NODE_DEBUG", "http");
+it.each([
+  ["/equity/findings", "NODE_DEBUG", "http"],
+  ["/inbox", "NODE_DEBUG", "http"],
+  ["/inbox", "NODE_TLS_REJECT_UNAUTHORIZED", "0"],
+])("stops %s refresh when %s becomes unsafe", async (path, env, value) => {
+  beforeReply = (endpoint) => {
+    if (endpoint === "/auth/v1/token") vi.stubEnv(env, value);
   };
-  const response = await proxy(request("/equity/findings", session(-3_600)));
+  const response = await proxy(request(path, session(-3_600)));
   expect(response.status).toBe(503);
   expect(requestedPaths()).toEqual([refreshPath]);
   expect(response.cookies.getAll()).toEqual([]);
+  expect(response.headers.has(forwardedCookie)).toBe(false);
+});
+
+it("protects Auth on an inbox action request", async () => {
+  const action = request(
+    "/inbox",
+    rotated,
+    { "next-action": "fixture", [agentWorkspaceHeader]: "0" },
+    "POST",
+  );
+  expect(unstable_doesMiddlewareMatch({ config, url: action.url })).toBe(true);
+  const response = await proxy(action);
+  expect(response.status).toBe(200);
+  expect(response.headers.get(forwardedMarker)).toBe("1");
+  expectPolicy(response);
+  expect(requestedPaths()).toEqual([authPath]);
+  expectProtectedDispatches();
+
+  send.mockClear();
+  vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+  expect((await proxy(action)).status).toBe(503);
+  expect(send).not.toHaveBeenCalled();
 });
 
 it("checks the deadline again after Auth resolves", async () => {
@@ -230,7 +270,7 @@ it("passes a signed-out protected request through to the existing redirect", asy
 
 it.each([
   "/sign-in",
-  "/inbox",
+  "/settings",
   "/equity/changes",
   "/equity/findings-archive",
   "/equity/findings/row/extra",

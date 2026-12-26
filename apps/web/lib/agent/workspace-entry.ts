@@ -29,7 +29,8 @@ export function isAgentWorkspaceEntry({
     .replace(/\/$/u, "");
   const segments = pagePath.slice(1).split("/");
   const [first, second] = segments.slice(0, 2).map(decodeSegment);
-  if (segments.length === 1) return first === "agent-history";
+  if (segments.length === 1)
+    return first === "agent-history" || first === "inbox";
   if (second === "findings") return segments.length <= 3;
   return (
     segments.length === 3 &&

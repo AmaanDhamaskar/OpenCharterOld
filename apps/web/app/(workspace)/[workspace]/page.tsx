@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { requireAgentPageMembership } from "../../../lib/agent/page-membership.ts";
 import { requireWorkspaceMembership } from "../../../lib/workspace/membership";
 import {
   canOpenCompanyPage,
@@ -17,7 +18,10 @@ export default async function WorkspacePage({
   searchParams,
 }: PageProps<"/[workspace]">) {
   const { workspace: segment } = await params;
-  const { membership, view } = await requireWorkspaceMembership();
+  const { membership, view } =
+    segment === "inbox"
+      ? await requireAgentPageMembership()
+      : await requireWorkspaceMembership();
 
   if (segment === "inbox" || segment === "settings") {
     if (!canOpenCompanyPage(view, segment)) notFound();

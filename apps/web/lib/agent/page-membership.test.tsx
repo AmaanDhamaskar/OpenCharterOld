@@ -1,4 +1,5 @@
 import { decodeProposalJsonBytes } from "@opencharter/equity/server";
+import type { EmptyState, PageHeader, Tabs } from "@opencharter/ui";
 import {
   Children,
   isValidElement,
@@ -10,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FindingInbox } from "../../app/(workspace)/[workspace]/findings/inbox.tsx";
 import WorkspaceFindingsPage from "../../app/(workspace)/[workspace]/findings/page.tsx";
 import FindingEquitySource from "../../app/(workspace)/[workspace]/findings/[rowId]/page.tsx";
+import WorkspacePage from "../../app/(workspace)/[workspace]/page.tsx";
 import AgentRunHistoryPage from "../../app/(workspace)/agent-history/page.tsx";
 import ApplicationLayout from "../../app/(workspace)/layout.tsx";
 import type { WorkspaceShell } from "../../app/(workspace)/workspace-shell.tsx";
@@ -33,7 +35,14 @@ vi.mock("next/navigation", () => ({
     throw new Error("redirect " + path);
   },
 }));
-vi.mock("@opencharter/ui", () => ({ PageHeader: () => null }));
+vi.mock("@opencharter/ui", () => ({
+  EmptyState: ({ title }: ComponentProps<typeof EmptyState>) => <p>{title}</p>,
+  PageHeader: ({ title }: ComponentProps<typeof PageHeader>) => (
+    <h1>{title}</h1>
+  ),
+  Tabs: ({ defaultValue, items }: ComponentProps<typeof Tabs>) =>
+    items.find(({ value }) => value === defaultValue)?.content ?? null,
+}));
 vi.mock("../../app/(workspace)/workspace-shell.tsx", () => ({
   WorkspaceShell: ({
     company,
@@ -44,6 +53,17 @@ vi.mock("../../app/(workspace)/workspace-shell.tsx", () => ({
       {children}
     </main>
   ),
+}));
+vi.mock("../../app/(workspace)/[workspace]/approval-actions.tsx", () => ({
+  AgentApprovals: ({ companyId }: { companyId: string }) => (
+    <p>{`Approvals for ${companyId}`}</p>
+  ),
+}));
+vi.mock("../../app/(workspace)/compliance/_obligations/tracker.tsx", () => ({
+  ObligationTracker: () => null,
+}));
+vi.mock("../../app/(workspace)/equity/dashboard.tsx", () => ({
+  EquityDashboard: () => null,
 }));
 vi.mock("../../app/(workspace)/agent-history/history.tsx", () => ({
   AgentRunHistory: () => null,
@@ -248,6 +268,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const openWorkspacePage = (workspace: string) =>
+  WorkspacePage({
+    params: Promise.resolve({ workspace }),
+    searchParams: Promise.resolve({}),
+  });
+const openApprovalsInbox = () => openWorkspacePage("inbox");
 const openInbox = (workspace = "equity") =>
   WorkspaceFindingsPage({
     params: Promise.resolve({ workspace }),
@@ -267,6 +293,7 @@ function openLayout(guarded = true) {
 const pageEntries = [
   ["history", AgentRunHistoryPage],
   ["findings", openInbox],
+  ["approvals inbox", openApprovalsInbox],
   ["source", openSource],
   ["layout", openLayout],
 ] as const;
@@ -319,26 +346,80 @@ describe.each(pageEntries)("%s page membership", (_title, loadPage) => {
   });
 });
 
-it("guards the layout after waiting for the cookie store", async () => {
-  const store = await cookies();
-  cookies.mockImplementationOnce(async () => {
-    await Promise.resolve();
-    vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
-    return store;
+describe.each([
+  ["layout", openLayout],
+  ["approvals inbox", openApprovalsInbox],
+] as const)("%s asynchronous membership checks", (_title, loadPage) => {
+  it("checks TLS settings after waiting for the cookie store", async () => {
+    const store = await cookies();
+    cookies.mockImplementationOnce(async () => {
+      await Promise.resolve();
+      vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+      return store;
+    });
+    await expect(loadPage()).rejects.toMatchObject({ code: "unavailable" });
+    expect(dispatch).not.toHaveBeenCalled();
   });
-  await expect(openLayout()).rejects.toMatchObject({ code: "unavailable" });
-  expect(dispatch).not.toHaveBeenCalled();
+
+  it("checks diagnostics after the last membership response", async () => {
+    beforeReply = async (url) => {
+      if (url.pathname === memberships) {
+        await Promise.resolve();
+        vi.stubEnv("NODE_DEBUG", "http");
+      }
+    };
+    await expect(loadPage()).rejects.toMatchObject({ code: "unavailable" });
+    expect(requestedPaths()).toEqual(initialReads);
+  });
 });
 
-it("guards the layout after the last membership response before rendering", async () => {
-  beforeReply = async (url) => {
-    if (url.pathname === memberships) {
-      await Promise.resolve();
-      vi.stubEnv("NODE_DEBUG", "http");
-    }
-  };
-  await expect(openLayout()).rejects.toMatchObject({ code: "unavailable" });
+it("renders inbox approvals for the company verified by the page", async () => {
+  membership = { ...grant, role: "admin" };
+  const markup = renderToStaticMarkup(await openApprovalsInbox());
+  expect(markup).toContain("<h1>Inbox</h1>");
+  expect(markup).toContain("Approvals for " + company);
   expect(requestedPaths()).toEqual(initialReads);
+  expectProtectedDispatches();
+});
+
+it("honors a role change between layout and inbox reads", async () => {
+  membership = { ...grant, role: "admin" };
+  await openLayout();
+  expect(requestedPaths()).toEqual(initialReads);
+
+  dispatch.mockClear();
+  membership = grant;
+  const markup = renderToStaticMarkup(await openApprovalsInbox());
+  expect(markup).toContain("<h1>Inbox</h1>");
+  expect(markup).toContain("Administrator access required");
+  expect(markup).not.toContain("Approvals for ");
+  expect(requestedPaths()).toEqual(initialReads);
+  expectProtectedDispatches();
+});
+
+it("denies the inbox after loss of the default company", async () => {
+  membership = { ...grant, role: "admin" };
+  await openLayout();
+  dispatch.mockClear();
+  companyId = null;
+  await expect(openApprovalsInbox()).rejects.toThrow(/^redirect \/$/u);
+  expect(requestedPaths()).toEqual([auth, defaultCompanyRpc]);
+  expectProtectedDispatches();
+});
+
+it("keeps Settings on the shared membership path", async () => {
+  membership = { ...grant, role: "admin" };
+  vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+  vi.stubEnv("NODE_DEBUG", "http");
+  const markup = renderToStaticMarkup(await openWorkspacePage("settings"));
+  expect(markup).toContain("<h1>Settings</h1>");
+  expect(requestedPaths().filter((path) => path !== auth)).toEqual([
+    defaultCompanyRpc,
+    memberships,
+  ]);
+  expect(requestedPaths()[0]).toBe(auth);
+  for (const [, init] of dispatch.mock.calls)
+    expect(new Headers(init?.headers).has("accept-encoding")).toBe(false);
 });
 
 it("renders the protected layout with scoped navigation and no session credentials", async () => {
