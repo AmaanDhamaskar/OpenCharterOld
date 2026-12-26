@@ -22,8 +22,8 @@ package is ESM and uses the Node-only `@opencharter/signing` export. The web app
 16.4.6. Keep the browser tooling in an explicit client entry and the certificate adapter in a
 private worker entry. The converter currently requires an unprivileged Linux x86-64 or arm64
 worker, Bubblewrap, distribution Python and Poppler. The hosted workflow provisions no PDF
-converter or certificate toolchain, and the pinned PostgreSQL race image only serves database
-checks. Upstream source and repository configuration were checked for this proposal. Runtime
+converter or pinned PDF coverage and certificate toolchain. The pinned PostgreSQL race image
+only serves database checks. Upstream source and repository configuration were checked for this proposal. Runtime
 compatibility and isolation have deployment acceptance tests in the [implementation contract](../signing-pdf.md#verification-matrix).
 [Workspace](../../package.json) · [Worker](../../apps/worker/package.json) · [Signing package](../../packages/signing/package.json) · [Web](../../apps/web/package.json) · [CI](../../.github/workflows/verify.yml) · [Race image](../../.github/ci/prepare_race_image.py) · [Converter](../converter-sandbox.md)
 
@@ -43,10 +43,10 @@ artifacts. Recheck the grants at release.
 | Purpose | Proposed pin and licence | API and deployment fit |
 | --- | --- | --- |
 | Worker inspection | pikepdf **10.19.0**, MPL-2.0, built against qpdf **12.4.4**, Apache-2.0 | Use `pikepdf.open(..., attempt_recovery=False)` and `check_pdf_syntax()`, followed by explicit object and active-content policy checks. `qpdf --check` independently reports syntax warnings and errors during qualification. Run as a bounded child of Node on Linux, with Python 3.11 or newer. Verify the actual linked qpdf version and wheel notices in the worker artifact. [pikepdf pin](https://github.com/pikepdf/pikepdf/tree/v10.19.0) · [qpdf checks](https://github.com/qpdf/qpdf/blob/v12.4.4/manual/cli.rst) · [Existing call](../../apps/worker/src/documents/conversion.py) |
-| PDF preview | `pdfjs-dist` **6.5.438**, Apache-2.0 | Use `getDocument({ data, stopAtErrors: true, enableXfa: false })`, `getPage` and canvas `render` with annotations disabled. Use a matched, locally bundled worker, canvas only and no scripting viewer. PDF.js automatically falls back to a same-thread fake worker on startup failure. Require a ready native worker before passing PDF bytes to PDF.js. The upstream Node build's engine range includes Node 24.23.0. Use the browser build in the isolated frame and qualify it on Playwright Chromium and supported interactive browsers. Block processing on worker startup failure in the [packaged browser test](../signing-pdf.md#verification-matrix). [Release](https://github.com/mozilla/pdf.js/releases/tag/v6.5.438) · [Display API](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/api.js) · [Worker fallback](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/api.js#L2194-L2264) · [Engines](https://github.com/mozilla/pdf.js/blob/v6.5.438/package.json) |
+| PDF preview | `pdfjs-dist` **6.5.438**, Apache-2.0 | Use `getDocument({ data, stopAtErrors: true, enableXfa: false })`, `getPage` and canvas `render` with annotations disabled. Bundle matching native parser and renderer workers from the tagged release. PDF.js can switch to a fake parser or execute page operators in the frame. Build a sealed-only display adapter from the pinned source that requires both worker handshakes and removes frame-thread drawing fallback. Qualify the packaged browser with separate parser startup, renderer startup and graphics initialization failures. The upstream Node build's engine range includes Node 24.23.0. Use the browser build on the pinned Chromium and supported interactive browsers. [Release](https://github.com/mozilla/pdf.js/releases/tag/v6.5.438) · [Worker options](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/worker_options.js#L34-L64) · [Parser fallback](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/api.js#L2194-L2264) · [Renderer fallback](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/api.js#L3434-L3493) · [Engines](https://github.com/mozilla/pdf.js/blob/v6.5.438/package.json) |
 | Static authoring and field appearance | `@cantoo/pdf-lib` **2.11.0**, MIT | The tagged maintained fork supplies `PDFDocument.create`, `load`, `save`, `PDFPage.drawImage`, `drawText` and `drawRectangle`, plus low-level typed PDF objects for reserving the signature. Use its browser or ESM entry as appropriate. The browser's source policy must inspect the object graph and cross-reference structure. The library's `throwOnInvalidObject` option alone leaves recovery paths. Keep the writer on newly owned data. [Package](https://github.com/cantoo-scribe/pdf-lib/blob/v2.11.0/package.json) · [Authoring APIs](https://github.com/cantoo-scribe/pdf-lib/blob/v2.11.0/src/api/PDFPage.ts) · [Parser](https://github.com/cantoo-scribe/pdf-lib/blob/v2.11.0/src/core/parser/PDFParser.ts) |
-| Certificate bootstrap, import and independent CMS verification | OpenSSL **3.5.10** LTS, Apache-2.0 | Use `req -x509` to generate the deployment's disposable or setup certificate and `pkcs12 -export` for a PKCS#12 bundle. Inspect imported bundles in the key boundary, validate the selected leaf and chain, and use offline `cms -verify` for independent tests. The current Ubuntu 24.04 runner image documents distro OpenSSL 3.0.13. Qualify the pinned build separately from the generic host image. [Release](https://github.com/openssl/openssl/releases/tag/openssl-3.5.10) · [req](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man1/openssl-req.pod.in) · [pkcs12](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man1/openssl-pkcs12.pod.in) · [cms](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man1/openssl-cms.pod.in) · [Runner image](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md) |
-| Detached CMS issuance and PDF coverage checks | pyHanko **0.38.2**, MIT with included BSD-3-Clause notices | Use `SimpleSigner.load_pkcs12_data` and `Signer.async_sign(digest, "sha256", use_pades=True)` for seal issuance. The digest API avoids an artificial PDF or exposure of document bytes to the key-holding process. In a different process with no key access, use `PdfFileReader(strict=True)` with decode limits, `embedded_signatures` and `EmbeddedPdfSignature.compute_integrity_info()` for coverage. It needs Python 3.11 or newer. [Version](https://github.com/MatthiasValvekens/pyHanko/blob/v0.38.2/docs/changelog.rst) · [Manifest](https://github.com/MatthiasValvekens/pyHanko/blob/v0.38.2/pkgs/pyhanko/pyproject.toml) · [Signer API](https://github.com/MatthiasValvekens/pyHanko/blob/v0.38.2/pkgs/pyhanko/src/pyhanko/sign/signers/pdf_cms.py) · [Coverage](https://github.com/MatthiasValvekens/pyHanko/blob/v0.38.2/pkgs/pyhanko/src/pyhanko/sign/validation/pdf_embedded.py) |
+| Certificate bootstrap, import, detached CMS issuance and CMS verification | OpenSSL **3.5.10** LTS, Apache-2.0 | Use `req -x509` and `pkcs12 -export` for setup. Import a validated bundle with `PKCS12_parse` inside the key boundary. Call libcrypto `CMS_sign_ex`, `CMS_add1_signer` and `CMS_final_digest` with a binary SHA-256 digest on private input. Check the result using a separate, keyless `cms -verify` process and the actual covered bytes. The Ubuntu 24.04 hosted image documents distro OpenSSL 3.0.13. Qualify the pinned helper and verification binary separately. [Release](https://github.com/openssl/openssl/releases/tag/openssl-3.5.10) · [req](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man1/openssl-req.pod.in) · [PKCS#12](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man3/PKCS12_parse.pod) · [Binary digest API](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man3/CMS_final.pod#L15-L37) · [Runner image](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md) |
+| Independent PDF coverage checks | Apache PDFBox **3.0.7**, Apache-2.0 | In a bounded, keyless JVM, use `PDFParser.parse(false)` over the exported bytes and `PDDocument.getSignatureFields()` and `getSignatureDictionaries()` to resolve the sole reachable signature. Compare `PDSignature.getByteRange()` and `getContents()` with an independent serialized-layout check that proves a single revision and exact current-file coverage. Use the core library with `pdfbox-io`, `fontbox` and Commons Logging. Qualify the OpenJDK **21.0.13+2** runtime line on Linux x86-64 and arm64. The generic hosted image lists Java 21, while `verify` provisions only the project's existing suites. [Release](https://github.com/apache/pdfbox/blob/3.0.7/RELEASE-NOTES.txt) · [Strict parser](https://github.com/apache/pdfbox/blob/3.0.7/pdfbox/src/main/java/org/apache/pdfbox/pdfparser/PDFParser.java#L139-L151) · [Signature APIs](https://github.com/apache/pdfbox/blob/3.0.7/pdfbox/src/main/java/org/apache/pdfbox/pdmodel/interactive/digitalsignature/PDSignature.java#L293-L327) · [Dependencies](https://github.com/apache/pdfbox/blob/3.0.7/pdfbox/pom.xml#L49-L80) · [OpenJDK](https://github.com/openjdk/jdk21u/tree/jdk-21.0.13%2B2) |
 | Local browser CMS verification | `pkijs` **4.1.0**, BSD-3-Clause, with Web Crypto | Use `SignedData.verify({ signer: 0, data, checkChain: false })` on the exact concatenated covered ranges with the selected leaf pinned separately. Check CMS structure and the certificate binding before reporting integrity. Chain trust is a separate validation result based on explicit trust policy. Test Next bundling in Chromium and verify that no Node-only dependency or remote fetch enters the client. [Release](https://github.com/PeculiarVentures/PKI.js/releases/tag/v4.1.0) · [Verify API](https://github.com/PeculiarVentures/PKI.js/blob/v4.1.0/src/SignedData.ts) · [Web Crypto](https://www.w3.org/TR/WebCryptoAPI/) |
 
 Reuse Poppler's `pdftoppm` for rasterizing standard input in the existing converter isolation
@@ -57,11 +57,11 @@ their distribution notices. [Converter prerequisites](../converter-sandbox.md#ru
 
 The worker applies one CMS detached signature per PDF using PDF `/ByteRange` and
 `/SubFilter /ETSI.CAdES.detached`, SHA-256, and RSA PKCS#1 v1.5 with a dedicated RSA document
-certificate. pyHanko constructs the CMS signed attributes, including the content digest and
-certificate binding. Validate the exact signature profile before describing the export as
-PAdES Baseline. Trust requires a configured certificate policy. A default self-signed
+certificate. OpenSSL finalizes the signed content digest and generates the SigningCertificateV2
+attribute with `CMS_CADES` and an explicit SHA-256 signer digest. Validate the exact signature
+profile before describing the export as PAdES Baseline. Trust requires a configured certificate policy. A default self-signed
 certificate can pass cryptographic integrity checks and remain unknown to an external viewer's
-trust store. [PDF 2.0, clause 12.8](https://pdfa.org/resource/iso-32000-2/) · [CAdES PDF profiles](https://www.etsi.org/deliver/etsi_en/319100_319199/31914201/) · [CMS](https://www.rfc-editor.org/rfc/rfc5652) · [SigningCertificateV2](https://www.rfc-editor.org/rfc/rfc5035)
+trust store. [PDF 2.0, clause 12.8](https://pdfa.org/resource/iso-32000-2/) · [CAdES PDF profiles](https://www.etsi.org/deliver/etsi_en/319100_319199/31914201/) · [CMS](https://www.rfc-editor.org/rfc/rfc5652) · [SigningCertificateV2](https://www.rfc-editor.org/rfc/rfc5035) · [Tagged CAdES implementation](https://github.com/openssl/openssl/blob/openssl-3.5.10/crypto/cms/cms_sd.c#L449-L503)
 
 ## Alternatives
 
@@ -72,11 +72,15 @@ trust store. [PDF 2.0, clause 12.8](https://pdfa.org/resource/iso-32000-2/) · [
   issuance path for sealed mode and a separate PDF verifier. [Upstream release](https://github.com/vbuch/node-signpdf/releases/tag/v4.1.0) · [Placeholder and signer options](https://github.com/vbuch/node-signpdf/blob/v4.1.0/README.md)
 - Upstream `pdf-lib` **1.17.1** is MIT and usable in Node and browsers. Its published release
   dates to 2021. Prefer the tagged Cantoo fork for active maintenance. PDF.js remains the
-  renderer and qpdf or pyHanko provides worker structure checks. [Upstream release](https://github.com/Hopding/pdf-lib/releases/tag/v1.17.1)
-- qpdf inspection and a raw OpenSSL CMS command are usable with Linux runtimes and permitted
-  licences. Keep OpenSSL as an independent verifier and setup utility. A raw CMS operation
-  would require a separate supported prehashed issuance API and explicit profile attributes.
-  qpdf syntax checks alone give no PDF signature result. [OpenSSL CMS](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man1/openssl-cms.pod.in) · [qpdf checking](https://github.com/qpdf/qpdf/blob/v12.4.4/manual/cli.rst)
+  renderer. qpdf supports source inspection and PDFBox provides an independent export reader. [Upstream release](https://github.com/Hopding/pdf-lib/releases/tag/v1.17.1)
+- The OpenSSL 3.5.10 CMS CLI supports detached prehashed signing with `-sign -digest`
+  and CAdES signed attributes with `-cades`. Its digest option takes hex in argv. The private
+  helper uses the binary libcrypto interface to keep digests out of command lines and logs.
+  Use the CLI for independent verification over the bytes extracted by the PDF verifier.
+  [OpenSSL digest option](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man1/openssl-cms.pod.in#L218-L226) · [CAdES option](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man1/openssl-cms.pod.in#L469-L474)
+- qpdf syntax checks help with source inspection. The independent export path also needs the
+  signature dictionary, its serialized byte range and a CMS verdict. A beta PDF signing
+  package is unsuitable for the proposed production path. [qpdf checking](https://github.com/qpdf/qpdf/blob/v12.4.4/manual/cli.rst) · [pyHanko release](https://github.com/MatthiasValvekens/pyHanko/releases/tag/v0.38.2)
 
 ## Consequences
 
@@ -86,10 +90,14 @@ artifact integrity, review the full transitive manifests and bundled assets for 
 and update the package manifests and `pnpm-lock.yaml` together. The pnpm gate matches declared
 licences exactly. In particular, review PDF.js optional native canvas dependencies and its CMap,
 font and Wasm asset licences. Review the Cantoo font and image packages and PKI.js ASN.1
-dependencies. Do not bring optional native canvas into the browser bundle. Lock and hash the
-Python distributions or the worker image separately, and review compiled qpdf, wheel and
-distribution notices outside pnpm. Resolve a licence gate explicitly before adoption. The
-existing minimum release age exceptions are unrelated. [Lockfile](../../pnpm-lock.yaml) · [Licence gate](../../.github/ci/check_licenses.py) · [Allowlist](../../.github/ci/allowed-licenses.txt) · [Workspace release-age policy](../../pnpm-workspace.yaml)
+dependencies. Exclude optional native canvas from the browser bundle and preserve the PDF.js
+notices and source patch used for the sealed build. Lock and hash the Python distributions,
+PDFBox JARs and worker runtime artifacts separately from pnpm. Review PDFBox's runtime
+dependencies and notices, and the compiled qpdf, wheel and distribution notices. Treat OpenJDK
+as a separate system runtime and retain the distribution's GPL-2.0 with Classpath Exception
+and component notices. Review its distribution terms when pinning the worker image for each
+architecture. Resolve any licence-gate finding before adoption.
+[PDFBox notices](https://github.com/apache/pdfbox/blob/3.0.7/NOTICE.txt) · [OpenJDK notices](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13%2B2/LICENSE) · [Lockfile](../../pnpm-lock.yaml) · [Licence gate](../../.github/ci/check_licenses.py) · [Allowlist](../../.github/ci/allowed-licenses.txt) · [Workspace release-age policy](../../pnpm-workspace.yaml)
 
 The static export may lose text selection, bookmarks and source accessibility structure.
 Prepare the exact preview before approval and retain the original immutable source under its

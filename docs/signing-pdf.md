@@ -49,22 +49,49 @@ cleanup checks fail. A separate private certificate operation consumes only a va
 and authorization context and has no PDF parser.
 
 In sealed mode the authenticated browser page owns the passphrase, key and encrypted
-transport. Put source parsing, canvas rendering, PDF writing and range validation in dedicated,
-disposable workers in a sandboxed, opaque-origin frame without app session access. Boot only
-pinned local assets. Use an enforcing CSP for the frame and workers that denies connections,
-external assets, forms and unrelated resource types. Keep parser code in workers without DOM
-or navigation access. Give the frame no pop-up, download or top-navigation permission, and
-restrict its allowed frame sources in the parent. Run without the stock PDF.js viewer, text
-or annotation layers, scripting, XFA, URL/range loading or remote font, CMap and Wasm fetching.
-Load the matched worker, approved runtime assets and content as local bytes. PDF.js can fall
-back to a same-thread fake worker after startup failure. In the frame, await the configured
-`PDFWorker.promise` within the startup deadline and verify its `port` is a native `Worker`
-from that frame before passing PDF bytes and that exact worker to `getDocument`. On failure,
-discard the worker and frame and return `processing_unavailable`. The trusted parent assigns
-message ports, checks the frame and job binding and constrains input, output types and sizes.
-Keep incoming source bytes out of the parent's DOM. Fail closed on CSP, worker or capability
-failures. Require the network denial and worker startup failure probes on the actual
-packaged browser build before activation. [PDF.js worker startup](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/api.js#L2155-L2264)
+transport. Put source policy checks, PDF parsing, page drawing, PDF writing and range
+validation in dedicated, disposable workers owned by a sandboxed, opaque-origin frame.
+The frame has no app session access, pop-up, download or top-navigation permission. Restrict
+its allowed frame sources in the parent. Boot the matched parser and renderer modules and
+approved runtime assets from pinned local bytes. Use an enforcing CSP for the frame and workers
+that denies connections, external assets, forms and unrelated resource types. Run without the
+stock PDF.js viewer, text or annotation layers, scripting, XFA, URL/range loading or remote
+font, CMap and Wasm fetching. Keep parser and draw code away from the frame and parent's DOM.
+
+Build a sealed-only PDF.js display adapter from the pinned source with these requirements.
+
+- Start the disposable native parser and renderer workers in the frame. Await
+  `PDFWorker.promise` and check that `port` is the frame's native `Worker`, since the stock
+  parser can enter fake-worker mode. Supply that exact parser to `getDocument`. Supply one
+  caller-owned native renderer worker using `GlobalWorkerOptions.rendererPorts`, with no
+  `rendererSrc` fallback. In the adapter, require the renderer capability, identity and
+  version-matched ready handshake within the startup deadline. Gate the parser's
+  `GetDocRequest` for the supplied `data` on both ready workers. The upstream
+  `getDocument` waits only for parser startup.
+  [Parser startup](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/api.js#L2155-L2264) · [Document setup](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/api.js#L330-L429) · [Renderer handshake](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/renderer_worker_proxy.js#L427-L505)
+- In the sealed build, require a renderer task and successful `InitializeGraphics`
+  acknowledgement for each page. Replace the frame-thread graphics initialization and
+  operator execution branches with rejection. Treat a missing task, false initialization
+  result, worker loss, timeout or unsupported capability as a failure. Keep the exact source
+  patch in the build and reject patch drift. A ready worker, or
+  `RenderTask.isWorkerRendering` sampled before drawing, is insufficient because the stock
+  code can drop the renderer task during graphics initialization.
+  [Task selection](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/renderer_worker_proxy.js#L642-L666) · [Initialization](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/renderer_worker_proxy.js#L90-L122) · [Fallback branches](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/api.js#L3434-L3493) · [Operator execution](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/api.js#L3558-L3600)
+- Draw PDF page operators using the renderer worker's OffscreenCanvas. Restrict the frame
+  to coordinating bounded messages and presenting completed bitmaps. Use a bounded canvas
+  without a supplied context, DOM filters, debugger or partial frames. Keep source font
+  decoding and glyph drawing off the frame. Set `disableFontFace: true` and
+  `useSystemFonts: false` to keep browser font registration out of the frame, and qualify the
+  glyph and image paths in the worker subset. Reject features the worker cannot draw. Disable
+  WebGPU and hardware acceleration in this profile.
+  [Renderer worker](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/renderer_worker.js) · [Bitmap presentation](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/renderer_worker_proxy.js#L200-L217) · [Font face guards](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/font_loader.js#L425-L459)
+
+The trusted parent assigns message ports, checks frame, job and document binding and
+constrains input and output types and sizes. Discard partial results on any worker or CSP
+failure. The parent enforces a deadline, terminates the job by tearing down the frame and
+its workers, closes ports and returns `processing_unavailable`. The frame explicitly
+terminates both caller-owned workers on orderly cleanup. Require denial tests on the
+packaged browser build before activation.
 
 Browser source admission needs a structural validation adapter for the supported single-revision
 subset. Cross-check the classic xref table, object offsets, unique keys, graph bounds and stream
@@ -94,6 +121,8 @@ crash reports and telemetry.
 
 Prepare one PDF per document with exactly one instance signature dictionary, one classic
 cross-reference table, no previous revision and one fixed-capacity hex `/Contents` reservation.
+Save a newly created output with `useObjectStreams: false` and validate the resulting layout.
+[Authoring options](https://github.com/cantoo-scribe/pdf-lib/blob/v2.11.0/src/api/PDFDocument.ts#L1954-L2007)
 Finalize `/ByteRange`, object offsets, xref and EOF before hashing. Verify integer offsets and
 length against the exact serialized structure, then compute SHA-256 over the full file with
 only the `/Contents` hex token, including its delimiters, excluded. Require four nonnegative
@@ -104,11 +133,26 @@ Bind the digest to the exact bytes held for review and embedding. Do not rewrite
 or append after hashing.
 
 The certificate adapter issues detached CMS from the eligible digest with a pinned certificate
-version and signing profile. Pin the selected leaf and private key for the life of the
-operation. Reserve up to 32 KiB for DER including the selected chain, and reject oversized
-CMS output. Write only the encoded DER and zero padding inside the reserved hex token.
-Require a canonical DER object with only the permitted trailing zero padding. Recompute the
-covered digest and the whole-file SHA-256 before release. Treat them as different evidence.
+version and signing profile. Pin the leaf and private key for the life of the operation.
+Launch a fixed local helper linked to OpenSSL 3.5.10 in the private worker boundary. Supply the
+32-byte binary SHA-256 digest and bounded authorization context over a private input pipe
+or inherited descriptor. Resolve the key and passphrase from the worker secret boundary.
+Pass neither digests nor secrets in argv, environment variables, filenames, URLs, logs,
+traces or crash reports. Give the helper no network or access to PDF bytes. Suppress native
+error output and return only fixed failures or a bounded CMS result over private IPC.
+
+Initialize partial, detached, binary SignedData with `CMS_sign_ex` and a null content BIO.
+Use `CMS_add1_signer` with the selected certificate, unrestricted RSA key, explicit SHA-256 and
+`CMS_CADES` to add SigningCertificateV2. Keep signed attributes and suppress
+S/MIME capabilities with `CMS_NOSMIMECAP`. Finalize without streaming using
+`CMS_final_digest` on the original 32 digest bytes. Check the resulting profile and encode
+DER with `i2d_CMS_bio`. The signing helper uses libcrypto directly so the digest never enters
+the OpenSSL CLI's hex argument. [CMS setup](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man3/CMS_sign.pod) · [Prehashed finalization](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man3/CMS_final.pod#L15-L37) · [CAdES attributes](https://github.com/openssl/openssl/blob/openssl-3.5.10/crypto/cms/cms_sd.c#L449-L503) · [DER API](https://github.com/openssl/openssl/blob/openssl-3.5.10/include/openssl/cms.h.in#L119-L124)
+
+Reserve up to 32 KiB for DER including the selected chain, and reject oversized CMS output.
+Write only the encoded DER and zero padding inside the reserved hex token. Require a canonical
+DER object with only the permitted trailing zero padding. Recompute the covered digest and the
+whole-file SHA-256 before release. Treat them as different evidence.
 Standard mode computes and verifies both in the isolated worker. The completed artifact and
 certificate of completion remain separately protected. The certificate of completion records
 the ordered document hashes, recorded signers, UTC times and IP provenance under the
@@ -207,26 +251,39 @@ independent PDF verification, or the evidence of the people's actions.
 
 ## Verify a downloaded PDF independently
 
-For the OpenCharter export profile, use a fresh read of the exported file as the verifier's
-only PDF input. An independent PDF reader such as pyHanko opens in strict mode with decode
-limits and resolves exactly one active signature. Require one PDF revision and
-`SignatureCoverageLevel.ENTIRE_FILE`. In addition, check the exact range count, numeric bounds,
-offsets and hole with regard to the serialized signature token. Reject overlapping,
-disconnected, shortened or out-of-bounds ranges, duplicate dictionaries or signature fields,
-unexpected padding, mismatched certificate fingerprints, and any content after the final
-revision. Reject a well-formed appended revision even when a verifier can authenticate an
-older covered revision. Do not use a generic viewer's green icon as an acceptance criterion.
+Use a fresh read of the exported file as the verifier's only PDF input. Give the bounded,
+offline PDFBox 3.0.7 child no key, writable runtime or application session access. Open
+a bounded random-access buffer with `PDFParser.parse(false)`. Require exactly one signature
+field and one signature dictionary through the document catalog. Read the resolved signature's
+`getByteRange()` and `getContents()` and cross-check them with an independent byte-level
+reader of the constrained export profile. PDFBox exposes parsed values. The layout reader
+must establish their exact locations and complete coverage before extracting any ranges.
+[Strict parser](https://github.com/apache/pdfbox/blob/3.0.7/pdfbox/src/main/java/org/apache/pdfbox/pdfparser/PDFParser.java#L139-L151) · [Signature resolution](https://github.com/apache/pdfbox/blob/3.0.7/pdfbox/src/main/java/org/apache/pdfbox/pdmodel/PDDocument.java#L839-L876) · [Range and contents](https://github.com/apache/pdfbox/blob/3.0.7/pdfbox/src/main/java/org/apache/pdfbox/pdmodel/interactive/digitalsignature/PDSignature.java#L293-L327)
 
-Extract one DER CMS object and the concatenated covered ranges from the verified layout.
-Check the detached profile, signer count, algorithms and signed attributes, and match the
-embedded leaf with the certificate version in the authorized receipt. An independent
-verification harness uses `openssl cms -verify -binary -inform DER -content <covered-bytes>`
-with the detached DER input and `-noverify` when checking cryptographic integrity alone.
-Keep all file paths private and discard verified content output. Keep content, attribute and
-signature checks enabled. Compare the full-file hash and certificate of completion when
-available. In sealed mode, use the constrained client PDF profile parser and PKI.js for
-local checking. The independent Python and OpenSSL path is for an exported file opened by
-an authorized receiver or a synthetic offline test. [CMS verification options](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man1/openssl-cms.pod.in) · [PDF reader](https://github.com/MatthiasValvekens/pyHanko/blob/v0.38.2/pkgs/pyhanko/src/pyhanko/pdf_utils/reader.py)
+Validate the PDF header, final `startxref`, classic xref offsets, single trailer and exact EOF
+boundary. Reject previous or hybrid xrefs, xref streams and object streams, duplicate keys or
+objects, hidden or extra signature fields or dictionaries, unindexed objects, ambiguous stream
+lengths and unparsed non-profile bytes. Use validated stream lengths to skip bounded payloads. Resolve the same catalog, field
+and signature object as PDFBox. Require four directly serialized nonnegative integers, check
+numeric bounds before converting or slicing, and require `[0, start, end, fileLength - end]`.
+`start` and `end` are the exact boundaries of the sole signature dictionary's
+`/Contents` hex token including its delimiters. The signed intervals cover every other
+byte in this file. Reject any disagreement, unexpected padding, malformed range or appended
+revision, even when the older covered revision has a valid signature.
+
+Extract one DER CMS object and the concatenated covered bytes only after validating the
+layout. Check the detached profile, signer count, algorithms, signed attributes and the
+SigningCertificateV2 binding to the selected leaf. Match that leaf to the authorized
+receipt when available. In a separate keyless process use OpenSSL
+`cms -verify -binary -inform DER -content <covered-bytes>` with the detached DER input and
+`-noverify` for the integrity-only pass. Keep content, attribute and signature verification
+enabled. Supply bytes through private descriptors or private scratch and discard verified
+content output and diagnostics. Check CAdES attributes explicitly for integrity-only
+verification, since the CLI's verification `-cades` requires certificate validation.
+Compare the whole-file hash to the certificate of completion when available. In sealed mode
+the browser uses its constrained local parser and PKI.js. Use the PDFBox and OpenSSL path
+for exports opened by authorized receivers or synthetic offline tests.
+[CMS verification options](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man1/openssl-cms.pod.in#L524-L567) · [CAdES option constraints](https://github.com/openssl/openssl/blob/openssl-3.5.10/apps/cms.c#L809-L820)
 
 Report integrity, whole-file receipt match and certificate trust separately. Trust requires a
 locally configured root or explicit out-of-band leaf pin, compatible key usage and policy,
@@ -245,11 +302,15 @@ Configure a dedicated document-seal certificate using worker-only secret configu
 default setup generates a local self-signed certificate with a non-CA RSA key of at least
 3,072 bits and digital-signature usage. A deployment owner can substitute a PKCS#12 bundle
 with the matching private key, leaf and intermediates. Use OpenSSL `req -x509` and
-`pkcs12 -export` for setup and pyHanko `SimpleSigner.load_pkcs12_data` in the restricted
-certificate adapter. Validate the input size, private key match, algorithm, key usage,
-validity, selected chain and CMS size before activation. Read secret material from the
-deployment secret boundary in a dedicated short-lived process or secret provider. Expose no
-private key to PDF tools, Vercel, browsers, Supabase, CLI arguments, URLs or logs.
+`pkcs12 -export` for setup. In the restricted certificate adapter, verify the bundle MAC
+and inspect the authenticated safes and bag types with the public PKCS#12 APIs before calling
+`PKCS12_parse`, which returns only the first matching key. Require a bounded, unambiguous
+bundle with one key bag and one matching leaf. Reject unsupported or nested safes and
+ambiguous leaf selection. Check the key with `X509_check_private_key` and validate the
+algorithm, usage, validity, selected chain and CMS size before activation. Read secret
+material from the deployment secret boundary in a dedicated short-lived process or secret
+provider. Keep private keys outside PDF tools, Vercel, browsers, Supabase, CLI arguments,
+URLs and logs. [PKCS#12 APIs](https://github.com/openssl/openssl/blob/openssl-3.5.10/include/openssl/pkcs12.h.in#L172-L186) · [First match behavior](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man3/PKCS12_parse.pod#L46-L56) · [Key matching](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man3/X509_check_private_key.pod)
 
 Require an authorized owner action to activate a replacement. Record its public fingerprint,
 version and trust-relevant public metadata. Commit certificate selection to a finalization
@@ -275,10 +336,11 @@ result codes and synthetic fixture descriptions.
 | Coverage | Passing and denial cases |
 | --- | --- |
 | Source inspection and authoring | Compare server and browser on a supported static control. Render rotated and cropped pages, multiple documents in order, all five field kinds, parallel and ordered signers and boundary coordinates. Reject source forms, existing signatures, encrypted and incremental PDFs, malformed xref and duplicate objects, active content, incorrect MIME, oversized images, bomb streams, timeout, network attempts, substituted pages and inconsistent field assignments. Test actual no-network and filesystem confinement with the worker image and the browser build. |
-| Certificate and output | Exercise self-signed integrity with unknown default trust, explicit leaf pin, a separate approved chain, wrong trust root, mismatch on import, rotation during a job, wrong key usage, expiry and simulated revocation evidence. Open a real exported static PDF and verify current-file coverage with pyHanko and the detached CMS with OpenSSL. Confirm the browser independently reaches the same integrity status on valid exports. |
-| Tampering | Modify a covered page or field, the CMS bytes, padding and range offsets. Reject a second unsigned revision, truncation, appended payload, omission or reordering in a multi-document export and substitution of a seal from another document. Test a valid earlier signature after an incremental update and require current-file rejection. Alter an audit event and require chain validation to fail. |
+| Certificate and output | Exercise self-signed integrity with unknown default trust, explicit leaf pin, a separate approved chain, wrong trust root, multi-key and ambiguous bundles, mismatch on import, rotation during a job, wrong key usage, expiry and simulated revocation evidence. Compare a synthetic covered-byte digest supplied through private IPC with the signed messageDigest attribute. Confirm bounds and fixed failures for invalid requests, and assert with a synthetic sentinel that argv, environment and diagnostics contain no digest or secret. Verify a real static export with the independent PDFBox and raw-layout checker and the detached CMS with OpenSSL. Confirm that the browser independently reaches the same integrity result. |
+| Tampering | Modify a covered page or field, the CMS bytes, padding and range offsets. Reject shifted holes, ranges excluding extra bytes, numeric overflow, extra or ambiguous signature objects, truncated data, appended payload, omission or reordering of documents and substitution of a seal from another document. Append a structurally valid revision to a previously verified file, authenticate the original revision in the harness, and require current-file rejection. Alter an audit event and require chain validation to fail. |
 | Sealed access and finalization | Complete a sealed export in isolated Chromium against local Supabase with disposable certificates and authenticated synthetic signers. Prove the database plus master key cannot decrypt it. Capture only fixed privacy assertions that the parser frame makes no requests and the server receives ciphertext and scoped commitments instead of PDF, values or keys. Deny wrong-company, wrong-purpose, stale, replayed or missing evidence, swapped document hashes, altered recipients, post-approval edits and arbitrary digest submissions. Test a shared two-PDF set where both signers have both document grants and each has fields on a separate PDF. Deny two PDFs with disjoint document grants before ciphertext upload, invitations or passphrase sharing. Revoke or narrow one grant after approval and after confirmation in separate cases. Deny candidate or final artifact release and retry delivery, and prevent any pending completion. Test concurrent issuance, abort halfway through multiple documents, retry and ciphertext tampering. Require no partial publication and local verification failure on an unrelated artifact. |
-| Runtime compatibility | Repeat the offline fixtures in Node 24 on Linux x86-64 and arm64 with the intended worker image, and in the pinned Chromium and supported browser builds on a secure origin. Exercise worker asset loading, the output parser, bounded resources, the certificate chain and setup, CSP and lifecycle cleanup. In the packaged browser build, run a valid PDF with the worker asset available as a positive control. Then force native worker startup to fail in a fresh frame while the local module remains available to the fake-worker path. Require the fixed `processing_unavailable` failure, no PDF bytes passed to PDF.js, no same-thread parsing or rendering and no candidate output. Run a pinned image with network disabled for the PDF lane. The existing Ubuntu hosted workflow checks project health and its current database/browser paths. Future PDF-specific fixtures must be provisioned and exercised separately. |
+| Browser worker isolation | In a fresh frame per case, run a valid PDF as a positive control and confirm native parser and renderer handshakes, successful worker graphics initialization and zero frame-side PDF operator runs. Fail only the parser worker startup while the fake-worker module remains available. Then fail only the renderer worker startup while the parser handshake succeeds. Require `processing_unavailable` and zero PDF bytes sent to the PDF.js parser in each startup case. With both workers healthy at startup, fail only renderer graphics initialization, and separately terminate the renderer after initialization. Require `processing_unavailable`, no frame-side PDF operator runs and no candidate or partial output. In every case check worker, frame and port cleanup. Run these probes against the packaged browser build, with instrumentation that distinguishes frame bitmap presentation from PDF drawing. |
+| Runtime compatibility | Repeat the offline fixtures in Node 24 on Linux x86-64 and arm64 with the intended worker image, and in the pinned Chromium and supported browser builds on a secure origin. Exercise packaged assets, the output parser, bounded resources, the certificate chain and setup, CSP and lifecycle cleanup. Run a pinned image with network disabled for the PDF lane. The existing Ubuntu hosted workflow checks project health and its current database/browser paths. Provision and exercise the PDF-specific fixtures separately when implementing the proposal. |
 
 Run frozen install, lint, typecheck, unit tests and offline evals through the current workflow
 for this documentation change. When implementing the feature, run the matrix and the isolated
