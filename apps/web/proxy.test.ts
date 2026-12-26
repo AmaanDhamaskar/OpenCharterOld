@@ -126,7 +126,7 @@ it.each([
   "/equity/findings?_rsc=fixture",
   "/equity/findings.rsc",
   "/agent-history.segments/_tree.segment.rsc",
-  "/equity/findings/fictional-row.segments/_tree.segment",
+  "/equity/findings/fictional-row.segments/_tree.segment.rsc",
   "/compliance/obligations/fictional-obligation?mode=propose",
   "/compliance/obligations/fictional-obligation/?m%6fde=prop%6fse&_rsc=fixture",
   "/compliance/obligations/fictional-obligation.rsc?mode=propose",
@@ -147,14 +147,24 @@ it.each([
   expectProtectedDispatches();
 });
 
-it("passes protected cookie rotation to the browser and the layout", async () => {
-  const previous = session(-3_600);
-  const input = request("/agent-history", previous);
+it("protects a segment prefetch after Next strips its RSC suffix", async () => {
+  const path = "/equity/findings/fictional-row.segments/_tree.segment";
+  const response = await proxy(request(path));
+  expect(response.status).toBe(200);
+  expect(response.headers.get(forwardedMarker)).toBe("1");
+  expect(requestedPaths()).toEqual([authPath]);
+  expectProtectedDispatches();
+});
+
+it.each(["/agent-history", "/sign-in"])("rotates cookies on %s", async (path) => {
+  const guarded = path === "/agent-history";
+  rotated = session(3_600, guarded);
+  const input = request(path, session(-3_600, guarded));
   const oldCookie = input.headers.get("cookie");
   const response = await proxy(input);
   expect(response.status).toBe(200);
   expect(requestedPaths()).toEqual([refreshPath, authPath]);
-  expectProtectedDispatches();
+  if (guarded) expectProtectedDispatches();
   const authHeaders = new Headers(send.mock.calls[1][1]?.headers);
   expect(authHeaders.get("authorization")).toBe(
     "Bearer " + rotated.access_token,
@@ -170,7 +180,7 @@ it("passes protected cookie rotation to the browser and the layout", async () =>
     cookieName + "=" + cookie?.value,
   );
   expect(response.headers.get(forwardedCookie)).not.toBe(oldCookie);
-  expect(response.headers.get(forwardedMarker)).toBe("1");
+  expect(response.headers.get(forwardedMarker)).toBe(guarded ? "1" : null);
   expect(response.headers.get("Cache-Control")).toMatch(/no-store/u);
 });
 
