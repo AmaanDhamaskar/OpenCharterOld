@@ -116,7 +116,9 @@ export async function verifySignOutHttp(
     ) {
       throw error;
     }
-    throw new Error("Could not run the protected sign-out HTTP checks.");
+    throw new Error("Could not run the protected sign-out HTTP checks.", {
+      cause: error,
+    });
   } finally {
     if (gateway.listening) await closeGateway(gateway);
   }
