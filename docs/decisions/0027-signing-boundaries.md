@@ -24,8 +24,15 @@ are in [Signing](../signing.md).
 - Separate member grants, recipient verification and each human
   confirmation. Guests prove control of one intended mailbox for one
   envelope purpose. Verified view, electronic consent and signature
-  confirmation are separate steps. Secure send grants viewer operations
-  only. The built-in adapter handles M4 delivery. External adapters stay
+  confirmation are separate steps. Persist hashed invitation and session
+  verifiers and keyed one-time code verifiers. Get an explicit guest
+  action before consuming the invitation or issuing a challenge.
+  Fragment-based landing routes for signing and secure send supersede
+  the signing and viewer path-token examples in the
+  [web application architecture](../ARCHITECTURE.md#12-web-application).
+  Secure send grants viewer operations only. The built-in adapter handles
+  authorized provider operations. The signing service owns decision and
+  authority checks and the evidence trail. External adapters stay
   disabled and the Agent has no signing or delivery tools.
 - Restrict access to company-scoped RPCs with RLS. Commit transitions with
   append-only evidence and exact idempotent receipts. Establish a
@@ -35,12 +42,17 @@ are in [Signing](../signing.md).
   off by default. Accept sealed content through a direct browser path
   that encrypts before upload and uses an out-of-band passphrase. Keep
   sealed material out of the Vault and all indexing and Agent paths.
-  A sealed certificate operation requires a recorded, exact review of a
-  browser-prepared digest for a completed set of human confirmations.
-  Restrict the operation by envelope, approved revision, document,
-  digest, certificate and completion attempt.
-- Close one exact Governance approval with the required verified
-  directors' receipts. A signed pending grant can supply a transaction
+  The initial sealed signing profile requires a common document access
+  set for the administrator and all required signers before upload and
+  at release. Each reviews and explicitly confirms the same frozen
+  candidates after the signing confirmations. The administrator records
+  a separate sealing authorization. Restrict the certificate operation
+  by envelope, approved revision, document slot, digest, certificate and
+  completion attempt. Match the exported PDF's digest and certificate to
+  the authenticated issuance evidence for its exact slot.
+- Close one exact Governance approval with the verified receipts of the
+  directors required by that approval revision. Recheck those requirements
+  atomically with closure. A signed pending grant can supply a transaction
   proposal for separate Equity review. A signed packet for an already
   posted award adds evidence to that award.
 
