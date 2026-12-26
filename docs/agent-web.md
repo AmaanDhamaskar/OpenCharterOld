@@ -62,11 +62,11 @@ Use an HTTPS Supabase origin or literal `http://127.0.0.1` for local
 development. The same transport serves [session verification](agent-session-transport.md)
 and [Vault and Compliance evidence reads](agent-evidence.md).
 
-The Agent checks process settings at dispatch, including before the audited
-private Vault review. Run the web process with TLS verification enabled and
-keep network debug and TLS key logging disabled. These dispatch checks refuse
-`NODE_TLS_REJECT_UNAUTHORIZED=0` and unsafe Node network diagnostics. The
-diagnostics guard also checks the Linux process startup environment.
+Supabase requests and audited private Vault reviews check process settings at
+dispatch. They refuse `NODE_TLS_REJECT_UNAUTHORIZED=0` and unsafe Node
+network diagnostics. Run the web process with TLS verification enabled and
+keep network debug and TLS key logging disabled. The diagnostics guard also
+checks the Linux process startup environment.
 
 No new application dependencies are required. OpenCharter is
 AGPL-3.0-or-later and the existing Zod dependency is MIT. Tests use fictional
