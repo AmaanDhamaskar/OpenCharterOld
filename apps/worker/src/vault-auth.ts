@@ -19,6 +19,7 @@ const memberships = z
 
 export type VaultSessionMode = "standalone" | "agent";
 type SessionJsonDecoder = (text: string, headers: Headers) => unknown;
+type SessionResponse = { status: number; data?: unknown };
 
 async function fetchSupabase(
   send: typeof fetch,
@@ -120,7 +121,7 @@ export function getVaultSessionTransport(
     accessToken: string,
     signal: AbortSignal,
     params?: URLSearchParams,
-  ) => {
+  ): Promise<SessionResponse> => {
     const url = new URL(path, origin);
     if (params) url.search = params.toString();
     const response = fetchSupabase(
