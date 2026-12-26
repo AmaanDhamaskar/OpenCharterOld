@@ -1,46 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { snapshotPdfBytes } from "./bytes.ts";
+
 export const PDF_SEAL_PROFILE_V1 = "pdf-seal-v1";
 export const PDF_SEAL_DER_CAPACITY = 32_768;
 export const PDF_SEAL_TOKEN_LENGTH = 2 * PDF_SEAL_DER_CAPACITY + 2;
 
 const uppercaseHex = "0123456789ABCDEF";
-const viewPrototype = Uint8Array.prototype;
 
 export type IssuedSealReservation = Readonly<{
   profile: typeof PDF_SEAL_PROFILE_V1;
   token: Uint8Array<ArrayBuffer>;
   tokenSha256: string;
 }>;
-
-function snapshotBytes(
-  input: unknown,
-  minimumLength: number,
-  maximumLength: number,
-): Uint8Array<ArrayBuffer> | undefined {
-  if (
-    !ArrayBuffer.isView(input) ||
-    Reflect.get(viewPrototype, Symbol.toStringTag, input) !== "Uint8Array"
-  ) {
-    return undefined;
-  }
-
-  // The intrinsic accessors ignore shadowed properties. Detached and out-of-bounds
-  // views report zero length, which is below both callers' minimums.
-  const length = Reflect.get(viewPrototype, "byteLength", input) as number;
-  if (length < minimumLength || length > maximumLength) {
-    return undefined;
-  }
-  const buffer = Reflect.get(viewPrototype, "buffer", input) as ArrayBuffer;
-  try {
-    // Only ordinary ArrayBuffer storage admits a stable copy. The typed-array
-    // constructor copies the exact view without invoking a user-supplied iterator.
-    Reflect.get(ArrayBuffer.prototype, "byteLength", buffer);
-    return new Uint8Array(input as Uint8Array);
-  } catch {
-    return undefined;
-  }
-}
 
 /** Create the all-zero authoring placeholder, including both delimiters. */
 export function createBlankSealReservation(): Uint8Array<ArrayBuffer> {
@@ -53,7 +25,7 @@ export function createBlankSealReservation(): Uint8Array<ArrayBuffer> {
 function serializeIssuedToken(
   validatedDer: unknown,
 ): Uint8Array<ArrayBuffer> | undefined {
-  const der = snapshotBytes(validatedDer, 1, PDF_SEAL_DER_CAPACITY);
+  const der = snapshotPdfBytes(validatedDer, 1, PDF_SEAL_DER_CAPACITY);
   if (!der || der.every((byte) => byte === 0)) {
     return undefined;
   }
@@ -106,7 +78,7 @@ export async function verifyIssuedSealReservation(
     return false;
   }
 
-  const token = snapshotBytes(
+  const token = snapshotPdfBytes(
     fileSlice,
     PDF_SEAL_TOKEN_LENGTH,
     PDF_SEAL_TOKEN_LENGTH,
