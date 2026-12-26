@@ -256,15 +256,17 @@ it.each([
   },
 );
 
-it.each([
+const foreignRequests: Record<string, string>[] = [
   { Origin: "https://elsewhere.example" },
   { Origin: "null" },
   { Origin: "" },
   { Host: "elsewhere.example", "X-Forwarded-Host": new URL(appUrl).host },
   { "Sec-Fetch-Site": "same-site" },
-] as const)("rejects a foreign sign-out POST %#", async (overrides) => {
+];
+
+it.each(foreignRequests)("rejects foreign sign-out POST %#", async (headers) => {
   const names = [...jar.keys()];
-  const response = await postSignOut(signOutRequest("/inbox", overrides));
+  const response = await postSignOut(signOutRequest("/inbox", headers));
   expect(response.status).toBe(403);
   expect(response.headers.get("Location")).toBeNull();
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");
