@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Buffer } from "node:buffer";
-import { randomUUID } from "node:crypto";
+import { Cipheriv, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateCompanyKey } from "./company-keys.ts";
 import {
@@ -215,6 +215,29 @@ describe("standard envelope keys", () => {
       ).toThrow(unwrapError);
     },
   );
+
+  it("clears the generated key when wrapping fails", () => {
+    using update = vi
+      .spyOn(Cipheriv.prototype, "update")
+      .mockImplementationOnce(() => {
+        throw new Error("Synthetic wrapping failure.");
+      });
+
+    expect(() => generateWrappedEnvelopeKey(companyKey, context)).toThrow(
+      generateError,
+    );
+
+    // The cipher receives a view of the generated key's backing memory.
+    const plaintext: unknown = update.mock.calls[0]?.[0];
+    const key = plaintext instanceof Uint8Array ? plaintext : undefined;
+    try {
+      expect(key?.byteLength === 32 && key.every((byte) => byte === 0)).toBe(
+        true,
+      );
+    } finally {
+      key?.fill(0);
+    }
+  });
 
   it("rejects malformed or detached company key views", () => {
     const oversized = new Uint8Array(33);
