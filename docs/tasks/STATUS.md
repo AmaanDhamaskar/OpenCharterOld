@@ -443,6 +443,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T143](M3/M3-T143-web-evidence-dispatch.md) | Recheck shared web evidence requests at dispatch | done | `task/M3-T143-web-evidence-dispatch` | 1 | PR #389 squash-merged at 79181fa. Round 1 approved. Vault and Compliance now support checks after waits and before dispatch. |
 | [M3-T144](M3/M3-T144-agent-verified-fetch.md) | Isolate credentialed Agent HTTPS from the global pool | done | `task/M3-T144-agent-verified-fetch` | 5 | PR #388 squash-merged at d9db78d. Round 5 approved. Each protected HTTPS request verifies its peer on a fresh connection. All four validation findings closed. |
 | [M3-T145](M3/M3-T145-web-session-transport.md) | Support a dedicated transport for verified web sessions | done | `task/M3-T145-web-session-transport` | 1 | PR #387 squash-merged at 39c2779. Round 1 approved. Request-local checks and fetch apply to Auth, refresh and tenant reads. |
+| [M3-T146](M3/M3-T146-vault-citation-dispatch.md) | Protect worker authorization and reads for current Vault citations | todo | `task/M3-T146-vault-citation-dispatch` | 0 | Worker-side fix for audit 3 finding 1. |
+| [M3-T147](M3/M3-T147-agent-page-access.md) | Protect Agent history and findings page reads | todo | `task/M3-T147-agent-page-access` | 0 | Web fix for audit 3 finding 2 including the related findings list. |
 
 ## Local verification environment
 
