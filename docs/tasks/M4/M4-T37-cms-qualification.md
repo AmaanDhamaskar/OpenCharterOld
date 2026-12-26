@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T37-cms-qualification |
 | Base | milestone/M4 |
 | Depends on | T19, T25 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Qualify the CMS operation before exposing a private worker boundary.
 
 - in_progress — Qualify the private CMS profile against T25 and T19 using synthetic certificates and a separate keyless verification process. No production signing path.
+
+- in_review — PR #431 at 4031df3. Hosted run 52024153542 passed. Independent review assigned. Verify the detached seal profile, size rejection, keyless controls and private input handling.
