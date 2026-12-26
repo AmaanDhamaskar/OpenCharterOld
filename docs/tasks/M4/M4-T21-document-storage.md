@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T21-document-storage |
 | Base | milestone/M4 |
 | Depends on | T09, T16 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Document and grant migration follows recipient storage.
 
 - in_progress — Add document and grant records for the immutable review, including full sealed download rights and standard preview-only access. Verify independent RLS denials.
+
+- in_review — PR #416 at 18ef751. Hosted run 51989318587 passed. Independent review assigned. Check grant keys and modes, independent role denials, immutable history and fixture isolation.
