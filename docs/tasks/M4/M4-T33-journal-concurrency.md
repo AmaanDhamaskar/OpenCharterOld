@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T33-journal-concurrency |
 | Base | milestone/M4 |
 | Depends on | T10 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Run after journal storage. Serialize workflow edits with certificate tasks.
 
 - in_progress — Verify serialized appends, rollback and tenant independence with the pinned race harness. Keep migration and certificate checks intact.
+
+- in_review — PR #428 at 40b7dad. Hosted run 52020161495 passed. Independent review assigned. Verify lock observation, exact receipts, tenant independence and cleanup. Authenticator is a local fixture inside the disposable database.
