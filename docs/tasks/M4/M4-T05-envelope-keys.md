@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T05-envelope-keys |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T01's outstanding director identity rule is independent of standard key wrapping. Implement the internal helper against architecture section 5.
 
 - in_progress — Bind fresh standard keys to company, envelope and key version. Reuse shared byte handling, prevent sealed use and document ADR 0029.
+
+- in_review — PR #405 at fb322ed. Hosted run 51956985734 passed. Independent review assigned. Verify key ownership and separation by tenant, envelope, key revision and mode.

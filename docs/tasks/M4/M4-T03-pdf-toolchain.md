@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T03-pdf-toolchain |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #403. Replace the beta PDF dependency and prevent drawing fallback into the frame.
 
 - changes_requested — Fix 2 assigned at 228757b. Verify stable prehashed CMS issuance and independent PDF coverage checks. Keep digests out of arguments and logs. Document isolation and failure tests for both parsing and rendering.
+
+- in_review — PR #403 at 6c5e2a3. Hosted run 51956468833 passed. Independent review assigned. Round 3 verifies OpenSSL digest signing, independent PDFBox checks and separate browser worker denial tests.
