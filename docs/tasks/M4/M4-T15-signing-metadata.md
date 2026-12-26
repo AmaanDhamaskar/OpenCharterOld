@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #410 at a475a0e. Hosted run 51970995491 passed. Independent review assigned. Verify the contact and observed-address schemas, domain separation from sealed content and plaintext cleanup.
 
 - changes_requested — Round 1 on PR #410. Mailbox validation accepts invalid domain labels.
+
+- changes_requested — Fix 1 assigned at a475a0e. Enforce alphanumeric endpoints and 1–63 ASCII characters per domain label. Verify write and recovery denials alongside exact valid boundaries.
