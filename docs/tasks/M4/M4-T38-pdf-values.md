@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T38-pdf-values |
 | Base | milestone/M4 |
 | Depends on | T19, T29 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Use the single T19 reservation bound across T29 admission and value parsing.
 
 - in_progress — Implement the static PDF value reader with exact spans and shared work limits. Keep the subset explicit and reject syntax outside it.
+
+- in_review — PR #429 at d2f8ce9. Hosted run 52020337914 passed. Independent review assigned. Verify value spans, bounded syntax, duplicate key rejection, reference detection and independent tests.
