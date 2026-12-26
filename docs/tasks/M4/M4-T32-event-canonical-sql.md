@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T32-event-canonical-sql |
 | Base | milestone/M4 |
 | Depends on | T06, T22 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #421 at 3d3ef5e. Hosted run 52000097387 passed. Independent review assigned. Verify byte parity with both fixtures under nondefault settings, input bounds, and private execution controls.
 
 - in_review — APPROVE. Hosted run 52000097387 passed. Round 1 approved. PostgreSQL and TypeScript agree on both published vectors. Use these functions for private journal appends.
+
+- done — PR #421 squash-merged at 8540246. Round 1 approved. PostgreSQL and TypeScript agree on both published vectors. Use these functions for private journal appends.
