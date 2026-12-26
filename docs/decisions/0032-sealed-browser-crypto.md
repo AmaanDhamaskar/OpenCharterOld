@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
 | Date | 2026-12-26 |
-| Decided by | pending orchestrator review |
+| Decided by | Orchestrator after [M4-T08 review](../reviews/tasks/M4-T08.md) |
 | Task | [M4-T08](../tasks/M4/M4-T08-sealed-browser.md) |
 
 ## Context
