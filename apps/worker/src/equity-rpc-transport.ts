@@ -1,3 +1,4 @@
+import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent-network-diagnostics";
 import { request as requestHttp, type IncomingMessage } from "node:http";
 import { request as requestHttps } from "node:https";
 import {
@@ -216,12 +217,14 @@ export async function sendScenarioSupabase(
   operation: keyof typeof scenarioOperations,
   body: string | undefined,
   signal: AbortSignal,
+  options?: { agent?: true },
 ) {
   const [path, requestLimit, responseLimit] = scenarioOperations[operation];
   if ((body === undefined) !== (operation === "user")) throw new Error();
   if (body !== undefined && Buffer.byteLength(body) > requestLimit)
     throw new Error();
   const endpoint = new URL(path, origin);
+  if (options?.agent && hasUnsafeAgentNetworkDiagnostics()) throw new Error();
   const exchange = await sendOnce(endpoint, token, key, body, signal);
   const { response, close } = exchange;
   try {

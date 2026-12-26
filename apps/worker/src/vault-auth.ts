@@ -18,7 +18,6 @@ const memberships = z
   .max(1);
 
 export type VaultSessionMode = "standalone" | "agent";
-type SessionJsonDecoder = (text: string, headers: Headers) => unknown;
 type SessionResponse = { status: number; data?: unknown };
 
 async function fetchSupabase(
@@ -27,7 +26,6 @@ async function fetchSupabase(
   publicKey: string,
   accessToken: string,
   signal: AbortSignal,
-  decodeJson: SessionJsonDecoder,
 ) {
   signal.throwIfAborted();
   if (
@@ -76,11 +74,11 @@ async function fetchSupabase(
       bytes.set(value, size);
       size += value.byteLength;
     }
-    const text = new TextDecoder("utf-8", {
-      fatal: true,
-      ignoreBOM: true,
-    }).decode(bytes.subarray(0, size));
-    const data = decodeJson(text, response.headers);
+    const data: unknown = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+        bytes.subarray(0, size),
+      ),
+    );
     return { status: 200, data };
   } finally {
     await reader.cancel().catch(() => undefined);
@@ -93,7 +91,6 @@ type VaultSessionPath =
 export function getVaultSessionTransport(
   env: NodeJS.ProcessEnv,
   mode: VaultSessionMode = "standalone",
-  decodeJson: SessionJsonDecoder = (text) => JSON.parse(text),
 ) {
   const configuredOrigin = env.NEXT_PUBLIC_SUPABASE_URL;
   const publicKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -130,7 +127,6 @@ export function getVaultSessionTransport(
       publicKey,
       accessToken,
       signal,
-      decodeJson,
     );
     return send ? response.catch(() => ({ status: 503 })) : response;
   };
@@ -140,9 +136,8 @@ export function getVaultSessionTransport(
 export function createVaultSessionRequest(
   env: NodeJS.ProcessEnv,
   mode?: VaultSessionMode,
-  decodeJson?: SessionJsonDecoder,
 ) {
-  return getVaultSessionTransport(env, mode, decodeJson)?.request ?? null;
+  return getVaultSessionTransport(env, mode)?.request ?? null;
 }
 
 export function createSupabaseVaultAuthorizer(

@@ -204,8 +204,8 @@ it("dispatches inherited sessions to the loopback development gateway", async ()
     ok: true,
     data: receipt,
   });
-  expect(request).toHaveBeenCalledTimes(1);
-  expect(fetchFixture).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(fetchFixture).toHaveBeenCalledTimes(1);
 });
 
 it("refuses insecure ambient TLS for remote session fetches", async () => {
@@ -213,17 +213,19 @@ it("refuses insecure ambient TLS for remote session fetches", async () => {
   const local = await setup(loopback);
   vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
 
-  await expect(hosted.agent.auth()).rejects.toMatchObject({ message: "" });
   await expect(hosted.agent.session("/auth/v1/user")).resolves.toEqual({
     status: 503,
   });
   await expect(hosted.standalone.session()).resolves.toEqual({ status: 503 });
   expect(request).not.toHaveBeenCalled();
   expect(fetchFixture).not.toHaveBeenCalled();
-  await expect(local.agent.auth()).resolves.toBeUndefined();
+  await expect(local.agent.session("/auth/v1/user")).resolves.toMatchObject({
+    status: 200,
+  });
   await expect(local.standalone.session()).resolves.toMatchObject({
     status: 200,
   });
+  await expect(hosted.agent.auth()).resolves.toBeUndefined();
   await expect(hosted.standalone.auth()).resolves.toMatchObject({
     status: 200,
   });
@@ -232,5 +234,5 @@ it("refuses insecure ambient TLS for remote session fetches", async () => {
   });
   expect(
     request.mock.calls.map(([, options]) => options.rejectUnauthorized),
-  ).toEqual([true, true]);
+  ).toEqual([true, true, true]);
 });

@@ -64,13 +64,15 @@ support full Equity pages and the vault metadata lookahead.
 ## Shared worker transports
 
 The Agent worker uses the [verified Agent Supabase transport](agent-https.md)
-for inherited Auth, membership and document reads. These include journal and
-history session verification, Vault history titles, closure evidence checks
-and actor authorization in the assistant, private route and record readers.
-Agent Vault page and search readers opt into the diagnostics guard on the
-shared native service-role RPC transport for extraction status, audited
-derivatives and term decisions. The worker selects these protections when it
-constructs each adapter. Guard failures use the existing unavailable responses.
+for inherited Auth, membership and document reads. These include Vault history
+titles, closure evidence checks and actor authorization in the assistant,
+private route and record readers. Journal and history session verification
+opt into the diagnostics guard on the shared native Auth exchange, which
+checks response framing and trailers. Agent Vault page and search readers
+opt into the same guard on the shared native service-role RPC transport for
+extraction status, audited derivatives and term decisions. The worker selects
+these protections through its adapter configuration and call sites. Guard
+failures use the existing unavailable responses.
 The Core Equity ledger reader issues its own requests for the ledger snapshot.
 
 Use HTTPS with a trusted certificate for remote Supabase. Protected session

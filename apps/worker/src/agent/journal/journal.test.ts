@@ -101,6 +101,7 @@ async function fixture(timeoutMs?: number) {
     revoked: false,
     terminal: false,
     authDenied: false,
+    authTrailer: false,
     dropAppend: false,
     rollback: false,
     uncommitted: false,
@@ -129,6 +130,10 @@ async function fixture(timeoutMs?: number) {
         request.headers.apikey !== publicKey
       ) {
         return reply(response, 401, {});
+      }
+      if (state.authTrailer) {
+        response.setHeader("Transfer-Encoding", "chunked");
+        response.addTrailers({ "X-Synthetic-Trailer": "fixture" });
       }
       return reply(
         response,
@@ -702,6 +707,18 @@ describe("interactive agent journal", () => {
   ])("rejects a duplicate Auth %s", async (_name, member, duplicate) => {
     const { journal, state, wrapped } = await fixture();
     state.transformAuthJson = (json) => json.replace(member, duplicate);
+
+    await expect(
+      journal.prepare(session, input, plaintext, signal()),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    expect(state.authReads).toBe(1);
+    expect(state.rpcRequests).toBe(0);
+    expect(wrapped).not.toHaveBeenCalled();
+  });
+
+  it("rejects an Auth reply with an unadvertised trailer", async () => {
+    const { journal, state, wrapped } = await fixture();
+    state.authTrailer = true;
 
     await expect(
       journal.prepare(session, input, plaintext, signal()),
