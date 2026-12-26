@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Validate the complete reviewed field set for one signer across both modes. Keep the submission separate from consent and signing authority.
 
 - in_review — PR #423 at 626d2d4. Hosted run 52005736216 passed. Independent review assigned. Verify immutable review and signer binding, all five field kinds, safe failures and separation from consent.
+
+- in_review — APPROVE. Hosted run 52005736216 passed. Round 1 approved. Drafts bind all five field types to one reviewed assignment. Consent, signing and visual fit checks remain separate.
