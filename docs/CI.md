@@ -55,10 +55,12 @@ starts the web and worker servers from its committed configuration.
 After `pnpm lint` fails, the workspace job uses the installed, lockfile-pinned Prettier
 (MIT) to compare eligible files in memory. It reports up to three locations per file and
 20 locations across the run. Each location includes a safe tracked path, the input line
-number and a fixed formatting hint. After a wrap or insertion it looks for a nearby,
-unique unchanged line within a combined 16-line lookahead. If it cannot align the two
-versions, it stops after the first line of that changed region. The lint step retains its
-failing result.
+number and a fixed formatting hint. After a wrap or insertion it looks for an
+unchanged line within a combined 16-line lookahead. The line must occur once in
+each version of the whole file, and the following line must be nonblank and match
+after trimming surrounding whitespace. If those checks cannot establish alignment,
+it stops reporting locations for that file after the first line of the changed
+region. The lint step retains its failing result.
 
 From the repository root, use the installed formatter. The `--no-editorconfig` flag
 matches the diagnostic's configuration discovery for a file.

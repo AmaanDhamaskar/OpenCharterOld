@@ -92,6 +92,22 @@ describe("format diagnostics", () => {
     expect(readFileSync(join(root, "multiple.ts"), "utf8")).toBe(source);
   });
 
+  it("stops after a long wrap when anchors recur beyond the lookahead", () => {
+    const repeated = [`"${fixtureText}"`, '"another repeated value"'];
+    const padding = Array.from({ length: 17 }, (_, index) => `"item-${index}"`);
+    const source = [
+      `const long = [${[...repeated, ...padding].join(", ")}];`,
+      "const alreadyFormatted = [",
+      ...repeated.map((value) => `  ${value},`),
+      "];",
+      "",
+    ].join("\n");
+    write("repeated.ts", source);
+    track("repeated.ts");
+
+    expect(formatDiagnostics()).toBe(`repeated.ts:1 ${layoutHint}\n`);
+  });
+
   it("prioritizes active sources past 2,000 earlier tracked paths", () => {
     write(".prettierignore", "data/investors/\n");
     const directories = [

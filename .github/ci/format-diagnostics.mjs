@@ -107,18 +107,25 @@ function validateRootConfig(size) {
   }
 }
 
-function findMatchingLines(
-  originalLines,
-  formattedLines,
-  originalIndex,
-  formattedIndex,
-) {
-  // Repeated lines, such as closing delimiters, are ambiguous anchors.
-  const originalWindow = originalLines.slice(
+function splitLines(source) {
+  // Keep newline characters so a missing final newline points to the last input line.
+  const lines = source.split(/(?<=\n)/);
+  const seen = new Set();
+  const repeated = new Set();
+  for (const line of lines) {
+    if (seen.has(line)) repeated.add(line);
+    else seen.add(line);
+  }
+  return { lines, repeated };
+}
+
+function findMatchingLines(original, formatted, originalIndex, formattedIndex) {
+  // A wrapped copy of an anchor can hide its duplicate beyond the lookahead.
+  const originalWindow = original.lines.slice(
     originalIndex,
     originalIndex + maxResyncLines + 1,
   );
-  const formattedWindow = formattedLines.slice(
+  const formattedWindow = formatted.lines.slice(
     formattedIndex,
     formattedIndex + maxResyncLines + 1,
   );
@@ -126,11 +133,14 @@ function findMatchingLines(
     for (let originalOffset = 0; originalOffset <= skipped; originalOffset += 1) {
       const formattedOffset = skipped - originalOffset;
       const line = originalWindow[originalOffset];
+      const followingLine = originalWindow[originalOffset + 1]?.trim();
       if (
         line === formattedWindow[formattedOffset] &&
         line?.trim() &&
-        originalWindow.indexOf(line) === originalWindow.lastIndexOf(line) &&
-        formattedWindow.indexOf(line) === formattedWindow.lastIndexOf(line)
+        !original.repeated.has(line) &&
+        !formatted.repeated.has(line) &&
+        followingLine &&
+        followingLine === formattedWindow[formattedOffset + 1]?.trim()
       ) {
         return [originalIndex + originalOffset, formattedIndex + formattedOffset];
       }
@@ -138,20 +148,19 @@ function findMatchingLines(
   }
 }
 
-function reportDifferences(path, original, formatted, limit) {
-  // Keep newline characters so a missing final newline points to the last input line.
-  const originalLines = original.split(/(?<=\n)/);
-  const formattedLines = formatted.split(/(?<=\n)/);
+function reportDifferences(path, source, formattedSource, limit) {
+  const original = splitLines(source);
+  const formatted = splitLines(formattedSource);
   let originalIndex = 0;
   let formattedIndex = 0;
   let lastReportedIndex = -1;
   let reports = 0;
   while (
     reports < limit &&
-    (originalIndex < originalLines.length || formattedIndex < formattedLines.length)
+    (originalIndex < original.lines.length || formattedIndex < formatted.lines.length)
   ) {
-    const originalLine = originalLines[originalIndex];
-    const formattedLine = formattedLines[formattedIndex];
+    const originalLine = original.lines[originalIndex];
+    const formattedLine = formatted.lines[formattedIndex];
     if (originalLine === formattedLine) {
       originalIndex += 1;
       formattedIndex += 1;
@@ -159,7 +168,7 @@ function reportDifferences(path, original, formatted, limit) {
     }
 
     const whitespace = originalLine?.trim() === formattedLine?.trim();
-    const inputIndex = Math.min(originalIndex, originalLines.length - 1);
+    const inputIndex = Math.min(originalIndex, original.lines.length - 1);
     if (inputIndex !== lastReportedIndex) {
       const guidance = whitespace
         ? "Check indentation, trailing whitespace, or line endings."
@@ -176,8 +185,8 @@ function reportDifferences(path, original, formatted, limit) {
     }
 
     const match = findMatchingLines(
-      originalLines,
-      formattedLines,
+      original,
+      formatted,
       originalIndex,
       formattedIndex,
     );
