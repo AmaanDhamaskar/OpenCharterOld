@@ -95,8 +95,11 @@ Notes:
   `has_role(company_id, roles text[])`, `has_scope(company_id, scope text)`,
   `can_see_privileged(company_id)`.
 - Policies use these helpers only. No policy contains ad hoc logic.
-- Guests (signers, room viewers) do not get Supabase users. They use signed, expiring, single-purpose
-  tokens validated by server routes that read through narrowly scoped database functions.
+- Guests do not get Supabase users. Signing and secure-send guests redeem a signed, expiring,
+  single-purpose invitation by explicit POST and verify an independent code sent to the approved
+  mailbox. The short-lived guest session is scoped to the exact purpose, revision and assignment.
+  Scoped server operations recheck current grants and audit each release. Room guests use the
+  separate room flow.
 - RLS tests run for every table and every role: a positive case and a negative case each for select,
   insert, update and delete.
 
@@ -105,13 +108,21 @@ Notes:
 - Envelope encryption. `APP_ENCRYPTION_KEY` (master key) wraps one data key per company, stored in
   `company_keys`. Documents and integration tokens are encrypted with AES-256-GCM using keys derived
   from the company key.
-- Signing envelopes use a per-envelope key wrapped by the company key.
-- Sealed mode: the envelope key is derived in the browser from a passphrase and never sent to the
-  server. Server-side features (extraction, agent access, server watermarking) are unavailable for
-  sealed envelopes, and the UI says so.
+- The [standard payload helper](signing-payloads.md) protects scoped standard envelope content
+  under a per-envelope key wrapped by the company key.
+- Sealed mode keeps the passphrase, derived key and decrypted content in authorized browsers.
+  The deployment stores ciphertext and the opaque bindings required for authorization and
+  issuance. Extraction, Agent access and server watermarking are unavailable for sealed
+  content. The [PDF contract](signing-pdf.md#authenticated-artifact-contexts) defines separate
+  contexts for input, normalized, candidate and final bytes.
+- The private mail and signing service uses a [separate company-key domain](decisions/0035-signing-metadata.md)
+  for the exact approved mailbox and server-observed signing IP evidence in either mode.
+  Access and disclosure require scoped audit. Keep private completion evidence out of the
+  shared content key and PDFs.
 - Key rotation procedure documented in M9.
-- Describe this accurately in product copy: "encrypted at rest with keys held by your deployment".
-  Do not claim end-to-end encryption except for sealed envelopes.
+- Describe standard content as "encrypted at rest with keys held by your deployment".
+  Describe sealed content as browser-encrypted and disclose the private delivery and evidence
+  metadata the deployment can read.
 
 ## 6. Equity engine (`packages/equity`)
 
@@ -289,19 +300,36 @@ recovery steps. [M3 integration decision](decisions/0026-agent-integration.md) Â
 
 - PDF is the canonical format for signing and sharing. Office files are converted on upload by the
   worker.
-- Shared pages are rendered to images by the worker with the watermark burned in per viewer. The
-  viewer never receives the original file unless download is allowed.
-- The viewer client sends visibility-aware heartbeats (page, timestamps). `view_events` stores raw
-  events; aggregates are computed in SQL.
-- Viewer notice (FR-20) is part of the viewer shell and cannot be disabled, only reworded.
+- In standard viewer-only delivery, preview-only grants release rendered pages and download
+  grants can release the approved bytes. Preserve the existing per-viewer watermark for
+  shared pages. Initial sealed signing requires every signer to receive preview and download
+  grants for every reviewed PDF. Viewer-only secure send uses standard mode.
+- Show the mandatory FR-20 access notice before any shared-link release. Optional
+  visibility-aware heartbeats and engagement tracking follow the configured level. Truncate
+  IP addresses before analytics storage and purge those records on their own schedule.
+  Committed signing and sensitive-access audits remain in force regardless of tracking.
+- Private certificate evidence includes one authoritative server-observed IP projection per
+  recorded signing action when available. Disclose its use and retention before consent.
+  [Notices and retention](signing.md#guest-credentials-and-evidence-privacy)
 
 ## 10. Signing (`packages/signing`)
 
-- Flow: prepare -> send -> recipient verifies email code -> consents -> signs -> seal -> certificate.
-- `signing_events` is hash-chained: each row stores the hash of the previous row's canonical JSON.
-- Sealing applies a PDF digital signature with the instance certificate (self-signed by default,
-  generated at setup; replaceable).
-- Provider adapter interface so the built-in service can be swapped.
+- A current administrator authorizes the exact reviewed send or share. Signing requires
+  email-code verification, electronic consent and individual signature confirmation.
+  Standard signing supports ordered and parallel assignments with scoped document access.
+  Standard viewer-only secure send ends at audited viewing or download.
+- Sealed mode stays off by default. After individual signatures, freeze the signing event
+  prefix and bind the candidates to it. Each required signer explicitly confirms the full
+  pinned candidate set in an attempt-scoped verified session. A current administrator
+  separately authorizes sealing. Apply the instance certificate using the private issuer
+  and verify exact covered bytes and the serialized issuance token on download.
+  [Sealed finalization](signing.md#seal-the-exact-browser-prepared-pdf)
+- `signing_events` is append-only and hash-chained. Preserve the trusted frozen prefix and
+  completion head and count separately. Keep private completion certificate evidence
+  outside the delivered PDFs.
+- The instance certificate is self-signed by default and replaceable through an authorized
+  owner action. The provider adapter carries out approved operations. External providers
+  remain disabled in M4.
 
 ## 11. Integrations
 
@@ -320,7 +348,9 @@ recovery steps. [M3 integration decision](decisions/0026-agent-integration.md) Â
 - App Router with server components by default; client components only where interaction needs them.
 - Route groups per workspace: `/equity`, `/legal`, `/compliance`, `/governance`, `/fundraising`,
   plus `/inbox` (approvals and findings), `/vault`, `/settings`.
-- Public routes: `/s/<token>` (signing), `/v/<token>` (viewer), `/r/<token>` (room).
+- Public signing and secure-send landings are neutral `/s` and `/v`. Only the fragment
+  carries the invitation. The browser clears it before a user-initiated private POST.
+  The room route remains `/r/<token>`. [Guest credential flow](signing.md#guest-credentials-and-evidence-privacy)
 - A persistent agent panel and a command palette are available on every authenticated page.
 - Server actions validate with Zod and call domain functions in `packages/core`; they never contain
   business rules.

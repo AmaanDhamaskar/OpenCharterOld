@@ -6,6 +6,7 @@ recipient's own consent and signature confirmation. The built-in provider
 carries out those decisions. External adapters remain disabled, and Agent
 tools, jobs and history have no authority to approve, send, share, sign,
 finalize or export signing material. See [decision 0027](decisions/0027-signing-boundaries.md),
+[proposed sealed finalization decision 0033](decisions/0033-sealed-finalization.md),
 [product requirements](PRODUCT.md#8-signing-and-sending),
 [security controls](SECURITY.md#3-threats-and-required-controls) and
 [Agent grants](agent-grants.md).
@@ -44,8 +45,10 @@ finalize or export signing material. See [decision 0027](decisions/0027-signing-
   deliver released bytes over TLS to the authorized browser. Any isolated
   scratch space must be bounded, access-restricted and cleaned on success
   and failure. Keep originals, intermediates and final artifacts off
-  public storage and out of routine backups in plaintext. See
-  [envelope encryption](ARCHITECTURE.md#5-encryption).
+  public storage and out of routine backups in plaintext.
+  The [standard payload helper](signing-payloads.md) binds sources, field
+  records, completed PDFs, certificates and permitted private metadata
+  to immutable resources and purposes. See [envelope encryption](ARCHITECTURE.md#5-encryption).
 - **Private metadata.** Store only the metadata needed for scoping,
   processing and evidence, including document and actor references,
   commitments, stages, expiry, receipt IDs and event order. Preserve
@@ -57,7 +60,10 @@ finalize or export signing material. See [decision 0027](decisions/0027-signing-
   certificate service controls the instance signing key. The internal
   worker metadata helper protects the reviewed recipient mailbox and
   signing-event address evidence under a separate company-key domain in
-  both modes. See [decision 0035](decisions/0035-signing-metadata.md).
+  both modes. Use that helper for authoritative mailbox and IP
+  projections. The standard payload helper's `private-metadata` purpose
+  covers other authorized standard records. See
+  [decision 0035](decisions/0035-signing-metadata.md).
 
 ## Review through export
 
@@ -71,8 +77,11 @@ See the [interaction guide](DESIGN.md#5-interaction).
    Governance consent, include the approval revision's authoritative signer
    requirements and each director's exact assignment and current contact
    revision in the immutable review. Validate document order, distinct
-   recipient assignments, scope, sequence and the recipient's fields on
-   each document. Allow signature, initials, date, text and checkbox fields
+   recipient assignments, sequence, exact version and recipient grants,
+   and each signer's own fields. Run the [draft validator](signing-plan.md)
+   and [placement check](signing-placement.md) before freezing the review.
+   Apply the [PDF limits](signing-pdf.md#isolation-and-bounds) to actual
+   files and output. Allow signature, initials, date, text and checkbox fields
    for signing. Show the exact PDF previews, field positions, purpose,
    recipients, expiry, disclosure and download policy. Freeze an immutable
    review that binds these inputs, mode, commitments and source versions
@@ -123,7 +132,8 @@ See the [interaction guide](DESIGN.md#5-interaction).
    assignment and any required director contact binding. Bind the
    reviewed inputs, field values or their commitments, signer identity,
    trusted time and IP provenance.
-   Finalize all that signer's assigned PDFs as one confirmation.
+   Record one signature confirmation covering that signer's assigned PDFs
+   and own fields. In sealed mode this precedes separate candidate review.
    A declined or expired consent, a changed review or missing required
    field prevents that signature.
 6. **Finalize and certify.** After the required confirmations commit,
@@ -133,14 +143,19 @@ See the [interaction guide](DESIGN.md#5-interaction).
    issuing the seal and committing completion. In standard mode build
    the final PDFs using the approved sources and accepted fields, seal
    each with the instance certificate and verify each sealed artifact.
+   Sealed mode requires [additional candidate and issuance steps](#seal-the-exact-browser-prepared-pdf).
    Commit the completed artifact set, finalization and certificate
-   references together. The certificate of
-   completion binds the envelope and all reviewed and finished document
+   references together. The private certificate of completion binds
+   the envelope and all reviewed and finished document
    commitments to the verified recipients, consent and signature
    receipts, recorded timestamps and IP provenance, instance certificate
    identity and expected event head and count at completion. A later
    access event extends the trail and leaves the completion snapshot
-   unchanged.
+   unchanged. In standard mode use the scoped `certificate` payload.
+   In sealed mode the service may project completion metadata from
+   committed receipts and digests. Store it in a separate company-protected
+   certificate scope whose schema and access checks require implementation.
+   ADR 0035's narrow projections protect only the mailbox and IP records.
 7. **Export and revoke.** A current administrator explicitly requests
    the exact completed version and certificate for export. Require a
    live session, exact current grant and document scope, and commit the
@@ -168,17 +183,19 @@ set. A missing or declined signer leaves the envelope incomplete.
 Replacing one recipient, file or field requires a new review and approval.
 Keep already committed evidence on its original version.
 
-A secure send reviews the same exact document, access and expiry inputs
-with viewer assignments and no signature fields. Require the same
-administrator share approval, verified guest session and audited access.
-It supports permitted views and downloads and a delivery record. It
-cannot enter the consent, signing, sealing or Governance completion
-paths. For standard viewer-only delivery without download permission,
-serve allowed rendered previews and keep original bytes private.
-Sealed viewing gives the authorized recipient browser the ability to
-decrypt its assigned artifacts. Disclose that a recipient can save
-decrypted content. Reject sealed configurations requiring the recipient
-never to receive decryptable document bytes.
+Standard ordered and parallel signing allow narrower grants when each
+recipient has at least one exact document-version grant, each document
+has a reviewed recipient and each field has its signer's grant.
+Document access grants no control over another signer's fields and no
+access to their private submissions or evidence.
+
+Standard secure send reviews the exact documents, access and expiry with
+viewer assignments and zero signature fields. Require administrator share
+approval, verified guest sessions and audited access. Offer permitted
+views and downloads and a delivery record. For `preview-only`, serve
+authorized rendered previews and keep original bytes private. Viewer-only
+delivery has no consent, signing, sealing or Governance completion stage.
+Reject viewer-only delivery in the initial sealed profile.
 [Rendering and viewer policy](ARCHITECTURE.md#9-documents-rooms-and-analytics)
 
 ### Provider boundary
@@ -245,8 +262,8 @@ and CSRF protection for state changes. Apply equivalent checks to
 member mutations.
 [Guest safeguards](SECURITY.md#3-threats-and-required-controls)
 
-Use neutral signing and secure-send landing routes. Put the invitation
-only in a URL fragment. The browser holds it in transient memory and
+Use neutral `/s` and `/v` landing routes for signing and secure send.
+Put the invitation only in a URL fragment. The browser holds it in transient memory and
 immediately removes the fragment with history replacement. After an
 explicit guest action such as **Send verification code**, use a private
 POST to consume the invitation and record its challenge together.
@@ -267,27 +284,49 @@ Disable body and credential capture at the application, proxy and
 diagnostic layers. Keep credentials, identifiers, PDF and field contents
 and personal evidence out of routine logging, tracing and error reports.
 
-Append send, verification, view, consent, signature, completion, export
-and permission changes to the tenant-scoped evidence trail. A database
-constraint or trigger prevents alteration and deletion by application
-principals. Each event binds event type, sequence, tenant, envelope,
-review, principal, trusted UTC time, precise evidence reference and
-previous event digest using versioned canonical encoding. Use the
-server-observed address at a trusted ingress. Accept forwarded address
-information only from configured trusted proxies that replace incoming
-forwarding headers. Record provenance and record an unavailable address
-as such. Treat browser timestamps and self-reported addresses as inputs.
-Keep detailed identity and IP evidence access-controlled and disclose
-its purpose and retention. Verify the chain against a trusted expected
-head and count preserved with completion evidence. A chain alone cannot
-provide an independent anchor for detecting wholesale replacement.
+Append send, verification, view, consent, signature, candidate confirmation,
+issuance, completion, export and permission events to the tenant-scoped
+evidence trail. A database constraint or trigger prevents alteration and
+deletion by application principals. Versioned canonical encoding binds
+event type, sequence, company, envelope, review, principal, trusted UTC
+time, exact evidence reference and previous digest. Verify against an
+independently trusted expected head and count.
 [Event-chain task](tasks/M4/M4-T06-event-chain.md)
 
-Signing evidence applies even when optional viewer analytics are off.
-Secure send records operational delivery and audited access under the
-same controls. Optional viewer heartbeats, page analytics and engagement
-reports follow separately configured notice, tracking, IP truncation and
-retention. An analytics purge leaves audit and completion evidence intact.
+Use one authoritative projection per action. At dispatch and code
+issuance resolve the single reviewed delivery contact for the assignment
+and recheck any required live authoritative contact revision. Source
+recipient identity in consent, confirmation and certificate evidence
+from that same reviewed contact and its committed mailbox verification.
+For a signing event that requires IP evidence, store a single
+`signing-evidence` resource with the bare address observed at direct
+ingress or by a configured trusted proxy that replaces incoming
+forwarding headers. Record provenance as `direct`, `trusted-proxy` or
+`unavailable` with a null address. Resolve the committed event's exact
+reference when producing a certificate. Guest input, viewer telemetry
+and other events supply no fallback. Resolve, open and disclose only the
+permitted projection after a committed sensitive-read audit.
+[Private metadata decision](decisions/0035-signing-metadata.md)
+
+Always show **Document access is logged.** before shared-link document
+release. Before electronic consent, also show **We record your verified
+signing identity, the time and the address observed by the service, when
+available, as private signing evidence.** State who may receive the
+evidence and its retention period or retention rule. Signing evidence
+applies with optional viewer tracking off. Secure send commits delivery
+and access audits. Heartbeats and engagement reports follow separately
+configured tracking. Truncate analytics IP addresses before storing them
+and purge analytics on their own retention schedule.
+
+Retain private signing evidence and certificate projections according to
+the company's disclosed signing records retention policy and applicable
+holds. Expire guest credentials independently. Purge operational delivery
+copies after their purpose ends and retain the authoritative contact and
+provenance needed for retained evidence within the private evidence
+boundary. When the retention policy permits disposal, audit authorized
+removal of the private projection, preserve the chain's opaque references
+and checkpoints, and report an expired projection as unavailable.
+Analytics purges never remove signed-action evidence.
 [Security and viewer privacy](SECURITY.md#3-threats-and-required-controls)
 
 ## Sealed mode
@@ -303,17 +342,27 @@ bytes to the server or include a server-wrapped copy of the key. Share a
 high-entropy passphrase out of band with the approved recipients.
 
 The initial sealed signing profile has one common document access set.
-The current administrator and every required signer must be authorized
-for the entire source and candidate PDF set. Check the exact plan and
-grant versions in the browser before upload and on the server before
-accepting ciphertext. Reject disjoint assignments or any narrower
-signer grant before inviting anyone or sharing the passphrase. Recheck
-the common grants before issuance and each artifact release.
-A common document scope grants only the PDFs. Keep private completion
-certificate details, other recipients' contact and routing information
-and restricted evidence outside the candidate set and its shared key
-scope. Keep viewer-only delivery on its own share path and require its
-ciphertext and decryption material to respect the reviewed viewer grants.
+The current administrator needs live access to all reviewed sources and
+the complete candidate set. Every required signer needs an explicit
+`preview-and-download` grant for every exact reviewed document version,
+regardless of their field assignments. Apply the [document grant validator](https://github.com/AmaanDhamaskar/OpenCharterOld/blob/ead20adafba547de4c2c62598bad0963210c4ff8/docs/signing-grants.md)
+and independently check live administrator, source and grant versions in
+the browser workflow before upload and on the server before accepting
+ciphertext. Reject disjoint or narrower grants, preview-only grants and
+viewer-only delivery before upload, invitation or passphrase sharing.
+Any later profile with narrower scopes needs separately isolated
+artifacts and decryption material. Recheck the common scope on
+distribution, issuance, publication, export and retry.
+
+The common scope covers the approved PDFs and visible marks intended
+for their recipients. Keep private completion certificate details,
+other recipients' contact and routing information and restricted
+evidence outside the candidate and its shared key. Release a scoped
+private certificate projection under an independently authorized audit.
+Restrict raw field-submission resources to their authorized signer and
+assembler. Data that must stay private from other signers needs separate
+browser-held key material and authenticated context. The shared
+passphrase decrypts every artifact under it if its ciphertext is obtained.
 
 Admission must assign sealed handling before any bytes meet a Vault
 upload or background ingestion surface. Reject mixed standard and
@@ -344,70 +393,83 @@ cuts off server-mediated access and cannot undo earlier disclosure.
 
 ### Seal the exact browser-prepared PDF
 
-1. After all required signature receipts commit, freeze their evidence
-   prefix, including the recorded send decision, consent and the individual
-   signature confirmations. The authorized browser checks the encrypted
-   input bindings locally, builds the candidate PDFs and prepares their
-   signature containers. Add a fresh random marker to each candidate's
-   covered bytes and keep it encrypted before export. Pin one immutable
-   finalization manifest with version, seal purpose, company, envelope,
-   exact review revision and commitment, frozen event head, approved grant
-   versions, ordered document slots, covered-byte digests, encrypted
-   candidate versions, seal profile, certificate fingerprint and an
-   expiring finalization nonce.
-2. The current administrator separately authorizes sealing and every
-   required signer separately confirms the same exact manifest. Each
-   person uses their own authenticated browser session to decrypt and
-   check the bindings, recompute the covered-byte digests, and review
-   the rendered candidates before explicitly confirming. For ordered
-   signing, earlier signers return after the last signature. If their
-   prior verification is stale, require a fresh scoped invitation and
-   code through the authorized delivery flow. Check finalization
-   eligibility and document scope before each release.
-   Append the authorized candidate views and confirmations after the
-   frozen prefix. A changed candidate, approval, recipient, required
-   evidence or certificate requires a fresh finalization with new
-   applicable confirmations. A changed reviewed plan also requires a
-   fresh send approval.
-3. A private certificate operation rechecks the live administrator
-   grant, approved revision, exact authenticated confirmations, artifact
-   slots and committed sealing authorization under a single finalization
-   fence. For each slot, the operation uses only the pinned digest and
-   approved PDF signing profile. It constructs the fixed signature
-   attributes from committed state. It rejects arbitrary bytes, digests
-   outside the authorized set, alternate attributes, cross-envelope
-   substitutions and attempts to select the key or algorithm. Scope
-   the certificate to the signing service, isolate sealed issuance
-   from other key uses, and audit and rate-limit certificate operations.
-   Store a recoverable issuance receipt per document and attempt. Keep
-   sealed issuance off until this restriction is verified.
-4. The browser checks the issuance receipts against the manifest, inserts
-   each returned seal into its reserved PDF container, verifies the PDF
-   locally and encrypts the final artifacts before uploading them. Bind
-   each encrypted final version and reported full-file digest to the
-   corresponding issuance receipt. Keep the covered-byte digest, full-file
-   digest and ciphertext commitment distinct. Recheck current authority
-   and the common grants in the transaction that publishes the complete set.
-5. For a sealed export, the recipient browser obtains authenticated
-   issuance evidence through the signing service's audited, authorized
-   export. It checks that the evidence binds the expected company,
-   envelope, exact review revision, finalization and requested document
-   slot. After decryption it verifies the PDF signature, coverage and
-   certificate trust. Recompute the covered-byte digest and require it
-   and the seal certificate fingerprint to match that slot's issuance
-   evidence. Use the historically pinned certificate identity after
-   certificate replacement. A missing or mismatched binding prevents a
-   verified export even when the PDF has a valid instance seal.
+1. **Freeze the signature evidence.** After all required individual
+   signatures commit, freeze the event prefix by trusted head and count.
+   Bind the exact send decision, consent and signature receipts and their
+   reviewed source, normalized rendition and field commitments. The
+   authorized browser checks these bindings, renders the completed
+   documents and prepares the fixed signature reservations. Require
+   placement, readability and size checks for every candidate. Blind
+   commitments to guessable private inputs and add a fresh random marker
+   to each candidate's covered bytes. Pin one immutable manifest for the
+   ordered set under the [PDF binding rules](signing-pdf.md#sealed-mode).
+2. **Obtain separate confirmations.** Open final review for every
+   required signer only after the complete set is pinned. Earlier ordered
+   signers return with their exact assignment after the original signing
+   stage closes. Issue a fresh attempt-scoped invitation and email code
+   through the authorized delivery flow. Replace lost or stale sessions
+   through the same flow, checking the bound contact and grant. Retire
+   superseded credentials. A signature-stage session cannot enter final
+   review. Each signer, in their own verified session, decrypts the
+   complete set, verifies the manifest and covered-byte digests and
+   explicitly confirms the rendered pages. The current administrator
+   independently reviews the same set and records a separate sealing
+   authorization. Bind each receipt to the exact manifest and committed
+   candidate view authorizations. A view, earlier signature, verified
+   mailbox or send decision cannot serve as a final confirmation.
+3. **Authorize issuance.** Append authorized candidate view, verification
+   and confirmation events after the frozen prefix. The finalization
+   fence checks the immutable prefix and exact referenced receipts. Later
+   authorized events extend the chain and preserve that prefix. Require
+   valid scoped sessions when recording confirmations. At issuance and
+   publication recheck live authority and receipt bindings. Normal
+   session expiry after confirmation requires re-verification for later
+   access and leaves the committed receipt intact. A revoked assignment
+   or invalidated verification stops pending authorization. The
+   [private issuer](signing-pdf.md#sealed-mode) accepts only the recorded
+   slots and pinned digests.
+4. **Recover or replace.** Use one fenced attempt and one durable result
+   per slot. An exact retry recovers the scoped committed receipt and
+   identical result while authorized. Reject changed inputs and
+   cross-context replay. Partial issuance publishes no completed set and
+   closes no linked approval. While current, resume the same attempt and
+   finish its missing slots. Otherwise retire it, retain audited history
+   and deny pending results. A changed candidate or certificate requires
+   a fresh attempt, fresh candidate confirmations and new sealing
+   authorization. Reuse prior signatures only while the reviewed plan
+   and consent, source, field, identity and authority bindings still hold.
+   Changes to reviewed sources, grants, assignments, linked records or
+   required signature inputs need a new review, send decision and
+   signatures. Enforce expiry and revocation at the next checked boundary.
+5. **Publish and verify.** The browser embeds the exact issued token,
+   verifies each finished PDF and encrypts it under its final resource
+   context. Publish the full set, issuance references and separately
+   protected completion certificate in one transaction after live checks.
+   Preserve a distinct trusted completion head and count. At export the
+   browser matches the covered-byte digest, exact serialized
+   `/Contents` token digest and pinned leaf fingerprint to the
+   authenticated receipt for the authorized slot. Evaluate whole-file
+   match and certificate trust separately under the
+   [download contract](signing-pdf.md#bind-each-download-to-authorized-issuance).
 
-The server can attest that a scoped certificate operation signed a
-specific browser-reported digest after the intended authorizations.
-Only the trusted browser sees the covered bytes. The controls cannot
-establish that a compromised browser rendered the right input, showed the
-true fields or submitted a digest of the displayed PDF. Protect the
-origin and delivered browser code, verify artifact bindings locally,
-require human review and disclose this trust assumption before enabling
-the feature. Keep sealed tooling and concrete PDF profile choices with
-the [PDF tooling task](tasks/M4/M4-T03-pdf-toolchain.md).
+Show these warnings before enabling sealed mode and in candidate review.
+The server can attest recorded authorization, event order and token
+issuance for a browser-reported digest.
+
+- **OpenCharter seals the digest your browser reports. Review every page
+  and signature field in a browser you trust.** The server cannot see the
+  sealed pages, verify what was displayed or establish that the supplied
+  digest comes from a PDF or matches the encrypted upload.
+- **Email verification proves control of the assigned mailbox. Confirm
+  only after you have reviewed the complete set.** It establishes neither
+  the physical identity of the user nor informed intent.
+- **Approved signers can save every document. Keep the passphrase and
+  encrypted files for recovery.** Revocation stops future service access.
+  Previously saved copies remain available, and the deployment cannot
+  recover the passphrase.
+- **Verify the downloaded PDF and its issuance receipt before relying on
+  the seal. Check certificate trust separately.** The deployment cannot
+  compare the downloaded plaintext to the issued token and digest.
 
 ## Linked Governance and Equity records
 
@@ -542,12 +604,9 @@ database services.
    Try a digest from another document, a changed digest on retry, and
    issuance without the separate administrator authorization or any
    required signer's final candidate confirmation. Require denial
-   before a certificate operation. Give two ordered signers grants
-   covering both PDFs and assign fields on separate PDFs. Require both
-   to review both candidates. Require fresh verification when an earlier
-   signer's session expires. Revoke that signer's grant before candidate
-   release and require denial. Give those signers disjoint document
-   grants in a second plan and require rejection before upload.
+   before a certificate operation. Follow the
+   [two-signer test](decisions/0033-sealed-finalization.md#two-signer-acceptance-case)
+   for the ordered return, partial issuance and denied alternatives.
 
 Load the guest link in a JavaScript-enabled scanner that executes the
 landing page without taking the explicit action. Verify that the
@@ -594,3 +653,6 @@ and keep live models outside hosted verification.
 - **ROLE-3**, **ROLE-4**, **ROLE-5** Company-scoped RPCs and RLS, restricted
   privileged records and committed access and authority evidence.
   [Principals](#principals-and-stored-information) · [Evidence](#guest-credentials-and-evidence-privacy)
+- **FR-20** Mandatory shared-link notice, configurable optional tracking
+  and truncated IP storage for analytics.
+  [Evidence and analytics](#guest-credentials-and-evidence-privacy)

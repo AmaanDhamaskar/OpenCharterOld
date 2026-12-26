@@ -27,15 +27,22 @@ carry the evidence for individual signers.
    input objects, annotations, actions, form values, metadata, filenames or fonts. Review this
    normalized rendition before recording the send decision, together with the exact source
    versions, document order, recipients, signing order and field plan.
-4. Revalidate the [envelope plan](tasks/M4/M4-T02-envelope-plan.md) against normalized page
-   counts and dimensions. Use the one-based page and integer page-relative geometry from the
+4. Revalidate the [envelope plan](signing-plan.md) and run the
+   [placement check](signing-placement.md) before immutable review and again at
+   finalization. Compare declared counts and normalized geometry with the actual
+   document and reject a mismatch. Reject positive-area overlaps on the same
+   page across all five field kinds and all signers. Edges and corners may touch. Use the one-based page and integer page-relative geometry from the
    plan, transform it once into the PDF's page coordinates and check the final rectangle
    again. Clip field marks within their boxes. Render signatures, initials, dates and text
    with reviewed fixed-font drawing operations, and checkboxes with fixed strokes. Reject
    overflowing values, invalid geometry, unsupported glyphs and out-of-policy text controls.
    Keep values as data. Application-drawn appearances are static page content. Confirmations
    show the actual output pages as well as keyboard-accessible labels, field assignments and
-   values. Preserve per-document placement and mark order across retries and parallel signing.
+   values. Check font fit, clipping, glyph rendering and readable pixel-level visibility
+   on actual normalized and filled pages at review and finalization. Reject obscured,
+   clipped or unreadable marks even with valid rectangles. Reposition or correct the field
+   and obtain fresh approval if it changes the reviewed plan. Preserve placement and mark
+   order across retries and parallel signing.
 
 ### Isolation and bounds
 
@@ -110,12 +117,22 @@ strict pikepdf inspection and no recovery for standard inputs. A browser worker 
 inputs and outputs and can be terminated. Its process memory remains subject to browser
 implementation limits.
 
-Start with proposed ceilings of eight input PDFs, 8 MiB per PDF, 32 MiB total source bytes, 128
-pages per PDF and 200 per envelope. Enforce whichever bound is lower if the envelope plan uses
-a stricter limit. Before allocating a surface, cap each render at 16 megapixels and each side
-at 4,096 pixels. Bound cumulative render work and pixels, cross-reference entries, object
-visits, recursion depth, decompressed data and every stream. Set per-document output caps of
-24 MiB and aggregate 32 MiB, including signature space. Stream one document and one page at a
+Apply the lowest applicable ceiling from the draft and placement validators,
+the PDF profile and the authenticated payload format at each stage. Check counts and
+byte limits before buffering or allocating output. Enforce at most eight documents,
+8 MiB per source PDF and 32 MiB aggregate source bytes. Inspect actual page counts of
+at most 128 per PDF and 200 per envelope. Plan and placement checks also cap an
+envelope at 64 recipients and 1,024 fields. Check each serialized field record
+against its payload cap (64 KiB per standard record and 16 MiB per sealed
+submission in the current formats). Geometry and rendered mark fit impose further
+field bounds. Before allocating a surface, cap each render at 16 megapixels and
+each side at 4,096 pixels. Bound cumulative render work and pixels, cross-reference
+entries, object visits, recursion depth, decompressed data and every stream.
+Cap each normalized, candidate and final artifact at 24 MiB for standard processing
+and 16 MiB for sealed processing. Cap each ordered output set at 32 MiB total.
+Count the reservation in candidate and final bytes. Apply authenticated format
+overhead limits separately before decoding, including the sealed 16-byte tag.
+Stream one document and one page at a
 time. Start with the converter's 20-second maximum wall clock for a sandbox invocation, and
 bound concurrency and total envelope work. Validate limits under the same deployment profile
 and reject on overflow or deadline. Keep metrics and errors coarse, such as
@@ -178,60 +195,71 @@ provenance under the authorized audit evidence policy. It does not change the si
 
 ### Sealed mode
 
-Keep sealed mode default-off. Pick PDFs directly in the browser and use an out-of-band
-passphrase and the shared signing encryption design. Encrypted source, candidate and final
-records use distinct authenticated contexts that bind company, envelope, revision, document
-ID and purpose. Their plaintext, field values, decrypted metadata, passphrase and key never
-enter server processing, storage, URLs, traces or the certificate boundary. Sealed material
-stays out of Vault ingestion, search, extraction, embeddings, analytics and Agent access.
-Disable any parser asset request to external hosts.
+Keep sealed mode default-off. Follow the [signing workflow](signing.md#seal-the-exact-browser-prepared-pdf)
+for guest re-verification, separate confirmations, authority and recovery. The administrator
+needs live access to the entire set. Every signer needs `preview-and-download` for every
+exact reviewed document version. Reject preview-only, disjoint and viewer-only plans
+before upload, invitations or passphrase sharing. Keep other signers' private evidence
+and routing information outside the candidate set and shared key.
 
-The initial shared-key profile requires the current authorized sender and every required
-signer to have explicit document grants covering the entire sealed source and candidate set.
-Everyone intended to receive the shared passphrase must be authorized for every artifact it
-can decrypt. Field assignments grant no document access. Check these conditions against the
-same plan and grant versions in the browser before any sealed upload and on the server before
-accepting ciphertext. Reject an incompatible plan at admission. For example, if signer A may
-access only PDF A and signer B only PDF B, reject the envelope before uploading either PDF,
-creating guest invitations or sharing the passphrase. Require recorded approval of the exact
-reviewed revision and recheck the grants before artifact distribution or enabling the
-out-of-band passphrase handoff.
+#### Authenticated artifact contexts
 
-1. **Review and collect.** The browser commits to the encrypted source set, exact reviewed
-   envelope and ordered plan. Use a versioned canonical length-delimited encoding and random
-   secret blinding for commitments that would otherwise expose guessable private values. Keep
-   the openings with encrypted envelope data. The server stores the reviewed manifest's
-   commitment, ciphertext versions, opaque document order, recipient authorization and recorded
-   send decision. On access, the browser checks decrypted sources and plan against those
-   commitments. Each signer verifies the purpose-limited guest link and email code, records
-   electronic consent, reviews their assigned fields and explicitly confirms the signed values
-   bound to that reviewed revision. Freeze the event set after all required steps and required
-   signer ordering have been satisfied.
-2. **Confirm the exact final candidate.** An authorized browser assembles and encrypts the
-   complete PDF candidates from the immutable source and plan and all confirmed field values.
-   Add a fresh random, nonsecret-in-export marker to each candidate's covered bytes before
-   hashing. The marker stays encrypted before export so a hash of guessable content cannot be
-   reproduced from server metadata alone. Define a finalization manifest with a version and
-   seal purpose, company and envelope IDs, exact review revision and commitment, collected
-   event head, approved document grant versions, ordered opaque document IDs, their SHA-256
-   covered digests, encrypted candidate versions, seal profile, certificate fingerprint and
-   an expiring finalization nonce. Keep signer and PDF plaintext outside the manifest.
-   Require the current authorized administrator to separately authorize sealing and all
-   required signers to explicitly confirm the same manifest and ordered digest set in their own
-   authenticated browser sessions. Before releasing a candidate, verify the current common
-   grants and the requester's exact document grant, session, purpose and stage.
-   Each confirmer decrypts the same frozen set under those grants, checks it against the
-   pinned plan and approvals, validates the candidate profile, recomputes each digest and
-   reviews the rendered pages. Changes to versions, recipients, document grants, order,
-   approval, events, digests or certificate selection require a new finalization and fresh
-   applicable confirmations. A scope change also requires fresh admission and approval. Retain
-   the original draw inputs under encryption and require confirmation for replacements.
+Derive each expected context from an independently authorized record. Bind company,
+envelope, immutable review, purpose and a new exact resource GUID for each artifact
+version. Map that resource to its document slot and source version. In standard mode
+also bind the key version from [ADR 0031](decisions/0031-standard-envelope-payloads.md).
+In sealed mode resolve the numeric revision and public parameters from
+[ADR 0032](decisions/0032-sealed-browser-crypto.md) to the same immutable review.
+For candidate and final resources, pin the attempt and slot before encryption
+and bind the final resource to the issuance receipt. After encryption, commit
+the exact ciphertext version to the manifest or completion record. Use a new
+resource GUID for any replacement.
+
+| Bytes | Standard payload purpose | Sealed payload purpose |
+| --- | --- | --- |
+| Exact input PDF | `input-pdf` | `document` |
+| Exact normalized PDF shown for review | `normalized-pdf` required for persistence | `normalized-pdf` required |
+| Exact frozen PDF with the empty signature reservation | `seal-candidate` required for persistence | `seal-candidate` required |
+| Final PDF containing the issued token | `sealed-pdf` | `final-output` |
+
+The normalized and candidate purpose bindings require implementation in the appropriate
+versioned formats. Standard processing can keep intermediary bytes in bounded isolated
+memory with checked provenance until persistence support exists. Sealed processing
+requires these bindings before distributing either artifact. Never encrypt normalized
+or candidate bytes as input or as final output. Keep generated display bitmaps transient.
+Persisted previews also require their own purpose and resource. Keep sealed PDF and field
+plaintext, previews, passphrase and key in authorized browsers and out of Vault and
+Agent paths.
+
+#### Manifest and issuance
+
+1. **Bind the reviewed and signed inputs.** Use a versioned canonical length-delimited
+   encoding. The browser checks the encrypted source and normalized versions, ordered
+   plan and individual consent and signature receipts. Use fresh secret blinding for
+   commitments to guessable private values. Keep openings with their encrypted data.
+   Bind the exact review, send decision and receipts to the frozen evidence prefix's
+   expected head and count.
+2. **Pin the candidates and authorizations.** Build the ordered candidates from the
+   committed inputs. Add at least 128 bits of independent randomness to each candidate's covered
+   bytes as an inert marker in the allowed PDF structure. The marker stays encrypted
+   before export. Validate the reservation and ranges before hashing. The manifest
+   binds format version and seal purpose, company, envelope, review revision and
+   commitment, original send decision, frozen prefix and signature receipts, approved
+   grant versions, ordered document slots and IDs, source and normalized versions,
+   candidate resource and ciphertext versions, SHA-256 covered-byte digests, seal
+   profile, certificate version and leaf fingerprint, and an expiring unique
+   finalization nonce. Require every signer and the current administrator to review
+   these exact decrypted bytes and recompute all digests. Require each signer's
+   explicit confirmation and the administrator's independent sealing authorization
+   for that manifest and those audited views before issuance.
 3. **Issue only from recorded finalization.** The private worker takes an authorized job
    reference. A company-scoped transaction checks the immutable records under the envelope
-   lock, including approval and current authority, guest purpose and fresh verification,
-   required confirmations, consent, order, recorded candidate, event head, expiry, revocation,
-   current common document grants and current certificate version. Recheck on claim and
-   before publication. Bind the stored one-time authorization to the entire manifest and each
+   lock, including approval, live authority, purpose and verification at confirmation,
+   required receipts, consent, order, recorded candidates, frozen prefix head and count,
+   expiry, revocation, current common document grants and current certificate version.
+   Check candidate views and confirmations added after the prefix against their exact
+   receipt references. Authorized appends leave the prefix checkpoint intact. Recheck at claim, before each slot issuance and before publication. Bind the
+   stored one-time authorization to the entire manifest and each
    ordered digest. Resolve the certificate and valid digest from that authorization. The public
    exchange offers no key selection, CMS attributes, algorithm, generic digest, signature or
    key-operation endpoint. Reject stale, replayed, omitted, duplicated and swapped documents
@@ -242,9 +270,10 @@ out-of-band passphrase handoff.
    profile, selected leaf certificate fingerprint and issuer-computed SHA-256 of the complete
    canonical `/Contents` token. Commit the exact bounded CMS result together with its receipt
    for retry recovery before returning either to an authorized browser on the same operation.
-   Stage all document receipts together. Replay the exact durable result and receipt on
-   retries. If a crash occurs before recording a result, resume the identical authorization
-   under a single owner and never publish results from competing attempts.
+   Stage per-slot receipts under one fenced attempt. Replay the exact durable result and
+   receipt on authorized retries. If a crash occurs before recording a result, resume the
+   identical authorization under a single owner, discard uncommitted output and publish
+   only the winning committed result. A stale attempt cannot issue or publish further slots.
 4. **Assemble and release.** The authorized browser checks each receipt against the frozen
    candidate, certificate and manifest, serializes and inserts the canonical token, and
    verifies the resulting local artifact against both issuer digests. Encrypt that exact
@@ -348,7 +377,7 @@ export. This includes a different valid seal over identical covered bytes from t
 leaf even when the uploader-reported whole-file hash matches. Standalone offline verification can
 establish integrity and evaluate certificate trust. An authorized issuance match also requires
 the authenticated evidence for the requested slot.
-[Signing authorization and export contract](https://github.com/AmaanDhamaskar/OpenCharterOld/blob/d9a9a42e9316f70f1e4e48f10513c3a2e684f5fa/docs/signing.md#seal-the-exact-browser-prepared-pdf)
+[Signing authorization and export contract](signing.md#seal-the-exact-browser-prepared-pdf)
 
 ## Deployment and certificate replacement
 
@@ -397,6 +426,10 @@ result codes and synthetic fixture descriptions.
 | Exact token binding | In two separate synthetic issuances, sign the same frozen candidate using the same disposable leaf and key. Use distinct controlled signing times in the fixture to obtain different valid CMS results without changing the covered bytes. Leaf fingerprints, covered digests, ranges and canonical token lengths must agree, and both intact PDFs must pass independent CMS and layout verification. Encrypt the export from the second issuance under the first artifact's authenticated context and report its correct whole-file hash. Keep the first issuance receipt and require `verification_failed` on the recomputed token digest. Verify that exact retrieval and retry of the first result still pass. Reject lowercase hex, whitespace and alternate padding or reservation length even when the decoded CMS can verify. [OpenSSL signing time](https://github.com/openssl/openssl/blob/openssl-3.5.10/crypto/cms/cms_sd.c#L865-L870) |
 | Browser worker isolation | In a fresh frame per case, run a valid PDF as a positive control and confirm native parser and renderer handshakes, successful worker graphics initialization and zero frame-side PDF operator runs. Fail only the parser worker startup while the fake-worker module remains available. Separately create the expected native parser worker successfully, keep a working renderer through its ready handshake and withhold the parser's ready message until timeout. Also test a missing probe acknowledgement or a wrong parser build identity after the ready message. Then fail only the renderer worker startup while the parser handshake succeeds. Require `processing_unavailable` and zero PDF bytes sent to the PDF.js parser in each startup case. With both workers healthy at startup, fail only renderer graphics initialization, and separately terminate the renderer after initialization. Require `processing_unavailable`, no frame-side PDF operator runs and no candidate or partial output. In every case check worker, frame and port cleanup. Run these probes against the packaged browser build, with instrumentation that distinguishes frame bitmap presentation from PDF drawing. |
 | Runtime compatibility | Repeat the offline fixtures in Node 24 on Linux x86-64 and arm64 with the intended worker image and the checksum-pinned Temurin verifier runtime, and in the pinned Chromium and supported browser builds on a secure origin. Exercise packaged assets, the output parser, bounded resources, the certificate chain and setup, CSP and lifecycle cleanup. Run a pinned image with network disabled for the PDF lane. The existing Ubuntu hosted workflow checks project health and its current database/browser paths. Provision and exercise the PDF-specific fixtures separately when implementing the proposal. |
+
+Also test the lowest limits on actual source and output bytes, including a sealed PDF above
+16 MiB but within 24 MiB. Test cross-purpose and cross-resource substitutions, unreadable marks,
+overlapping fields and the [two-signer acceptance case](decisions/0033-sealed-finalization.md#two-signer-acceptance-case).
 
 Run frozen install, lint, typecheck, unit tests and offline evals through the current workflow
 for this documentation change. When implementing the feature, run the matrix and the isolated
