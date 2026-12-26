@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T25-certificate-policy |
 | Base | milestone/M4 |
 | Depends on | T24 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #424. Setup needs a matching but ineligible certificate fixture. Extension denials hit the count limit first.
 
 - changes_requested — Fix 1 assigned at 06f9559. Add a setup publication denial with a structurally valid bundle and matching PEM, and test duplicate and unsupported extensions independently within the count limit.
+
+- in_review — PR #424 at c552df5. Hosted run 52014588145 passed. Independent review assigned. Check offline setup denial and four-extension controls. Rerun native signing and workspace checks.
