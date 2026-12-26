@@ -220,7 +220,7 @@ export function WorkspaceShell({
               id="workspace-sign-out"
               action="/api/auth/sign-out"
               method="post"
-              onSubmit={() => setAgentOpen(false)}
+              onSubmit={() => flushSync(() => setAgentOpen(false))}
             >
               <Button variant="quiet" type="submit">
                 Sign out
