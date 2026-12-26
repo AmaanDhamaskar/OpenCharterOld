@@ -93,7 +93,7 @@ type PageTransport = ReturnType<typeof createAgentSupabaseTransport> & {
 };
 
 export function withAgentPageTransport<T>(
-  origin: string,
+  origin: string | undefined,
   cancellation: AbortSignal,
   operation: (transport: PageTransport) => Promise<T>,
   mode: FinancingQuestionMode = "agent",

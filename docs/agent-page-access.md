@@ -54,8 +54,12 @@ transport for the financing question's Auth refresh, independent layout and page
 membership, input proposal and confirmation. That transport applies even when
 the user chooses offline interpretation. Selecting the Agent option still
 requires valid worker configuration. A refusal from the verified transport makes
-the request unavailable. Confirmation rechecks the authorized session and uses
-the deterministic simulator.
+the request unavailable. The proposal's session and ledger reads and the
+confirmation each have a ten-second deadline, checked against a monotonic clock
+before dispatch and after awaited work. Authorized Agent interpretation keeps its
+separate 45-second deadline. Confirmation rechecks the authorized session and
+uses the deterministic simulator. A change in deployment mode requires a fresh
+proposal before confirmation makes any requests.
 
 A deployment with no `VAULT_WORKER_ORIGIN`, or with
 `WEB_FINANCING_QUESTION_OFFLINE_ONLY=1` set in its server environment, offers

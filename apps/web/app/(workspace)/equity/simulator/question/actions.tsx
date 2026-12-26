@@ -3,8 +3,8 @@
 import type { ReactNode } from "react";
 import { SimulationResults } from "../../../../../components/equity/simulation-results/index.tsx";
 import {
-  createFinancingQuestionTransport,
   financingQuestionMode,
+  withAgentPageTransport,
 } from "../../../../../lib/agent/workspace-entry.ts";
 import { getEquityLedgerSession } from "../../../../../lib/auth/session.ts";
 import { proposeFinancingInputs } from "../../../../../lib/equity/simulator-question-interpretation.ts";
@@ -40,32 +40,33 @@ export async function proposeSimulatorQuestion(
   const mode = financingQuestionMode();
   if (fromAgent && mode === "offline") return { message: agentMessage };
 
-  const signal = AbortSignal.timeout(10_000);
   let opened;
   try {
-    const transport = createFinancingQuestionTransport(mode);
-    const actor = await getEquityLedgerSession(
-      signal,
-      () => {
-        signal.throwIfAborted();
+    opened = await withAgentPageTransport(
+      undefined,
+      new AbortController().signal,
+      async ({ signal, ...transport }) => {
+        const actor = await getEquityLedgerSession(
+          signal,
+          transport.checkBeforeFetch,
+          transport.requestFetch,
+        );
         transport.checkBeforeFetch();
+        if (actor.status !== "authorized") return null;
+        return openSimulatorSession(
+          actor,
+          null,
+          signal,
+          simulatorSessionFingerprint(actor.bearer),
+          transport,
+        );
       },
-      transport.requestFetch,
+      mode,
     );
-    if (actor.status !== "authorized") return { message: accessMessage };
-    opened = await openSimulatorSession(
-      actor,
-      null,
-      signal,
-      simulatorSessionFingerprint(actor.bearer),
-      transport,
-    );
-    signal.throwIfAborted();
-    transport.checkBeforeFetch();
   } catch {
     return { message: accessMessage };
   }
-  if (!opened.ok) return { message: accessMessage };
+  if (!opened?.ok) return { message: accessMessage };
 
   const { binding } = opened;
   const interpreted = await proposeFinancingInputs(
@@ -84,13 +85,20 @@ export async function proposeSimulatorQuestion(
     "use server";
     let run;
     try {
-      if (mode !== financingQuestionMode())
-        return { message: accessMessage, reopen: true };
-      const signal = AbortSignal.timeout(10_000);
-      const transport = createFinancingQuestionTransport(mode);
-      run = await confirmSimulatorQuestion(binding, form, signal, transport);
-      signal.throwIfAborted();
-      transport.checkBeforeFetch();
+      if (mode !== financingQuestionMode()) {
+        return {
+          message:
+            "The financing question mode changed. Review a fresh proposal.",
+          reopen: true,
+        };
+      }
+      run = await withAgentPageTransport(
+        undefined,
+        new AbortController().signal,
+        ({ signal, ...transport }) =>
+          confirmSimulatorQuestion(binding, form, signal, transport),
+        mode,
+      );
     } catch {
       return { message: accessMessage, reopen: true };
     }
