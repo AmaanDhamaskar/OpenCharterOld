@@ -85,9 +85,11 @@ The diagnostic considers supported tracked paths under `apps/`, `packages/` (inc
 Other paths follow in Git index order. It skips ignored files, links, unsafe paths,
 unsupported file types, invalid UTF-8 and files Prettier cannot parse. The Git index
 listing has a five-second timeout and a 512 KiB subprocess buffer. The diagnostic
-examines up to 2,000 candidates and formats up to 16 MiB total, with a 256 KiB limit
-per file and a one-minute CI timeout. Standard output contains locations and fixed
-hints or a fixed status message.
+checks eligibility for up to 4,000 paths. Only unignored regular files with an inferred
+parser that fit the remaining byte budget count toward the 2,000 formatter candidates.
+The diagnostic reads up to 16 MiB of candidate files, with a 256 KiB limit per file
+and a one-minute CI timeout. Standard output contains locations and fixed hints or a
+fixed status message.
 
 ## Investor data and licences
 

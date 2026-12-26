@@ -14,7 +14,8 @@ import { TextDecoder } from "node:util";
 
 const configPath = ".prettierrc.json";
 const ignorePaths = [".gitignore", ".prettierignore"];
-const maxFiles = 2000;
+const maxScannedPaths = 4000;
+const maxCandidateFiles = 2000;
 const maxFileBytes = 256 * 1024;
 const maxTotalBytes = 16 * 1024 * 1024;
 const maxReports = 20;
@@ -205,10 +206,17 @@ async function diagnose() {
 
   const paths = trackedSources();
   const prettier = await import("prettier");
+  let candidateFiles = 0;
   let totalBytes = 0;
   let reports = 0;
-  for (const path of paths.slice(0, maxFiles)) {
-    if (reports === maxReports || totalBytes >= maxTotalBytes) break;
+  for (const path of paths.slice(0, maxScannedPaths)) {
+    if (
+      candidateFiles === maxCandidateFiles ||
+      reports === maxReports ||
+      totalBytes >= maxTotalBytes
+    ) {
+      break;
+    }
     try {
       const entry = regularFile(path);
       if (!entry || entry.size > maxTotalBytes - totalBytes) continue;
@@ -217,6 +225,7 @@ async function diagnose() {
         resolveConfig: false,
       });
       if (fileInfo.ignored || !fileInfo.inferredParser) continue;
+      candidateFiles += 1;
       totalBytes += entry.size;
       const source = readSource(path, entry.size);
       if (source === undefined) continue;

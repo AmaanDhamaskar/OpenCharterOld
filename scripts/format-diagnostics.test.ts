@@ -108,12 +108,14 @@ describe("format diagnostics", () => {
     expect(formatDiagnostics()).toBe(`repeated.ts:1 ${layoutHint}\n`);
   });
 
-  it("prioritizes active sources past 2,000 earlier tracked paths", () => {
-    write(".prettierignore", "data/investors/\n");
+  it("scans ignored priority paths without spending formatter candidates", () => {
+    const ignoredDirectory = "packages/equity/ocf-schema/schema";
+    write(".prettierignore", `data/investors/\n/${ignoredDirectory}/\n`);
     const directories = [
       "apps/example",
       "data/investors",
       "docs/history",
+      ignoredDirectory,
       "packages/signing/src",
       "scripts",
     ];
@@ -121,25 +123,41 @@ describe("format diagnostics", () => {
       mkdirSync(join(root, path), { recursive: true });
     }
     const json = `{"value":"${fixtureText}"}\n`;
-    for (let index = 0; index < 1001; index += 1) {
-      write(`data/investors/ignored-${index}.json`, json);
-      write(`docs/history/old-${index}.md`, "# Historical fixture\n");
+    // With 3,997 ignored paths and three other active paths, the scan is full.
+    for (let index = 0; index < 3997; index += 1) {
+      write(`${ignoredDirectory}/${index}.json`, json);
     }
+    write("data/investors/ignored.json", json);
+    write("docs/history/fix.json", json);
     const paths = [
       "apps/example/main.ts",
       "packages/signing/src/fixture.ts",
       "scripts/fixture.ts",
     ];
-    for (const path of paths) write(path, `const value="${fixtureText}";\n`);
-    write("docs/history/fix.json", json);
-    write("docs/history/zz-outside-cap.json", json);
+    for (const path of [...paths, "scripts/zz-outside-scan.ts"]) {
+      write(path, `const value="${fixtureText}";\n`);
+    }
     track("apps", "data", "docs", "packages", "scripts");
 
     expect(formatDiagnostics()).toBe(
-      [...paths, "docs/history/fix.json"]
-        .map((path) => `${path}:1 ${layoutHint}\n`)
-        .join(""),
+      paths.map((path) => `${path}:1 ${layoutHint}\n`).join(""),
     );
+  });
+
+  it("caps formatter candidates independently of the path scan", () => {
+    mkdirSync(join(root, "apps/example"), { recursive: true });
+    mkdirSync(join(root, "packages/signing/src"), { recursive: true });
+    mkdirSync(join(root, "scripts"));
+    for (let index = 0; index < 1999; index += 1) {
+      write(`apps/example/${index}.ts`, "");
+    }
+    const path = "packages/signing/src/fixture.ts";
+    const source = `const value="${fixtureText}";\n`;
+    write(path, source);
+    write("scripts/outside-candidate-limit.ts", source);
+    track("apps", "packages", "scripts");
+
+    expect(formatDiagnostics()).toBe(`${path}:1 ${layoutHint}\n`);
   });
 
   it("applies plugin-free overrides to matching files", () => {
