@@ -53,7 +53,12 @@ const openSession = async (
     ...config,
     bearer,
     expiry,
-    requestFetch,
+    requestFetch:
+      transport &&
+      ((input, init) => {
+        check();
+        return transport.requestFetch(input, init);
+      }),
     async recheckSession() {
       const current = await verifySession();
       if (current.bearer !== bearer || current.expiry !== expiry)
@@ -127,12 +132,14 @@ export async function readBoundEquityLedgerWithEvidence(
   input: unknown,
   decodeEvidenceJson: DecodeEquityEvidenceJson,
   signal?: AbortSignal,
+  transport?: EquityLedgerTransport,
 ) {
   if (typeof decodeEvidenceJson !== "function")
     throw new EquityLedgerReadError("unavailable");
   return readBoundEquityLedgerSnapshot(
     input,
-    openSession,
+    (scope, readSignal, checkDeadline) =>
+      openSession(scope, readSignal, checkDeadline, transport),
     ({ snapshot, selection, postedEvidence }) => {
       if (!postedEvidence) throw new EquityLedgerReadError("unavailable");
       return { snapshot: { ...snapshot, postedEvidence }, selection };

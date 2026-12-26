@@ -1,17 +1,16 @@
 import { PageHeader } from "@opencharter/ui";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getSessionUser } from "../../../lib/auth/session";
-import { requireWorkspaceMembership } from "../../../lib/workspace/membership";
-import { AgentRunHistory } from "./history";
+import { requireAgentPageMembership } from "../../../lib/agent/page-membership.ts";
+import { AgentRunHistory } from "./history.tsx";
 
 export const runtime = "nodejs";
 
 export default async function AgentRunHistoryPage() {
-  const { membership, view } = await requireWorkspaceMembership();
+  const { membership, user, view } = await requireAgentPageMembership();
   if (
     process.env.WEB_AGENT_HISTORY_ENABLED !== "1" ||
-    (await getSessionUser())?.is_anonymous !== false ||
+    user.is_anonymous !== false ||
     view.role === "guest" ||
     view.workspaces.length === 0
   )
