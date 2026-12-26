@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T01-signing-boundaries |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #401. The reviewed mailbox must belong to the required director in the authoritative record.
 
 - changes_requested — Fix 2 assigned at 8a696c0. Bind each director and current contact version to the exact verified assignment, recheck through closure and deny mismatch or stale contacts. Preserve prior fixes.
+
+- in_review — PR #401 at d9a9a42. Hosted run 51956632050 passed. Independent review assigned. Round 3 verifies exact appointment, person, contact revision and mailbox through the final transaction.
