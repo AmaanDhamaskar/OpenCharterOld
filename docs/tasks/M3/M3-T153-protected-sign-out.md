@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T153-protected-sign-out |
 | Base | milestone/M3 |
 | Depends on | T148, T149, T150, T151 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate the shared server action from T150's financing actions. Required before repeating milestone review.
+
+- in_progress — Protect logout and refresh on all protected routes. Verify local session removal and safe failure behavior.

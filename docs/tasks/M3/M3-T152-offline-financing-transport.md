@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T152-offline-financing-transport |
 | Base | milestone/M3 |
 | Depends on | T150, T151 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Follow T150 and T151 to isolate standalone HTTPS and keep offline-only mode available without procfs.
+
+- in_progress — Bind the standalone verified transport to offline-only financing, with missing procfs and unsafe diagnostics tests.
