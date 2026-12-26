@@ -8,16 +8,15 @@ export const SIGNING_EVENT_GENESIS = "0".repeat(64);
 const MAX_SEQUENCE = 2_147_483_647;
 const MAX_FIELD_LENGTH = 64;
 
-const idSchema = z
-  .string()
-  .length(36)
-  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const idSchema = z.string().length(36).regex(uuidPattern);
 const digestSchema = z.string().length(64).regex(/^[0-9a-f]{64}$/);
 const sequenceSchema = z.int().min(1).max(MAX_SEQUENCE);
+const utcPattern = /^(?!0000)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const instantSchema = z
   .string()
   .length(24)
-  .regex(/^(?!0000)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+  .regex(utcPattern)
   .refine((value) => {
     const milliseconds = Date.parse(value);
     return (
@@ -27,7 +26,7 @@ const instantSchema = z
   });
 
 // The key order and admissible values are part of the v1 wire format.
-const eventSchema = z.strictObject({
+const eventShape = {
   version: z.literal(1),
   companyId: idSchema,
   envelopeId: idSchema,
@@ -63,11 +62,12 @@ const eventSchema = z.strictObject({
   sourceCommitment: digestSchema,
   evidenceId: idSchema,
   previousDigest: digestSchema,
-});
+};
 
+const eventSchema = z.strictObject(eventShape);
 export type SigningEvent = z.infer<typeof eventSchema>;
 
-const eventKeys = Object.keys(eventSchema.shape) as (keyof SigningEvent)[];
+const eventKeys = Object.keys(eventShape) as (keyof SigningEvent)[];
 const anchorSchema = z.strictObject({
   companyId: idSchema,
   envelopeId: idSchema,
@@ -78,15 +78,13 @@ const anchorKeys = Object.keys(anchorSchema.shape);
 
 function ownData(value: object, key: string): unknown {
   const property = Object.getOwnPropertyDescriptor(value, key);
-  return property?.enumerable && Object.hasOwn(property, "value")
-    ? property.value
-    : undefined;
+  if (!property?.enumerable || !Object.hasOwn(property, "value")) {
+    return undefined;
+  }
+  return property.value;
 }
 
-function snapshotRecord(
-  value: unknown,
-  keys: readonly string[],
-): Record<string, unknown> | undefined {
+function snapshotRecord(value: unknown, keys: readonly string[]) {
   if (value === null || typeof value !== "object" || types.isProxy(value)) {
     return undefined;
   }
@@ -128,7 +126,7 @@ function hashEvent(event: SigningEvent): string {
   return createHash("sha256").update(canonical, "utf8").digest("hex");
 }
 
-/** The exact v1 JSON text to encode as UTF-8, or undefined for invalid input. */
+/** Return the canonical v1 JSON or undefined for invalid input. */
 export function canonicalizeSigningEvent(input: unknown): string | undefined {
   const event = parseEvent(input);
   return event && canonicalJson(event);
@@ -142,7 +140,8 @@ export function digestSigningEvent(input: unknown): string | undefined {
 
 /** Verify a nonempty evidence prefix against a separately trusted anchor. */
 export function verifySigningEventChain(input: unknown, expected: unknown) {
-  const parsed = anchorSchema.safeParse(snapshotRecord(expected, anchorKeys));
+  const anchorData = snapshotRecord(expected, anchorKeys);
+  const parsed = anchorSchema.safeParse(anchorData);
   if (!parsed.success || types.isProxy(input) || !Array.isArray(input)) {
     return false;
   }
