@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at a475a0e. Enforce alphanumeric endpoints and 1–63 ASCII characters per domain label. Verify write and recovery denials alongside exact valid boundaries.
 
 - in_review — PR #410 at 8373e2f. Hosted run 51975123670 passed. Independent review assigned. Recheck the full metadata boundary and round 1 mailbox denials for both writes and recovery.
+
+- in_review — APPROVE. Hosted run 51975123670 passed. Round 2 approved. Encrypt exact delivery contacts and observed signing addresses separately from shared content. Verify provenance and audit access at integration.
