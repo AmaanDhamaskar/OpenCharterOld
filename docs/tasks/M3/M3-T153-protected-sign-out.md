@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T153-protected-sign-out |
 | Base | milestone/M3 |
 | Depends on | T148, T149, T150, T151 |
@@ -72,3 +72,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #398 at 254b4a7. Hosted run 51932070943 passed. Independent review assigned. Round 3 checks ordinary localhost sign-out and both protected HTTP denial paths through Next.js.
 
 - in_review — APPROVE. Hosted run 51932070943 passed. Round 3 approved. Protected sign-out clears cookies after refusal and timeout. Verified browser privacy, IPv6 cookie cleanup and ordinary localhost behavior.
+
+- done — PR #398 squash-merged at 1886033. Round 3 approved. Protected sign-out clears cookies after refusal and timeout. Verified browser privacy, IPv6 cookie cleanup and ordinary localhost behavior.
