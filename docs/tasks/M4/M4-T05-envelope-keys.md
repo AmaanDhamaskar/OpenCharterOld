@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T05-envelope-keys |
 | Base | milestone/M4 |
-| Depends on | T01 |
+| Depends on | none |
 | Requirements | SIG-4, SIG-5 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Let the signing worker generate a new standard envelope key and protect it under
 
 ## Scope
 
-Internal packages/signing/src/envelope-keys.ts and related internal helpers, ADR 0029 under docs/decisions and tests. Use the established company-key helper conventions. Leave package exports, server I/O, sealed mode key derivation and document encryption for later.
+Internal packages/signing/src/envelope-keys.ts and related internal helpers, ADR 0029 under docs/decisions and tests. Use the established company-key helper conventions and shared payload cipher where applicable. See architecture section 5. Use a GUID for company and envelope identity and a positive bounded integer key version. No director, guest, document or approval logic. Leave package exports, server I/O, sealed mode key derivation and document encryption for later.
 
 ## May touch
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Independent standard key wrapping after T01.
+
+- todo — T01's outstanding director identity rule is independent of standard key wrapping. Implement the internal helper against architecture section 5.
