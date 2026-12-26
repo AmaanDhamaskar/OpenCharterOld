@@ -54,7 +54,10 @@ finalize or export signing material. See [decision 0027](decisions/0027-signing-
   credentials, signer content and certificate private keys out of
   receipts, audit identifiers and diagnostics. The delivery service
   sees the destination address needed to send a message. The isolated
-  certificate service controls the instance signing key.
+  certificate service controls the instance signing key. The internal
+  worker metadata helper protects the reviewed recipient mailbox and
+  signing-event address evidence under a separate company-key domain in
+  both modes. See [decision 0035](decisions/0035-signing-metadata.md).
 
 ## Review through export
 
