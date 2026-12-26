@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T19-seal-reservation |
 | Base | milestone/M4 |
 | Depends on | T03 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Agree on exact bytes for the unencrypted PDF signature token.
 
 - in_progress — Build and verify the exact canonical PDF reservation in a browser-compatible module. Separate blank authoring from issuance and bind all 65,538 bytes.
+
+- in_review — PR #425 at 77f0a53. Hosted run 52010395342 passed. Independent review assigned. Check token boundaries, profile, padding, safe snapshots and issuance digest.
