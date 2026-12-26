@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T146-vault-citation-dispatch |
 | Base | milestone/M3 |
 | Depends on | T139, T141, T144 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — PR #391 workspace checks continue. The repository-wide scanner flagged the T147 synthetic fixture. Rerun secret scanning after T147's correction.
 
 - in_progress — PR #391 workspace verification continues. Full-history scan cleared on T147 at 663c28e. Recheck the failed secrets job on this PR.
+
+- in_review — PR #391 at 252dd70. Hosted run 51893645965 passed. Independent review assigned. The scanner rerun passed. Check worker-side current-only citation authorization and RPC dispatch.
