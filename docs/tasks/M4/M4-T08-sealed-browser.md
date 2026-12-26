@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T08-sealed-browser |
 | Base | milestone/M4 |
 | Depends on | T01 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #406 at eb1a5bc. Hosted run 51965153674 passed. Independent review assigned. Round 2 checks exact UTF-8 passphrase handling in both directions.
 
 - in_review — APPROVE. Hosted run 51965153674 passed. Round 2 approved. Verified exact Unicode recovery and non-extractable browser keys. Runtime delivery and database inspection follow.
+
+- done — PR #406 squash-merged at d1ac93b. Round 2 approved. Verified exact Unicode recovery and non-extractable browser keys. Runtime delivery and database inspection follow.
