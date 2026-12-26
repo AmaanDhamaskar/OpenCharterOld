@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T04-envelope-storage |
 | Base | milestone/M4 |
 | Depends on | T01, T02, T05, T08 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #409. Isolate update and delete policy tests from select and check each history trigger independently.
 
 - changes_requested — Fix 1 assigned at 6944eb0. Use constant assignment and unconditional delete against synthetic fixtures only in rollback tests. For finding 2 never issue TRUNCATE. Assert each table's enabled BEFORE TRUNCATE statement trigger, event, condition and exact shared rejection function in pg_catalog. Prove that function raises the expected SQLSTATE through safe mutation-denial tests.
+
+- in_review — PR #409 at 22053b1. Hosted run 51973090100 passed. Independent review assigned. Round 2 checks independent write denials and exact catalog definitions for both history triggers without issuing destructive commands.
