@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T140-agent-broker-tls |
 | Base | milestone/M3 |
 | Depends on | T138, T143, T144, T145 |
@@ -64,3 +64,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #386 at a602123. Hosted run 51881028244 passed. Independent review assigned. Verify closure and review evidence, pending decisions and active company checks in addition to all transport fixes.
 
 - in_review — APPROVE. Hosted run 51881028244 passed. Round 3 approved. Broker TLS and Agent Supabase protections extend to proposal and approval evidence pages.
+
+- done — PR #386 squash-merged at 1a7a359. Round 3 approved. Broker TLS and Agent Supabase protections extend to proposal and approval evidence pages.
