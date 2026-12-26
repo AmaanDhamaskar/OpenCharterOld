@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T14-placement-checks |
 | Base | milestone/M4 |
 | Depends on | T02 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check mark visibility before an immutable review.
 
 - in_progress — Check integer geometry across every recipient before review. Preserve editable drafts and keep renderer checks separate.
+
+- in_review — PR #404 at 39cadc7. Hosted run 51953051772 passed. Independent review assigned. Check all five marks across signer assignments including exact intersections and touching edges.
