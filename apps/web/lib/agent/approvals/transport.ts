@@ -183,6 +183,23 @@ export async function openAdministrator(
     actorId,
     membershipId: member.id,
     membershipUpdatedAt: member.updated_at,
+    async recheckSession() {
+      const current = await getEquityWorkerSession(
+        signal,
+        requireLiveSession,
+        requestFetch,
+      );
+      requireLiveSession();
+      if (
+        current.status !== "authorized" ||
+        current.companyId !== companyId ||
+        current.verified.user.id !== actorId ||
+        current.bearer !== bearer ||
+        current.expiry !== expiry
+      ) {
+        throw new Error("unavailable");
+      }
+    },
     evidenceControls: {
       companyId,
       userId: actorId,

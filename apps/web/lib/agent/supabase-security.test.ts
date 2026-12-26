@@ -205,6 +205,7 @@ let requestsAtDenial: number;
 let verifiedFetch: boolean;
 let currentObligation: typeof obligation | null;
 let membershipUpdatedAt: string;
+let selectedCompanyId: string;
 let pending: boolean;
 let afterPickerRead: () => void;
 
@@ -243,6 +244,7 @@ beforeEach(() => {
   verifiedFetch = true;
   currentObligation = null;
   membershipUpdatedAt = timestamp;
+  selectedCompanyId = companyId;
   pending = true;
   afterPickerRead = () => {};
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", connection.url);
@@ -282,7 +284,7 @@ beforeEach(() => {
         case authPath:
           return Response.json(user);
         case defaultCompanyPath:
-          return Response.json(companyId);
+          return Response.json(selectedCompanyId);
         case membershipPath: {
           const select = url.searchParams.get("select") ?? "";
           if (select.includes("companies!inner")) {
@@ -546,6 +548,7 @@ it.each(pickerModes)(
       expect(requests).toEqual([
         ...approvalReceipt,
         ...vaultMetadata,
+        ...runSession,
         receiptPath,
       ]);
     }
@@ -614,6 +617,21 @@ it("withholds choices after an obligation or review changes", async () => {
   };
   await expect(opened.loadVersions(documentId, "2")).resolves.toBeNull();
   expect(requests.at(-1)).toBe(receiptPath);
+});
+
+it("withholds approval choices after the active company changes", async () => {
+  const opened = await openApproval();
+  if (!opened) throw new Error("Missing approval review");
+  requests.length = 0;
+  afterPickerRead = () => {
+    selectedCompanyId = id(9);
+  };
+  await expect(opened.loadDocuments(after)).resolves.toBeNull();
+  expect(requests).toEqual([
+    ...approvalReceipt,
+    ...vaultMetadata,
+    ...runSession,
+  ]);
 });
 
 it("blocks choices after the administrator membership changes", async () => {

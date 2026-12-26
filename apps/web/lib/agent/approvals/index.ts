@@ -192,6 +192,7 @@ export function reviewAgentApproval<T>(
     if (!readEvidence) return opened;
 
     const evidence = await readEvidence(admin.evidenceControls, reviewed);
+    await admin.recheckSession();
     await requirePending(admin, reviewed);
     return { ...opened, evidence };
   }, cancellation);
@@ -209,6 +210,7 @@ export async function withPendingAgentApproval<T>(
 
     await requirePending(admin, reviewed);
     const evidence = await readEvidence(admin.evidenceControls);
+    await admin.recheckSession();
     await requirePending(admin, reviewed);
     return { status: "ok", evidence } as const;
   });
