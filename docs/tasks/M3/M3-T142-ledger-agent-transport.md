@@ -28,6 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Protect the confirmation continuation issued by an Agent financing proposal, including confirmSimulatorQuestion and runSimulatorSession. Recreate the transport for this invocation from server settings. Capture no credential or function in serialized action state. Test protected continuation and unchanged offline simulation.
 - [ ] Follow each Agent ledger call from the worker, web broker, history and source verification to the exact page request. Apply the T138 diagnostics guard at point of use before each credentialed dispatch including later pages and continuations. Require safe TLS settings for remote fetch. Preserve session rechecks, tenant filters, cancellation and byte bounds. Never log credentials, responses or settings.
 - [ ] Preserve ordinary non-Agent Equity workflows and supported deployment paths. Test safe controls and refusals, including unsafe settings introduced after an earlier page, with synthetic local transports. Verify that no further credentialed page can be sent after a refusal and no partial ledger result is released.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
@@ -44,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T144. Use the isolated request helper for Agent ledger reads.
 
 - in_progress — Use T144 for every credentialed Agent ledger page and evidence request. Bind T145 for web Equity sessions. Preserve independent Equity behavior.
+
+- in_progress — Implementation in PR #390. The financing proposal's final confirmation also performs a ledger continuation. Include its server transport binding and tests.
