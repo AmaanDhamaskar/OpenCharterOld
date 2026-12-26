@@ -93,6 +93,16 @@ export class PdfValueReader {
     this.#work = Math.min(maxWork, 12 * snapshot.length + 64);
   }
 
+  get byteLength(): number {
+    return this.#bytes.length;
+  }
+
+  /** Read one structural byte from the same snapshot and shared work budget. */
+  byteAt(offset: number): number {
+    this.#cursor(offset, offset + 1);
+    return this.#bytes[offset];
+  }
+
   /** Read one value within [start, end). The result excludes outer separators. */
   read(start: number, end: number): PdfValue {
     return this.#readValue(this.#cursor(start, end), 0);
