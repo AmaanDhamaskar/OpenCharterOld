@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T05-envelope-keys |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #405. Missing regression for generated key cleanup on a failed wrap.
 
 - changes_requested — Fix 1 assigned at fb322ed. Prove the generated buffer is cleared after a wrapping failure using a boolean assertion and no secret output. Preserve runtime behavior.
+
+- in_review — PR #405 at 6f1bc0f. Hosted run 51960709914 passed. Independent review assigned. Round 2 checks the failed-wrap buffer cleanup and safe failure output.
