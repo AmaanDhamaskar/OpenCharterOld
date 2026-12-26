@@ -50,7 +50,8 @@ const { cookies, proposeFinancingInputs } = vi.hoisted(() => ({
 }));
 vi.mock(
   "../../../../packages/core/src/verified-supabase-request.ts",
-  () => import("../../../../packages/core/src/verified-supabase-request.fixture.ts"),
+  () =>
+    import("../../../../packages/core/src/verified-supabase-request.fixture.ts"),
 );
 
 vi.mock("server-only", () => ({}));
