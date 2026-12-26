@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T29-pdf-limits |
 | Base | milestone/M4 |
 | Depends on | T11, T16 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #427 at 403be3f. Hosted run 52015278439 passed. Independent review assigned. Verify review identity, stage-specific counts and reservation overhead in both modes.
 
 - in_review — APPROVE. Hosted run 52015278439 passed. Round 1 approved. Ordered PDF measurements, projected reservation overhead and render limits checked. Consolidate the reservation constant in T38.
+
+- done — PR #427 squash-merged at 878e793. Round 1 approved. Ordered PDF measurements, projected reservation overhead and render limits checked. Consolidate the reservation constant in T38.
