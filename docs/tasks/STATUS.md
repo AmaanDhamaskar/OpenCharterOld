@@ -30,7 +30,7 @@ M3 requires a fresh independent audit of the full milestone and an Owner: read f
 | --- | --- |
 | Current milestone | M3 Agent core (reviewed) |
 | Milestone branch | `milestone/M3` |
-| Review progress | [M3 review](../reviews/M3.md) complete. Exit test passed twice on dc2ac9c. All 154 tasks approved in 306 rounds. [Security audit](../reviews/M3-security.md#round-6) approved the milestone in round 6. |
+| Review progress | [PR #400](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/400) to main is open. [Milestone review](../reviews/M3.md) and exit evidence recorded. Verify CI on the final PR commit before merging. |
 | Last milestone review | [M2](../reviews/M2.md) · Exit test passed · [CI](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/49645636448) · [PR #245](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/245) merged at [1b2707b](https://github.com/AmaanDhamaskar/OpenCharterOld/commit/1b2707b9612b9f440d92bcd4fc45ee23fb20da12) |
 
 ## Tasks
