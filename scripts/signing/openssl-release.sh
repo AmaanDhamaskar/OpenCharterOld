@@ -1,0 +1,4 @@
+# Shared upstream pin for the build and qualification scripts.
+openssl_release=3.5.10
+openssl_sha256=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+openssl_source_date_epoch=1796083200
