@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T16-document-grants |
 | Base | milestone/M4 |
 | Depends on | T01, T02, T14 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check exact recipients and documents before sharing.
 
 - in_progress — Validate explicit document grants independently of field assignments. Reject incompatible sealed access before upload.
+
+- in_review — PR #412 at ead20ad. Hosted run 51977548721 passed. Independent review assigned. Check matching assignments, source versions and explicit grants for both standard and sealed plans.
