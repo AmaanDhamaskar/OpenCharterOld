@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T37-cms-qualification |
 | Base | milestone/M4 |
 | Depends on | T19, T25 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Qualify the CMS operation before exposing a private worker boundary.
+
+- in_progress — Qualify the private CMS profile against T25 and T19 using synthetic certificates and a separate keyless verification process. No production signing path.
