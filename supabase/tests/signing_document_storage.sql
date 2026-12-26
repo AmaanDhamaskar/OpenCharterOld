@@ -394,4 +394,4 @@ begin
 exception when sqlstate 'OC200' then
   null;
 end;
-$;
+$$;
