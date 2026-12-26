@@ -35,6 +35,7 @@ declare
   params jsonb := jsonb_build_object('version', 1, 'iterations', 600000, 'salt', repeat('a', 32));
   commitment bytea := decode(repeat('ab', 32), 'hex');
   relation text;
+  history_trigger record;
   db_role text;
   app_role text;
   mutation text;
@@ -90,7 +91,7 @@ begin
     (home, sealed, 'secure-send', 'sealed', null, null),
     (away, envelope, 'signing', 'sealed', null, null);
   perform pg_temp.assert_envelope((select count(*) = 3
-    from opencharter_private.signing_envelopes where company_id in (home, away)), 'owner reads synthetic headers');
+    from opencharter_private.signing_envelopes), 'only synthetic headers are present');
 
   foreach bad in array array[
     null::jsonb, 'null'::jsonb, '[]'::jsonb, params - 'salt', params - 'iterations',
@@ -135,7 +136,7 @@ begin
     (home, sealed, next_review, 1, 'sealed', commitment, params),
     (away, envelope, away_review, 1, 'sealed', commitment, params);
   perform pg_temp.assert_envelope((select count(*) = 4
-    from opencharter_private.signing_envelope_reviews where company_id in (home, away)), 'owner reads synthetic reviews');
+    from opencharter_private.signing_envelope_reviews), 'only synthetic reviews are present');
   perform pg_temp.deny_envelope(insert_review ||
     format('(%L,%L,%L,2,%L,%L,null)', home, envelope, first_review, 'standard', commitment),
     '23505', 'one number per review GUID within an envelope');
@@ -176,14 +177,43 @@ begin
       mutation, home, envelope), '23514', 'immutable identity or malformed state');
   end loop;
 
-  perform pg_temp.deny_envelope('delete from opencharter_private.signing_envelopes', '55000', 'owner cannot delete headers');
-  perform pg_temp.deny_envelope('delete from opencharter_private.signing_envelope_reviews', '55000', 'owner cannot delete reviews');
+  -- Match pg_trigger.tgtype exactly. Statement = 0, row = 1, before = 2,
+  -- delete = 8, update = 16, truncate = 32.
+  -- Verify that the row triggers below exercise the same function as both statement triggers.
+  for history_trigger in
+    select * from (values
+      ('opencharter_private.signing_envelopes'::regclass, 'signing_envelopes_keep_history', 1 + 2 + 8),
+      ('opencharter_private.signing_envelopes'::regclass, 'signing_envelopes_keep_history_on_truncate', 2 + 32),
+      ('opencharter_private.signing_envelope_reviews'::regclass, 'signing_envelope_reviews_keep_history', 1 + 2 + 8 + 16),
+      ('opencharter_private.signing_envelope_reviews'::regclass, 'signing_envelope_reviews_keep_history_on_truncate', 2 + 32)
+    ) as expected(table_id, trigger_name, trigger_type)
+  loop
+    perform pg_temp.assert_envelope(exists (
+      select 1 from pg_catalog.pg_trigger
+      where tgrelid = history_trigger.table_id
+        and tgname = history_trigger.trigger_name
+        and tgtype = history_trigger.trigger_type
+        and tgenabled = 'O'
+        and not tgisinternal
+        and tgqual is null
+        and tgnargs = 0
+        and tgfoid = 'opencharter_private.reject_history_mutation()'::regprocedure
+    ), 'enabled unconditional history trigger ' || history_trigger.trigger_name);
+  end loop;
+
+  perform pg_temp.deny_envelope(format(
+    'delete from opencharter_private.signing_envelopes where company_id = %L and id = %L',
+    home, envelope), '55000', 'owner cannot delete headers');
+  perform pg_temp.deny_envelope(format(
+    'delete from opencharter_private.signing_envelope_reviews where company_id = %L and envelope_id = %L and id = %L',
+    home, envelope, first_review), '55000', 'owner cannot delete reviews');
   foreach mutation in array array[
     format('company_id = %L', away), 'id = gen_random_uuid()', 'envelope_id = gen_random_uuid()',
     'revision_number = 2', 'review_commitment = review_commitment', 'sealed_key_parameters = null'
   ] loop
-    perform pg_temp.deny_envelope(format('update opencharter_private.signing_envelope_reviews set %s', mutation),
-      '55000', 'owner cannot mutate immutable reviews');
+    perform pg_temp.deny_envelope(format(
+      'update opencharter_private.signing_envelope_reviews set %s where company_id = %L and envelope_id = %L and id = %L',
+      mutation, home, envelope, first_review), '55000', 'owner cannot mutate immutable reviews');
   end loop;
 
   insert into auth.users (id, email, email_confirmed_at, is_anonymous)
@@ -248,12 +278,13 @@ begin
     execute format('select count(*) from %s where company_id in (%L,%L)', relation, home, away) into affected;
     perform pg_temp.assert_envelope(affected = 0, 'RLS denies reads with a forged worker claim');
     perform pg_temp.deny_envelope(format('insert into %s default values', relation), '42501', 'RLS denies insert');
-    execute format('update %s set id = id where company_id in (%L,%L)', relation, home, away);
+    -- Avoid reading target columns so the SELECT policy cannot mask either write policy.
+    execute format('update %s set id = %L', relation, actor);
     get diagnostics affected = row_count;
-    perform pg_temp.assert_envelope(affected = 0, 'RLS denies update');
-    execute format('delete from %s where company_id in (%L,%L)', relation, home, away);
+    perform pg_temp.assert_envelope(affected = 0, 'RLS denies update on ' || relation);
+    execute format('delete from %s', relation);
     get diagnostics affected = row_count;
-    perform pg_temp.assert_envelope(affected = 0, 'RLS denies delete');
+    perform pg_temp.assert_envelope(affected = 0, 'RLS denies delete on ' || relation);
     set local row_security = off;
     perform pg_temp.deny_envelope(format('select * from %s', relation), '42501', 'row_security off cannot bypass RLS');
     set local row_security = on;
