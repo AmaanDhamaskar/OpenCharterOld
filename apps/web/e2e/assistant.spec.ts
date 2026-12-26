@@ -322,7 +322,9 @@ test("clears a visible answer on history restoration and sign-out", async ({
   // the native navigation to finish, even while its response is held below.
   await answer.evaluate((element) => {
     const panel = document.getElementById("workspace-agent");
-    if (!panel?.contains(element)) throw new Error("Assistant answer is missing");
+    if (!panel?.contains(element)) {
+      throw new Error("Assistant answer is missing");
+    }
     const browser = window as Window & {
       noteAssistantCleared(): Promise<void>;
     };
