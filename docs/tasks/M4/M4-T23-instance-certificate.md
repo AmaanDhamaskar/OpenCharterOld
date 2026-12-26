@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 997bdaf. Check the complete staged bundle and public leaf before publication. Exercise exporter success with corrupt output and explicit owner-only modes under a default ACL. Retain all round 1 protections.
 
 - in_review — PR #415 at 1066da2. Hosted run 51991632433 passed. Independent review assigned. Check complete staged verification before publication, private file modes and prior protections.
+
+- in_review — APPROVE. Hosted run 51991632433 passed. Round 3 approved. Offline setup verifies protected output before publishing. Activation requires a separate deployment owner action.
