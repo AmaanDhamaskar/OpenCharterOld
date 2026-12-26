@@ -102,6 +102,10 @@ create function auth.jwt() returns jsonb language sql stable as $$
 $$;
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid; $$;
 SQL
+  if [[ "$suite" == --signing-journal* ]]; then
+    # The signing ACL migrations reference the Supabase API role in this disposable cluster.
+    printf '%s\n' 'create role authenticator nologin;'
+  fi
   for file in supabase/migrations/*.sql; do
     cat "$file" || exit 1
     printf '\n'
