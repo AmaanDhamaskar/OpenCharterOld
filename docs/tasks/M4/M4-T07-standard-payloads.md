@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T07-standard-payloads |
 | Base | milestone/M4 |
 | Depends on | T05 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Use the immutable revision GUID and separate key version. Keep sealed routing metadata in a separate boundary.
 
 - in_progress — Protect bounded standard content under the envelope key. Preserve distinct resource contexts, limits, byte checks and private errors. Record ADR 0031.
+
+- in_review — PR #408 at 31a05fd. Hosted run 51969409062 passed. Independent review assigned. Verify five standard purposes, byte limits, context authentication and mode isolation.
