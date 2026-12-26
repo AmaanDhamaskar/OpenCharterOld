@@ -27,8 +27,10 @@ const idSchema = z
   .length(36)
   .regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
 const timeSchema = z.int().nonnegative();
+const keyVersionSchema = z.int().positive();
 const encoded32 = z.string().refine(isCanonicalCredentialEncoding);
-const codeSchema = z.string().length(8).regex(/^[0-9]{8}$/);
+const codeLengthSchema = z.string().length(8);
+const codeSchema = codeLengthSchema.regex(/^[0-9]{8}$/);
 
 const initialScopeSchema = z.strictObject({
   companyId: idSchema,
@@ -51,7 +53,9 @@ const accessSchema = z.strictObject({
   challengeId: idSchema,
   expiresAt: timeSchema,
 });
-const challengeSchema = accessSchema.extend({ invitationVerifier: encoded32 });
+const challengeSchema = accessSchema.extend({
+  invitationVerifier: encoded32,
+});
 const accessFields = Object.keys(accessSchema.shape);
 const challengeFields = Object.keys(challengeSchema.shape);
 
@@ -60,6 +64,7 @@ export type GuestSessionContext = Readonly<z.output<typeof accessSchema>>;
 export type GuestChallengeContext = Readonly<z.output<typeof challengeSchema>>;
 
 type MacPurpose = "invite-sign" | "invite-store" | "email-code" | "session";
+type SessionToken = { id: string; nonce: string };
 
 function isCanonicalCredentialEncoding(value: string): boolean {
   if (value.length !== 43) return false;
@@ -114,9 +119,8 @@ function assertLifetime(expiresAt: number, now: number, maxAgeMs: number) {
 }
 
 function parseSession(credential: unknown) {
-  if (typeof credential !== "string" || credential.length !== sessionLength) {
-    return undefined;
-  }
+  if (typeof credential !== "string") return undefined;
+  if (credential.length !== sessionLength) return undefined;
   const fields = credential.split(".");
   if (fields.length !== 3 || fields[0] !== "gs1") return undefined;
   const id = fields[1];
@@ -127,7 +131,7 @@ function parseSession(credential: unknown) {
 }
 
 /** An untrusted locator for a lookup in the configured company. */
-export function readGuestSessionId(credential: unknown): string | undefined {
+export function readGuestSessionId(credential: unknown) {
   return parseSession(credential)?.id;
 }
 
@@ -147,7 +151,7 @@ function readKey(configuredKey: string) {
 
 /** Load a dedicated deployment key in the worker. */
 export function loadGuestCredentials(keyVersion = 1) {
-  const version = z.int().positive().safeParse(keyVersion);
+  const version = keyVersionSchema.safeParse(keyVersion);
   const secret = process.env.APP_SIGNING_GUEST_KEY;
   if (!version.success || !secret || secret.length !== 44) {
     throw new Error(invalidKey);
@@ -181,33 +185,30 @@ export function loadGuestCredentials(keyVersion = 1) {
     );
   }
 
-  function sessionMac(context: GuestSessionContext, id: string, nonce: string) {
+  function sessionMac(context: GuestSessionContext, token: SessionToken) {
     return mac(
       "session",
       scopeText(context.scope),
       context.challengeId,
       String(context.expiresAt),
-      id,
-      nonce,
+      token.id,
+      token.nonce,
     );
   }
 
   return {
-    issueInvitation(scope: GuestCredentialScope, expiry: number, now: number) {
+    issueInvitation(scope: GuestCredentialScope, end: number, now: number) {
       try {
         const parsed = parseScope(scope);
-        if (!active(timeSchema.parse(expiry), now)) {
+        if (!active(timeSchema.parse(end), now)) {
           throw new Error(invalidIssue);
         }
         const nonce = randomBytes(secretBytes).toString("base64url");
         const header = ["gi1", activeKeyVersion, scopeText(parsed)];
-        const claims = [...header, expiry, nonce].join(".");
+        const claims = [...header, end, nonce].join(".");
         const tag = mac("invite-sign", claims).toString("base64url");
-        const verifier = mac("invite-store", claims);
-        return {
-          credential: claims + "." + tag,
-          verifier: verifier.toString("base64url"),
-        };
+        const verifier = mac("invite-store", claims).toString("base64url");
+        return { credential: claims + "." + tag, verifier };
       } catch {
         throw new Error(invalidIssue);
       }
@@ -247,8 +248,8 @@ export function loadGuestCredentials(keyVersion = 1) {
         if (!matches(mac("invite-sign", claims), tag)) {
           return undefined;
         }
-        const verifier = mac("invite-store", claims);
-        return { scope, expiresAt, verifier: verifier.toString("base64url") };
+        const verifier = mac("invite-store", claims).toString("base64url");
+        return { scope, expiresAt, verifier };
       } catch {
         return undefined;
       }
@@ -260,7 +261,8 @@ export function loadGuestCredentials(keyVersion = 1) {
         const parsed = challengeSchema.parse(fields);
         assertLifetime(parsed.expiresAt, now, maxCodeLifetimeMs);
         const code = String(randomInt(100_000_000)).padStart(8, "0");
-        return { code, verifier: codeMac(parsed, code).toString("base64url") };
+        const verifier = codeMac(parsed, code).toString("base64url");
+        return { code, verifier };
       } catch {
         throw new Error(invalidIssue);
       }
@@ -285,16 +287,15 @@ export function loadGuestCredentials(keyVersion = 1) {
 
     issueSession(context: GuestSessionContext, now: number) {
       try {
-        const parsed = accessSchema.parse(readFields(context, accessFields));
+        const fields = readFields(context, accessFields);
+        const parsed = accessSchema.parse(fields);
         assertLifetime(parsed.expiresAt, now, maxSessionLifetimeMs);
         const sessionId = randomUUID();
         const nonce = randomBytes(secretBytes).toString("base64url");
-        const verifier = sessionMac(parsed, sessionId, nonce);
-        return {
-          credential: ["gs1", sessionId, nonce].join("."),
-          sessionId,
-          verifier: verifier.toString("base64url"),
-        };
+        const token = { id: sessionId, nonce };
+        const credential = ["gs1", sessionId, nonce].join(".");
+        const verifier = sessionMac(parsed, token).toString("base64url");
+        return { credential, sessionId, verifier };
       } catch {
         throw new Error(invalidIssue);
       }
@@ -309,9 +310,10 @@ export function loadGuestCredentials(keyVersion = 1) {
       try {
         const token = parseSession(credential);
         if (!token) return false;
-        const parsed = accessSchema.parse(readFields(context, accessFields));
+        const fields = readFields(context, accessFields);
+        const parsed = accessSchema.parse(fields);
         if (!active(parsed.expiresAt, now)) return false;
-        const expected = sessionMac(parsed, token.id, token.nonce);
+        const expected = sessionMac(parsed, token);
         return matches(expected, verifier);
       } catch {
         return false;
