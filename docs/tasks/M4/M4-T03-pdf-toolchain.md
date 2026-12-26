@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T03-pdf-toolchain |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -64,3 +64,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 3 on PR #403. Download evidence and parser readiness need explicit checks. Pin a released Java distribution.
 
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I read both files and checked upstream. The supplied-port parser ignores ready, the uploader reports the file hash and the Java source tag alone cannot establish GA. Reassign PR #403 at 6c5e2a3 for these three boundaries.
+
+- in_review — PR #403 at e9e4e2c. Hosted run 51960916579 passed. Independent review assigned. Round 4 checks issuer evidence for the exact PDF, parser and renderer readiness, and the pinned verifier runtime.
