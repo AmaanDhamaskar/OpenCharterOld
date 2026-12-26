@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import { SimulationResults } from "../../../../../components/equity/simulation-results";
-import { getEquityLedgerSession } from "../../../../../lib/auth/session";
+import { createAgentSupabaseTransport } from "../../../../../lib/agent/run/transport.ts";
+import { getEquityLedgerSession } from "../../../../../lib/auth/session.ts";
 import { proposeFinancingInputs } from "../../../../../lib/equity/simulator-question-interpretation";
 import type { QuestionProposal } from "../../../../../lib/equity/simulator-question";
 import { confirmSimulatorQuestion } from "../../../../../lib/equity/simulator-question-run";
@@ -35,8 +36,15 @@ export async function proposeSimulatorQuestion(
   const signal = AbortSignal.timeout(10_000);
   let opened;
   try {
-    const actor = await getEquityLedgerSession(signal, () =>
-      signal.throwIfAborted(),
+    const transport =
+      useAgent === true ? createAgentSupabaseTransport() : undefined;
+    const actor = await getEquityLedgerSession(
+      signal,
+      () => {
+        signal.throwIfAborted();
+        transport?.checkBeforeFetch();
+      },
+      transport?.requestFetch,
     );
     if (actor.status !== "authorized") return { message: accessMessage };
     opened = await openSimulatorSession(
@@ -44,6 +52,7 @@ export async function proposeSimulatorQuestion(
       null,
       signal,
       simulatorSessionFingerprint(actor.bearer),
+      transport,
     );
   } catch {
     return { message: accessMessage };

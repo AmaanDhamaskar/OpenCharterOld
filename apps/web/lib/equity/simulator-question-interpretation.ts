@@ -3,7 +3,8 @@ import "server-only";
 import { readAgentStream } from "@opencharter/core";
 import { authorizeAssistantSelection } from "../agent/evidence/index";
 import { utcMicros } from "../agent/evidence/contracts";
-import { AgentRunError } from "../agent/run/index";
+import { AgentRunError } from "../agent/run/index.ts";
+import { createAgentSupabaseTransport } from "../agent/run/transport.ts";
 import {
   createAgentWorkerTransport,
   verifyAgentBrokerSession,
@@ -31,6 +32,7 @@ export async function proposeFinancingInputs(
   try {
     signal.throwIfAborted();
     const dispatch = createAgentWorkerTransport();
+    const transport = createAgentSupabaseTransport();
     const verified = await authorizeAssistantSelection(
       {
         workspace: "equity",
@@ -78,7 +80,8 @@ export async function proposeFinancingInputs(
       if (!(await verifyEvidence(result, signal))) return denied;
       await registration.recheck(request, signal);
       if (registration.getBearer() !== bearer) return denied;
-      if (!(await recheckSimulatorSession(binding, signal)).ok) return denied;
+      if (!(await recheckSimulatorSession(binding, signal, transport)).ok)
+        return denied;
       signal.throwIfAborted();
 
       // T115 checked each field against the offline grammar. Return those

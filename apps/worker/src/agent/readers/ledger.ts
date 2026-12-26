@@ -3,6 +3,7 @@ import {
   parseAgentToolCall,
   type AgentRunGrant,
 } from "@opencharter/core";
+import { createAgentSupabaseFetch } from "@opencharter/core/server/agent-verified-fetch";
 import {
   EquityLedgerReadError,
   readBoundEquityLedgerSnapshot,
@@ -28,6 +29,7 @@ export function createAgentLedgerReader(
   const authorize = createSupabaseEquityAuthorizer(env, "agent");
   const transport = getVaultSessionTransport(env, "agent");
   if (!authorize || !transport) return null;
+  const requestFetch = createAgentSupabaseFetch(transport.url);
   const { companyId, userId, membershipId, membershipUpdatedAt } = grant;
 
   async function checkRun(signal: AbortSignal) {
@@ -117,6 +119,7 @@ export function createAgentLedgerReader(
             key: transport.key,
             bearer: `Bearer ${active.accessToken}`,
             expiry: active.expiry,
+            requestFetch,
             verifyBearer: () => checkRun(readSignal),
           };
         },

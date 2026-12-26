@@ -14,8 +14,9 @@ import { z } from "zod";
 import {
   EquityLedgerReadError,
   openEquityLedgerSession,
+  type EquityLedgerTransport,
   type readBoundEquityLedger,
-} from "./ledger-read";
+} from "./ledger-read.ts";
 
 const maxEnvelopeBytes = 64 * 1024;
 const cutoff = z.iso.date().refine((date) => !date.startsWith("0000-"));
@@ -54,12 +55,13 @@ async function withSimulatorAccess<T>(
   use: (read: BoundRead) => T,
   signal?: AbortSignal,
   sessionFingerprint?: string,
+  transport?: EquityLedgerTransport,
 ) {
   try {
     return await readBoundEquityLedgerSnapshot(
       request,
       async (...args) => {
-        const session = await openEquityLedgerSession(...args);
+        const session = await openEquityLedgerSession(...args, transport);
         if (
           sessionFingerprint !== undefined &&
           simulatorSessionFingerprint(session.bearer) !== sessionFingerprint
@@ -135,6 +137,7 @@ export async function openSimulatorSession(
   requestedCutoff: unknown,
   signal?: AbortSignal,
   sessionFingerprint?: string,
+  transport?: EquityLedgerTransport,
 ) {
   const date = cutoff.nullable().safeParse(requestedCutoff);
   if (!date.success) return failure("invalid_request");
@@ -166,6 +169,7 @@ export async function openSimulatorSession(
     },
     signal,
     sessionFingerprint,
+    transport,
   );
 }
 
@@ -173,12 +177,14 @@ export async function openSimulatorSession(
 export function recheckSimulatorSession(
   binding: SimulatorBinding,
   signal: AbortSignal,
+  transport?: EquityLedgerTransport,
 ) {
   return withSimulatorAccess(
     { mode: "continuation", selection: binding.selection },
     () => ({ ok: true }) as const,
     signal,
     binding.sessionFingerprint,
+    transport,
   );
 }
 

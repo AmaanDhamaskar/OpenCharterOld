@@ -44,3 +44,26 @@ requires no configuration, model or new dependencies. It uses the existing Core
 and Equity workspace packages under AGPL-3.0-or-later and Zod 4.6.7 under MIT.
 The existing Equity validation uses the
 [pinned OCF schemas and their original licence](decisions/0016-ocf-validation.md).
+
+## Supabase transport
+
+The worker's live answer reader and settled history verifier use the
+[verified Agent Supabase transport](agent-https.md). The web broker uses the
+same transport for selection, result verification and citation lookup. Web
+financing proposals that use the Agent also bind it when opening and
+rechecking the Equity session. The transport covers the web session's Auth,
+refresh, default-company and membership requests, plus the ledger's
+membership and head reads, object pages and any posted-evidence batches.
+Continuation reads and authority rechecks use the same protections.
+
+Each request checks for unsafe Node network diagnostics immediately before
+dispatch. HTTPS uses a fresh, certificate- and hostname-verified connection
+and refuses disabled TLS verification. The existing literal
+`http://127.0.0.1` development endpoint uses guarded local fetch. A refused
+ledger page stops the read and withholds the complete snapshot and evidence.
+
+Agent ledger calls use the configured Supabase origin and the existing public
+key and caller bearer. Standalone Equity workflows continue to use the
+standard Equity transport and require no Agent startup diagnostics check.
+The verified transport uses Node 24 built-ins. This change adds no dependencies
+and uses the project's AGPL-3.0-or-later licence.

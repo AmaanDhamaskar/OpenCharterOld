@@ -3,6 +3,7 @@ import {
   type AgentWireEvent,
   type AgentWireRequest,
 } from "@opencharter/core";
+import { createAgentSupabaseFetch } from "@opencharter/core/server/agent-verified-fetch";
 import { readBoundEquityLedgerSnapshot } from "@opencharter/core/server/equity-ledger";
 import { buildOcfIndex } from "@opencharter/equity/server";
 import { isDeepStrictEqual } from "node:util";
@@ -56,6 +57,7 @@ export function verifyHistoryLedger({
         key: transport.key,
         bearer: `Bearer ${membership.accessToken}`,
         expiry,
+        requestFetch: createAgentSupabaseFetch(transport.url),
         verifyBearer: async () => {
           await reauthorize(bounded);
         },

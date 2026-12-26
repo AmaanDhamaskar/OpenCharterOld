@@ -1,6 +1,11 @@
+import { createAgentSupabaseFetch } from "@opencharter/core/server/agent-verified-fetch";
 import { readEquityLedgerSnapshotWithEvidence } from "@opencharter/core/server/equity-ledger";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeProposalJsonBytes } from "../../../../packages/equity/src/ocf/json-bytes.ts";
+
+vi.mock("../../../../packages/core/src/agent-network-diagnostics.ts", () => {
+  return import("../../../../packages/core/src/agent-startup.fixture.ts");
+});
 
 function uuid(number: number) {
   return `ed000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
@@ -103,11 +108,16 @@ function queueLedger(rows: ReturnType<typeof object>[]) {
   };
 }
 
-function readWithEvidence(signal?: AbortSignal) {
+function readWithEvidence(
+  signal?: AbortSignal,
+  requestFetch?: typeof fetch,
+  url = configuredOrigin,
+) {
   return readEquityLedgerSnapshotWithEvidence(
     { companyId, userId },
     async () => ({
-      url: configuredOrigin,
+      url,
+      requestFetch,
       key: "fictional-public-key",
       bearer: "Bearer fictional-caller-token",
       expiry: Date.now() + 60_000,
@@ -124,6 +134,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -227,6 +238,40 @@ describe("posted evidence under the ledger snapshot grant", () => {
       fetchMock.mock.invocationCallOrder[8],
     );
   });
+
+  it.each([false, true])(
+    "protects every posted-evidence page with the bound transport (denied: %s)",
+    async (denied) => {
+      const rows = Array.from({ length: 251 }, (_, index) => object(index + 1));
+      const finish = queueLedger(rows);
+      fetchMock.mockImplementationOnce(async () => {
+        if (denied) vi.stubEnv("NODE_DEBUG", "http");
+        return Response.json(
+          evidencePage(rows.slice(0, 250).map((row) => evidenceItem(row))),
+        );
+      });
+      fetchMock.mockResolvedValueOnce(
+        Response.json(evidencePage([evidenceItem(rows[250])])),
+      );
+      finish();
+      const origin = "http://127.0.0.1:54321";
+      const result = readWithEvidence(
+        undefined,
+        createAgentSupabaseFetch(origin),
+        origin,
+      );
+
+      if (denied) {
+        await expect(result).rejects.toMatchObject({ code: "unavailable" });
+        expect(verifyBearer).not.toHaveBeenCalled();
+      } else {
+        const snapshot = await result;
+        expect(snapshot.postedEvidence).toHaveLength(251);
+        expect(verifyBearer).toHaveBeenCalledOnce();
+      }
+      expect(fetchMock).toHaveBeenCalledTimes(denied ? 5 : 10);
+    },
+  );
 
   const first = object(1);
   const second = object(2);
