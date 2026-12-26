@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T05-envelope-keys |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #405 at 6f1bc0f. Hosted run 51960709914 passed. Independent review assigned. Round 2 checks the failed-wrap buffer cleanup and safe failure output.
 
 - in_review — APPROVE. Hosted run 51960709914 passed. Round 2 approved. Standard key wrapping checks tenant, envelope, revision and mode. Failed wrapping clears the generated key.
+
+- done — PR #405 squash-merged at 7b411bb. Round 2 approved. Standard key wrapping checks tenant, envelope, revision and mode. Failed wrapping clears the generated key.
