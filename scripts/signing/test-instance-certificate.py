@@ -320,6 +320,17 @@ def run_control(mode, *args):
     elif mode in ("qualification-interrupt", "qualification-timeout"):
         native.RUNTIME_CHECK = Path(options[0])
         native.QUALIFICATION_TIMEOUT = 3 if mode == "qualification-timeout" else 15
+    elif mode == "weak-rsa-key":
+        original_openssl = native.openssl
+
+        def generate_weak_key(cli, staging, arguments, pass_fds, cancellation):
+            if arguments[0] == "req":
+                # Change only the key size. The exporter still pairs the key and PEM.
+                arguments = list(arguments)
+                arguments[arguments.index("rsa:3072")] = "rsa:2048"
+            original_openssl(cli, staging, arguments, pass_fds, cancellation)
+
+        native.openssl = generate_weak_key
     elif mode == "post-publish":
         original_publish = native.publish
 
@@ -492,6 +503,12 @@ def tests(prefix, work):
            "Signal at successful publication")
     check_generated(prefix, committed, password, checker)
     verify(not list(parent.glob(".opencharter-seal-*")), "Publication left staging behind")
+
+    ineligible = parent / "weak-rsa-key"
+    expect(prepare(prefix, ineligible, password, control=("weak-rsa-key",)),
+           VERIFICATION_FAILURE, "Ineligible staged RSA key")
+    verify(not ineligible.exists() and not list(parent.glob(".opencharter-seal-*")),
+           "Ineligible staged output was published or left behind")
 
     candidate = work / "candidate"
     shutil.copytree(prefix, candidate)

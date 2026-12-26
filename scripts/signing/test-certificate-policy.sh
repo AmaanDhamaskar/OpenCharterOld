@@ -12,7 +12,7 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
 if ! gcc -std=c11 -Wall -Wextra -Werror -I"$prefix/include" \
-  "$native/bundle-inspection.c" "$native/certificate-policy.c" \
+  "$native/bundle-inspection.c" \
   "$native/certificate-policy-test.c" "$prefix/lib/libcrypto.a" \
   -pthread -ldl -o "$work/test-policy" >/dev/null 2>&1; then
   printf '%s\n' 'The seal certificate policy controls could not be built.' >&2

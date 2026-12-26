@@ -1,5 +1,5 @@
 /* Disposable certificates and bundles for the qualified native policy. */
-#include "certificate-policy.h"
+#include "certificate-policy.c"
 
 #include <stdio.h>
 #include <string.h>
@@ -269,10 +269,7 @@ int main(void)
         {CA, "CA leaf"},
         {WRONG_USAGE, "wrong leaf key usage"},
         {WRONG_CRITICALITY, "noncritical leaf key usage"},
-        {DUPLICATE_USAGE, "duplicate extension"},
         {TRAILING_USAGE, "trailing extension data"},
-        {OTHER_EXTENSION, "unsupported noncritical extension"},
-        {UNKNOWN_CRITICAL, "unsupported critical extension"},
         {LEGACY_SIGNATURE, "unsupported signature algorithm"},
     };
     for (size_t i = 0; i < sizeof(rejected_leaves) / sizeof(rejected_leaves[0]); i++) {
@@ -280,6 +277,24 @@ int main(void)
         control = certificate(replacement_key, "Denied leaf control", 6, ca, ca_key,
                               rejected_leaves[i].profile, CERT_BEFORE, CERT_AFTER);
         if (!fixture_outcome(password, replacement_key, control, chain, 2, 0))
+            goto done;
+        X509_free(control);
+        control = NULL;
+    }
+
+    /* OpenSSL's path checks can also reject these extensions. Test the seal
+     * allowlist and duplicate check directly as well as through bundle policy. */
+    const struct { enum profile profile; const char *label; } rejected_extensions[] = {
+        {DUPLICATE_USAGE, "duplicate extension"},
+        {OTHER_EXTENSION, "unsupported noncritical extension"},
+        {UNKNOWN_CRITICAL, "unsupported critical extension"},
+    };
+    for (size_t i = 0; i < sizeof(rejected_extensions) / sizeof(rejected_extensions[0]); i++) {
+        failure = rejected_extensions[i].label;
+        control = certificate(seal_key, "Denied extension control", 13, NULL, seal_key,
+                              rejected_extensions[i].profile, CERT_BEFORE, CERT_AFTER);
+        if (control == NULL || X509_get_ext_count(control) != 4 || valid_extensions(control, 0) ||
+            !fixture_outcome(password, seal_key, control, NULL, 0, 0))
             goto done;
         X509_free(control);
         control = NULL;
