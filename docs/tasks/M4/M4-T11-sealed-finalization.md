@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T11-sealed-finalization |
 | Base | milestone/M4 |
 | Depends on | T01, T02, T03, T07, T08, T14, T15 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #414. Require independent verification against signed fields, prevent partial issuance disclosure, separate private key scopes and clarify owner-only certificate activation.
 
 - changes_requested — Fix 1 assigned at 410ec63. Correct all four findings and trust wording. Include changed-mark and partial retrieval tests. Keep signer-private data out of the common key scope.
+
+- in_review — PR #414 at f074058. Hosted run 51985431098 passed. Independent review assigned. Recheck all four findings including changed marks and private staging through complete assembly authorization.
