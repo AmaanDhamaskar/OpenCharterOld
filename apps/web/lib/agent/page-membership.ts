@@ -38,6 +38,8 @@ export function requireAgentPageMembership() {
   return requirePageMembership("agent");
 }
 
-export function requireFinancingQuestionMembership(mode: FinancingQuestionMode) {
+export function requireFinancingQuestionMembership(
+  mode: FinancingQuestionMode,
+) {
   return requirePageMembership(mode);
 }

@@ -256,7 +256,10 @@ it.each(["/inbox", question])(
     const action = request(
       path,
       rotated,
-      { "next-action": "fixture", [agentWorkspaceHeader]: offlineQuestionEntry },
+      {
+        "next-action": "fixture",
+        [agentWorkspaceHeader]: offlineQuestionEntry,
+      },
       "POST",
     );
     expect(unstable_doesMiddlewareMatch({ config, url: action.url })).toBe(true);
