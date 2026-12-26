@@ -8,7 +8,7 @@ import {
   type SidebarGroup,
 } from "@opencharter/ui";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Suspense,
   useEffect,
@@ -18,6 +18,11 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
+import {
+  isAgentWorkspaceEntry,
+  isFinancingQuestionEntry,
+} from "../../lib/agent/workspace-path.ts";
+import { signOut } from "../sign-in/actions.ts";
 import { AssistantDock } from "./assistant-dock";
 
 function getBreadcrumb(pathname: string, groups: readonly SidebarGroup[]) {
@@ -60,6 +65,13 @@ export function WorkspaceShell({
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  // The proxy classifies the ordinary server action's POST independently.
+  const ordinarySignOut =
+    pathname &&
+    searchParams &&
+    !isFinancingQuestionEntry(pathname) &&
+    !isAgentWorkspaceEntry({ pathname, searchParams });
   const router = useRouter();
   const [agentOpen, setAgentOpen] = useState(false);
   const [visible, setVisible] = useState(true);
@@ -218,8 +230,8 @@ export function WorkspaceShell({
             </Button>
             <form
               id="workspace-sign-out"
-              action="/api/auth/sign-out"
-              method="post"
+              action={ordinarySignOut ? signOut : "/api/auth/sign-out"}
+              method={ordinarySignOut ? undefined : "post"}
               onSubmit={() => flushSync(() => setAgentOpen(false))}
             >
               <Button variant="quiet" type="submit">

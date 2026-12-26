@@ -187,7 +187,7 @@ it.each([
   ]);
 });
 
-it("revokes an ordinary workspace session through verified Auth", async () => {
+it("keeps verified Auth for ordinary-looking referrers", async () => {
   await submitSignOut(signOutRequest("/equity"));
   expect(requests()).toEqual([
     {
@@ -415,6 +415,36 @@ it("expires the literal IPv6 storage key and its SDK suffixes", async () => {
   expect(response.headers.get("Location")).toBe(appUrl + "/sign-in");
   expectCookieExpiry(remaining, suffixes.length);
   expect(gateway).not.toHaveBeenCalled();
+});
+
+it("revokes an ordinary workspace session on localhost", async () => {
+  const { signOut } = await import("../../app/sign-in/actions.ts");
+  const { proxy } = await import("../../proxy.ts");
+  const localhostOrigin = "http://localhost:54321";
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", localhostOrigin);
+  for (const [name, value] of [...jar]) {
+    if (!name.startsWith(storageKey)) continue;
+    jar.delete(name);
+    jar.set(name.replace(storageKey, "sb-localhost-auth-token"), value);
+  }
+  const workspacePost = new NextRequest(new URL("/record", appUrl), {
+    method: "POST",
+    headers: { [marker]: "1" },
+  });
+  await proxy(workspacePost);
+  headers.mockResolvedValue(workspacePost.headers);
+
+  await expect(signOut()).rejects.toThrow("redirect to /sign-in");
+  expectCookieExpiry();
+  expect(gateway).toHaveBeenCalledTimes(1);
+  const [input, init] = gateway.mock.calls[0];
+  expect(String(input)).toBe(localhostOrigin + logoutPath);
+  expect(init.method).toBe("POST");
+  expect(init.body).toBeUndefined();
+  expect(
+    new Headers(init.headers).get("authorization") ===
+      "Bearer " + currentSession.access_token,
+  ).toBe(true);
 });
 
 it("keeps ordinary sign-out for users without a workspace", async () => {
