@@ -2,8 +2,8 @@
 
 An operator can prepare a dedicated self-signed certificate for a deployment. A separate
 owner decision is required to select and activate a certificate. This setup command prepares
-material for that decision. See [decision 0028](decisions/0028-signing-pdf-tools.md) and the
-[certificate replacement contract](signing-pdf.md#deployment-and-certificate-replacement).
+material for that decision. See [the certificate preparation decision](decisions/0039-instance-certificate.md)
+and the [certificate replacement contract](signing-pdf.md#deployment-and-certificate-replacement).
 
 ## Prepare the runtime and protection
 
@@ -16,11 +16,12 @@ filesystem that supports an atomic no-replace directory rename.
 
 Use a password manager or secret provider that can generate and retain 32 random bytes encoded
 as 64 lowercase hexadecimal characters. Supply that single value, optionally ending in one LF,
-through descriptor 3. The source must close the pipe to signal EOF. A regular-file source must be
-owned by the operator and inaccessible to the group and other users. The command bounds the
-input length and read time and rejects low-diversity values. Use the secret provider's random
-generator for entropy and keep its secret out of shell variables, process environments, command
-arguments, terminal output, histories and traces.
+through descriptor 3. Use an operator-owned regular file or pipe with all group and other
+permission bits cleared. A pipe needs a dedicated reader and its producer must close all write
+ends to signal EOF. The command bounds the input length and read time with nonblocking reads and
+rejects low-diversity and periodic values. Generate the value with the secret provider's random
+generator and keep it out of shell variables, process environments, command arguments, terminal
+output, histories and traces.
 
 For example, with protection already provisioned in a private file, make a private parent
 directory and pass the protection through descriptor 3. Run from the repository checkout with
@@ -51,13 +52,20 @@ critical digital-signature key usage. It is valid for 90 days from preparation o
 host. Check that host's clock and plan replacement before expiration. PKCS#12 uses PBES2 with
 AES-256-CBC for the key and certificate, a SHA-256 MAC and 100,000 iterations.
 
-OpenSSL runs with a clean environment and configuration. Setup disables core dumps and holds
-the encrypted intermediate key in an anonymous file descriptor. Failures and handled HUP, INT
-and TERM interruptions remove unpublished staging files and emit a fixed diagnostic. After a
-power loss or an uncatchable interruption, inspect the private parent for an unpublished
-.opencharter-seal-* directory and remove it under the operator account. A staged bundle remains
-password protected. Keep the host and account dedicated to certificate operations so other
-processes cannot inspect live process memory or descriptors.
+OpenSSL runs with a clean environment and configuration. Before reading descriptor 3, setup
+makes the Python process nondumpable and sets a hard and soft core limit that protects child
+executables. The command refuses hosts with unreadable core configuration, socket collectors,
+or a piped collector when the inherited hard limit of zero prevents setting Linux's one-byte
+pipe guard. Use a trusted host with stable collector settings during preparation. Keep the host
+and account dedicated to certificate operations and restrict access to process memory and
+descriptors.
+
+Setup holds the encrypted intermediate key in an anonymous file descriptor. It stops and reaps
+qualification and OpenSSL subprocesses before removing unpublished scratch on failure, timeout
+or handled HUP, INT and TERM. A completed atomic rename reports success if a handled signal
+arrives afterward. After a power loss or an uncatchable interruption, inspect the private parent
+for an unpublished `.opencharter-seal-*` directory and remove it under the operator account.
+A staged bundle remains password protected.
 
 Keep the bundle in restricted deployment custody and its passphrase in a separate secret store.
 Restrict offline backups to authorized operators and store the public fingerprint in the owner's

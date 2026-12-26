@@ -21,6 +21,12 @@ class SetupError(Exception):
 
 PASSPHRASE_FD = 3
 PASSPHRASE_BYTES = 64
+PASSPHRASE_TIMEOUT = 10
+QUALIFICATION_TIMEOUT = 60
+POLL_INTERVAL = 0.1
+CORE_PATTERN = Path("/proc/sys/kernel/core_pattern")
+PR_SET_DUMPABLE = 4
+PR_SET_CHILD_SUBREAPER = 36
 SIGNALS = (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 RUNTIME_CHECK = (
@@ -36,10 +42,41 @@ OPENSSL_ENV = {
 }
 
 
-def interrupt(_signum, _frame):
-    for signum in SIGNALS:
-        signal.signal(signum, signal.SIG_IGN)
-    raise SetupError("Instance certificate setup was interrupted.")
+class Cancellation:
+    def __init__(self):
+        self.requested = False
+        for signum in SIGNALS:
+            signal.signal(signum, self.request)
+
+    def request(self, _signum, _frame):
+        # Defer cancellation to points where resources already have an owner.
+        self.requested = True
+
+    def check(self):
+        if self.requested:
+            raise SetupError("Instance certificate setup was interrupted.")
+
+
+def protect_process():
+    diagnostic = "The host cannot guarantee safe certificate process isolation."
+    try:
+        pattern = CORE_PATTERN.read_bytes()
+        if not pattern.rstrip(b"\n") or pattern.startswith(b"@"):
+            raise SetupError(diagnostic)
+        _, hard = resource.getrlimit(resource.RLIMIT_CORE)
+        if hard == 0 and pattern.startswith(b"|"):
+            raise SetupError(diagnostic)
+        # Linux's pipe collector aborts on the recursion sentinel 1. The ELF
+        # file path also rejects 1 because it is below its minimum dump size.
+        limit = 0 if hard == 0 else 1
+        resource.setrlimit(resource.RLIMIT_CORE, (limit, limit))
+        prctl = ctypes.CDLL(None, use_errno=True).prctl
+        prctl.argtypes = (ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong)
+        prctl.restype = ctypes.c_int
+        if prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) or prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0):
+            raise SetupError(diagnostic)
+    except (AttributeError, OSError, ValueError):
+        raise SetupError(diagnostic) from None
 
 
 @contextlib.contextmanager
@@ -67,40 +104,53 @@ def private_parent(destination):
         os.close(parent_fd)
 
 
-def read_passphrase():
+def read_passphrase(cancellation):
     diagnostic = "Supply 64 random lowercase hex characters on private descriptor 3."
     password = bytearray()
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + PASSPHRASE_TIMEOUT
     try:
         source = os.fstat(PASSPHRASE_FD)
-        private_file = (
-            stat.S_ISREG(source.st_mode)
-            and source.st_uid == os.geteuid()
-            and not source.st_mode & 0o077
-        )
-        if not (private_file or stat.S_ISFIFO(source.st_mode)):
+        if (
+            not (stat.S_ISREG(source.st_mode) or stat.S_ISFIFO(source.st_mode))
+            or source.st_uid != os.geteuid()
+            or source.st_mode & 0o077
+        ):
             raise SetupError(diagnostic)
+        os.set_blocking(PASSPHRASE_FD, False)
         # Read at most one byte beyond the permitted length, including the optional LF.
         while len(password) <= PASSPHRASE_BYTES + 1:
+            cancellation.check()
             remaining = deadline - time.monotonic()
-            if remaining <= 0 or not select.select([PASSPHRASE_FD], [], [], remaining)[0]:
+            if remaining <= 0:
                 raise SetupError(diagnostic)
-            chunk = os.read(PASSPHRASE_FD, PASSPHRASE_BYTES + 2 - len(password))
+            if not select.select([PASSPHRASE_FD], [], [], min(remaining, POLL_INTERVAL))[0]:
+                continue
+            try:
+                chunk = os.read(PASSPHRASE_FD, PASSPHRASE_BYTES + 2 - len(password))
+            except BlockingIOError:
+                continue
             if not chunk:
                 break
             password.extend(chunk)
+
+        if password.endswith(b"\n"):
+            password.pop()
+        if re.fullmatch(rb"[0-9a-f]{64}", password) is None or len(set(password)) < 12:
+            raise SetupError(diagnostic)
+        # Reject a repeating sequence even when its final repetition is partial.
+        view = memoryview(password)
+        if any(view[period:] == view[:-period] for period in range(1, len(view) // 2 + 1)):
+            raise SetupError(diagnostic)
+        return password
     except OSError:
+        password[:] = bytes(len(password))
         raise SetupError(diagnostic) from None
+    except SetupError:
+        password[:] = bytes(len(password))
+        raise
     finally:
         with contextlib.suppress(OSError):
             os.close(PASSPHRASE_FD)
-
-    if password.endswith(b"\n"):
-        password.pop()
-    if re.fullmatch(rb"[0-9a-f]{64}", password) is None or len(set(password)) < 12:
-        raise SetupError(diagnostic)
-    return password
-
 
 @contextlib.contextmanager
 def password_pipe(password):
@@ -108,7 +158,7 @@ def password_pipe(password):
     try:
         try:
             # This write is smaller than PIPE_BUF and the fresh pipe is empty.
-            os.write(write_fd, password + b"\n")
+            os.writev(write_fd, (password, b"\n"))
         finally:
             os.close(write_fd)
         yield f"fd:{read_fd}", read_fd
@@ -116,40 +166,75 @@ def password_pipe(password):
         os.close(read_fd)
 
 
-def qualify_openssl(prefix):
+def run_child(args, *, cwd, env, timeout, cancellation, pass_fds=()):
+    cancellation.check()
+    with subprocess.Popen(
+        args,
+        cwd=cwd,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        pass_fds=pass_fds,
+        start_new_session=True,
+    ) as process:
+        deadline = time.monotonic() + timeout
+        try:
+            while True:
+                cancellation.check()
+                # Keep the leader unreaped until we signal its group, so its PID
+                # cannot be reused while any cleanup still refers to that group.
+                if os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT):
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(args, timeout)
+                time.sleep(min(remaining, POLL_INTERVAL))
+        finally:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+            # The setup process is the subreaper for orphaned group members.
+            with contextlib.suppress(ChildProcessError):
+                while True:
+                    os.waitpid(-process.pid, 0)
+        cancellation.check()
+        if process.returncode:
+            raise subprocess.CalledProcessError(process.returncode, args)
+
+
+def qualify_openssl(prefix, staging, cancellation):
     if not os.path.isabs(prefix) or os.path.realpath(prefix) != prefix:
         raise SetupError("Use the absolute path of the qualified OpenSSL installation.")
     try:
-        subprocess.run(
-            ["/usr/bin/bash", str(RUNTIME_CHECK), prefix],
-            env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"},
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=60,
-            check=True,
-        )
+        # Place the verifier's own mktemp workspace inside scratch we can remove
+        # after reaping its whole process group, even if its EXIT trap cannot run.
+        with tempfile.TemporaryDirectory(dir=staging, prefix=".probe-") as scratch:
+            run_child(
+                ["/usr/bin/bash", str(RUNTIME_CHECK), prefix],
+                cwd=scratch,
+                env={"LC_ALL": "C", "PATH": "/usr/bin:/bin", "TMPDIR": "."},
+                timeout=QUALIFICATION_TIMEOUT,
+                cancellation=cancellation,
+            )
     except (OSError, subprocess.SubprocessError):
         raise SetupError("Pinned OpenSSL runtime qualification failed.") from None
     return os.path.join(prefix, "bin/openssl")
 
 
-def openssl(cli, staging, args, pass_fds):
+def openssl(cli, staging, args, pass_fds, cancellation):
     # No prompt, diagnostics, ambient settings or secret in a process argument.
-    subprocess.run(
+    run_child(
         [cli, *args],
         cwd=staging,
         env=OPENSSL_ENV,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
         pass_fds=pass_fds,
         timeout=90,
-        check=True,
+        cancellation=cancellation,
     )
 
 
-def create_bundle(cli, staging, password):
+def create_bundle(cli, staging, password, cancellation):
     # The encrypted intermediate key has no filesystem entry and closes on exit.
     key_fd = os.memfd_create("opencharter-instance-key", os.MFD_CLOEXEC)
     try:
@@ -171,6 +256,7 @@ def create_bundle(cli, staging, password):
                     "-out", "instance-cert.pem",
                 ],
                 (key_fd, pass_fd),
+                cancellation,
             )
         with password_pipe(password) as (in_arg, in_fd):
             with password_pipe(password) as (out_arg, out_fd):
@@ -185,18 +271,20 @@ def create_bundle(cli, staging, password):
                         "-macalg", "sha256", "-iter", "100000",
                     ],
                     (key_fd, in_fd, out_fd),
+                    cancellation,
                 )
     finally:
         os.close(key_fd)
 
 
-def publish(staging, parent_fd, leaf):
+def publish(staging, parent_fd, leaf, cancellation):
     # A no-replace rename publishes both files together on the same filesystem.
     libc = ctypes.CDLL(None, use_errno=True)
     rename = libc.renameat2
     rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
     rename.restype = ctypes.c_int
     rename_noreplace = 1
+    cancellation.check()
     if rename(parent_fd, os.fsencode(os.path.basename(staging)),
               parent_fd, os.fsencode(leaf), rename_noreplace) != 0:
         raise OSError(ctypes.get_errno(), "Could not publish the certificate destination")
@@ -204,27 +292,20 @@ def publish(staging, parent_fd, leaf):
 
 def setup(prefix, destination):
     os.umask(0o077)
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    for signum in SIGNALS:
-        signal.signal(signum, interrupt)
+    cancellation = Cancellation()
+    protect_process()
+    cancellation.check()
 
-    password = read_passphrase()
+    password = read_passphrase(cancellation)
     try:
         with private_parent(destination) as (parent_fd, leaf):
-            cli = qualify_openssl(prefix)
-            # Install cleanup before unblocking interruption.
-            with contextlib.ExitStack() as cleanup:
-                previous = signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
-                try:
-                    staging = cleanup.enter_context(
-                        tempfile.TemporaryDirectory(
-                            dir=f"/proc/self/fd/{parent_fd}", prefix=".opencharter-seal-"
-                        )
-                    )
-                finally:
-                    signal.pthread_sigmask(signal.SIG_SETMASK, previous)
-                create_bundle(cli, staging, password)
-                publish(staging, parent_fd, leaf)
+            with tempfile.TemporaryDirectory(
+                dir=f"/proc/self/fd/{parent_fd}", prefix=".opencharter-seal-"
+            ) as staging:
+                cli = qualify_openssl(prefix, staging, cancellation)
+                create_bundle(cli, staging, password, cancellation)
+                # Once the rename succeeds, any handled signal leaves success intact.
+                publish(staging, parent_fd, leaf, cancellation)
     finally:
         password[:] = bytes(len(password))
 
