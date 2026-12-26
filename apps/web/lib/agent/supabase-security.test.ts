@@ -596,7 +596,6 @@ it.each([
   async (mode, useAgent) => {
     if (mode === "offline")
       vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
-    verifiedFetch = mode === "agent";
 
     const review = await proposeSimulatorQuestion(
       "Raise $1m at $10m pre-money",
@@ -633,7 +632,6 @@ it.each(["agent", "offline"] as const)(
   async (mode) => {
     if (mode === "offline")
       vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
-    verifiedFetch = mode === "agent";
     expireDuringCookieRead();
 
     await expect(proposeSimulatorQuestion(financingQuestion)).resolves.toEqual({
@@ -649,7 +647,6 @@ it.each(["agent", "offline"] as const)(
   async (mode) => {
     if (mode === "offline")
       vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
-    verifiedFetch = mode === "agent";
     const review = await proposeSimulatorQuestion(financingQuestion);
     if (!("confirmAction" in review))
       throw new Error("Missing fixture financing confirmation");
@@ -669,13 +666,11 @@ it.each(["agent", "offline"] as const)(
 
 it("requires a fresh financing proposal when Agent mode is enabled before confirmation", async () => {
   vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
-  verifiedFetch = false;
   const review = await proposeSimulatorQuestion(financingQuestion);
   if (!("confirmAction" in review))
     throw new Error("Missing fixture financing confirmation");
 
   vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", undefined);
-  verifiedFetch = true;
   requests.length = 0;
 
   await expect(
