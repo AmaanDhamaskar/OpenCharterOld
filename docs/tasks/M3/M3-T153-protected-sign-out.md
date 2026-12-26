@@ -70,3 +70,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Verified the two parents and all 13 task files at 644ac70. The routing helpers moved intact and T152's verified client is unchanged. CI started again on #398.
 
 - in_review — PR #398 at 254b4a7. Hosted run 51932070943 passed. Independent review assigned. Round 3 checks ordinary localhost sign-out and both protected HTTP denial paths through Next.js.
+
+- in_review — APPROVE. Hosted run 51932070943 passed. Round 3 approved. Protected sign-out clears cookies after refusal and timeout. Verified browser privacy, IPv6 cookie cleanup and ordinary localhost behavior.
