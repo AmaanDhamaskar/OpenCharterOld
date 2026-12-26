@@ -1,4 +1,6 @@
-# Reviewed signing recipients
+# Reviewed signing resources
+
+## Recipients
 
 Each row in `opencharter_private.signing_envelope_recipients` binds an
 assignment, an opaque recipient principal and a delivery contact version to
@@ -40,21 +42,51 @@ identifiers, routing metadata and the protected delivery contact. Sealed
 content, plaintext identities and raw capabilities stay outside this table.
 [Signing authority](signing.md)
 
+## Documents and recipient grants
+
+Each row in `opencharter_private.signing_envelope_documents` records the
+reviewed document ID, exact opaque source version ID, one-based document
+slot and declared page count. The document ID and slot are unique within
+the company, envelope and review. Slots range from 1 through 32 and page
+counts from 1 through 10,000. The document binds both forms of the review
+revision and inherits the envelope's purpose and mode by foreign key.
+The source version is an opaque reference. Resolve it through the
+authorized source service for the applicable mode. [Plan validation](signing-plan.md)
+
+Each row in `opencharter_private.signing_envelope_document_grants` binds
+one explicit recipient assignment to one document and its exact source
+version in the same company, envelope and review. Standard signing and
+standard secure send support `preview-only` and `preview-and-download`.
+The initial sealed profile accepts signing documents and
+`preview-and-download` grants. A document grant controls visibility.
+Field assignments independently control who can fill each field.
+[Document grants](signing-grants.md)
+
 ## Access and review validation
 
-Explicit ACL revokes and four deny-all RLS policies restrict the table,
-including from the shared worker role. The migration adds no service
-entrypoint. Recipients and their contacts stay outside Agent, Vault, search,
-extraction and indexing. Updates and deletes are rejected, and a statement
-trigger protects history from truncation.
+Explicit ACL revokes and four deny-all RLS policies restrict all three tables,
+including from the shared worker role. The tables have no service
+entrypoints. Reviewed documents, grants, recipients and contacts stay
+outside Agent, Vault, search, extraction and indexing. The resource rows
+store opaque identifiers, bounded metadata and protected delivery contacts.
+Document bytes and their storage locations belong to the applicable
+artifact service. Updates and deletes are rejected, and statement triggers
+protect history from truncation.
 
 A later atomic review operation must validate the whole plan against its
-commitment, including complete routing, contiguous serial order, the
-1–64 recipient count for either routing kind, required signers, and the
-approved documents, grants and fields. Persist the complete recipient set
-with the review in that operation. Later document and field constraints
-belong to M4-T21 and M4-T22. Service checks still govern review, send and
-disclosure authority for every mode and purpose.
+commitment, including complete routing, contiguous serial and document order,
+the 1–64 recipients and 1–32 documents, and all required signers and fields.
+Require at least one grant per recipient and per document, a matching
+grant for each field, and a download grant for every recipient and
+document pair in sealed mode. Persist the complete projection with the
+review in the same transaction.
+
+The atomic operation must independently resolve exact source versions,
+verify the actual PDFs and page counts, and enforce live source eligibility
+and administrator and recipient authority. Exclude privileged sources from
+guest review. Recheck current authority, the approved grant and source
+versions, revocation and expiry at the applicable delivery and artifact
+release operations. [Signing authority](signing.md)
 
 There are no configuration, dependency or licence changes. The rollback-only
 suite uses synthetic fixtures in isolated Supabase.
