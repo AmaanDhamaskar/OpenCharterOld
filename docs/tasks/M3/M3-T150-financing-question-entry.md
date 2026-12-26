@@ -36,6 +36,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Notes for the executor
 
+Use the existing workspace layout and routing contract. Determine any standalone, offline-only mode on the server before checking transport availability. Keep the Agent diagnostics guard unchanged. A failed guard must never select a less protected client.
+
 See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
 
 ## Log
@@ -43,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Follow the inbox change to serialize edits to the shared proxy and routing rules.
 
 - in_progress — Protect the financing question entry and preserve offline interpretation without an Agent provider. Test unsafe TLS and diagnostics across the proxy, layout and page.
+
+- in_progress — Use the existing workspace layout. Select any offline-only mode from server configuration, independently of transport errors. Keep Core safeguards unchanged.
