@@ -586,14 +586,15 @@ it.each([true, false])(
     requests.length = 0;
     blockAfter = vaultSession.length + 3;
     blockSetting = unsafeSettings[1];
+    const confirmed = review.confirmAction(form);
     if (useAgent) {
-      await expect(review.confirmAction(form)).resolves.toEqual({
+      await expect(confirmed).resolves.toEqual({
         message: "Equity simulation is unavailable for your current session.",
         reopen: true,
       });
       expect(requests).toEqual([...vaultSession, ...ledgerPages.slice(0, 3)]);
     } else {
-      await expect(review.confirmAction(form)).resolves.toHaveProperty("result");
+      await expect(confirmed).resolves.toHaveProperty("result");
       expect(requests.slice(0, readPages.length)).toEqual(readPages);
     }
   },
