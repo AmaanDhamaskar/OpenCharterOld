@@ -10,7 +10,10 @@ const MAX_FIELD_LENGTH = 64;
 
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const idSchema = z.string().length(36).regex(uuidPattern);
-const digestSchema = z.string().length(64).regex(/^[0-9a-f]{64}$/);
+const digestSchema = z
+  .string()
+  .length(64)
+  .regex(/^[0-9a-f]{64}$/);
 const sequenceSchema = z.int().min(1).max(MAX_SEQUENCE);
 const utcPattern = /^(?!0000)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const instantSchema = z
