@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 10bca21. Apply a monotonic deadline to both financing actions and cover mode changes before confirmation. Finding 1 belongs to T153, required on every protected page before milestone review.
 
 - in_review — PR #395 at e64129d. Hosted run 51915607946 passed. Independent review assigned. Round 2 examines deadline and mode-change regressions across the full financing entry. Shared sign-out split into T153 and isolated standalone binding into T152.
+
+- in_review — APPROVE. Hosted run 51915607946 passed. Round 2 approved. Verified server-selected mode, independent membership and monotonic proposal and confirmation deadlines. T152 and T153 remain required.
