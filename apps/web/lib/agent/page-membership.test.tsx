@@ -13,6 +13,7 @@ import WorkspaceFindingsPage from "../../app/(workspace)/[workspace]/findings/pa
 import FindingEquitySource from "../../app/(workspace)/[workspace]/findings/[rowId]/page.tsx";
 import WorkspacePage from "../../app/(workspace)/[workspace]/page.tsx";
 import AgentRunHistoryPage from "../../app/(workspace)/agent-history/page.tsx";
+import { proposeSimulatorQuestion } from "../../app/(workspace)/equity/simulator/question/actions.tsx";
 import SimulatorQuestionPage from "../../app/(workspace)/equity/simulator/question/page.tsx";
 import ApplicationLayout from "../../app/(workspace)/layout.tsx";
 import type { WorkspaceShell } from "../../app/(workspace)/workspace-shell.tsx";
@@ -69,9 +70,6 @@ vi.mock("../../app/(workspace)/compliance/_obligations/tracker.tsx", () => ({
 }));
 vi.mock("../../app/(workspace)/equity/dashboard.tsx", () => ({
   EquityDashboard: () => null,
-}));
-vi.mock("../../app/(workspace)/equity/simulator/question/actions.tsx", () => ({
-  proposeSimulatorQuestion: vi.fn(),
 }));
 vi.mock(
   "../../app/(workspace)/equity/simulator/question/question-form.tsx",
@@ -506,36 +504,148 @@ it("checks financing scope on the page after successful layout access", async ()
 
 it("renders the offline question with independent layout and page membership", async () => {
   vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
-  vi.stubEnv("NODE_DEBUG", "http");
   await expect(openLayout(offlineQuestionEntry)).resolves.toBeDefined();
   const markup = renderToStaticMarkup(await SimulatorQuestionPage());
   expect(markup).toContain("Offline interpretation");
   expect(markup).not.toContain("Agent option available");
   expect(requestedPaths()).toEqual([...initialReads, ...initialReads]);
-  for (const [, init] of dispatch.mock.calls) {
-    expect(new Headers(init?.headers).has("accept-encoding")).toBe(false);
-    expect(init).toMatchObject({ cache: "no-store", redirect: "error" });
-  }
+  expectProtectedDispatches();
 });
 
 describe.each([
   ["layout", () => openLayout(offlineQuestionEntry)],
   ["page", SimulatorQuestionPage],
 ] as const)("offline question %s", (_name, loadPage) => {
-  it.each([false, true])(
-    "refuses disabled TLS (after Auth: %s)",
-    async (afterAuth) => {
-      vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
-      if (afterAuth) {
-        beforeReply = async () => {
-          vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
-        };
-      } else {
-        vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
-      }
+  it.each([
+    ["NODE_TLS_REJECT_UNAUTHORIZED", "0", false],
+    ["NODE_TLS_REJECT_UNAUTHORIZED", "0", true],
+    ["NODE_DEBUG", "http", false],
+    ["NODE_DEBUG", "http", true],
+  ])("refuses %s=%s (after Auth: %s)", async (env, value, afterAuth) => {
+    vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
+    if (afterAuth) {
+      beforeReply = async () => {
+        vi.stubEnv(env, value);
+      };
+    } else {
+      vi.stubEnv(env, value);
+    }
 
-      await expect(loadPage()).rejects.toMatchObject({ code: "unavailable" });
-      expect(requestedPaths()).toEqual(afterAuth ? [auth] : []);
+    await expect(loadPage()).rejects.toMatchObject({ code: "unavailable" });
+    expect(requestedPaths()).toEqual(afterAuth ? [auth] : []);
+  });
+});
+
+describe("offline financing question actions", () => {
+  const question =
+    "What happens if we raise $4m at $20m pre-money, add 1,000,000 pool shares pre-money, and allocate $3m to the lead?";
+  const unavailable =
+    "Equity simulation is unavailable for your current session.";
+
+  async function reviewQuestion() {
+    const review = await proposeSimulatorQuestion(question);
+    if (!("proposal" in review)) throw new Error("Expected a proposal");
+    const form = new FormData();
+    for (const [field, value] of Object.entries(review.proposal)) {
+      if (value !== null) form.set(field, value);
+    }
+    form.set("confirmed", "yes");
+    return { review, form };
+  }
+
+  beforeEach(() => {
+    vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
+  });
+
+  it("uses verified Auth and ledger reads for the proposal and confirmation", async () => {
+    const { review, form } = await reviewQuestion();
+    expect(review.proposal).toMatchObject({
+      cash: "4000000",
+      valuation: "20000000",
+      valuationBasis: "pre-money",
+    });
+    expect(requestedPaths()).toEqual(
+      expect.arrayContaining([auth, defaultCompanyRpc, memberships, objects]),
+    );
+    expectProtectedDispatches();
+
+    dispatch.mockClear();
+    await expect(review.confirmAction(form)).resolves.toHaveProperty("result");
+    expect(requestedPaths()).toEqual(
+      expect.arrayContaining([auth, defaultCompanyRpc, memberships, objects]),
+    );
+    expectProtectedDispatches();
+    for (const [input, init] of dispatch.mock.calls) {
+      const { pathname } = new URL(String(input));
+      expect(init?.method).toBe(
+        pathname === defaultCompanyRpc ? "POST" : "GET",
+      );
+    }
+  });
+
+  it("refuses a submitted Agent option before dispatch", async () => {
+    await expect(proposeSimulatorQuestion(question, true)).resolves.toEqual({
+      message:
+        "The agent could not propose inputs. Clear the agent option to use offline interpretation.",
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("rechecks the deployment mode before confirming", async () => {
+    const { review, form } = await reviewQuestion();
+    vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", undefined);
+    dispatch.mockClear();
+    await expect(review.confirmAction(form)).resolves.toEqual({
+      message: "The financing question mode changed. Review a fresh proposal.",
+      reopen: true,
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["NODE_TLS_REJECT_UNAUTHORIZED", "0"],
+    ["NODE_DEBUG", "http"],
+  ])("refuses proposal dispatch under %s=%s", async (env, value) => {
+    vi.stubEnv(env, value);
+    await expect(proposeSimulatorQuestion(question)).resolves.toEqual({
+      message: unavailable,
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["NODE_TLS_REJECT_UNAUTHORIZED", "0"],
+    ["NODE_DEBUG", "http"],
+  ])(
+    "halts both actions when %s becomes %s during a ledger read",
+    async (env, value) => {
+      const { review, form } = await reviewQuestion();
+      beforeReply = async (url) => {
+        if (url.pathname === objects && url.searchParams.get("offset") === "0")
+          vi.stubEnv(env, value);
+      };
+
+      dispatch.mockClear();
+      await expect(proposeSimulatorQuestion(question)).resolves.toEqual({
+        message: unavailable,
+      });
+      expect(requestedPaths().at(-1)).toBe(objects);
+      expect(requestedPaths().filter((path) => path === objects)).toHaveLength(
+        2,
+      );
+      expectProtectedDispatches();
+
+      vi.stubEnv(env, undefined);
+      dispatch.mockClear();
+      await expect(review.confirmAction(form)).resolves.toEqual({
+        message: unavailable,
+        reopen: true,
+      });
+      expect(requestedPaths().at(-1)).toBe(objects);
+      expect(requestedPaths().filter((path) => path === objects)).toHaveLength(
+        2,
+      );
+      expectProtectedDispatches();
     },
   );
 });

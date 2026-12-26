@@ -1,6 +1,7 @@
 import "server-only";
 
-import { fetchFromSupabase } from "../auth/supabase.ts";
+import { createStandaloneSupabaseFetch } from "@opencharter/core/server/standalone-verified-fetch";
+import { supabaseConfig } from "../auth/config.ts";
 import {
   AgentRunError,
   createAgentSupabaseTransport,
@@ -75,17 +76,32 @@ export function createFinancingQuestionTransport(
 ) {
   if (mode === "agent") return createAgentSupabaseTransport(origin);
 
+  const configuredOrigin = origin ?? supabaseConfig()?.url;
+  if (!configuredOrigin) throw new AgentRunError("unavailable");
+
+  let refused = false;
   function checkBeforeFetch() {
-    if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0")
+    if (refused || process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0")
       throw new AgentRunError("unavailable");
   }
 
   checkBeforeFetch();
-  const requestFetch: typeof fetch = (input, init) => {
-    checkBeforeFetch();
-    return fetchFromSupabase(input, init);
-  };
-  return { checkBeforeFetch, requestFetch };
+  try {
+    const verifiedFetch = createStandaloneSupabaseFetch(configuredOrigin);
+    const requestFetch: typeof fetch = async (input, init) => {
+      checkBeforeFetch();
+      try {
+        return await verifiedFetch(input, init);
+      } catch {
+        // Supabase can turn a fetch rejection into an Auth error result.
+        refused = true;
+        throw new AgentRunError("unavailable");
+      }
+    };
+    return { checkBeforeFetch, requestFetch };
+  } catch {
+    throw new AgentRunError("unavailable");
+  }
 }
 
 type PageTransport = ReturnType<typeof createAgentSupabaseTransport> & {

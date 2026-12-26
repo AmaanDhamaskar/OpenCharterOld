@@ -285,7 +285,6 @@ it.each(["unset worker origin", "explicit offline configuration"])(
       vi.stubEnv("VAULT_WORKER_ORIGIN", undefined);
     else vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
 
-    vi.stubEnv("NODE_DEBUG", "http");
     const response = await proxy(
       request(question, session(-3_600), { [agentWorkspaceHeader]: "1" }),
     );
@@ -293,29 +292,63 @@ it.each(["unset worker origin", "explicit offline configuration"])(
     expect(response.headers.get(forwardedMarker)).toBe(offlineQuestionEntry);
     expectPolicy(response);
     expect(requestedPaths()).toEqual([refreshPath, authPath]);
-    expect(response.cookies.get(cookieName)).toBeDefined();
-    for (const [, init] of send.mock.calls) {
-      expect(new Headers(init?.headers).has("accept-encoding")).toBe(false);
-      expect(init).toMatchObject({ cache: "no-store", redirect: "error" });
-    }
+    const cookie = response.cookies.get(cookieName);
+    expect(cookie).toMatchObject({ httpOnly: true, sameSite: "lax" });
+    expect(response.headers.get(forwardedCookie)).toBe(
+      cookieName + "=" + cookie?.value,
+    );
+    expect(response.headers.get("Cache-Control")).toMatch(/no-store/u);
+    expectProtectedDispatches();
   },
 );
 
-it.each([false, true])(
-  "refuses offline refresh when TLS is disabled (during refresh: %s)",
-  async (duringRefresh) => {
+it("refreshes the offline question without a readable startup snapshot", async () => {
+  vi.resetModules();
+  vi.doMock("../../packages/core/src/agent-startup-env.ts", () => ({
+    readAgentStartupEnvironment: () => undefined,
+  }));
+  try {
+    const { proxy: proxyWithoutProcfs } = await import("./proxy.ts");
+    const guarded = await proxyWithoutProcfs(
+      request(question, session(-3_600), {
+        [agentWorkspaceHeader]: offlineQuestionEntry,
+      }),
+    );
+    expect(guarded.status).toBe(503);
+    expect(send).not.toHaveBeenCalled();
+
     vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
-    if (duringRefresh) {
-      beforeReply = () => vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
-    } else {
-      vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
-    }
+    const offline = await proxyWithoutProcfs(
+      request(question, session(-3_600)),
+    );
+    expect(offline.status).toBe(200);
+    expect(offline.headers.get(forwardedMarker)).toBe(offlineQuestionEntry);
+    expect(requestedPaths()).toEqual([refreshPath, authPath]);
+    expectProtectedDispatches();
+  } finally {
+    vi.doUnmock("../../packages/core/src/agent-startup-env.ts");
+    vi.resetModules();
+  }
+});
+
+it.each([
+  ["NODE_TLS_REJECT_UNAUTHORIZED", "0", false],
+  ["NODE_TLS_REJECT_UNAUTHORIZED", "0", true],
+  ["NODE_DEBUG", "http", false],
+  ["NODE_DEBUG", "http", true],
+])(
+  "refuses offline refresh under %s=%s (during refresh: %s)",
+  async (env, value, duringRefresh) => {
+    vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
+    if (duringRefresh) beforeReply = () => vi.stubEnv(env, value);
+    else vi.stubEnv(env, value);
 
     const response = await proxy(request(question, session(-3_600)));
     expect(response.status).toBe(503);
     expect(await response.text()).toBe("Financing question unavailable.");
     expect(requestedPaths()).toEqual(duringRefresh ? [refreshPath] : []);
     expect(response.cookies.getAll()).toEqual([]);
+    expect(response.headers.has(forwardedCookie)).toBe(false);
   },
 );
 

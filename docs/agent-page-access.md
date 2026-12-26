@@ -63,12 +63,19 @@ proposal before confirmation makes any requests.
 
 A deployment with no `VAULT_WORKER_ORIGIN`, or with
 `WEB_FINANCING_QUESTION_OFFLINE_ONLY=1` set in its server environment, offers
-offline interpretation only. This mode uses standalone Supabase Auth and
-membership without requiring procfs. Its entry, proposal and confirmation
-refuse dispatch when `NODE_TLS_REJECT_UNAUTHORIZED=0`, including during a
-sequence of requests. The server refuses a submitted Agent option in offline
-mode before any network request. Permission checks, review and confirmation
-apply in both modes. Financing questions never write to the ledger.
+offline interpretation only. Its proxy refresh, layout and page membership,
+proposal, and confirmation use the [standalone verified Supabase transport](agent-https.md#offline-only-financing).
+It verifies the certificate and hostname on a fresh HTTPS connection for every
+request, including the ledger snapshot reads and authority rechecks. Local
+development can use the configured `http://127.0.0.1` gateway.
+This transport can operate without procfs and checks Node network diagnostics
+and TLS key logging before dispatch. See the linked transport documentation
+for startup configuration and limits on platforms without procfs.
+The financing entry and actions also refuse `NODE_TLS_REJECT_UNAUTHORIZED=0`
+during the request, including on loopback. The server refuses a submitted
+Agent option in offline mode before any network request. Permission checks,
+review and confirmation apply in both modes. Financing questions never write
+to the ledger.
 The change adds no dependencies and uses the repository's AGPL-3.0-or-later
 licence.
 
@@ -79,9 +86,9 @@ endpoint. They exercise redirects, role and tenant checks, private-view
 restrictions, and dispatch refusal before Auth and between ledger and evidence
 pages. They also cover navigation, prefetches, inbox action requests, cookie
 rotation, the separate layout and inbox membership reads, approval visibility
-by role, and successful source opens. Financing question tests cover offline and
-protected Auth, permission changes, and refusals before dispatch and between
-Supabase requests.
+by role, and successful source opens. Financing question tests cover verified
+offline Auth without procfs, strict Agent Auth, scoped membership and ledger
+reads, and refusals before dispatch and between Supabase requests.
 The existing isolated Supabase and browser suites cover RLS and browser
 navigation to a posted citation and a Compliance closure proposal. The inbox
 uses the existing Supabase configuration and dependencies under the project's
