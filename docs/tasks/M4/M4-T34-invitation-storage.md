@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T34-invitation-storage |
 | Base | milestone/M4 |
 | Depends on | T10, T13 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Follow journal storage with the exact T13 invitation scope.
+
+- in_progress — Bind guest verifiers to the immutable assignment and precise T13 scope with irreversible transitions. Use isolated rollback-only fixtures.
