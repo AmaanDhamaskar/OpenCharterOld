@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T38-pdf-values |
 | Base | milestone/M4 |
-| Depends on | T29 |
+| Depends on | T19, T29 |
 | Requirements | SIG-1, SIG-5, SIG-6 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Give source inspection and export checks a common byte reader for a narrow stati
 
 ## Scope
 
-Internal platform-neutral modules in packages/signing/src/pdf/ and focused tests. Follow decision 0028 and docs/signing-pdf.md. Keep parsing confined to isolated jobs when integrated. No package exports, new dependencies, secrets, network, process launcher, UI or production wiring. Use bounded synthetic inputs, fixed failures and no content diagnostics. Limit this task to direct PDF values, indirect references and docs/signing-pdf-values.md. File layout and streams follow separately.
+Internal platform-neutral modules in packages/signing/src/pdf/ and focused tests. Follow decision 0028 and docs/signing-pdf.md. Keep parsing confined to isolated jobs when integrated. No package exports, new dependencies, secrets, network, process launcher, UI or production wiring. Use bounded synthetic inputs, fixed failures and no content diagnostics. Limit this task to direct PDF values, indirect references and docs/signing-pdf-values.md. Reuse T19 PDF_SEAL_TOKEN_LENGTH in limits.ts for the shared byte bound. File layout and streams follow separately.
 
 ## May touch
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Build a shared bounded reader before structural validation.
+
+- todo — Use the single T19 reservation bound across T29 admission and value parsing.
