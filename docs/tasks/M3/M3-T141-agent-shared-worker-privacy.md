@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #384. Standalone operations must keep working without procfs. Queue fix 1 for caller-specific checks and T144 integration.
 
 - changes_requested — Round 1 requested changes. Queue fix 1 behind T144 and T139 to allow a small opt-in at overlapping worker call sites.
+
+- changes_requested — Fix 1 assigned at 7f60c71. Use T144 for Agent-only shared session requests. Keep standalone callers usable without procfs. Test the distinction.
