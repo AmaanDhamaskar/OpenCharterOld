@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Guard the worker side of current-only Vault citation review, including Auth and service requests.
 
 - in_progress — PR #391 workspace checks continue. The repository-wide scanner flagged the T147 synthetic fixture. Rerun secret scanning after T147's correction.
+
+- in_progress — PR #391 workspace verification continues. Full-history scan cleared on T147 at 663c28e. Recheck the failed secrets job on this PR.
