@@ -19,13 +19,15 @@ const sessionLength = 84;
 const maxCodeLifetimeMs = 10 * 60 * 1000;
 const maxSessionLifetimeMs = 15 * 60 * 1000;
 const invalidIssue = "Unable to issue guest credential.";
+const invalidKey = "Invalid guest credential key configuration.";
+const keyEncoding = /^[A-Za-z0-9+/]{43}=$/;
 
 const idSchema = z
   .string()
   .length(36)
   .regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
 const timeSchema = z.int().nonnegative();
-const encodedSecret = z.string().refine((value) => {
+const encoded32 = z.string().refine((value) => {
   if (value.length !== 43) return false;
   return Buffer.from(value, "base64url").toString("base64url") === value;
 });
@@ -52,9 +54,7 @@ const accessSchema = z.strictObject({
   challengeId: idSchema,
   expiresAt: timeSchema,
 });
-const challengeSchema = accessSchema.extend({
-  invitationVerifier: encodedSecret,
-});
+const challengeSchema = accessSchema.extend({ invitationVerifier: encoded32 });
 const accessFields = Object.keys(accessSchema.shape);
 const challengeFields = Object.keys(challengeSchema.shape);
 
@@ -73,10 +73,8 @@ function readFields(input: unknown, fields: readonly string[]) {
     throw new Error(invalidIssue);
   }
   const prototype: unknown = Object.getPrototypeOf(input);
-  if (
-    (prototype !== null && prototype !== Object.prototype) ||
-    Reflect.ownKeys(input).length !== fields.length
-  ) {
+  const isPlain = prototype === null || prototype === Object.prototype;
+  if (!isPlain || Reflect.ownKeys(input).length !== fields.length) {
     throw new Error(invalidIssue);
   }
 
@@ -120,68 +118,57 @@ function parseSession(credential: unknown) {
   if (typeof credential !== "string" || credential.length !== sessionLength) {
     return undefined;
   }
-  const [prefix, id, nonce, extra] = credential.split(".");
-  if (
-    prefix !== "gs1" ||
-    extra !== undefined ||
-    !idSchema.safeParse(id).success ||
-    !encodedSecret.safeParse(nonce).success
-  ) {
-    return undefined;
-  }
+  const fields = credential.split(".");
+  if (fields.length !== 3 || fields[0] !== "gs1") return undefined;
+  const id = fields[1];
+  const nonce = fields[2];
+  if (!idSchema.safeParse(id).success) return undefined;
+  if (!encoded32.safeParse(nonce).success) return undefined;
   return { id, nonce };
 }
 
-/** An untrusted locator for a lookup within the independently configured company. */
+/** An untrusted locator for a lookup in the configured company. */
 export function readGuestSessionId(credential: unknown): string | undefined {
   return parseSession(credential)?.id;
 }
 
-/** Worker-only. Load the dedicated deployment secret and pin its active version. */
+function readKey(configuredKey: string) {
+  const keyBytes = Buffer.from(configuredKey, "base64");
+  try {
+    if (keyBytes.toString("base64") !== configuredKey) {
+      throw new Error(invalidKey);
+    }
+    return createSecretKey(keyBytes);
+  } catch {
+    throw new Error(invalidKey);
+  } finally {
+    keyBytes.fill(0);
+  }
+}
+
+/** Load a dedicated deployment key in the worker. */
 export function loadGuestCredentials(keyVersion = 1) {
   const version = z.int().positive().safeParse(keyVersion);
-  const configuredKey = process.env.APP_SIGNING_GUEST_KEY;
-  if (
-    !version.success ||
-    !configuredKey ||
-    configuredKey.length !== 44 ||
-    !/^[A-Za-z0-9+/]{43}=$/.test(configuredKey)
-  ) {
-    throw new Error("Invalid guest credential key configuration.");
+  const secret = process.env.APP_SIGNING_GUEST_KEY;
+  if (!version.success || !secret || secret.length !== 44) {
+    throw new Error(invalidKey);
   }
+  if (!keyEncoding.test(secret)) throw new Error(invalidKey);
+  const key = readKey(secret);
   const activeKeyVersion = version.data;
-  const keyBytes = Buffer.from(configuredKey, "base64");
-  const key = (() => {
-    try {
-      if (keyBytes.toString("base64") !== configuredKey) {
-        throw new Error("Invalid encoding.");
-      }
-      return createSecretKey(keyBytes);
-    } catch {
-      throw new Error("Invalid guest credential key configuration.");
-    } finally {
-      keyBytes.fill(0);
-    }
-  })();
+  const domain = ["opencharter", "guest-credentials", formatVersion];
+  const prefix = [...domain, activeKeyVersion].join(":");
 
   function mac(purpose: MacPurpose, ...fields: string[]) {
-    const input = [
-      "opencharter",
-      "guest-credentials",
-      formatVersion,
-      activeKeyVersion,
-      purpose,
-      ...fields,
-    ];
-    return createHmac("sha256", key).update(input.join(":")).digest();
+    const input = [prefix, purpose, ...fields].join(":");
+    return createHmac("sha256", key).update(input).digest();
   }
 
   function matches(expected: Buffer, verifier: unknown) {
-    const parsed = encodedSecret.safeParse(verifier);
-    return (
-      parsed.success &&
-      timingSafeEqual(expected, Buffer.from(parsed.data, "base64url"))
-    );
+    const parsed = encoded32.safeParse(verifier);
+    if (!parsed.success) return false;
+    const actual = Buffer.from(parsed.data, "base64url");
+    return timingSafeEqual(expected, actual);
   }
 
   function codeMac(context: GuestChallengeContext, code: string) {
@@ -214,13 +201,8 @@ export function loadGuestCredentials(keyVersion = 1) {
           throw new Error(invalidIssue);
         }
         const nonce = randomBytes(secretBytes).toString("base64url");
-        const claims = [
-          "gi1",
-          activeKeyVersion,
-          scopeText(parsed),
-          expiry,
-          nonce,
-        ].join(".");
+        const header = ["gi1", activeKeyVersion, scopeText(parsed)];
+        const claims = [...header, expiry, nonce].join(".");
         const tag = mac("invitation-signature", claims).toString("base64url");
         const verifier = mac("invitation-verifier", claims);
         return {
@@ -232,7 +214,7 @@ export function loadGuestCredentials(keyVersion = 1) {
       }
     },
 
-    /** Authenticate the lookup scope against trusted deployment and flow settings. */
+    /** Prove the lookup scope against trusted company and flow settings. */
     verifyInvitation(
       credential: unknown,
       expectedCompanyId: string,
@@ -240,49 +222,28 @@ export function loadGuestCredentials(keyVersion = 1) {
       now: number,
     ) {
       try {
-        if (
-          typeof credential !== "string" ||
-          credential.length > maxInvitationLength
-        ) {
-          return undefined;
-        }
+        if (typeof credential !== "string") return undefined;
+        if (credential.length > maxInvitationLength) return undefined;
         const fields = credential.split(".");
-        if (
-          fields.length !== 11 ||
-          fields[0] !== "gi1" ||
-          fields[1] !== String(activeKeyVersion)
-        ) {
-          return undefined;
-        }
-        const [
-          companyId,
-          envelopeId,
-          reviewRevisionId,
-          assignmentId,
-          purpose,
-          attempt,
-          expiry,
-          nonce,
-          tag,
-        ] = fields.slice(2);
+        if (fields.length !== 11 || fields[0] !== "gi1") return undefined;
+        if (fields[1] !== String(activeKeyVersion)) return undefined;
+
+        const attempt = fields[7];
         const scope = scopeSchema.parse({
-          companyId,
-          envelopeId,
-          reviewRevisionId,
-          assignmentId,
-          purpose,
+          companyId: fields[2],
+          envelopeId: fields[3],
+          reviewRevisionId: fields[4],
+          assignmentId: fields[5],
+          purpose: fields[6],
           attemptId: attempt === "-" ? null : attempt,
         });
-        const expiresAt = timeSchema.parse(Number(expiry));
-        if (
-          scope.companyId !== expectedCompanyId ||
-          scope.purpose !== expectedPurpose ||
-          String(expiresAt) !== expiry ||
-          !active(expiresAt, now) ||
-          !encodedSecret.safeParse(nonce).success
-        ) {
-          return undefined;
-        }
+        if (scope.companyId !== expectedCompanyId) return undefined;
+        if (scope.purpose !== expectedPurpose) return undefined;
+        const expiresAt = timeSchema.parse(Number(fields[8]));
+        if (String(expiresAt) !== fields[8]) return undefined;
+        if (!active(expiresAt, now)) return undefined;
+        if (!encoded32.safeParse(fields[9]).success) return undefined;
+        const tag = fields[10];
         const claims = fields.slice(0, -1).join(".");
         if (!matches(mac("invitation-signature", claims), tag)) {
           return undefined;
@@ -315,10 +276,9 @@ export function loadGuestCredentials(keyVersion = 1) {
       try {
         const fields = readFields(context, challengeFields);
         const parsed = challengeSchema.parse(fields);
-        return (
-          active(parsed.expiresAt, now) &&
-          matches(codeMac(parsed, codeSchema.parse(code)), verifier)
-        );
+        if (!active(parsed.expiresAt, now)) return false;
+        const expected = codeMac(parsed, codeSchema.parse(code));
+        return matches(expected, verifier);
       } catch {
         return false;
       }
@@ -349,12 +309,11 @@ export function loadGuestCredentials(keyVersion = 1) {
     ) {
       try {
         const token = parseSession(credential);
+        if (!token) return false;
         const parsed = accessSchema.parse(readFields(context, accessFields));
-        return (
-          token !== undefined &&
-          active(parsed.expiresAt, now) &&
-          matches(sessionMac(parsed, token.id, token.nonce), verifier)
-        );
+        if (!active(parsed.expiresAt, now)) return false;
+        const expected = sessionMac(parsed, token.id, token.nonce);
+        return matches(expected, verifier);
       } catch {
         return false;
       }
