@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T149-inbox-entry |
 | Base | milestone/M3 |
 | Depends on | T140, T147, T148 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Resolve the approvals entry finding before the financing entry touches the same routing files.
+
+- in_progress — Guard the approvals inbox at proxy, layout and page entry. Preserve all existing role and tenant restrictions.
