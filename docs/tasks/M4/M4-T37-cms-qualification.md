@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #431 at 4031df3. Hosted run 52024153542 passed. Independent review assigned. Verify the detached seal profile, size rejection, keyless controls and private input handling.
 
 - changes_requested — Round 1 on PR #431. Private fixture diagnostics and collector-aware crash containment need explicit controls.
+
+- changes_requested — Fix 1 assigned at 4031df3. Keep diagnostics private. Add synthetic sentinel and collector tests covering fixture and verifier processes, using T23 protection before any sensitive input.
