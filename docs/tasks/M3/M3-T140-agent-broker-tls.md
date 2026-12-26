@@ -16,7 +16,7 @@ Resolve the second finding in [security audit round 2](../../reviews/M3-security
 
 ## Scope
 
-apps/web/lib/agent server-side broker and related Agent web transports, dedicated tests and docs/agent-web.md. Include the server-only evidence bindings in apps/web/app/(workspace)/[workspace]/approval-actions.tsx and compliance/_obligations/{reads,proposal-selection}.ts under that workspace, and focused tests. No shared auth or core package changes. Preserve the established history TLS checks.
+apps/web/lib/agent server-side broker and related Agent web transports, dedicated tests and docs/agent-web.md. Include the server-only evidence bindings in apps/web/app/(workspace)/[workspace]/approval-actions.tsx and compliance/_obligations/{reads,proposal-selection}.ts and the propose-mode server read in compliance/obligations/[obligationId]/page.tsx under that workspace, and focused tests. No shared auth or core package changes. Preserve the established history TLS checks.
 
 ## May touch
 
@@ -58,3 +58,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #386. Closure evidence pickers and approval actions still use unguarded reads. Prepare fix 2 with the necessary server call sites.
 
 - changes_requested — Fix 2 assigned at 82d31d6. Extend verified reads to both closure pickers and administrator review evidence, including replacements.
+
+- changes_requested — Fix 2 in progress. The proposal page opens the first evidence selection, so its server read also needs the verified transport. Keep standalone page reads unchanged.
