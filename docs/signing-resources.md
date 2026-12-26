@@ -94,10 +94,16 @@ artifact service. Updates and deletes are rejected, and statement triggers
 protect history from truncation.
 
 A later atomic review operation must validate the whole plan against its
-commitment, including complete routing and contiguous serial, document and field order.
-Enforce the final plan limits of 1–64 recipients, 1–32 documents and at
-most 1,024 fields in signing, with at least one signature field for every
-required signer and zero fields in secure send. Check for overlapping
+commitment, including complete routing and contiguous serial, document and
+field order. The storage and draft ceilings allow 1–64 recipients, 1–32
+documents and at most 1,024 fields. Apply the lowest bounds from the plan,
+[PDF processing profile](signing-pdf.md#isolation-and-bounds) and payload
+format at each stage. The current profile allows up to eight documents,
+128 pages per PDF and 200 pages per envelope, with additional byte and
+renderer limits.
+
+Require at least one signature field for every required signer and zero
+fields in secure send. Check for overlapping
 rectangles across all fields on the same page. Verify renderer fit and
 visibility in the authorized rendering context, which is the browser for
 sealed content. Require at least one grant per recipient and per document, a
