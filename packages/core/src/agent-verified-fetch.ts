@@ -11,13 +11,14 @@ import { hasUnsafeAgentNetworkDiagnostics } from "./agent-network-diagnostics.ts
 
 const readUrlHref = Object.getOwnPropertyDescriptor(URL.prototype, "href")?.get;
 const forEachHeader = Headers.prototype.forEach;
-const headerPairsSchema = z.array(z.tuple([z.string(), z.string()]));
-const headerRecordSchema = z.record(z.string(), z.string());
+// Use fixed validation messages without inspecting the type of rejected values.
+const requestText = z.string({ error: "Expected request text" });
+const headerPairsSchema = z.array(z.tuple([requestText, requestText]));
 
 const requestInitSchema = z.strictObject({
-  method: z.optional(z.string().regex(/^[A-Za-z]+$/)),
+  method: z.optional(requestText.regex(/^[A-Za-z]+$/)),
   headers: z.unknown().transform(snapshotHeaders).optional(),
-  body: z.string().nullish(),
+  body: requestText.nullish(),
   signal: z
     .custom<AbortSignal>(
       (value) =>
@@ -120,17 +121,18 @@ function snapshotHeaders(input: unknown) {
     throw unavailable();
   }
 
-  const record: Record<string, unknown> = Object.create(null);
+  const pairs: [string, unknown][] = [];
   for (const key of Reflect.ownKeys(input)) {
     if (
       typeof key !== "string" ||
+      key === "__proto__" ||
       !Object.prototype.propertyIsEnumerable.call(input, key)
     ) {
       throw unavailable();
     }
-    record[key] = dataProperty(input, key);
+    pairs.push([key, dataProperty(input, key)]);
   }
-  return new Headers(headerRecordSchema.parse(record));
+  return new Headers(headerPairsSchema.parse(pairs));
 }
 
 function parseRequestInit(init: unknown) {

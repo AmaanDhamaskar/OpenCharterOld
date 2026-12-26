@@ -114,6 +114,8 @@ it("rejects malformed header containers before dispatch", async () => {
   });
   const pair: [string, string] = ["Authorization", "Bearer fixture"];
   const pairs = [pair];
+  const objectValue = new Proxy({}, { getPrototypeOf: override });
+  const constructorValue = new Proxy(() => {}, { get: override });
   const containers: HeadersInit[] = [
     Object.create(Headers.prototype) as Headers,
     Object.create(Headers.prototype, {
@@ -126,6 +128,12 @@ it("rejects malformed header containers before dispatch", async () => {
     }),
     Object.defineProperty(pairs, Symbol.iterator, { get: override }),
     [Object.defineProperty(pair, "0", { get: override })],
+    Object.defineProperty({}, "__proto__", {
+      value: "fixture",
+      enumerable: true,
+    }),
+    { constructor: constructorValue } as unknown as HeadersInit,
+    [["Authorization", objectValue]] as unknown as HeadersInit,
   ];
 
   for (const headers of containers) {
@@ -196,6 +204,25 @@ it.each(["PO\u017FT", "POST ", "POST\n", ""])(
     expect(localFetch).not.toHaveBeenCalled();
   },
 );
+
+it("rejects non-string request fields without inspecting their type", async () => {
+  const localFetch = vi.fn();
+  vi.stubGlobal("fetch", localFetch);
+  const request = createAgentSupabaseFetch(localOrigin);
+  const override = vi.fn(() => {
+    throw new Error("fixture detail");
+  });
+  const value = new Proxy({}, { getPrototypeOf: override });
+
+  for (const init of [{ method: value }, { body: value }]) {
+    const result = request(endpoint, init as unknown as RequestInit);
+    await expect(result).rejects.toBeInstanceOf(TypeError);
+    await expect(result).rejects.toMatchObject(error);
+    await expect(result).rejects.not.toHaveProperty("cause");
+  }
+  expect(override).not.toHaveBeenCalled();
+  expect(localFetch).not.toHaveBeenCalled();
+});
 
 it("rejects hidden or dynamic request options before dispatch", async () => {
   const localFetch = vi.fn();
