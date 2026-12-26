@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T146-vault-citation-dispatch |
 | Base | milestone/M3 |
 | Depends on | T139, T141, T144 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Worker-side fix for audit 3 finding 1.
+
+- in_progress — Guard the worker side of current-only Vault citation review, including Auth and service requests.

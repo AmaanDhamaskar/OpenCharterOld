@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T147-agent-page-access |
 | Base | milestone/M3 |
 | Depends on | T140, T142, T143, T144, T145 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Web fix for audit 3 finding 2 including the related findings list.
+
+- in_progress — Guard the dedicated web routes and private finding evidence action. Cover history, the findings inbox and its source.
