@@ -54,13 +54,17 @@ disposable workers in a sandboxed, opaque-origin frame without app session acces
 pinned local assets. Use an enforcing CSP for the frame and workers that denies connections,
 external assets, forms and unrelated resource types. Keep parser code in workers without DOM
 or navigation access. Give the frame no pop-up, download or top-navigation permission, and
-restrict its allowed frame sources in the parent. Run
-without the stock PDF.js viewer, text or annotation layers, scripting, XFA, URL/range loading
-or remote font, CMap and Wasm fetching. Load the matched worker, approved runtime assets and
-content as local bytes. The trusted parent assigns message ports, checks the frame and job
-binding and constrains input, output types and sizes. Keep incoming source bytes out of the
-parent's DOM. Fail closed on CSP, worker or capability failures. Require an automated network
-denial probe on the actual packaged browser build before activation.
+restrict its allowed frame sources in the parent. Run without the stock PDF.js viewer, text
+or annotation layers, scripting, XFA, URL/range loading or remote font, CMap and Wasm fetching.
+Load the matched worker, approved runtime assets and content as local bytes. PDF.js can fall
+back to a same-thread fake worker after startup failure. In the frame, await the configured
+`PDFWorker.promise` within the startup deadline and verify its `port` is a native `Worker`
+from that frame before passing PDF bytes and that exact worker to `getDocument`. On failure,
+discard the worker and frame and return `processing_unavailable`. The trusted parent assigns
+message ports, checks the frame and job binding and constrains input, output types and sizes.
+Keep incoming source bytes out of the parent's DOM. Fail closed on CSP, worker or capability
+failures. Require the network denial and worker startup failure probes on the actual
+packaged browser build before activation. [PDF.js worker startup](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/display/api.js#L2155-L2264)
 
 Browser source admission needs a structural validation adapter for the supported single-revision
 subset. Cross-check the classic xref table, object offsets, unique keys, graph bounds and stream
@@ -120,6 +124,17 @@ enter server processing, storage, URLs, traces or the certificate boundary. Seal
 stays out of Vault ingestion, search, extraction, embeddings, analytics and Agent access.
 Disable any parser asset request to external hosts.
 
+The initial shared-key profile requires the current authorized sender and every required
+signer to have explicit document grants covering the entire sealed source and candidate set.
+Everyone intended to receive the shared passphrase must be authorized for every artifact it
+can decrypt. Field assignments grant no document access. Check these conditions against the
+same plan and grant versions in the browser before any sealed upload and on the server before
+accepting ciphertext. Reject an incompatible plan at admission. For example, if signer A may
+access only PDF A and signer B only PDF B, reject the envelope before uploading either PDF,
+creating guest invitations or sharing the passphrase. Require recorded approval of the exact
+reviewed revision and recheck the grants before artifact distribution or enabling the
+out-of-band passphrase handoff.
+
 1. **Review and collect.** The browser commits to the encrypted source set, exact reviewed
    envelope and ordered plan. Use a versioned canonical length-delimited encoding and random
    secret blinding for commitments that would otherwise expose guessable private values. Keep
@@ -136,24 +151,27 @@ Disable any parser asset request to external hosts.
    hashing. The marker stays encrypted before export so a hash of guessable content cannot be
    reproduced from server metadata alone. Define a finalization manifest with a version and
    seal purpose, company and envelope IDs, exact review revision and commitment, collected
-   event head, ordered opaque document IDs, their SHA-256 covered digests, encrypted candidate
-   versions, seal profile, certificate fingerprint and an expiring finalization nonce. This
-   is separate from signer or PDF plaintext. Require the current authorized sender and all
-   required signers to explicitly confirm that same manifest in their own authenticated
-   browser sessions. They decrypt, verify the candidate belongs to the pinned plan and
-   approvals, validate the candidate profile, recompute its digest and review the rendered
-   pages before confirmation. Retrieve the same frozen candidate for everyone. Changes to
-   versions, recipients, order, approval, events, digests or certificate selection require a
-   new finalization and fresh applicable confirmations. Retain the original draw inputs under
-   encryption and require confirmation for replacements.
+   event head, approved document grant versions, ordered opaque document IDs, their SHA-256
+   covered digests, encrypted candidate versions, seal profile, certificate fingerprint and
+   an expiring finalization nonce. Keep signer and PDF plaintext outside the manifest.
+   Require the current authorized sender and all required signers to explicitly confirm the
+   same manifest and ordered digest set in their own authenticated browser sessions. Before
+   releasing a candidate, verify the current common grants and the requester's exact document
+   grant, session, purpose and stage.
+   Each confirmer decrypts the same frozen set under those grants, checks it against the
+   pinned plan and approvals, validates the candidate profile, recomputes each digest and
+   reviews the rendered pages. Changes to versions, recipients, document grants, order,
+   approval, events, digests or certificate selection require a new finalization and fresh
+   applicable confirmations. A scope change also requires fresh admission and approval. Retain
+   the original draw inputs under encryption and require confirmation for replacements.
 3. **Issue only from recorded finalization.** The private worker takes an authorized job
    reference. A company-scoped transaction checks the immutable records under the envelope
    lock, including approval and current authority, guest purpose and fresh verification,
-   required confirmations, consent, order, recorded candidate, event head, expiry, revocation
-   and current certificate version. Recheck on claim and before publication. Treat the
-   stored one-time authorization as bound to the entire manifest and each ordered digest.
-   Resolve the certificate and valid digest from that authorization. The public exchange
-   offers no key selection, CMS attributes, algorithm, generic digest, signature or
+   required confirmations, consent, order, recorded candidate, event head, expiry, revocation,
+   current common document grants and current certificate version. Recheck on claim and
+   before publication. Bind the stored one-time authorization to the entire manifest and each
+   ordered digest. Resolve the certificate and valid digest from that authorization. The public
+   exchange offers no key selection, CMS attributes, algorithm, generic digest, signature or
    key-operation endpoint. Reject stale, replayed, omitted, duplicated and swapped documents
    and cross-envelope or cross-company requests. Use a dedicated document-seal key, separate
    from other purposes. Render only bounded CMS responses and expose the derived receipt only
@@ -167,11 +185,14 @@ Disable any parser asset request to external hosts.
    browser-reported whole-file hash against the receipt. Bind final authenticated encryption
    to the receipt, PDF identity and manifest. Atomically publish one authorized envelope
    completion and the ordered final ciphertext versions only when every file has an eligible
-   receipt. Store retry receipts and protect authorized event and export reads. Keep partial
-   or revoked results unreachable by the service. Revocation prevents subsequent issuance or
-   service delivery. Copies already released remain available to their holders. On download the browser checks the encrypted artifact's
-   context and the recorded hash, then independently checks PDF coverage, CMS integrity and
-   the expected certificate. Only display a locally verified result after these checks pass.
+   receipt and the exact approved common grants still hold. Recheck current document and
+   purpose grants under the envelope lock at publication and at each artifact release. A
+   revoked or narrowed grant blocks release for the attempt, including retry delivery. Store
+   retry receipts and enforce grants on event and export reads. Keep partial or revoked results
+   unreachable by the service. Copies already released remain available to their holders.
+   On download the browser checks the encrypted artifact's context and the recorded hash,
+   then independently checks PDF coverage, CMS integrity and the expected certificate. Only
+   display a locally verified result after these checks pass.
 
 The server can attest current authorization and recorded approval, email-code authentication,
 consent and signature confirmations, the exact commitments and ciphertext revisions received,
@@ -256,8 +277,8 @@ result codes and synthetic fixture descriptions.
 | Source inspection and authoring | Compare server and browser on a supported static control. Render rotated and cropped pages, multiple documents in order, all five field kinds, parallel and ordered signers and boundary coordinates. Reject source forms, existing signatures, encrypted and incremental PDFs, malformed xref and duplicate objects, active content, incorrect MIME, oversized images, bomb streams, timeout, network attempts, substituted pages and inconsistent field assignments. Test actual no-network and filesystem confinement with the worker image and the browser build. |
 | Certificate and output | Exercise self-signed integrity with unknown default trust, explicit leaf pin, a separate approved chain, wrong trust root, mismatch on import, rotation during a job, wrong key usage, expiry and simulated revocation evidence. Open a real exported static PDF and verify current-file coverage with pyHanko and the detached CMS with OpenSSL. Confirm the browser independently reaches the same integrity status on valid exports. |
 | Tampering | Modify a covered page or field, the CMS bytes, padding and range offsets. Reject a second unsigned revision, truncation, appended payload, omission or reordering in a multi-document export and substitution of a seal from another document. Test a valid earlier signature after an incremental update and require current-file rejection. Alter an audit event and require chain validation to fail. |
-| Sealed access and finalization | Complete a sealed export in isolated Chromium against local Supabase with disposable certificates and authenticated synthetic signers. Prove the database plus master key cannot decrypt it. Capture only fixed privacy assertions that the parser frame makes no requests and the server receives ciphertext and scoped commitments instead of PDF, values or keys. Deny wrong-company, wrong-purpose, stale, replayed or missing evidence, swapped document hashes, altered recipients, post-approval edits and arbitrary digest submissions. Test concurrent issuance, abort halfway through multiple documents, retry and ciphertext tampering. Require no partial publication and local verification failure on an unrelated artifact. |
-| Runtime compatibility | Repeat the offline fixtures in Node 24 on Linux x86-64 and arm64 with the intended worker image, and in the pinned Chromium and supported browser builds on a secure origin. Exercise worker asset loading, the output parser, bounded resources, the certificate chain and setup, CSP and lifecycle cleanup. Run a pinned image with network disabled for the PDF lane. The existing Ubuntu hosted workflow checks project health and its current database/browser paths. Future PDF-specific fixtures must be provisioned and exercised separately. |
+| Sealed access and finalization | Complete a sealed export in isolated Chromium against local Supabase with disposable certificates and authenticated synthetic signers. Prove the database plus master key cannot decrypt it. Capture only fixed privacy assertions that the parser frame makes no requests and the server receives ciphertext and scoped commitments instead of PDF, values or keys. Deny wrong-company, wrong-purpose, stale, replayed or missing evidence, swapped document hashes, altered recipients, post-approval edits and arbitrary digest submissions. Test a shared two-PDF set where both signers have both document grants and each has fields on a separate PDF. Deny two PDFs with disjoint document grants before ciphertext upload, invitations or passphrase sharing. Revoke or narrow one grant after approval and after confirmation in separate cases. Deny candidate or final artifact release and retry delivery, and prevent any pending completion. Test concurrent issuance, abort halfway through multiple documents, retry and ciphertext tampering. Require no partial publication and local verification failure on an unrelated artifact. |
+| Runtime compatibility | Repeat the offline fixtures in Node 24 on Linux x86-64 and arm64 with the intended worker image, and in the pinned Chromium and supported browser builds on a secure origin. Exercise worker asset loading, the output parser, bounded resources, the certificate chain and setup, CSP and lifecycle cleanup. In the packaged browser build, run a valid PDF with the worker asset available as a positive control. Then force native worker startup to fail in a fresh frame while the local module remains available to the fake-worker path. Require the fixed `processing_unavailable` failure, no PDF bytes passed to PDF.js, no same-thread parsing or rendering and no candidate output. Run a pinned image with network disabled for the PDF lane. The existing Ubuntu hosted workflow checks project health and its current database/browser paths. Future PDF-specific fixtures must be provisioned and exercised separately. |
 
 Run frozen install, lint, typecheck, unit tests and offline evals through the current workflow
 for this documentation change. When implementing the feature, run the matrix and the isolated
