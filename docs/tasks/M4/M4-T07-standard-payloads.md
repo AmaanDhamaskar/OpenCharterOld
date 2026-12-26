@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T07-standard-payloads |
 | Base | milestone/M4 |
 | Depends on | T05 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #408 at 31a05fd. Hosted run 51969409062 passed. Independent review assigned. Verify five standard purposes, byte limits, context authentication and mode isolation.
 
 - in_review — APPROVE. Hosted run 51969409062 passed. Round 1 approved. Standard encryption binds five purposes to exact company, envelope, review, resource and key version.
+
+- done — PR #408 squash-merged at 3b8dcb2. Round 1 approved. Standard encryption binds five purposes to exact company, envelope, review, resource and key version.
