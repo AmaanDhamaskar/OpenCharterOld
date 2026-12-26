@@ -486,7 +486,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T17](M4/M4-T17-field-submissions.md) | Validate one signer's completed fields | todo | `task/M4-T17-field-submissions` | 0 | Bind all five entered field kinds to a single signer. |
 | [M4-T18](M4/M4-T18-issuer-runtime.md) | Qualify the pinned OpenSSL runtime for signing | done | `task/M4-T18-issuer-runtime` | 1 | PR #411 squash-merged at 15f8d14. Round 1 approved. Verified the pinned build and static linkage on Linux x86-64. Arm64 qualification remains in the deployment matrix. |
 | [M4-T19](M4/M4-T19-seal-reservation.md) | Encode and verify the exact PDF seal reservation | todo | `task/M4-T19-seal-reservation` | 0 | Agree on exact bytes for the unencrypted PDF signature token. |
-| [M4-T20](M4/M4-T20-sealed-resource-bindings.md) | Separate sealed sources, renditions and candidates | todo | `task/M4-T20-sealed-resource-bindings` | 0 | Bind candidate and review artifact categories after the sealed profile is reconciled. |
+| [M4-T20](M4/M4-T20-sealed-resource-bindings.md) | Separate sealed sources, renditions and candidates | todo | `task/M4-T20-sealed-resource-bindings` | 0 | Keep shared PDF handling separate from T30 private submissions. Preserve the older primitive without exposing private data through it. |
 | [M4-T21](M4/M4-T21-document-storage.md) | Bind reviewed documents to exact recipient grants | todo | `task/M4-T21-document-storage` | 0 | Document and grant migration follows recipient storage. |
 | [M4-T22](M4/M4-T22-field-storage.md) | Constrain field assignments to granted documents | todo | `task/M4-T22-field-storage` | 0 | Field constraints follow exact recipient grants. |
 | [M4-T23](M4/M4-T23-instance-certificate.md) | Prepare an instance document seal certificate offline | in_review | `task/M4-T23-instance-certificate` | 0 | PR #415 at 80aa343. Hosted run 51981815448 passed. Independent review assigned. Review private descriptors, credential custody, setup isolation and no-replace publishing. Rerun signing and workspace. |
@@ -496,6 +496,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T27](M4/M4-T27-director-roster.md) | Verify a consent review against current director appointments | todo | `task/M4-T27-director-roster` | 0 | Check the same authority snapshot across review, signing and completion. |
 | [M4-T28](M4/M4-T28-standard-artifacts.md) | Bind standard review and candidate PDF bytes to separate purposes | todo | `task/M4-T28-standard-artifacts` | 0 | Implement the standard counterparts to T20 for reviewed and candidate bytes. |
 | [M4-T29](M4/M4-T29-pdf-limits.md) | Enforce PDF input and output limits for each reviewed set | todo | `task/M4-T29-pdf-limits` | 0 | Share the resolved processing ceilings across the private and browser paths. |
+| [M4-T30](M4/M4-T30-private-submissions.md) | Keep each sealed signer’s private submission separate from the shared PDFs | todo | `task/M4-T30-private-submissions` | 0 | Apply the separate key requirement from T11 review to private input records. |
 
 ## Local verification environment
 

@@ -29,7 +29,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 ## Acceptance criteria
 
 - [ ] Bind separate purposes for the original, normalized review rendition, field submission, frozen candidate and released final file. Supply authorized immutable context outside ciphertext. Keep tenant, revision, resource and exact finalization bindings unambiguous. Preserve compatibility with the accepted profile for earlier purposes. Prevent aliasing and downgrade.
-- [ ] Apply the smaller of the documented PDF and payload limits before expensive work. Require fresh immutable artifact IDs. Document exactly which bindings require later authenticated metadata and receipt checks. No shared content key for restricted evidence.
+- [ ] Apply the smaller of the documented PDF and payload limits before expensive work. Require fresh immutable artifact IDs. Document exactly which bindings require later authenticated metadata and receipt checks. No shared content key for restricted evidence or private submissions. Retain the earlier primitive for compatibility. The new shared PDF path must exclude private submission purposes. T30 handles the independent signer secret.
 - [ ] Verify independent wrapping and recovery, all cross-purpose denials with coincident IDs, revision changes, changed authorization contexts, malformed inputs, wrong keys, upper bounds and unchanged recovery of existing profile 1 data. No new dependencies or sensitive failure output.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Bind candidate and review artifact categories after the sealed profile is reconciled.
+
+- todo — Keep shared PDF handling separate from T30 private submissions. Preserve the older primitive without exposing private data through it.
