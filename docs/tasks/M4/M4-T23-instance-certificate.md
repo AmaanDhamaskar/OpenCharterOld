@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T23-instance-certificate |
 | Base | milestone/M4 |
 | Depends on | T18 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #415. Verify actual staged output and enforce the documented private file modes even with inherited default ACLs.
 
 - changes_requested — Fix 2 assigned at 997bdaf. Check the complete staged bundle and public leaf before publication. Exercise exporter success with corrupt output and explicit owner-only modes under a default ACL. Retain all round 1 protections.
+
+- in_review — PR #415 at 1066da2. Hosted run 51991632433 passed. Independent review assigned. Check complete staged verification before publication, private file modes and prior protections.
