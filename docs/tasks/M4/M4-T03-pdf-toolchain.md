@@ -68,3 +68,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #403 at e9e4e2c. Hosted run 51960916579 passed. Independent review assigned. Round 4 checks issuer evidence for the exact PDF, parser and renderer readiness, and the pinned verifier runtime.
 
 - changes_requested — Round 4 on PR #403. Authenticate the exact serialized signature token in addition to the covered bytes.
+
+- changes_requested — Rewritten task fix 1 assigned at e9e4e2c. Have the issuer commit to the complete canonical reserved token at issuance. Verify it on download alongside the covered bytes. Test distinct valid issuances over identical covered data.
