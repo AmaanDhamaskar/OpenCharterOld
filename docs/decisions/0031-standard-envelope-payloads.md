@@ -2,9 +2,9 @@
 
 | Field      | Value      |
 | ---------- | ---------- |
-| Status     | proposed   |
-| Date       | 2026-12-26 |
-| Decided by | pending    |
+| Status | accepted |
+| Date | 2026-12-26 |
+| Decided by | Orchestrator after [M4-T07 review](../reviews/tasks/M4-T07.md) |
 
 ## Context
 
