@@ -31,12 +31,6 @@ const requestLimits = {
   complete_document_extraction_job: 33 * 1024 * 1024,
 } as const;
 
-const agentVaultReads = new Set<keyof typeof requestLimits>([
-  "get_document_extraction_status",
-  "read_document_extraction_derivative",
-  "read_document_term_decisions",
-]);
-
 export type ServiceRpcError =
   | "inaccessible"
   | "denied"
@@ -213,6 +207,7 @@ function containsCredential(value: unknown, credential: string): boolean {
 export function createServiceRpcTransport(
   env: NodeJS.ProcessEnv,
   timeoutMs = defaultTimeoutMs,
+  agentProtected = false,
 ): ServiceRpcTransport | null {
   const origin = parseOrigin(env.NEXT_PUBLIC_SUPABASE_URL);
   const credential = env.SUPABASE_SERVICE_ROLE_KEY;
@@ -256,12 +251,8 @@ export function createServiceRpcTransport(
       // The lease timer cannot fire while request preparation runs synchronously.
       if (performance.now() >= deadline || call.canDispatch?.() === false)
         return failure("unavailable");
-      if (
-        agentVaultReads.has(call.procedure) &&
-        hasUnsafeAgentNetworkDiagnostics()
-      ) {
+      if (agentProtected && hasUnsafeAgentNetworkDiagnostics())
         return failure("unavailable");
-      }
       const pending = post(endpoint, credential, body, length, signal);
       outgoing = pending.outgoing;
       response = await pending.response;

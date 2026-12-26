@@ -63,8 +63,8 @@ export function createAssistantHistoryResourceCheck({
   env: NodeJS.ProcessEnv;
   companyKeys?: Pick<CompanyKeyWrapper, "unwrapCompanyKey">;
 }) {
-  const authorize = createSupabaseEquityAuthorizer(env);
-  const transport = getVaultSessionTransport(env);
+  const authorize = createSupabaseEquityAuthorizer(env, "agent");
+  const transport = getVaultSessionTransport(env, "agent");
   const compliance = createComplianceTransport(env);
   if (!authorize || !transport || !compliance) return null;
 

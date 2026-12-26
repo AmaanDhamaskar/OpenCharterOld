@@ -63,24 +63,27 @@ support full Equity pages and the vault metadata lookahead.
 
 ## Shared worker transports
 
-The actor's Auth and membership checks in Vault and Equity, Vault history
-title checks, and the journal and history Auth checks use shared worker
-transports. Vault page and search reads also use the shared service-role
-transport for extraction status, audited derivatives and term decisions.
-These exchanges check the worker's diagnostics immediately before dispatch
-and use their existing unavailable responses when a check fails. The Core
-Equity ledger reader issues its own requests for the ledger snapshot.
+The Agent worker uses the [verified Agent Supabase transport](agent-https.md)
+for inherited Auth, membership and document reads. These include journal and
+history session verification, Vault history titles, closure evidence checks
+and actor authorization in the assistant, private route and record readers.
+Agent Vault page and search readers opt into the diagnostics guard on the
+shared native service-role RPC transport for extraction status, audited
+derivatives and term decisions. The worker selects these protections when it
+constructs each adapter. Guard failures use the existing unavailable responses.
+The Core Equity ledger reader issues its own requests for the ledger snapshot.
 
-Use HTTPS with a trusted certificate for remote Supabase. The shared native
-RPC clients require certificate verification explicitly. The shared session
-fetch refuses HTTPS when `NODE_TLS_REJECT_UNAUTHORIZED=0`. Plain HTTP
-continues to work only on `127.0.0.1` for local development. The existing
-response limits apply to all of these exchanges.
+Use HTTPS with a trusted certificate for remote Supabase. Protected session
+fetch opens a fresh verified connection for each HTTPS request and refuses
+`NODE_TLS_REJECT_UNAUTHORIZED=0`. The shared native RPC clients require
+certificate verification explicitly. Plain HTTP is limited to `127.0.0.1`
+for local development. The existing response limits apply.
 
-Run these transports on Linux with readable `/proc/self/environ`. Start the
-worker with Node network diagnostics and TLS key logging disabled and leave
-them off while it runs. These settings also apply to standalone Vault and
-Equity operations that use the same Auth, membership or Vault read exchanges.
+Run the protected Agent operations on Linux with readable `/proc/self/environ`.
+Start the worker with Node network diagnostics and TLS key logging disabled
+and leave them off while it runs. Standalone Vault, Equity and scenario
+operations keep their independent transport configuration and can run without
+procfs, including in a worker that also serves Agent requests.
 [Agent network diagnostics](agent-privacy.md#network-diagnostics)
 
 The readers use Node.js 24 and existing OpenCharter worker, Core, Equity,

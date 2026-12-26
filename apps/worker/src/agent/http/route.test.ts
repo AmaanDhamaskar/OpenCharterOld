@@ -331,7 +331,9 @@ describe("private agent run route", () => {
       );
       const cert = readFileSync(certPath, "utf8");
       const key = readFileSync(keyPath);
-      const warmPath = "/auth/v1/user";
+      const warmPath = "/probe";
+      const authPath = "/auth/v1/user";
+      const membershipPath = "/rest/v1/memberships";
       const registrationPath = "/rest/v1/rpc/verify_agent_run_registration";
       const finalPath = "/rest/v1/rpc/read_agent_run";
       const requests: { path: string; credentials: boolean }[] = [];
@@ -348,6 +350,26 @@ describe("private agent run route", () => {
           response.writeHead(204).end();
           return;
         }
+        response.setHeader("Content-Type", "application/json");
+        if (path === authPath) {
+          response.end(JSON.stringify({ id: userId, is_anonymous: false }));
+          return;
+        }
+        if (path.startsWith(membershipPath + "?")) {
+          response.end(
+            JSON.stringify([
+              {
+                company_id: companyId,
+                user_id: userId,
+                id: membershipId,
+                updated_at: membershipUpdatedAt.replace("Z", "+00:00"),
+                role: "member",
+                workspace_scopes: ["compliance"],
+              },
+            ]),
+          );
+          return;
+        }
         const status = path === registrationPath ? "queued" : "succeeded";
         const data = JSON.stringify([
           {
@@ -358,18 +380,18 @@ describe("private agent run route", () => {
             created_at: membershipUpdatedAt,
           },
         ]);
-        response.setHeader("Content-Type", "application/json");
         response.end(data);
       });
       key.fill(0);
       await once(peer.listen(0, "127.0.0.1"), "listening");
       const { port } = peer.address() as AddressInfo;
       const origin = "https://127.0.0.1:" + port;
-      const supabase = createAgentRouteSupabase({
+      const env = {
         NEXT_PUBLIC_SUPABASE_URL: origin,
         NEXT_PUBLIC_SUPABASE_ANON_KEY: "fictional-anon",
         SUPABASE_SERVICE_ROLE_KEY: "fictional-service",
-      });
+      };
+      const supabase = createAgentRouteSupabase(env);
       if (!supabase) throw new Error("Test gateway setup failed.");
       const signal = new AbortController().signal;
       const accessToken = token();
@@ -385,6 +407,36 @@ describe("private agent run route", () => {
       setDefaultCACertificates([...defaultCAs, cert]);
       const recheck = await register();
       await recheck("succeeded");
+
+      authorizer.mockRestore();
+      const withSession = createAgentRouteSupabase(env);
+      if (!withSession) throw new Error("Test session setup failed.");
+      const registerWithSession = () =>
+        withSession.confirmRegistration(
+          request,
+          accessToken,
+          sessionId,
+          signal,
+        );
+      const recheckWithSession = await registerWithSession();
+      await recheckWithSession("succeeded");
+      const trustedPaths = requests.map(({ path, credentials }) => ({
+        path: path.split("?")[0],
+        credentials,
+      }));
+      expect(trustedPaths).toEqual(
+        [
+          registrationPath,
+          finalPath,
+          authPath,
+          membershipPath,
+          registrationPath,
+          authPath,
+          membershipPath,
+          finalPath,
+        ].map((path) => ({ path, credentials: true })),
+      );
+      requests.length = 0;
       setDefaultCACertificates(defaultCAs);
 
       vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
@@ -397,9 +449,9 @@ describe("private agent run route", () => {
       const unavailable = { message: "Agent Supabase request unavailable" };
       await expect(recheck("succeeded")).rejects.toMatchObject(unavailable);
       await expect(register()).rejects.toMatchObject(unavailable);
+      await expect(recheckWithSession("succeeded")).rejects.toThrow();
+      await expect(registerWithSession()).rejects.toThrow();
       expect(requests).toEqual([
-        { path: registrationPath, credentials: true },
-        { path: finalPath, credentials: true },
         { path: warmPath, credentials: false },
         { path: warmPath, credentials: false },
       ]);

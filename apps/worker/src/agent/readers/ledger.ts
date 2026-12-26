@@ -25,8 +25,8 @@ export function createAgentLedgerReader(
   active: BoundAgentReadSession,
   revision: string,
 ) {
-  const authorize = createSupabaseEquityAuthorizer(env);
-  const transport = getVaultSessionTransport(env);
+  const authorize = createSupabaseEquityAuthorizer(env, "agent");
+  const transport = getVaultSessionTransport(env, "agent");
   if (!authorize || !transport) return null;
   const { companyId, userId, membershipId, membershipUpdatedAt } = grant;
 

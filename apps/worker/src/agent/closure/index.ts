@@ -74,9 +74,9 @@ export function createWorkerClosure(
   const journal = createAgentJournal(options);
   const guard = createAgentInvocationGuard(env);
   const proposer = createAgentClosureProposer({ env });
-  const authorize = createSupabaseEquityAuthorizer(env);
+  const authorize = createSupabaseEquityAuthorizer(env, "agent");
   const reader = createComplianceReader(env);
-  const readEvidence = createVaultSessionRequest(env);
+  const readEvidence = createVaultSessionRequest(env, "agent");
   if (!journal || !guard || !proposer || !authorize || !reader || !readEvidence)
     return null;
 

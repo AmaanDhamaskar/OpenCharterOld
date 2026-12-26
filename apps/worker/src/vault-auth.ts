@@ -1,4 +1,4 @@
-import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent-network-diagnostics";
+import { createAgentSupabaseFetch } from "@opencharter/core/server/agent-verified-fetch";
 import { z } from "zod";
 import type { VaultAuthorizer } from "./vault.ts";
 
@@ -17,21 +17,25 @@ const memberships = z
   )
   .max(1);
 
+export type VaultSessionMode = "standalone" | "agent";
+type SessionJsonDecoder = (text: string, headers: Headers) => unknown;
+
 async function fetchSupabase(
+  send: typeof fetch,
   url: URL,
   publicKey: string,
   accessToken: string,
   signal: AbortSignal,
+  decodeJson: SessionJsonDecoder,
 ) {
   signal.throwIfAborted();
   if (
-    hasUnsafeAgentNetworkDiagnostics() ||
-    (url.protocol === "https:" &&
-      process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0")
+    url.protocol === "https:" &&
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0"
   ) {
     return { status: 503 };
   }
-  const response = await fetch(url, {
+  const response = await send(url, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
       apikey: publicKey,
@@ -71,11 +75,11 @@ async function fetchSupabase(
       bytes.set(value, size);
       size += value.byteLength;
     }
-    const data: unknown = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-        bytes.subarray(0, size),
-      ),
-    );
+    const text = new TextDecoder("utf-8", {
+      fatal: true,
+      ignoreBOM: true,
+    }).decode(bytes.subarray(0, size));
+    const data = decodeJson(text, response.headers);
     return { status: 200, data };
   } finally {
     await reader.cancel().catch(() => undefined);
@@ -85,7 +89,11 @@ async function fetchSupabase(
 type VaultSessionPath =
   "/auth/v1/user" | "/rest/v1/memberships" | "/rest/v1/documents";
 
-export function getVaultSessionTransport(env: NodeJS.ProcessEnv) {
+export function getVaultSessionTransport(
+  env: NodeJS.ProcessEnv,
+  mode: VaultSessionMode = "standalone",
+  decodeJson: SessionJsonDecoder = (text) => JSON.parse(text),
+) {
   const configuredOrigin = env.NEXT_PUBLIC_SUPABASE_URL;
   const publicKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const match = originPattern.exec(configuredOrigin ?? "");
@@ -104,6 +112,8 @@ export function getVaultSessionTransport(env: NodeJS.ProcessEnv) {
     return null;
   const origin = URL.parse(configuredOrigin);
   if (!origin) return null;
+  const send =
+    mode === "agent" ? createAgentSupabaseFetch(origin.origin) : null;
 
   const request = (
     path: VaultSessionPath,
@@ -113,13 +123,25 @@ export function getVaultSessionTransport(env: NodeJS.ProcessEnv) {
   ) => {
     const url = new URL(path, origin);
     if (params) url.search = params.toString();
-    return fetchSupabase(url, publicKey, accessToken, signal);
+    const response = fetchSupabase(
+      send ?? fetch,
+      url,
+      publicKey,
+      accessToken,
+      signal,
+      decodeJson,
+    );
+    return send ? response.catch(() => ({ status: 503 })) : response;
   };
   return { url: origin.origin, key: publicKey, request };
 }
 
-export function createVaultSessionRequest(env: NodeJS.ProcessEnv) {
-  return getVaultSessionTransport(env)?.request ?? null;
+export function createVaultSessionRequest(
+  env: NodeJS.ProcessEnv,
+  mode?: VaultSessionMode,
+  decodeJson?: SessionJsonDecoder,
+) {
+  return getVaultSessionTransport(env, mode, decodeJson)?.request ?? null;
 }
 
 export function createSupabaseVaultAuthorizer(

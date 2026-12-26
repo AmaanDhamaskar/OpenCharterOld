@@ -1,15 +1,13 @@
 import { request as requestHttp, type IncomingMessage } from "node:http";
 import { request as requestHttps } from "node:https";
 import { z } from "zod";
-import {
-  parseEquityRpcOrigin,
-  sendScenarioSupabase,
-} from "../../equity-rpc-transport.ts";
+import { parseEquityRpcOrigin } from "../../equity-rpc-transport.ts";
 import { verifyEquityUser } from "../../equity-session.ts";
 import {
   isServiceCredential,
   jwtPayload,
 } from "../../holder-replay/transport.ts";
+import { createVaultSessionRequest } from "../../vault-auth.ts";
 import {
   decodeIntegerRpcJson,
   decodeKeyRpcJson,
@@ -105,6 +103,25 @@ export async function readRows(
   return { rows: rows as unknown[], bodyBytes: size };
 }
 
+function decodeAuthReply(text: string, headers: Headers) {
+  const range = headers.get("content-range");
+  const preference = headers.get("preference-applied");
+  const length = headers.get("content-length");
+  if (
+    !jsonType.test(headers.get("content-type") ?? "") ||
+    (range !== null && range !== "0-0/*") ||
+    (preference !== null && preference.trim() !== "tx=commit") ||
+    headers.has("trailer") ||
+    (length !== null &&
+      (headers.has("transfer-encoding") ||
+        !/^\d+$/u.test(length) ||
+        Number(length) !== Buffer.byteLength(text)))
+  ) {
+    throw new Error();
+  }
+  return decodeUniqueJson(text);
+}
+
 export function createJournalTransport(env: NodeJS.ProcessEnv) {
   const origin = parseEquityRpcOrigin(env.NEXT_PUBLIC_SUPABASE_URL);
   const publicKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -124,29 +141,15 @@ export function createJournalTransport(env: NodeJS.ProcessEnv) {
   ) {
     return null;
   }
+  const request = createVaultSessionRequest(env, "agent", decodeAuthReply);
+  if (!request) return null;
 
   return {
     async verifyUser(token: string, userId: string, signal: AbortSignal) {
       if (token.includes(service) || token.includes(publicKey)) {
         throw new AgentJournalDenied();
       }
-      const verified = await verifyEquityUser(
-        async () => {
-          const { status, bytes } = await sendScenarioSupabase(
-            origin,
-            token,
-            publicKey,
-            "user",
-            undefined,
-            signal,
-          );
-          const data = bytes ? decodeUniqueJson(utf8.decode(bytes)) : undefined;
-          return { status, data };
-        },
-        token,
-        userId,
-        signal,
-      );
+      const verified = await verifyEquityUser(request, token, userId, signal);
       if (verified.status === 401 || verified.status === 403) {
         throw new AgentJournalDenied();
       }

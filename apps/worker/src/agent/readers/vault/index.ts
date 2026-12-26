@@ -42,7 +42,7 @@ export function createVaultAnswerReaders(
   accessToken: string,
   companyKeys: Pick<CompanyKeyWrapper, "unwrapCompanyKey">,
 ) {
-  const rpc = createCommitOnlyVaultServiceRpc(env);
+  const rpc = createCommitOnlyVaultServiceRpc(env, { agent: true });
   if (!rpc) return null;
   const selection = createVaultSelection(env, grant, accessToken);
   if (!selection) return null;

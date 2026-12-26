@@ -92,11 +92,13 @@ export type VaultServiceRpc = <Shape extends z.ZodRawShape>(
 
 export function createCommitOnlyVaultServiceRpc(
   env: NodeJS.ProcessEnv = process.env,
+  options?: { agent?: true },
 ): VaultServiceRpc | null {
   // The operator verifies the exact gateway used by the RPC transport.
   const gateway = env.AGENT_VAULT_COMMIT_ONLY_GATEWAY;
   if (!gateway || gateway !== env.NEXT_PUBLIC_SUPABASE_URL) return null;
   return createVaultServiceRpc(env, undefined, {
+    ...options,
     checkTransactionPreference: true,
   });
 }
@@ -104,9 +106,9 @@ export function createCommitOnlyVaultServiceRpc(
 export function createVaultServiceRpc(
   env: NodeJS.ProcessEnv = process.env,
   timeoutMs?: number,
-  options?: { checkTransactionPreference: boolean },
+  options?: { checkTransactionPreference: boolean; agent?: true },
 ): VaultServiceRpc | null {
-  const transport = createServiceRpcTransport(env, timeoutMs);
+  const transport = createServiceRpcTransport(env, timeoutMs, options?.agent);
   if (!transport) return null;
 
   return async (identity, input, resultSchema, signal) => {

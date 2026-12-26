@@ -57,7 +57,7 @@ export function createWorkerAssistant(options: WorkerOptions) {
   const { env, companyKeys, interpretFinancingOffline } = options;
   const journal = createAgentJournal(options);
   const guard = createAgentInvocationGuard(env);
-  const authorize = createSupabaseEquityAuthorizer(env);
+  const authorize = createSupabaseEquityAuthorizer(env, "agent");
   const transport = createComplianceTransport(env);
   if (!journal || !guard || !authorize || !transport) return null;
 
