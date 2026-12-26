@@ -30,6 +30,31 @@ after expiry, and preserve its original consumption timestamp. Stored times cann
 predate the preceding lifecycle event or lie in the future. The table retains
 invalidated rows.
 
+## Challenges
+
+The private `opencharter_private.signing_guest_challenges` table stores a
+challenge UUID, its scoped code verifier and the timestamps and count needed to
+enforce single use. The tenant-qualified invitation reference fixes the exact
+envelope, immutable review, assignment, purpose, attempt and credential
+versions for the lifetime of the challenge. Insertion requires a consumed
+invitation that has neither been superseded nor revoked. The invitation expiry
+applies to its redemption. The challenge has its own expiry.
+
+The database stamps issuance. The exclusive expiration must be a whole UTC
+millisecond, strictly after issuance and at most ten minutes later. The verifier
+is a unique canonical 32-byte Base64url value. Derive it with the existing ADR 0034
+helper using the exact invitation verifier, scope, challenge UUID and expiry.
+Keep the code in the transient delivery and verification paths.
+
+A challenge starts with zero failures. Each failed verification adds one,
+through five. Expiry or the fifth failure ends verification eligibility. A valid
+challenge can be consumed once. Revocation can also retire an expired, exhausted
+or consumed challenge and preserves its count and original consumption time.
+Retained rows keep their original UUID and verifier. The database reserves one
+open slot per invitation until consumption or revocation. This includes expired
+or exhausted rows so resends must retire the prior challenge explicitly.
+The challenge table has the same private access boundary as the invitation table.
+
 ## Issuance, redemption and replacement contract
 
 The later authorized service must use the same lock order for issuance,
@@ -42,7 +67,7 @@ locks. In initial signing, include any applicable serial signer eligibility. For
 prefix, candidate manifest and certificate assignment, and confirm that individual
 signing finished and final confirmation is still eligible. Replacing a candidate
 or certificate creates a fresh attempt and requires fresh credentials. The
-attempt UUID in this table records scope. The service verifies the actual pin
+invitation's attempt UUID records scope. The service verifies the actual pin
 and the stage against live state. See [ADR 0033](decisions/0033-sealed-finalization.md).
 
 Before looking up a redemption, validate the credential with the configured
@@ -52,9 +77,30 @@ Under lock, match all authenticated scope fields, including the exact attempt
 or its absence, authenticated expiry and configured versions to the row. Read
 trusted time after locking and require `issued_at <= now < expires_at` with every
 lifecycle field empty. Consume the row and create its challenge in one
-transaction. A replay cannot create a second challenge. Enforce challenge
-issuance and attempt limits across invitations and resends for the exact tenant
-and assignment.
+transaction. A replay cannot create a second challenge. Use a newly generated
+UUID and code for an authorized resend and revoke the current challenge before
+inserting its replacement in the same transaction. Allow resends while that invitation's
+verification is incomplete. Obtaining another session after a successful
+verification requires fresh authorization and new verification credentials.
+
+Maintain issuance and failed-attempt limits under shared rate-limit locks for
+the same tenant and assignment across resends and invitation replacement.
+Count each request against the applicable ingress limits. A new challenge's
+zero count does not reset the shared budget.
+
+For code verification, take the same scope locks and lock the exact invitation
+and challenge in that order before reading trusted time. Recheck current
+authority and the assignment and mailbox version, eligible stage and deadline,
+and the invitation's consumption and invalidation state. Require the exact
+challenge scope, an unexpired and unconsumed challenge with no revocation, and
+remaining challenge and shared attempt budgets. Verify the submitted code with
+the worker helper. On an eligible failed attempt, commit the single increment
+and the shared counter update together before returning the generic failure.
+On success, consume the challenge and create one fresh session bound to that
+exact successful challenge and scope in the same transaction. A failed session
+write rolls back consumption. Concurrent verification and resend requests must
+observe the committed prior result under the same locks. Recheck live authority
+and revocation at each protected use.
 
 When reissuing, hold the same scope locks and perform replacement in one
 transaction. Supersede affected live invitations, invalidate every affected
@@ -66,7 +112,7 @@ mutation behind the authorized private service.
 Return a generic unavailable response and omit credentials, verifiers,
 identities and underlying database errors from logs and traces.
 
-This migration adds no configuration or dependencies. The later service uses
+This storage adds no configuration or dependencies. The later service uses
 the existing dedicated worker key `APP_SIGNING_GUEST_KEY` and coordinated key
 version from ADR 0034. It requires reissue under fresh authorization after key
 rotation. Repository licensing remains AGPL-3.0-or-later.
