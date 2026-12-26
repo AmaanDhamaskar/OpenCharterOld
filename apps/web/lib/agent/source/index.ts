@@ -5,15 +5,15 @@ import {
   matchesAgentBinding,
   type AgentWireRequest,
 } from "@opencharter/core";
-import { getObligation } from "../../compliance/operations.ts";
 import { vaultPath } from "../../vault/paths.ts";
-import {
-  matchesCurrentVaultTermReviewVersion,
-  readVaultTermReview,
-} from "../../vault/term-review.ts";
+import { matchesCurrentVaultTermReviewVersion } from "../../vault/term-review.ts";
+import { readAgentObligation } from "../evidence/compliance.ts";
 import type { Result, Run } from "../evidence/contracts.ts";
 import { readSelectedLedger } from "../evidence/ledger.ts";
-import { readSelectedVersion } from "../evidence/vault.ts";
+import {
+  readAgentVaultReview,
+  readSelectedVersion,
+} from "../evidence/vault.ts";
 import {
   AgentRunError,
   openAgentRunSession,
@@ -143,7 +143,7 @@ async function resolve(
       if (run.workspace !== "compliance" || !citesObligation(result, locator))
         return null;
       const { companyId, userId } = run;
-      const row = await getObligation(
+      const row = await readAgentObligation(
         { obligationId: locator.obligationId },
         { companyId, userId, bearer, signal },
       );
@@ -187,7 +187,7 @@ async function resolve(
       const source = citedDocumentSpan(result, locator);
       if (!source) return null;
       const { documentId, versionId, page, start, end } = locator;
-      const opened = await readVaultTermReview(
+      const opened = await readAgentVaultReview(
         {
           companyId: run.companyId,
           userId: run.userId,

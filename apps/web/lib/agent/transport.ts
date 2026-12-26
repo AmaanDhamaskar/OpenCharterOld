@@ -8,6 +8,7 @@ import {
 import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent-network-diagnostics";
 import { request as requestHttp, type IncomingMessage } from "node:http";
 import { request as requestHttps } from "node:https";
+import { checkServerIdentity } from "node:tls";
 import { z } from "zod";
 import { privateWorkerEndpoint } from "../private-worker.ts";
 import { id, type ComplianceSelection } from "./evidence/contracts.ts";
@@ -139,7 +140,8 @@ export function createAgentWorkerTransport() {
 
   // Reuse the deployment-controlled private origin validation.
   const endpoint = new URL("/agent/run", privateWorkerEndpoint("/vault"));
-  const send = endpoint.protocol === "https:" ? requestHttps : requestHttp;
+  const https = endpoint.protocol === "https:";
+  const send = https ? requestHttps : requestHttp;
   return (
     request: AgentWireRequest,
     bearer: string,
@@ -158,6 +160,7 @@ export function createAgentWorkerTransport() {
       const outgoing = send(endpoint, {
         method: "POST",
         agent: false,
+        ...(https && { rejectUnauthorized: true, checkServerIdentity }),
         signal,
         headers: {
           Authorization: bearer,

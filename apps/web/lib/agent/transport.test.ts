@@ -6,6 +6,7 @@ import {
 } from "@opencharter/core";
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
+import { checkServerIdentity } from "node:tls";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createHistoryWorkerTransport } from "./history/detail/transport.ts";
 import { createAgentWorkerTransport } from "./transport.ts";
@@ -34,7 +35,10 @@ vi.mock("node:net", async (original) => ({
   ...(await original<typeof import("node:net")>()),
   createConnection: connect,
 }));
-vi.mock("node:tls", () => ({ connect }));
+vi.mock("node:tls", async (original) => ({
+  ...(await original<typeof import("node:tls")>()),
+  connect,
+}));
 
 const id = (digit: string) => digit.repeat(8) + "-0000-4000-8000-000000000000";
 const selection: AgentHistoryRequest = {
@@ -169,5 +173,12 @@ it.each(["http://127.0.0.1:1", "https://worker.example.invalid"])(
     expect(request.mock.calls.length).toBe(1);
     expect(connect.mock.calls.length).toBe(1);
     expect(write.mock.calls.length).toBe(2);
+    const https = origin.startsWith("https:");
+    const options = request.mock.calls[0][1];
+    expect(options.rejectUnauthorized).toBe(https ? true : undefined);
+    expect(options.checkServerIdentity === checkServerIdentity).toBe(https);
+    expect(connect.mock.calls[0][0].rejectUnauthorized).toBe(
+      https ? true : undefined,
+    );
   },
 );

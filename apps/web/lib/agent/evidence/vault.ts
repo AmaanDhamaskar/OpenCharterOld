@@ -6,8 +6,10 @@ import { getVaultVersion } from "../../vault/listing.ts";
 import {
   matchesCurrentVaultTermReviewVersion,
   readVaultTermReview,
+  type VaultTermReviewTarget,
 } from "../../vault/term-review.ts";
 import { AgentRunError } from "../run/index.ts";
+import { createAgentSupabaseTransport } from "../run/transport.ts";
 import type { Run, Vault } from "./contracts.ts";
 
 type Citation = Vault["original"][number];
@@ -16,11 +18,24 @@ type VersionState = Pick<
   "hasPdf" | "pageCount" | "proposalCount" | "proposals" | "decisions"
 >;
 
+export function readAgentVaultReview(
+  target: VaultTermReviewTarget,
+  page: unknown,
+  signal: AbortSignal,
+  current: { expectedBearer: string; title: string },
+) {
+  return readVaultTermReview(target, page, signal, {
+    ...current,
+    ...createAgentSupabaseTransport(),
+  });
+}
+
 export async function readSelectedVersion(
   run: Run,
   { documentId, versionId }: Pick<Citation, "documentId" | "versionId">,
   bearer: string,
   signal: AbortSignal,
+  { checkBeforeFetch, requestFetch } = createAgentSupabaseTransport(),
 ) {
   const { companyId, userId, workspace } = run;
   const selected = await getVaultVersion(
@@ -30,7 +45,13 @@ export async function readSelectedVersion(
       workspaceScope: workspace,
       expectedCompanyId: companyId,
     },
-    { expectedUserId: userId, expectedBearer: bearer, signal },
+    {
+      expectedUserId: userId,
+      expectedBearer: bearer,
+      signal,
+      checkBeforeFetch,
+      requestFetch,
+    },
   );
   return selected && !selected.document.privileged ? selected : null;
 }
@@ -56,7 +77,7 @@ export async function verifyVault(
   const versions = new Map<string, VersionState>();
   for (const citations of pages.values()) {
     const { documentId, versionId, page, title } = citations[0];
-    const result = await readVaultTermReview(
+    const result = await readAgentVaultReview(
       {
         companyId: run.companyId,
         userId: run.userId,

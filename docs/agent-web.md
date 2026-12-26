@@ -50,7 +50,31 @@ Set the existing `VAULT_WORKER_ORIGIN` to the deployment-controlled private
 HTTPS origin or literal loopback HTTP and set `WORKER_SECRET` on the broker
 and worker to the same 32 to 128 character Base64url value. Follow the
 worker activation and gateway verification steps before enabling the path.
-The web broker uses the existing Supabase public settings and the original
-verified user bearer. No new dependencies are required. OpenCharter is
+The broker verifies the HTTPS certificate chain and matches the certificate
+to the configured worker hostname or IP address before sending credentials.
+Use a certificate trusted by Node and valid for that host. Loopback HTTP is
+available at `127.0.0.1` for local development.
+
+The web Agent uses the existing Supabase public settings and the verified
+user bearer. [The verified fetch](agent-https.md) opens a fresh authenticated
+HTTPS connection for each Agent request to Supabase Auth or the Data API.
+Use an HTTPS Supabase origin or literal `http://127.0.0.1` for local
+development. The same transport serves [session verification](agent-session-transport.md)
+and [Vault and Compliance evidence reads](agent-evidence.md). This includes the
+closure proposal's document and version pages and an administrator's approval
+review, including its replacement evidence pages. Each invocation binds a
+server-verified session and deadline, and rechecks the displayed obligation
+or the exact pending review before returning evidence. The server action's
+serialized state carries identifiers and review context. The bearer, transport
+and dispatch check stay inside the server invocation.
+
+Supabase requests and audited private Vault reviews check process settings at
+dispatch. They refuse `NODE_TLS_REJECT_UNAUTHORIZED=0` and unsafe Node
+network diagnostics. Run the web process with TLS verification enabled and
+keep network debug and TLS key logging disabled. The diagnostics guard also
+checks the Linux process startup environment.
+
+No new application dependencies are required. OpenCharter is
 AGPL-3.0-or-later and the existing Zod dependency is MIT. Tests use fictional
-records and mocked services.
+records and mocked services. The TLS test uses the `openssl` command to
+generate and discard an ephemeral certificate and key for a loopback peer.

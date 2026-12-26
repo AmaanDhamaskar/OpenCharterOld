@@ -12,6 +12,7 @@ import {
 } from "@opencharter/equity/server";
 import { isDeepStrictEqual } from "node:util";
 import { openEquityLedgerSession } from "../../equity/ledger-read.ts";
+import { requireSafeAgentSupabaseTransport } from "../run/transport.ts";
 import { utcMicros, type Command, type Ledger, type Run } from "./contracts.ts";
 
 type Selection = Extract<Command, { task: "equity_cap_table" }>;
@@ -25,8 +26,14 @@ export async function readSelectedLedger(
   const { companyId, userId } = run;
   const { snapshot, selection } = await readBoundEquityLedgerSnapshot(
     { mode: "initial", companyId, userId },
-    async (...args) => {
-      const session = await openEquityLedgerSession(...args);
+    async (scope, readSignal, checkDeadline) => {
+      const check = () => {
+        checkDeadline();
+        requireSafeAgentSupabaseTransport();
+      };
+      check();
+      const session = await openEquityLedgerSession(scope, readSignal, check);
+      check();
       if (session.bearer !== bearer)
         throw new EquityLedgerReadError("forbidden");
       return session;

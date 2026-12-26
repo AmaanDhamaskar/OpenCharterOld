@@ -1,8 +1,11 @@
 import "server-only";
 
 import { decodeProposalJsonBytes } from "@opencharter/equity/server";
-import { fetchFromSupabase } from "../../auth/supabase.ts";
-import type { RunActivity, RunConnection } from "../run/transport.ts";
+import {
+  createAgentSupabaseTransport,
+  type RunActivity,
+  type RunConnection,
+} from "../run/transport.ts";
 
 export class LostFindingReply extends Error {}
 
@@ -32,24 +35,23 @@ export async function requestFindingJson(
 ) {
   const limit = name === "list_workspace_findings" ? 40 * 1024 : 4 * 1024;
   check();
-  const response = await fetchFromSupabase(
-    new URL("/rest/v1/rpc/" + name, url),
-    {
-      method: "POST",
-      headers: {
-        apikey: key,
-        Authorization: bearer,
-        Accept: "application/json",
-        "Accept-Encoding": "identity",
-        "Cache-Control": "no-store, no-cache",
-        "Content-Type": "application/json",
-        Prefer: "handling=strict, timezone=UTC",
-      },
-      cache: "no-store",
-      signal,
-      body: JSON.stringify(inputs),
+  const { requestFetch } = createAgentSupabaseTransport(url);
+  const response = await requestFetch(new URL("/rest/v1/rpc/" + name, url), {
+    method: "POST",
+    headers: {
+      apikey: key,
+      Authorization: bearer,
+      Accept: "application/json",
+      "Accept-Encoding": "identity",
+      "Cache-Control": "no-store, no-cache",
+      "Content-Type": "application/json",
+      Prefer: "handling=strict, timezone=UTC",
     },
-  ).catch(() => {
+    cache: "no-store",
+    redirect: "error",
+    signal,
+    body: JSON.stringify(inputs),
+  }).catch(() => {
     check();
     throw new LostFindingReply();
   });

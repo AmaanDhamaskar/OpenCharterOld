@@ -1,11 +1,13 @@
 import { expect, test, vi } from "vitest";
 import { requestAgentRunJson } from "./transport.ts";
 
-const { fetchFromSupabase } = vi.hoisted(() => ({
-  fetchFromSupabase: vi.fn(),
+const { requestFetch } = vi.hoisted(() => ({
+  requestFetch: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("../../auth/supabase.ts", () => ({ fetchFromSupabase }));
+vi.mock("@opencharter/core/server/agent-verified-fetch", () => ({
+  createAgentSupabaseFetch: () => requestFetch,
+}));
 
 const connection = {
   url: "https://supabase.example",
@@ -15,7 +17,7 @@ const connection = {
 const firstRow = [{ ledger_revision: "1" }];
 
 function read(range: string, value: unknown) {
-  fetchFromSupabase.mockResolvedValueOnce(
+  requestFetch.mockResolvedValueOnce(
     Response.json(value, { headers: { "content-range": range } }),
   );
   return requestAgentRunJson(connection, "/rest/v1/ocf_objects?limit=1", {

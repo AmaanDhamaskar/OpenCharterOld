@@ -98,12 +98,14 @@ async function sameComplianceCompany(
   return (controls ?? (await getComplianceAccess())).companyId === companyId;
 }
 
-function vaultReadControls(controls?: ComplianceReadControls) {
+export function vaultReadControls(controls?: ComplianceReadControls) {
   return (
     controls && {
       expectedUserId: controls.userId,
       expectedBearer: controls.bearer,
       signal: controls.signal,
+      checkBeforeFetch: controls.checkBeforeFetch,
+      requestFetch: controls.requestFetch,
     }
   );
 }

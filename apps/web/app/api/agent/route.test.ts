@@ -19,7 +19,7 @@ import {
 } from "vitest";
 import {
   confirmClosureSelection,
-  withClosureSelection,
+  openClosureSelection,
 } from "../../../lib/agent/closure-selection.ts";
 import {
   createAssistantResultReference,
@@ -46,8 +46,9 @@ vi.mock("server-only", () => ({}));
 vi.mock("../../../lib/auth/session.ts", () => ({
   getEquityWorkerSession: mocks.session,
 }));
-vi.mock("../../../lib/auth/supabase.ts", () => ({
-  fetchFromSupabase: (...args: Parameters<typeof fetch>) => fetch(...args),
+vi.mock("@opencharter/core/server/agent-verified-fetch", () => ({
+  createAgentSupabaseFetch: () => (input: URL, init: RequestInit) =>
+    fetch(input, { ...init, redirect: "error" }),
 }));
 vi.mock("../../../lib/compliance/operations.ts", () => ({
   getObligation: mocks.obligation,
@@ -561,12 +562,9 @@ it("withholds a forged fact from a correctly bound compromised worker", async ()
 
 async function confirmClosure() {
   const target = { companyId: company, obligationId: obligation, revision: 3 };
-  const original = await withClosureSelection(
-    target,
-    undefined,
-    async ({ authority }) => authority,
-  );
-  return confirmClosureSelection(target, original, document, version);
+  const opened = await openClosureSelection(obligation);
+  if (!opened) throw new Error("Missing closure scope");
+  return confirmClosureSelection(target, opened.authority, document, version);
 }
 
 it.each(["session", "grant", "evidence", "obligation", "expiry"])(

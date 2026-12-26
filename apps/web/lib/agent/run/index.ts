@@ -21,6 +21,7 @@ import { getEquityWorkerSession } from "../../auth/session.ts";
 import {
   AgentRunError,
   LostAgentRunReply,
+  createAgentSupabaseTransport,
   requestAgentRunJson,
   type RunActivity,
 } from "./transport.ts";
@@ -116,8 +117,18 @@ async function bounded<T>(
 async function openSession({ signal, check }: RunActivity) {
   const config = supabaseConfig();
   if (!config) throw new AgentRunError("unavailable");
-  const session = await getEquityWorkerSession(signal, check);
   check();
+  const transport = createAgentSupabaseTransport(config.url);
+  const checkBeforeFetch = () => {
+    check();
+    transport.checkBeforeFetch();
+  };
+  const session = await getEquityWorkerSession(
+    signal,
+    checkBeforeFetch,
+    transport.requestFetch,
+  );
+  checkBeforeFetch();
   if (session.status !== "authorized") throw new AgentRunError(session.status);
   if (session.expiry <= Date.now()) throw new AgentRunError("unauthenticated");
   return {

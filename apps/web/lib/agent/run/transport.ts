@@ -1,8 +1,9 @@
 import "server-only";
 
+import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent-network-diagnostics";
+import { createAgentSupabaseFetch } from "@opencharter/core/server/agent-verified-fetch";
 import { decodeProposalJsonBytes } from "@opencharter/equity/server";
-import type { supabaseConfig } from "../../auth/config.ts";
-import { fetchFromSupabase } from "../../auth/supabase.ts";
+import { supabaseConfig } from "../../auth/config.ts";
 
 export class AgentRunError extends Error {
   constructor(
@@ -16,6 +17,28 @@ export class AgentRunError extends Error {
   ) {
     super(code);
     this.name = "AgentRunError";
+  }
+}
+
+export function requireSafeAgentSupabaseTransport() {
+  if (
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0" ||
+    hasUnsafeAgentNetworkDiagnostics()
+  ) {
+    throw new AgentRunError("unavailable");
+  }
+}
+
+export function createAgentSupabaseTransport(origin = supabaseConfig()?.url) {
+  requireSafeAgentSupabaseTransport();
+  if (!origin) throw new AgentRunError("unavailable");
+  try {
+    return {
+      checkBeforeFetch: requireSafeAgentSupabaseTransport,
+      requestFetch: createAgentSupabaseFetch(origin),
+    };
+  } catch {
+    throw new AgentRunError("unavailable");
   }
 }
 
@@ -52,9 +75,10 @@ export async function requestAgentRunJson(
   payload?: string,
 ): Promise<unknown> {
   check();
+  const { requestFetch } = createAgentSupabaseTransport(url);
   let response: Response;
   try {
-    response = await fetchFromSupabase(new URL(path, url), {
+    response = await requestFetch(new URL(path, url), {
       method: payload === undefined ? "GET" : "POST",
       headers: {
         apikey: key,
@@ -68,6 +92,7 @@ export async function requestAgentRunJson(
           : { "Content-Type": "application/json" }),
       },
       cache: "no-store",
+      redirect: "error",
       signal,
       body: payload,
     });

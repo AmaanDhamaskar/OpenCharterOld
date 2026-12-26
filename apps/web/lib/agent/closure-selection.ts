@@ -3,14 +3,15 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import type { ComplianceReadControls } from "../compliance/access.ts";
-import type { ObligationTarget } from "../compliance/operations.ts";
+import {
+  getObligation,
+  type ObligationTarget,
+} from "../compliance/operations.ts";
 import {
   closureAuthority,
   rememberClosureConfirmation,
   type ClosureSelectionAuthority,
 } from "./closure-confirmation.ts";
-import { readExactObligation } from "./evidence/compliance.ts";
 import { id } from "./evidence/contracts.ts";
 import { readSelectedVersion } from "./evidence/vault.ts";
 import {
@@ -19,7 +20,10 @@ import {
   readAgentRunGrant,
   withAgentRunDeadline,
 } from "./run/index.ts";
-import type { RunActivity } from "./run/transport.ts";
+import {
+  createAgentSupabaseTransport,
+  type RunActivity,
+} from "./run/transport.ts";
 
 async function readScope(activity: RunActivity) {
   const session = await openAgentRunSession(activity);
@@ -30,11 +34,19 @@ async function readScope(activity: RunActivity) {
     "compliance_close",
     activity,
   );
-  const controls: ComplianceReadControls = {
+  const transport = createAgentSupabaseTransport(session.url);
+  const controls = {
     companyId,
     userId,
     bearer,
     signal: activity.signal,
+    requestFetch: transport.requestFetch,
+    checkBeforeFetch() {
+      activity.check();
+      if (session.expiry <= Date.now())
+        throw new AgentRunError("unauthenticated");
+      transport.checkBeforeFetch();
+    },
   };
   // The encrypted server action captures the digest, keeping the bearer here.
   const authority = closureAuthority(run, bearer);
@@ -43,10 +55,33 @@ async function readScope(activity: RunActivity) {
 
 type ClosureScope = Awaited<ReturnType<typeof readScope>>;
 
+async function recheckScope(
+  authority: ClosureSelectionAuthority,
+  activity: RunActivity,
+) {
+  const latest = await readScope(activity);
+  if (!isDeepStrictEqual(latest.authority, authority))
+    throw new AgentRunError("forbidden");
+}
+
+export function openClosureSelection(obligationId: string) {
+  return withAgentRunDeadline(
+    new AbortController().signal,
+    async (activity) => {
+      const { authority, controls } = await readScope(activity);
+      const row = await getObligation({ obligationId }, controls);
+      await recheckScope(authority, activity);
+      if (!row) return null;
+      const { id, title, revision, status, company_id: companyId } = row;
+      return { authority, id, title, revision, status, companyId };
+    },
+  );
+}
+
 /** Check the displayed obligation and original authority around each read. */
 export function withClosureSelection<T>(
   displayed: ObligationTarget,
-  expected: ClosureSelectionAuthority | undefined,
+  expected: ClosureSelectionAuthority,
   read: (scope: ClosureScope) => Promise<T>,
 ) {
   return withAgentRunDeadline(
@@ -56,24 +91,24 @@ export function withClosureSelection<T>(
       const { authority, controls } = scope;
       if (
         controls.companyId !== displayed.companyId ||
-        (expected && !isDeepStrictEqual(authority, expected))
+        !isDeepStrictEqual(authority, expected)
       ) {
         throw new AgentRunError("forbidden");
       }
 
-      await readExactObligation(
-        {
-          kind: "exact",
-          obligationId: displayed.obligationId,
-          revision: displayed.revision,
-          status: "open",
-        },
-        controls,
-      );
+      async function checkDisplayedObligation() {
+        const row = await getObligation(
+          { obligationId: displayed.obligationId },
+          controls,
+        );
+        if (row?.revision !== displayed.revision || row.status !== "open")
+          throw new AgentRunError("forbidden");
+      }
+
+      await checkDisplayedObligation();
       const result = await read(scope);
-      const latest = await readScope(activity);
-      if (!isDeepStrictEqual(latest.authority, authority))
-        throw new AgentRunError("forbidden");
+      await checkDisplayedObligation();
+      await recheckScope(authority, activity);
       return result;
     },
   );
@@ -109,6 +144,7 @@ export async function confirmClosureSelection(
         },
         controls.bearer,
         controls.signal,
+        controls,
       ),
   );
   if (!available) throw new AgentRunError("forbidden");

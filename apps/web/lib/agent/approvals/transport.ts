@@ -4,7 +4,7 @@ import { decodeProposalJsonBytes } from "@opencharter/equity/server";
 import { z } from "zod";
 import { supabaseConfig } from "../../auth/config.ts";
 import { getEquityWorkerSession } from "../../auth/session.ts";
-import { fetchFromSupabase } from "../../auth/supabase.ts";
+import { createAgentSupabaseTransport } from "../run/transport.ts";
 import { id, timestamp } from "./contracts.ts";
 
 export class LostApprovalReply extends Error {}
@@ -120,8 +120,13 @@ export async function openAdministrator(
   const config = supabaseConfig();
   if (!config) throw new Error("unavailable");
   const { url, key } = config;
-  const check = () => signal.throwIfAborted();
-  const session = await getEquityWorkerSession(signal, check);
+  signal.throwIfAborted();
+  const { checkBeforeFetch, requestFetch } = createAgentSupabaseTransport(url);
+  const check = () => {
+    signal.throwIfAborted();
+    checkBeforeFetch();
+  };
+  const session = await getEquityWorkerSession(signal, check, requestFetch);
   check();
   if (session.status !== "authorized" || session.companyId !== companyId)
     throw new Error("unavailable");
@@ -147,10 +152,11 @@ export async function openAdministrator(
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
       cache: "no-store",
+      redirect: "error",
       signal,
       body: body === undefined ? undefined : JSON.stringify(body),
     };
-    const response = await fetchFromSupabase(new URL(path, url), options).catch(
+    const response = await requestFetch(new URL(path, url), options).catch(
       () => {
         throw new LostApprovalReply();
       },
@@ -177,6 +183,31 @@ export async function openAdministrator(
     actorId,
     membershipId: member.id,
     membershipUpdatedAt: member.updated_at,
+    async recheckSession() {
+      const current = await getEquityWorkerSession(
+        signal,
+        requireLiveSession,
+        requestFetch,
+      );
+      requireLiveSession();
+      if (
+        current.status !== "authorized" ||
+        current.companyId !== companyId ||
+        current.verified.user.id !== actorId ||
+        current.bearer !== bearer ||
+        current.expiry !== expiry
+      ) {
+        throw new Error("unavailable");
+      }
+    },
+    evidenceControls: {
+      companyId,
+      userId: actorId,
+      bearer,
+      signal,
+      checkBeforeFetch: requireLiveSession,
+      requestFetch,
+    },
     rpc(name: RpcName, inputs: Record<string, unknown>) {
       return request("/rest/v1/rpc/" + name, {
         ...inputs,

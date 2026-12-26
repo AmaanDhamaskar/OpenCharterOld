@@ -7,7 +7,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   confirmClosureSelection,
-  withClosureSelection,
+  openClosureSelection,
 } from "../closure-selection.ts";
 import type { Command, Ledger, Pending, Vault } from "./contracts.ts";
 import { authorizeAssistantSelection } from "./index.ts";
@@ -27,8 +27,9 @@ vi.mock("../../auth/config.ts", () => ({
 vi.mock("../../auth/session.ts", () => ({
   getEquityWorkerSession: mocks.session,
 }));
-vi.mock("../../auth/supabase.ts", () => ({
-  fetchFromSupabase: (...args: Parameters<typeof fetch>) => fetch(...args),
+vi.mock("@opencharter/core/server/agent-verified-fetch", () => ({
+  createAgentSupabaseFetch: () => (input: URL, init: RequestInit) =>
+    fetch(input, { ...init, redirect: "error" }),
 }));
 vi.mock("../../compliance/operations.ts", () => ({
   getObligation: mocks.obligation,
@@ -61,6 +62,7 @@ const membership = {
   workspace_scopes: ["equity", "compliance"],
 };
 const openObligation = {
+  company_id: company,
   id: obligation,
   revision: 3,
   status: "open",
@@ -294,15 +296,12 @@ it.each([
       obligationId: obligation,
       revision: 3,
     };
-    const original = await withClosureSelection(
-      target,
-      undefined,
-      async ({ authority }) => authority,
-    );
+    const opened = await openClosureSelection(obligation);
+    if (!opened) throw new Error("Missing closure scope");
     mocks.obligation.mockClear();
 
     await expect(
-      confirmClosureSelection(target, original, documentId, versionId),
+      confirmClosureSelection(target, opened.authority, documentId, versionId),
     ).rejects.toMatchObject({ code: "invalid_request" });
     expect(mocks.obligation).not.toHaveBeenCalled();
     expect(mocks.version).not.toHaveBeenCalled();
@@ -311,12 +310,10 @@ it.each([
 
 it("confirms the exact pending closure receipt", async () => {
   const target = { companyId: company, obligationId: obligation, revision: 3 };
-  const original = await withClosureSelection(
-    target,
-    undefined,
-    async ({ authority }) => authority,
-  );
-  const confirm = () => confirmClosureSelection(target, original, doc, version);
+  const opened = await openClosureSelection(obligation);
+  if (!opened) throw new Error("Missing closure scope");
+  const confirm = () =>
+    confirmClosureSelection(target, opened.authority, doc, version);
   const accepted = await authorizeAssistantSelection(
     {
       workspace: "compliance",
