@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T140-agent-broker-tls |
 | Base | milestone/M3 |
 | Depends on | T138, T143, T144, T145 |
@@ -60,3 +60,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 82d31d6. Extend verified reads to both closure pickers and administrator review evidence, including replacements.
 
 - changes_requested — Fix 2 in progress. The proposal page opens the first evidence selection, so its server read also needs the verified transport. Keep standalone page reads unchanged.
+
+- in_review — PR #386 at a602123. Hosted run 51881028244 passed. Independent review assigned. Verify closure and review evidence, pending decisions and active company checks in addition to all transport fixes.
