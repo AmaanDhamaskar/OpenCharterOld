@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T38-pdf-values |
 | Base | milestone/M4 |
 | Depends on | T19, T29 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #429 at d2f8ce9. Hosted run 52020337914 passed. Independent review assigned. Verify value spans, bounded syntax, duplicate key rejection, reference detection and independent tests.
 
 - in_review — APPROVE. Hosted run 52020337914 passed. Round 1 approved. Bounded static values retain exact byte spans. T19 supplies the shared reservation size.
+
+- done — PR #429 squash-merged at d7a8091. Round 1 approved. Bounded static values retain exact byte spans. T19 supplies the shared reservation size.
