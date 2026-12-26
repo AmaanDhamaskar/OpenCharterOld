@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T19-seal-reservation |
 | Base | milestone/M4 |
 | Depends on | T03 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #425 at 77f0a53. Hosted run 52010395342 passed. Independent review assigned. Check token boundaries, profile, padding, safe snapshots and issuance digest.
 
 - in_review — APPROVE. Hosted run 52010395342 passed. Round 1 approved. pdf-seal-v1 verifies the complete 65,538-byte reservation against validated DER and a trusted receipt digest.
+
+- done — PR #425 squash-merged at 0bc3bf2. Round 1 approved. pdf-seal-v1 verifies the complete 65,538-byte reservation against validated DER and a trusted receipt digest.
