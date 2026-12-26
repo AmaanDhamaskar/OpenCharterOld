@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T17-field-submissions |
 | Base | milestone/M4 |
 | Depends on | T01, T14 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Bind all five entered field kinds to a single signer.
+
+- in_progress — Validate the complete reviewed field set for one signer across both modes. Keep the submission separate from consent and signing authority.
