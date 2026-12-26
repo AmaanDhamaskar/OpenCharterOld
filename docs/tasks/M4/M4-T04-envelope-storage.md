@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T04-envelope-storage |
 | Base | milestone/M4 |
 | Depends on | T01, T02, T05, T08 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #409 at 22053b1. Hosted run 51973090100 passed. Independent review assigned. Round 2 checks independent write denials and exact catalog definitions for both history triggers without issuing destructive commands.
 
 - in_review — APPROVE. Hosted run 51973090100 passed. Round 2 approved. Verified both private tables, standard and sealed isolation, independent RLS write denials and history triggers.
+
+- done — PR #409 squash-merged at bd8c077. Round 2 approved. Verified both private tables, standard and sealed isolation, independent RLS write denials and history triggers.
