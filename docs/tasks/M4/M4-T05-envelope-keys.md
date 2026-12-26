@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T05-envelope-keys |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Independent standard key wrapping after T01.
 
 - todo — T01's outstanding director identity rule is independent of standard key wrapping. Implement the internal helper against architecture section 5.
+
+- in_progress — Bind fresh standard keys to company, envelope and key version. Reuse shared byte handling, prevent sealed use and document ADR 0029.
