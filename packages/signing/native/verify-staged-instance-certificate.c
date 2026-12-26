@@ -2,11 +2,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "bundle-inspection.h"
+
 #include <openssl/crypto.h>
 #include <openssl/pem.h>
-#include <openssl/pkcs12.h>
 
-#define OUTPUT_LIMIT 16384
+#define OUTPUT_LIMIT (OC_BUNDLE_MAX_BYTES + 1)
 
 static size_t read_complete(const char *path, unsigned char data[OUTPUT_LIMIT])
 {
@@ -24,43 +25,32 @@ static size_t read_complete(const char *path, unsigned char data[OUTPUT_LIMIT])
 int main(int argc, char **argv)
 {
     unsigned char data[OUTPUT_LIMIT];
-    char password[66] = {0};
-    const unsigned char *end = data;
-    PKCS12 *bundle = NULL;
-    EVP_PKEY *key = NULL;
+    char password[OC_BUNDLE_PASSWORD_BYTES + 2] = {0};
+    struct oc_certificate_bundle bundle = {0};
     EVP_PKEY_CTX *key_check = NULL;
-    X509 *leaf = NULL;
-    STACK_OF(X509) *chain = NULL;
     BIO *pem = NULL;
     char *encoded = NULL;
     int ok = 0;
 
-    if (argc != 3 || fgets(password, sizeof(password), stdin) == NULL ||
-        strlen(password) != 65 || password[64] != '\n')
+    if (argc != 3 || !OPENSSL_init_crypto(OPENSSL_INIT_NO_LOAD_CONFIG, NULL) ||
+        fgets(password, sizeof(password), stdin) == NULL ||
+        strlen(password) != OC_BUNDLE_PASSWORD_BYTES + 1 ||
+        password[OC_BUNDLE_PASSWORD_BYTES] != '\n')
         goto done;
-    password[64] = '\0';
 
     size_t length = read_complete(argv[1], data);
-    if (length == 0)
+    if (!oc_inspect_bundle(data, length, password, OC_BUNDLE_PASSWORD_BYTES, &bundle) ||
+        sk_X509_num(bundle.chain) > 0 || X509_verify(bundle.leaf, bundle.key) != 1)
         goto done;
 
-    /* The decoder can accept a valid prefix. Require the entire staged file. */
-    bundle = d2i_PKCS12(NULL, &end, (long)length);
-    if (bundle == NULL || end != data + length || !PKCS12_mac_present(bundle) ||
-        !PKCS12_verify_mac(bundle, password, 64) ||
-        !PKCS12_parse(bundle, password, &key, &leaf, &chain) ||
-        key == NULL || leaf == NULL || sk_X509_num(chain) > 0 ||
-        X509_check_private_key(leaf, key) != 1 || X509_verify(leaf, key) != 1)
-        goto done;
-
-    key_check = EVP_PKEY_CTX_new_from_pkey(NULL, key, NULL);
+    key_check = EVP_PKEY_CTX_new_from_pkey(NULL, bundle.key, NULL);
     if (key_check == NULL || EVP_PKEY_pairwise_check(key_check) != 1)
         goto done;
 
     /* The public file must be exactly the PEM OpenSSL writes for this leaf. */
     length = read_complete(argv[2], data);
     pem = BIO_new(BIO_s_mem());
-    if (length == 0 || pem == NULL || PEM_write_bio_X509(pem, leaf) != 1)
+    if (length == 0 || pem == NULL || PEM_write_bio_X509(pem, bundle.leaf) != 1)
         goto done;
 
     ok = BIO_get_mem_data(pem, &encoded) == (long)length &&
@@ -68,11 +58,9 @@ int main(int argc, char **argv)
 
 done:
     OPENSSL_cleanse(password, sizeof(password));
+    OPENSSL_cleanse(data, sizeof(data));
     BIO_free(pem);
-    sk_X509_pop_free(chain, X509_free);
-    X509_free(leaf);
     EVP_PKEY_CTX_free(key_check);
-    EVP_PKEY_free(key);
-    PKCS12_free(bundle);
+    oc_certificate_bundle_clear(&bundle);
     return ok ? 0 : 1;
 }
