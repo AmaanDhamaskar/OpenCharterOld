@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T151-offline-verified-fetch |
 | Base | milestone/M3 |
 | Depends on | T138, T144 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Independent transport work while T150 protects the web entry. Bind only after task approval.
 
 - in_progress — Reuse the verified HTTPS implementation in a separate standalone export. Keep the strict Agent diagnostics policy intact.
+
+- in_review — PR #396 at c30df62. Hosted run 51912681246 passed. Independent review assigned. Verify the two server exports, TLS connection isolation and diagnostics with missing startup evidence. PostgreSQL image pull failed before the successful retry.
