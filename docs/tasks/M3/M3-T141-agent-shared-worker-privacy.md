@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T141-agent-shared-worker-privacy |
 | Base | milestone/M3 |
 | Depends on | T138, T139, T144 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 7f60c71. Use T144 for Agent-only shared session requests. Keep standalone callers usable without procfs. Test the distinction.
 
 - changes_requested — Fix 1 in progress. The initial change to journal Auth lost undeclared trailer rejection. Preserve the native checks.
+
+- in_review — PR #384 at 67ec0ca. Hosted run 51879232379 passed. Independent review assigned. Confirm standalone session behavior, protected Agent authorization and preserved native journal checks.
