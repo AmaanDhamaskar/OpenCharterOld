@@ -93,3 +93,24 @@ dependencies or licence changes. Isolated rollback-only suites check the
 published vector bytes, stored journal digests, append and rollback,
 detached verification and the owner and role controls with synthetic
 fixtures.
+
+## Concurrent verification
+
+The [hosted verify workflow](../.github/workflows/verify.yml) runs
+`bash scripts/db/signing_journal_races.sh` with the prepared, pinned Supabase
+PostgreSQL image. It starts a disposable database with a private Unix socket,
+no network and synthetic fixtures. The observer waits until PostgreSQL reports
+that the first append is blocking the second. It checks the committed snapshot
+before release and verifies the exact ordered events, their canonical digests,
+predecessors and stored head against the append receipts after both commit. A
+second race rolls back a fully staged append and verifies that the waiter reuses
+its sequence and extends the last committed digest. A different tenant can append
+and retain its own genesis during contention even when the envelope and review
+IDs coincide.
+
+A separate run forces a failure with one writer paused and the other blocked.
+The driver checks that both runs remove their own container and temporary files.
+The race suite uses the existing Docker and PostgreSQL setup with bounded waits,
+fixed diagnostics and no new dependencies, licence changes or application
+settings. Replay and recovery for individual signing effects need their own
+integration tests.
