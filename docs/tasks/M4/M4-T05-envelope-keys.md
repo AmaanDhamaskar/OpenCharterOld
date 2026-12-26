@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at fb322ed. Prove the generated buffer is cleared after a wrapping failure using a boolean assertion and no secret output. Preserve runtime behavior.
 
 - in_review — PR #405 at 6f1bc0f. Hosted run 51960709914 passed. Independent review assigned. Round 2 checks the failed-wrap buffer cleanup and safe failure output.
+
+- in_review — APPROVE. Hosted run 51960709914 passed. Round 2 approved. Standard key wrapping checks tenant, envelope, revision and mode. Failed wrapping clears the generated key.
