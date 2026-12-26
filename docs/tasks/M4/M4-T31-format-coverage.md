@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T31-format-coverage |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — M4-T13 exceeded the historic 2,000-path diagnostic window. Preserve all lint checks.
 
 - in_progress — Prioritize active code including signing paths within existing diagnostic bounds. Preserve M2-T98 redaction and all required checks.
+
+- in_review — PR #419 at 45e3886. Hosted run 51995995436 passed. Independent review assigned. Verify bounded diagnostics, safe path selection and redaction, and preserved lint behavior.
