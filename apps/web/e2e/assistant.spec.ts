@@ -326,7 +326,7 @@ test("clears a visible answer on history restoration and sign-out", async ({
     if (!form || !panel?.contains(element)) {
       throw new Error("The sign-out form or assistant answer is missing");
     }
-    const browser = window as Window & {
+    const browser = window as typeof window & {
       noteAssistantCleared(cleared: boolean): Promise<void>;
     };
     window.addEventListener(
