@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T06-event-chain |
 | Base | milestone/M4 |
 | Depends on | T01 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Design portable verification before persistence.
 
 - in_progress — Define canonical event bytes with tenant, immutable revision, actor and evidence binding. Check the external head and count. Include portable SQL fixtures in ADR 0030.
+
+- in_review — PR #407 at 726677a. Hosted run 51965788191 passed. Independent review assigned. Check portable chain bytes, trusted head and count, tampering and cross-company denials.
