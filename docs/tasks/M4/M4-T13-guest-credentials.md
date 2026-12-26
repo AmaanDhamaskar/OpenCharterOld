@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T13-guest-credentials |
 | Base | milestone/M4 |
 | Depends on | T01 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #417 at 37b4fb5. Hosted run 51992194476 passed. Independent review assigned. Check the full invitation scope, final attempt binding, independently generated codes, expiry, session and safe failure behavior.
 
 - in_review — APPROVE. Hosted run 51992194476 passed. Round 1 approved. Bind guest secrets to their exact purpose and attempt. Implement consumption, rate limits, revocation and audited releases in the service.
+
+- done — PR #417 squash-merged at 347765e. Round 1 approved. Bind guest secrets to their exact purpose and attempt. Implement consumption, rate limits, revocation and audited releases in the service.
