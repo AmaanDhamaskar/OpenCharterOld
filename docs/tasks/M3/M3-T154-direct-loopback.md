@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T154-direct-loopback |
 | Base | milestone/M3 |
 | Depends on | T144, T151, T152, T153 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #399 at 2c337a3. Hosted run 51939189794 passed. Independent review assigned. Review direct native loopback dispatch, active proxy control, test boundary and equivalent response guarantees.
 
 - in_review — APPROVE. Hosted run 51939189794 passed. Round 1 approved. Verified both clients reach the configured loopback service directly. Active proxy received only the harmless control.
+
+- done — PR #399 squash-merged at fd40113. Round 1 approved. Verified both clients reach the configured loopback service directly. Active proxy received only the harmless control.
