@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T10-event-storage |
 | Base | milestone/M4 |
 | Depends on | T06, T09, T22, T32 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #422 at 218c991. Hosted run 52007958934 passed. Independent review assigned. Verify UUID compatibility and exact-scope rejection, continuity, ACLs and RLS.
 
 - in_review — APPROVE. Hosted run 52007958934 passed. Round 2 approved. Private serialized appends match the canonical UUID domain and retain immutable event history across reviews.
+
+- done — PR #422 squash-merged at 8634034. Round 2 approved. Private serialized appends match the canonical UUID domain and retain immutable event history across reviews.
