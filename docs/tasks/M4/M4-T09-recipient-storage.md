@@ -1,4 +1,4 @@
-# M4-T09 Constrain recipients, documents and field assignments
+# M4-T09 Constrain reviewed recipient assignments
 
 | Field | Value |
 | --- | --- |
