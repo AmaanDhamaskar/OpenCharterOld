@@ -1,0 +1,43 @@
+# M3-T153 Protect shared sign-out on Agent and financing pages
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T153-protected-sign-out |
+| Base | milestone/M3 |
+| Depends on | T148, T149, T150, T151 |
+| Requirements | AG-1, AG-2, AG-5, AG-9, ROLE-4, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Resolve finding 1 in [T150 round 1](../../reviews/tasks/M3-T150.md) for all protected pages. The shell submits a separate server action after proxy refresh.
+
+## Scope
+
+apps/web/app/sign-in/actions.ts signOut and a dedicated server helper under apps/web/lib/auth as necessary, focused tests and docs/agent-sign-out.md. Read the T150 routing contract. No edits to proxy, workspace layout, financing, Core, other sign-in actions or other authentication workflows.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the verified Agent transport with the T148 monotonic deadline on protected requests including the financing question when Agent-capable. Protect logout and any Auth refresh before each dispatch and after asynchronous waits. For a server-selected offline-only question use the T151 standalone verified callback without procfs. Missing or unknown markers must never weaken protected access. Do not trust user form fields or expose cookies. Preserve ordinary sign-out and pending invitation handling.
+- [ ] Keep sign-out usable on safe settings. Verify the pinned SDK logout request is accepted with a synthetic session and mock gateway. If needed adapt only the expected logout request in the private server helper. Keep the verified client's existing request restrictions. Handle failures without leaking credentials or claiming successful revocation, and avoid leaving a usable local session after a user signs out.
+- [ ] Cover safe sign-out, expired-token refresh, unsafe settings and changes mid-request, timer delays, company inbox and other Agent routes, offline-only financing and standalone controls with synthetic tests. Keep the browser sign-out checks passing. Document behavior when remote revocation is unavailable.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Separate the shared server action from T150's financing actions. Required before repeating milestone review.

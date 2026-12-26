@@ -450,6 +450,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T150](M3/M3-T150-financing-question-entry.md) | Guard the Agent financing question entry and preserve offline use | changes_requested | `task/M3-T150-financing-question-entry` | 1 | Round 1 on PR #395. Add monotonic deadlines and a mode-change regression. I verified sign-out uses a separate shared action outside this page. T153 will cover that action on every protected route. |
 | [M3-T151](M3/M3-T151-offline-verified-fetch.md) | Isolate standalone financing requests from the shared HTTPS pool | in_review | `task/M3-T151-offline-verified-fetch` | 0 | PR #396 at c30df62. Hosted run 51912681246 passed. Independent review assigned. Verify the two server exports, TLS connection isolation and diagnostics with missing startup evidence. PostgreSQL image pull failed before the successful retry. |
 | [M3-T152](M3/M3-T152-offline-financing-transport.md) | Bind offline-only financing to isolated HTTPS | todo | `task/M3-T152-offline-financing-transport` | 0 | Follow T150 and T151 to isolate standalone HTTPS and keep offline-only mode available without procfs. |
+| [M3-T153](M3/M3-T153-protected-sign-out.md) | Protect shared sign-out on Agent and financing pages | todo | `task/M3-T153-protected-sign-out` | 0 | Separate the shared server action from T150's financing actions. Required before repeating milestone review. |
 
 ## Local verification environment
 
