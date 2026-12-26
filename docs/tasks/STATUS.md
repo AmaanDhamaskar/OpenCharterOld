@@ -467,7 +467,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
-| [M4-T01](M4/M4-T01-signing-boundaries.md) | Define who can authorize, sign and receive an envelope | in_review | `task/M4-T01-signing-boundaries` | 0 | PR #401 at 651662d. Hosted run 51948769822 passed. Independent review assigned. Verify authority, sealed digest approval, guest access and completion evidence. |
+| [M4-T01](M4/M4-T01-signing-boundaries.md) | Define who can authorize, sign and receive an envelope | changes_requested | `task/M4-T01-signing-boundaries` | 1 | Round 1 on PR #401. Bind verified exports and required directors to exact records. Guest redemption and the provider contract need clarification. |
 | [M4-T02](M4/M4-T02-envelope-plan.md) | Validate document, recipient and field assignments | in_review | `task/M4-T02-envelope-plan` | 0 | PR #402 at 11ef63e. Hosted run 51948972529 passed. Independent review assigned. Verify multi-document coordinates, signer coverage, routing and viewer-only secure sends. |
 | [M4-T03](M4/M4-T03-pdf-toolchain.md) | Verify the PDF sealing and verification toolchain | changes_requested | `task/M4-T03-pdf-toolchain` | 1 | Fix 1 assigned at d05a92e. Require common access to the sealed candidate set before upload, reject disjoint assignments and check at release. Include a denial example and the PDF.js worker startup failure test. |
 | [M4-T04](M4/M4-T04-envelope-storage.md) | Isolate envelope state and key references | todo | `task/M4-T04-envelope-storage` | 0 | First migration in the signing sequence. |

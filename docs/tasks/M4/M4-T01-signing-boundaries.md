@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T01-signing-boundaries |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Define decisions, key boundaries, guest access, sealed delivery and record links. ADR 0027.
 
 - in_review — PR #401 at 651662d. Hosted run 51948769822 passed. Independent review assigned. Verify authority, sealed digest approval, guest access and completion evidence.
+
+- changes_requested — Round 1 on PR #401. Bind verified exports and required directors to exact records. Guest redemption and the provider contract need clarification.
