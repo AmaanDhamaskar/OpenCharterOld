@@ -8,25 +8,38 @@ import {
   type DecodeEquityEvidenceJson,
   type OpenEquityLedgerSession,
 } from "@opencharter/core/server/equity-ledger";
-import { supabaseConfig } from "../auth/config";
-import { getEquityLedgerSession } from "../auth/session";
-import { createSessionClient } from "../auth/supabase";
-import { EquitySessionBinding } from "./index";
+import { supabaseConfig } from "../auth/config.ts";
+import { getEquityLedgerSession } from "../auth/session.ts";
+import { createSessionClient } from "../auth/supabase.ts";
+import { EquitySessionBinding } from "./index.ts";
 
 export { EquityLedgerReadError };
 
-const openSession: OpenEquityLedgerSession = async (
-  { companyId, userId },
-  signal,
-  checkDeadline,
-) => {
+export type EquityLedgerTransport = {
+  checkBeforeFetch: () => void;
+  requestFetch: typeof fetch;
+};
+
+const openSession = async (
+  { companyId, userId }: Parameters<OpenEquityLedgerSession>[0],
+  signal: AbortSignal,
+  checkDeadline: () => void,
+  transport?: EquityLedgerTransport,
+): ReturnType<OpenEquityLedgerSession> => {
   const config = supabaseConfig();
   if (!config) throw new EquityLedgerReadError("unavailable");
 
+  function check() {
+    checkDeadline();
+    transport?.checkBeforeFetch();
+  }
+
+  const requestFetch = transport?.requestFetch;
+
   async function verifySession() {
-    checkDeadline();
-    const session = await getEquityLedgerSession(signal, checkDeadline);
-    checkDeadline();
+    check();
+    const session = await getEquityLedgerSession(signal, check, requestFetch);
+    check();
     if (session.status !== "authorized")
       throw new EquityLedgerReadError(session.status);
     if (session.companyId !== companyId || session.userId !== userId) {
@@ -40,15 +53,16 @@ const openSession: OpenEquityLedgerSession = async (
     ...config,
     bearer,
     expiry,
+    requestFetch,
     async recheckSession() {
       const current = await verifySession();
       if (current.bearer !== bearer || current.expiry !== expiry)
         throw new EquityLedgerReadError("unauthenticated");
     },
     async verifyBearer() {
-      checkDeadline();
-      const client = await createSessionClient(signal, checkDeadline);
-      checkDeadline();
+      check();
+      const client = await createSessionClient(signal, check, requestFetch);
+      check();
       if (!client) throw new EquityLedgerReadError("unavailable");
       if (expiry <= Date.now())
         throw new EquityLedgerReadError("unauthenticated");
@@ -56,7 +70,7 @@ const openSession: OpenEquityLedgerSession = async (
       const { data, error } = await client.auth.getUser(
         bearer.slice("Bearer ".length),
       );
-      checkDeadline();
+      check();
       if (error || data.user?.id !== userId || data.user.is_anonymous !== false)
         throw new EquityLedgerReadError("unauthenticated");
     },

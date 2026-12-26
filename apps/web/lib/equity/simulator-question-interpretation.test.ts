@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   register: vi.fn(),
   verifyWorkerSession: vi.fn(),
   workerTransport: vi.fn(),
+  supabaseTransport: vi.fn(),
   dispatch: vi.fn(),
   recheckRun: vi.fn(),
   recheckOpening: vi.fn(),
@@ -28,6 +29,10 @@ vi.mock(import("../agent/run/index"), async (original) => ({
   openAgentRunSession: mocks.authorizeSession,
   readAgentRunGrant: mocks.grant,
   registerInteractiveAgentRun: mocks.register,
+}));
+vi.mock(import("../agent/run/transport.ts"), async (original) => ({
+  ...(await original()),
+  createAgentSupabaseTransport: mocks.supabaseTransport,
 }));
 vi.mock("../agent/transport", () => ({
   createAgentWorkerTransport: mocks.workerTransport,
@@ -88,6 +93,7 @@ const draft = {
   },
 } as const;
 const proposal = { status: "proposal", proposal: draft.proposal };
+const transport = { checkBeforeFetch: vi.fn(), requestFetch: vi.fn() };
 
 function stream(result: Extract<AgentWireEvent, { type: "final" }>["result"]) {
   return new ReadableStream<Uint8Array>({
@@ -134,6 +140,7 @@ beforeEach(() => {
   });
   mocks.verifyWorkerSession.mockResolvedValue(sessionId);
   mocks.workerTransport.mockReturnValue(mocks.dispatch);
+  mocks.supabaseTransport.mockReturnValue(transport);
   mocks.dispatch.mockImplementation(async () => stream(draft));
   mocks.recheckRun.mockResolvedValue(true);
   mocks.recheckOpening.mockResolvedValue({ ok: true });
@@ -155,6 +162,7 @@ it("uses offline interpretation by default and screens out unrelated instruction
     ).resolves.toEqual({ status: "unsupported" });
   }
   expect(mocks.workerTransport).not.toHaveBeenCalled();
+  expect(mocks.supabaseTransport).not.toHaveBeenCalled();
   expect(mocks.register).not.toHaveBeenCalled();
 });
 
@@ -175,7 +183,7 @@ it("accepts bound terms from the mocked agent stream with an independent T115 ch
     signal,
   );
   expect(mocks.recheckRun).toHaveBeenCalledWith(request, signal);
-  expect(mocks.recheckOpening).toHaveBeenCalledWith(binding, signal);
+  expect(mocks.recheckOpening).toHaveBeenCalledWith(binding, signal, transport);
 });
 
 it("keeps unsupported and budget-denied worker outcomes out of confirmation", async () => {

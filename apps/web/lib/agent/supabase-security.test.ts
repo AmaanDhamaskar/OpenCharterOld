@@ -17,8 +17,14 @@ import {
   readEvidenceDocuments,
   readEvidenceVersions,
 } from "../../app/(workspace)/compliance/_obligations/reads.ts";
+import { proposeSimulatorQuestion } from "../../app/(workspace)/equity/simulator/question/actions.tsx";
 import { openAdministrator } from "./approvals/transport.ts";
 import type { ComplianceReadControls } from "../compliance/access.ts";
+import { readEquityLedger } from "../equity/ledger-read.ts";
+import {
+  openSimulatorSession,
+  recheckSimulatorSession,
+} from "../equity/simulator-session.ts";
 import {
   openClosureSelection,
   withClosureSelection,
@@ -28,16 +34,26 @@ import {
   verifyObligations,
 } from "./evidence/compliance.ts";
 import type { Run } from "./evidence/contracts.ts";
+import { readSelectedLedger } from "./evidence/ledger.ts";
 import { readAgentVaultReview, readSelectedVersion } from "./evidence/vault.ts";
 import { requestFindingJson } from "./findings/transport.ts";
 import { requestHistoryPage } from "./history/discovery/transport.ts";
 import { openAgentRunSession } from "./run/index.ts";
-import { requestAgentRunJson } from "./run/transport.ts";
+import {
+  createAgentSupabaseTransport,
+  requestAgentRunJson,
+} from "./run/transport.ts";
 
-const { cookies } = vi.hoisted(() => ({ cookies: vi.fn() }));
+const { cookies, proposeFinancingInputs } = vi.hoisted(() => ({
+  cookies: vi.fn(),
+  proposeFinancingInputs: vi.fn(),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies }));
 vi.mock("next/navigation", () => ({}));
+vi.mock("../equity/simulator-question-interpretation.ts", () => ({
+  proposeFinancingInputs,
+}));
 vi.mock("../../app/(workspace)/[workspace]/approval-inbox", () => ({
   ApprovalInbox: () => null,
 }));
@@ -192,6 +208,39 @@ const authPath = "/auth/v1/user";
 const defaultCompanyPath = "/rest/v1/rpc/get_default_company_id";
 const membershipPath = "/rest/v1/memberships";
 const documentsPath = "/rest/v1/documents";
+const ledgerPath = "/rest/v1/ocf_objects";
+const ledgerRun: Run = {
+  ...run,
+  workspace: "equity",
+  task: "equity_cap_table",
+};
+const ledgerCommand = {
+  task: "equity_cap_table",
+  output: "answer",
+  question: { kind: "outstanding" },
+  asOf: "2026-01-01",
+  revision: "1",
+} as const;
+const ledgerRows = Array.from({ length: 251 }, (_, i) => ({
+  company_id: companyId,
+  id: "00000000-0000-4000-8000-" + String(100 + i).padStart(12, "0"),
+  position: i + 1,
+  ledger_revision: "1",
+  source: "native",
+  ocf_id: `fictional-${i}`,
+  object_type: "STAKEHOLDER",
+  payload: { id: `fictional-${i}`, object_type: "STAKEHOLDER" },
+}));
+
+function exactRows(rows: unknown[], total = rows.length, offset = 0) {
+  return Response.json(rows, {
+    status: rows.length < total ? 206 : 200,
+    headers: {
+      "Content-Range": `${offset}-${offset + rows.length - 1}/${total}`,
+      "Preference-Applied": "count=exact, timezone=UTC",
+    },
+  });
+}
 const obligationsPath = "/rest/v1/obligations";
 const reviewPath = "/rest/v1/rpc/review_agent_action";
 const receiptPath = "/rest/v1/rpc/read_agent_action_receipt";
@@ -201,6 +250,7 @@ const requests: string[] = [];
 const vaultRequests: Array<string | undefined> = [];
 let pickerQuery: URLSearchParams | undefined;
 let blockAfter: number;
+let blockSetting: (typeof unsafeSettings)[number];
 let requestsAtDenial: number;
 let verifiedFetch: boolean;
 let currentObligation: typeof obligation | null;
@@ -240,6 +290,7 @@ beforeEach(() => {
   vaultRequests.length = 0;
   pickerQuery = undefined;
   blockAfter = Infinity;
+  blockSetting = unsafeSettings[0];
   requestsAtDenial = 0;
   verifiedFetch = true;
   currentObligation = null;
@@ -247,6 +298,18 @@ beforeEach(() => {
   selectedCompanyId = companyId;
   pending = true;
   afterPickerRead = () => {};
+  proposeFinancingInputs.mockResolvedValue({
+    status: "proposal",
+    proposal: {
+      cash: "1000000",
+      valuation: "10000000",
+      valuationBasis: "pre-money",
+      poolKind: "fixed",
+      poolValue: "0",
+      poolTiming: "pre-money",
+      leadCash: "0",
+    },
+  });
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", connection.url);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", key);
   vi.stubEnv("VAULT_WORKER_ORIGIN", workerOrigin);
@@ -277,7 +340,7 @@ beforeEach(() => {
       expect(init.signal).not.toBe(signal);
       if (requests.length === blockAfter) {
         await Promise.resolve();
-        vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+        vi.stubEnv(blockSetting[0], blockSetting[1]);
         requestsAtDenial = requests.length;
       }
       switch (url.pathname) {
@@ -290,6 +353,18 @@ beforeEach(() => {
           if (select.includes("companies!inner")) {
             return Response.json([
               { ...member, workspace_scopes: [], companies: { name: title } },
+            ]);
+          }
+          if (headers.get("prefer")?.includes("count=exact")) {
+            expect(url.searchParams.get("company_id")).toBe("eq." + companyId);
+            expect(url.searchParams.get("user_id")).toBe("eq." + userId);
+            return exactRows([
+              {
+                ...member,
+                id: membershipId,
+                updated_at: membershipUpdatedAt,
+                workspace_scopes: [],
+              },
             ]);
           }
           if (select.includes("updated_at")) {
@@ -305,6 +380,25 @@ beforeEach(() => {
             ]);
           }
           return Response.json([{ ...member, workspace_scopes: [] }]);
+        }
+        case ledgerPath: {
+          const query = url.searchParams;
+          expect(query.get("company_id")).toBe("eq." + companyId);
+          if (query.get("limit") === "1") {
+            const { id, position, ledger_revision } = ledgerRows.at(-1)!;
+            return exactRows(
+              [{ company_id: companyId, id, position, ledger_revision }],
+              ledgerRows.length,
+            );
+          }
+          expect(query.get("ledger_revision")).toBe("lte.1");
+          expect(query.get("limit")).toBe("250");
+          const offset = Number(query.get("offset"));
+          return exactRows(
+            ledgerRows.slice(offset, offset + 250),
+            ledgerRows.length,
+            offset,
+          );
         }
         case documentsPath: {
           expect(url.searchParams.get("company_id")).toBe("eq." + companyId);
@@ -399,6 +493,112 @@ it("checks again after the first Supabase Auth request", async () => {
   await expect(openAgentRunSession(activity)).rejects.toMatchObject(fixedError);
   expect(requests).toEqual([authPath]);
 });
+
+const ledgerPages = [membershipPath, ledgerPath, ledgerPath, ledgerPath];
+
+it("uses the verified transport for Equity session checks and all assistant ledger pages", async () => {
+  await expect(
+    readSelectedLedger(ledgerRun, ledgerCommand, bearer, signal),
+  ).resolves.toMatchObject({
+    snapshot: { companyId, revision: "1", objects: ledgerRows },
+  });
+  expect(requests).toEqual([
+    ...vaultSession,
+    ...ledgerPages,
+    ...vaultSession,
+    ledgerPath,
+    membershipPath,
+    authPath,
+    ledgerPath,
+    membershipPath,
+  ]);
+});
+
+it.each([1, vaultSession.length + 3])(
+  "stops assistant ledger reads when diagnostics change after request %s",
+  async (count) => {
+    blockAfter = count;
+    blockSetting = unsafeSettings[1];
+    await expect(
+      readSelectedLedger(ledgerRun, ledgerCommand, bearer, signal),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    expect(requests).toEqual([...vaultSession, ...ledgerPages].slice(0, count));
+  },
+);
+
+it("checks the financing continuation before sending a later ledger page", async () => {
+  const transport = createAgentSupabaseTransport();
+  const session = await openSimulatorSession(
+    { companyId, userId },
+    null,
+    signal,
+    undefined,
+    transport,
+  );
+  if (!session.ok) throw new Error("Missing fixture simulator session");
+  requests.length = 0;
+  blockAfter = vaultSession.length + 3;
+  blockSetting = unsafeSettings[1];
+  await expect(
+    recheckSimulatorSession(session.binding, signal, transport),
+  ).resolves.toEqual({ ok: false, code: "unavailable" });
+  expect(requests).toEqual([...vaultSession, ...ledgerPages.slice(0, 3)]);
+});
+
+it("checks the financing assistant session and preserves standalone Equity reads", async () => {
+  vi.stubEnv("NODE_DEBUG", "http");
+  await expect(
+    proposeSimulatorQuestion("Raise $1m at $10m pre-money", true),
+  ).resolves.toEqual({
+    message: "Equity simulation is unavailable for your current session.",
+  });
+  expect(requests).toEqual([]);
+
+  verifiedFetch = false;
+  await expect(readEquityLedger({ companyId, userId })).resolves.toMatchObject({
+    companyId,
+    revision: "1",
+    objects: ledgerRows,
+  });
+});
+
+it.each([true, false])(
+  "binds financing confirmation to the original Agent option (%s)",
+  async (useAgent) => {
+    verifiedFetch = useAgent;
+    const review = await proposeSimulatorQuestion(
+      "Raise $1m at $10m pre-money",
+      useAgent,
+    );
+    if (!("confirmAction" in review))
+      throw new Error("Missing fixture financing confirmation");
+
+    const form = new FormData();
+    form.set("confirmed", "yes");
+    for (const [name, value] of Object.entries(review.proposal)) {
+      if (value !== null) form.set(name, value);
+    }
+    const readPages = [...vaultSession, ...ledgerPages];
+    requests.length = 0;
+    await expect(review.confirmAction(form)).resolves.toHaveProperty("result");
+    expect(requests.slice(0, readPages.length)).toEqual(readPages);
+
+    requests.length = 0;
+    blockAfter = vaultSession.length + 3;
+    blockSetting = unsafeSettings[1];
+    const confirmed = review.confirmAction(form);
+    if (useAgent) {
+      await expect(confirmed).resolves.toEqual({
+        message: "Equity simulation is unavailable for your current session.",
+        reopen: true,
+      });
+      expect(requests).toEqual([...vaultSession, ...ledgerPages.slice(0, 3)]);
+    } else {
+      await expect(confirmed).resolves.toHaveProperty("result");
+      expect(requests.slice(0, readPages.length)).toEqual(readPages);
+    }
+  },
+);
 
 it("rechecks transport after the approval membership read", async () => {
   const administrator = await openAdministrator(companyId, signal);

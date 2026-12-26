@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import { SimulationResults } from "../../../../../components/equity/simulation-results";
-import { getEquityLedgerSession } from "../../../../../lib/auth/session";
+import { createAgentSupabaseTransport } from "../../../../../lib/agent/run/transport.ts";
+import { getEquityLedgerSession } from "../../../../../lib/auth/session.ts";
 import { proposeFinancingInputs } from "../../../../../lib/equity/simulator-question-interpretation";
 import type { QuestionProposal } from "../../../../../lib/equity/simulator-question";
 import { confirmSimulatorQuestion } from "../../../../../lib/equity/simulator-question-run";
@@ -32,11 +33,18 @@ export async function proposeSimulatorQuestion(
   input: unknown,
   useAgent = false,
 ): Promise<QuestionReview> {
+  const fromAgent = useAgent === true;
   const signal = AbortSignal.timeout(10_000);
   let opened;
   try {
-    const actor = await getEquityLedgerSession(signal, () =>
-      signal.throwIfAborted(),
+    const transport = fromAgent ? createAgentSupabaseTransport() : undefined;
+    const actor = await getEquityLedgerSession(
+      signal,
+      () => {
+        signal.throwIfAborted();
+        transport?.checkBeforeFetch();
+      },
+      transport?.requestFetch,
     );
     if (actor.status !== "authorized") return { message: accessMessage };
     opened = await openSimulatorSession(
@@ -44,6 +52,7 @@ export async function proposeSimulatorQuestion(
       null,
       signal,
       simulatorSessionFingerprint(actor.bearer),
+      transport,
     );
   } catch {
     return { message: accessMessage };
@@ -53,7 +62,7 @@ export async function proposeSimulatorQuestion(
   const { binding } = opened;
   const interpreted = await proposeFinancingInputs(
     input,
-    useAgent === true,
+    fromAgent,
     binding,
     AbortSignal.timeout(45_000),
   );
@@ -65,11 +74,18 @@ export async function proposeSimulatorQuestion(
 
   async function confirmAction(form: FormData): Promise<QuestionConfirmation> {
     "use server";
-    const run = await confirmSimulatorQuestion(
-      binding,
-      form,
-      AbortSignal.timeout(10_000),
-    );
+    let run;
+    try {
+      const transport = fromAgent ? createAgentSupabaseTransport() : undefined;
+      run = await confirmSimulatorQuestion(
+        binding,
+        form,
+        AbortSignal.timeout(10_000),
+        transport,
+      );
+    } catch {
+      return { message: accessMessage, reopen: true };
+    }
     if (run.ok) return { result: <SimulationResults result={run.result} /> };
     if (run.code === "changed") {
       return {

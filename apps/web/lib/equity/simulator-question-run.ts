@@ -4,14 +4,15 @@ import {
   SCENARIO_ENGINE_VERSION,
   type SimulationEnvelope,
 } from "@opencharter/equity/server";
+import type { EquityLedgerTransport } from "./ledger-read.ts";
 import {
   parseQuestionConfirmation,
   shiftQuestionDecimal,
-} from "./simulator-question";
+} from "./simulator-question.ts";
 import {
   runSimulatorSession,
   type SimulatorBinding,
-} from "./simulator-session";
+} from "./simulator-session.ts";
 
 export const questionOpening = {
   kind: "hypothetical",
@@ -37,6 +38,7 @@ export async function confirmSimulatorQuestion(
   binding: SimulatorBinding,
   form: unknown,
   signal?: AbortSignal,
+  transport?: EquityLedgerTransport,
 ) {
   const terms = parseQuestionConfirmation(form);
   if (!terms) return { ok: false, code: "invalid_scenario_input" } as const;
@@ -77,5 +79,5 @@ export async function confirmSimulatorQuestion(
       },
     },
   };
-  return runSimulatorSession(binding, envelope, signal);
+  return runSimulatorSession(binding, envelope, signal, transport);
 }

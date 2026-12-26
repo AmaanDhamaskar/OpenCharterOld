@@ -80,10 +80,11 @@ it("passes the minimum fraction and propagates authority denial", async () => {
   form.set("poolKind", "minimum");
   form.set("poolValue", "12.125");
   form.set("poolTiming", "post-money");
-  await expect(confirmSimulatorQuestion(binding, form)).resolves.toEqual({
-    ok: false,
-    code: "forbidden",
-  });
+  const signal = new AbortController().signal;
+  const transport = { checkBeforeFetch: vi.fn(), requestFetch: vi.fn() };
+  await expect(
+    confirmSimulatorQuestion(binding, form, signal, transport),
+  ).resolves.toEqual({ ok: false, code: "forbidden" });
   expect(runSimulatorSession).toHaveBeenCalledWith(
     binding,
     expect.objectContaining({
@@ -97,7 +98,8 @@ it("passes the minimum fraction and propagates authority denial", async () => {
         }),
       }),
     }),
-    undefined,
+    signal,
+    transport,
   );
 });
 

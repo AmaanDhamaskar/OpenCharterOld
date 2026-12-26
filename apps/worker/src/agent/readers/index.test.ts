@@ -2,7 +2,7 @@ import { deriveAgentRunGrant, type AgentRunRequest } from "@opencharter/core";
 import { readFileSync } from "node:fs";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { draftRecordSummary } from "../../../../../packages/agent/src/skills/drafts/record-summary.ts";
 import {
   answerLedger,
@@ -124,15 +124,20 @@ async function equityFixture(
   let requests = 0;
   let runEnded = false;
   let advancedRevision = false;
+  let afterPage = () => {};
+  let requestsAtRefusal = 0;
   const server = createServer(async (request, response) => {
     requests++;
     const send = (body: unknown, status = 200) => {
       response.writeHead(status, { "Content-Type": "application/json" });
       response.end(JSON.stringify(body));
     };
-    const exact = (entries: unknown[], total: number) => {
+    const exact = (entries: unknown[], total: number, offset = 0) => {
       response.setHeader("Preference-Applied", "count=exact, timezone=UTC");
-      response.setHeader("Content-Range", `0-${entries.length - 1}/${total}`);
+      response.setHeader(
+        "Content-Range",
+        `${offset}-${offset + entries.length - 1}/${total}`,
+      );
       send(entries, entries.length < total ? 206 : 200);
     };
     const url = new URL(request.url ?? "", "http://127.0.0.1");
@@ -227,9 +232,14 @@ async function equityFixture(
       );
       return;
     }
+    const offset = Number(query.get("offset"));
     if (
       query.get("ledger_revision") !== "lte.1" ||
-      query.get("offset") !== "0"
+      query.get("limit") !== "250" ||
+      query.get("offset") !== String(offset) ||
+      offset < 0 ||
+      offset >= rows.length ||
+      offset % 250 !== 0
     ) {
       send({}, 403);
       return;
@@ -237,13 +247,15 @@ async function equityFixture(
     pages++;
     if (change === "end") runEnded = true;
     if (change === "cancel") controller.abort("private reason");
+    const page = rows.slice(offset, offset + 250);
     const results =
       change === "omit"
-        ? rows.slice(0, -1)
+        ? page.slice(0, -1)
         : change === "duplicate"
-          ? [rows[0], { ...rows[0], position: 2 }, ...rows.slice(2)]
-          : rows;
-    exact(results, rows.length);
+          ? [page[0], { ...page[0], position: 2 }, ...page.slice(2)]
+          : page;
+    afterPage();
+    exact(results, rows.length, offset);
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -273,6 +285,16 @@ async function equityFixture(
     controller,
     pages: () => pages,
     requests: () => requests,
+    requestsAtRefusal: () => requestsAtRefusal,
+    blockAfterNextPage() {
+      afterPage = () => {
+        vi.stubEnv("NODE_DEBUG", "http");
+        requestsAtRefusal = requests;
+      };
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
+    },
     settle() {
       runEnded = true;
     },
@@ -338,6 +360,39 @@ test.each([
   expect(result.status).toBe(status);
   expect(result).not.toHaveProperty("evidence");
   expect(f.pages()).toBe(pages);
+});
+
+test("rejects a later active ledger page when diagnostics change", async () => {
+  const [first] = lumenRows();
+  const rows = Array.from({ length: 251 }, (_, i) => ({
+    ...first,
+    id: id(100 + i),
+    ocf_id: `fictional-${i}`,
+    position: i + 1,
+    payload: { ...first.payload, id: `fictional-${i}` },
+  }));
+  const f = await equityFixture(undefined, rows);
+  const scope = {
+    companyId: grant.companyId,
+    userId: grant.userId,
+    membershipId: grant.membershipId,
+    membershipUpdatedAt: grant.membershipUpdatedAt,
+    revision: ledgerSelection.revision,
+    asOf,
+  };
+  await expect(f.readers.readLedger!(scope)).resolves.toMatchObject({
+    complete: true,
+    snapshot: { objects: rows },
+  });
+  expect(f.pages()).toBe(2);
+
+  f.blockAfterNextPage();
+  await expect(f.readers.readLedger!(scope)).rejects.toMatchObject({
+    code: "unavailable",
+    message: "The Equity ledger is unavailable.",
+  });
+  expect(f.pages()).toBe(3);
+  expect(f.requests()).toBe(f.requestsAtRefusal());
 });
 
 test("rejects a substituted session, forged grant and model-selected source before access", async () => {
@@ -545,6 +600,17 @@ test("rechecks the dated ledger of a settled draft without enabling active reade
       },
     }),
   ).resolves.toBe(false);
+});
+
+test("withholds settled ledger history when diagnostics change before confirmation", async () => {
+  const { f, input, check } = await settledLedgerHistory();
+  await expect(check(input)).resolves.toBe(true);
+  expect(f.pages()).toBe(2);
+
+  f.blockAfterNextPage();
+  await expect(check(input)).resolves.toBe(false);
+  expect(f.pages()).toBe(3);
+  expect(f.requests()).toBe(f.requestsAtRefusal());
 });
 
 test("rejects an authentic issuer citation relabeled as replay", async () => {
