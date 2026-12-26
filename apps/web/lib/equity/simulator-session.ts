@@ -193,6 +193,7 @@ export async function runSimulatorSession(
   binding: SimulatorBinding,
   input: unknown,
   signal?: AbortSignal,
+  transport?: EquityLedgerTransport,
 ) {
   const parsed = parseSimulationEnvelope(input);
   if (
@@ -234,5 +235,6 @@ export async function runSimulatorSession(
     },
     signal,
     binding.sessionFingerprint,
+    transport,
   );
 }

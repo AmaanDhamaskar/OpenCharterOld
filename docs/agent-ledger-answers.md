@@ -50,11 +50,13 @@ The existing Equity validation uses the
 The worker's live answer reader and settled history verifier use the
 [verified Agent Supabase transport](agent-https.md). The web broker uses the
 same transport for selection, result verification and citation lookup. Web
-financing proposals that use the Agent also bind it when opening and
-rechecking the Equity session. The transport covers the web session's Auth,
-refresh, default-company and membership requests, plus the ledger's
-membership and head reads, object pages and any posted-evidence batches.
-Continuation reads and authority rechecks use the same protections.
+financing proposals that use the Agent bind the transport when opening and
+rechecking the Equity session. User confirmation of an Agent-origin proposal
+creates a fresh transport on the server for its continuation read. The
+transport covers the web session's Auth, refresh, default-company and
+membership requests, plus the ledger's membership and head reads, object
+pages and any posted-evidence batches. Continuation reads and authority
+rechecks use the same protections.
 
 Each request checks for unsafe Node network diagnostics immediately before
 dispatch. HTTPS uses a fresh, certificate- and hostname-verified connection

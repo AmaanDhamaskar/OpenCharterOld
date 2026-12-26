@@ -44,10 +44,16 @@ import {
   requestAgentRunJson,
 } from "./run/transport.ts";
 
-const { cookies } = vi.hoisted(() => ({ cookies: vi.fn() }));
+const { cookies, proposeFinancingInputs } = vi.hoisted(() => ({
+  cookies: vi.fn(),
+  proposeFinancingInputs: vi.fn(),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies }));
 vi.mock("next/navigation", () => ({}));
+vi.mock("../equity/simulator-question-interpretation.ts", () => ({
+  proposeFinancingInputs,
+}));
 vi.mock("../../app/(workspace)/[workspace]/approval-inbox", () => ({
   ApprovalInbox: () => null,
 }));
@@ -292,6 +298,18 @@ beforeEach(() => {
   selectedCompanyId = companyId;
   pending = true;
   afterPickerRead = () => {};
+  proposeFinancingInputs.mockResolvedValue({
+    status: "proposal",
+    proposal: {
+      cash: "1000000",
+      valuation: "10000000",
+      valuationBasis: "pre-money",
+      poolKind: "fixed",
+      poolValue: "0",
+      poolTiming: "pre-money",
+      leadCash: "0",
+    },
+  });
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", connection.url);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", key);
   vi.stubEnv("VAULT_WORKER_ORIGIN", workerOrigin);
@@ -543,6 +561,43 @@ it("checks the financing assistant session and preserves standalone Equity reads
     objects: ledgerRows,
   });
 });
+
+it.each([true, false])(
+  "binds financing confirmation to the original Agent option (%s)",
+  async (useAgent) => {
+    verifiedFetch = useAgent;
+    const review = await proposeSimulatorQuestion(
+      "Raise $1m at $10m pre-money",
+      useAgent,
+    );
+    if (!("confirmAction" in review))
+      throw new Error("Missing fixture financing confirmation");
+
+    const form = new FormData();
+    form.set("confirmed", "yes");
+    for (const [name, value] of Object.entries(review.proposal)) {
+      if (value !== null) form.set(name, value);
+    }
+    const readPages = [...vaultSession, ...ledgerPages];
+    requests.length = 0;
+    await expect(review.confirmAction(form)).resolves.toHaveProperty("result");
+    expect(requests.slice(0, readPages.length)).toEqual(readPages);
+
+    requests.length = 0;
+    blockAfter = vaultSession.length + 3;
+    blockSetting = unsafeSettings[1];
+    if (useAgent) {
+      await expect(review.confirmAction(form)).resolves.toEqual({
+        message: "Equity simulation is unavailable for your current session.",
+        reopen: true,
+      });
+      expect(requests).toEqual([...vaultSession, ...ledgerPages.slice(0, 3)]);
+    } else {
+      await expect(review.confirmAction(form)).resolves.toHaveProperty("result");
+      expect(requests.slice(0, readPages.length)).toEqual(readPages);
+    }
+  },
+);
 
 it("rechecks transport after the approval membership read", async () => {
   const administrator = await openAdministrator(companyId, signal);

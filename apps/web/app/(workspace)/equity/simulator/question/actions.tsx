@@ -33,11 +33,11 @@ export async function proposeSimulatorQuestion(
   input: unknown,
   useAgent = false,
 ): Promise<QuestionReview> {
+  const fromAgent = useAgent === true;
   const signal = AbortSignal.timeout(10_000);
   let opened;
   try {
-    const transport =
-      useAgent === true ? createAgentSupabaseTransport() : undefined;
+    const transport = fromAgent ? createAgentSupabaseTransport() : undefined;
     const actor = await getEquityLedgerSession(
       signal,
       () => {
@@ -62,7 +62,7 @@ export async function proposeSimulatorQuestion(
   const { binding } = opened;
   const interpreted = await proposeFinancingInputs(
     input,
-    useAgent === true,
+    fromAgent,
     binding,
     AbortSignal.timeout(45_000),
   );
@@ -74,11 +74,18 @@ export async function proposeSimulatorQuestion(
 
   async function confirmAction(form: FormData): Promise<QuestionConfirmation> {
     "use server";
-    const run = await confirmSimulatorQuestion(
-      binding,
-      form,
-      AbortSignal.timeout(10_000),
-    );
+    let run;
+    try {
+      const transport = fromAgent ? createAgentSupabaseTransport() : undefined;
+      run = await confirmSimulatorQuestion(
+        binding,
+        form,
+        AbortSignal.timeout(10_000),
+        transport,
+      );
+    } catch {
+      return { message: accessMessage, reopen: true };
+    }
     if (run.ok) return { result: <SimulationResults result={run.result} /> };
     if (run.code === "changed") {
       return {
