@@ -48,16 +48,25 @@ trap 'rm -rf -- "$work"' EXIT
 gcc -std=c11 -Wall -Wextra -Werror -I"$prefix/include" \
   "-DEXPECTED_OPENSSL_VERSION=\"$openssl_release\"" \
   -MD -MF "$work/probe.d" -MT openssl-probe \
-  "$script_dir/openssl-smoke.c" "$library" -pthread -ldl -o "$work/probe" >/dev/null 2>&1 ||
-  fail 'OpenSSL native API probe could not be compiled or linked.'
-# -MD includes system headers. A missing nested OpenSSL header must not resolve there.
-awk -v include="$prefix/include/openssl/" '
-  {
-    for (i = 1; i <= NF; i++)
-      if ($i ~ /\/openssl\/[^/]+\.h$/ && index($i, include) != 1)
-        exit 1
-  }
-' "$work/probe.d" >/dev/null 2>&1 || fail 'OpenSSL probe resolved a system header.'
+  -c "$script_dir/openssl-smoke.c" -o "$work/probe.o" >/dev/null 2>&1 ||
+  fail 'OpenSSL native API probe could not be compiled.'
+
+# Inspect the actual includes from the compile-only step. GCC's -MD includes system headers.
+[[ -s "$work/probe.d" ]] || fail 'OpenSSL probe header dependencies are unavailable.'
+while read -r -a dependencies; do
+  for header in "${dependencies[@]}"; do
+    case "$header" in
+      "$prefix/include/openssl/"*.h)
+        [[ "$(realpath -e -- "$header" 2>/dev/null)" == "$header" ]] ||
+          fail 'OpenSSL probe header is outside its installation.'
+        ;;
+      */openssl/*.h) fail 'OpenSSL probe resolved a system header.' ;;
+    esac
+  done
+done < "$work/probe.d"
+
+gcc "$work/probe.o" "$library" -pthread -ldl -o "$work/probe" >/dev/null 2>&1 ||
+  fail 'OpenSSL native API probe could not be linked.'
 check_elf_linkage "$work/probe"
 if run_offline "$work/probe" >/dev/null 2>&1; then
   printf '%s\n' 'Pinned OpenSSL runtime qualification passed.'
