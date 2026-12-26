@@ -19,7 +19,7 @@ import {
 } from "vitest";
 import {
   confirmClosureSelection,
-  withClosureSelection,
+  openClosureSelection,
 } from "../../../lib/agent/closure-selection.ts";
 import {
   createAssistantResultReference,
@@ -562,12 +562,9 @@ it("withholds a forged fact from a correctly bound compromised worker", async ()
 
 async function confirmClosure() {
   const target = { companyId: company, obligationId: obligation, revision: 3 };
-  const original = await withClosureSelection(
-    target,
-    undefined,
-    async ({ authority }) => authority,
-  );
-  return confirmClosureSelection(target, original, document, version);
+  const opened = await openClosureSelection(obligation);
+  if (!opened) throw new Error("Missing closure scope");
+  return confirmClosureSelection(target, opened.authority, document, version);
 }
 
 it.each(["session", "grant", "evidence", "obligation", "expiry"])(
