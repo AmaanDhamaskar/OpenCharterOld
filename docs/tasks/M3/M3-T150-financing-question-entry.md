@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #395 at 10bca21. Hosted run 51911727172 passed. Independent review assigned. Check the Agent and offline-only entry paths, mode selection, session checks and confirmation. T151 and T152 address standalone HTTPS pool isolation before milestone review.
 
 - changes_requested — Round 1 on PR #395. Add monotonic deadlines and a mode-change regression. I verified sign-out uses a separate shared action outside this page. T153 will cover that action on every protected route.
+
+- changes_requested — Fix 1 assigned at 10bca21. Apply a monotonic deadline to both financing actions and cover mode changes before confirmation. Finding 1 belongs to T153, required on every protected page before milestone review.
