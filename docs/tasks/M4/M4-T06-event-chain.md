@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T06-event-chain |
 | Base | milestone/M4 |
 | Depends on | T01 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Design portable verification before persistence.
+
+- in_progress — Define canonical event bytes with tenant, immutable revision, actor and evidence binding. Check the external head and count. Include portable SQL fixtures in ADR 0030.
