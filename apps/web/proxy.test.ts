@@ -1,3 +1,5 @@
+// The Next test helpers share the server's AsyncLocalStorage runtime.
+import "next/dist/server/node-environment-baseline";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
