@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T21-document-storage |
 | Base | milestone/M4 |
 | Depends on | T09, T16 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #416 at 18ef751. Hosted run 51989318587 passed. Independent review assigned. Check grant keys and modes, independent role denials, immutable history and fixture isolation.
 
 - in_review — APPROVE. Hosted run 51989318587 passed. Round 1 approved. Immutable document and grant records match the exact source version, assignment and review. Enforce whole-set coverage in the later draft transaction.
+
+- done — PR #416 squash-merged at befb036. Round 1 approved. Immutable document and grant records match the exact source version, assignment and review. Enforce whole-set coverage in the later draft transaction.
