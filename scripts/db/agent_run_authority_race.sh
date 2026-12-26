@@ -3,8 +3,10 @@ set +x
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-fail() { echo "$*" >&2; exit 1; }
+diagnostic_prefix=''
+fail() { printf '%s%s\n' "$diagnostic_prefix" "$*" >&2; exit 1; }
 suite=${1:-}
+race_labels=()
 if [[ $# -eq 0 ]]; then
   migration=supabase/migrations/20261201004200_agent_budget.sql
 elif [[ $# -eq 1 && "$suite" == --actions ]]; then
@@ -25,8 +27,12 @@ elif [[ $# -eq 1 && "$suite" == --job-history ]]; then
   migration=supabase/migrations/20261201004900_agent_job_history.sql
 elif [[ $# -eq 1 && "$suite" == --sweep-metering ]]; then
   migration=supabase/migrations/20261201005000_sweep_metering.sql
+elif [[ $# -eq 1 && ( "$suite" == --signing-journal || "$suite" == --signing-journal-cleanup ) ]]; then
+  diagnostic_prefix='Signing journal race diagnostic: '
+  migration=supabase/migrations/20261201005300_signing_event_storage.sql
+  race_labels=(--label "opencharter.signing-journal-race=${TMPDIR:-/tmp}")
 else
-  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering]'
+  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering|--signing-journal|--signing-journal-cleanup]'
 fi
 [[ -f "$migration" ]] || fail 'The final migration for this race suite is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
@@ -56,7 +62,7 @@ trap 'exit 143' TERM
 
 # The fixture database has no network, published ports, or external connection settings.
 container=$(timeout --kill-after=2s 20s "${local_docker[@]}" run --pull=never --detach --cidfile "$work/container-id" \
-  --network=none --log-driver=none --user postgres \
+  "${race_labels[@]}" --network=none --log-driver=none --user postgres \
   --tmpfs /tmp:rw,nosuid,nodev,size=300m,mode=1777 --entrypoint /bin/sh "$image" -ec '
     initdb -D /tmp/agent-run-test -E UTF8 --locale=C -U postgres --auth-local=trust --auth-host=reject >/dev/null
     exec postgres -D /tmp/agent-run-test -k /tmp -c listen_addresses="" -c shared_buffers=32MB \
@@ -96,6 +102,10 @@ create function auth.jwt() returns jsonb language sql stable as $$
 $$;
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid; $$;
 SQL
+  if [[ "$suite" == --signing-journal* ]]; then
+    # The signing ACL migrations reference the Supabase API role in this disposable cluster.
+    printf '%s\n' 'create role authenticator nologin;'
+  fi
   for file in supabase/migrations/*.sql; do
     cat "$file" || exit 1
     printf '\n'
@@ -172,6 +182,9 @@ elif [[ "$suite" == --job-history ]]; then
   exit
 elif [[ "$suite" == --sweep-metering ]]; then
   source scripts/db/sweep_metering_race_cases.sh
+  exit
+elif [[ "$suite" == --signing-journal* ]]; then
+  source scripts/db/signing_journal_race_cases.sh
   exit
 fi
 

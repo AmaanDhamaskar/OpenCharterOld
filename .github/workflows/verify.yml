@@ -92,6 +92,9 @@ jobs:
       - name: Test concurrent sweep and interactive model reservations
         timeout-minutes: 4
         run: bash scripts/db/agent_run_authority_race.sh --sweep-metering
+      - name: Test concurrent signing journal appends and rollback
+        timeout-minutes: 4
+        run: bash scripts/db/signing_journal_races.sh
 
   secrets:
     runs-on: ubuntu-24.04
