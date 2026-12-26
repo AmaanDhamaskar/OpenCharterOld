@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T18-issuer-runtime |
 | Base | milestone/M4 |
 | Depends on | T03 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Provision the stable native prerequisite before implementing the issuer.
 
 - in_progress — Qualify the pinned OpenSSL toolchain in a separate read-only signing job. Verify release integrity before building and prove runtime linkage. Preserve all existing checks.
+
+- in_review — PR #411 at f1f10c7. Hosted run 51975263815 passed. Independent review assigned. Verify checksum and staging, static linkage, version and failure controls. Rerun signing and workspace jobs.
