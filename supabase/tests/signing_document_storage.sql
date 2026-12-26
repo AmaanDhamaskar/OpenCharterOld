@@ -183,7 +183,6 @@ begin
   end loop;
   execute pg_temp.insert_signing_document_grant(first_document, first_assignment, 'preview-only');
   execute pg_temp.insert_signing_document_grant(second_document, second_assignment, 'preview-and-download');
-  execute pg_temp.insert_signing_document_grant(next_document, next_assignment, 'preview-and-download');
   execute pg_temp.insert_signing_document_grant(other_document, other_assignment, 'preview-only');
   execute pg_temp.insert_signing_document_grant(away_document, away_assignment, 'preview-only');
   execute pg_temp.insert_signing_document_grant(send_document, viewer_assignment, 'preview-only');
@@ -198,10 +197,6 @@ begin
 
   perform pg_temp.assert_signing_document((select count(*) = 8
     from opencharter_private.signing_envelope_documents where company_id in (home, away)), 'owner reads both tenants');
-  perform pg_temp.assert_signing_document((select count(*) = 10
-    from opencharter_private.signing_envelope_document_grants where company_id in (home, away)),
-    'owner reads narrower standard grants, full sealed grants and standard viewer access');
-
   document_probe := first_document || jsonb_build_object(
     'document_id', gen_random_uuid(), 'document_version_id', gen_random_uuid(), 'document_slot', 31);
   valid_document_insert := pg_temp.insert_signing_document(document_probe);
@@ -238,7 +233,7 @@ begin
   for test_case in select * from (values
     (second_document || jsonb_build_object('document_id', gen_random_uuid()), first_assignment, 'unknown document'),
     (first_document || jsonb_build_object('document_version_id', next_document ->> 'document_version_id'),
-      first_assignment, 'source version from a later review'),
+      second_assignment, 'source version from a later review'),
     (second_document || '{"review_revision_number":2}'::jsonb, first_assignment, 'wrong review number'),
     (first_document || jsonb_build_object('review_revision_id', next_review, 'review_revision_number', 2),
       next_assignment, 'document version from a historical review with the same document ID'),
@@ -262,6 +257,12 @@ begin
       pg_temp.insert_signing_document_grant(second_document, test_case.recipient, 'preview-only'),
       '23503', test_case.label, 'signing_document_grants_recipient_fkey');
   end loop;
+
+  -- Insert this pair after testing that its historical source version cannot be substituted.
+  execute pg_temp.insert_signing_document_grant(next_document, next_assignment, 'preview-and-download');
+  perform pg_temp.assert_signing_document((select count(*) = 10
+    from opencharter_private.signing_envelope_document_grants where company_id in (home, away)),
+    'owner reads narrower standard grants, full sealed grants and standard viewer access');
 
   -- Both relations contain home and away rows before changing roles in any security test.
   owner_filter := format(' where company_id = %L and envelope_id = %L and review_revision_id = %L and document_id = %L',
