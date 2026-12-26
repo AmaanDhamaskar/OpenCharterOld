@@ -494,6 +494,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T25](M4/M4-T25-certificate-policy.md) | Validate the selected seal key and public certificate chain | todo | `task/M4-T25-certificate-policy` | 0 | Validate identity and suitability before allowing selection. |
 | [M4-T26](M4/M4-T26-contact-protection.md) | Protect authoritative director contacts before review | todo | `task/M4-T26-contact-protection` | 0 | Separate governance contact provenance from per-envelope routing. |
 | [M4-T27](M4/M4-T27-director-roster.md) | Verify a consent review against current director appointments | todo | `task/M4-T27-director-roster` | 0 | Check the same authority snapshot across review, signing and completion. |
+| [M4-T28](M4/M4-T28-standard-artifacts.md) | Bind standard review and candidate PDF bytes to separate purposes | todo | `task/M4-T28-standard-artifacts` | 0 | Implement the standard counterparts to T20 for reviewed and candidate bytes. |
+| [M4-T29](M4/M4-T29-pdf-limits.md) | Enforce PDF input and output limits for each reviewed set | todo | `task/M4-T29-pdf-limits` | 0 | Share the resolved processing ceilings across the private and browser paths. |
 
 ## Local verification environment
 
