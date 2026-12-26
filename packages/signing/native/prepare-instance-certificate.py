@@ -297,6 +297,7 @@ def verify_staged_bundle(prefix, staging, password, cancellation):
                 [
                     "/usr/bin/gcc", "-std=c11", "-Wall", "-Wextra", "-Werror",
                     "-I", os.path.join(prefix, "include"), str(STAGED_CHECK),
+                    str(STAGED_CHECK.with_name("bundle-inspection.c")),
                     os.path.join(prefix, "lib/libcrypto.a"), "-pthread", "-ldl", "-o", "verify",
                 ],
                 cwd=scratch,

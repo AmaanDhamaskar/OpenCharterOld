@@ -37,9 +37,37 @@ env -i /usr/bin/python3 -I packages/signing/native/prepare-instance-certificate.
 The immediate parent must already exist, be owned by the operator and have mode 0700. Use a fresh
 directory name beneath it. Setup rejects symlinked destination components and preexisting files
 or directories, including dangling destination links. Before the atomic no-replace rename,
-setup reads back both staged files with the qualified OpenSSL library. It checks the complete
-PKCS#12 encoding and MAC, loads and checks the protected key in memory, and matches the bundled
-leaf to the exact public PEM. If verification fails, setup removes the staged files.
+setup reads back both staged files with the qualified OpenSSL library. It authenticates and
+inspects the complete PKCS#12 bundle before selecting the key, checks the key in memory and
+matches the bundled leaf to the exact public PEM. If verification fails, setup removes the staged files.
+
+## Prepare a compatible replacement bundle
+
+For a separately prepared replacement, use the same passphrase format and PKCS#12 protection
+as setup. The inspector accepts a complete PKCS#12 v3 file up to 64 KiB with a SHA-256 MAC
+and exactly two authenticated safes, in either order.
+
+- The data safe contains one shrouded, RSA PKCS#8 private key.
+- The encrypted safe contains one to eight distinct X.509 certificates. Exactly one must match
+  the key. Include the leaf and any intermediates needed by the intended trust policy.
+- Both encrypted objects use PBES2 with AES-256-CBC and PBKDF2 HMAC-SHA-256. The MAC and
+  both KDFs use 100,000 to 300,000 iterations and salts of 8 to 64 bytes. Use fresh salts.
+- OpenSSL's optional `friendlyName` and `localKeyID` attributes are accepted once per bag
+  with bounded lengths. Key-to-certificate matching uses the public key.
+
+An independent exporter that supports these settings can produce a compatible bundle.
+Use the qualified OpenSSL `pkcs12 -export` options `-keypbe AES-256-CBC`,
+`-certpbe AES-256-CBC`, `-macalg sha256`, `-iter 100000` and `-macsaltlen 16`
+to prepare a replacement. Deliver the protected bundle and its passphrase through separate
+restricted channels. The inspector rejects unsupported algorithms and safe types, unprotected
+keys, nested or unknown bags, trailing data and ambiguous certificate matches.
+[Decision 0040](decisions/0040-bundle-inspection.md)
+
+The structure check runs in the offline setup process and exposes an internal native API for
+the future replacement workflow. That workflow needs a dedicated short-lived, resource-limited
+process with restricted memory and descriptor access and no network or core dumps. Before use,
+the deployment must validate the key and certificate policy, certificate validity, usage,
+chain and trust, and CMS size. A separate owner decision is required to activate a replacement.
 
 ## Outputs and custody
 
