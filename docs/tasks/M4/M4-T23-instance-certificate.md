@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #415 at 80aa343. Hosted run 51981815448 passed. Independent review assigned. Review private descriptors, credential custody, setup isolation and no-replace publishing. Rerun signing and workspace.
 
 - changes_requested — Round 1 on PR #415. Protect against piped core collection, unsafe pipes, weak repeated secrets and interrupted setup. Record the protection profile.
+
+- changes_requested — Fix 1 assigned at 80aa343. Resolve all five findings including new linked decision docs/decisions/0039-instance-certificate.md. No host-wide changes to the runner or operator machine. Exercise only disposable controls.
