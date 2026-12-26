@@ -388,5 +388,10 @@ begin
   perform pg_temp.assert_signing_document((select count(*) = 11
     from opencharter_private.signing_envelope_document_grants where company_id in (home, away)),
     'owner inserts the grant denied to all tested roles and reads the fixtures');
+
+  -- Roll back this block before the runner loads the other signing suites in the same transaction.
+  raise exception 'Roll back reviewed document fixtures' using errcode = 'OC200';
+exception when sqlstate 'OC200' then
+  null;
 end;
-$$;
+$;
