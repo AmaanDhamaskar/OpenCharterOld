@@ -5,31 +5,18 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { supabaseConfig } from "../auth/config.ts";
 import { readVerifiedWorkspaceSession } from "../auth/session.ts";
-import { withAgentRunDeadline } from "./run/index.ts";
-import { createAgentSupabaseTransport } from "./run/transport.ts";
+import { withAgentPageTransport } from "./workspace-entry.ts";
 
 export async function requireAgentPageMembership() {
   await connection();
-  const session = await withAgentRunDeadline(
+  const config = supabaseConfig();
+  if (!config) redirect("/sign-in");
+
+  const session = await withAgentPageTransport(
+    config.url,
     new AbortController().signal,
-    async ({ signal, check }) => {
-      const config = supabaseConfig();
-      if (!config) return null;
-
-      const transport = createAgentSupabaseTransport(config.url);
-      function checkBeforeFetch() {
-        check();
-        transport.checkBeforeFetch();
-      }
-
-      const current = await readVerifiedWorkspaceSession(
-        signal,
-        checkBeforeFetch,
-        transport.requestFetch,
-      );
-      checkBeforeFetch();
-      return current;
-    },
+    ({ signal, checkBeforeFetch, requestFetch }) =>
+      readVerifiedWorkspaceSession(signal, checkBeforeFetch, requestFetch),
   );
   if (!session) redirect("/sign-in");
 
