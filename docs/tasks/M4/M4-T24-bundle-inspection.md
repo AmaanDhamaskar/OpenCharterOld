@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T24-bundle-inspection |
 | Base | milestone/M4 |
 | Depends on | T23 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Authenticate and inspect the complete bundle before key selection.
 
 - in_progress — Validate the bundle structure and bounded protection profile before selecting a key. Reuse the pinned runtime and setup controls. Record new cryptographic choices in ADR 0040.
+
+- in_review — PR #420 at dbc183a. Hosted run 51996856664 passed. Independent review assigned. Review the bounded profile, complete structural checks, memory handling and pinned library integration. Rerun signing and workspace.
