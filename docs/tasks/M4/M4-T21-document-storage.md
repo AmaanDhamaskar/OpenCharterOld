@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T21-document-storage |
 | Base | milestone/M4 |
 | Depends on | T09, T16 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Document and grant migration follows recipient storage.
+
+- in_progress — Add document and grant records for the immutable review, including full sealed download rights and standard preview-only access. Verify independent RLS denials.
