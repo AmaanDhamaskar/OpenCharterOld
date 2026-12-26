@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T146-vault-citation-dispatch |
 | Base | milestone/M3 |
 | Depends on | T139, T141, T144 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #391 at 252dd70. Hosted run 51893645965 passed. Independent review assigned. The scanner rerun passed. Check worker-side current-only citation authorization and RPC dispatch.
 
 - in_review — APPROVE. Hosted run 51893645965 passed. Round 1 approved. Current Vault citations use protected Auth, membership and commit-only worker requests through final reauthorization.
+
+- done — PR #391 squash-merged at bde3842. Round 1 approved. Current Vault citations use protected Auth, membership and commit-only worker requests through final reauthorization.
