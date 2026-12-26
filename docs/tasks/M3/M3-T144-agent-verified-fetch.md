@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T144-agent-verified-fetch |
 | Base | milestone/M3 |
 | Depends on | T138 |
@@ -73,3 +73,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #388 at a155a2a. Hosted run 51868866677 passed. Independent review assigned. Round 5 checks native URL and header validation and prior protections.
 
 - in_review — APPROVE. Hosted run 51868866677 passed. Round 5 approved. Each protected HTTPS request verifies its peer on a fresh connection. All four validation findings closed.
+
+- done — PR #388 squash-merged at d9db78d. Round 5 approved. Each protected HTTPS request verifies its peer on a fresh connection. All four validation findings closed.
