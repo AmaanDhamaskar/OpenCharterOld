@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T149-inbox-entry |
 | Base | milestone/M3 |
 | Depends on | T140, T147, T148 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #394 at 6886391. Hosted run 51906737611 passed. Independent review assigned. Check the inbox route, session refresh, layout and independent page authorization under unsafe settings and role changes.
 
 - in_review — APPROVE. Hosted run 51906737611 passed. Round 1 approved. The inbox verifies the session before role discovery. Layout and page check current membership independently.
+
+- done — PR #394 squash-merged at 44c9505. Round 1 approved. The inbox verifies the session before role discovery. Layout and page check current membership independently.
