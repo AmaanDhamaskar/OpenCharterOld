@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — PR #391 workspace verification continues. Full-history scan cleared on T147 at 663c28e. Recheck the failed secrets job on this PR.
 
 - in_review — PR #391 at 252dd70. Hosted run 51893645965 passed. Independent review assigned. The scanner rerun passed. Check worker-side current-only citation authorization and RPC dispatch.
+
+- in_review — APPROVE. Hosted run 51893645965 passed. Round 1 approved. Current Vault citations use protected Auth, membership and commit-only worker requests through final reauthorization.
