@@ -108,9 +108,13 @@ create trigger signing_envelopes_keep_identity before update on opencharter_priv
   for each row execute function opencharter_private.keep_signing_envelope_identity();
 create trigger signing_envelopes_touch_updated_at before update on opencharter_private.signing_envelopes
   for each row execute function opencharter_private.touch_updated_at();
-create trigger signing_envelopes_keep_history before delete or truncate on opencharter_private.signing_envelopes
+create trigger signing_envelopes_keep_history before delete on opencharter_private.signing_envelopes
+  for each row execute function opencharter_private.reject_history_mutation();
+create trigger signing_envelopes_keep_history_on_truncate before truncate on opencharter_private.signing_envelopes
   for each statement execute function opencharter_private.reject_history_mutation();
 
-create trigger signing_envelope_reviews_keep_history before update or delete or truncate
+create trigger signing_envelope_reviews_keep_history before update or delete on opencharter_private.signing_envelope_reviews
+  for each row execute function opencharter_private.reject_history_mutation();
+create trigger signing_envelope_reviews_keep_history_on_truncate before truncate
   on opencharter_private.signing_envelope_reviews
   for each statement execute function opencharter_private.reject_history_mutation();
