@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T151-offline-verified-fetch |
 | Base | milestone/M3 |
 | Depends on | T138, T144 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Independent transport work while T150 protects the web entry. Bind only after task approval.
+
+- in_progress — Reuse the verified HTTPS implementation in a separate standalone export. Keep the strict Agent diagnostics policy intact.
