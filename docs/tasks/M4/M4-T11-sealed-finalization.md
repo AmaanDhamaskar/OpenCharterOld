@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 410ec63. Correct all four findings and trust wording. Include changed-mark and partial retrieval tests. Keep signer-private data out of the common key scope.
 
 - in_review — PR #414 at f074058. Hosted run 51985431098 passed. Independent review assigned. Recheck all four findings including changed marks and private staging through complete assembly authorization.
+
+- in_review — APPROVE. Hosted run 51985431098 passed. Round 2 approved. Enforce own-field verification and private staging. Recheck the designated assembler at final ciphertext acceptance during integration.
