@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import type { checkDocumentGrants } from "../document-grants.ts";
+import { PDF_SEAL_TOKEN_LENGTH } from "./seal-reservation.ts";
 
 const mebibyte = 1024 * 1024;
 
@@ -15,7 +16,7 @@ export const pdfProcessingLimits = Object.freeze({
   pagesPerSet: 200,
   renderSide: 4_096,
   renderPixels: 16_000_000,
-  signatureReservationBytes: 2 * 32 * 1024 + 2,
+  signatureReservationBytes: PDF_SEAL_TOKEN_LENGTH,
 });
 
 const idSchema = z.guid().length(36).toLowerCase();
