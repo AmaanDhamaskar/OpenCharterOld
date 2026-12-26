@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T01-signing-boundaries |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Plan the signing trust boundaries before storage or delivery.
 
 - in_progress — Define decisions, key boundaries, guest access, sealed delivery and record links. ADR 0027.
+
+- in_review — PR #401 at 651662d. Hosted run 51948769822 passed. Independent review assigned. Verify authority, sealed digest approval, guest access and completion evidence.
