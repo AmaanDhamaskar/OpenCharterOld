@@ -2,7 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
+| Date | 2026-12-26 |
+| Decided by | Orchestrator after [M4-T25 review](../reviews/tasks/M4-T25.md) |
 | Task | [M4-T25](../tasks/M4/M4-T25-certificate-policy.md) |
 | Related | [0028 PDF sealing](0028-signing-pdf-tools.md), [0039 instance certificates](0039-instance-certificate.md), [0040 bundle inspection](0040-bundle-inspection.md) |
 
