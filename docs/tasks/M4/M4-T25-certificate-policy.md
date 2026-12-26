@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T25-certificate-policy |
 | Base | milestone/M4 |
 | Depends on | T24 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Apply the T24 bundle inspection and validate key, leaf, chain and pinned fingerprint in the qualified native runtime. Document policy in a proposed decision 0041.
 
 - in_review — PR #424 at 06f9559. Hosted run 52009831463 passed. Independent review assigned. Review eligibility, strict path, usage and pin checks. Rerun native signing and workspace checks.
+
+- changes_requested — Round 1 on PR #424. Setup needs a matching but ineligible certificate fixture. Extension denials hit the count limit first.
