@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T31-format-coverage |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #419. Repeated lines beyond the alignment window cause misleading additional formatting locations.
 
 - changes_requested — Fix 1 assigned at 45e3886. Use conservative corroborated alignment or stop after an uncertain wrap. Test one long array followed by a formatted array with repeated values. Retain bounded hints and redaction.
+
+- in_review — PR #419 at 93b657a. Hosted run 52000380457 passed. Independent review assigned. Verify the long wrap regression, redaction and the bounded scan of current sources.
