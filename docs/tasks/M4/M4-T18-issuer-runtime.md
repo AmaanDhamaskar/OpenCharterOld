@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T18-issuer-runtime |
 | Base | milestone/M4 |
 | Depends on | T03 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #411 at f1f10c7. Hosted run 51975263815 passed. Independent review assigned. Verify checksum and staging, static linkage, version and failure controls. Rerun signing and workspace jobs.
 
 - in_review — APPROVE. Hosted run 51975263815 passed. Round 1 approved. Verified the pinned build and static linkage on Linux x86-64. Arm64 qualification remains in the deployment matrix.
+
+- done — PR #411 squash-merged at 15f8d14. Round 1 approved. Verified the pinned build and static linkage on Linux x86-64. Arm64 qualification remains in the deployment matrix.
