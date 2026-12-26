@@ -156,16 +156,25 @@ S/MIME capabilities with `CMS_NOSMIMECAP`. Finalize without streaming using
 DER with `i2d_CMS_bio`. The signing helper uses libcrypto directly so the digest never enters
 the OpenSSL CLI's hex argument. [CMS setup](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man3/CMS_sign.pod) · [Prehashed finalization](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man3/CMS_final.pod#L15-L37) · [CAdES attributes](https://github.com/openssl/openssl/blob/openssl-3.5.10/crypto/cms/cms_sd.c#L449-L503) · [DER API](https://github.com/openssl/openssl/blob/openssl-3.5.10/include/openssl/cms.h.in#L119-L124)
 
-Reserve up to 32 KiB for DER including the selected chain, and reject oversized CMS output.
-Write only the encoded DER and zero padding inside the reserved hex token. Require a canonical
-DER object with only the permitted trailing zero padding. Recompute the covered digest and the
-whole-file SHA-256 before release. Treat them as different evidence.
-Standard mode computes and verifies both in the isolated worker. The private finalizer
-records issuance evidence for each ordered document slot and commits it with the completed
-artifact set, finalization and certificate references. The completed artifact and certificate
-of completion remain separately protected. The certificate of completion records the ordered
-document hashes, recorded signers, UTC times and IP provenance under the authorized audit
-evidence policy. It does not change the signed PDF bytes.
+The initial seal profile fixes the reservation at 32 KiB of decoded capacity, including the
+selected chain. Start with a zero-filled reservation in that layout and reject oversized CMS.
+The certificate adapter computes the canonical token from the exact DER it issues. Right-pad
+the DER with zero bytes to the reserved capacity, encode two uppercase ASCII hex digits per
+byte, and enclose the result in literal ASCII `<` and `>` with no whitespace. The resulting
+token is exactly 65,538 bytes. Compute its SHA-256 in the issuer over those bytes, including
+the delimiters and all padding, using the capacity fixed by the authorized seal profile.
+This operation needs only the issuer's own DER and the profile. A PDF writer embeds the exact
+token in place. The issuer never accepts a caller-supplied token or token digest.
+[Node.js SHA-256 API](https://github.com/nodejs/node/blob/v24.23.0/doc/api/crypto.md#cryptocreatehashalgorithm-options) · [Web Crypto digest](https://www.w3.org/TR/WebCryptoAPI/#SubtleCrypto-method-digest)
+
+Keep the covered-byte digest, the issuer's token digest and the whole-file SHA-256 as separate
+evidence. In standard mode, the isolated worker recomputes all three from the final file
+and checks the covered and token digests against the private issuer's result before release.
+The private finalizer records that issuance evidence for each ordered document slot and
+commits it with the completed artifact set, finalization and certificate references. The
+completed artifact and certificate of completion remain separately protected. The certificate
+of completion records the ordered whole-file hashes, recorded signers, UTC times and IP
+provenance under the authorized audit evidence policy. It does not change the signed PDF bytes.
 
 ### Sealed mode
 
@@ -227,29 +236,31 @@ out-of-band passphrase handoff.
    exchange offers no key selection, CMS attributes, algorithm, generic digest, signature or
    key-operation endpoint. Reject stale, replayed, omitted, duplicated and swapped documents
    and cross-envelope or cross-company requests. Use a dedicated document-seal key, separate
-   from other purposes. Return only bounded CMS responses and a scoped receipt to an authorized
-   browser on the same operation. Store each immutable issuance receipt from the worker's
-   successful operation keyed to the exact company, envelope, review revision, finalization,
-   document slot and document ID. Record the manifest commitment, authorized covered-byte
-   digest, seal profile and selected leaf certificate fingerprint. Reuse an exact durable
-   receipt across retries. Stage all document receipts together. If a crash occurs before
-   recording a result, resume the identical authorization under a single owner and never
-   publish results from competing attempts.
+   from other purposes. Store each immutable issuance receipt from the worker's successful
+   operation keyed to the exact company, envelope, review revision, finalization, document
+   slot and document ID. Record the manifest commitment, authorized covered-byte digest, seal
+   profile, selected leaf certificate fingerprint and issuer-computed SHA-256 of the complete
+   canonical `/Contents` token. Commit the exact bounded CMS result together with its receipt
+   for retry recovery before returning either to an authorized browser on the same operation.
+   Stage all document receipts together. Replay the exact durable result and receipt on
+   retries. If a crash occurs before recording a result, resume the identical authorization
+   under a single owner and never publish results from competing attempts.
 4. **Assemble and release.** The authorized browser checks each receipt against the frozen
-   candidate, certificate and manifest, inserts CMS within the reservation and verifies the
-   resulting local artifact. Encrypt that exact final file and submit the ciphertext and
-   browser-reported whole-file hash against the receipt. Bind final authenticated encryption
-   to the receipt, PDF identity and manifest. Atomically publish one authorized envelope
-   completion and the ordered final ciphertext versions only when every file has an eligible
-   receipt and the exact approved common grants still hold. Recheck current document and
-   purpose grants under the envelope lock at publication and at each artifact release. A
-   revoked or narrowed grant blocks release for the attempt, including retry delivery. Store
-   retry receipts and enforce grants on event and export reads. Keep partial or revoked results
-   unreachable by the service. Copies already released remain available to their holders.
+   candidate, certificate and manifest, serializes and inserts the canonical token, and
+   verifies the resulting local artifact against both issuer digests. Encrypt that exact
+   final file and submit the ciphertext and browser-reported whole-file hash against the
+   receipt. Bind final authenticated encryption to the receipt, PDF identity and manifest.
+   Atomically publish one authorized envelope completion and the ordered final ciphertext
+   versions only when every file has an eligible receipt and the exact approved common grants
+   still hold. Recheck current document and purpose grants under the envelope lock at
+   publication and at each artifact release. A revoked or narrowed grant blocks release for
+   the attempt, including retry delivery. Store retry receipts and enforce grants on event and
+   export reads. Keep partial or revoked results unreachable by the service. Copies already
+   released remain available to their holders.
 
 The server can attest current authorization and recorded approval, email-code authentication,
 consent and signature confirmations, the exact commitments and ciphertext revisions received,
-their ordering, issuance of CMS for the approved digests, and the associated audit events
+their ordering, the token it issued for each approved digest, and the associated audit events
 and timestamps. A server-blind seal cannot establish what content the browser displayed, who
 physically controlled it, whether the supplied digest describes any PDF, whether an uploader
 encrypted the correct signed bytes or whether an authenticated signer knowingly approved the
@@ -278,12 +289,13 @@ and signature object as PDFBox. Require four directly serialized nonnegative int
 numeric bounds before converting or slicing, and require `[0, start, end, fileLength - end]`.
 `start` and `end` are the exact boundaries of the sole signature dictionary's
 `/Contents` hex token including its delimiters. The signed intervals cover every other
-byte in this file. Reject any disagreement, unexpected padding, malformed range or appended
-revision, even when the older covered revision has a valid signature.
-
-Extract one DER CMS object and the concatenated covered bytes only after validating the
-layout. Check the detached profile, signer count, algorithms, signed attributes and the
-SigningCertificateV2 binding to the selected leaf. Match that leaf to the authorized
+byte in this file. Reject any disagreement, noncanonical token length or spelling, malformed
+range or appended revision, even when the older covered revision has a valid signature.
+Hash the raw token slice `[start, end)` from the file, with its delimiters and padding.
+After validating the layout, decode the token and extract the covered bytes. Require exactly
+one canonical DER CMS object followed only by zero padding to capacity. Check the detached
+profile, signer count, algorithms, signed attributes and the SigningCertificateV2 binding
+to the selected leaf. Match that leaf to the authorized
 receipt when available. In a separate keyless process use OpenSSL
 `cms -verify -binary -inform DER -content <covered-bytes>` with the detached DER input and
 `-noverify` for the integrity-only pass. Keep content, attribute and signature verification
@@ -317,23 +329,25 @@ evidence. Return a scoped projection from the signing service's stored issuance 
 and completion record over the authenticated export session. Keep it within the current
 company, document, recipient and purpose grants. Bind the projection to the authorized
 company, envelope, exact review revision, finalization, ordered document slot and document
-ID, manifest commitment, covered-byte SHA-256, pinned leaf fingerprint and released artifact
-version. The sealed response also identifies the receipt and the expected ciphertext
-version and context. Obtain these bindings from committed issuance and release records.
-For sealed publication, the uploader supplies only the ciphertext and reported whole-file hash.
+ID, manifest commitment, covered-byte SHA-256, issuer-computed canonical token SHA-256,
+seal profile, pinned leaf fingerprint and released artifact version. The sealed response
+also identifies the receipt and the expected ciphertext version and context. Obtain these
+bindings from committed issuance and release records. For sealed publication, the uploader
+supplies only the ciphertext and reported whole-file hash.
 
 The recipient browser checks the trusted export selection against the authenticated
 projection and checks the artifact version and, in sealed mode, the authenticated encryption
-context when decrypting. After validating full current-file coverage, recompute SHA-256
-over the covered bytes and verify detached CMS integrity and the signing leaf. Compare the
-recomputed digest and the SHA-256 fingerprint of the leaf's DER certificate with the
-authenticated issuance evidence for that exact slot. Use the historically pinned leaf
-after certificate replacement and report its trust result separately. Check the recorded
-whole-file hash independently. Reject missing or mismatched evidence before presenting a
-verified export, including a PDF with a valid seal from the expected leaf and a matching
-uploader-reported whole-file hash. Standalone offline verification can establish integrity
-and evaluate certificate trust. An authorized issuance match also requires the authenticated
-evidence for the requested slot.
+context when decrypting. After validating full current-file coverage and the canonical
+reservation, recompute SHA-256 over the covered bytes and separately over the exact serialized
+token bytes, including delimiters and padding. Compare both digests and the SHA-256
+fingerprint of the verified CMS leaf's DER certificate with the authenticated issuance
+evidence for that exact slot. Use the historically pinned leaf after certificate replacement
+and report its trust result separately. Check the recorded whole-file hash independently.
+Fail with `verification_failed` on missing or mismatched evidence before presenting a verified
+export. This includes a different valid seal over identical covered bytes from the expected
+leaf even when the uploader-reported whole-file hash matches. Standalone offline verification can
+establish integrity and evaluate certificate trust. An authorized issuance match also requires
+the authenticated evidence for the requested slot.
 [Signing authorization and export contract](https://github.com/AmaanDhamaskar/OpenCharterOld/blob/d9a9a42e9316f70f1e4e48f10513c3a2e684f5fa/docs/signing.md#seal-the-exact-browser-prepared-pdf)
 
 ## Deployment and certificate replacement
@@ -379,7 +393,8 @@ result codes and synthetic fixture descriptions.
 | Certificate and output | Exercise self-signed integrity with unknown default trust, explicit leaf pin, a separate approved chain, wrong trust root, multi-key and ambiguous bundles, mismatch on import, rotation during a job, wrong key usage, expiry and simulated revocation evidence. Compare a synthetic covered-byte digest supplied through private IPC with the signed messageDigest attribute. Confirm bounds and fixed failures for invalid requests, and assert with a synthetic sentinel that argv, environment and diagnostics contain no digest or secret. Verify a real static export with the independent PDFBox and raw-layout checker and the detached CMS with OpenSSL. Confirm that the browser independently reaches the same integrity result. |
 | Tampering | Modify a covered page or field, the CMS bytes, padding and range offsets. Reject shifted holes, ranges excluding extra bytes, numeric overflow, extra or ambiguous signature objects, truncated data, appended payload, omission or reordering of documents and substitution of a seal from another document. Append a structurally valid revision to a previously verified file, authenticate the original revision in the harness, and require current-file rejection. Alter an audit event and require chain validation to fail. |
 | Sealed access and finalization | Complete a sealed export in isolated Chromium against local Supabase with disposable certificates and authenticated synthetic signers. Prove the database plus master key cannot decrypt it. Capture only fixed privacy assertions that the parser frame makes no requests and the server receives ciphertext and scoped commitments instead of PDF, values or keys. Deny wrong-company, wrong-purpose, stale, replayed or missing evidence, swapped document hashes, altered recipients, post-approval edits and arbitrary digest submissions. Test a shared two-PDF set where both signers have both document grants and each has fields on a separate PDF. Deny two PDFs with disjoint document grants before ciphertext upload, invitations or passphrase sharing. Revoke or narrow one grant after approval and after confirmation in separate cases. Deny candidate or final artifact release and retry delivery, and prevent any pending completion. Test concurrent issuance, abort halfway through multiple documents, retry and ciphertext tampering. Require no partial publication and local verification failure on an unrelated artifact. |
-| Download issuance binding | Download the correct artifact with current grants and matching authenticated evidence. Reject missing evidence and wrong company, envelope, revision, finalization, slot, digest or certificate. Substitute a different valid PDF issued by the same certificate for another slot in the same envelope, then one from another envelope. In each sealed case, encrypt the substitute under the target artifact context and report its correct whole-file hash while keeping the target slot's committed issuance evidence. Confirm that file hash, CMS, coverage and leaf checks can pass and the covered-digest mismatch still prevents a verified export. Test an exact historical export after certificate replacement. |
+| Download issuance binding | Download the correct artifact with current grants and matching authenticated evidence. Reject missing evidence and wrong company, envelope, revision, finalization, slot, covered digest, token digest or certificate. Substitute a different valid PDF issued by the same certificate for another slot in the same envelope, then one from another envelope. In each sealed case, encrypt the substitute under the target artifact context and report its correct whole-file hash while keeping the target slot's committed issuance evidence. Confirm that file hash, CMS, coverage and leaf checks can pass and the covered-digest mismatch still prevents a verified export. Test an exact historical export after certificate replacement. |
+| Exact token binding | In two separate synthetic issuances, sign the same frozen candidate using the same disposable leaf and key. Use distinct controlled signing times in the fixture to obtain different valid CMS results without changing the covered bytes. Leaf fingerprints, covered digests, ranges and canonical token lengths must agree, and both intact PDFs must pass independent CMS and layout verification. Encrypt the export from the second issuance under the first artifact's authenticated context and report its correct whole-file hash. Keep the first issuance receipt and require `verification_failed` on the recomputed token digest. Verify that exact retrieval and retry of the first result still pass. Reject lowercase hex, whitespace and alternate padding or reservation length even when the decoded CMS can verify. [OpenSSL signing time](https://github.com/openssl/openssl/blob/openssl-3.5.10/crypto/cms/cms_sd.c#L865-L870) |
 | Browser worker isolation | In a fresh frame per case, run a valid PDF as a positive control and confirm native parser and renderer handshakes, successful worker graphics initialization and zero frame-side PDF operator runs. Fail only the parser worker startup while the fake-worker module remains available. Separately create the expected native parser worker successfully, keep a working renderer through its ready handshake and withhold the parser's ready message until timeout. Also test a missing probe acknowledgement or a wrong parser build identity after the ready message. Then fail only the renderer worker startup while the parser handshake succeeds. Require `processing_unavailable` and zero PDF bytes sent to the PDF.js parser in each startup case. With both workers healthy at startup, fail only renderer graphics initialization, and separately terminate the renderer after initialization. Require `processing_unavailable`, no frame-side PDF operator runs and no candidate or partial output. In every case check worker, frame and port cleanup. Run these probes against the packaged browser build, with instrumentation that distinguishes frame bitmap presentation from PDF drawing. |
 | Runtime compatibility | Repeat the offline fixtures in Node 24 on Linux x86-64 and arm64 with the intended worker image and the checksum-pinned Temurin verifier runtime, and in the pinned Chromium and supported browser builds on a secure origin. Exercise packaged assets, the output parser, bounded resources, the certificate chain and setup, CSP and lifecycle cleanup. Run a pinned image with network disabled for the PDF lane. The existing Ubuntu hosted workflow checks project health and its current database/browser paths. Provision and exercise the PDF-specific fixtures separately when implementing the proposal. |
 

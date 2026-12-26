@@ -38,7 +38,11 @@ The separate [implementation contract](../signing-pdf.md) specifies the PDF prof
 gates and what the resulting evidence can establish. The initial sealed profile requires
 explicit access to the full candidate set for the sender and every required signer before
 upload. Reject plans with disjoint document grants before sharing the passphrase or any
-artifacts. Recheck the grants at release.
+artifacts. Recheck the grants at release. The issuer commits SHA-256 of the complete
+canonical serialized `/Contents` token in each immutable issuance receipt. A verified
+download must match that token and the covered bytes against the authenticated receipt for
+the selected document slot. The [download contract](../signing-pdf.md#bind-each-download-to-authorized-issuance)
+specifies how sealed recipients perform this check in the browser.
 
 | Purpose | Proposed pin and licence | API and deployment fit |
 | --- | --- | --- |
