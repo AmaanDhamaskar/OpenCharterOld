@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Worker-side fix for audit 3 finding 1.
 
 - in_progress — Guard the worker side of current-only Vault citation review, including Auth and service requests.
+
+- in_progress — PR #391 workspace checks continue. The repository-wide scanner flagged the T147 synthetic fixture. Rerun secret scanning after T147's correction.

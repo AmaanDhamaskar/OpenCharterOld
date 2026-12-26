@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Web fix for audit 3 finding 2 including the related findings list.
 
 - in_progress — Guard the dedicated web routes and private finding evidence action. Cover history, the findings inbox and its source.
+
+- in_progress — PR #392 at [7111638](https://github.com/AmaanDhamaskar/OpenCharterOld/commit/7111638beda73324e82b6d72f16530c9d22908e1) flagged a synthetic header in the page membership test. The literal is only the encoded algorithm description, with fictional claims and a placeholder signature. Both branches hit the full-history scan. The executor will amend its sole commit from 7fb42c1 under an exact head lease, preserving the work and generating the fixture from a plain object instead. Keep the scanner unchanged. Verify the replacement and rerun checks.
