@@ -264,7 +264,7 @@ const foreignRequests: Record<string, string>[] = [
   { "Sec-Fetch-Site": "same-site" },
 ];
 
-it.each(foreignRequests)("rejects foreign sign-out POST %#", async (headers) => {
+it.each(foreignRequests)("rejects foreign POST %#", async (headers) => {
   const names = [...jar.keys()];
   const response = await postSignOut(signOutRequest("/inbox", headers));
   expect(response.status).toBe(403);
