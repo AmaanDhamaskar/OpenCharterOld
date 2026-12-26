@@ -1,5 +1,5 @@
 import { decideResponseSchema, reviewResponseSchema } from "@opencharter/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { openTermDecisionPayload } from "./term-decision-payloads.ts";
 import {
   createdAt,
