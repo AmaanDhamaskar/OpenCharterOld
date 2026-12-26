@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T154-direct-loopback |
 | Base | milestone/M3 |
 | Depends on | T144, T151, T152, T153 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Shared fix for Agent and standalone loopback HTTP. Keep non-loopback behavior unchanged.
 
 - in_progress — Use direct loopback for both verified clients and test a live local environment proxy with harmless control traffic.
+
+- in_review — PR #399 at 2c337a3. Hosted run 51939189794 passed. Independent review assigned. Review direct native loopback dispatch, active proxy control, test boundary and equivalent response guarantees.
