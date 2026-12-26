@@ -262,7 +262,8 @@ it.each(["/inbox", question])(
       },
       "POST",
     );
-    expect(unstable_doesMiddlewareMatch({ config, url: action.url })).toBe(true);
+    const matches = unstable_doesMiddlewareMatch({ config, url: action.url });
+    expect(matches).toBe(true);
     const response = await proxy(action);
     expect(response.status).toBe(200);
     expect(response.headers.get(forwardedMarker)).toBe("1");
