@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T11-sealed-finalization |
 | Base | milestone/M4 |
 | Depends on | T01, T02, T03, T07, T08, T14, T15 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Wait for both metadata and standard payload formats before reconciling the shared signing guide.
 
 - in_progress — Reconcile guest access, sealed confirmation, private evidence and issuer authorization in ADR 0033. Align with the reviewed limits and T15.
+
+- in_review — PR #414 at 410ec63. Hosted run 51980797101 passed. Independent review assigned. Check consistency of the two-step confirmation, credential, receipt and private evidence rules.
