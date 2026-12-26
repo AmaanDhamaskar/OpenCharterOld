@@ -62,3 +62,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #398. Restore ordinary workspace sign-out on localhost. Exercise refusal and timeout through a running Next.js server.
 
 - changes_requested — Include a running Next.js denial and timeout check in the isolated test harness. Restore ordinary sign-out without weakening protected routes.
+
+- changes_requested — Fix 2 assigned at 07f7a70. Fix both round 2 findings. Preserve supported ordinary Auth configuration, protected sign-out and the browser privacy test.
