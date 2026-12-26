@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T36-guest-session-storage |
 | Base | milestone/M4 |
 | Depends on | T35 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Complete private guest credential storage before implementing authority-checked access.
 
 - in_progress — Bind a single verified session to each successful challenge and exact invitation scope. Verify parent eligibility and irreversible revocation with isolated rollback tests.
+
+- in_review — PR #432 at 2a34be9. Hosted run 52024720069 passed. Independent review assigned. Verify successful challenge binding, irreversible expiry and revocation controls, ACLs and RLS.
