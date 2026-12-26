@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #414 at 410ec63. Hosted run 51980797101 passed. Independent review assigned. Check consistency of the two-step confirmation, credential, receipt and private evidence rules.
 
 - changes_requested — Round 1 on PR #414. Require independent verification against signed fields, prevent partial issuance disclosure, separate private key scopes and clarify owner-only certificate activation.
+
+- changes_requested — Fix 1 assigned at 410ec63. Correct all four findings and trust wording. Include changed-mark and partial retrieval tests. Keep signer-private data out of the common key scope.
