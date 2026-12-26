@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T149-inbox-entry |
 | Base | milestone/M3 |
 | Depends on | T140, T147, T148 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Resolve the approvals entry finding before the financing entry touches the same routing files.
 
 - in_progress — Guard the approvals inbox at proxy, layout and page entry. Preserve all existing role and tenant restrictions.
+
+- in_review — PR #394 at 6886391. Hosted run 51906737611 passed. Independent review assigned. Check the inbox route, session refresh, layout and independent page authorization under unsafe settings and role changes.
