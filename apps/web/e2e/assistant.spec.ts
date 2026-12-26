@@ -315,25 +315,29 @@ test("clears a visible answer on history restoration and sign-out", async ({
 
   await showVerifiedAnswer("Starlight renews after the legal team approves.");
   let assistantCleared = false;
-  await page.exposeFunction("noteAssistantCleared", () => {
-    assistantCleared = true;
+  await page.exposeFunction("noteAssistantCleared", (cleared: boolean) => {
+    assistantCleared = cleared;
   });
-  // Observe the old document before submitting. Locator assertions wait for
-  // the native navigation to finish, even while its response is held below.
+  // The submit event reaches window after React handles the form. Read the
+  // old document there because locators wait for native navigation to finish.
   await answer.evaluate((element) => {
+    const form = document.getElementById("workspace-sign-out");
     const panel = document.getElementById("workspace-agent");
-    if (!panel?.contains(element)) {
-      throw new Error("Assistant answer is missing");
+    if (!form || !panel?.contains(element)) {
+      throw new Error("The sign-out form or assistant answer is missing");
     }
     const browser = window as Window & {
-      noteAssistantCleared(): Promise<void>;
+      noteAssistantCleared(cleared: boolean): Promise<void>;
     };
-    const observer = new MutationObserver(() => {
-      if (panel.isConnected || element.isConnected) return;
-      observer.disconnect();
-      void browser.noteAssistantCleared();
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener(
+      "submit",
+      (event) => {
+        if (event.target !== form) return;
+        const cleared = !panel.isConnected && !element.isConnected;
+        void browser.noteAssistantCleared(cleared);
+      },
+      { once: true },
+    );
   });
 
   let finishSignOut = () => {};
