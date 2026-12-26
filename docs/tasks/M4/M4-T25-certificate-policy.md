@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T25-certificate-policy |
 | Base | milestone/M4 |
 | Depends on | T24 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Validate identity and suitability before allowing selection.
+
+- in_progress — Apply the T24 bundle inspection and validate key, leaf, chain and pinned fingerprint in the qualified native runtime. Document policy in a proposed decision 0041.
