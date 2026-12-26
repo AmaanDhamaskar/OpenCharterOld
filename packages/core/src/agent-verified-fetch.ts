@@ -116,8 +116,9 @@ function snapshotHeaders(input: unknown) {
     const pairs = snapshotHeaderArray(input).map(snapshotHeaderArray);
     return new Headers(headerPairsSchema.parse(pairs));
   }
-  if (prototype !== Object.prototype && prototype !== null)
+  if (prototype !== Object.prototype && prototype !== null) {
     throw unavailable();
+  }
 
   const record: Record<string, unknown> = Object.create(null);
   for (const key of Reflect.ownKeys(input)) {
