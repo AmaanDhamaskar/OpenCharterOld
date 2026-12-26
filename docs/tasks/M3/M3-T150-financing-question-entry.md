@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T150-financing-question-entry |
 | Base | milestone/M3 |
 | Depends on | T142, T147, T148, T149 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use the existing workspace layout. Select any offline-only mode from server configuration, independently of transport errors. Keep Core safeguards unchanged.
 
 - in_progress — PR #395 protects Agent-capable entry and refuses disabled TLS in offline-only mode. T151 and T152 separately address pooled HTTPS after settings are restored and diagnostics when procfs is unavailable. All three are required for milestone review.
+
+- in_review — PR #395 at 10bca21. Hosted run 51911727172 passed. Independent review assigned. Check the Agent and offline-only entry paths, mode selection, session checks and confirmation. T151 and T152 address standalone HTTPS pool isolation before milestone review.
