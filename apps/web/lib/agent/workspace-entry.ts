@@ -70,12 +70,10 @@ export function isAgentWorkspaceEntry({
   );
 }
 
-export function createFinancingQuestionTransport(
-  mode: FinancingQuestionMode,
-  origin?: string,
+function createOfflineQuestionTransport(
+  origin: string | undefined,
+  onRefusal?: (error: AgentRunError) => void,
 ) {
-  if (mode === "agent") return createAgentSupabaseTransport(origin);
-
   const configuredOrigin = origin ?? supabaseConfig()?.url;
   if (!configuredOrigin) throw new AgentRunError("unavailable");
 
@@ -93,15 +91,27 @@ export function createFinancingQuestionTransport(
       try {
         return await verifiedFetch(input, init);
       } catch {
-        // Supabase can turn a fetch rejection into an Auth error result.
+        // Auth can retry a rejected refresh. Close the operation immediately
+        // and keep any later SDK attempts from dispatching.
         refused = true;
-        throw new AgentRunError("unavailable");
+        const error = new AgentRunError("unavailable");
+        onRefusal?.(error);
+        throw error;
       }
     };
     return { checkBeforeFetch, requestFetch };
   } catch {
     throw new AgentRunError("unavailable");
   }
+}
+
+export function createFinancingQuestionTransport(
+  mode: FinancingQuestionMode,
+  origin?: string,
+) {
+  return mode === "agent"
+    ? createAgentSupabaseTransport(origin)
+    : createOfflineQuestionTransport(origin);
 }
 
 type PageTransport = ReturnType<typeof createAgentSupabaseTransport> & {
@@ -115,17 +125,23 @@ export function withAgentPageTransport<T>(
   mode: FinancingQuestionMode = "agent",
 ) {
   return withAgentRunDeadline(cancellation, async ({ signal, check }) => {
-    const transport = createFinancingQuestionTransport(mode, origin);
+    const refusal = mode === "offline" ? Promise.withResolvers<never>() : null;
+    const transport = refusal
+      ? createOfflineQuestionTransport(origin, refusal.reject)
+      : createFinancingQuestionTransport(mode, origin);
     function checkBeforeFetch() {
       check();
       transport.checkBeforeFetch();
     }
 
-    const result = await operation({
+    const pending = operation({
       signal,
       checkBeforeFetch,
       requestFetch: transport.requestFetch,
     });
+    const result = await (refusal
+      ? Promise.race([pending, refusal.promise])
+      : pending);
     checkBeforeFetch();
     return result;
   });
