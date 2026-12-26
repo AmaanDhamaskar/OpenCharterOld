@@ -11,6 +11,9 @@
 #define MIN_ITERATIONS 100000
 #define MAX_ITERATIONS 300000
 #define AES_BLOCK_BYTES 16
+#define RSA_MODULUS_MAX_BYTES 512
+#define RSA_PUBLIC_EXPONENT_MAX_BYTES 4
+#define RSA_PRIME_MAX_BYTES 256
 
 struct bytes {
     const unsigned char *start;
@@ -215,27 +218,50 @@ static int take_bag(struct bytes *safe, int nid, struct bytes *payload)
            take_explicit(&fields, payload) && valid_attributes(fields);
 }
 
-static int complete_private_key(const unsigned char *data, int length)
+/* Bound the positive INTEGER magnitude without decoding private components. */
+static int bounded_component(struct bytes *input, size_t maximum)
 {
-    struct bytes input = {data, data + length}, fields;
+    struct bytes value;
+    if (!take(input, V_ASN1_INTEGER, V_ASN1_UNIVERSAL, 0, &value) ||
+        value.start == value.end || (*value.start & 0x80) != 0)
+        return 0;
+
+    if (*value.start == 0) {
+        value.start++;
+        if (value.start == value.end || (*value.start & 0x80) == 0)
+            return 0;
+    }
+    return (size_t)(value.end - value.start) <= maximum;
+}
+
+static int two_prime_key(struct bytes input)
+{
+    struct bytes fields;
     if (!take_sequence(&input, &fields) || input.start != input.end || !read_version(&fields, 0))
         return 0;
 
-    /* Limit imports to RSA PrivateKeyInfo and check the opaque key octets as well. */
-    const unsigned char *cursor = data, *key = NULL;
-    const ASN1_OBJECT *algorithm = NULL;
-    int key_length = 0;
-    PKCS8_PRIV_KEY_INFO *info = d2i_PKCS8_PRIV_KEY_INFO(NULL, &cursor, length);
-    int ok = info != NULL && cursor == data + length &&
-             sk_X509_ATTRIBUTE_num(PKCS8_pkey_get0_attrs(info)) <= 0 &&
-             PKCS8_pkey_get0(&algorithm, &key, &key_length, NULL, info) &&
-             OBJ_obj2nid(algorithm) == NID_rsaEncryption && key_length > 0;
-    if (ok) {
-        struct bytes encoded_key = {key, key + key_length};
-        ok = take_sequence(&encoded_key, &fields) && encoded_key.start == encoded_key.end;
+    /* PKCS#1 order: n, e, d, p, q, dP, dQ, qInv. Version zero has no otherPrimeInfos. */
+    static const size_t limits[] = {
+        RSA_MODULUS_MAX_BYTES, RSA_PUBLIC_EXPONENT_MAX_BYTES, RSA_MODULUS_MAX_BYTES,
+        RSA_PRIME_MAX_BYTES, RSA_PRIME_MAX_BYTES, RSA_PRIME_MAX_BYTES,
+        RSA_PRIME_MAX_BYTES, RSA_PRIME_MAX_BYTES,
+    };
+    for (size_t i = 0; i < sizeof(limits) / sizeof(limits[0]); i++) {
+        if (!bounded_component(&fields, limits[i]))
+            return 0;
     }
-    PKCS8_PRIV_KEY_INFO_free(info);
-    return ok;
+    return fields.start == fields.end;
+}
+
+static int complete_private_key(const unsigned char *data, int length)
+{
+    struct bytes input = {data, data + length}, fields, algorithm, parameters, key;
+    return take_sequence(&input, &fields) && input.start == input.end &&
+           read_version(&fields, 0) && take_sequence(&fields, &algorithm) &&
+           read_nid(&algorithm) == NID_rsaEncryption &&
+           take(&algorithm, V_ASN1_NULL, V_ASN1_UNIVERSAL, 0, &parameters) &&
+           parameters.start == parameters.end && algorithm.start == algorithm.end &&
+           octets(fields, &key) && two_prime_key(key);
 }
 
 static int inspect_key(struct bytes input, const char *password)

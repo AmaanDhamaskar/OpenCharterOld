@@ -47,7 +47,10 @@ For a separately prepared replacement, use the same passphrase format and PKCS#1
 as setup. The inspector accepts a complete PKCS#12 v3 file up to 64 KiB with a SHA-256 MAC
 and exactly two authenticated safes, in either order.
 
-- The data safe contains one shrouded, RSA PKCS#8 private key.
+- The data safe contains one shrouded PKCS#8 PrivateKeyInfo with no attributes and explicit
+  ASN.1 NULL parameters for `rsaEncryption`. Use a two-prime RSA key. The inspector limits
+  the modulus and private exponent to 4,096 bits, the public exponent to 32 bits and each
+  prime and CRT component to 2,048 bits before import.
 - The encrypted safe contains one to eight distinct X.509 certificates. Exactly one must match
   the key. Include the leaf and any intermediates needed by the intended trust policy.
 - Both encrypted objects use PBES2 with AES-256-CBC and PBKDF2 HMAC-SHA-256. The MAC and

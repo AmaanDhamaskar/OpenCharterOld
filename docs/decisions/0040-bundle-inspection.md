@@ -30,11 +30,19 @@ a 16-byte IV and PBKDF2 HMAC-SHA-256. Accept an omitted PBKDF2 key length or an 
 operation. These bounds include the existing exporter and cap the work of a single inspection
 even when OpenSSL repeats authentication and decryption during parsing.
 
-Check safe and bag boundaries and the full contents of opaque encodings. Permit only bounded
-singleton OpenSSL bag attributes `friendlyName` (BMPString, up to 128 bytes) and `localKeyID`
-(octet string, up to 64 bytes). Require exactly one certificate to match the key independently
-of these attributes. Reject duplicate certificates and unsupported leaves, bags and safes
-according to these structural rules.
+Check safe and bag boundaries and the full contents of opaque encodings. For each key,
+require a PKCS#8 version-zero PrivateKeyInfo with no attributes and an `rsaEncryption`
+AlgorithmIdentifier with explicit NULL parameters. Require a version-zero PKCS#1
+RSAPrivateKey with exactly eight positive components and no otherPrimeInfos. Before
+`PKCS12_parse`, bound the integer magnitudes to 512 bytes for the modulus and private
+exponent, 4 bytes for the public exponent and 256 bytes for each prime and CRT component.
+This bounds the imported structure to the two-prime profile before OpenSSL decodes the key.
+[PKCS#1 key syntax and algorithm identifier](https://www.rfc-editor.org/rfc/rfc8017#appendix-A)
+
+Permit only bounded singleton OpenSSL bag attributes `friendlyName` (BMPString, up to 128 bytes)
+and `localKeyID` (octet string, up to 64 bytes). Require exactly one certificate to match the
+key independently of these attributes. Reject duplicate certificates and unsupported leaves,
+bags and safes according to these structural rules.
 [PKCS#12 APIs and parameter types](https://github.com/openssl/openssl/blob/openssl-3.5.10/include/openssl/pkcs12.h.in)
 
 Return a fixed failure status. Clear owned passphrase and plaintext buffers, release OpenSSL

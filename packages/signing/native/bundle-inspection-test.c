@@ -7,11 +7,13 @@
 #include <openssl/crypto.h>
 #include <openssl/err.h>
 #include <openssl/rand.h>
+#include <openssl/rsa.h>
 
 enum shape {
     REPLACEMENT, EXTRA_KEY, UNPROTECTED_KEY, AMBIGUOUS_LEAF, DUPLICATE_LEAF, MISSING_LEAF,
     UNSUPPORTED_SAFE, UNKNOWN_BAG, NESTED_BAG, EXTRA_SAFE, KEY_TRAILING,
-    MAC_TOO_HIGH, KEY_TOO_HIGH, CERT_TOO_HIGH, WEAK_WORK, NO_MAC, WRONG_CIPHER, WRONG_MAC_ALGORITHM
+    MAC_TOO_HIGH, KEY_TOO_HIGH, CERT_TOO_HIGH, WEAK_WORK, NO_MAC, WRONG_CIPHER, WRONG_MAC_ALGORITHM,
+    KEY_PARAMETERS_ABSENT, KEY_PARAMETERS_OBJECT
 };
 
 struct materials {
@@ -21,6 +23,19 @@ struct materials {
     X509 *leaf;
     X509 *other_leaf;
 };
+
+/* The hosted test links with --wrap so rejection can assert import was never reached. */
+static int import_calls;
+
+int __real_PKCS12_parse(PKCS12 *bundle, const char *pass, EVP_PKEY **key,
+                        X509 **leaf, STACK_OF(X509) **chain);
+
+int __wrap_PKCS12_parse(PKCS12 *bundle, const char *pass, EVP_PKEY **key,
+                        X509 **leaf, STACK_OF(X509) **chain)
+{
+    import_calls++;
+    return __real_PKCS12_parse(bundle, pass, key, leaf, chain);
+}
 
 static X509 *certificate(EVP_PKEY *key, const char *name, int serial, const X509 *issuer,
                          EVP_PKEY *signer)
@@ -48,6 +63,31 @@ static int append_byte(ASN1_OCTET_STRING *octets)
         return 0;
     memcpy(data, ASN1_STRING_get0_data(octets), length);
     return ASN1_OCTET_STRING_set(octets, data, length + 1);
+}
+
+static PKCS12_SAFEBAG *key_bag(STACK_OF(PKCS12_SAFEBAG) **bags, EVP_PKEY *key,
+                               int iterations, const char *pass, enum shape shape)
+{
+    if (shape != KEY_PARAMETERS_ABSENT && shape != KEY_PARAMETERS_OBJECT)
+        return PKCS12_add_key(bags, key, 0, iterations,
+                              shape == UNPROTECTED_KEY ? -1 : NID_aes_256_cbc, pass);
+
+    *bags = sk_PKCS12_SAFEBAG_new_null();
+    PKCS8_PRIV_KEY_INFO *info = EVP_PKEY2PKCS8(key);
+    PKCS12_SAFEBAG *bag = NULL;
+    int type = shape == KEY_PARAMETERS_ABSENT ? V_ASN1_UNDEF : V_ASN1_OBJECT;
+    ASN1_OBJECT *parameter = shape == KEY_PARAMETERS_OBJECT ? OBJ_nid2obj(NID_sha256) : NULL;
+    if (*bags != NULL && info != NULL &&
+        PKCS8_pkey_set0(info, OBJ_nid2obj(NID_rsaEncryption), -1, type, parameter, NULL, 0)) {
+        bag = PKCS12_SAFEBAG_create_pkcs8_encrypt(NID_aes_256_cbc, pass, -1, NULL, 0,
+                                                  iterations, info);
+        if (bag != NULL && !sk_PKCS12_SAFEBAG_push(*bags, bag)) {
+            PKCS12_SAFEBAG_free(bag);
+            bag = NULL;
+        }
+    }
+    PKCS8_PRIV_KEY_INFO_free(info);
+    return bag;
 }
 
 static PKCS12 *replacement(const struct materials *m, const char *pass, enum shape shape)
@@ -92,8 +132,7 @@ static PKCS12 *replacement(const struct materials *m, const char *pass, enum sha
     sk_PKCS12_SAFEBAG_pop_free(bags, PKCS12_SAFEBAG_free);
     bags = NULL;
 
-    bag = PKCS12_add_key(&bags, m->key, 0, key_iterations,
-                         shape == UNPROTECTED_KEY ? -1 : NID_aes_256_cbc, pass);
+    bag = key_bag(&bags, m->key, key_iterations, pass, shape);
     if (bag == NULL || !PKCS12_add_friendlyname_utf8(bag, "Disposable replacement", -1))
         goto done;
     if (shape == EXTRA_KEY &&
@@ -131,10 +170,12 @@ static int inspect(const unsigned char *data, size_t length, const char *pass, c
 {
     struct oc_certificate_bundle result = {0};
     int expected = leaf != NULL;
+    int previous_imports = import_calls;
     int status = oc_inspect_bundle(data, length, pass, OC_BUNDLE_PASSWORD_BYTES, &result);
     int ok = status == expected && ERR_peek_error() == 0;
     if (expected)
-        ok = ok && result.leaf != NULL && X509_cmp(result.leaf, leaf) == 0 &&
+        ok = ok && import_calls == previous_imports + 1 &&
+             result.leaf != NULL && X509_cmp(result.leaf, leaf) == 0 &&
              result.key != NULL && sk_X509_num(result.chain) == 1;
     else
         ok = ok && result.leaf == NULL && result.key == NULL && result.chain == NULL;
@@ -185,6 +226,45 @@ static const char *input_controls(const struct materials *m, const char *pass)
     return failure;
 }
 
+static int inspect_replacement(const struct materials *m, const char *pass, enum shape shape)
+{
+    unsigned char *data = NULL;
+    PKCS12 *bundle = replacement(m, pass, shape);
+    int size = bundle == NULL ? 0 : i2d_PKCS12(bundle, &data);
+    int ok = size > 0 && inspect(data, size, pass, NULL);
+    OPENSSL_clear_free(data, size > 0 ? (size_t)size : 0);
+    PKCS12_free(bundle);
+    return ok;
+}
+
+static int rejects_before_import(const struct materials *m, const char *pass, enum shape shape)
+{
+    int previous_imports = import_calls;
+    return inspect_replacement(m, pass, shape) && import_calls == previous_imports;
+}
+
+static int unsupported_key(const struct materials *m, const char *pass, int bits, int primes)
+{
+    struct materials control = {.issuer_key = m->issuer_key, .issuer = m->issuer};
+    EVP_PKEY_CTX *context = EVP_PKEY_CTX_new_from_name(NULL, "RSA", NULL);
+    int ok = 0;
+    if (context == NULL || EVP_PKEY_keygen_init(context) <= 0 ||
+        EVP_PKEY_CTX_set_rsa_keygen_bits(context, bits) <= 0 ||
+        EVP_PKEY_CTX_set_rsa_keygen_primes(context, primes) <= 0 ||
+        EVP_PKEY_keygen(context, &control.key) <= 0 || EVP_PKEY_get_bits(control.key) != bits)
+        goto done;
+
+    control.leaf = certificate(control.key, "Disposable unsupported key", 4, m->issuer,
+                               m->issuer_key);
+    ok = control.leaf != NULL && rejects_before_import(&control, pass, REPLACEMENT);
+
+done:
+    X509_free(control.leaf);
+    EVP_PKEY_free(control.key);
+    EVP_PKEY_CTX_free(context);
+    return ok;
+}
+
 int main(void)
 {
     const struct { enum shape shape; const char *label; } controls[] = {
@@ -217,7 +297,7 @@ int main(void)
         pass[i * 2] = "0123456789abcdef"[entropy[i] >> 4];
         pass[i * 2 + 1] = "0123456789abcdef"[entropy[i] & 15];
     }
-    m.key = EVP_PKEY_Q_keygen(NULL, NULL, "RSA", (size_t)3072);
+    m.key = EVP_PKEY_Q_keygen(NULL, NULL, "RSA", (size_t)4096);
     m.issuer_key = EVP_PKEY_Q_keygen(NULL, NULL, "RSA", (size_t)3072);
     if (m.key == NULL || m.issuer_key == NULL)
         goto done;
@@ -231,14 +311,17 @@ int main(void)
 
     failure = input_controls(&m, pass);
     for (size_t i = 0; failure == NULL && i < sizeof(controls) / sizeof(controls[0]); i++) {
-        unsigned char *data = NULL;
-        PKCS12 *bundle = replacement(&m, pass, controls[i].shape);
-        int size = bundle == NULL ? 0 : i2d_PKCS12(bundle, &data);
-        if (size <= 0 || !inspect(data, size, pass, NULL))
+        if (!inspect_replacement(&m, pass, controls[i].shape))
             failure = controls[i].label;
-        OPENSSL_clear_free(data, size > 0 ? (size_t)size : 0);
-        PKCS12_free(bundle);
     }
+    if (failure == NULL && !rejects_before_import(&m, pass, KEY_PARAMETERS_ABSENT))
+        failure = "absent RSA key parameters";
+    if (failure == NULL && !rejects_before_import(&m, pass, KEY_PARAMETERS_OBJECT))
+        failure = "unsupported RSA key parameters";
+    if (failure == NULL && !unsupported_key(&m, pass, 3072, 3))
+        failure = "multi-prime RSA key";
+    if (failure == NULL && !unsupported_key(&m, pass, 4098, 2))
+        failure = "RSA key exceeds the import size limit";
 
 done:
     OPENSSL_cleanse(entropy, sizeof(entropy));
