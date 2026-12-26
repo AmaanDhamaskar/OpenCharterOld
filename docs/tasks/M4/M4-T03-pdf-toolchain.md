@@ -72,3 +72,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Rewritten task fix 1 assigned at e9e4e2c. Have the issuer commit to the complete canonical reserved token at issuance. Verify it on download alongside the covered bytes. Test distinct valid issuances over identical covered data.
 
 - in_review — PR #403 at e0de2da. Hosted run 51964819829 passed. Independent review assigned. Round 5 checks issuer authentication of the complete signature token and the covered bytes.
+
+- in_review — APPROVE. Hosted run 51964819829 passed. Round 5 approved the PDF toolchain design. Authenticate both signature token and covered bytes. Runtime qualification remains required before activation.
