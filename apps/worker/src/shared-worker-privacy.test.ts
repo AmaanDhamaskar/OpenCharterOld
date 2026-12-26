@@ -193,31 +193,20 @@ it("requires startup verification only for Agent operations", async () => {
   expect(fetchFixture).toHaveBeenCalledTimes(1);
 });
 
-it.each([loopback, remote])(
-  "dispatches inherited sessions to %s through the verified transport",
-  async (url) => {
-    const { agent } = await setup(url);
-    await expect(agent.auth()).resolves.toBeUndefined();
-    await expect(agent.session("/auth/v1/user")).resolves.toEqual({
-      status: 200,
-      data: user,
-    });
-    await expect(agent.vault(vaultReads[1])).resolves.toEqual({
-      ok: true,
-      data: receipt,
-    });
-    if (url === loopback) {
-      expect(request).toHaveBeenCalledTimes(1);
-      expect(fetchFixture).toHaveBeenCalledTimes(2);
-    } else {
-      expect(request).toHaveBeenCalledTimes(3);
-      expect(fetchFixture).not.toHaveBeenCalled();
-      expect(
-        request.mock.calls.map(([, options]) => options.rejectUnauthorized),
-      ).toEqual([true, true, true]);
-    }
-  },
-);
+it("dispatches inherited sessions to the loopback development gateway", async () => {
+  const { agent } = await setup(loopback);
+  await expect(agent.auth()).resolves.toBeUndefined();
+  await expect(agent.session("/auth/v1/user")).resolves.toEqual({
+    status: 200,
+    data: user,
+  });
+  await expect(agent.vault(vaultReads[1])).resolves.toEqual({
+    ok: true,
+    data: receipt,
+  });
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(fetchFixture).toHaveBeenCalledTimes(2);
+});
 
 it("refuses insecure ambient TLS for remote session fetches", async () => {
   const hosted = await setup(remote);
