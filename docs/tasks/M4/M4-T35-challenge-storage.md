@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T35-challenge-storage |
 | Base | milestone/M4 |
 | Depends on | T34 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Follow invitation storage with bounded, single-use verification challenges.
 
 - in_progress — Bind challenge verifiers to T34 invitations, enforce the ten-minute and five-failure limits and document cross-replacement controls.
+
+- in_review — PR #430 at 3e67c7d. Hosted run 52020478556 passed. Independent review assigned. Check counter transitions, single use, parent and resend rules, independent role and policy tests.
