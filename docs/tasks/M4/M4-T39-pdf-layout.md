@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T39-pdf-layout |
 | Base | milestone/M4 |
 | Depends on | T38 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Check layout and stream boundaries before inspecting pages or signatures.
+
+- in_progress — Build the bounded single-revision layout reader on T38. Verify actual token and comment boundaries across indexed spans and reject unindexed data.
