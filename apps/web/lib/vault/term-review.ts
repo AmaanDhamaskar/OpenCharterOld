@@ -17,11 +17,11 @@ import {
   type ReviewResponse,
 } from "@opencharter/core";
 import { z } from "zod";
-import { supabaseConfig } from "../auth/config";
-import { getVaultSession } from "../auth/session";
-import { vaultIdSchema } from "./browse-inputs";
-import { VaultError, vaultJson } from "./index";
-import { getVaultVersion } from "./listing";
+import { supabaseConfig } from "../auth/config.ts";
+import { getVaultSession } from "../auth/session.ts";
+import { vaultIdSchema } from "./browse-inputs.ts";
+import { VaultError, vaultJson, type VaultRequestTransport } from "./index.ts";
+import { getVaultVersion } from "./listing.ts";
 
 const currentReviewRequestSchema = reviewRequestSchema.extend({
   currentOnly: z.literal(true),
@@ -91,13 +91,19 @@ export function matchesCurrentVaultTermReviewVersion(
 async function selectVisibleVersion(
   target: z.output<typeof targetSchema>,
   signal: AbortSignal,
-  expectedBearer?: string,
+  {
+    expectedBearer,
+    checkBeforeFetch,
+    requestFetch,
+  }: VaultRequestTransport & { expectedBearer?: string } = {},
 ) {
   const { companyId, userId, workspaceScope, documentId, versionId } = target;
   const controls = {
     expectedCompanyId: companyId,
     expectedUserId: userId,
     expectedBearer,
+    checkBeforeFetch,
+    requestFetch,
     signal,
   };
   const selected = await getVaultVersion(
@@ -186,7 +192,7 @@ export async function readVaultTermReview(
   displayed: VaultTermReviewTarget,
   page: unknown,
   signal = new AbortController().signal,
-  current?: { expectedBearer: string; title: string },
+  current?: VaultRequestTransport & { expectedBearer: string; title: string },
 ): Promise<ReviewResult> {
   const target = targetSchema.safeParse(displayed);
   if (!target.success) return { ok: false, code: "invalid_request" };
@@ -199,11 +205,7 @@ export async function readVaultTermReview(
   if (!request.success) return { ok: false, code: "invalid_request" };
 
   try {
-    const selection = await selectVisibleVersion(
-      target.data,
-      signal,
-      current?.expectedBearer,
-    );
+    const selection = await selectVisibleVersion(target.data, signal, current);
     if (
       current &&
       !matchesCurrentVaultTermReviewVersion(selection, {
