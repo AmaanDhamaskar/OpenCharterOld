@@ -53,8 +53,14 @@ starts the web and worker servers from its committed configuration.
 ## Formatting diagnostics
 
 After `pnpm lint` fails, the workspace job uses the installed, lockfile-pinned Prettier
-(MIT) to compare eligible files in memory. It reports the first changed line of up to 20
-files and a short formatting hint. The lint step retains its failing result.
+(MIT) to compare eligible files in memory. It reports up to three locations per file and
+20 locations across the run. Each location includes a safe tracked path, the input line
+number and a fixed formatting hint. After a wrap or insertion it looks for an
+unchanged line within a combined 16-line lookahead. The line must occur once in
+each version of the whole file, and the following line must be nonblank and match
+after trimming surrounding whitespace. If those checks cannot establish alignment,
+it stops reporting locations for that file after the first line of the changed
+region. The lint step retains its failing result.
 
 From the repository root, use the installed formatter. The `--no-editorconfig` flag
 matches the diagnostic's configuration discovery for a file.
@@ -74,11 +80,16 @@ override. It uses the root `.gitignore` and `.prettierignore` and disables Edito
 discovery to avoid reading unchecked configuration files. The pinned Prettier defaults
 supply two-space indentation, LF line endings and a final newline, matching the root
 `.editorconfig` for eligible files. The normal `pnpm lint` command still uses EditorConfig.
-It reads supported tracked text paths with safe repository-relative names and skips
-links and files Prettier cannot parse. It examines at most 2,000 candidates and formats
-up to 16 MiB total, with a 256 KiB limit per file and a one-minute CI timeout. It logs
-locations and fixed hints, with no source excerpts or parser errors. It makes no file
-changes or uploads, and adds no dependencies.
+The diagnostic considers supported tracked paths under `apps/`, `packages/` (including
+`packages/signing/`) and `scripts/` first, excluding Markdown from this priority group.
+Other paths follow in Git index order. It skips ignored files, links, unsafe paths,
+unsupported file types, invalid UTF-8 and files Prettier cannot parse. The Git index
+listing has a five-second timeout and a 512 KiB subprocess buffer. The diagnostic
+checks eligibility for up to 4,000 paths. Only unignored regular files with an inferred
+parser that fit the remaining byte budget count toward the 2,000 formatter candidates.
+The diagnostic reads up to 16 MiB of candidate files, with a 256 KiB limit per file
+and a one-minute CI timeout. Standard output contains locations and fixed hints or a
+fixed status message.
 
 ## Investor data and licences
 

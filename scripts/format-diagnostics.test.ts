@@ -17,6 +17,8 @@ const script = fileURLToPath(
   new URL("../.github/ci/format-diagnostics.mjs", import.meta.url),
 );
 const fixtureText = "PRIVATE_FIXTURE_TEXT";
+const spaceHint = "Check indentation, trailing whitespace, or line endings.";
+const layoutHint = "Check spacing, punctuation, or line wrapping.";
 let root: string;
 
 function track(...paths: string[]) {
@@ -55,7 +57,7 @@ describe("format diagnostics", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it("reports wrapping and indentation at the first changed source line", () => {
+  it("reports wrapping and indentation at the changed source lines", () => {
     const wrapping = `const values = ["${fixtureText}", "second", "third"];\n`;
     const indented = `function example() {\nreturn "${fixtureText}";\n}\n`;
     write("wrapping.ts", wrapping);
@@ -68,6 +70,94 @@ describe("format diagnostics", () => {
     );
     expect(readFileSync(join(root, "wrapping.ts"), "utf8")).toBe(wrapping);
     expect(readFileSync(join(root, "indentation.ts"), "utf8")).toBe(indented);
+  });
+
+  it("reports distinct input locations after multiple line wraps", () => {
+    const source = [
+      `const first = ["${fixtureText}", "second", "third"];`,
+      "const firstAnchor = 1;",
+      "const whitespace = 2;  ",
+      `const second = ["${fixtureText}", "fourth", "fifth"];`,
+      "const secondAnchor = 3;",
+      "",
+    ].join("\n");
+    write("multiple.ts", source);
+    track("multiple.ts");
+
+    expect(formatDiagnostics()).toBe(
+      `multiple.ts:1 ${layoutHint}\n` +
+        `multiple.ts:3 ${spaceHint}\n` +
+        `multiple.ts:4 ${layoutHint}\n`,
+    );
+    expect(readFileSync(join(root, "multiple.ts"), "utf8")).toBe(source);
+  });
+
+  it("stops after a long wrap when anchors recur beyond the lookahead", () => {
+    const repeated = [`"${fixtureText}"`, '"another repeated value"'];
+    const padding = Array.from({ length: 17 }, (_, index) => `"item-${index}"`);
+    const source = [
+      `const long = [${[...repeated, ...padding].join(", ")}];`,
+      "const alreadyFormatted = [",
+      ...repeated.map((value) => `  ${value},`),
+      "];",
+      "",
+    ].join("\n");
+    write("repeated.ts", source);
+    track("repeated.ts");
+
+    expect(formatDiagnostics()).toBe(`repeated.ts:1 ${layoutHint}\n`);
+  });
+
+  it("scans ignored priority paths without spending formatter candidates", () => {
+    const ignoredDirectory = "packages/equity/ocf-schema/schema";
+    write(".prettierignore", `data/investors/\n/${ignoredDirectory}/\n`);
+    const directories = [
+      "apps/example",
+      "data/investors",
+      "docs/history",
+      ignoredDirectory,
+      "packages/signing/src",
+      "scripts",
+    ];
+    for (const path of directories) {
+      mkdirSync(join(root, path), { recursive: true });
+    }
+    const json = `{"value":"${fixtureText}"}\n`;
+    // With 3,997 ignored paths and three other active paths, the scan is full.
+    for (let index = 0; index < 3997; index += 1) {
+      write(`${ignoredDirectory}/${index}.json`, json);
+    }
+    write("data/investors/ignored.json", json);
+    write("docs/history/fix.json", json);
+    const paths = [
+      "apps/example/main.ts",
+      "packages/signing/src/fixture.ts",
+      "scripts/fixture.ts",
+    ];
+    for (const path of [...paths, "scripts/zz-outside-scan.ts"]) {
+      write(path, `const value="${fixtureText}";\n`);
+    }
+    track("apps", "data", "docs", "packages", "scripts");
+
+    expect(formatDiagnostics()).toBe(
+      paths.map((path) => `${path}:1 ${layoutHint}\n`).join(""),
+    );
+  });
+
+  it("caps formatter candidates independently of the path scan", () => {
+    mkdirSync(join(root, "apps/example"), { recursive: true });
+    mkdirSync(join(root, "packages/signing/src"), { recursive: true });
+    mkdirSync(join(root, "scripts"));
+    for (let index = 0; index < 1999; index += 1) {
+      write(`apps/example/${index}.ts`, "");
+    }
+    const path = "packages/signing/src/fixture.ts";
+    const source = `const value="${fixtureText}";\n`;
+    write(path, source);
+    write("scripts/outside-candidate-limit.ts", source);
+    track("apps", "packages", "scripts");
+
+    expect(formatDiagnostics()).toBe(`${path}:1 ${layoutHint}\n`);
   });
 
   it("applies plugin-free overrides to matching files", () => {
@@ -138,6 +228,7 @@ describe("format diagnostics", () => {
     const ignoredPaths = [
       "git-ignored.ts",
       "prettier-ignored.ts",
+      "unsupported.txt",
       "unsafe\n::error::filename.ts",
       "filename\x1b.ts",
     ];
@@ -170,22 +261,21 @@ describe("format diagnostics", () => {
     );
   });
 
-  it("caps the number of reported files", () => {
-    const paths = Array.from(
-      { length: 21 },
-      (_, index) => `case-${String(index).padStart(2, "0")}.ts`,
-    );
-    for (const path of paths) write(path, "const value=1;\n");
+  it("caps reported locations per file and across the report", () => {
+    const paths = Array.from({ length: 8 }, (_, index) => `case-${index}.ts`);
+    const source = [1, 2, 3, 4]
+      .map((number) => `const value${number} = "${fixtureText}";  \n`)
+      .join("");
+    for (const path of paths) write(path, source);
     track(...paths);
 
     const lines = formatDiagnostics().trimEnd().split("\n");
     expect(lines).toHaveLength(20);
-    expect(lines[0]).toBe(
-      "case-00.ts:1 Check spacing, punctuation, or line wrapping.",
-    );
-    expect(lines[19]).toBe(
-      "case-19.ts:1 Check spacing, punctuation, or line wrapping.",
-    );
+    const expected = paths.slice(0, 7).flatMap((path, index) => {
+      const lineNumbers = index === 6 ? [1, 2] : [1, 2, 3];
+      return lineNumbers.map((line) => `${path}:${line} ${spaceHint}`);
+    });
+    expect(lines).toEqual(expected);
   });
 
   it("runs only after lint fails and keeps the original failing step", () => {
