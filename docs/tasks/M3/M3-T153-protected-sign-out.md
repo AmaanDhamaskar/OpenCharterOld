@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T153-protected-sign-out |
 | Base | milestone/M3 |
 | Depends on | T148, T149, T150, T151 |
@@ -68,3 +68,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 at 260acff cannot start PR checks. GitHub reports a conflict in workspace-entry.ts with T152. Integrate the current milestone into the task, preserving T152 transport and the T153 path extraction, then run CI.
 
 - changes_requested — Verified the two parents and all 13 task files at 644ac70. The routing helpers moved intact and T152's verified client is unchanged. CI started again on #398.
+
+- in_review — PR #398 at 254b4a7. Hosted run 51932070943 passed. Independent review assigned. Round 3 checks ordinary localhost sign-out and both protected HTTP denial paths through Next.js.
