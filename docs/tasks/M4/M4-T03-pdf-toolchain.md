@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T03-pdf-toolchain |
 | Base | milestone/M4 |
 | Depends on | none |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check PDF and certificate APIs and independent verification before adding dependencies.
 
 - in_progress — Check PDF processing, sealing and independent verification with the supported runtimes. ADR 0028.
+
+- in_review — PR #403 at d05a92e. Hosted run 51949133013 passed. Independent review assigned. Check API support, dependency licensing, PDF isolation and the sealed signing workflow.
