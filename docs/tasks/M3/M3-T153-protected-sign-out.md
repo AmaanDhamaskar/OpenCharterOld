@@ -37,6 +37,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Notes for the executor
 
+For round 2 the test scope includes the isolated browser or HTTP harness and a dedicated synthetic loopback gateway. Prove the real Next.js POST response clears both cookies on refusal and timeout. Preserve the proxy's ordinary route classification for ordinary workspace sign-out including localhost. Keep protected and unclassified workspace requests on verified Auth. No new unverified HTTPS dispatch based on a referrer.
+
 See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
 
 ## Log
@@ -58,3 +60,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #398 at 07f7a70. Hosted run 51926655484 passed. Independent review assigned. Round 2 checks same-origin POST, verified workspace logout, cookie expiry and synchronous panel removal before navigation.
 
 - changes_requested — Round 2 on PR #398. Restore ordinary workspace sign-out on localhost. Exercise refusal and timeout through a running Next.js server.
+
+- changes_requested — Include a running Next.js denial and timeout check in the isolated test harness. Restore ordinary sign-out without weakening protected routes.
