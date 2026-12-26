@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { AgentRunError } from "./lib/agent/run/request-transport.ts";
 import {
   agentWorkspaceHeader,
   isAgentWorkspaceEntry,
@@ -42,14 +43,17 @@ export async function proxy(request: NextRequest) {
   if (!config) return response;
   const { url, key } = config;
 
-  function sessionClient(fetch: typeof globalThis.fetch, check?: () => void) {
+  function sessionClient(
+    fetch: typeof globalThis.fetch,
+    mayUpdateCookies?: () => boolean,
+  ) {
     return createServerClient(url, key, {
       global: { fetch },
       cookieOptions: authCookieOptions(),
       cookies: {
         getAll: () => request.cookies.getAll(),
         setAll: (updates, headers) => {
-          check?.();
+          if (mayUpdateCookies && !mayUpdateCookies()) return;
           for (const { name, value } of updates)
             request.cookies.set(name, value);
           response = nextResponse();
@@ -72,8 +76,25 @@ export async function proxy(request: NextRequest) {
       url,
       request.signal,
       async ({ signal, checkBeforeFetch, requestFetch }) => {
-        const scopedFetch: typeof fetch = (input, init) => {
+        let refusedCookieUpdate = false;
+        function checkSession() {
           checkBeforeFetch();
+          if (refusedCookieUpdate) throw new AgentRunError("unavailable");
+        }
+
+        function mayUpdateCookies() {
+          try {
+            checkSession();
+            return true;
+          } catch {
+            // Auth handles cookie changes in an asynchronous subscriber.
+            refusedCookieUpdate = true;
+            return false;
+          }
+        }
+
+        const scopedFetch: typeof fetch = (input, init) => {
+          checkSession();
           return requestFetch(input, {
             ...init,
             signal,
@@ -82,7 +103,8 @@ export async function proxy(request: NextRequest) {
           });
         };
         // Verify with Auth directly so verification and refresh use the same transport.
-        await sessionClient(scopedFetch, checkBeforeFetch).auth.getUser();
+        await sessionClient(scopedFetch, mayUpdateCookies).auth.getUser();
+        checkSession();
         return response;
       },
     );

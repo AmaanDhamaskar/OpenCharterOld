@@ -4,18 +4,21 @@ import { hasUnsafeAgentNetworkDiagnostics } from "@opencharter/core/server/agent
 import { createAgentSupabaseFetch } from "@opencharter/core/server/agent-verified-fetch";
 import { supabaseConfig } from "../../auth/config.ts";
 
+type AgentRunErrorCode =
+  | "invalid_request"
+  | "unauthenticated"
+  | "forbidden"
+  | "unavailable"
+  | "cancelled"
+  | "timeout";
+
 export class AgentRunError extends Error {
-  constructor(
-    readonly code:
-      | "invalid_request"
-      | "unauthenticated"
-      | "forbidden"
-      | "unavailable"
-      | "cancelled"
-      | "timeout",
-  ) {
+  readonly code: AgentRunErrorCode;
+
+  constructor(code: AgentRunErrorCode) {
     super(code);
     this.name = "AgentRunError";
+    this.code = code;
   }
 }
 
