@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #398. A proxy preflight failure can prevent local sign-out. The cookie matcher misses the IPv6 storage key.
 
 - changes_requested — Authorize a narrow change to sign-out routing for local cleanup when the proxy cannot reach Auth. Preserve CSRF protections and every unrelated route.
+
+- changes_requested — Fix 1 assigned at b3472c9. Address both findings. Exercise the browser request path, including refusal, timeout, cross-origin rejection and IPv6 cookie cleanup.
