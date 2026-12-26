@@ -305,7 +305,13 @@ test("desktop navigation, inbox tabs and keyboard palette work within the assign
   ).toBeVisible();
   await expect(page.getByRole("region", { name: "Agent panel" })).toBeVisible();
 
+  const signOutRequest = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/record",
+  );
   await page.getByRole("button", { name: "Sign out" }).click();
+  await signOutRequest;
   await expect(page).toHaveURL("/sign-in");
   await page.goto("/vault");
   await expect(page).toHaveURL("/sign-in");

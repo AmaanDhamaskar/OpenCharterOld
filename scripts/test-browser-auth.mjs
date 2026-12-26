@@ -37,6 +37,7 @@ import {
   webPort,
   workerPort,
 } from "./auth-browser-process.mts";
+import { verifySignOutHttp } from "./auth-browser-sign-out.mts";
 import { verifyVaultAuditCommits } from "./auth-browser-vault-audit.mts";
 
 /* global AbortController, AbortSignal, fetch */
@@ -289,6 +290,25 @@ async function checkPrivateAssistant(status) {
   throw new Error(failure);
 }
 
+async function startWeb(next, webEnv) {
+  const server = launchBrowserProcess(
+    [next, "start", "--hostname", "127.0.0.1", "--port", String(webPort)],
+    { cwd: webDir, env: webEnv, marker: "Ready in " },
+  );
+  try {
+    await waitForServer(
+      server,
+      `${webUrl}/api/health`,
+      60_000,
+      "The authenticated browser web app did not start.",
+    );
+    return server;
+  } catch (error) {
+    await server.stop();
+    throw error;
+  }
+}
+
 async function runBrowser(settings, ports, configureEnvs) {
   const next = nextCli.resolve("next/dist/bin/next");
   let build;
@@ -345,21 +365,22 @@ async function runBrowser(settings, ports, configureEnvs) {
     process.stdout.write("Disposable assistant activation checks passed.\n");
     cancellation.signal.throwIfAborted();
     await releasePort(ports.web);
+    await verifySignOutHttp(webUrl, cancellation.signal, async (api, check) => {
+      const probe = await startWeb(next, {
+        ...env,
+        APP_URL: webUrl,
+        NEXT_PUBLIC_SUPABASE_URL: api,
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture-sign-out-key",
+      });
+      try {
+        await check();
+      } finally {
+        await probe.stop();
+      }
+    });
+    process.stdout.write("Protected sign-out HTTP checks passed.\n");
     cancellation.signal.throwIfAborted();
-    web = launchBrowserProcess(
-      [next, "start", "--hostname", "127.0.0.1", "--port", String(webPort)],
-      {
-        cwd: webDir,
-        env: environments.web,
-        marker: "Ready in ",
-      },
-    );
-    await waitForServer(
-      web,
-      `${webUrl}/api/health`,
-      60_000,
-      "The authenticated browser web app did not start.",
-    );
+    web = await startWeb(next, environments.web);
     // The dot makes this deliberately invalid as an authorization code.
     callbackProbe = `synthetic-callback.${randomBytes(12).toString("hex")}`;
     await sendCallbackProbe(callbackProbe);

@@ -314,23 +314,57 @@ test("clears a visible answer on history restoration and sign-out", async ({
   await page.getByRole("option", { name: "Legal", exact: true }).click();
 
   await showVerifiedAnswer("Starlight renews after the legal team approves.");
+  let assistantCleared = false;
+  await page.exposeFunction("noteAssistantCleared", (cleared: boolean) => {
+    assistantCleared = cleared;
+  });
+  // The submit event reaches window after React handles the form. Read the
+  // old document there because locators wait for native navigation to finish.
+  await answer.evaluate((element) => {
+    const form = document.getElementById("workspace-sign-out");
+    const panel = document.getElementById("workspace-agent");
+    if (!form || !panel?.contains(element)) {
+      throw new Error("The sign-out form or assistant answer is missing");
+    }
+    const browser = window as typeof window & {
+      noteAssistantCleared(cleared: boolean): Promise<void>;
+    };
+    window.addEventListener(
+      "submit",
+      (event) => {
+        if (event.target !== form) return;
+        const cleared = !panel.isConnected && !element.isConnected;
+        void browser.noteAssistantCleared(cleared);
+      },
+      { once: true },
+    );
+  });
+
   let finishSignOut = () => {};
   const pendingSignOut = new Promise<void>((resolve) => {
     finishSignOut = resolve;
   });
-  await page.route(workspaceUrl, async (route) => {
+  const signOutUrl = new URL("/api/auth/sign-out", workspaceUrl).href;
+  const refused = await page.request.post(signOutUrl, {
+    headers: { Origin: "https://elsewhere.example" },
+    maxRedirects: 0,
+  });
+  expect(refused.status()).toBe(403);
+  expect(refused.headers()["set-cookie"]).toBeUndefined();
+
+  await page.route(signOutUrl, async (route) => {
     if (route.request().method() === "POST") await pendingSignOut;
     await route.continue();
   });
   try {
     const signOutSubmitted = page.waitForRequest(
-      (request) =>
-        request.url() === workspaceUrl && request.method() === "POST",
+      (request) => request.url() === signOutUrl && request.method() === "POST",
     );
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click({
+      noWaitAfter: true,
+    });
     await signOutSubmitted;
-    await expect(panel).toHaveCount(0);
-    await expect(answer).toHaveCount(0);
+    await expect.poll(() => assistantCleared).toBe(true);
   } finally {
     finishSignOut();
   }

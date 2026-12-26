@@ -1,12 +1,15 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { agentWorkspaceHeader } from "../../lib/agent/workspace-entry.ts";
 import { appOrigin } from "../../lib/auth/config";
 import {
   clearPendingInvitation,
   getPendingInvitation,
 } from "../../lib/auth/invitation-token";
+import { signOutSession } from "../../lib/auth/sign-out.ts";
 import { createSessionClient } from "../../lib/auth/supabase";
 
 const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
@@ -53,8 +56,7 @@ export async function sendMagicLink(form: FormData) {
 }
 
 export async function signOut() {
-  const client = await createSessionClient();
-  await client?.auth.signOut({ scope: "local" });
+  await signOutSession((await headers()).get(agentWorkspaceHeader));
   await clearPendingInvitation();
   redirect("/sign-in");
 }
