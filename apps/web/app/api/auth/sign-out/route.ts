@@ -1,9 +1,7 @@
 import {
   financingQuestionMode,
-  isAgentWorkspaceEntry,
   isFinancingQuestionEntry,
   offlineQuestionEntry,
-  sharedWorkspaceEntry,
 } from "../../../../lib/agent/workspace-entry.ts";
 import { appOrigin } from "../../../../lib/auth/config.ts";
 import { clearPendingInvitation } from "../../../../lib/auth/invitation-token.ts";
@@ -12,9 +10,10 @@ import { signOutSession } from "../../../../lib/auth/sign-out.ts";
 const noStore = { "Cache-Control": "private, no-store" };
 
 function workspaceEntry(headers: Headers, origin: URL) {
-  // Only use the document referrer on a browser-controlled, same-origin form
-  // navigation. A script request or missing page context uses the Agent guard.
+  // The server must select offline mode before document provenance can
+  // authorize the isolated callback. All other submissions use the Agent guard.
   if (
+    financingQuestionMode() !== "offline" ||
     headers.get("Sec-Fetch-Site") !== "same-origin" ||
     headers.get("Sec-Fetch-Mode") !== "navigate" ||
     headers.get("Sec-Fetch-Dest") !== "document"
@@ -22,11 +21,8 @@ function workspaceEntry(headers: Headers, origin: URL) {
     return null;
   }
   const page = URL.parse(headers.get("Referer") ?? "");
-  if (page?.origin !== origin.origin || page.pathname === "/") return null;
-  if (isFinancingQuestionEntry(page.pathname)) {
-    return financingQuestionMode() === "offline" ? offlineQuestionEntry : null;
-  }
-  return isAgentWorkspaceEntry(page) ? null : sharedWorkspaceEntry;
+  if (page?.origin !== origin.origin) return null;
+  return isFinancingQuestionEntry(page.pathname) ? offlineQuestionEntry : null;
 }
 
 export async function POST(request: Request) {

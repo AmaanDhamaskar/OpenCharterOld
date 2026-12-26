@@ -6,13 +6,14 @@ question uses the verified Agent Supabase transport. The workspace form posts
 to `/api/auth/sign-out`, which skips page Auth preflight so the handler can clear
 cookies when Auth is unavailable. The endpoint checks the browser's Origin and
 the public Host against `APP_URL`. Keep that Host on reverse proxies.
-It uses the same-origin document referrer on native browser form submissions
-to classify the originating page. Requests without that browser context use
-the verified Agent transport. General workspace pages keep their ordinary
-Auth transport on native form submissions.
+Workspace sign-out uses verified Auth for ordinary workspace pages as well.
+The sign-out action for users without a workspace keeps the ordinary Auth
+transport after the proxy runs.
 
 A financing question uses the standalone verified callback when server
-configuration selects offline-only mode. Set
+configuration selects offline-only mode and the native form submission came
+from that same-origin document. Other submissions use the verified Agent
+transport. Set
 `WEB_FINANCING_QUESTION_OFFLINE_ONLY=1` or leave `VAULT_WORKER_ORIGIN` unset to
 enable that mode. The standalone callback uses verified connections without
 requiring procfs. See the

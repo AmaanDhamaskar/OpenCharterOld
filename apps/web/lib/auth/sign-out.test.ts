@@ -187,15 +187,14 @@ it.each([
   ]);
 });
 
-it("keeps ordinary sign-out and its pinned SDK request", async () => {
-  vi.stubEnv("NODE_DEBUG", "http");
+it("revokes an ordinary workspace session through verified Auth", async () => {
   await submitSignOut(signOutRequest("/equity"));
   expect(requests()).toEqual([
     {
       path: logoutPath,
-      verified: false,
+      verified: true,
       authorization: "Bearer " + currentSession.access_token,
-      body: undefined,
+      body: "{}",
     },
   ]);
 });
@@ -242,14 +241,17 @@ it("clears cookies when protected page preflight refuses Auth", async () => {
 
 it.each([
   [null, {}],
-  ["/", {}],
-  ["https://elsewhere.example/equity", {}],
-  ["/equity", { "Sec-Fetch-Mode": "cors" }],
-  ["/equity", { "Sec-Fetch-Dest": "empty" }],
+  ["/unrecognized", {}],
+  ["/equity", {}],
+  ["/compliance/obligations/fixture", {}],
+  ["https://elsewhere.example/equity/simulator/question", {}],
+  ["/equity/simulator/question", { "Sec-Fetch-Mode": "cors" }],
+  ["/equity/simulator/question", { "Sec-Fetch-Dest": "empty" }],
 ] as const)(
-  "keeps the Agent guard without browser page context %#",
+  "keeps the Agent guard with misleading page metadata %#",
   async (page, metadata) => {
-    vi.stubEnv("NODE_DEBUG", "http");
+    vi.stubEnv("WEB_FINANCING_QUESTION_OFFLINE_ONLY", "1");
+    readStartup.mockReturnValue(undefined);
     const request = signOutRequest(page, { ...metadata, [marker]: "shared" });
     await submitSignOut(request);
     expect(gateway).not.toHaveBeenCalled();
@@ -417,10 +419,15 @@ it("expires the literal IPv6 storage key and its SDK suffixes", async () => {
 
 it("keeps ordinary sign-out for users without a workspace", async () => {
   const { signOut } = await import("../../app/sign-in/actions.ts");
+  vi.stubEnv("NODE_DEBUG", "http");
   headers.mockResolvedValue(new Headers({ [marker]: "shared" }));
   await expect(signOut()).rejects.toThrow("redirect to /sign-in");
   expectCookieExpiry();
   expect(requests()).toEqual([
-    expect.objectContaining({ path: logoutPath, verified: false }),
+    expect.objectContaining({
+      path: logoutPath,
+      verified: false,
+      body: undefined,
+    }),
   ]);
 });
