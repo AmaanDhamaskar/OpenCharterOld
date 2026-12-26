@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
 | Date | 2026-12-26 |
-| Decided by | Pending orchestrator review |
+| Decided by | Orchestrator after [M4-T15 review](../reviews/tasks/M4-T15.md) |
 | Task | [M4-T15](../tasks/M4/M4-T15-signing-metadata.md) |
 
 ## Context
