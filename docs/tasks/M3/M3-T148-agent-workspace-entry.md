@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T148-agent-workspace-entry |
 | Base | milestone/M3 |
 | Depends on | T140, T144, T145, T147 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — The proxy and shared layout can perform their own credentialed requests on the affected pages. Reuse the T147 page bindings after they land.
 
 - in_progress — Guard the shared proxy and layout on dedicated Agent page requests, preserving standalone access.
+
+- in_review — PR #393 at 9a7a941. Hosted run 51899876637 passed. Independent review assigned. Verify dedicated route detection, cookie refresh, CSP, layout membership and standalone access.

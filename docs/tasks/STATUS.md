@@ -445,7 +445,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T145](M3/M3-T145-web-session-transport.md) | Support a dedicated transport for verified web sessions | done | `task/M3-T145-web-session-transport` | 1 | PR #387 squash-merged at 39c2779. Round 1 approved. Request-local checks and fetch apply to Auth, refresh and tenant reads. |
 | [M3-T146](M3/M3-T146-vault-citation-dispatch.md) | Protect worker authorization and reads for current Vault citations | done | `task/M3-T146-vault-citation-dispatch` | 1 | PR #391 squash-merged at bde3842. Round 1 approved. Current Vault citations use protected Auth, membership and commit-only worker requests through final reauthorization. |
 | [M3-T147](M3/M3-T147-agent-page-access.md) | Protect Agent history and findings page reads | done | `task/M3-T147-agent-page-access` | 1 | PR #392 squash-merged at f937fb5. Round 1 approved. Verified Auth and membership for history and findings, with fresh protection for every page of posted Equity evidence. |
-| [M3-T148](M3/M3-T148-agent-workspace-entry.md) | Guard session refresh and layout reads on dedicated Agent pages | in_progress | `task/M3-T148-agent-workspace-entry` | 0 | Guard the shared proxy and layout on dedicated Agent page requests, preserving standalone access. |
+| [M3-T148](M3/M3-T148-agent-workspace-entry.md) | Guard session refresh and layout reads on dedicated Agent pages | in_review | `task/M3-T148-agent-workspace-entry` | 0 | PR #393 at 9a7a941. Hosted run 51899876637 passed. Independent review assigned. Verify dedicated route detection, cookie refresh, CSP, layout membership and standalone access. |
 
 ## Local verification environment
 
