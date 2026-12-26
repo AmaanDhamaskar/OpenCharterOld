@@ -29,13 +29,22 @@ const contextSchema = z.strictObject({
   purpose: z.enum(["delivery-contact", "signing-evidence"]),
 });
 
+const domainLabelPattern = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
 const emailSchema = z
   .string()
   .max(254)
   .pipe(
-    z
-      .email()
-      .refine((value) => !/[^!-~]/.test(value) && value.indexOf("@") <= 64),
+    z.email().refine((value) => {
+      const separator = value.indexOf("@");
+      return (
+        !/[^!-~]/.test(value) &&
+        separator <= 64 &&
+        value
+          .slice(separator + 1)
+          .split(".")
+          .every((label) => domainLabelPattern.test(label))
+      );
+    }),
   );
 const ipSchema = z
   .string()

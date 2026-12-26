@@ -22,7 +22,7 @@ They accept two exact projections.
 
 | Purpose | Private projection | Resource GUID |
 | --- | --- | --- |
-| `delivery-contact` | The exact approved recipient email. Accept one ordinary ASCII mailbox with at most 64 characters before the @ and 254 overall. Delivery requires a valid mailbox. | The immutable version of the reviewed contact used for delivery. |
+| `delivery-contact` | The exact approved recipient email. Accept one ordinary ASCII mailbox with at most 64 characters before the @ and 254 overall. Each domain label has 1–63 letters, digits or hyphens and starts and ends with a letter or digit. Delivery requires a valid mailbox. | The immutable version of the reviewed contact used for delivery. |
 | `signing-evidence` | One server-observed bare IPv4 or IPv6 address and its provenance. Use `direct` for a directly observed client address, `trusted-proxy` for an address obtained through configured trusted ingress, or `unavailable` with a null address when neither is established. | The exact private evidence resource referenced by the committed signing event. |
 
 The version 1 format uses canonical UTF-8 JSON, capped at 384 bytes.

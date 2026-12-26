@@ -201,8 +201,8 @@ describe("private signing metadata", () => {
     }
   });
 
-  it("accepts a mailbox at the total length limit", () => {
-    const email = `${"a".repeat(64)}@${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(53)}.invalid`;
+  it("accepts a mailbox at the local-part, label and total length limits", () => {
+    const email = `${"a".repeat(64)}@b-${"b".repeat(61)}.${"c".repeat(63)}.${"d".repeat(51)}.e.invalid`;
     const maximumContact = { ...contact, email };
     expect(email.length).toBe(254);
     const sealed = sealSigningMetadata(companyKey, context, maximumContact);
@@ -216,6 +216,24 @@ describe("private signing metadata", () => {
         email: email + "a",
       }),
     ).toThrow(sealError);
+  });
+
+  it.each([
+    "signer@-dept.example.invalid",
+    "signer@dept-.example.invalid",
+    `signer@${"a".repeat(64)}.example.invalid`,
+  ])("rejects an invalid domain label on write and recovery (%s)", (email) => {
+    const invalidContact = { ...contact, email };
+    expect(() =>
+      sealSigningMetadata(companyKey, context, invalidContact),
+    ).toThrow(sealError);
+    const authenticated = sealRawMetadata(
+      companyKey,
+      JSON.stringify(invalidContact),
+    );
+    expect(() =>
+      openSigningMetadata(companyKey, context, authenticated),
+    ).toThrow(openError);
   });
 
   it("rejects unchecked contact fields and general-purpose payloads", () => {
