@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T15-signing-metadata |
 | Base | milestone/M4 |
 | Depends on | T01, T05 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Protect only the routing and private evidence required by the deployment.
+
+- in_progress — Keep address routing and trusted IP evidence in narrow encrypted metadata projections for both modes. Exclude all sealed content. Record ADR 0035.
