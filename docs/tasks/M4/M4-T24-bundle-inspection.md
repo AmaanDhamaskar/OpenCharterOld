@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T24-bundle-inspection |
 | Base | milestone/M4 |
 | Depends on | T23 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Authenticate and inspect the complete bundle before key selection.
+
+- in_progress — Validate the bundle structure and bounded protection profile before selecting a key. Reuse the pinned runtime and setup controls. Record new cryptographic choices in ADR 0040.
