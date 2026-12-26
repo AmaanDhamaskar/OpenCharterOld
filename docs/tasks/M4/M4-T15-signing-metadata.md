@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T15-signing-metadata |
 | Base | milestone/M4 |
 | Depends on | T01, T05 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #410. Mailbox validation accepts invalid domain labels.
 
 - changes_requested — Fix 1 assigned at a475a0e. Enforce alphanumeric endpoints and 1–63 ASCII characters per domain label. Verify write and recovery denials alongside exact valid boundaries.
+
+- in_review — PR #410 at 8373e2f. Hosted run 51975123670 passed. Independent review assigned. Recheck the full metadata boundary and round 1 mailbox denials for both writes and recovery.
