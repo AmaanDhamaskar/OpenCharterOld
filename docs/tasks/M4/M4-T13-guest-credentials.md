@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T13-guest-credentials |
 | Base | milestone/M4 |
 | Depends on | T01 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Prepare the invitation, independent code and session primitives.
 
 - in_progress — Implement guest credentials. Follow ADR 0033. Bind final candidate access to the attempt, distinct from initial signing or view-only access. Record the contract in ADR 0034.
+
+- in_review — PR #417 at 37b4fb5. Hosted run 51992194476 passed. Independent review assigned. Check the full invitation scope, final attempt binding, independently generated codes, expiry, session and safe failure behavior.
