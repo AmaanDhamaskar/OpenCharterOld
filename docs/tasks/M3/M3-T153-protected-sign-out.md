@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T153-protected-sign-out |
 | Base | milestone/M3 |
 | Depends on | T148, T149, T150, T151 |
@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 in progress on #398. The workspace POST now defaults to verified Auth. Run 51925062003 stopped at the assistant panel check during pending sign-out. Verify removal in the original document and after Back.
 
 - in_review — PR #398 at 07f7a70. Hosted run 51926655484 passed. Independent review assigned. Round 2 checks same-origin POST, verified workspace logout, cookie expiry and synchronous panel removal before navigation.
+
+- changes_requested — Round 2 on PR #398. Restore ordinary workspace sign-out on localhost. Exercise refusal and timeout through a running Next.js server.
