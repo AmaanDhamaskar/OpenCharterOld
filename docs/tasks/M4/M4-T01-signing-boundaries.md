@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #401 at 8a696c0. Hosted run 51952795161 passed. Independent review assigned. Round 2 checks the required directors, explicit guest redemption, exports against the issuance record and provider responsibilities.
 
 - changes_requested — Round 2 on PR #401. The reviewed mailbox must belong to the required director in the authoritative record.
+
+- changes_requested — Fix 2 assigned at 8a696c0. Bind each director and current contact version to the exact verified assignment, recheck through closure and deny mismatch or stale contacts. Preserve prior fixes.
