@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T09-recipient-storage |
 | Base | milestone/M4 |
 | Depends on | T04, T07, T14, T15 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M4-T15. Use the protected delivery metadata format for contacts in either mode.
 
 - todo — Scope T09 to recipient storage. T21 and T22 handle documents, grants and field definitions separately.
+
+- in_progress — Implement the isolated recipient migration with immutable contact bindings and independent ACL and RLS controls. Leave document grants and fields to T21 and T22.
