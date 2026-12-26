@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T150-financing-question-entry |
 | Base | milestone/M3 |
 | Depends on | T142, T147, T148, T149 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #395. Add monotonic deadlines and a mode-change regression. I verified sign-out uses a separate shared action outside this page. T153 will cover that action on every protected route.
 
 - changes_requested — Fix 1 assigned at 10bca21. Apply a monotonic deadline to both financing actions and cover mode changes before confirmation. Finding 1 belongs to T153, required on every protected page before milestone review.
+
+- in_review — PR #395 at e64129d. Hosted run 51915607946 passed. Independent review assigned. Round 2 examines deadline and mode-change regressions across the full financing entry. Shared sign-out split into T153 and isolated standalone binding into T152.
