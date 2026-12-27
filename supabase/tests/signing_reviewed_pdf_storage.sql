@@ -108,6 +108,14 @@ declare
   edge_frame bytea;
   short_frame bytea := substring(standard_frame for 34);
   access_probe text;
+  invalid_access_probe text;
+  attempted_frame bytea := substring(standard_frame for 5) || convert_to('synthetic frame payload marker', 'UTF8');
+  attempted_digest bytea := convert_to('synthetic rejected digest marker', 'UTF8');
+  rejection_message text;
+  rejection_constraint text;
+  rejection_detail text;
+  rejection_hint text;
+  rejection_context text;
   test_case record;
   db_role text;
   app_role text;
@@ -197,6 +205,44 @@ begin
   loop
     perform pg_temp.deny_reviewed_pdf(pg_temp.reviewed_pdf_insert(probe || test_case.patch), '23514', test_case.label);
   end loop;
+  -- Bind the attempted values so the SQL statement itself carries no fixture bytes.
+  for test_case in
+    select * from (values
+      (jsonb_build_object('frame', convert_to('%PDF-1.7 synthetic rejected frame payload', 'UTF8'),
+        'frame_sha256', attempted_digest), '23514', 'signing_reviewed_pdfs_frame', 'bad frame header'),
+      (jsonb_build_object('frame_sha256', attempted_digest), '23514', 'signing_reviewed_pdfs_frame', 'wrong digest'),
+      (jsonb_build_object('document_slot', 0), '23514', 'signing_reviewed_pdfs_document_slot_check', 'unrelated check'),
+      (jsonb_build_object('company_id', null), '23502', '', 'null key column'),
+      (jsonb_build_object('document_id', null), '23502', '', 'unrelated null column'),
+      (jsonb_build_object('frame', null, 'frame_sha256', attempted_digest), '23502', '', 'null frame'),
+      (jsonb_build_object('frame_sha256', null), '23502', '', 'null digest')
+    ) as cases(patch, code, expected_constraint, label)
+  loop
+    begin
+      insert into opencharter_private.signing_reviewed_pdfs
+      select a.* from jsonb_populate_record(null::opencharter_private.signing_reviewed_pdfs,
+        probe || jsonb_build_object('frame', attempted_frame, 'frame_sha256', sha256(attempted_frame))
+        || test_case.patch) as a;
+      raise exception 'Invalid reviewed PDF unexpectedly accepted';
+    exception when check_violation or not_null_violation then
+      get stacked diagnostics rejection_message = message_text, rejection_constraint = constraint_name,
+        rejection_detail = pg_exception_detail, rejection_hint = pg_exception_hint,
+        rejection_context = pg_exception_context;
+      perform pg_temp.assert_reviewed_pdf(sqlstate = test_case.code
+        and rejection_constraint = test_case.expected_constraint
+        and rejection_message = case test_case.code
+          when '23502' then 'Reviewed PDF row is missing a required value'
+          else 'Reviewed PDF row violates a storage requirement'
+        end
+        and rejection_detail = '' and rejection_hint = ''
+        and strpos(rejection_context, encode(attempted_frame, 'hex')) = 0
+        and strpos(rejection_context, encode(attempted_digest, 'hex')) = 0
+        and strpos(rejection_context, encode(sha256(attempted_frame), 'hex')) = 0
+        and strpos(rejection_context, 'synthetic rejected frame payload') = 0,
+        test_case.label || ' has fixed data-free diagnostics');
+    end;
+  end loop;
+
   perform pg_temp.deny_reviewed_pdf(pg_temp.reviewed_pdf_insert(probe ||
     jsonb_build_object('resource_id', home_original ->> 'resource_id')), '23505', 'resource cannot represent another artifact',
     'signing_reviewed_pdfs_resource_key');
@@ -488,6 +534,11 @@ begin
       and tgenabled = 'A' and not tgisinternal and tgqual is null and tgnargs = 0
       and tgfoid = 'opencharter_private.reject_history_mutation()'::regprocedure),
     'history guards are unconditional and always enabled');
+  perform pg_temp.assert_reviewed_pdf(exists (select 1 from pg_catalog.pg_trigger
+    where tgrelid = rel::regclass and tgname = 'signing_reviewed_pdfs_validate_insert'
+      and tgtype = 1 + 2 + 4 and tgenabled = 'A' and not tgisinternal and tgqual is null and tgnargs = 0
+      and tgfoid = 'opencharter_private.validate_signing_reviewed_pdf_insert()'::regprocedure),
+    'insert validation guard is unconditional and always enabled');
   perform pg_temp.assert_reviewed_pdf((select relrowsecurity from pg_catalog.pg_class where oid = rel::regclass),
     'reviewed PDF RLS is enabled');
   perform pg_temp.assert_reviewed_pdf((select count(*) = 8 and count(*) filter (where a.company_id = home) = 4
@@ -501,12 +552,14 @@ begin
       and not has_any_column_privilege(db_role, rel, 'SELECT, INSERT, UPDATE, REFERENCES'),
       db_role || ' no artifact ACLs');
     perform pg_temp.assert_reviewed_pdf(not has_function_privilege(db_role, gate_signature, 'EXECUTE')
-      and not has_function_privilege(db_role, 'opencharter_private.lock_signing_reviewed_pdf_insert()', 'EXECUTE'),
+      and not has_function_privilege(db_role, 'opencharter_private.lock_signing_reviewed_pdf_insert()', 'EXECUTE')
+      and not has_function_privilege(db_role, 'opencharter_private.validate_signing_reviewed_pdf_insert()', 'EXECUTE'),
       db_role || ' no gate or trigger function ACLs');
   end loop;
 
   grant usage on schema opencharter_private to anon;
   access_probe := pg_temp.reviewed_pdf_insert(probe);
+  invalid_access_probe := pg_temp.reviewed_pdf_insert(probe || jsonb_build_object('frame', null, 'document_slot', 0));
   gate_probe := format('select opencharter_private.check_signing_reviewed_pdf_set(%L,%L,%L,2,%L,%L,1,null,null)',
     home, home_envelope, next_review, 'secure-send', 'standard');
 
@@ -537,6 +590,7 @@ begin
       perform pg_temp.deny_reviewed_pdf(format('select * from %s where company_id = %L', rel, away),
         '42501', app_role || ' cross-tenant ACL read');
       perform pg_temp.deny_reviewed_pdf(access_probe, '42501', app_role || ' ACL insert');
+      perform pg_temp.deny_reviewed_pdf(invalid_access_probe, '42501', app_role || ' ACL malformed insert');
       perform pg_temp.deny_reviewed_pdf(format('update %s set frame_sha256 = null', rel), '42501', app_role || ' ACL update');
       perform pg_temp.deny_reviewed_pdf(format('delete from %s', rel), '42501', app_role || ' ACL delete');
       perform pg_temp.deny_reviewed_pdf(gate_probe, '42501', app_role || ' ACL gate');
@@ -557,6 +611,8 @@ begin
     execute format('select count(*) from %s where company_id in (%L, %L)', rel, home, away) into affected;
     perform pg_temp.assert_reviewed_pdf(affected = 0, db_role || ' RLS read in both tenants');
     perform pg_temp.deny_reviewed_pdf(access_probe, '42501', db_role || ' RLS insert', null,
+      'new row violates row-level security policy');
+    perform pg_temp.deny_reviewed_pdf(invalid_access_probe, '42501', db_role || ' RLS malformed insert', null,
       'new row violates row-level security policy');
     -- No table columns are read, so a SELECT policy cannot mask either result.
     execute format('update %s set frame_sha256 = null', rel);

@@ -32,6 +32,23 @@ buffering the encrypted input. The signing service resolves the trusted
 expected resource and ciphertext version IDs and pins the expected frame
 digest independently of downloaded bytes.
 
+## Private writes and logging
+
+The privileged SQL insert validates required columns, identities, context
+and framing before PostgreSQL can report a failing row. Invalid rows
+return fixed validation messages and SQLSTATE `23502` or `23514`,
+with no frame bytes or digest in the error detail. ACL and RLS denials
+continue to apply to browser and worker roles.
+
+Use typed bind parameters for private inserts, including the frame and
+digest. Keep payload values out of SQL text. For database connections
+that handle these artifacts, set `log_parameter_max_length = 0` and
+`log_parameter_max_length_on_error = 0`. Use `log_error_verbosity = terse`
+for server logs to omit detail and context. Keep values out of database
+audit and query-plan logging, proxy logs, client error reporting and
+application traces. PostgreSQL can log statement text independently of
+its error detail and parameter settings.
+
 ## Required check before use
 
 Run the following inside the authorized service transaction at Read

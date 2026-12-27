@@ -15,9 +15,9 @@ create table opencharter_private.signing_reviewed_pdfs (
   review_revision_number integer not null,
   document_id uuid not null,
   document_version_id uuid not null,
-  document_slot smallint not null check (document_slot between 1 and 8),
-  purpose text collate "C" not null check (purpose in ('signing', 'secure-send')),
-  mode text collate "C" not null check (mode in ('standard', 'sealed')),
+  document_slot smallint not null,
+  purpose text collate "C" not null,
+  mode text collate "C" not null,
   artifact_purpose text collate "C" not null,
   resource_id uuid not null,
   ciphertext_version_id uuid not null,
@@ -38,36 +38,7 @@ create table opencharter_private.signing_reviewed_pdfs (
   ),
   constraint signing_reviewed_pdfs_envelope_key_fkey
     foreign key (company_id, envelope_id, key_version)
-    references opencharter_private.signing_envelopes (company_id, id, key_version),
-  constraint signing_reviewed_pdfs_context check (
-    (mode = 'standard' and key_version is not null and artifact_purpose in ('input-pdf', 'normalized-pdf'))
-    or
-    (mode = 'sealed' and key_version is null and purpose = 'signing'
-      and artifact_purpose in ('document', 'normalized-pdf'))
-  ),
-  constraint signing_reviewed_pdfs_ids check (
-    resource_id not in (ciphertext_version_id, document_id, document_version_id)
-    and ciphertext_version_id not in (document_id, document_version_id)
-    and (sealed_upload_id is not null) = (mode = 'sealed' and artifact_purpose = 'document')
-    and (sealed_upload_id is null or sealed_upload_id not in
-      (resource_id, ciphertext_version_id, document_id, document_version_id))
-  ),
-  constraint signing_reviewed_pdfs_frame check (
-    -- T69 and T70 both expand a PDF by precisely 33 bytes. Bound the
-    -- stored length before detoasting the frame to check its header or digest.
-    case when octet_length(frame) - 33 between 1 and
-      case
-        when artifact_purpose in ('input-pdf', 'document') then 8 * 1024 * 1024
-        when mode = 'sealed' then 16 * 1024 * 1024
-        else 24 * 1024 * 1024
-      end
-      and octet_length(frame_sha256) = 32
-    then substring(frame for 5) = case mode
-      when 'standard' then decode('4f43535001', 'hex')
-      when 'sealed' then decode('4f43534c02', 'hex')
-    end and sha256(frame) = frame_sha256
-    else false end
-  )
+    references opencharter_private.signing_envelopes (company_id, id, key_version)
 );
 
 alter table opencharter_private.signing_reviewed_pdfs enable row level security;
@@ -78,6 +49,83 @@ create policy signing_reviewed_pdfs_create on opencharter_private.signing_review
 create policy signing_reviewed_pdfs_change on opencharter_private.signing_reviewed_pdfs
   for update using (false) with check (false);
 create policy signing_reviewed_pdfs_remove on opencharter_private.signing_reviewed_pdfs for delete using (false);
+
+-- Native CHECK and NOT NULL errors can include the rejected row in DETAIL.
+-- Validate every required column and shape before PostgreSQL sees the tuple.
+create function opencharter_private.validate_signing_reviewed_pdf_insert()
+returns trigger
+language plpgsql
+volatile
+security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  failed_check text;
+  max_pdf_bytes integer;
+begin
+  -- The unconditional insert policy rejects these roles before native
+  -- constraints run. Preserve their RLS diagnostic even for malformed rows.
+  if row_security_active(tg_relid) then
+    return new;
+  end if;
+
+  if new.company_id is null or new.envelope_id is null or new.review_revision_id is null
+    or new.review_revision_number is null or new.document_id is null or new.document_version_id is null
+    or new.document_slot is null or new.purpose is null or new.mode is null or new.artifact_purpose is null
+    or new.resource_id is null or new.ciphertext_version_id is null
+    or new.frame is null or new.frame_sha256 is null then
+    raise exception 'Reviewed PDF row is missing a required value' using errcode = '23502';
+  end if;
+
+  if new.document_slot not between 1 and 8 then
+    failed_check := 'signing_reviewed_pdfs_document_slot_check';
+  elsif new.purpose not in ('signing', 'secure-send') then
+    failed_check := 'signing_reviewed_pdfs_purpose_check';
+  elsif new.mode not in ('standard', 'sealed') then
+    failed_check := 'signing_reviewed_pdfs_mode_check';
+  elsif not (
+    (new.mode = 'standard' and new.key_version is not null and new.artifact_purpose in ('input-pdf', 'normalized-pdf'))
+    or (new.mode = 'sealed' and new.key_version is null and new.purpose = 'signing'
+      and new.artifact_purpose in ('document', 'normalized-pdf'))
+  ) then
+    failed_check := 'signing_reviewed_pdfs_context';
+  elsif new.resource_id in (new.ciphertext_version_id, new.document_id, new.document_version_id)
+    or new.ciphertext_version_id in (new.document_id, new.document_version_id)
+    or (new.sealed_upload_id is not null) <> (new.mode = 'sealed' and new.artifact_purpose = 'document')
+    or (new.sealed_upload_id is not null and new.sealed_upload_id in
+      (new.resource_id, new.ciphertext_version_id, new.document_id, new.document_version_id)) then
+    failed_check := 'signing_reviewed_pdfs_ids';
+  else
+    max_pdf_bytes := case
+      when new.artifact_purpose in ('input-pdf', 'document') then 8 * 1024 * 1024
+      when new.mode = 'sealed' then 16 * 1024 * 1024
+      else 24 * 1024 * 1024
+    end;
+    -- T69 and T70 both add 33 bytes. Check the size before detoasting
+    -- the frame to validate its header or hash it.
+    if octet_length(new.frame) - 33 not between 1 and max_pdf_bytes
+      or octet_length(new.frame_sha256) <> 32 then
+      failed_check := 'signing_reviewed_pdfs_frame';
+    elsif substring(new.frame for 5) <> (case new.mode
+      when 'standard' then decode('4f43535001', 'hex')
+      when 'sealed' then decode('4f43534c02', 'hex')
+    end) or sha256(new.frame) <> new.frame_sha256 then
+      failed_check := 'signing_reviewed_pdfs_frame';
+    end if;
+  end if;
+
+  if failed_check is not null then
+    raise exception 'Reviewed PDF row violates a storage requirement'
+      using errcode = '23514', constraint = failed_check;
+  end if;
+
+  return new;
+end;
+$$;
+
+create trigger signing_reviewed_pdfs_validate_insert before insert on opencharter_private.signing_reviewed_pdfs
+  for each row execute function opencharter_private.validate_signing_reviewed_pdf_insert();
+alter table opencharter_private.signing_reviewed_pdfs enable always trigger signing_reviewed_pdfs_validate_insert;
 
 create function opencharter_private.lock_signing_reviewed_pdf_insert()
 returns trigger
@@ -258,6 +306,7 @@ end;
 $$;
 
 revoke all on function
+  opencharter_private.validate_signing_reviewed_pdf_insert(),
   opencharter_private.lock_signing_reviewed_pdf_insert(),
   opencharter_private.check_signing_reviewed_pdf_set(uuid, uuid, uuid, integer, text, text, integer, uuid, public.memberships[])
 from public, anon, authenticated, service_role, authenticator;
