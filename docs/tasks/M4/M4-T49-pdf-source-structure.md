@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T49-pdf-source-structure |
 | Base | milestone/M4 |
 | Depends on | T39, T47 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate whole-file source policy from the later resource and operator profile.
+
+- in_progress — Check the static unsigned source structure across every dictionary. Keep the independent stream, resource and drawing checks for T50 and T59 through T61.
