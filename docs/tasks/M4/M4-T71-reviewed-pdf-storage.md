@@ -50,4 +50,6 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 
 - changes_requested — Round 1 on PR #467. Native failing-row details can disclose rejected frame input.
 
-- changes_requested — Fix 1 assigned at 4d1b194. Fix 1 assigned at 4d1b194. Keep validation and history checks intact, suppress rejected row contents at the private SQL boundary and test fixed diagnostics.
+- changes_requested — Fix 1 assigned at 4d1b194. Keep validation and history checks intact, suppress rejected row contents at the private SQL boundary and test fixed diagnostics.
+
+- changes_requested — Fix 1 assigned at 4d1b194. Preserve history and test fixed SQL rejection diagnostics.

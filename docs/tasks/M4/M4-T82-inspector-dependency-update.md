@@ -30,7 +30,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 - [ ] Recheck the official upstream advisory GHSA-rr9w-vmjp-9cg9, current stable releases and distribution security records. Adopt an upstream fixed release or an officially patched compatible build using reproducible pins, exact hashes and trusted provenance for both Linux architectures. Check the full transitive and bundled component list and document any unresolved release gates. If a fix is still unavailable, record the specific blocker, keep user inputs disabled and continue synthetic qualification independently.
 - [ ] Verify the actual installed versions, coverage of the published remediation, runtime origins, exact offline dependencies and the existing clean and denial controls on native x86-64 and arm64. Test rejection of the unpatched dependency for the release build. Keep the process and download bounds and all existing workflow checks. No vulnerability reproduction is needed.
-- [ ] Reconcile any licence and source changes, including GPL and LGPL exceptions or relinking duties and native notices. Document the exact qualification evidence and the distinction between these checks and the complete deployment sandbox tests.
+- [ ] Exclude the two unlicensed lxml extraction stylesheets from all distributed layers absent documented permission. Check the separate ISO/IEC schema and skeleton notices. Reconcile any licence and source changes, including GPL and LGPL exceptions or relinking duties and native notices. Document the exact qualification evidence and the distinction between these checks and the complete deployment sandbox tests.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Release gate for the Pillow ImageMath advisory identified during T73. Only synthetic checks until a patched runtime is qualified.
+
+- todo — Carry forward both lxml exclusions and the separate ISO/IEC notice before redistribution.
