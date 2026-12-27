@@ -5,6 +5,7 @@ import { isIP } from "node:net";
 import { types } from "node:util";
 import { z } from "zod";
 import { createPayloadCipher } from "./payload-cipher.ts";
+import { signingMailboxSchema } from "./signing-mailbox.ts";
 
 const domain = "opencharter:signing-metadata";
 const formatVersion = 1;
@@ -29,23 +30,6 @@ const contextSchema = z.strictObject({
   purpose: z.enum(["delivery-contact", "signing-evidence"]),
 });
 
-const domainLabelPattern = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
-const emailSchema = z
-  .string()
-  .max(254)
-  .pipe(
-    z.email().refine((value) => {
-      const separator = value.indexOf("@");
-      return (
-        !/[^!-~]/.test(value) &&
-        separator <= 64 &&
-        value
-          .slice(separator + 1)
-          .split(".")
-          .every((label) => domainLabelPattern.test(label))
-      );
-    }),
-  );
 const ipSchema = z
   .string()
   .max(45)
@@ -56,7 +40,7 @@ const ipSchema = z
   );
 const contactSchema = z.strictObject({
   purpose: z.literal("delivery-contact"),
-  email: emailSchema,
+  email: signingMailboxSchema,
 });
 const observedEvidenceSchema = z.strictObject({
   purpose: z.literal("signing-evidence"),
