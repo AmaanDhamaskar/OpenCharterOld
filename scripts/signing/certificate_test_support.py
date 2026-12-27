@@ -129,17 +129,18 @@ def reap_descendants():
 
 @contextmanager
 def private_child(args, *, stdin=subprocess.DEVNULL, env=OFFLINE, cwd=None, capture=False,
-                  shutdown_timeout=0):
+                  shutdown_timeout=0, pipe=False, pass_fds=()):
     check_cancellation()
     with ExitStack() as stack:
         # Anonymous files keep both streams private and let the child finish
         # even when a fixture emits more than a pipe can hold.
         out = stack.enter_context(memory_file()) if capture else None
         err = stack.enter_context(memory_file()) if capture else None
+        stdout = subprocess.PIPE if pipe else out if capture else subprocess.DEVNULL
+        stderr = subprocess.PIPE if pipe else err if capture else subprocess.DEVNULL
         process = subprocess.Popen(
-            args, stdin=stdin, stdout=out if capture else subprocess.DEVNULL,
-            stderr=err if capture else subprocess.DEVNULL, cwd=cwd, env=env,
-            start_new_session=True,
+            args, stdin=stdin, stdout=stdout, stderr=stderr, cwd=cwd, env=env,
+            pass_fds=pass_fds, start_new_session=True,
         )
         child = PrivateChild(process, out, err)
         try:
@@ -157,6 +158,10 @@ def private_child(args, *, stdin=subprocess.DEVNULL, env=OFFLINE, cwd=None, capt
                 with suppress(ProcessLookupError):
                     os.killpg(child.pid, signal.SIGKILL)
                 process.wait()
+                if pipe:
+                    for stream in (process.stdin, process.stdout, process.stderr):
+                        if stream is not None and stream is not stdin:
+                            stream.close()
                 reap_descendants()
 
 

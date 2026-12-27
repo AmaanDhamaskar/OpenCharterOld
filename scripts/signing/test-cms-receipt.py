@@ -1,0 +1,364 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Qualify real detached CMS and exact receipt binding on one synthetic PDF."""
+
+import base64
+from datetime import datetime, timezone
+from functools import partial
+import hashlib
+import importlib.util
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import selectors
+import signal
+import ssl
+import subprocess
+import sys
+import time
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+
+import certificate_test_support as isolation
+import pdfbox_runtime as runtime
+import pdfbox_writer_agreement as writer
+from pdfbox_coverage import check_coverage, compile_reader, TOKEN_BYTES
+
+
+DIRECTORY = runtime.DIRECTORY
+PRIVATE_FAILURE = "Private CMS receipt fixture process failed."
+MAX_DIAGNOSTICS = 64 * 1024
+PRIVATE_SECONDS = 25
+
+
+def require(ok, diagnostic):
+    if not ok:
+        raise isolation.ControlFailure(diagnostic)
+
+
+def cms_support():
+    spec = importlib.util.spec_from_file_location(
+        "cms_qualification", DIRECTORY / "test-cms-qualification.py",
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def pipe_result(args, data, fds, work, env, maximum):
+    outputs = {"stdout": bytearray(), "stderr": bytearray()}
+    limits = {"stdout": maximum, "stderr": MAX_DIAGNOSTICS}
+    input_pipe = subprocess.DEVNULL if data is None else subprocess.PIPE
+    deadline = time.monotonic() + PRIVATE_SECONDS
+    try:
+        with isolation.private_child(
+            args, stdin=input_pipe, env=env, cwd=work, pipe=True, pass_fds=fds,
+        ) as child, selectors.DefaultSelector() as selector:
+            process = child.process
+            selector.register(process.stdout, selectors.EVENT_READ, "stdout")
+            selector.register(process.stderr, selectors.EVENT_READ, "stderr")
+            if data is not None:
+                selector.register(process.stdin, selectors.EVENT_WRITE, "stdin")
+            offset = 0
+            while selector.get_map():
+                isolation.check_cancellation()
+                remaining = deadline - time.monotonic()
+                require(remaining > 0, PRIVATE_FAILURE)
+                for key, _ in selector.select(min(remaining, 0.1)):
+                    if key.data == "stdin":
+                        try:
+                            offset += os.write(key.fd, data[offset:offset + 4096])
+                        except BrokenPipeError:
+                            selector.unregister(key.fileobj)
+                            key.fileobj.close()
+                            continue
+                        if offset == len(data):
+                            selector.unregister(key.fileobj)
+                            key.fileobj.close()
+                        continue
+
+                    output = outputs[key.data]
+                    limit = limits[key.data]
+                    chunk = os.read(key.fd, min(64 * 1024, limit + 1 - len(output)))
+                    if chunk:
+                        output.extend(chunk)
+                        require(len(output) <= limit, PRIVATE_FAILURE)
+                    else:
+                        selector.unregister(key.fileobj)
+            status = child.wait(max(0, deadline - time.monotonic()))
+            code = status.si_status if status.si_code == os.CLD_EXITED else -status.si_status
+            require(data is None or offset == len(data) or code != 0, PRIVATE_FAILURE)
+            return subprocess.CompletedProcess(
+                args, code, bytes(outputs["stdout"]), bytes(outputs["stderr"]),
+            )
+    except (OSError, subprocess.TimeoutExpired):
+        raise isolation.ControlFailure(PRIVATE_FAILURE) from None
+
+
+def private_runner(cms, work, args, data=None, fds=(), *, result_output=False,
+                   passwords=(), digests=(), node=False):
+    env = {**runtime.tool_environment(work), **isolation.OFFLINE}
+    sentinels = (*passwords, *digests)
+    cms.require_private(
+        sentinels,
+        b"\0".join(os.fsencode(arg) for arg in args),
+        b"\0".join(os.fsencode(key) + b"=" + os.fsencode(value) for key, value in env.items()),
+    )
+    maximum = writer.MAX_RESPONSE if node else 2 * writer.MAX_FIXTURE
+    result = pipe_result(args, data, fds, work, env, maximum)
+    cms.require_private(sentinels, result.stderr)
+    cms.require_private(passwords if result_output else sentinels, result.stdout)
+    return result
+
+
+def test_writer_pipe(work):
+    sentinel = b"fictional-writer-diagnostic-control"
+    for response, seconds in ((b"", 0.5), (b"x" * 4097, 5)):
+        children = []
+        spawn = subprocess.Popen
+
+        def capture(*args, **kwargs):
+            child = spawn(*args, **kwargs)
+            children.append(child)
+            return child
+
+        command = [
+            sys.executable, "-I", "-c",
+            "import os, signal, sys; os.write(2, b'" + sentinel.decode("ascii") + "'); "
+            "os.write(1, b'x' * int(sys.argv[1])); signal.pause()",
+            str(len(response)),
+        ]
+        with patch.object(writer, "WRITER_SECONDS", seconds), \
+             patch.object(writer, "MAX_RESPONSE", 4096), \
+             patch.object(writer.subprocess, "Popen", side_effect=capture):
+            try:
+                writer._read_private_response(command, work)
+            except runtime.QualificationFailure as error:
+                require(str(error) == writer.WRITER_FAILURE, "Unsafe writer failure diagnostic.")
+            else:
+                raise isolation.ControlFailure("Writer pipe accepted a stalled or oversized response.")
+        require(
+            len(children) == 1 and children[0].returncode == -signal.SIGKILL,
+            "Writer pipe did not terminate and reap its child.",
+        )
+
+
+def issue(cms, prefix, work, digest, run):
+    build_env = {**isolation.BUILD_ENV, **runtime.tool_environment(work)}
+    runtime.run_tool(
+        ["/bin/bash", DIRECTORY / "verify-openssl.sh", prefix],
+        work, 30, "A qualified OpenSSL prefix is required.",
+    )
+    fixture = work / "cms-receipt-fixture"
+    sources = ["bundle-inspection.c", "certificate-policy.c", "cms-qualification.c"]
+    result = pipe_result([
+        "/usr/bin/gcc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+        "-I", prefix / "include", "-I", isolation.NATIVE,
+        *(isolation.NATIVE / source for source in sources),
+        DIRECTORY / "cms-receipt-fixture.c", prefix / "lib" / "libcrypto.a",
+        "-Wl,--wrap=time", "-pthread", "-ldl", "-o", fixture,
+    ], None, (), work, build_env, MAX_DIAGNOSTICS)
+    require(result.returncode == 0, "CMS receipt fixture could not be built.")
+    linked = run(["/usr/bin/readelf", "-dW", fixture])
+    require(
+        linked.returncode == 0 and not re.search(rb"\(NEEDED\).*lib(?:crypto|ssl)\.so", linked.stdout),
+        "CMS receipt fixture depends on an unqualified shared library.",
+    )
+    password = secrets.token_hex(32).encode("ascii")
+    generated = run(
+        [fixture], digest + password, result_output=True, passwords=(password, password.upper()),
+    )
+    require(generated.returncode == 0, "Synthetic CMS receipt issuance failed.")
+
+    # The fixture has exited and been reaped. Only public certificates and CMS cross back.
+    frames = BytesIO(generated.stdout)
+    leaf = cms.read_frame(frames, cms.CAPACITY)
+    first = cms.read_frame(frames, cms.CAPACITY)
+    second = cms.read_frame(frames, cms.CAPACITY)
+    require(not frames.read(1) and first != second, "Expected two distinct detached CMS results.")
+    require(cms.PEM_CERTIFICATE.fullmatch(leaf), "Expected one synthetic public leaf.")
+    return leaf, first, second
+
+
+def pdf_bytes(value):
+    pdf = base64.b64decode(value, validate=True)
+    require(TOKEN_BYTES < len(pdf) <= writer.MAX_FIXTURE, "Invalid synthetic PDF size.")
+    return pdf
+
+
+def covered_bytes(pdf, coverage):
+    beginning, first, second, rest = coverage["byteRange"]
+    require(
+        beginning == 0 and first > 0 and second - first == TOKEN_BYTES
+        and rest > 0 and second + rest == len(pdf)
+        and coverage["reservation"] == {"start": first, "end": second},
+        "Synthetic PDF did not cover the complete file outside its token.",
+    )
+    covered = pdf[:first] + pdf[second:]
+    digest = hashlib.sha256(covered).hexdigest()
+    require(digest == coverage["coveredSha256"], "Covered-byte SHA-256 disagreed.")
+    return covered
+
+
+def verify_issued(cms, cli, run, reader, work, record, original, blank, leaf, der, offset):
+    pdf = pdf_bytes(record["pdf"])
+    coverage = record["coverage"]
+    require(check_coverage(reader, work, pdf, coverage, kind="filled"),
+            "Independent reader rejected a real sealed PDF.")
+    require(coverage["byteRange"] == blank["byteRange"], "Issuance changed the frozen ranges.")
+    content = covered_bytes(pdf, coverage)
+    require(content == original, "Issuance changed the frozen covered bytes.")
+
+    span = coverage["reservation"]
+    token = pdf[span["start"]:span["end"]]
+    canonical = b"<" + der.hex().upper().encode("ascii")
+    canonical = canonical.ljust(TOKEN_BYTES - 1, b"0") + b">"
+    require(
+        token == canonical and hashlib.sha256(token).hexdigest() == coverage["tokenSha256"]
+        and hashlib.sha256(pdf).hexdigest() == coverage["fileSha256"],
+        "Reopened PDF did not contain the exact issued token or file digest.",
+    )
+    # Verify the DER taken from the actual file over that file's actual ranges.
+    extracted = bytes.fromhex(token[1:1 + len(der) * 2].decode("ascii"))
+    cms.verify_case(run, cli, content, extracted, leaf, leaf, 1)
+
+    printed = run([cli, "cms", "-cmsout", "-inform", "DER", "-print"],
+                  extracted, result_output=True)
+    times = re.findall(
+        rb"signingTime \(1\.2\.840\.113549\.1\.9\.5\)\s+set:\s+UTCTIME:([^\r\n]+)",
+        printed.stdout,
+    )
+    expected = datetime.fromtimestamp(int(cms.CHECK_TIME) + offset, timezone.utc)
+    # ASN1_TIME_print uses an English month, a two-column day and GMT.
+    require(
+        printed.returncode == 0 and len(times) == 1
+        and datetime.strptime(times[0].decode("ascii").strip(), "%b %d %H:%M:%S %Y GMT")
+        .replace(tzinfo=timezone.utc) == expected,
+        "CMS signing time did not match the synthetic fixture clock.",
+    )
+
+    with cms.memory_file(content) as data:
+        untrusted = run([
+            cli, "cms", "-verify", "-binary", "-inform", "DER", "-purpose", "any",
+            "-attime", cms.CHECK_TIME, *cms.NO_DEFAULT_TRUST, "-out", "/dev/null",
+            "-content", cms.fd_path(data),
+        ], extracted, (data.fileno(),))
+    require(
+        untrusted.returncode != 0 and b"self-signed certificate" in untrusted.stderr,
+        "Offline trust control did not reject the unanchored leaf.",
+    )
+    return pdf, coverage
+
+
+def verify_tampering(cms, cli, run, reader, work, records, original, coverage, leaf, der):
+    changed = pdf_bytes(records["changed"]["pdf"])
+    require(check_coverage(reader, work, changed, records["changed"]["coverage"], kind="filled"),
+            "Changed coverage did not provide a structurally valid control.")
+    require(not check_coverage(reader, work, changed, coverage, kind="filled"),
+            "Independent reader accepted modified covered bytes against the original evidence.")
+    content = covered_bytes(changed, records["changed"]["coverage"])
+    with cms.memory_file(content) as data, cms.memory_file(leaf) as pin:
+        verified = run([
+            cli, "cms", "-verify", "-binary", "-inform", "DER", "-noverify", "-nointern",
+            *cms.NO_DEFAULT_TRUST, "-certfile", cms.fd_path(pin), "-out", "/dev/null",
+            "-content", cms.fd_path(data),
+        ], der, (data.fileno(), pin.fileno()))
+    require(verified.returncode != 0, "Detached CMS accepted actual modified PDF coverage.")
+    for name in ("padding", "spelling", "appended"):
+        require(
+            not check_coverage(reader, work, pdf_bytes(records[name]), coverage, kind="filled"),
+            "Independent reader accepted an altered reservation or appended revision.",
+        )
+    require(pdf_bytes(records["appended"]).startswith(original), "Appended control changed the original.")
+
+
+def qualify(prefix, javac, jre, jars, work):
+    cms = cms_support()
+    setup = isolation.load_setup()
+    cms.test_collector_controls(setup)
+    cms.test_private_channels()
+    test_writer_pipe(work)
+    node = runtime.require_tool("Node 24.23.0", "node")
+    reader = compile_reader(javac, jre, jars, work)
+    run = partial(private_runner, cms, work)
+
+    def node_fixture(action, data=None, *, invoke=run):
+        request = json.dumps(data).encode("ascii") if data is not None else None
+        result = invoke(
+            [node, "--max-old-space-size=128", DIRECTORY / "cms-receipt-fixtures.mjs", action],
+            request, result_output=True, node=True,
+        )
+        require(result.returncode == 0, "Node CMS receipt fixture failed.")
+        return result.stdout
+
+    candidate = json.loads(node_fixture("candidate"))
+    blank = candidate["coverage"]
+    pdf = pdf_bytes(candidate["pdf"])
+    require(check_coverage(reader, work, pdf, blank, kind="candidate"),
+            "Independent reader rejected the frozen PDF candidate.")
+    content = covered_bytes(pdf, blank)
+    digest = hashlib.sha256(content).digest()
+    protected = partial(run, digests=cms.digest_sentinels(digest))
+    leaf, first, second = issue(cms, prefix, work, digest, protected)
+    cli = prefix / "bin" / "openssl"
+
+    def b64(data):
+        return base64.b64encode(data).decode("ascii")
+
+    seals = {"first": b64(first), "second": b64(second)}
+    records = json.loads(node_fixture(
+        "embed", {"candidate": candidate["pdf"], **seals}, invoke=protected,
+    ))
+    original, coverage = verify_issued(
+        cms, cli, protected, reader, work, records["original"], content, blank, leaf, first, 0,
+    )
+    _, alternate = verify_issued(
+        cms, cli, protected, reader, work, records["replacement"], content, blank, leaf, second, 1,
+    )
+    require(
+        coverage["tokenSha256"] != alternate["tokenSha256"]
+        and coverage["fileSha256"] != alternate["fileSha256"],
+        "Distinct CMS results did not produce distinct exact tokens and files.",
+    )
+    verify_tampering(cms, cli, protected, reader, work, records, original, coverage, leaf, first)
+    leaf_pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(leaf.decode("ascii"))).hexdigest()
+    result = node_fixture("receipt", {
+        **seals,
+        "original": records["original"]["pdf"],
+        "replacement": records["replacement"]["pdf"],
+        "leaf": leaf_pin,
+        "covered": digest.hex(),
+    }, invoke=protected)
+    require(result == b"passed", "Exact sealed receipt checks did not complete.")
+
+
+def main():
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("openssl", type=Path)
+    parser.add_argument("--javac", default="javac")
+    parser.add_argument("--work-parent", type=Path, default=Path("/tmp"))
+    options = parser.parse_args()
+
+    def exercise():
+        try:
+            prefix = options.openssl.resolve(strict=True)
+            runtime.qualify(options.work_parent, options.javac, partial(qualify, prefix))
+        except runtime.QualificationFailure as error:
+            raise isolation.ControlFailure(str(error)) from None
+
+    return isolation.run_suite(
+        exercise,
+        passed="Real detached CMS, independent PDF coverage and exact sealed receipts passed.",
+        failed="CMS receipt qualification could not complete.",
+    )
+
+
+if __name__ == "__main__":
+    sys.exit(main())

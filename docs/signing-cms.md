@@ -65,6 +65,50 @@ qualification data out of paths, logs and uploaded artifacts.
 This adds no application settings or dependencies. OpenSSL retains its Apache-2.0 notices.
 [Runtime notices](signing-runtime.md#update-and-redistribution)
 
+## Qualify the exact receipt for an authored PDF
+
+The separate [CMS receipt workflow](../.github/workflows/signing-cms-receipt.yml) runs on native
+Linux x86-64 and arm64 with Node 24.23.0, the checksum-pinned OpenSSL runtime and the pinned
+Temurin and PDFBox tools. After installing the [qualified OpenSSL prefix](signing-runtime.md#build-and-qualify),
+run these commands from the repository root with a Java 21 compiler and a private scratch parent
+outside the repository.
+
+```bash
+pnpm --filter @opencharter/signing install --frozen-lockfile
+python3 -I scripts/signing/test-cms-receipt.py "$work/openssl" \
+  --javac /path/to/jdk-21/bin/javac --work-parent "$work"
+```
+
+The T54 writer freezes one synthetic PDF. A disposable native fixture takes its 32-byte
+covered digest and an ephemeral bundle password over a private pipe. It creates one eligible
+synthetic leaf and calls the T37 implementation twice. A fixture-only link-time clock supplies
+two distinct signing times. The fixture destroys its private material before returning public
+results and exits before assembly or keyless verification.
+
+T19 and T58 embed each exact CMS result. T40 and T62 compare the reopened files and agree
+on the complete covered ranges and the canonical reservation length. The qualification
+independently extracts each DER from the corresponding file, verifies detached CMS over
+the actual covered bytes with the expected leaf and checks the distinct signing times.
+The offline trust controls exercise a deliberately supplied synthetic anchor and reject
+the same leaf when the trust store is empty.
+
+Each export passes T41 against its own receipt after T20 encryption and authenticated open.
+The substitution control encrypts the second export as a fresh artifact under the first
+artifact's context and reports the substitute's correct whole-file hash. It retains the
+first receipt and requires `verification_failed` because its exact token digest differs.
+Retrieval of the first artifact and its retry both pass. Additional controls reject a
+covered-byte change, nonzero padding, lowercase hex spelling and an appended revision.
+
+The runner applies the T46 Linux core collector and process cleanup protections before
+creating fixtures. Synthetic stalled and oversized responses exercise the T63 private
+writer pipe, child termination and fixed failure message. Issuance and verification use
+bounded private pipes and anonymous descriptors. The workflow keeps diagnostics fixed,
+deletes its scratch directories and publishes no fixture artifacts.
+
+There are no new application settings or dependencies. The runtime notices cover
+[OpenSSL](signing-runtime.md#update-and-redistribution) and
+[Temurin and PDFBox](signing-pdfbox-coverage.md). The existing PDF writer retains its MIT licence.
+
 ## Requirements for the later worker
 
 Successful qualification neither activates a certificate nor authorizes document issuance.
