@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T48-pdf-page-geometry |
 | Base | milestone/M4 |
 | Depends on | T14, T29, T47 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Bind upright review dimensions to real page boxes.
+
+- in_progress — Use T47 pages and T29 limits to normalize upright geometry, with decision 0043 covering scale, rounding and cumulative work.
