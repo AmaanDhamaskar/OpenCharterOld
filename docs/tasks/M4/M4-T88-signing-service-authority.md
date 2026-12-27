@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T88-signing-service-authority |
 | Base | milestone/M4 |
 | Depends on | T10, T12, T13, T42, T51, T56, T71, T77, T79, T87 |
@@ -61,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 8e93835. Preserve the T13 worker comparison and define a restricted metering context with atomic rollback and no release before confirmed commit. Specify grants and tests for fresh and existing budgets.
 
 - in_review — PR #482 at b4b35b5. Hosted run 52147728027 passed. Independent review assigned. Round 3 covers T13 comparison under lock, T42 meter permissions and interruption controls.
+
+- changes_requested — Round 3 on PR #482. No scoped receipt writer or recovery reader before full guest authorization.
