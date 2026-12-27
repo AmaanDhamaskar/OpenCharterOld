@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T66-consent-revision-commitment |
 | Base | milestone/M4 |
 | Depends on | T52, T55, T65, T27 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Verify the private consent commitment independently of envelope authority.
 
 - in_progress — Check the complete Governance approval commitment from trusted director and source requirements, including exact sealed bindings and microsecond versions.
+
+- in_review — PR #464 at 4114e02. Hosted run 52088332907 passed. Independent review assigned. Check canonical field coverage, protected sealed identities, microsecond versions, set ordering and independent expected commitment.
