@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Add migration 05440 for signing-specific member revocation and live session checks. Keep runtime access disabled.
 
 - in_review — PR #496 at 077bfcb. Hosted run 52183053549 passed. Independent review assigned. Review 05440 and the deny-only revocation lookup. Activation needs the protected T88 context and scoped visibility proof.
+
+- in_review — APPROVE. Hosted run 52183053549 passed. Round 1 approved. Durable member signing revocation survives Auth removal. Before activation replace the fail-closed eligibility setting with T88 scoped RLS visibility under a verified transaction context.
