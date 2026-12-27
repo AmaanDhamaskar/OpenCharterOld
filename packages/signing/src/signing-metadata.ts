@@ -16,6 +16,13 @@ const payloadCipher = createPayloadCipher(
   maxPayloadBytes,
 );
 
+// Review commitments bind the canonical wrapper without opening its payload.
+export const signingDeliveryContactWrapperSchema =
+  payloadCipher.envelopeSchema.extend({
+    ciphertext: payloadCipher.envelopeSchema.shape.ciphertext.refine(
+      (bytes) => bytes.byteLength > 0,
+    ),
+  });
 const idSchema = z
   .string()
   .length(36)
