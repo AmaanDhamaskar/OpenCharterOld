@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T80-milestone-ci-queue |
 | Base | milestone/M4 |
 | Depends on | T63, T72 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #461 at 680f117. Hosted run 52082878910 passed. Independent review assigned. Verify that only same-milestone first-attempt pushes share a waiting slot and that every PR and main run stays independent.
 
 - in_review — APPROVE. Hosted run 52082878910 passed. Round 1 approved. Active checks finish and queued milestone pushes share one slot. Require a fresh successful review run at the final head.
+
+- done — PR #461 squash-merged at 763336f. Round 1 approved. Active checks finish and queued milestone pushes share one slot. Require a fresh successful review run at the final head.
