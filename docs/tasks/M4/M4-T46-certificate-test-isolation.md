@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T46-certificate-test-isolation |
 | Base | milestone/M4 |
 | Depends on | T23, T24, T25, T37 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T37 review prompted a check of T23 through T25. Apply collector-aware protections to the fixture runners.
+
+- in_progress — Reuse T37 protections for T23 to T25 fixture runners. Verify synthetic failures and preserve the existing production setup checks.
