@@ -82,12 +82,41 @@ can apply before or after expiry and is irreversible. Revoked rows and their
 consumed challenges are retained. Browser and worker roles have no direct
 table access.
 
+## Shared challenge limits
+
+The private `opencharter_private.signing_guest_limits` table uses the exact
+company, envelope, immutable review and recipient assignment for both budgets.
+It stores up to three issuance timestamps and ten failed verification timestamps,
+with their opaque operation UUIDs. Resends, replacement invitations, credential
+versions, purposes and sealed candidate attempts use the same budget for a given
+assignment. [ADR 0042](decisions/0042-guest-limits.md) defines the policy.
+
+An owner transaction calls
+`opencharter_private.meter_signing_guest_limit(company, envelope, review, assignment, operation, event_id)`.
+The operations and outcomes are:
+
+| Operation | Event UUID | Effect of `allowed` |
+| --- | --- | --- |
+| `issue` | New challenge UUID | Records one issuance |
+| `check_verification` | Omit | Permits a code comparison under the same locks |
+| `record_failure` | Stable internal UUID for this one eligible failed check | Records one failure |
+
+`limited` denies the operation. `duplicate` means its UUID is already recorded
+in the current window. `invalid` covers malformed arguments or a missing exact
+assignment. Only `allowed` permits the corresponding transition. Keep the meter
+result internal and return the generic guest response for failures. A successful
+verification spends no failure slot. A verification preflight may initialize the
+empty failure meter and holds the assignment lock until the transaction ends.
+
 ## Issuance, redemption and replacement contract
 
 The later authorized service must use the same lock order for issuance,
-redemption and replacement. Lock the live authorization and affected scope,
-including the envelope and assignment, and lock any invitation it changes.
-Recheck the current reviewed revision, administrator authorization, recipient and
+redemption and replacement. Lock the live authorization and envelope/review,
+then the exact assignment with `FOR NO KEY UPDATE`, then any affected invitation,
+challenge and session rows in that order. Acquire the budget row through the
+meter after the relevant credential rows have been locked. The meter takes the
+same assignment lock before the budget row and reads `clock_timestamp()` after
+locking. Recheck the current reviewed revision, administrator authorization, recipient and
 approved grant, mailbox/contact version, eligible stage and deadline under those
 locks. In initial signing, include any applicable serial signer eligibility. For
 `final-confirmation`, require the exact live pinned attempt, frozen signing
@@ -103,31 +132,34 @@ ADR 0034. Look up the row by that company and the derived stored verifier.
 Under lock, match all authenticated scope fields, including the exact attempt
 or its absence, authenticated expiry and configured versions to the row. Read
 trusted time after locking and require `issued_at <= now < expires_at` with every
-lifecycle field empty. Consume the row and create its challenge in one
-transaction. A replay cannot create a second challenge. Use a newly generated
-UUID and code for an authorized resend and revoke the current challenge before
-inserting its replacement in the same transaction. Allow resends while that invitation's
-verification is incomplete. Obtaining another session after a successful
-verification requires fresh authorization and new verification credentials.
-
-Maintain issuance and failed-attempt limits under shared rate-limit locks for
-the same tenant and assignment across resends and invitation replacement.
-Count each request against the applicable ingress limits. A new challenge's
-zero count does not reset the shared budget.
+lifecycle field empty. Call `issue` with the new challenge UUID before consuming
+the invitation and creating its challenge. Commit the meter charge, invitation
+consumption and challenge creation together. A replay cannot create a second
+challenge. Use a newly generated UUID and code for an authorized resend and
+charge `issue` before revoking the current challenge and inserting its replacement
+in the same transaction. Allow resends while that invitation's verification is
+incomplete. Obtaining another session after a successful verification requires
+fresh authorization and new verification credentials. Count each request against
+the separate deployment ingress limits.
 
 For code verification, take the same scope locks and lock the exact invitation
 and challenge in that order before reading trusted time. Recheck current
 authority and the assignment and mailbox version, eligible stage and deadline,
 and the invitation's consumption and invalidation state. Require the exact
 challenge scope, an unexpired and unconsumed challenge with no revocation, and
-remaining challenge and shared attempt budgets. Verify the submitted code with
-the worker helper. On an eligible failed attempt, commit the single increment
-and the shared counter update together before returning the generic failure.
+remaining capacity under the five-failure challenge limit. Require an `allowed`
+result from `check_verification` before comparing the submitted code with the
+worker helper. On an eligible failed check, call `record_failure`. On `allowed`,
+commit the shared charge and one increment to the challenge in the same
+transaction before returning the generic failure. Roll back the meter charge
+if the credential transition fails.
 On success, consume the challenge and create one fresh session bound to that
 exact successful challenge and scope in the same transaction. A failed session
 write rolls back consumption. Concurrent verification and resend requests must
-observe the committed prior result under the same locks. Send the session cookie
-only after the transaction commits. Replacement requires fresh authorization
+observe the committed prior result under the same locks. At stronger isolation,
+retry the entire transaction on a serialization failure using the same operation
+UUID and fresh eligibility checks. A duplicate result never permits a second
+transition. Send mail or a session cookie only after the corresponding commit. Replacement requires fresh authorization
 and verification with a new invitation and code. When the new session commits,
 ensure that the prior session is revoked in the same transaction if it was
 still active. A replayed invitation or challenge cannot recover or replace a
