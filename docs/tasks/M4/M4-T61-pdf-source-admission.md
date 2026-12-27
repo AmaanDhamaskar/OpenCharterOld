@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T61-pdf-source-admission |
 | Base | milestone/M4 |
 | Depends on | T29, T48, T49, T50, T59, T60 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #466 at 018a17b. Hosted run 52091817360 passed. Independent review assigned. Review identity and order, exact immutable bytes, cumulative limits, cancellation and all-or-nothing checks.
 
 - in_review — APPROVE. Hosted run 52091817360 passed. Round 1 approved. Each admitted set pins source bytes and geometry and enforces cumulative ceilings. T75 and T76 cover independent inspection and rendering.
+
+- done — PR #466 squash-merged at ae622f7. Round 1 approved. Each admitted set pins source bytes and geometry and enforces cumulative ceilings. T75 and T76 cover independent inspection and rendering.
