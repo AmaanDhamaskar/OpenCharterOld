@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T80-milestone-ci-queue |
 | Base | milestone/M4 |
 | Depends on | T63, T72 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Limit duplicated registry requests while preserving every task PR and the milestone exit checks.
 
 - in_progress — Group queued verify pushes for each milestone to reduce repeated registry traffic. Keep all PR and main checks independent and let running jobs finish.
+
+- in_review — PR #461 at 680f117. Hosted run 52082878910 passed. Independent review assigned. Verify that only same-milestone first-attempt pushes share a waiting slot and that every PR and main run stays independent.
