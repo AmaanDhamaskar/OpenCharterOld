@@ -25,6 +25,7 @@ import {
   type EnvelopePayloadContext,
 } from "./envelope-payloads.ts";
 import { createPayloadCipher } from "./payload-cipher.ts";
+import { pdfProcessingLimits } from "./pdf/limits.ts";
 
 const context: EnvelopePayloadContext = {
   mode: "standard",
@@ -36,12 +37,17 @@ const context: EnvelopePayloadContext = {
   keyVersion: 1,
 };
 const bytes = Uint8Array.of(0, 255, 0, 13, 10, 128, 3);
-const bounds = [
+const legacyBounds = [
   ["input-pdf", 8 * 1024 * 1024],
   ["entered-fields", 64 * 1024],
   ["sealed-pdf", 24 * 1024 * 1024],
   ["certificate", 256 * 1024],
   ["private-metadata", 64 * 1024],
+] as const;
+const bounds = [
+  ...legacyBounds,
+  ["normalized-pdf", 24 * 1024 * 1024],
+  ["seal-candidate", 24 * 1024 * 1024],
 ] as const;
 const sealError = /^Unable to seal envelope payload\.$/;
 const openError = /^Unable to open envelope payload\.$/;
@@ -83,6 +89,11 @@ describe("standard envelope payloads", () => {
 
     const empty = sealEnvelopePayload(key, scope, new Uint8Array(0));
     expect(openEnvelopePayload(key, scope, empty).byteLength).toBe(0);
+  });
+
+  it("matches the PDF processing limits", () => {
+    expect(pdfProcessingLimits.sourceBytesPerDocument).toBe(8 * 1024 * 1024);
+    expect(pdfProcessingLimits.standardBytesPerArtifact).toBe(24 * 1024 * 1024);
   });
 
   it.each(bounds)("enforces the %s bound before processing", (purpose, max) => {
@@ -170,22 +181,43 @@ describe("standard envelope payloads", () => {
     }
   });
 
-  it("rejects changes to identifiers, key version or key material", () => {
-    const sealed = sealEnvelopePayload(key, context, bytes);
+  it.each(legacyBounds)("opens legacy %s payloads", (purpose, max) => {
+    const scope = { ...context, purpose };
+    const aad = Buffer.from(
+      `opencharter:envelope-payload:1:standard:1:${scope.companyId}:${scope.envelopeId}:${scope.reviewRevisionId}:${scope.resourceId}:${purpose}`,
+      "utf8",
+    );
+    const legacyCipher = createPayloadCipher(
+      "opencharter:envelope-payload",
+      1,
+      max,
+    );
+    const stored = legacyCipher.seal(key, aad, bytes);
+    const opened = openEnvelopePayload(key, scope, stored);
+    try {
+      expect(opened.equals(bytes)).toBe(true);
+    } finally {
+      opened.fill(0);
+    }
+  });
+
+  it.each(bounds)("authenticates the %s context and key", (purpose) => {
+    const scope = { ...context, purpose };
+    const sealed = sealEnvelopePayload(key, scope, bytes);
 
     for (const other of [
-      { ...context, companyId: randomUUID() },
-      { ...context, envelopeId: randomUUID() },
-      { ...context, reviewRevisionId: randomUUID() },
-      { ...context, resourceId: randomUUID() },
-      { ...context, keyVersion: 2 },
+      { ...scope, companyId: randomUUID() },
+      { ...scope, envelopeId: randomUUID() },
+      { ...scope, reviewRevisionId: randomUUID() },
+      { ...scope, resourceId: randomUUID() },
+      { ...scope, keyVersion: 2 },
     ]) {
       expect(() => openEnvelopePayload(key, other, sealed)).toThrow(openError);
     }
 
     const otherKey = generateCompanyKey();
     try {
-      expect(() => openEnvelopePayload(otherKey, context, sealed)).toThrow(
+      expect(() => openEnvelopePayload(otherKey, scope, sealed)).toThrow(
         openError,
       );
     } finally {
@@ -235,9 +267,10 @@ describe("standard envelope payloads", () => {
     );
   });
 
-  it("validates exact context fields and rejects sealed mode", () => {
-    const sealed = sealEnvelopePayload(key, context, bytes);
-    const { mode, ...withoutMode } = context;
+  it.each(bounds)("rejects malformed %s contexts", (purpose) => {
+    const scope = { ...context, purpose };
+    const sealed = sealEnvelopePayload(key, scope, bytes);
+    const { mode, ...withoutMode } = scope;
     const access = vi.fn(() => {
       throw new Error("Unexpected context getter.");
     });
@@ -245,18 +278,18 @@ describe("standard envelope payloads", () => {
       null,
       withoutMode,
       Object.setPrototypeOf({ ...withoutMode }, { mode }),
-      Object.defineProperty({ ...context }, "mode", { get: access }),
-      Object.defineProperty({ ...context }, "hidden", { value: true }),
-      { ...context, [Symbol("extra")]: true },
-      { ...context, mode: "sealed" },
-      { ...context, reviewRevisionId: 1 },
-      { ...context, resourceId: `${context.resourceId}\n` },
-      { ...context, purpose: "constructor" },
-      { ...context, keyVersion: 0 },
-      { ...context, keyVersion: -1 },
-      { ...context, keyVersion: 1.5 },
-      { ...context, keyVersion: "1" },
-      { ...context, keyVersion: Number.MAX_SAFE_INTEGER + 1 },
+      Object.defineProperty({ ...scope }, "mode", { get: access }),
+      Object.defineProperty({ ...scope }, "hidden", { value: true }),
+      { ...scope, [Symbol("extra")]: true },
+      { ...scope, mode: "sealed" },
+      { ...scope, reviewRevisionId: 1 },
+      { ...scope, resourceId: `${scope.resourceId}\n` },
+      { ...scope, purpose: "constructor" },
+      { ...scope, keyVersion: 0 },
+      { ...scope, keyVersion: -1 },
+      { ...scope, keyVersion: 1.5 },
+      { ...scope, keyVersion: "1" },
+      { ...scope, keyVersion: Number.MAX_SAFE_INTEGER + 1 },
     ];
 
     for (const value of malformed) {
@@ -269,8 +302,9 @@ describe("standard envelope payloads", () => {
     expect(access).not.toHaveBeenCalled();
   });
 
-  it("rejects malformed envelopes and noncanonical byte encodings", () => {
-    const sealed = sealEnvelopePayload(key, context, bytes);
+  it.each(bounds)("rejects malformed %s envelopes", (purpose) => {
+    const scope = { ...context, purpose };
+    const sealed = sealEnvelopePayload(key, scope, bytes);
     const { tag, ...withoutTag } = sealed;
     const access = vi.fn(() => {
       throw new Error("Unexpected ciphertext getter.");
@@ -295,7 +329,7 @@ describe("standard envelope payloads", () => {
     ];
 
     for (const value of malformed) {
-      expect(() => openEnvelopePayload(key, context, value)).toThrow(openError);
+      expect(() => openEnvelopePayload(key, scope, value)).toThrow(openError);
     }
     expect(access).not.toHaveBeenCalled();
   });
