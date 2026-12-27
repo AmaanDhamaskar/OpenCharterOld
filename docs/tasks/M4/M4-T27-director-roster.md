@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T27-director-roster |
 | Base | milestone/M4 |
 | Depends on | T16, T26 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check the same authority snapshot across review, signing and completion.
 
 - in_progress — Match the exact two directors, appointments, contact revisions and authorized document versions to the pending approval and immutable signing assignments.
+
+- in_review — PR #442 at fe1dc1c. Hosted run 52049100711 passed. Independent review assigned. Check current appointments, distinct contacts, exact document versions and recipient assignments in serial and parallel reviews.
