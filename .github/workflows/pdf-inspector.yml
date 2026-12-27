@@ -1,0 +1,52 @@
+name: PDF inspector qualification
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/pdf-inspector.yml'
+      - 'scripts/signing/pdf_inspector_*.py'
+      - 'docs/signing-inspector.md'
+      - 'docs/decisions/0028-signing-pdf-tools.md'
+      - 'docs/decisions/0050-signing-inspector-runtime.md'
+  push:
+    branches: [main, 'milestone/**']
+    paths:
+      - '.github/workflows/pdf-inspector.yml'
+      - 'scripts/signing/pdf_inspector_*.py'
+      - 'docs/signing-inspector.md'
+      - 'docs/decisions/0028-signing-pdf-tools.md'
+      - 'docs/decisions/0050-signing-inspector-runtime.md'
+
+permissions:
+  contents: read
+
+jobs:
+  inspector:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            architecture: x86_64
+          - runner: ubuntu-24.04-arm
+            architecture: aarch64
+    name: Inspector (${{ matrix.architecture }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
+        with:
+          python-version: '3.14.11'
+          update-environment: false
+      - name: Qualify the exact offline PDF inspector
+        timeout-minutes: 5
+        env:
+          CPYTHON: ${{ steps.python.outputs.python-path }}
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          env -i PATH=/usr/bin:/bin "$CPYTHON" -IB scripts/signing/pdf_inspector_qualification.py \
+            --work-parent "$RUNNER_TEMP" --expected-architecture "$ARCHITECTURE"
