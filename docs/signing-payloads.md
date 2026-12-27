@@ -76,6 +76,44 @@ rendered pages. Download grants permit the bytes selected by the approved
 release for that stage. Viewer-only secure send ends at audited delivery.
 [Recipient and export rules](signing.md)
 
+## Private PDF storage frame
+
+Use `encodeStandardPdfFrame` in the Node signing package to serialize the
+existing wrapper for an original, normalized preview, frozen candidate or final
+standard PDF. Both frame operations require the independently selected PDF
+purpose and the remaining byte allowance for that stage's ordered document set.
+They enforce the shared payload and T29 ceilings before decoding or copying.
+The candidate and final allowances count the complete signature reservation.
+At ingress, bound the encrypted bytes to the allowed PDF byte length plus
+33 bytes of overhead before buffering. The frame codec accepts nonempty
+ciphertext and returns a fixed error for invalid inputs.
+
+The private storage identity combines an independently allocated ciphertext
+version identifier and the SHA-256 digest of the complete binary frame. Store
+both with the immutable artifact reference. Recompute the digest in PostgreSQL
+over the stored bytes. See [proposed decision 0049](decisions/0049-standard-pdf-storage-frame.md)
+for the layout and a fixed interoperability vector.
+
+Resolve the company, envelope, standard mode, review, document, source version,
+slot, artifact resource and ciphertext version from authorized records. Check
+the selected operation and any applicable candidate attempt or exact slot
+issuance receipt before decoding. Resolve the authorized key revision and
+remaining byte allowance independently of the stored frame. After
+`decodeStandardPdfFrame`, match its `frameSha256` with the trusted ciphertext
+version record and call `openEnvelopePayload` with the authorized envelope key
+and original expected context. Frame validation and measurement establish the
+storage representation. The authenticated open establishes the original wrapper
+binding. The immutable mapping establishes the document, source, slot, attempt
+and issuance associations.
+
+Keep the encrypted frame digest distinct from the plaintext whole-file PDF
+digest, the seal's covered-byte digest and the digest of the exact issued
+signature token. Check each in its own scope. Use the authorized artifact mapping,
+current-access checks and audited release path described above. Clear the
+returned plaintext and key after use. Keep wrappers, frames, digests and
+identifiers out of diagnostics. The returned frame is an owned byte buffer.
+Keep its bytes intact through persistence and verify its digest on retrieval.
+
 ## Format and memory handling
 
 The shared cipher stores exactly `formatVersion`, `nonce`, `ciphertext` and `tag`.
@@ -84,7 +122,7 @@ Each seal uses a fresh 12-byte nonce and a 16-byte tag. Ciphertext has the same
 decoded byte length as the input, with a maximum encoded length of
 `ceil(4 × limit / 3)` characters. The domain and exact associated data are
 specified in [decision 0031](decisions/0031-standard-envelope-payloads.md).
-[Proposed decision 0037](decisions/0037-standard-pdf-artifacts.md) adds the two
+[Decision 0037](decisions/0037-standard-pdf-artifacts.md) adds the two
 purpose values to format 1. The existing five purposes retain their original
 authentication and recovery rules.
 

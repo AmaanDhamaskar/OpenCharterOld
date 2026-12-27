@@ -8,8 +8,12 @@ import { pdfProcessingLimits } from "./pdf/limits.ts";
 const formatVersion = 1;
 const domain = "opencharter:envelope-payload";
 const KiB = 1024;
-const sourcePdfLimit = pdfProcessingLimits.sourceBytesPerDocument;
-const outputPdfLimit = pdfProcessingLimits.standardBytesPerArtifact;
+export const standardPdfPayloadLimits = Object.freeze({
+  "input-pdf": pdfProcessingLimits.sourceBytesPerDocument,
+  "normalized-pdf": pdfProcessingLimits.standardBytesPerArtifact,
+  "seal-candidate": pdfProcessingLimits.standardBytesPerArtifact,
+  "sealed-pdf": pdfProcessingLimits.standardBytesPerArtifact,
+});
 
 const purposeSchema = z.enum([
   "input-pdf",
@@ -21,11 +25,27 @@ const purposeSchema = z.enum([
   "private-metadata",
 ]);
 const payloadCiphers = {
-  "input-pdf": createPayloadCipher(domain, formatVersion, sourcePdfLimit),
-  "normalized-pdf": createPayloadCipher(domain, formatVersion, outputPdfLimit),
-  "seal-candidate": createPayloadCipher(domain, formatVersion, outputPdfLimit),
+  "input-pdf": createPayloadCipher(
+    domain,
+    formatVersion,
+    standardPdfPayloadLimits["input-pdf"],
+  ),
+  "normalized-pdf": createPayloadCipher(
+    domain,
+    formatVersion,
+    standardPdfPayloadLimits["normalized-pdf"],
+  ),
+  "seal-candidate": createPayloadCipher(
+    domain,
+    formatVersion,
+    standardPdfPayloadLimits["seal-candidate"],
+  ),
   "entered-fields": createPayloadCipher(domain, formatVersion, 64 * KiB),
-  "sealed-pdf": createPayloadCipher(domain, formatVersion, outputPdfLimit),
+  "sealed-pdf": createPayloadCipher(
+    domain,
+    formatVersion,
+    standardPdfPayloadLimits["sealed-pdf"],
+  ),
   certificate: createPayloadCipher(domain, formatVersion, 256 * KiB),
   "private-metadata": createPayloadCipher(domain, formatVersion, 64 * KiB),
 } satisfies Record<z.infer<typeof purposeSchema>, unknown>;
@@ -47,7 +67,10 @@ const envelopeFields = Object.keys(envelopeSchema.shape);
 export type EnvelopePayloadContext = Readonly<z.input<typeof contextSchema>>;
 export type SealedEnvelopePayload = Readonly<z.input<typeof envelopeSchema>>;
 
-function readOwnFields(value: unknown, fields: readonly string[]): unknown {
+function readOwnFields(
+  value: unknown,
+  fields: readonly string[],
+): Record<string, unknown> {
   if (
     typeof value !== "object" ||
     value === null ||
@@ -66,6 +89,10 @@ function readOwnFields(value: unknown, fields: readonly string[]): unknown {
       return [field, descriptor.value];
     }),
   );
+}
+
+export function readEnvelopePayloadFields(envelope: unknown) {
+  return readOwnFields(envelope, envelopeFields);
 }
 
 function payloadScope(context: EnvelopePayloadContext) {
@@ -115,7 +142,7 @@ export function openEnvelopePayload(
 ): Buffer {
   try {
     const { cipher, aad } = payloadScope(context);
-    const stored = readOwnFields(envelope, envelopeFields);
+    const stored = readEnvelopePayloadFields(envelope);
     return cipher.open(envelopeKey, aad, stored);
   } catch {
     throw new Error("Unable to open envelope payload.");
