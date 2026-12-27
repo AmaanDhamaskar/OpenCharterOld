@@ -594,11 +594,6 @@ describe("complete signing review commitment", () => {
     expect(verifyReviewCommitment(input, stored)).toEqual(invalid);
     expect(observed).toBe(false);
 
-    const oversized = fixture();
-    oversized.artifacts[0].frame = Buffer.alloc(8 * 1024 * 1024 + 34);
-    expect(verifyReviewCommitment(oversized, stored)).toEqual(invalid);
-    oversized.artifacts.length = 17;
-    expect(verifyReviewCommitment(oversized, stored)).toEqual(invalid);
     const proxy = new Proxy(input, {
       ownKeys() {
         observed = true;
@@ -609,7 +604,31 @@ describe("complete signing review commitment", () => {
     expect(observed).toBe(false);
     const shared = new Uint8Array(new SharedArrayBuffer(32));
     const sharedCommitment = { ...stored, reviewCommitment: shared };
-    expect(verifyReviewCommitment(fixture(), sharedCommitment)).toEqual(invalid);
+    expect(verifyReviewCommitment(fixture(), sharedCommitment)).toEqual(
+      invalid,
+    );
+  });
+
+  it("enforces frame and aggregate stage size limits", () => {
+    const mebibyte = 1024 * 1024;
+    function resizeFrame(row: Fixture["artifacts"][number], length: number) {
+      const frame = Buffer.alloc(length);
+      row.frame.copy(frame, 0, 0, 5);
+      row.frame = frame;
+      row.frameSha256 = digest(frame);
+    }
+
+    const original = fixture();
+    resizeFrame(original.artifacts[0], 8 * mebibyte + 34);
+    expect(computeReviewCommitment(original)).toEqual(invalid);
+
+    const rendition = fixture();
+    for (const row of rendition.artifacts) {
+      if (row.artifactPurpose === "normalized-pdf") {
+        resizeFrame(row, 16 * mebibyte + 34);
+      }
+    }
+    expect(computeReviewCommitment(rendition)).toEqual(invalid);
   });
 
   it("bounds cumulative traversal of aliased projection records", () => {
