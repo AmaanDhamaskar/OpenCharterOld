@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #483 at b9b4d7e. Hosted run 52139394930 passed. Independent review assigned. Independent offline owner authority, rollover fencing, key separation and historical verification. CMS receipt run 52139394935 passed on both architectures.
 
 - changes_requested — Round 1 on PR #483. Issuer requalification, exclusive supervisor gate ownership and independent precommit evidence need explicit ordering.
+
+- changes_requested — Fix 1 assigned at b9b4d7e. Verify owner decision before issuer work. Serialize gate ownership through durable checkpoint and admission through publication. Fail closed on lost acknowledgments and restores without independent evidence. Include adversarial qualification cases.
