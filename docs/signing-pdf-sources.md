@@ -61,11 +61,12 @@ and arrays in their permitted roles. Detached non-stream objects may contain
 only scalars, empty dictionaries or arrays of such values. Detached streams
 must match the content or XObject dictionary shape and remain subject to the
 later stream-accounting check. Unsupported keys fail in every role.
-Where a role permits an indirect value, it resolves one generation-zero reference
-to a concrete object. An object reused in conflicting roles, a reference chain or
-a cycle fails. Each reference use is charged, and a shared target is visited once
-under its assigned role. The pass caps visits at 32,768 under the existing
-layout and page-tree bounds.
+The page-tree gate checks the required child and parent links. Other indirect
+values resolve through one generation-zero reference to a concrete object.
+Content, resource and metadata references cannot form chains or cycles.
+Each reference use is charged, and a shared target is visited once under its
+assigned role. Reuse in a conflicting role fails. The pass caps visits at 32,768
+under the existing layout and page-tree bounds.
 
 ## Remaining admission gates
 

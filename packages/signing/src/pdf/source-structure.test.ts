@@ -116,6 +116,7 @@ describe("unsigned PDF source structure", () => {
       6: "<< /Type /Page /Parent 5 0 R /Contents [] >>",
       7: stream(opaque),
       16: stream(opaque, " /Filter /FlateDecode /DecodeParms null"),
+      17: "null",
       19: stream(opaque),
     };
     expect(readPdfSourceStructure(layout(bodies, "")).pages).toHaveLength(3);
