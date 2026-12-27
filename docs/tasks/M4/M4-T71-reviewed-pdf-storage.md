@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #467 at 4d1b194. Hosted run 52096177484 passed. Independent review assigned. Verify complete ordered pairs, exact grants and T65 linkage, frame vectors, identities, budget ceilings, history guards and RLS.
 
 - changes_requested — Round 1 on PR #467. Native failing-row details can disclose rejected frame input.
+
+- changes_requested — Fix 1 assigned at 4d1b194. Fix 1 assigned at 4d1b194. Keep validation and history checks intact, suppress rejected row contents at the private SQL boundary and test fixed diagnostics.
