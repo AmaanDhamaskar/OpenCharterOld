@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T101-signing-pg-driver |
 | Base | milestone/M4 |
 | Depends on | T87, T88 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #488 at 97308a7. Hosted run 52165371334 passed. Independent review assigned. The private driver is a development dependency. The synthetic transcript tests cover binary binds and interrupted commits. Both CMS checks passed in run 52165371474.
 
 - in_review — APPROVE. Hosted run 52165371334 passed. Round 1 approved. The pg 8.23.1 development fixture verifies binary binding and commit acknowledgments. T113 follows with the transaction runner.
+
+- done — PR #488 squash-merged at 6c966a8. Round 1 approved. The pg 8.23.1 development fixture verifies binary binding and commit acknowledgments. T113 follows with the transaction runner.
