@@ -9,20 +9,27 @@ end;
 $$;
 
 create function pg_temp.deny_consent_review(
-  p_sql text, p_code text, p_case text, p_constraint text default null, p_message_prefix text default null
+  p_sql text, p_code text, p_case text, p_constraint text default null, p_message_prefix text default null,
+  p_exact_message text default null
 )
 returns void language plpgsql as $$
 declare
   failed_constraint text;
   failure_message text;
+  failure_detail text;
+  failure_hint text;
 begin
   execute p_sql;
   raise exception 'Unexpected consent review success' using errcode = 'OC404';
 exception when others then
-  get stacked diagnostics failed_constraint = constraint_name, failure_message = message_text;
+  get stacked diagnostics failed_constraint = constraint_name, failure_message = message_text,
+    failure_detail = pg_exception_detail, failure_hint = pg_exception_hint;
   if sqlstate <> p_code
     or (p_constraint is not null and failed_constraint is distinct from p_constraint)
-    or (p_message_prefix is not null and not starts_with(failure_message, p_message_prefix)) then
+    or (p_message_prefix is not null and not starts_with(failure_message, p_message_prefix))
+    or (p_exact_message is not null and (
+      failure_message is distinct from p_exact_message or failure_detail <> '' or failure_hint <> ''
+    )) then
     raise exception 'Consent review assertion failed: % (expected %, got %)', p_case, p_code, sqlstate;
   end if;
 end;
@@ -110,10 +117,14 @@ declare
   away uuid := gen_random_uuid();
   home_author uuid := gen_random_uuid();
   home_reviewer uuid := gen_random_uuid();
+  terms_reviewer uuid := gen_random_uuid();
+  deciding_admin uuid := gen_random_uuid();
   away_admin uuid := gen_random_uuid();
   caller uuid := gen_random_uuid();
   home_grant public.memberships;
   reviewer_grant public.memberships;
+  terms_reviewer_grant public.memberships;
+  deciding_admin_grant public.memberships;
   away_grant public.memberships;
   authority public.memberships;
   reviewer public.memberships;
@@ -165,6 +176,12 @@ declare
   terms_insert text;
   terms_lookup text;
   terms_eligible boolean;
+  linked_review opencharter_private.signing_envelope_reviews;
+  decision_operation uuid := gen_random_uuid();
+  decision_evidence uuid := gen_random_uuid();
+  decision_insert text;
+  stale_grant_id uuid;
+  grant_label text;
   rls_phase boolean;
   db_role text;
   app_role text;
@@ -172,13 +189,17 @@ declare
 begin
   insert into auth.users (id, email, email_confirmed_at, is_anonymous)
   select id, id::text || '@example.test', clock_timestamp(), false
-  from unnest(array[home_author, home_reviewer, away_admin, caller]) as accounts(id);
+  from unnest(array[home_author, home_reviewer, terms_reviewer, deciding_admin, away_admin, caller]) as accounts(id);
   insert into public.companies (id, name)
   values (home, 'Fictional Serial Consent'), (away, 'Fictional Parallel Consent');
   insert into public.memberships (company_id, user_id, role) values (home, home_author, 'admin')
     returning * into home_grant;
   insert into public.memberships (company_id, user_id, role) values (home, home_reviewer, 'admin')
     returning * into reviewer_grant;
+  insert into public.memberships (company_id, user_id, role) values (home, terms_reviewer, 'admin')
+    returning * into terms_reviewer_grant;
+  insert into public.memberships (company_id, user_id, role) values (home, deciding_admin, 'admin')
+    returning * into deciding_admin_grant;
   insert into public.memberships (company_id, user_id, role) values (away, away_admin, 'admin')
     returning * into away_grant;
 
@@ -566,7 +587,8 @@ begin
       private_evidence_retention_version, consent_approval_revision_id)
     values (%L, %L, %L, %L, %L, %L, %L, %L, %L, clock_timestamp() + interval ''1 hour'', 1, 1, 1, 1, ',
     home, access_review ->> 'envelope_id', access_review ->> 'review_revision_id',
-    access_review ->> 'review_revision_number', 'signing', 'standard', home_grant.user_id, home_grant.id, home_grant.updated_at);
+    access_review ->> 'review_revision_number', 'signing', 'standard',
+    terms_reviewer_grant.user_id, terms_reviewer_grant.id, terms_reviewer_grant.updated_at);
   terms_lookup := format('select exists (
     select 1 from opencharter_private.current_signing_review_terms(%L, %L, %L, %L, clock_timestamp())
   )', home, access_review ->> 'envelope_id', access_review ->> 'review_revision_id', access_review ->> 'review_revision_number');
@@ -592,27 +614,65 @@ begin
   perform pg_temp.assert_consent_review(terms_eligible, 'terms compose with the live exact T56 link');
   perform pg_temp.assert_consent_review(pg_temp.consent_review_is_current(access_review),
     'owner control inserts and resolves the same complete review');
-  begin
-    update public.memberships set workspace_scopes = workspace_scopes
-      where (company_id, id) = (home, reviewer_grant.id);
-    perform pg_temp.assert_consent_review(not pg_temp.consent_review_is_current(access_review),
-      'unchanged reviewer role and scopes still require the exact grant version');
-    execute terms_lookup into terms_eligible;
-    perform pg_temp.assert_consent_review(not terms_eligible,
-      'the independent T56 reviewer version remains mandatory for linked terms');
-    raise exception 'Roll back reviewer grant change' using errcode = 'OC208';
-  exception when sqlstate 'OC208' then
-    null;
-  end;
-  begin
-    update public.memberships set workspace_scopes = workspace_scopes
-      where (company_id, id) = (home, home_grant.id);
-    perform pg_temp.assert_consent_review(not pg_temp.consent_review_is_current(access_review),
-      'unchanged author role and scopes still require the exact grant version');
-    raise exception 'Roll back author grant change' using errcode = 'OC209';
-  exception when sqlstate 'OC209' then
-    null;
-  end;
+  select r.* into strict linked_review
+  from opencharter_private.signing_envelope_reviews as r
+  where (r.company_id, r.envelope_id, r.id) =
+    (home, (access_review ->> 'envelope_id')::uuid, (access_review ->> 'review_revision_id')::uuid);
+  decision_insert := format('insert into opencharter_private.signing_delivery_decisions
+    (company_id, envelope_id, review_revision_id, review_revision_number, purpose, mode, review_commitment,
+      administrator_id, administrator_membership_id, administrator_membership_updated_at, action, operation_id,
+      evidence_id)
+    values (%L, %L, %L, %L, ''signing'', %L, %L, %L, %L, %L, ''approve_send'', %L, %L)',
+    home, linked_review.envelope_id, linked_review.id, linked_review.revision_number,
+    linked_review.mode, linked_review.review_commitment, deciding_admin_grant.user_id,
+    deciding_admin_grant.id, deciding_admin_grant.updated_at, decision_operation, decision_evidence);
+
+  -- Change one consent grant per subtransaction while the terms reviewer and deciding grants stay current.
+  foreach stale_grant_id in array array[reviewer_grant.id, home_grant.id] loop
+    grant_label := case when stale_grant_id = reviewer_grant.id then 'consent reviewer' else 'consent author' end;
+    begin
+      update public.memberships set workspace_scopes = workspace_scopes
+        where (company_id, id) = (home, stale_grant_id);
+      perform pg_temp.assert_consent_review(not pg_temp.consent_review_is_current(access_review),
+        grant_label || ' requires an exact current version with the same role and scopes');
+      execute terms_lookup into terms_eligible;
+      perform pg_temp.assert_consent_review(not terms_eligible, grant_label || ' version is required by linked terms');
+      perform pg_temp.deny_consent_review(decision_insert, '23514', 'a stale ' || grant_label || ' grant denies a send',
+        p_exact_message => 'Invalid signing delivery decision');
+      perform pg_temp.assert_consent_review(not exists (
+        select 1 from opencharter_private.signing_delivery_decisions as d
+        where (d.company_id, d.envelope_id) = (home, linked_review.envelope_id)
+      ) and not exists (
+        select 1 from opencharter_private.signing_events as e
+        where (e.company_id, e.envelope_id) = (home, linked_review.envelope_id)
+      ) and exists (
+        select 1 from opencharter_private.signing_envelopes as env
+        where (env.company_id, env.id) = (home, linked_review.envelope_id)
+          and env.journal_head_sequence is null and env.journal_head_digest is null
+      ), 'a stale ' || grant_label || ' grant leaves no decision, event or journal head');
+      raise exception 'Roll back consent grant change' using errcode = 'OC208';
+    exception when sqlstate 'OC208' then
+      null;
+    end;
+  end loop;
+
+  execute decision_insert;
+  perform pg_temp.assert_consent_review((select count(*) = 1
+    from opencharter_private.signing_delivery_decisions as d
+    join opencharter_private.signing_events as e on
+      (e.company_id, e.envelope_id, e.sequence, e.event_digest, e.review_revision_id, e.evidence_id,
+        e.principal_id, e.source_commitment) =
+      (d.company_id, d.envelope_id, d.event_sequence, d.event_digest, d.review_revision_id, d.evidence_id,
+        d.administrator_membership_id, d.review_commitment)
+    join opencharter_private.signing_envelopes as env on (env.company_id, env.id) = (d.company_id, d.envelope_id)
+    where (d.company_id, d.envelope_id, d.review_revision_id, d.review_revision_number, d.review_commitment) =
+      (home, linked_review.envelope_id, linked_review.id, linked_review.revision_number, linked_review.review_commitment)
+      and (d.operation_id, d.evidence_id) = (decision_operation, decision_evidence)
+      and d.administrator_membership_id = deciding_admin_grant.id and d.action = 'approve_send'
+      and e.event_type = 'send_authorized' and e.principal_kind = 'member' and e.sequence = 1
+      and env.state = 'reviewed'
+      and (env.journal_head_sequence, env.journal_head_digest) = (e.sequence, e.event_digest)),
+    'the restored linked review authorizes exactly one member event');
 
   insert into opencharter_private.governance_consent_approval_revisions
     (company_id, approval_id, subject_id, id, revision_number, predecessor_id, state,
@@ -627,6 +687,10 @@ begin
 
   raise exception 'Roll back consent review fixtures' using errcode = 'OC205';
 exception when sqlstate 'OC205' then
-  null;
+  perform pg_temp.assert_consent_review(not exists (
+    select 1 from opencharter_private.signing_delivery_decisions where company_id in (home, away)
+  ) and not exists (
+    select 1 from opencharter_private.signing_events where company_id in (home, away)
+  ), 'fixture rollback removes linked decisions and their events');
 end;
-$$;
+$;
