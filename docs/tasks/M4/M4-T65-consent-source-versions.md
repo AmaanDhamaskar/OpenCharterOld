@@ -16,7 +16,7 @@ Bind a complete set of one to eight approved sources to the exact T55 requiremen
 
 ## Scope
 
-One additive migration in supabase/migrations, rollback-only supabase/tests, docs/signing-consent-requirements.md and docs/signing-consent-storage.md. Cover only the immutable sources and completeness test. No review links, new public grants, endpoints, upload, send, closure, or document bytes.
+One additive migration in supabase/migrations, rollback-only supabase/tests, docs/signing-consent-requirements.md docs/signing-consent-storage.md and the task references in docs/decisions/0044-governance-consent-revisions.md. Cover only the immutable sources and completeness test. Update the T52 follow-up references in both the storage contract and decision 0044 to match T55, T65 and T66. No review links, new public grants, endpoints, upload, send, closure, or document bytes.
 
 ## May touch
 
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Complete T55 with exact document bindings and independently tested completeness.
+
+- todo — Include the M4-T52 reviewer’s requested cross-references for the split requirements.

@@ -531,7 +531,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T62](M4/M4-T62-pdfbox-coverage.md) | Resolve the seal independently with PDFBox | todo | `task/M4-T62-pdfbox-coverage` | 0 | Check authoring results with an independent strict parser before CMS verification. |
 | [M4-T63](M4/M4-T63-pdfbox-writer-agreement.md) | Check exact authored PDF bytes in both readers | todo | `task/M4-T63-pdfbox-writer-agreement` | 0 | Check T54 and T58 exact outputs with T40 and T62 on the same run. |
 | [M4-T64](M4/M4-T64-certificate-activation-contract.md) | Define deployment owner activation and replacement of a seal certificate | todo | `task/M4-T64-certificate-activation-contract` | 0 | Set the owner authorization boundary before provisioning storage or signer access. |
-| [M4-T65](M4/M4-T65-consent-source-versions.md) | Pin each approved consent source to an exact version | todo | `task/M4-T65-consent-source-versions` | 0 | Complete T55 with exact document bindings and independently tested completeness. |
+| [M4-T65](M4/M4-T65-consent-source-versions.md) | Pin each approved consent source to an exact version | todo | `task/M4-T65-consent-source-versions` | 0 | Include the M4-T52 reviewer’s requested cross-references for the split requirements. |
 | [M4-T66](M4/M4-T66-consent-revision-commitment.md) | Compute and verify the exact Governance consent commitment | todo | `task/M4-T66-consent-revision-commitment` | 0 | Verify the private consent commitment independently of envelope authority. |
 
 ## Local verification environment
