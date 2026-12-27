@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T45-guest-limit-concurrency |
 | Base | milestone/M4 |
 | Depends on | T42, T37 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Serialize workflow edits after T37. Keep fixtures private to the race harness.
 
 - in_progress — Exercise issuance and verification contention on real connections with held locks and rollbacks in the disposable CI database.
+
+- in_review — PR #440 at 1c28e5a. Hosted run 52045851433 passed. Independent review assigned. Review observed assignment contention, transaction outcomes, tenant independence, cooldown and rolling window isolation and teardown.
