@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T81-cms-receipt-integration |
 | Base | milestone/M4 |
 | Depends on | T37, T41, T46, T63, T67 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Verify complete synthetic exports and discriminate two valid issuances of identical content.
 
 - todo — Include the T63 reviewer’s synthetic pipe failure cases when reusing the writer harness for real CMS.
+
+- in_progress — Verify real distinct same-leaf issuances, independent coverage, scoped matching receipts and failure controls on both native architectures.
