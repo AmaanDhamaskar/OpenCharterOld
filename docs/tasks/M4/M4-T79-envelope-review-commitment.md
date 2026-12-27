@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T79-envelope-review-commitment |
 | Base | milestone/M4 |
 | Depends on | T56, T66, T71, T77, T78 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Verify the full stored review before authorizing any delivery.
 
 - in_progress — Bind all immutable review facts to the T04 stored commitment. Verify both modes, secure send and linked consents.
+
+- in_review — PR #477 at 6527918. Hosted run 52124771444 passed. Independent review assigned. Review frozen projections, time precision, artifact size bounds and link consistency.
