@@ -556,6 +556,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T87](M4/M4-T87-signing-sql-diagnostics.md) | Define data-free SQL failure handling for private signing writes | todo | `task/M4-T87-signing-sql-diagnostics` | 0 | Check every earlier signing projection for T71-style disclosure before connecting a writer. |
 | [M4-T88](M4/M4-T88-signing-service-authority.md) | Choose the private signing transaction and session boundary | todo | `task/M4-T88-signing-service-authority` | 0 | Fix the real transaction boundary before granting any signing service access. |
 | [M4-T89](M4/M4-T89-signing-grant-contract.md) | Specify the two distinct Equity signing handoffs | todo | `task/M4-T89-signing-grant-contract` | 0 | Define exact grant evidence and proposal links before extending the review digest. |
+| [M4-T90](M4/M4-T90-pdf-browser-tools.md) | Qualify the local PDF.js assets for sealed browser rendering | todo | `task/M4-T90-pdf-browser-tools` | 0 | Qualify exact local PDF.js assets before implementing either native worker handshake. |
+| [M4-T91](M4/M4-T91-pdf-browser-cms-tools.md) | Qualify the PKI.js module and the local certificate verification inputs | todo | `task/M4-T91-pdf-browser-cms-tools` | 0 | Resolve the browser verifier after the PDF.js task releases the package manifest and lockfile. |
+| [M4-T92](M4/M4-T92-sealed-browser-isolation.md) | Design the isolated browser frame and private message flow | todo | `task/M4-T92-sealed-browser-isolation` | 0 | Resolve opaque origin, native worker and CSP constraints before browser integration. |
 
 ## Local verification environment
 

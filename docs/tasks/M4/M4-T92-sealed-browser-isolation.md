@@ -1,0 +1,43 @@
+# M4-T92 Design the isolated browser frame and private message flow
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T92-sealed-browser-isolation |
+| Base | milestone/M4 |
+| Depends on | T11, T20, T30, T61, T90 |
+| Requirements | SIG-1, SIG-2, SIG-5, SIG-6 |
+| Security-sensitive | yes |
+
+## Goal
+
+Specify a testable security boundary between the authenticated application, sealed browser PDF jobs and browser-held keys.
+
+## Scope
+
+Only docs/signing-browser-isolation.md and proposed decision 0063. Verify the actual Next CSP, app shell, signing modules, T90 findings, ADR 0028 and ADR 0033. No relaxed headers, uploads, app changes or dependency changes.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Choose a concrete way to bootstrap an opaque-origin sandbox and fresh native parser and renderer workers from pinned local assets on a secure origin. Verify support in the pinned browser and cite primary documentation for CSP inheritance, worker and transfer rules. Cover bootstrap verification, script and worker restrictions, trusted parent origins, connection and navigation denial, credential isolation, cleanup and fallback refusal. Keep application code, secrets, raw private values of others and session access outside the frame.
+- [ ] Specify a closed versioned message contract and job lifecycle including a fresh challenge, port and source checks, exact job, slot and review binding, transfer ownership, independent evidence and size, time and cancellation bounds. Discard late, partial, duplicated or crossed results. Keep approved mark display and accessible values scoped. Distinguish the PDF bytes needed by the job from the keys and protected transport retained by the parent.
+- [ ] Map the browser isolation matrix to reproducible Playwright tests in the actual packaged build. Include denial of connections and unauthorized origins, wrong or absent acknowledgements, renderer failure, memory bounds, no fallback drawing or data transfer before startup, cleanup on every path and a synthetic end-to-end positive control. Specify tasks in implementation order.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Resolve opaque origin, native worker and CSP constraints before browser integration.
