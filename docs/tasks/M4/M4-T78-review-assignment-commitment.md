@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T78-review-assignment-commitment |
 | Base | milestone/M4 |
 | Depends on | T09, T16, T21, T22, T29 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #473 at 29b3741. Hosted run 52118786968 passed. Independent review assigned. Round 2 checks coherent field changes, the serial compatibility vector and the T16 clarification.
 
 - in_review — APPROVE. Hosted run 52118786968 passed. Round 2 approved. The commitment covers assignments, routing, contact wrappers, field placement and document access. Authoritative checks stay with the private service.
+
+- done — PR #473 squash-merged at 0d33954. Round 2 approved. The commitment covers assignments, routing, contact wrappers, field placement and document access. Authoritative checks stay with the private service.
