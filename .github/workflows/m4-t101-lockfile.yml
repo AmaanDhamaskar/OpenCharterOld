@@ -1,0 +1,150 @@
+name: M4-T101 public dependency resolution
+
+on:
+  push:
+    branches: [task/M4-T101-signing-pg-driver]
+    paths:
+      - .github/workflows/m4-t101-lockfile.yml
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      CI: "true"
+      DO_NOT_TRACK: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      SUPABASE_TELEMETRY_DISABLED: "1"
+      TURBO_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24.23.0"
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - name: Resolve and verify public package metadata
+        shell: bash
+        run: |
+          test "$(node --version)" = v24.23.0 && test "$(pnpm --version)" = 12.25.1 || exit 41
+          python3 -I - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+          from urllib.request import urlopen, HTTPError
+
+          registry = "https://registry.npmjs.org"
+          picked = {"pg": "8.23.1"}
+          latest = {}
+          for name in ("pg", "@types/pg"):
+              try:
+                  with urlopen(f"{registry}/{name.replace('/', '%2f')}/latest", timeout=20) as response:
+                      assert response.url.startswith(registry + "/")
+                      version = json.load(response)["version"]
+                      assert re.fullmatch(r"\d+\.\d+\.\d+", version)
+                      latest[name] = version
+                  picked.setdefault(name, version)
+              except HTTPError as error:
+                  print(f"M4_T101_REGISTRY_STATUS {name} {error.code}")
+                  raise SystemExit(43) from None
+
+          manifest_path = Path("apps/worker/package.json")
+          manifest = json.loads(manifest_path.read_text())
+          manifest["devDependencies"] |= picked
+          manifest["devDependencies"] = dict(sorted(manifest["devDependencies"].items()))
+          manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+          print("M4_T101_VERSIONS " + json.dumps({"latest": latest, "pins": picked}, separators=(",", ":")))
+          PY
+          pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile --registry=https://registry.npmjs.org > "$RUNNER_TEMP/pg-resolution.txt" 2>&1 || {
+            rg --only-matching -m 1 "ERR_PNPM_[A-Z_]+" "$RUNNER_TEMP/pg-resolution.txt" >&2 || true
+            exit 42
+          }
+          ruby -ryaml -rjson -e '
+            docs = File.read("pnpm-lock.yaml").split(/^---\s*$/)
+            lock = docs.filter_map { |doc| YAML.safe_load(doc) }.find { |doc| doc.fetch("importers", {}).key?("apps/worker") }
+            abort unless lock
+            snapshots = lock.fetch("snapshots")
+            pins = lock.fetch("importers").fetch("apps/worker").fetch("devDependencies")
+            pending = %w[pg @types/pg].map { |name| name + "@" + pins.fetch(name).fetch("version") }
+            seen = {}
+            until pending.empty?
+              key = pending.shift
+              next if seen.key?(key)
+              package = key.split("(", 2).first
+              seen[key] = [package, lock.fetch("packages").fetch(package).fetch("resolution").fetch("integrity")]
+              snapshot = snapshots.fetch(key)
+              %w[dependencies optionalDependencies].each do |field|
+                snapshot.fetch(field, {}).each do |name, version|
+                  pending.push(name + "@" + version)
+                end
+              end
+            end
+            puts JSON.generate(seen.values.uniq)
+          ' > "$RUNNER_TEMP/pg-packages.json"
+          python3 -I - <<'PY'
+          import base64
+          import hashlib
+          import io
+          import json
+          import os
+          import re
+          import subprocess
+          import tarfile
+          from pathlib import Path
+          from urllib.parse import quote, urlparse
+          from urllib.request import urlopen
+
+          registry = "https://registry.npmjs.org"
+          def fetch(url):
+              assert urlparse(url).scheme == "https" and urlparse(url).netloc == "registry.npmjs.org"
+              with urlopen(url, timeout=20) as response:
+                  assert response.url.startswith(registry + "/")
+                  return response.read()
+
+          entries = json.loads((Path(os.environ["RUNNER_TEMP"]) / "pg-packages.json").read_text())
+          allowed = Path(".github/ci/allowed-licenses.txt").read_text().splitlines()
+          report = []
+          for package, integrity in entries:
+              name, version = package.rsplit("@", 1)
+              assert re.fullmatch(r"(?:@[a-z0-9_.-]+/)?[a-z0-9_.-]+", name)
+              assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.+-]+)?", version)
+              metadata = json.loads(fetch(f"{registry}/{quote(name, safe='@')}/{quote(version)}"))
+              assert metadata["dist"]["integrity"] == integrity
+              archive = fetch(metadata["dist"]["tarball"])
+              assert "sha512-" + base64.b64encode(hashlib.sha512(archive).digest()).decode() == integrity
+              with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
+                  manifests = [member for member in tar.getmembers() if member.isfile() and len(Path(member.name).parts) == 2 and Path(member.name).name == "package.json"]
+                  assert len(manifests) == 1
+                  manifest = json.load(tar.extractfile(manifests[0]))
+                  licence = manifest["license"]
+                  assert (manifest["name"], manifest["version"], licence) == (name, version, metadata["license"])
+                  notices = []
+                  for member in tar.getmembers():
+                      if member.isfile() and len(Path(member.name).parts) == 2 and re.fullmatch(r"(?:LICENSE|LICENCE|NOTICE|COPYING|COPYRIGHT)(?:[-_.].*)?", Path(member.name).name, re.I):
+                          notice = tar.extractfile(member).read().decode("utf-8")
+                          notices.append({"file": Path(member.name).name, "copyright": [line.strip() for line in notice.splitlines() if "copyright" in line.lower()][:4]})
+                  report.append({
+                      "name": name,
+                      "version": version,
+                      "license": licence,
+                      "allowed": licence in allowed,
+                      "notices": notices,
+                      "engines": manifest.get("engines", {}),
+                      "scriptNames": sorted(manifest.get("scripts", {})) if name in {"pg", "@types/pg"} else [],
+                      "installHooks": sorted(set(manifest.get("scripts", {})) & {"preinstall", "install", "postinstall"}),
+                      "dependencies": manifest.get("dependencies", {}),
+                      "optionalDependencies": manifest.get("optionalDependencies", {}),
+                      "peerDependencies": manifest.get("peerDependencies", {}),
+                      "peerDependenciesMeta": manifest.get("peerDependenciesMeta", {}),
+                      "types": manifest.get("types") or manifest.get("typings"),
+                      "gyp": any(Path(member.name).name == "binding.gyp" for member in tar.getmembers()),
+                      "integrity": integrity,
+                  })
+          diff = subprocess.check_output(["git", "diff", "--no-color", "--", "pnpm-lock.yaml"], text=True)
+          print("M4_T101_RESULT " + json.dumps({"diff": diff, "packages": report}, separators=(",", ":")))
+          PY
