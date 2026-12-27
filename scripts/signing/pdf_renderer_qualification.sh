@@ -24,9 +24,11 @@ trap 'exit 1' HUP INT TERM
 mkdir "$scratch/context"
 "$cpython" -IB "$source_dir/pdf_renderer_inputs.py" "$scratch/context" "$architecture"
 if ! timeout --kill-after=10s 360s prlimit --fsize=2097152:2097152 -- \
-    docker build --progress=plain --file "$scratch/context/pdf_renderer.Dockerfile" --iidfile "$scratch/iid" \
+    docker build --file "$scratch/context/pdf_renderer.Dockerfile" --iidfile "$scratch/iid" \
     "$scratch/context" >"$scratch/build.log" 2>&1; then
-  if grep -q 'snapshot.debian.org.*\(Could not\|Connection\|[45][0-9][0-9] \)' "$scratch/build.log"; then
+  if grep -q 'sha256sum: WARNING' "$scratch/build.log"; then
+    printf '%s\n' 'Pinned Debian archive metadata integrity check failed.' >&2
+  elif grep -q 'snapshot.debian.org.*\(Could not\|Connection\|[45][0-9][0-9] \)' "$scratch/build.log"; then
     printf '%s\n' 'Pinned Debian snapshot metadata or package download failed.' >&2
   elif grep -q 'RUN --network=none --mount' "$scratch/build.log"; then
     printf '%s\n' 'Offline inspector installation or resource exclusion failed.' >&2
@@ -35,9 +37,6 @@ if ! timeout --kill-after=10s 360s prlimit --fsize=2097152:2097152 -- \
   fi
   exit 1
 fi
-
-grep -Eo 'Debian release (debian/trixie(-updates)?|debian-security/trixie-security) [0-9a-f]{64}$' "$scratch/build.log"
-grep -Eo 'Debian Poppler has trixie-security provenance\.$' "$scratch/build.log" || true
 
 if ! timeout --kill-after=5s 60s prlimit --fsize=16384:16384 -- \
     docker run --rm --cidfile "$scratch/cid" --pull=never --log-driver none \
