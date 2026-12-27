@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at fbfd27f. Handle cancellation safely through launch and cleanup. Verify reaping and private workspace removal. Exercise both T23 launcher channels under success and failure.
 
 - in_review — PR #436 at 8f9876e. Hosted run 52038587767 passed. Independent review assigned. Review cancellation handling and the T23 launcher controls alongside the complete fixture diff.
+
+- in_review — APPROVE. Hosted run 52038587767 passed. Round 2 approved. Certificate fixtures contain diagnostics and reap descendants on cancellation before removing scratch.
