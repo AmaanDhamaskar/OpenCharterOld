@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T66-consent-revision-commitment |
 | Base | milestone/M4 |
 | Depends on | T52, T55, T65, T27 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Check the complete Governance approval commitment from trusted director and source requirements, including exact sealed bindings and microsecond versions.
 
 - in_review — PR #464 at 4114e02. Hosted run 52088332907 passed. Independent review assigned. Check canonical field coverage, protected sealed identities, microsecond versions, set ordering and independent expected commitment.
+
+- changes_requested — Round 1 on PR #464. Reject malformed scalar values with fixed errors and enforce distinct approval, subject and revision identities.
