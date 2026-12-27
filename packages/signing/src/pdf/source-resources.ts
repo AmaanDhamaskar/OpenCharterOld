@@ -23,6 +23,7 @@ type Dictionary = Extract<PdfValue, { kind: "dictionary" }>;
 type Font = Readonly<{
   baseFont: "Courier" | "Helvetica" | "Times-Roman";
   encoding: "WinAnsiEncoding";
+  objectNumber: number;
 }>;
 type Image = Readonly<{
   objectNumber: number;
@@ -74,7 +75,7 @@ function integer(value: Dictionary, key: string): number | undefined {
   return item?.kind === "integer" ? item.value : undefined;
 }
 
-function readFont(value: Dictionary): Font {
+function readFont(value: Dictionary, objectNumber: number): Font {
   const baseFont = name(value, "BaseFont");
   if (
     name(value, "Subtype") !== "Type1" ||
@@ -85,7 +86,7 @@ function readFont(value: Dictionary): Font {
   ) {
     return invalid();
   }
-  return { baseFont, encoding: "WinAnsiEncoding" };
+  return { baseFont, encoding: "WinAnsiEncoding", objectNumber };
 }
 
 function readImage(value: Dictionary, objectNumber: number): Image {
@@ -183,7 +184,10 @@ export async function readPdfSourceResources(
     const definition = readDictionary(value);
     let font = fontCache.get(definition);
     if (font === undefined) {
-      font = readFont(definition);
+      font = readFont(
+        definition,
+        value.kind === "reference" ? value.objectNumber : 0,
+      );
       fontCache.set(definition, font);
     }
     return font;
@@ -318,6 +322,7 @@ export async function readPdfSourceResources(
   return {
     pages: boundPages,
     streams: admitted.streams,
+    streamRoles: roles as ReadonlyMap<number, Image | "content">,
     usage: Object.freeze({ ...usage, streams: admitted.usage }),
   };
 }
