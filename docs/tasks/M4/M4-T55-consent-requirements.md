@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T55-consent-requirements |
 | Base | milestone/M4 |
 | Depends on | T52, T27 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Store the immutable director and source requirements that T27 consumes.
 
 - todo — Record directors, mode and count first. T65 adds source versions and T66 checks the commitment.
+
+- in_progress — Bind both exact director appointments and the source count and mode to T52. Keep T65 individual sources and T66 commitment verification separate.
