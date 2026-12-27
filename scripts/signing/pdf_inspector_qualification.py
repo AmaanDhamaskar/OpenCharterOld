@@ -17,7 +17,6 @@ import subprocess
 import sys
 import sysconfig
 import tempfile
-from urllib.parse import urlsplit
 from zipfile import BadZipFile, ZipFile
 
 
@@ -39,9 +38,6 @@ PILLOW_LIBRARIES = {
     "libsharpyuv", "libtiff", "libwebp", "libwebpdemux", "libwebpmux",
     "libxcb", "libzstd",
 }
-PILLOW_SBOM_URL = "https://github.com/python-pillow/Pillow/releases/download/13.0.0/pillow-13.0.0.cdx.json"
-PILLOW_SBOM_BYTES = 21892
-PILLOW_SBOM_SHA256 = "fe1ca6e3a4f73e7018a3805a75a19377453f342d203712f37387ad6ee853fd44"
 PILLOW_SBOM_COMPONENTS = {
     ("raqm", "0.11.0", "MIT"),
     ("fribidi-shim", "1.x", "MIT-CMU"),
@@ -174,57 +170,7 @@ def verify_wheel(path, pin):
         raise WheelHashMismatch("A wheel SHA-256 did not match the lock.")
 
 
-def check_pillow_sbom(contents):
-    try:
-        components = {
-            (component.get("name"), component.get("version"), item.get("license", {}).get("id"))
-            for component in json.loads(contents)["components"]
-            for item in component.get("licenses", ())
-        }
-    except (AttributeError, KeyError, TypeError, ValueError) as error:
-        raise QualificationFailure("Could not read the pinned Pillow SBOM.") from error
-    if not PILLOW_SBOM_COMPONENTS <= components:
-        raise QualificationFailure("Expected the Raqm, FriBiDi and zlib build entries in the Pillow SBOM.")
-
-
-def download_options(size):
-    return [
-        CURL, "-q", "--fail", "--silent", "--globoff", "--proto", "=https", "--noproxy", "*",
-        "--connect-timeout", "8", "--max-time", "25", "--max-filesize", str(size),
-    ]
-
-
-def check_detached_pillow_sbom(work):
-    asset = work / "pillow.cdx.json"
-    curl = [*download_options(PILLOW_SBOM_BYTES), "--output", asset]
-    failure = "Could not download the pinned Pillow release SBOM."
-    redirect = run(
-        [*curl, "--write-out", "%{redirect_url}", PILLOW_SBOM_URL],
-        work, failure, seconds=28, offline=False, capture=True,
-    )
-    if redirect:
-        message = "Pillow release SBOM redirect did not match its fixed origin."
-        if len(redirect) > 4096:
-            raise QualificationFailure(message)
-        parsed = urlsplit(redirect)
-        if (
-            parsed.scheme != b"https"
-            or parsed.netloc != b"release-assets.githubusercontent.com"
-            or not parsed.path.startswith(b"/github-production-release-asset/")
-            or parsed.fragment
-        ):
-            raise QualificationFailure(message)
-        run([*curl, parsed.geturl()], work, failure, seconds=28, offline=False)
-    if asset.stat().st_size != PILLOW_SBOM_BYTES:
-        raise QualificationFailure("Pillow release SBOM byte count did not match the lock.")
-    contents = asset.read_bytes()
-    if hashlib.sha256(contents).hexdigest() != PILLOW_SBOM_SHA256:
-        raise QualificationFailure("Pillow release SBOM SHA-256 did not match the lock.")
-    check_pillow_sbom(contents)
-    print("Verified the hash-pinned Pillow release SBOM.")
-
-
-def check_pillow_wheel(archive, members, dist_info, work):
+def check_pillow_wheel(archive, members, dist_info):
     libraries = {
         member.removeprefix("pillow.libs/").split("-", 1)[0]
         for member in members if member.startswith("pillow.libs/") and not member.endswith("/")
@@ -232,21 +178,24 @@ def check_pillow_wheel(archive, members, dist_info, work):
     if libraries != PILLOW_LIBRARIES:
         raise QualificationFailure("Pillow shared-library inventory differs from the documented inventory.")
 
+    sbom_path = f"{dist_info}sboms/pillow-{VERSIONS['pillow']}.cdx.json"
+    sboms = [member for member in archive.infolist() if member.filename == sbom_path]
+    if len(sboms) != 1 or sboms[0].file_size > MIB:
+        raise QualificationFailure("Expected one bounded Pillow release SBOM in the wheel.")
+    try:
+        components = {
+            (component.get("name"), component.get("version"), item.get("license", {}).get("id"))
+            for component in json.loads(archive.read(sboms[0]))["components"]
+            for item in component.get("licenses", ())
+        }
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        raise QualificationFailure("Could not read the expected Pillow wheel SBOM.") from error
+    if not PILLOW_SBOM_COMPONENTS <= components:
+        raise QualificationFailure("Expected the Raqm, FriBiDi and zlib build entries in the Pillow SBOM.")
+
     notice = archive.getinfo(f"{dist_info}licenses/LICENSE")
     if notice.file_size > MIB or b"\nraqm\n" not in archive.read(notice).lower():
         raise QualificationFailure("Expected the Raqm notice in the combined Pillow licence.")
-
-    sboms = [
-        member for member in members
-        if member.startswith(f"{dist_info}sboms/") and member.endswith(".json")
-    ]
-    if not sboms:
-        check_detached_pillow_sbom(work)
-        return
-    if len(sboms) != 1 or archive.getinfo(sboms[0]).file_size > MIB:
-        raise QualificationFailure("Expected one bounded embedded Pillow SBOM.")
-    check_pillow_sbom(archive.read(sboms[0]))
-    print("Verified the Pillow wheel's embedded SBOM.")
 
 
 def install_wheel_files(architecture, wheelhouse, work):
@@ -256,7 +205,9 @@ def install_wheel_files(architecture, wheelhouse, work):
         pin = WHEELS[(name, "all" if name == "packaging" else architecture)]
         path = wheelhouse / pin.filename
         run([
-            *download_options(pin.size), "--output", path, pin.url,
+            CURL, "-q", "--fail", "--silent", "--proto", "=https", "--noproxy", "*",
+            "--connect-timeout", "8", "--max-time", "25", "--max-filesize", str(pin.size),
+            "--output", path, pin.url,
         ], work, f"Could not download the pinned {name} wheel.", seconds=28, offline=False)
         verify_wheel(path, pin)
         if name == "pikepdf":
@@ -274,7 +225,7 @@ def install_wheel_files(architecture, wheelhouse, work):
             if pin.qpdf_library and pin.qpdf_library not in members:
                 raise QualificationFailure("Expected qpdf library is missing from the wheel.")
             if name == "pillow":
-                check_pillow_wheel(archive, members, dist_info, work)
+                check_pillow_wheel(archive, members, dist_info)
         lines.append(f"{name}=={version} --hash=sha256:{pin.sha256}")
     requirements = work / "requirements.txt"
     requirements.write_text("\n".join(lines) + "\n", encoding="ascii")
