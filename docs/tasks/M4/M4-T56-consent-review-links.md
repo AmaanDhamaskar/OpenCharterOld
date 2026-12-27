@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T56-consent-review-links |
 | Base | milestone/M4 |
 | Depends on | T55, T51, T21, T09, T65 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Link the T55 director requirements and T65 source versions to both reviewed assignments and exact contact bindings. Require T66 verification before signing use.
 
 - in_review — PR #455 at 3a50bad. Hosted run 52070583950 passed. Independent review assigned. Check current review, appointment and contact bindings under lock, complete source and assignment sets and replacement history.
+
+- changes_requested — Round 1 on PR #455. The old review link can revive after an unlinked successor is selected. Two tests can fail on unrelated constraints.
