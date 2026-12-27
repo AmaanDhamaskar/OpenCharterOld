@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T54-pdf-blank-candidate |
 | Base | milestone/M4 |
 | Depends on | T40, T53 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #446. A root Pages node with a Parent reference can survive the authoring check.
 
 - changes_requested — Fix 1 assigned at 17e31ca. Require an absent Parent on the serialized page tree root. Test self-reference and clarify when to add the sealed marker.
+
+- in_review — PR #446 at 1218a2b. Hosted run 52058574523 passed. Independent review assigned. Round 2 covers the full freeze helper and the added root Parent rejection, regression and sealed marker documentation.
