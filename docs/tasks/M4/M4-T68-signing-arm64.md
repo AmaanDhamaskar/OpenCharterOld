@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T68-signing-arm64 |
 | Base | milestone/M4 |
 | Depends on | T67, T63, T46 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Qualify the pinned native tools on a second host architecture after the reader integration.
 
 - todo — Include the local-archive prerequisites from T67 and verify both native architectures.
+
+- in_progress — Exercise the signing and PDFBox suites on native arm64 in addition to x86-64. Keep each existing required check on all PRs.
