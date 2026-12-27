@@ -9,11 +9,14 @@ import {
 } from "./seal-reservation.ts";
 import { PdfValueError, type PdfValueReader } from "./values.ts";
 
+const failureCodes = {
+  verification: "verification_failed",
+  limit: "processing_limit",
+  unavailable: "processing_unavailable",
+} as const;
+
 export class PdfSealCoverageError extends Error {
-  readonly code:
-    | "verification_failed"
-    | "processing_limit"
-    | "processing_unavailable";
+  readonly code: (typeof failureCodes)[keyof typeof failureCodes];
 
   constructor(code: PdfSealCoverageError["code"]) {
     super(code);
@@ -35,9 +38,10 @@ type IssuedExpectation = Readonly<{
   tokenSha256: unknown;
 }>;
 
-type SealExpectation =
-  | { kind: "candidate" }
-  | { kind: "issued"; evidence: IssuedExpectation };
+type SealExpectation = {
+  kind: "candidate" | "issued";
+  evidence?: IssuedExpectation;
+};
 
 async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -59,13 +63,14 @@ async function measureCoverage(
     if (expectation.kind === "candidate") {
       const blank = createBlankSealReservation();
       if (!token.every((byte, index) => byte === blank[index])) {
-        throw new PdfSealCoverageError("verification_failed");
+        throw new PdfSealCoverageError(failureCodes.verification);
       }
       tokenSha256 = await sha256(token);
     } else {
       const evidence = expectation.evidence;
       const expected = evidence?.tokenSha256;
       if (
+        !evidence ||
         typeof expected !== "string" ||
         !(await verifyIssuedSealReservation(
           evidence.profile,
@@ -74,7 +79,7 @@ async function measureCoverage(
           expected,
         ))
       ) {
-        throw new PdfSealCoverageError("verification_failed");
+        throw new PdfSealCoverageError(failureCodes.verification);
       }
       tokenSha256 = expected;
     }
@@ -103,11 +108,11 @@ async function measureCoverage(
     if (error instanceof PdfLayoutError || error instanceof PdfValueError) {
       throw new PdfSealCoverageError(
         error.code === "pdf_layout_limit" || error.code === "pdf_value_limit"
-          ? "processing_limit"
-          : "verification_failed",
+          ? failureCodes.limit
+          : failureCodes.verification,
       );
     }
-    throw new PdfSealCoverageError("processing_unavailable");
+    throw new PdfSealCoverageError(failureCodes.unavailable);
   }
 }
 
