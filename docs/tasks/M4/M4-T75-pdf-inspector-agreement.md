@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T75-pdf-inspector-agreement |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T94, T99 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at b0a2637. Check declared shapes separately from effective geometry. Cache indirect fonts while keeping alias charges and add positive and negative synthetic controls on both architectures.
 
 - in_review — PR #484 at ecc0835. Hosted run 52148088696 passed. Independent review assigned. Round 2 checks overridden boxes and 32,000 aliases. Inspector 52148088726 and CMS receipt 52148088707 passed on both architectures.
+
+- changes_requested — Round 2 on PR #484. The inspector repeatedly processes one shared indirect ProcSet array, rejecting permitted T61 sources.
