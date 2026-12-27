@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T75-pdf-inspector-agreement |
 | Base | milestone/M4 |
-| Depends on | T61, T74, T94 |
+| Depends on | T61, T74, T94, T99 |
 | Requirements | SIG-1, SIG-6, SIG-9 |
 | Security-sensitive | yes |
 
@@ -28,7 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Independently decode the versioned T94 exchange for one source and its T61 facts. Require the same document content and order. Reject malformed, ambiguous, incomplete, trailing and oversized data before use. No file paths or arbitrary options from input. Run the pinned pikepdf with recovery disabled. Reject syntax issues, warnings, encryption, unexpected object identities, disallowed structure and conflicting page order, effective boxes, rotation, resource or stream interpretation. Keep the T61 positive checks mandatory.
+- [ ] Use the T99 decoder to obtain the exact T94 source and expected facts. Independently derive the facts again with pikepdf. Require the same document content and order. Reject malformed, ambiguous, incomplete, trailing and oversized data before use. No file paths or arbitrary options from input. Run the pinned pikepdf with recovery disabled. Reject syntax issues, warnings, encryption, unexpected object identities, disallowed structure and conflicting page order, effective boxes, rotation, resource or stream interpretation. Keep the T61 positive checks mandatory.
 - [ ] Check all pages and the exact permitted object set before success, preserving T29 and T48 budgets. Suppress parser messages, raw inputs and identifiers on every failure path. Document which checks are independent, the required upstream evidence and remaining renderer and isolation gates.
 - [ ] Exercise real T61 examples in the offline T74 runtime, including two pages, cropped rotated pages, shared resources and static text. Reject changed input, mismatched claims, syntax warnings, active content, extra revisions, oversized and partial frames. Assert the fixed failure surface and absence of content in diagnostics.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M4-T94. Use T94’s bounded private exchange and real admitted synthetic controls.
 
 - todo — Verify pikepdf interpretation against the exact frame emitted by T94.
+
+- todo — T99 owns frame validation and synthetic transport. T75 must compare every decoded fact to an independent reading of the actual PDF.
