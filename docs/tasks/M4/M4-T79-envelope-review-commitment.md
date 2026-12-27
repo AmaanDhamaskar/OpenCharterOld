@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #477 at 6527918. Hosted run 52124771444 passed. Independent review assigned. Review frozen projections, time precision, artifact size bounds and link consistency.
 
 - changes_requested — Round 1 on PR #477. Round 1 found conflicting contact identities across directors and missing isolated frame limit and marker regressions.
+
+- changes_requested — Fix 1 assigned at 6527918. Reject shared director contact record or revision identities and exercise each frame boundary with internally consistent digests.
