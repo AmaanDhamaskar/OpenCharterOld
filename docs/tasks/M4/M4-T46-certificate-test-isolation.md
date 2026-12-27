@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T46-certificate-test-isolation |
 | Base | milestone/M4 |
 | Depends on | T23, T24, T25, T37 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #436. Cancellation can orphan child processes and scratch. T23 launcher needs direct diagnostic containment tests.
 
 - changes_requested — Fix 1 assigned at fbfd27f. Handle cancellation safely through launch and cleanup. Verify reaping and private workspace removal. Exercise both T23 launcher channels under success and failure.
+
+- in_review — PR #436 at 8f9876e. Hosted run 52038587767 passed. Independent review assigned. Review cancellation handling and the T23 launcher controls alongside the complete fixture diff.
