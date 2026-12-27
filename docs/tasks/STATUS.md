@@ -580,6 +580,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T111](M4/M4-T111-signing-session-revocations.md) | Record explicit member signing revocations by exact Auth session | todo | `task/M4-T111-signing-session-revocations` | 0 | Serialize after 05430. Keep logout evidence independent of mutable Auth rows. |
 | [M4-T112](M4/M4-T112-signing-code-receipts.md) | Store immutable outcomes for exact guest verification operations | todo | `task/M4-T112-signing-code-receipts` | 0 | Serialize after 05440. Record only the exact scoped worker outcome. |
 | [M4-T113](M4/M4-T113-signing-driver-transaction.md) | Require a confirmed PostgreSQL commit before returning signing results | todo | `task/M4-T113-signing-driver-transaction` | 0 | Exercise commit handling before connecting any deployed lane. |
+| [M4-T114](M4/M4-T114-poppler-page-evidence.md) | Choose an independent source of full precision renderer page facts | todo | `task/M4-T114-poppler-page-evidence` | 0 | T76 found the stock raster output lacks object identities and pdfinfo rounds bounds. Keep real input disabled until a full precision comparison is enforced. |
 
 ## Local verification environment
 
