@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T28-standard-artifacts |
 | Base | milestone/M4 |
 | Depends on | T07, T11, T29 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Implement the standard counterparts to T20 for reviewed and candidate bytes.
 
 - todo — Use the same measured output ceilings for standard storage and PDF preparation.
+
+- in_progress — Bind normalized reviews and blank PDF candidates to distinct standard encryption purposes. Preserve existing payload recovery and enforce the T29 limits.
