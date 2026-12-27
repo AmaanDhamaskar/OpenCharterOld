@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T63-pdfbox-writer-agreement |
 | Base | milestone/M4 |
 | Depends on | T62, T58 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Check T54 and T58 exact outputs with T40 and T62 on the same run.
+
+- in_progress — Check T54 and T58 output against the independent PDFBox reader and T40 in the pinned qualification job.
