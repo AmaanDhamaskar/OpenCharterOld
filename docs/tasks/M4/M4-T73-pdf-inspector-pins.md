@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T73-pdf-inspector-pins |
 | Base | milestone/M4 |
 | Depends on | T03, T57 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #469. The lxml inventory needs to distinguish two unlicensed stylesheets and the separate ISO/IEC schema terms.
 
 - changes_requested — Fix 1 assigned at 874bb16. Fix 1 assigned at 874bb16. Verify and document the lxml resources and require exclusion or permission before redistribution.
+
+- in_review — PR #469 at e3d9f7a. Hosted run 52101347074 passed. Independent review assigned. Round 2 checks lxml notices and qualification on both architectures in run 52101347070.
