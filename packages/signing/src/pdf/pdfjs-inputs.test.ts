@@ -50,9 +50,9 @@ describe("sealed PDF.js development inputs", () => {
 
   it("rejects a version mismatch", () => {
     const root = copyInputs();
-    const manifest = join(root, "package.json");
-    const changed = readFileSync(manifest, "utf8").replace("6.5.438", "6.5.439");
-    writeFileSync(manifest, changed);
+    const path = join(root, "package.json");
+    const changed = readFileSync(path, "utf8").replace("6.5.438", "6.5.439");
+    writeFileSync(path, changed);
     expect(() => checkPdfjsInputs(root)).toThrow(
       "Unexpected PDF.js package version",
     );
