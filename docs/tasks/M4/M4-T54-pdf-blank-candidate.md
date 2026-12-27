@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T54-pdf-blank-candidate |
 | Base | milestone/M4 |
 | Depends on | T40, T53 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Finalize all covered bytes before the first approval of a seal candidate.
 
 - in_progress — Use the qualified T53 CommonJS entry in Node fixtures. Keep runtime selection separate from shared authoring logic. Require an exact reservation through T40 before any approval.
+
+- in_review — PR #446 at 17e31ca. Hosted run 52054870449 passed. Independent review assigned. Verify final sizing, candidate ownership, reserve and range placement and T40 coverage of the exact snapshot.
