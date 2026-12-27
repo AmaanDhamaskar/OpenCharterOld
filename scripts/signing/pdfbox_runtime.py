@@ -31,6 +31,7 @@ class Jar:
     artifact: str
     version: str
     sha256: str
+    notice_suffix: str = ""
 
     @property
     def filename(self):
@@ -52,7 +53,7 @@ JARS = (
     Jar("org.apache.pdfbox", "fontbox", PDFBOX_VERSION,
         "8149d9897ab504f7a3f3797d552cd8925ef58149b4de3fb470eb46d747e68f86"),
     Jar("commons-logging", "commons-logging", "1.3.5",
-        "6d7a744e4027649fbb50895df9497d109f98c766a637062fe8d2eabbb3140ba4"),
+        "6d7a744e4027649fbb50895df9497d109f98c766a637062fe8d2eabbb3140ba4", notice_suffix=".txt"),
 )
 
 # Eclipse Adoptium release assets and SHA-256 digests from ADR 0028.
@@ -136,7 +137,9 @@ def check_jar_identity(path, pin):
         with zipfile.ZipFile(path) as jar:
             identity = jar.read(properties).decode("ascii").splitlines()
             manifest = jar.read("META-INF/MANIFEST.MF")
-            notices = [jar.read(f"META-INF/{name}") for name in ("LICENSE", "NOTICE")]
+            notices = [
+                jar.read(f"META-INF/{name}{pin.notice_suffix}") for name in ("LICENSE", "NOTICE")
+            ]
     except (KeyError, OSError, UnicodeError, zipfile.BadZipFile) as error:
         raise QualificationFailure(message) from error
     if (

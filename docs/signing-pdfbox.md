@@ -50,7 +50,8 @@ the exact archive bytes before extraction.
 ## Licences and notices
 
 - PDFBox, PDFBox IO, FontBox and Commons Logging use Apache-2.0. Preserve
-  each JAR's upstream `META-INF/LICENSE` and `META-INF/NOTICE`. The PDFBox notices
+  each JAR's upstream licence and notice files in `META-INF`. The Commons
+  Logging JAR uses the `.txt` suffix. The PDFBox notices
   cover original PDFBox and FontBox contributions, Adobe Glyph List and Zapf
   Dingbats, Adobe Core 14 font metrics and CMap terms, and applicable Atos
   Worldline PaDaF and Apple OSXAdapter notices from the upstream distribution.

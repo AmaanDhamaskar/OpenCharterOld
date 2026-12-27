@@ -82,7 +82,11 @@ class PdfBoxRuntimeTests(unittest.TestCase):
             smoke.assert_not_called()
 
     def test_jar_identity_notices_and_classpath_are_checked(self):
-        pin = runtime.JARS[0]
+        for pin in (runtime.JARS[0], runtime.JARS[-1]):
+            with self.subTest(artifact=pin.artifact):
+                self.check_jar(pin)
+
+    def check_jar(self, pin):
         with tempfile.TemporaryDirectory() as directory:
             jar_path = Path(directory) / pin.filename
             properties = f"META-INF/maven/{pin.group}/{pin.artifact}/pom.properties"
@@ -98,9 +102,9 @@ class PdfBoxRuntimeTests(unittest.TestCase):
                             properties, f"groupId={pin.group}\nartifactId={pin.artifact}\nversion={version}\n"
                         )
                         jar.writestr("META-INF/MANIFEST.MF", f"Manifest-Version: 1.0\n{manifest_extra}\n")
-                        jar.writestr("META-INF/LICENSE", "synthetic-license")
+                        jar.writestr(f"META-INF/LICENSE{pin.notice_suffix}", "synthetic-license")
                         if include_notice:
-                            jar.writestr("META-INF/NOTICE", "synthetic-notice")
+                            jar.writestr(f"META-INF/NOTICE{pin.notice_suffix}", "synthetic-notice")
                     if accepted:
                         runtime.check_jar_identity(jar_path, pin)
                     else:
