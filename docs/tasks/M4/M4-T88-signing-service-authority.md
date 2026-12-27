@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T88-signing-service-authority |
 | Base | milestone/M4 |
 | Depends on | T10, T12, T13, T42, T51, T56, T71, T77, T79, T87 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #482. Guest session bootstrap depends on inaccessible metadata. A live Auth session row alone cannot establish the effective member deadline.
 
 - changes_requested — Fix 1 assigned at 12edc42. Specify scoped preflight with RLS, grants and exact locked recheck. Define supported Auth policies and deadline enforcement. Include counter commits on incorrect eligible codes and qualification cases.
+
+- in_review — PR #482 at 8e93835. Hosted run 52142216874 passed. Independent review assigned. Round 2 covers scoped guest preflight, compatible Auth profile enforcement and committed incorrect-code metering.
