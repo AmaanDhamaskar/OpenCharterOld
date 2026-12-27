@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T40-pdf-seal-coverage |
 | Base | milestone/M4 |
 | Depends on | T19, T39 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Require exact whole-file coverage around the T19 reservation.
+
+- in_progress — Verify exact complete ByteRange and reservation boundaries. When testing stream spans, require the empty span to exist in the T39 regression as well. Keep independent CMS and trust checks separate.
