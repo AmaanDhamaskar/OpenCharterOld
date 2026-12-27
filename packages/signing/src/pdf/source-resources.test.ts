@@ -43,7 +43,12 @@ function stream(payload: string | Uint8Array, entries = "") {
   );
 }
 
-function image(payload: string | Uint8Array, width = 1, height = 1, extra = "") {
+function image(
+  payload: string | Uint8Array,
+  width = 1,
+  height = 1,
+  extra = "",
+) {
   return stream(
     payload,
     imageKeys + " /Width " + width + " /Height " + height + " " + extra,
@@ -256,7 +261,12 @@ describe("unsigned PDF source resource accounting", () => {
       objects[14].replace(">>", "/FontDescriptor << >> >>"),
       invalidStructure,
     ],
-    ["Type3 code", 14, objects[14].replace("/Type1", "/Type3"), invalidStructure],
+    [
+      "Type3 code",
+      14,
+      objects[14].replace("/Type1", "/Type3"),
+      invalidStructure,
+    ],
     ["non-image subtype", 15, objects[15].replace("/Image", "/SyntheticProbe")],
     ["missing image subtype", 15, objects[15].replace("/Subtype /Image", "")],
     ["non-RGB samples", 15, objects[15].replace("/DeviceRGB", "/DeviceGray")],
