@@ -543,6 +543,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T74](M4/M4-T74-pdf-renderer-runtime.md) | Qualify an offline Linux runtime for standard PDF rendering | todo | `task/M4-T74-pdf-renderer-runtime` | 0 | Exercise pinned renderer tools on offline synthetic controls. |
 | [M4-T75](M4/M4-T75-pdf-inspector-agreement.md) | Check the admitted standard PDF independently with pikepdf | todo | `task/M4-T75-pdf-inspector-agreement` | 0 | Require independent interpretation of the exact checked source before rendering. |
 | [M4-T76](M4/M4-T76-pdf-standard-render.md) | Rasterize the admitted source one checked page at a time | todo | `task/M4-T76-pdf-standard-render` | 0 | Turn admitted pages into bounded, independently checked RGB output. |
+| [M4-T77](M4/M4-T77-review-terms.md) | Bind the review to expiry, disclosure and exact administrator authority | todo | `task/M4-T77-review-terms` | 0 | Record who reviewed the exact terms and which assembler is permitted in sealed mode. |
+| [M4-T78](M4/M4-T78-review-assignment-commitment.md) | Commit to the reviewed assignments, routing, fields and document access | todo | `task/M4-T78-review-assignment-commitment` | 0 | Define one reproducible plan projection for the full review digest. |
+| [M4-T79](M4/M4-T79-envelope-review-commitment.md) | Recompute and verify the complete immutable review commitment | todo | `task/M4-T79-envelope-review-commitment` | 0 | Verify the full stored review before authorizing any delivery. |
 
 ## Local verification environment
 
