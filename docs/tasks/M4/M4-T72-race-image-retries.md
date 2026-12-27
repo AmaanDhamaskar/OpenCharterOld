@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T72-race-image-retries |
 | Base | milestone/M4 |
 | Depends on | T33, T45 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — PR #456 needed three workspace runs after temporary image pull failures. Retain the same verification and give the registry more time to recover.
+
+- in_progress — Keep every existing gate. Bound the transient registry retry schedule within the existing workflow timeout and exercise it with deterministic mocks.
