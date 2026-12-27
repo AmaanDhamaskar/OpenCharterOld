@@ -139,3 +139,56 @@ jobs:
       - name: Qualify detached CMS and verify it in a keyless process
         timeout-minutes: 3
         run: python3 -I scripts/signing/test-cms-qualification.py "$RUNNER_TEMP/opencharter-openssl"
+
+  pdfbox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+    steps:
+      - name: Resolve published release checksums
+        timeout-minutes: 3
+        run: |
+          python3 -I - <<'PY'
+          import hashlib
+          import re
+          import subprocess
+
+          central = "https://repo.maven.apache.org/maven2"
+          coordinates = (
+              ("org/apache/pdfbox", "pdfbox", "3.0.7"),
+              ("org/apache/pdfbox", "pdfbox-io", "3.0.7"),
+              ("org/apache/pdfbox", "fontbox", "3.0.7"),
+              ("commons-logging", "commons-logging", "1.3.5"),
+          )
+
+          def download(url, limit):
+              return subprocess.run(
+                  ["curl", "-q", "--fail", "--silent", "--proto", "=https",
+                   "--connect-timeout", "10", "--max-time", "20",
+                   "--max-filesize", str(limit), url],
+                  check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                  timeout=25,
+              ).stdout
+
+          for group, artifact, version in coordinates:
+              path = f"{group}/{artifact}/{version}/{artifact}-{version}.jar"
+              try:
+                  data = download(f"{central}/{path}", 8 * 1024 * 1024)
+                  for algorithm, length in (("sha512", 128), ("sha256", 64), ("sha1", 40)):
+                      try:
+                          public = download(f"{central}/{path}.{algorithm}", 512).split()[0]
+                      except subprocess.CalledProcessError:
+                          continue
+                      computed = hashlib.new(algorithm, data).hexdigest().encode()
+                      if not re.fullmatch(b"[0-9a-f]{" + str(length).encode() + b"}", public):
+                          raise ValueError
+                      if public != computed:
+                          raise ValueError
+                      break
+                  else:
+                      raise ValueError
+              except (subprocess.SubprocessError, IndexError, ValueError):
+                  raise SystemExit(f"Public checksum unavailable or invalid for {artifact}-{version}.")
+              print(f"{artifact}-{version} {algorithm} {hashlib.sha256(data).hexdigest()}", flush=True)
+          PY
