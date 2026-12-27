@@ -133,6 +133,19 @@ export async function embedFixtures(
   assert(letter >= 0);
   spelling[start + 1 + letter] += 0x20;
 
+  // Insert a space after the first DER byte and consume one padding digit.
+  const whitespace = Buffer.from(original.pdf);
+  const space = start + 3;
+  whitespace.copyWithin(space + 1, space, end - 2);
+  whitespace[space] = 0x20;
+  await assert.rejects(
+    verifyIssuedPdfSealCoverage(new PdfValueReader(whitespace), {
+      ...first,
+      tokenSha256: sha256(whitespace.subarray(start, end)),
+    }),
+    { name: "PdfSealCoverageError", code: "verification_failed" },
+  );
+
   const appended = appendWriterAgreementRevision(
     original.pdf,
     readPdfLayout(new PdfValueReader(original.pdf)),
@@ -150,6 +163,7 @@ export async function embedFixtures(
     changed: packagePdf(changed, changedCoverage),
     padding: padding.toString("base64"),
     spelling: spelling.toString("base64"),
+    whitespace: whitespace.toString("base64"),
     appended: appended.toString("base64"),
   };
 }

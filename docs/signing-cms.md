@@ -98,12 +98,17 @@ artifact's context and reports the substitute's correct whole-file hash. It reta
 first receipt and requires `verification_failed` because its exact token digest differs.
 Retrieval of the first artifact and its retry both pass. Additional controls reject a
 covered-byte change, nonzero padding, lowercase hex spelling and an appended revision.
+Both PDF readers also reject a reservation containing a space between DER byte pairs,
+even though it decodes to the same verified CMS and leaves the covered bytes intact.
 
 The runner applies the T46 Linux core collector and process cleanup protections before
 creating fixtures. Synthetic stalled and oversized responses exercise the T63 private
-writer pipe, child termination and fixed failure message. Issuance and verification use
-bounded private pipes and anonymous descriptors. The workflow keeps diagnostics fixed,
-deletes its scratch directories and publishes no fixture artifacts.
+writer pipe, child termination and fixed failure message. Direct probes of the launcher
+used for issuance and verification check clean results, private diagnostic sentinels,
+timeouts, and stdout and stderr limits. The failure probes check fixed diagnostics and
+confirm that the child is terminated and reaped and its pipes are closed on timeout
+and overflow. Issuance and verification use bounded private pipes and anonymous
+descriptors. The workflow deletes its scratch directories and publishes no fixture artifacts.
 
 There are no new application settings or dependencies. The runtime notices cover
 [OpenSSL](signing-runtime.md#update-and-redistribution) and

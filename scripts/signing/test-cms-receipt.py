@@ -130,6 +130,82 @@ def private_runner(cms, work, args, data=None, fds=(), *, result_output=False,
     return result
 
 
+def test_private_runner(cms, work):
+    password = b"disposable-receipt-channel-control"
+    digest = hashlib.sha256(b"receipt diagnostic control").digest()
+    run = partial(
+        private_runner, cms, work, passwords=(password,), digests=cms.digest_sentinels(digest),
+    )
+    echo = [
+        sys.executable, "-I", "-c",
+        "import sys; getattr(sys, sys.argv[1]).buffer.write(sys.stdin.buffer.read()); "
+        "raise SystemExit(int(sys.argv[2]))",
+    ]
+
+    def reject(args, data, failure, diagnostic, **options):
+        try:
+            run(args, data, **options)
+        except failure as error:
+            require(str(error) == diagnostic, "Unexpected private CMS runner diagnostic.")
+        else:
+            raise isolation.ControlFailure("Private CMS receipt runner accepted an invalid probe.")
+
+    result = run([*echo, "stdout", "0"], digest, result_output=True)
+    require(
+        (result.returncode, result.stdout, result.stderr) == (0, digest, b""),
+        "Private CMS receipt runner lost an allowed result.",
+    )
+    diagnostic = b"Expected synthetic diagnostic."
+    result = run([*echo, "stderr", "7"], diagnostic)
+    require(
+        (result.returncode, result.stdout, result.stderr) == (7, b"", diagnostic),
+        "Private CMS receipt runner lost a clean failure result.",
+    )
+
+    sentinel_failure = (cms.QualificationFailure, cms.PRIVATE_CHANNEL_FAILURE)
+    with patch.object(isolation.subprocess, "Popen") as spawn:
+        reject([*echo, "stdout", "0", password], None, *sentinel_failure)
+        with patch.object(runtime, "tool_environment", return_value={"CONTROL": password}):
+            reject([*echo, "stdout", "0"], None, *sentinel_failure)
+        require(not spawn.called, "Private CMS receipt runner skipped channel preflight.")
+    reject([*echo, "stderr", "7"], digest, *sentinel_failure, result_output=True)
+    reject([*echo, "stdout", "0"], digest.hex().encode("ascii"), *sentinel_failure)
+    reject([*echo, "stdout", "0"], password, *sentinel_failure, result_output=True)
+
+    limit = 4096
+    spawn = subprocess.Popen
+    for fd, size, seconds in ((1, 0, 1), (1, limit + 1, 10), (2, limit + 1, 10)):
+        children = []
+
+        def capture(*args, **kwargs):
+            child = spawn(*args, **kwargs)
+            children.append(child)
+            return child
+
+        # The probe eventually exits cleanly, so losing a limit cannot pass by
+        # reaching a different limit or waiting indefinitely for the child.
+        command = [
+            sys.executable, "-I", "-c",
+            "import os, sys, time; sys.stdin.buffer.read(); "
+            "os.write(int(sys.argv[1]), b'x' * int(sys.argv[2])); time.sleep(3)",
+            str(fd), str(size),
+        ]
+        with patch.object(sys.modules[__name__], "PRIVATE_SECONDS", seconds), \
+             patch.object(sys.modules[__name__], "MAX_DIAGNOSTICS", limit), \
+             patch.object(writer, "MAX_RESPONSE", limit), \
+             patch.object(isolation.subprocess, "Popen", side_effect=capture):
+            reject(
+                command, b"synthetic input", isolation.ControlFailure, PRIVATE_FAILURE, node=True,
+            )
+        require(
+            len(children) == 1 and children[0].returncode == -signal.SIGKILL
+            and all(stream.closed for stream in (
+                children[0].stdin, children[0].stdout, children[0].stderr,
+            )),
+            "Private CMS receipt runner did not terminate and reap its child or close its pipes.",
+        )
+
+
 def test_writer_pipe(work):
     sentinel = b"fictional-writer-diagnostic-control"
     for size, seconds in ((0, 0.5), (4097, 5)):
@@ -290,12 +366,40 @@ def verify_tampering(cms, cli, run, reader, work, records, original, coverage, l
         )
     require(pdf_bytes(records["appended"]).startswith(original), "Appended control changed the original.")
 
+    whitespace = pdf_bytes(records["whitespace"])
+    start, end = coverage["reservation"]["start"], coverage["reservation"]["end"]
+    token = whitespace[start:end]
+    require(
+        whitespace[:start] == original[:start] and whitespace[end:] == original[end:],
+        "Whitespace control changed the covered bytes.",
+    )
+    # PDF hex decoding ignores the space and pads the final half byte with zero.
+    digits = token[1:-1].replace(b" ", b"")
+    digits += b"0" * (len(digits) % 2)
+    require(
+        token[:1] == b"<" and token[-1:] == b">" and token.count(b" ") == 1
+        and bytes.fromhex(digits.decode("ascii")) == der.ljust((TOKEN_BYTES - 2) // 2, b"\0"),
+        "Whitespace control changed the decoded CMS or its zero padding.",
+    )
+    # The unchanged DER and ranges have already passed detached CMS verification.
+    # Supply the altered hashes so the reader must reject the token spelling.
+    whitespace_coverage = {
+        **coverage,
+        "tokenSha256": hashlib.sha256(token).hexdigest(),
+        "fileSha256": hashlib.sha256(whitespace).hexdigest(),
+    }
+    require(
+        not check_coverage(reader, work, whitespace, whitespace_coverage, kind="filled"),
+        "Independent reader accepted whitespace in the issued reservation.",
+    )
+
 
 def qualify(cms, prefix, javac, jre, jars, work):
     with fixture_phase("process isolation controls"):
         setup = isolation.load_setup()
         cms.test_collector_controls(setup)
         cms.test_private_channels()
+        test_private_runner(cms, work)
         test_writer_pipe(work)
     node = runtime.require_tool("Node 24.23.0", "node")
     reader = compile_reader(javac, jre, jars, work)
