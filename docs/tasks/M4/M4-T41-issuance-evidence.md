@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T41-issuance-evidence |
 | Base | milestone/M4 |
 | Depends on | T19, T11, T40, T58 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #470. Mode tests reject malformed evidence before reaching the mode comparisons.
 
 - changes_requested — Fix 1 assigned at 0798138. Individually swap schema-valid sealed receipts, completion and local facts into an otherwise identical standard case. Exercise both complete controls.
+
+- in_review — PR #470 at 5f8f3d8. Hosted run 52109548426 passed. Independent review assigned. Round 2 checks three individually valid substitutions against both complete controls.
