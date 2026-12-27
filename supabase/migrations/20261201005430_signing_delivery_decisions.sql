@@ -78,9 +78,15 @@ declare
   consent_link opencharter_private.governance_consent_review_links;
   consent_author_membership_id uuid;
 begin
-  -- Let the deny-all INSERT policy handle roles subject to RLS. In particular,
-  -- do not touch the protected rows when testing RLS with temporary ACLs.
-  if row_security_active(tg_relid) then
+  -- A role without the private terms lookup cannot prepare a decision.
+  -- Leave denial to INSERT RLS and make a resulting unprepared row impossible.
+  if not has_function_privilege(current_user,
+    'opencharter_private.current_signing_review_terms(uuid, uuid, uuid, integer, timestamptz)', 'EXECUTE')
+  then
+    new.decided_at := null;
+    new.review_commitment := null;
+    new.event_sequence := null;
+    new.event_digest := null;
     return new;
   end if;
   if current_setting('transaction_isolation') <> 'read committed' then

@@ -145,11 +145,15 @@ declare
   duplicate constant text := 'Signing delivery decision identity already used';
   table_name constant text := 'opencharter_private.signing_delivery_decisions';
   prepare_sig constant text := 'opencharter_private.prepare_signing_delivery_decision()';
+  lookup_sig constant text :=
+    'opencharter_private.current_signing_review_terms(uuid, uuid, uuid, integer, timestamptz)';
   access_sql text;
+  forged_time_sql text;
   db_role text;
   app_role text;
   matched integer;
 begin
+  set local row_security = on;
   insert into auth.users (id, email, email_confirmed_at, is_anonymous)
   select id, id::text || '@example.test', clock_timestamp(), false
   from unnest(array[reviewer, administrator, assembler, outsider, browser]) as users(id);
@@ -170,6 +174,9 @@ begin
   reject_review := pg_temp.delivery_decision_fixture(reviewer_grant, administrator_grant, 'signing', 'standard');
   undecided := pg_temp.delivery_decision_fixture(reviewer_grant, administrator_grant, 'signing', 'standard');
   access_sql := pg_temp.delivery_decision_insert(undecided);
+  probe := undecided;
+  probe.decided_at := clock_timestamp();
+  forged_time_sql := pg_temp.delivery_decision_insert(probe);
 
   probe := standard_send;
   probe.company_id := away;
@@ -324,7 +331,6 @@ begin
         perform pg_temp.assert_delivery_decision(opencharter_private.has_role(home, array[app_role]) =
           (app_role <> 'nonmember') and not exists (select 1 from public.companies where id = away), 'tenant and role control');
       end if;
-      set local row_security = off;
       perform pg_temp.exact_delivery_denial(format('select * from %s where company_id = %L', table_name, home),
         '42501', app_role || ' same-tenant ACL denial');
       perform pg_temp.exact_delivery_denial(format('select * from %s where company_id = %L', table_name, away),
@@ -333,7 +339,6 @@ begin
       perform pg_temp.exact_delivery_denial(format('update %s set action = %L', table_name, 'reject'),
         '42501', app_role || ' update ACL denial');
       perform pg_temp.exact_delivery_denial(format('delete from %s', table_name), '42501', app_role || ' delete ACL denial');
-      set local row_security = on;
       set local role none;
     end loop;
   end loop;
@@ -355,6 +360,18 @@ begin
     perform pg_temp.assert_delivery_decision(matched = 0, db_role || ' RLS delete denial');
     set local role none;
   end loop;
+
+  -- Permission to run the private lookup activates preparation even when RLS
+  -- applies. The INSERT policy and the rest of the private ACLs stay in place.
+  grant execute on function opencharter_private.current_signing_review_terms(uuid, uuid, uuid, integer, timestamptz)
+    to authenticated;
+  set local role authenticated;
+  perform pg_temp.assert_delivery_decision(row_security_active(table_name::regclass)
+    and has_function_privilege(current_user, lookup_sig, 'EXECUTE'), 'guard test uses a non-bypass role');
+  perform pg_temp.exact_delivery_denial(forged_time_sql, '23514', 'active RLS still rejects caller-supplied time in guard', invalid);
+  set local role none;
+  revoke execute on function opencharter_private.current_signing_review_terms(uuid, uuid, uuid, integer, timestamptz)
+    from authenticated;
 
   execute access_sql;
   perform pg_temp.assert_delivery_decision((select count(*) = 5 and count(*) filter (where company_id = away) = 1
