@@ -29,6 +29,8 @@ cli="$candidate/bin/openssl"
 printf '%s\n' 'Synthetic input with a mismatched digest' > "$work/wrong.tar.gz"
 expect_failure 'OpenSSL source checksum mismatch.' "${build[@]}" "$work/output" "$work/wrong.tar.gz"
 [[ ! -e "$work/output" ]] || fail 'OpenSSL checksum failure left an installation behind.'
+source "$script_dir/openssl-release.sh"
+python3 -I "$script_dir/test-openssl-inputs.py" "$work" "$openssl_release" "$openssl_sha256"
 
 # Copy the runtime into disposable scratch, including across filesystems.
 cp -a --reflink=auto -- "$prefix" "$candidate" 2>/dev/null || fail 'OpenSSL control tree could not be created.'

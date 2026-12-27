@@ -11,8 +11,9 @@ keys, documents or signing operations.
 
 ## Build and qualify
 
-On a native Linux glibc host, use Bash, GCC, GNU make, binutils, coreutils, GNU tar with gzip,
-Perl and curl for a networked build. Use an unprivileged account and a new, absolute, canonical
+On a native Linux glibc host, use Bash, GCC, GNU make, binutils, GNU coreutils, GNU tar with gzip
+and Perl. A networked build requires curl and libcurl 8.4.0 or later. The failure controls use
+Python 3 on the test host. Use an unprivileged account and a new, absolute, canonical
 prefix under a writable parent. Prefix paths can contain ASCII letters, numbers, underscores,
 dots, plus signs, hyphens and slashes. OpenSSL embeds the chosen prefix in its default
 configuration and trust paths.
@@ -23,13 +24,28 @@ bash scripts/signing/build-openssl.sh "$work/openssl"
 bash scripts/signing/test-openssl.sh "$work/openssl"
 ```
 
-The builder compares the official release's checksum sidecar with the repository pin. It verifies
-the actual archive with `sha256sum` before extraction. The optional second argument accepts a
-local copy of the same release archive and checks it against the same pin without a download.
-The build stages and qualifies the installation before moving it into place. Build and probe
-failures use fixed messages. The `signing` job in `verify` builds from scratch and exercises
-synthetic failures for a mismatched archive, missing artifact, wrong versions and a shared
-OpenSSL library dependency. GitHub Actions records the build and qualification durations.
+The builder downloads the official checksum sidecar and compares it with the repository pin
+before requesting the archive. Each HTTPS transfer has a fixed byte cap that also applies when
+the server omits the response length. A process file-size limit caps writes to the private
+workspace. The total deadlines include connection attempts, redirects and retries.
+
+| Input | Size limit | Time limit |
+| --- | --- | --- |
+| Official checksum sidecar | 1 KiB | 25 seconds per attempt, 30 seconds total |
+| Release archive download | 64 MiB | 90 seconds per attempt, 120 seconds total |
+| Local archive copy | 64 MiB | 30 seconds total |
+
+The optional second argument takes a regular file. The builder copies up to 64 MiB plus one
+byte so it can detect oversized input, and verifies the private copy against the same repository
+pin. It runs `sha256sum` before extracting either a downloaded archive or a local copy.
+
+Input failures stop the build with fixed diagnostics, remove the temporary workspace and leave
+any existing installation intact. The build stages and qualifies a new installation before
+publishing it. The `signing` job in `verify` installs the pinned release and runs the qualification
+and synthetic controls, including unknown-length responses, a stalled download, an oversized
+local input and a shared OpenSSL library dependency. GitHub Actions records the build and
+qualification durations.
+[curl transfer limits](https://curl.se/docs/manpage.html#--max-filesize)
 [Upstream build instructions](https://github.com/openssl/openssl/blob/openssl-3.5.10/INSTALL.md)
 
 The CLI and probe run locally with a clean environment, configuration disabled and private
