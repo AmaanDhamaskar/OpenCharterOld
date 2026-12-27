@@ -2,7 +2,9 @@
 
 | Field | Value |
 | ----- | ----- |
-| Status | Proposed |
+| Status | accepted |
+| Date | 2026-12-27 |
+| Decided by | Orchestrator after [M4-T94 review](../reviews/tasks/M4-T94.md) |
 | Task | [M4-T94](../tasks/M4/M4-T94-pdf-inspector-handoff.md) |
 
 ## Context
