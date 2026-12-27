@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #486 at e4df805. Hosted run 52158742074 passed. Independent review assigned. Round 1 covers the private 05430 decision and T10 event. Guard now checks the private terms lookup privilege and rejects forged times under RLS.
 
 - changes_requested — Round 1 on PR #486. Linked consent eligibility lacks decision-level coverage.
+
+- changes_requested — Fix 1 assigned at e4df805. Extend the isolated linked-consent fixture. Verify the exact event and separately stale consent reviewer and author grants without residual effects.
