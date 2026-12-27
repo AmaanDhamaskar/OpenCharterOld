@@ -22,16 +22,27 @@ Mailpit SMTP on loopback port 54325.
 Use one unpooled SMTP connection per message, exactly one reviewed envelope
 recipient and a fixed text template. Require implicit TLS on port 465 or
 verified STARTTLS everywhere else in deployment. Validate the configured
-server name and certificate using the qualified trust store. Require a
-configured authenticated relay, or an explicitly approved relay restricted
-to the effect workload by the deployment. Plaintext loopback is restricted to
-isolated fixtures. Disable URL and file access, pools, alternate transports,
-fallback relay selection, automatic retries, plugins, tracking or link
-rewriting, SMTP logging, transaction logging and debug logging. Keep signing
-relay credentials and allowed egress in the delivery lane. Fail closed when
-settings, policy or relay qualification are missing. A relay may see and queue
-the submitted address and credential mail. Qualify its access, diagnostics,
-retention and link handling as part of deployment.
+server name and certificate using the qualified trust store. In authenticated
+mode, require both configured credentials and set Nodemailer's `forceAuth: true`
+or enforce equivalent behavior. Require successful SMTP AUTH on every send
+connection after TLS and before `MAIL FROM`. Without `forceAuth`, the pinned
+transport can skip login when the peer omits AUTH. Close the connection before
+submission if AUTH is unavailable, refused or incomplete. A startup probe
+cannot substitute for authentication on the send connection. Permit
+unauthenticated submission only under the explicitly approved restricted-relay
+profile, with deployment-enforced access limited to the effect workload.
+Missing credentials or failed authentication never select that profile.
+[Official SMTP authentication options](https://nodemailer.com/smtp/#authentication) ·
+[Pinned per-connection login gate](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-transport/index.ts#L392-L409)
+
+Plaintext loopback is restricted to isolated fixtures. Disable URL and file
+access, pools, alternate transports, fallback relay selection, automatic
+retries, plugins, tracking or link rewriting, SMTP logging, transaction
+logging and debug logging. Keep signing relay credentials and allowed egress
+in the delivery lane. Fail closed when settings, policy or relay qualification
+are missing. A relay may see and queue the submitted address and credential
+mail. Qualify its access, diagnostics, retention and link handling as part of
+deployment.
 
 Nodemailer 10.6.6 is pinned in the web workspace. Its SMTP transport supports
 STARTTLS, phase timeouts and a per-send abort signal. Its unpooled transport
@@ -65,8 +76,9 @@ Future schema and commands must enforce these typed records and relationships.
 
 | Record | Immutable scope and transition data |
 | --- | --- |
-| Authorization | Read the T95 decision, its action, audit reference, both review identities, exact T04/T79 commitment, purpose, mode, T77 terms and original administrator's user, membership and full version. Record any new human resend authorization and its exact predecessor and grant as separate immutable evidence. Reference the applicable T56 consent link, consent revision, and its relevant grants. |
-| Per-recipient delivery operation | Company, operation UUID, envelope, immutable review and review number, decision ID, assignment ID, recipient role, credential purpose, exact sealed attempt or null, kind (`invitation` or `code`), generation, authorizing action reference and principal, predecessor or null, and exact credential row identity once issued. Bind the T15 reviewed delivery version and, for directors, the person, appointment, T26 contact record, current contact revision and evidence version. Persist only opaque references to any protected rows. |
+| Initial decision and resend evidence | Read the T95 decision, its action, audit reference, both review identities, exact T04/T79 commitment, purpose, mode, T77 terms and original administrator's user, membership and full version. Reference the applicable T56 consent link, consent revision and relevant grants. Record any new human resend authorization and its exact predecessor and grant as separate immutable evidence. |
+| Final-confirmation delivery authorization | One immutable authorization per tenant and pinned sealed attempt. Bind the envelope, exact review and T79 commitment, original T95 `approve_send` and its live grant, final-confirmation purpose, frozen journal head and count, exact candidate manifest, pinned certificate, required signers and their earlier consent and signature receipts, and the applicable T56 link and grants. Record the authorizing administrator's user, membership and full grant version, command ID, trusted decision time and opaque audit and receipt references. |
+| Per-recipient delivery operation | Company, operation UUID, envelope, immutable review and review number, original T95 decision ID, assignment ID, recipient role, credential purpose, exact sealed attempt and its delivery authorization, kind (`invitation` or `code`), generation, authorizing action reference and principal, predecessor or null, and exact credential row identity once issued. The attempt and its delivery authorization are both null for initial signing and viewer operations. Bind the T15 reviewed delivery version and, for directors, the person, appointment, T26 contact record, current contact revision and evidence version. Persist only opaque references to any protected rows. |
 | Claim and dispatch | Delivery ID, worker instance, monotonically increasing claim fence, lease deadline, issued/send-by times, private custody owner, and single-use dispatch marker bound to fence and credential generation. A separate append-only disposition records fixed reason and time for cancellation, expiry or proven nonacceptance. |
 | Transport observation and local receipt | Exact delivery ID, credential generation, SMTP dispatch ID and originating fence, observation kind, trusted UTC settlement time and journal evidence reference. A single immutable accepted receipt per dispatch binds that exact observation. An unknown observation can coexist with later authoritative evidence from the original invocation. These records carry no address, response text or credential. |
 
@@ -90,8 +102,11 @@ an approved sender domain. Store no Message-ID received from a relay.
 Under T88 and T95, recheck the exact current review, T79 commitment, reviewed
 source versions and T16 grants, recipient role, eligible serial or parallel
 stage, T77 policies and strict deadlines, mode and attempt, and the current
-accounts and grants on which the decision depends. Resolve the same-company
-T56 link and current consent, reviewer and author authority where required.
+accounts and grants on which the decisions depend. For final confirmation,
+also recheck the exact attempt delivery authorization, current pinned inputs
+and its author's live grant at claim, issuance, dispatch and guest use. Resolve
+the same-company T56 link and current consent, reviewer and author authority
+where required.
 For directors, authenticate the independent T15 delivery copy and latest
 active T26 contact against the expected wrappers, key and evidence versions,
 then check mailbox equality against the authoritative appointment and binding.
@@ -104,19 +119,50 @@ from an authenticated browser, guest input or provider response.
 
 ## Transactions and credential custody
 
-1. **Authorize.** Authenticate the live administrator through the T88 member
-   lane. In Read Committed, take the company lock, then exact applicable
-   memberships in ID order, then the remaining T88 account, authorization,
-   review, source, stage and assignment locks. Use fresh statements after lock
-   waits. Recheck all live bindings under lock and commit T95 decision,
-   `send_authorized` and per-recipient invitation intents atomically. Stage
-   ordered intents until preceding required signature receipts commit. A
-   view intent requires `approve_share`. Individual signing requires
-   `approve_send`. A sealed final-confirmation intent also requires the
-   authorized, pinned candidate manifest, frozen prefix and certificate
-   assignment after individual signatures. Bind its distinct attempt ID at
-   creation. A replaced attempt retires all its work and credentials.
-2. **Claim and issue.** In a short transaction, recheck the scope and
+1. **Authorize the initial send or share.** Authenticate the live administrator
+   through the T88 member lane. In Read Committed, take the company lock,
+   then exact applicable memberships in ID order, then the remaining T88
+   locks in their documented order. Use fresh statements after lock waits.
+   Recheck all live bindings and commit the single initial T95 decision,
+   `send_authorized` and the invitation intents for the reviewed assignments
+   atomically. A viewer invitation requires `approve_share`. An individual
+   signing invitation requires `approve_send` in either mode. Stage ordered
+   intents until preceding required signature receipts commit.
+2. **Authorize final-confirmation delivery.** After all required individual
+   signatures commit and the complete candidate set is pinned, an eligible
+   administrator with a live session explicitly reviews and authorizes
+   invitations for the exact pinned attempt in the T88 member lane. In a separate Read Committed
+   transaction, use the same T88 lock order, including the exact memberships
+   for the original T95 authorizer, this authorizer and every other grant
+   relied on. Lock the envelope and review, then the current attempt, then
+   assignments in stable ID order. In fresh statements under lock, recheck
+   the positive T95 decision, current review and source bindings, exact
+   grant versions, applicable T56 link and authorities, recipient
+   bindings and strict deadlines.
+   Match the frozen prefix, required signature and consent receipts, manifest
+   and active pinned certificate to the exact attempt the administrator
+   reviewed. Commit the attempt-specific authorization, its private audit
+   evidence and command receipt, and one initial final-confirmation invitation
+   intent per required signer in that transaction. Each intent references
+   both the original T95 decision and the new authorization. Pinning alone
+   creates no eligible work. A rollback leaves no authorization or intents.
+   An exact replay under current authority recovers the same receipt and
+   intents. Deny a conflicting command and recover an uncertain commit by
+   exact receipt lookup before considering a replay.
+
+   Retire a superseded attempt's work, invitations, challenges and sessions
+   under the same scope locks as part of making it noncurrent. Preserve its
+   authorization and transport evidence. Each newly pinned replacement,
+   including a certificate-only replacement, requires a fresh explicit
+   authorization and the same atomic intent creation for its new attempt ID.
+   Reuse the original decision and signatures only while their review,
+   consent, source, field, identity and live authority bindings still hold.
+   The attempt delivery decision authorizes invitations and the guest
+   verification flow for those assignments. Each signer must separately
+   confirm the exact candidates, and an eligible administrator must then
+   separately authorize sealing before issuance.
+   [Sealed finalization](signing.md#seal-the-exact-browser-prepared-pdf)
+3. **Claim and issue.** In a short transaction, recheck the scope and
    increment a fenced lease on eligible work. Verify current grant and
    deployment state before releasing any protected mailbox preparation with
    its audit. Prepare outside database locks. Generate a fresh T13 invitation
@@ -134,7 +180,7 @@ from an authenticated browser, guest input or provider response.
    Only the original live custody owner with the original material and a
    confirmed exact receipt may continue. An absent or contradictory receipt
    stops the effect until the original outcome is known.
-3. **Arm one SMTP invocation.** Resolve mailbox and credential material only
+4. **Arm one SMTP invocation.** Resolve mailbox and credential material only
    after confirmed issuance. The credential process may pass it directly to
    the pinned delivery worker over the dedicated authenticated private hop.
    Bind the handoff to the exact dispatch, worker, fence and deadlines, use
@@ -151,7 +197,7 @@ from an authenticated browser, guest input or provider response.
    after exact receipt recovery, when its slot is still unused and a fresh
    locked check confirms the same current fence and authority. If that
    check fails, discard material and record the applicable disposition.
-4. **Send and settle.** Release every database lock before network I/O. Invoke
+5. **Send and settle.** Release every database lock before network I/O. Invoke
    `sendMail` once and within the conservative remaining dispatch window.
    A lease expiry or loss of eligibility stops local work and triggers abort.
    The worker verifies its authenticated, exact SMTP response in memory and
@@ -202,10 +248,11 @@ transient browser memory. The guest must explicitly POST under T88 origin,
 host, CSRF, purpose and ingress checks. A GET, prefetch or scanner creates
 neither a challenge nor mail. The credential lane verifies the invitation
 for the configured company and expected purpose before lookup. Under locks,
-match its exact T13/T34 row and current review, stage, decision, purpose,
-attempt, recipient and mailbox version. Run T42 `issue`, consume the
-invitation, insert the T35 challenge and commit the code delivery operation
-in one transaction. Send only after that commit and the dispatch gate.
+match its exact T13/T34 row and current review, stage, T95 decision, purpose,
+attempt and its delivery authorization when applicable, recipient and mailbox
+version. Run T42 `issue`, consume the invitation, insert the T35 challenge and
+commit the code delivery operation with the same authority references in one
+transaction. Send only after that commit and the dispatch gate.
 Return generic guest responses. An exact replay can resolve the original
 command's committed state under its original capability and expiry. It
 cannot create another challenge or recover its code.
@@ -222,11 +269,12 @@ replacement. A replacement after a lost session or consumed verification
 requires an eligible administrator to explicitly authorize a new invitation
 and the guest to verify from the beginning. Replacing an invitation also
 requires a new recorded, scoped human resend authorization anchored to the
-still-live original decision. Supersede the old invitation and revoke its
-descendant challenges and sessions, even if it was consumed or expired.
-A changed review, mailbox, or decision requires a new review and approval
-where the original binding is stale. An attempt replacement uses fresh
-attempt-specific authorization and credentials.
+still-live original decision and, for final confirmation, the same still-live
+attempt delivery authorization. Supersede the old invitation and revoke
+its descendant challenges and sessions, even if it was consumed or expired.
+A stale review, mailbox binding or initial decision requires a new review and
+approval. For a replaced attempt, require fresh authorization for the newly
+pinned attempt and fresh credentials.
 
 T42 limits code issuance to three in fifteen minutes with a sixty-second
 cooldown. It separately limits failed comparisons to ten in thirty minutes
@@ -318,12 +366,29 @@ tie T10 outcome events to its exact reference and review commitment.
   finalization. For secure send, a separate `approve_share` and `view`
   credential allow only the granted, audited document release after verification.
   There is no consent, signing or finalization from the viewer role.
-- **Sealed final confirmation.** After all individual signatures and pinning,
-  each signer receives a new attempt-specific invitation, code and session under
-  the same assignment budget. Require exact browser candidate confirmation and
-  retain the separate sealing authority in T88. Change the candidate set or
-  certificate and prove all old attempt credentials and late mail settlement
-  leave the new attempt inaccessible until its own authorized flow completes.
+- **Sealed final confirmation.** After both directors sign, pin the candidate
+  set, frozen prefix and certificate. Verify that pinning and the initial T95
+  send leave final-confirmation delivery ineligible. After an administrator
+  authorizes delivery for that exact attempt, both directors receive new
+  attempt-specific invitations, codes and sessions under the same assignment
+  budgets. Have each separately confirm the candidate set in their own
+  browser. Require both confirmations and a later, separately recorded
+  administrator seal decision before the issuer can act. Replace the
+  candidates and then test a certificate-only replacement. Require fresh
+  attempt delivery authorization, fresh credentials, new confirmations and
+  a new seal decision in each case. Verify that old credentials and late
+  mail settlement grant no access to the new attempt.
+- **Attempt authorization tests.** Roll back after staging the authorization
+  and some intents and assert zero committed authorization, audit, receipt
+  or intents. Lose a successful commit acknowledgment and recover the same
+  receipt and complete intent set. Race exact and conflicting authorization
+  commands and verify one authorization and one initial intent per required
+  signer. Race pin replacement and revocation or version changes for each
+  relied-on grant, including the original and attempt authorizers. Deny
+  authorization for a stale review, manifest, prefix, certificate or
+  recipient binding. Assert that neither attempt creates another T95 decision
+  and that neither the initial send nor attempt delivery decision grants
+  access to the issuer.
 - **Implementation and isolated tests.** Add private, migration-backed
   operation, claim, resend and receipt commands under T88 and T87 before
   connecting the built-in T12 provider. Test all SQL roles, exact foreign
@@ -338,11 +403,18 @@ tie T10 outcome events to its exact reference and review commitment.
   links, code-only mail, and old-credential invalidation. Add a scripted
   loopback SMTP peer to reject before DATA, stall before the terminator,
   accept and drop the reply, emit 250 and interrupt local settlement, and
-  deliver late after revocation. Include TLS failures and aborts, an
-  observed timeout before SMTP invocation, a timeout before the terminator
-  with and without conclusive negative evidence, and a timeout after it.
-  Assert both local history and exact mail counts, including retry, lease
-  expiry and crashes before and after issuance and the marker. In Playwright,
+  deliver late after revocation. In authenticated mode, test a TLS peer
+  that omits AUTH from EHLO, rejects AUTH as unsupported and would otherwise
+  accept unauthenticated mail. With the signing credentials configured,
+  require a closed connection, zero `MAIL FROM`, `RCPT TO` and DATA commands,
+  zero accepted receipt and zero queued messages. Also exercise advertised
+  AUTH with rejected credentials and a successful AUTH control on each
+  fresh send connection. Allow the same unauthenticated peer only in the
+  explicitly approved restricted-relay fixture. Include TLS failures and
+  aborts, an observed timeout before SMTP invocation, a timeout before the
+  terminator with and without conclusive negative evidence, and a timeout
+  after it. Assert both local history and exact mail counts, including retry,
+  lease expiry and crashes before and after issuance and the marker. In Playwright,
   exercise scanner GET, explicit redemption, code resend, stale code and
   link, success once, secure send and both director routes on keyboard and
   mobile. Confirm no credential data in captured diagnostics and no Agent
