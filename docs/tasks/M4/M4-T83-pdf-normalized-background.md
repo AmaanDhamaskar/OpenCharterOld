@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T83-pdf-normalized-background |
 | Base | milestone/M4 |
 | Depends on | T48, T53, T54, T61 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Use only checked pixels and fixed drawing operations for the reviewed background.
 
 - in_progress — Build deterministic upright RGB backgrounds with the injected T53 writer. Exercise T54 compatibility and independent reopening.
+
+- in_review — PR #485 at 6a49d52. Hosted run 52154704533 passed. Independent review assigned. Round 1 covers deterministic flat backgrounds and T54 compatibility. CMS receipt run 52154704520 passed.
