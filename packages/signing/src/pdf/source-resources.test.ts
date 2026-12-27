@@ -348,7 +348,7 @@ describe("unsigned PDF source resource accounting", () => {
     ],
   ] as const)(
     "rejects %s with a fixed code",
-    async (_label, number, body, code = invalidResource) => {
+    async (_label, number, body, code: string = invalidResource) => {
       await fixedFailure(read({ ...objects, [number]: body }), code);
     },
   );
