@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T56-consent-review-links |
 | Base | milestone/M4 |
 | Depends on | T55, T51, T21, T09, T65 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Bridge administrative authority and reviewed recipient identity before collecting confirmations.
 
 - todo — Also depends on M4-T65. Resolve all immutable document bindings before linking an envelope.
+
+- in_progress — Link the T55 director requirements and T65 source versions to both reviewed assignments and exact contact bindings. Require T66 verification before signing use.
