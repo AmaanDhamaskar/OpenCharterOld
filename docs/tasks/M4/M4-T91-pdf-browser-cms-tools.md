@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Qualify browser CMS verification inputs under the existing lock and licence policy. No private keys or production verifier.
 
 - in_review — PR #494 at 691230c. Hosted run 52177716422 passed. Independent review assigned. Both native CMS jobs passed in run 52177716439. Qualify npm stable pkijs 4.0.1 with asn1js 4.1.0 as development inputs.
+
+- in_review — APPROVE. Hosted run 52177716422 passed. Round 1 approved. PKI.js 4.0.1 and ASN1.js 4.1.0 qualified as development dependencies. Packaged browser checks still required.
