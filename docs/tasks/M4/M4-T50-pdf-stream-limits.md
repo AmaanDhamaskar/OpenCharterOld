@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T50-pdf-stream-limits |
 | Base | milestone/M4 |
 | Depends on | T29, T39 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #454. The native decoders can disagree on the history window declared by a zlib frame.
 
 - changes_requested — Fix 2 assigned at 2feebfd. Require the same supported 32 KiB zlib window declaration before decompression in both paths. Update documentation and add bounded regressions.
+
+- in_review — PR #454 at a383630. Hosted run 52077170499 passed. Independent review assigned. Round 3 checks the common 32 KiB history requirement and the full stream admission contract.
