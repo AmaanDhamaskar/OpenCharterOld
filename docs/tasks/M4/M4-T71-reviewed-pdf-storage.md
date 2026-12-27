@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T71-reviewed-pdf-storage |
 | Base | milestone/M4 |
 | Depends on | T21, T29, T69, T70 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Keep encrypted originals and reviewed renditions distinct before authorizing delivery.
+
+- in_progress — Store both private encrypted PDF representations and check the complete ordered set, trusted identities, T65 bindings and both reference vectors.
