@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T42-guest-limits |
 | Base | milestone/M4 |
 | Depends on | T34, T35, T36 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #434 at 33d0778. Hosted run 52029560084 passed. Independent review assigned. Check rolling assignment budgets across credential replacement, clock handling, authorization boundaries and role tests.
 
 - in_review — APPROVE. Hosted run 52029560084 passed. Round 1 approved. Challenge and failure budgets persist across replacements for the same assignment. T45 covers concurrent requests.
+
+- done — PR #434 squash-merged at 3e02db9. Round 1 approved. Challenge and failure budgets persist across replacements for the same assignment. T45 covers concurrent requests.
