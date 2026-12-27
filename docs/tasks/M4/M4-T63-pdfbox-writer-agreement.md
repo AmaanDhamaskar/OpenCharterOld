@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Check T54 and T58 output against the independent PDFBox reader and T40 in the pinned qualification job.
 
 - in_review — PR #458 at 011ea09. Hosted run 52079108938 passed. Independent review assigned. Check the exact writer output in both readers, seven negative controls, test confinement and cleanup.
+
+- in_review — APPROVE. Hosted run 52079108938 passed. Round 1 approved. Both readers agreed on four exact files and rejected seven controls. T81 covers real CMS and receipt matching.
