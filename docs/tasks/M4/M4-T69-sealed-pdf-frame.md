@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T69-sealed-pdf-frame |
 | Base | milestone/M4 |
-| Depends on | T20, T29, T65 |
+| Depends on | T20, T29, T65, T70 |
 | Requirements | SIG-4, SIG-5, SIG-8 |
 | Security-sensitive | yes |
 
@@ -30,7 +30,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 - [ ] Define one unambiguous versioned binary frame for profile 2 only. Include the exact nonce, ciphertext and appended authentication tag. Require independent expected purpose and byte allowance, check sizes before copying, reject empty PDF payloads and disallow unsupported versions and ambiguous fields. Encode and decode with owned bytes. Use standard Web Crypto SHA-256 over the complete exact frame for the private sealed_content_binding in T65. Keep the ciphertext version identifier distinct.
 - [ ] Authenticate with the existing T20 browser API on opening. Document how to match the independent expected digest, immutable upload and artifact identities and exact T20 context. Make clear that the service cannot establish plaintext integrity by measuring the frame. Keep inputs and digests out of diagnostics and any Agent or search surface.
-- [ ] Test round trips through T20 with all four purposes, a fixed independent byte and digest vector for later SQL checks, corrupt nonce or tag, changes in ciphertext or version, altered contexts, legacy payloads, detached and mutated byte views, limit edges and fixed errors. No real keys or passphrases.
+- [ ] Test round trips through T20 with all four purposes, a fixed independent byte and digest vector for later SQL checks, corrupt nonce or tag, changes in ciphertext or version, altered contexts, legacy payloads, both directions of cross-mode substitution with actual T70 frames in Node-only tests, detached and mutated byte views, limit edges and fixed errors. No real keys or passphrases.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Pin the exact encrypted payload that T65 reserves for Governance.
+
+- todo — Verify that each mode rejects the other’s exact representation, keeping the standard implementation out of browser code.
