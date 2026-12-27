@@ -13,7 +13,7 @@ disables checkout credential persistence.
 
 Use a native Linux x86-64 or arm64 host with glibc, cgroup v2, Docker with
 BuildKit and its default seccomp profile, CPython 3.14.11, curl/libcurl 8.4 or
-newer, unzip, and private scratch outside the checkout. Run as a regular user
+newer, unzip, dpkg-deb, readelf and private scratch outside the checkout. Run as a regular user
 with access to the disposable Docker daemon. Select the host's architecture
 for the second argument.
 
@@ -84,31 +84,36 @@ The [ZIP recipe](https://github.com/qpdf/qpdf/blob/v12.4.4/build-scripts/build-a
 selects the three executables and library directory from that build. A separate
 non-root build stage extracts the pinned companion AppImage with networking
 disabled. It requires an exact ZIP file inventory and checks each file's bytes
-or symbolic link against that architecture's companion AppImage. Only the
-qualified CLI files and the relevant official licence and attribution files
-enter the runtime. The notices are under `/opt/qpdf/notices`. Any GNU licence
-texts referenced by the package notices use Debian's standard
-`/usr/share/common-licenses` directory.
+or symbolic link against that architecture's companion AppImage. The stage
+retains qpdf's licence and notices from that AppImage.
+
+The staging lock pins the Ubuntu package sizes and hashes from the signed
+[Ubuntu Jammy snapshot](https://snapshot.ubuntu.com/ubuntu/20261220T230000Z/).
+Both architectures' bundled Ubuntu libraries match their corresponding
+package ELF build IDs. Staging copies each matching package's full copyright
+file and discards its packaged binaries. The runtime keeps these notices and
+qpdf's notices under `/opt/qpdf/notices`. Debian supplies the complete GNU
+licence texts referenced by the package copyright files under
+`/usr/share/common-licenses`.
 
 | ZIP members | Source and library licence |
 | --- | --- |
 | `qpdf`, `fix-qdf`, `zlib-flate`, `libqpdf.so.30.4.4`, `libqpdf.so.30` (link to `libqpdf.so.30.4.4`) | qpdf 12.4.4, Apache-2.0. Retain the upstream licence and notice, including the public-domain Rijndael attribution and permissive sphlib terms. The upstream Artistic-2.0 text accompanies the notices. |
-| `libffi.so.8` | Ubuntu `libffi8` from libffi, MIT. |
-| `libgnutls.so.30` | Ubuntu `libgnutls30` from gnutls28, LGPL-2.1-or-later for the library, with file-specific terms in the package copyright. |
-| `libhogweed.so.6`, `libnettle.so.8` | Ubuntu `libhogweed6` and `libnettle8` from nettle, LGPL-3.0-or-later or GPL-2.0-or-later. |
-| `libidn2.so.0` | Ubuntu `libidn2-0` from libidn2, LGPL-3.0-or-later or GPL-2.0-or-later for the library. |
-| `libjpeg.so.8` | Ubuntu `libjpeg-turbo8` from libjpeg-turbo, IJG, BSD-3-Clause and zlib terms. |
-| `libp11-kit.so.0` | Ubuntu `libp11-kit0` from p11-kit, BSD-3-Clause and other file-specific terms. |
-| `libtasn1.so.6` | Ubuntu `libtasn1-6` from libtasn1-6, LGPL-2.1-or-later for the library. |
-| `libunistring.so.2` | Ubuntu `libunistring2` from libunistring, LGPL-3.0-or-later or GPL-2.0-or-later for the library. |
+| `libffi.so.8` | Ubuntu `libffi8` 3.4.2-4 from libffi, MIT. |
+| `libgnutls.so.30` | Ubuntu `libgnutls30` 3.7.3-4ubuntu1.9 from gnutls28, LGPL-2.1-or-later for the library, with file-specific terms in the package copyright. |
+| `libhogweed.so.6`, `libnettle.so.8` | Ubuntu `libhogweed6` 3.7.3-1build2 and `libnettle8` 3.7.3-1build2 from nettle, LGPL-3.0-or-later or GPL-2.0-or-later. |
+| `libidn2.so.0` | Ubuntu `libidn2-0` 2.3.2-2build1 from libidn2, LGPL-3.0-or-later or GPL-2.0-or-later for the library. |
+| `libjpeg.so.8` | Ubuntu `libjpeg-turbo8` 2.1.2-0ubuntu1 from libjpeg-turbo, IJG, BSD-3-Clause and zlib terms. |
+| `libp11-kit.so.0` | Ubuntu `libp11-kit0` 0.24.0-6ubuntu0.1 from p11-kit, BSD-3-Clause and other file-specific terms. |
+| `libtasn1.so.6` | Ubuntu `libtasn1-6` 4.18.0-4ubuntu0.2 from libtasn1-6, LGPL-2.1-or-later for the library. |
+| `libunistring.so.2` | Ubuntu `libunistring2` 1.0-1 from libunistring, LGPL-3.0-or-later or GPL-2.0-or-later for the library. |
 
-The pinned release assets identify the exact bundled bytes. The upstream
-recipe uses Ubuntu packages up to date at build time. It does not identify
-their exact Ubuntu revisions. Preserve upstream attribution and licence
-texts for any distribution. Before distributing, establish the corresponding
-source and patches for the exact Ubuntu binaries and meet the applicable LGPL
-library replacement and reverse-engineering permissions and source offer
-requirements. Use the package-specific notices for file-level terms.
+The release digests identify the exact bundled bytes and the matching package
+build IDs identify the Ubuntu revisions. Before distributing, preserve the
+upstream attribution and licence texts, obtain the corresponding sources and
+patches for those revisions and meet the applicable LGPL library replacement,
+reverse-engineering permissions and corresponding-source requirements.
+Use the package-specific notices for file-level terms.
 
 The full wheel archives are build-only. The private installation excludes
 both unlicensed lxml extraction stylesheets, `RNG2Schtrn.xsl` and

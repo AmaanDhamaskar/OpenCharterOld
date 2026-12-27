@@ -55,6 +55,7 @@ COPY --from=inspector-build /opt/python /opt/python
 COPY --from=inspector-build /opt/inspector /opt/inspector
 COPY --from=qpdf-notices-build /opt/qpdf /opt/qpdf
 COPY --from=qpdf-notices-build /tmp/qpdf-notices /opt/qpdf/notices
+COPY qpdf-notices/ /opt/qpdf/notices/
 COPY --chmod=0444 qpdf-library pdf_renderer_fonts.conf pdf_renderer_probe.py pdf_inspector_pins.py pdf_inspector_probe.py /opt/probe/
 ENV PATH=/usr/bin:/bin \
     LD_LIBRARY_PATH=/opt/python/lib \

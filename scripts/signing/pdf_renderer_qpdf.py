@@ -13,20 +13,19 @@ APPIMAGE = "/qpdf.AppImage"
 NOTICES = Path("/tmp/qpdf-notices")
 EXECUTABLES = ("fix-qdf", "qpdf", "zlib-flate")
 
-# Both Linux ZIPs have the same library names. Package names below identify the
-# corresponding notice directories from the Ubuntu 22.04 AppImage build.
-LIBRARIES = {
-    "libffi.so.8": "libffi8",
-    "libgnutls.so.30": "libgnutls30",
-    "libhogweed.so.6": "libhogweed6",
-    "libidn2.so.0": "libidn2-0",
-    "libjpeg.so.8": "libjpeg-turbo8",
-    "libnettle.so.8": "libnettle8",
-    "libp11-kit.so.0": "libp11-kit0",
-    "libqpdf.so.30.4.4": "qpdf",
-    "libtasn1.so.6": "libtasn1-6",
-    "libunistring.so.2": "libunistring2",
-}
+# Both Linux ZIPs have the same library names.
+LIBRARIES = (
+    "libffi.so.8",
+    "libgnutls.so.30",
+    "libhogweed.so.6",
+    "libidn2.so.0",
+    "libjpeg.so.8",
+    "libnettle.so.8",
+    "libp11-kit.so.0",
+    "libqpdf.so.30.4.4",
+    "libtasn1.so.6",
+    "libunistring.so.2",
+)
 QPDF_LINK = Path("lib/libqpdf.so.30")
 QPDF_TARGET = Path("libqpdf.so.30.4.4")
 
@@ -63,7 +62,6 @@ def compare_bundle(upstream):
 
 def retain_notices(upstream):
     paths = [Path("qpdf") / name for name in ("LICENSE.txt", "README-notice.md", "Artistic-LICENSE.txt")]
-    paths.extend(Path(package) / "copyright" for package in sorted(set(LIBRARIES.values()) - {"qpdf"}))
     for relative in paths:
         official = upstream / "share/doc" / relative
         if (
