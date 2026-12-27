@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T70-standard-pdf-frame |
 | Base | milestone/M4 |
 | Depends on | T28, T29 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Give each encrypted standard PDF a stable storage representation without changing authentication.
+
+- in_progress — Define the standard binary storage frame and fixed SQL compatibility vector without changing authentication or existing recovery.
