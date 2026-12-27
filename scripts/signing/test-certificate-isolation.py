@@ -1,17 +1,22 @@
 """Synthetic collector and private output controls for the certificate test harnesses."""
 
 import ctypes
+import importlib.util
 import os
 from pathlib import Path
+import signal
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import time
+from unittest.mock import patch
 
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from certificate_test_support import (
-    ISOLATION_FAILURE, ControlFailure, IsolationFailure, load_setup,
-    protect_process, run_private, run_suite,
+    CANCEL_SIGNALS, INTERRUPTED, ISOLATION_FAILURE, ControlFailure, IsolationFailure, load_setup,
+    private_child, protect_process, run_private, run_suite,
 )
 
 
@@ -67,6 +72,133 @@ def check_channels():
                 and SENTINEL not in result.stdout + result.stderr,
                 "Certificate fixture channel containment control failed.",
             )
+
+
+CANCELLATION_CHILD = """\
+import os
+from pathlib import Path
+import signal
+import sys
+
+marker = Path(sys.argv[1])
+reader, writer = os.pipe()
+descendant = os.fork()
+if descendant == 0:
+    os.close(reader)
+    if sys.argv[2] == "separate":
+        os.setsid()
+    os.write(writer, b"1")
+    os.close(writer)
+else:
+    os.close(writer)
+    if os.read(reader, 1) != b"1":
+        sys.exit(1)
+    os.close(reader)
+    temporary = marker.with_suffix(".pending")
+    temporary.write_text(f"{os.getpid()} {descendant}")
+    temporary.replace(marker)
+while True:
+    signal.pause()
+"""
+T23_FAILURE = b"Offline instance certificate control failed (Synthetic diagnostic).\n"
+T23_PASS = b"Offline instance certificate controls passed.\n"
+
+
+def t23_channel_fixture(outcome):
+    launcher = Path(__file__).with_name("test-instance-certificate.py")
+    spec = importlib.util.spec_from_file_location("instance_certificate_controls", launcher)
+    instance = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(instance)
+
+    def exercise_launcher():
+        with TemporaryDirectory() as directory:
+            scratch = Path(directory)
+            fixture = scratch / "synthetic-setup.py"
+            fixture.write_text(
+                "import os, sys\n"
+                "data = os.read(3, 1024)\n"
+                "if sys.argv[2] != 'quiet':\n"
+                "    sys.stdout.buffer.write(data)\n"
+                "    sys.stderr.buffer.write(data)\n"
+                "sys.exit(int(sys.argv[2] == 'failure'))\n"
+            )
+            with patch.object(instance, "PREPARE", fixture):
+                with instance.prepare(scratch, outcome, SENTINEL) as child:
+                    result = child.result(5)
+                    expected = b"" if outcome == "quiet" else SENTINEL
+                    require(
+                        result.returncode == int(outcome == "failure")
+                        and result.stdout == expected and result.stderr == expected,
+                        "Synthetic setup did not exercise both launcher channels.",
+                    )
+                    diagnostic = b"Fixed setup failure.\n" if outcome == "failure" else None
+                    instance.expect(child, diagnostic, "Synthetic diagnostic", timeout=5)
+
+    with patch.object(instance, "test_prefix", exercise_launcher):
+        return instance.main()
+
+
+def check_t23_channels():
+    for outcome, status, out, err in (
+        ("quiet", 0, T23_PASS, b""),
+        ("success", 1, b"", T23_FAILURE),
+        ("failure", 1, b"", T23_FAILURE),
+    ):
+        result = run_private(
+            [sys.executable, "-I", __file__, "--t23-channel", outcome],
+            capture=True, timeout=10,
+        )
+        require(
+            result.returncode == status and result.stdout == out and result.stderr == err,
+            "Instance certificate launcher diagnostic containment control failed.",
+        )
+
+
+def cancellation_fixture(parent, signum, session):
+    signum = int(signum)
+    parent = Path(parent)
+    marker = parent / "children"
+    launch = subprocess.Popen
+
+    def cancel_during_launch(*args, **kwargs):
+        child = launch(*args, **kwargs)
+        deadline = time.monotonic() + 3
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        if marker.exists():
+            signal.raise_signal(signum)
+        return child
+
+    with TemporaryDirectory(prefix="scratch-", dir=parent) as directory:
+        with patch.object(subprocess, "Popen", cancel_during_launch):
+            run_private(
+                [sys.executable, "-I", "-c", CANCELLATION_CHILD, marker, session],
+                cwd=directory, timeout=5,
+            )
+    raise ControlFailure("Synthetic fixture was not cancelled during child launch.")
+
+
+def check_cancellation():
+    for signum in CANCEL_SIGNALS:
+        for session in ("same", "separate"):
+            with TemporaryDirectory() as directory:
+                parent = Path(directory)
+                marker = parent / "children"
+                command = [
+                    sys.executable, "-I", __file__, "--cancel", parent, str(signum.value), session,
+                ]
+                # Inspect the suite before this outer context can clean up a regression.
+                with private_child(command, capture=True) as child:
+                    result = child.result(10)
+                    require(marker.exists(), "Synthetic cancellation child did not become ready.")
+                    pids = [int(pid) for pid in marker.read_text().split()]
+                    require(
+                        result.returncode == 1 and not result.stdout
+                        and result.stderr == (INTERRUPTED + "\n").encode()
+                        and len(pids) == 2 and not list(parent.glob("scratch-*"))
+                        and not any(Path("/proc", str(pid)).exists() for pid in pids),
+                        "Certificate fixture cancellation left processes or scratch.",
+                    )
 
 
 def collector_fixture(pattern, hard):
@@ -136,12 +268,18 @@ def check_collectors():
 def check_isolation():
     check_collectors()
     check_channels()
+    check_t23_channels()
+    check_cancellation()
 
 
 def main():
     if sys.argv[1:2] == ["--channel"]:
         capture, outcome = sys.argv[2:]
         return run_suite(lambda: channel_fixture(capture == "capture", outcome), passed=PASS, failed=FAIL)
+    if sys.argv[1:2] == ["--t23-channel"]:
+        return t23_channel_fixture(sys.argv[2])
+    if sys.argv[1:2] == ["--cancel"]:
+        return run_suite(lambda: cancellation_fixture(*sys.argv[2:]), passed=PASS, failed=FAIL)
     if sys.argv[1:2] == ["--collector"]:
         return collector_fixture(*sys.argv[2:])
     return run_suite(

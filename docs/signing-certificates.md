@@ -167,8 +167,13 @@ or if the guard cannot be applied. Use a qualified host with stable collector se
 leave host settings untouched.
 
 Fixture output and child diagnostics stay private. The synthetic isolation controls check
-unavailable, unsupported, file and pipe configurations, verify inherited limits after exec and
-check that a marker on either child output stream stays out of the public success and failure
-messages. The test suites use bounded child execution and private temporary workspaces for
-disposable material. They reuse Python's standard library and the qualified OpenSSL release and
-licence described above. There is no additional test configuration or dependency.
+unavailable, unsupported, file and pipe configurations and verify inherited limits after exec.
+They inject markers into both child output streams, including through the instance setup
+launcher, and check the exact public diagnostics for successful and failed children.
+
+The suites defer HUP, INT and TERM while assigning child cleanup. On interruption or timeout
+they stop and reap the child and its descendants before removing the private temporary workspace.
+The setup driver receives TERM first so it can clean up its own subprocesses. The suite reaps
+any remaining descendants, including those in separate sessions. A synthetic control interrupts
+child launch and checks that the child, its descendant and the workspace are gone. The suites reuse Python's standard library and the qualified OpenSSL
+release and licence described above. There is no additional test configuration or dependency.

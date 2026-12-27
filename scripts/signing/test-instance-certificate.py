@@ -1,5 +1,6 @@
 """Isolated controls for offline certificate setup. All material is disposable."""
 
+from contextlib import ExitStack, contextmanager
 import os
 from pathlib import Path
 import re
@@ -18,7 +19,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from certificate_test_support import (
     BUILD_ENV, ISOLATION_FAILURE, NATIVE, OFFLINE, PREPARE, ControlFailure, IsolationFailure,
-    protect_process, run_private, run_suite,
+    check_cancellation, private_child, protect_process, run_private, run_suite,
 )
 
 
@@ -85,6 +86,7 @@ def quiet_command(arguments, *, data=None, env=BUILD_ENV, timeout=30):
     return run_private(arguments, data=data, env=env, timeout=timeout, capture=True)
 
 
+@contextmanager
 def prepare(prefix, dest, password=None, *, source_fd=None, control=()):
     env = dict(BUILD_ENV)
     for name in ("OPENSSL_CONF", "OPENSSL_MODULES", "SSL_CERT_FILE", "SSL_CERT_DIR"):
@@ -92,34 +94,35 @@ def prepare(prefix, dest, password=None, *, source_fd=None, control=()):
     args = [sys.executable, "-I", str(PREPARE), str(prefix), str(dest)]
     if control:
         args = [sys.executable, "-I", __file__, "--control", *control, str(prefix), str(dest)]
-    if password is None and source_fd is None:
-        return subprocess.Popen(
-            args, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        )
-    # The test driver moves its anonymous pipe or file to the dedicated descriptor.
-    args = ["/usr/bin/bash", "-c", 'exec 3<&0 </dev/null; exec "$@"', "setup", *args]
-    if source_fd is not None:
-        return subprocess.Popen(
-            args, env=env, stdin=source_fd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        )
-    process = subprocess.Popen(
-        args, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-    )
-    process.stdin.write(password)
-    process.stdin.close()
-    process.stdin = None
-    return process
+
+    with ExitStack() as files:
+        stdin = subprocess.DEVNULL
+        if source_fd is not None or password is not None:
+            # Move the anonymous pipe or supplied file to the setup descriptor.
+            args = ["/usr/bin/bash", "-c", 'exec 3<&0 </dev/null; exec "$@"', "setup", *args]
+            stdin = source_fd
+            if stdin is None:
+                reader, writer = os.pipe()
+                stdin = files.enter_context(os.fdopen(reader, "rb"))
+                with os.fdopen(writer, "wb") as sink:
+                    sink.write(password)
+        with private_child(args, env=env, stdin=stdin, capture=True, shutdown_timeout=10) as child:
+            yield child
 
 
-def expect(process, outcome, label, timeout=120):
+def expect(child, outcome, label, timeout=120):
     try:
-        out, err = process.communicate(timeout=timeout)
+        result = child.result(timeout)
     except subprocess.TimeoutExpired:
-        process.kill()
-        process.communicate()
-        raise RuntimeError(label) from None
-    verify((process.returncode == 0) == (outcome is None), label)
-    verify(not out and err == (outcome or b""), label)
+        raise ControlFailure(f"Offline instance certificate control timed out ({label}).") from None
+    verify((result.returncode == 0) == (outcome is None), label)
+    verify(not result.stdout and result.stderr == (outcome or b""), label)
+
+
+def expect_preparation(prefix, destination, outcome, label, password=None, *, source_fd=None,
+                       control=(), timeout=120):
+    with prepare(prefix, destination, password, source_fd=source_fd, control=control) as child:
+        expect(child, outcome, label, timeout)
 
 
 def cli_command(prefix, args, data=None):
@@ -157,7 +160,8 @@ def check_generated(prefix, output, password, checker):
 
 def wait_for_export(parent, process):
     deadline = time.monotonic() + 100
-    while process.poll() is None and time.monotonic() < deadline:
+    while process.exit_status() is None and time.monotonic() < deadline:
+        check_cancellation()
         for marker in parent.glob(".opencharter-seal-*/instance-seal.p12"):
             pid = marker.read_bytes().strip()
             if re.fullmatch(rb"[0-9]+", pid):
@@ -180,9 +184,7 @@ def inject_export_controls(candidate, parent, password):
 
     for control in ("child-failure", "interruption", "destination-race"):
         destination = parent / control
-        process = prepare(candidate, destination, password)
-        export_pid = None
-        try:
+        with prepare(candidate, destination, password) as process:
             export_pid, _ = wait_for_export(parent, process)
             proc = Path(f"/proc/{export_pid}")
             secret = password.rstrip()
@@ -198,7 +200,7 @@ def inject_export_controls(candidate, parent, password):
                    "Non-dumping hard and soft limits survived OpenSSL exec")
 
             if control == "interruption":
-                process.send_signal(signal.SIGTERM)
+                os.kill(process.pid, signal.SIGTERM)
                 outcome = INTERRUPTED
             else:
                 if control == "child-failure":
@@ -215,15 +217,6 @@ def inject_export_controls(candidate, parent, password):
                 destination.unlink()
             else:
                 verify(not destination.exists(), "Failed setup published a destination")
-        finally:
-            if process.poll() is None:
-                if export_pid is not None:
-                    try:
-                        os.kill(export_pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                process.terminate()
-                process.communicate(timeout=10)
 
 
 def test_incomplete_export(candidate, parent, password, valid_bundle, valid_cert):
@@ -237,8 +230,7 @@ def test_incomplete_export(candidate, parent, password, valid_bundle, valid_cert
         ("truncated-pem", valid_bundle, valid_cert[:-16]),
     ):
         destination = parent / control
-        process = prepare(candidate, destination, password)
-        try:
+        with prepare(candidate, destination, password) as process:
             export_pid, staged_bundle = wait_for_export(parent, process)
             staged_bundle.write_bytes(bundle)
             if certificate is not None:
@@ -248,10 +240,6 @@ def test_incomplete_export(candidate, parent, password, valid_bundle, valid_cert
             expect(process, VERIFICATION_FAILURE, control)
             verify(not destination.exists() and not list(parent.glob(".opencharter-seal-*")),
                    "Invalid staged output was published or left behind")
-        finally:
-            if process.poll() is None:
-                process.terminate()
-                process.communicate(timeout=10)
 
 
 def test_default_acl(prefix, work, password, checker):
@@ -271,7 +259,7 @@ def test_default_acl(prefix, work, password, checker):
     shutil.rmtree(probe_dir)
 
     output = parent / "instance"
-    expect(prepare(prefix, output, password), None, "Instance generation with default ACL")
+    expect_preparation(prefix, output, None, "Instance generation with default ACL", password)
     check_generated(prefix, output, password, checker)
 
 
@@ -349,8 +337,8 @@ def test_fifo_controls(prefix, work, parent, password):
     try:
         with fifo.open("wb") as writer:
             writer.write(password)
-        expect(prepare(prefix, parent / "unsafe-fifo", source_fd=reader), PASSPHRASE_FAILURE,
-               "Shared FIFO must be rejected")
+        expect_preparation(prefix, parent / "unsafe-fifo", PASSPHRASE_FAILURE,
+                           "Shared FIFO must be rejected", source_fd=reader)
     finally:
         os.close(reader)
     verify(not (parent / "unsafe-fifo").exists(), "Shared FIFO created output")
@@ -362,8 +350,9 @@ def test_fifo_controls(prefix, work, parent, password):
             os.set_blocking(reader, True)
             writer.write(b"f")
             writer.flush()
-            expect(prepare(prefix, parent / "fifo-race", source_fd=reader, control=("fifo-race",)),
-                   PASSPHRASE_FAILURE, "FIFO read deadline survived a competing reader", timeout=5)
+            expect_preparation(prefix, parent / "fifo-race", PASSPHRASE_FAILURE,
+                               "FIFO read deadline survived a competing reader", source_fd=reader,
+                               control=("fifo-race",), timeout=5)
     finally:
         os.close(reader)
     verify(not (parent / "fifo-race").exists(), "Drained FIFO created output")
@@ -372,7 +361,7 @@ def test_fifo_controls(prefix, work, parent, password):
     try:
         with fifo.open("wb") as writer:
             writer.write(password)
-        expect(prepare(prefix, parent / "private-fifo", source_fd=reader), None, "Private FIFO")
+        expect_preparation(prefix, parent / "private-fifo", None, "Private FIFO", source_fd=reader)
     finally:
         os.close(reader)
 
@@ -388,7 +377,8 @@ def test_collector_controls(prefix, work, parent):
     ):
         if value is not None:
             pattern.write_bytes(value)
-        expect(prepare(prefix, destination, control=("collector", str(pattern), hard)), expected, label)
+        expect_preparation(prefix, destination, expected, label,
+                           control=("collector", str(pattern), hard))
         verify(not destination.exists(), "Collector control created output")
 
 
@@ -399,11 +389,11 @@ def test_qualification_cleanup(prefix, work, parent, password):
         ("qualification-interrupt", INTERRUPTED), ("qualification-timeout", QUALIFICATION_FAILURE),
     ):
         destination = parent / mode
-        process = prepare(prefix, destination, password, control=(mode, str(verifier)))
-        try:
+        with prepare(prefix, destination, password, control=(mode, str(verifier))) as process:
             deadline = time.monotonic() + 2
             pids = []
-            while process.poll() is None and time.monotonic() < deadline:
+            while process.exit_status() is None and time.monotonic() < deadline:
+                check_cancellation()
                 for marker in parent.glob(".opencharter-seal-*/.probe-*/tmp.*/ready"):
                     pids = marker.read_text().split()
                 if len(pids) == 2:
@@ -411,15 +401,11 @@ def test_qualification_cleanup(prefix, work, parent, password):
                 time.sleep(0.02)
             verify(len(pids) == 2 and all(pid.isdecimal() for pid in pids), "Qualification pause control")
             if mode == "qualification-interrupt":
-                process.send_signal(signal.SIGTERM)
+                os.kill(process.pid, signal.SIGTERM)
             expect(process, outcome, mode, timeout=10)
             verify(not any(Path("/proc", pid).exists() for pid in pids), "Qualification left descendants")
             verify(not destination.exists() and not list(parent.glob(".opencharter-seal-*")),
                    "Qualification left files")
-        finally:
-            if process.poll() is None:
-                process.terminate()
-                process.communicate(timeout=10)
 
 
 def random_protection():
@@ -442,12 +428,12 @@ def tests(prefix, work):
 
     password = random_protection()
     first, second = parent / "first", parent / "second"
-    expect(prepare(prefix, first, password), None, "First instance generation")
+    expect_preparation(prefix, first, None, "First instance generation", password)
     saved = (first / "instance-seal.p12").read_bytes()
     protected_file = work / "disposable-protection"
     protected_file.write_bytes(password.rstrip())
     with protected_file.open("rb") as source:
-        expect(prepare(prefix, second, source_fd=source), None, "Second instance generation")
+        expect_preparation(prefix, second, None, "Second instance generation", source_fd=source)
     verify(check_generated(prefix, first, password, checker) !=
            check_generated(prefix, second, password, checker), "Fresh instance keys")
 
@@ -457,13 +443,13 @@ def tests(prefix, work):
         (cycle[:-1] * 5)[:64], password + b"extra\n", b"b" * 1024,
     ):
         invalid = parent / "invalid"
-        expect(prepare(prefix, invalid, protection), PASSPHRASE_FAILURE, "Missing or weak protection")
+        expect_preparation(prefix, invalid, PASSPHRASE_FAILURE, "Missing or weak protection", protection)
         verify(not invalid.exists(), "Invalid protection created output")
 
     protected_file.chmod(0o644)
     with protected_file.open("rb") as source:
-        expect(prepare(prefix, parent / "unsafe", source_fd=source), PASSPHRASE_FAILURE,
-               "Insecure password file")
+        expect_preparation(prefix, parent / "unsafe", PASSPHRASE_FAILURE,
+                           "Insecure password file", source_fd=source)
 
     already_exists = b"The instance certificate destination already exists.\n"
     existing_file = parent / "existing-file"
@@ -471,39 +457,39 @@ def tests(prefix, work):
     dangling = parent / "dangling"
     dangling.symlink_to(parent / "missing")
     for existing in (first, existing_file, dangling):
-        expect(prepare(prefix, existing, password), already_exists, "Existing output")
+        expect_preparation(prefix, existing, already_exists, "Existing output", password)
     verify((first / "instance-seal.p12").read_bytes() == saved and existing_file.stat().st_size == 0 and
            dangling.is_symlink() and not dangling.exists(), "Existing output was changed")
 
     shared = work / "shared"
     shared.mkdir(mode=0o700)
     shared.chmod(0o750)
-    expect(prepare(prefix, shared / "new", password),
-           b"The destination parent must be operator-owned with mode 0700.\n",
-           "Shared destination parent")
+    expect_preparation(prefix, shared / "new",
+                       b"The destination parent must be operator-owned with mode 0700.\n",
+                       "Shared destination parent", password)
     verify(not list(shared.iterdir()), "Shared parent changed")
 
     alias = work / "alias"
     alias.symlink_to(parent, target_is_directory=True)
-    expect(prepare(prefix, alias / "new", password), GENERIC_FAILURE, "Symlinked parent")
-    expect(prepare(work / "absent-runtime", parent / "unqualified", password),
-           b"Pinned OpenSSL runtime qualification failed.\n", "Unqualified runtime")
+    expect_preparation(prefix, alias / "new", GENERIC_FAILURE, "Symlinked parent", password)
+    expect_preparation(work / "absent-runtime", parent / "unqualified",
+                       b"Pinned OpenSSL runtime qualification failed.\n", "Unqualified runtime", password)
     verify(not (parent / "unqualified").exists() and not (parent / "new").exists(),
            "Refused path created output")
 
     test_fifo_controls(prefix, work, parent, password)
     test_collector_controls(prefix, work, parent)
-    expect(prepare(prefix, work, control=("exec-core",)), None, "Core protection after exec")
+    expect_preparation(prefix, work, None, "Core protection after exec", control=("exec-core",))
     test_qualification_cleanup(prefix, work, parent, password)
     committed = parent / "publish-interrupted"
-    expect(prepare(prefix, committed, password, control=("post-publish",)), None,
-           "Signal at successful publication")
+    expect_preparation(prefix, committed, None, "Signal at successful publication", password,
+                       control=("post-publish",))
     check_generated(prefix, committed, password, checker)
     verify(not list(parent.glob(".opencharter-seal-*")), "Publication left staging behind")
 
     ineligible = parent / "weak-rsa-key"
-    expect(prepare(prefix, ineligible, password, control=("weak-rsa-key",)),
-           VERIFICATION_FAILURE, "Ineligible staged RSA key")
+    expect_preparation(prefix, ineligible, VERIFICATION_FAILURE, "Ineligible staged RSA key",
+                       password, control=("weak-rsa-key",))
     verify(not ineligible.exists() and not list(parent.glob(".opencharter-seal-*")),
            "Ineligible staged output was published or left behind")
 
