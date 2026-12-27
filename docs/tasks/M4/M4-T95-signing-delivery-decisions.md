@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T95-signing-delivery-decisions |
 | Base | milestone/M4 |
 | Depends on | T10, T16, T56, T71, T77, T79, T87, T88 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement private immutable send and share decisions in 05430 with isolated RLS tests and no delivery or service access.
 
 - in_review — PR #486 at e4df805. Hosted run 52158742074 passed. Independent review assigned. Round 1 covers the private 05430 decision and T10 event. Guard now checks the private terms lookup privilege and rejects forged times under RLS.
+
+- changes_requested — Round 1 on PR #486. Linked consent eligibility lacks decision-level coverage.
