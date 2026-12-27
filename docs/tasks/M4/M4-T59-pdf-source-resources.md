@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T59-pdf-source-resources |
 | Base | milestone/M4 |
 | Depends on | T47, T49, T50 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #460 at 1ff0699. Hosted run 52082062940 passed. Independent review assigned. Check all stream roles, overridden resources, image and shared page accounting, supported fonts and fixed failures.
 
 - in_review — APPROVE. Hosted run 52082062940 passed. Round 1 approved. All streams mapped to supported roles with bounded image, content and page work. T60 checks drawing commands.
+
+- done — PR #460 squash-merged at 50c9eb1. Round 1 approved. All streams mapped to supported roles with bounded image, content and page work. T60 checks drawing commands.
