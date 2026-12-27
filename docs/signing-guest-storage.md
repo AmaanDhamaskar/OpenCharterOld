@@ -117,11 +117,14 @@ Unix socket and no network. Independent transactions use distinct synthetic
 invitations, sealed attempts and key versions for the same reviewed assignment.
 The observer checks the assignment lock and PostgreSQL's reported blocker before
 releasing the writer. The waiting issuance rechecks both the three-event window
-and the one-minute cooldown. The waiting verification rechecks the shared
-ten-failure window while its own challenge can still accept a failure.
+and the one-minute cooldown in separate races. The window fixture ages its third
+issue timestamp past the cooldown before releasing the waiter. The cooldown
+race has an open slot in the rolling window. The waiting verification rechecks
+the shared ten-failure window while its own challenge can still accept a failure.
 
-The suite compares the exact committed event UUIDs and timestamps with the
-credential transitions before release and after commit or rollback. An
+The observer checks the exact stored event UUIDs and timestamps against the
+seeded state and private transaction receipts. It also checks invitation and
+challenge state before release and after commit or rollback. An
 independent tenant commits its own issuance and failed verification during
 contention with the same assignment and operation IDs. On rollback, the waiter
 preserves the earlier charges and records its own charge using a database clock

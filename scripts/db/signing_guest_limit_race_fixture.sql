@@ -1,19 +1,17 @@
 -- Loaded only in the pinned harness's disposable PostgreSQL cluster.
 create schema signing_guest_race;
 
-create table signing_guest_race.cases (
-  name text primary key,
-  budget text not null,
-  seed_count integer not null,
-  seeded_at timestamptz not null default clock_timestamp()
-);
+select clock_timestamp() as seeded_at \gset
 
-insert into signing_guest_race.cases (name, budget, seed_count) values
+create view signing_guest_race.cases as
+select name, budget, seed_count, :'seeded_at'::timestamptz as seeded_at
+from (values
   ('issuance-window', 'issuance', 2),
   ('issuance-cooldown', 'issuance', 1),
   ('issuance-rollback', 'issuance', 2),
   ('verification-window', 'failure', 9),
-  ('verification-rollback', 'failure', 9);
+  ('verification-rollback', 'failure', 9)
+) as cases(name, budget, seed_count);
 
 create view signing_guest_race.requests as
 select c.name, c.budget, c.seeded_at, tenant.name as tenant, side.name as side,
@@ -97,14 +95,6 @@ insert into opencharter_private.signing_guest_limits
 select company_id, envelope_id, review_id, assignment_id, budget, event_ids, event_times
 from signing_guest_race.baselines where cardinality(event_ids) > 0;
 
-create table signing_guest_race.receipts (
-  company_id uuid not null,
-  assignment_id uuid not null,
-  event_id uuid not null,
-  event_time timestamptz not null,
-  primary key (company_id, assignment_id, event_id)
-);
-
 -- Each worker uses a distinct invitation and attempt. The meter itself must acquire
 -- the shared assignment lock. This fixture stages only the storage transitions.
 create function signing_guest_race.request(p_tenant text, p_case text, p_side text)
@@ -172,8 +162,16 @@ begin
   if (charged_at between before_meter and clock_timestamp()) is not true then
     raise exception 'Unexpected fixture charge time';
   end if;
-  insert into signing_guest_race.receipts values (r.company_id, r.assignment_id, operation_id, charged_at);
-  return result;
+  -- In the window case the third charge must still be active after its cooldown.
+  -- Age only this disposable fixture timestamp so the waiter tests the window
+  -- independently without sleeping for a minute while holding the assignment.
+  if (r.tenant, r.name, r.side) = ('home', 'issuance-window', 'writer') then
+    charged_at := charged_at - interval '1 minute';
+    update opencharter_private.signing_guest_limits set event_times[3] = charged_at
+    where (company_id, envelope_id, review_revision_id, assignment_id, budget) =
+      (r.company_id, r.envelope_id, r.review_id, r.assignment_id, r.budget);
+  end if;
+  return result || '|' || extract(epoch from charged_at)::text;
 end;
 $$;
 
@@ -192,24 +190,18 @@ exception when lock_not_available then
 end;
 $$;
 
-create function signing_guest_race.matches_state(p_tenant text, p_case text, p_winner text)
-returns boolean language sql as $$
+create function signing_guest_race.matches_state(p_tenant text, p_case text, p_winner text, p_charge_time numeric)
+returns boolean language sql as $
   with baseline as (
     select * from signing_guest_race.baselines where (tenant, name) = (p_tenant, p_case)
   ), expected as (
-    select b.*, case b.budget when 'issuance' then r.challenge_id else r.failure_id end as winner_id,
-      receipt.event_id, receipt.event_time
+    select b.*, case b.budget when 'issuance' then r.challenge_id else r.failure_id end as winner_id
     from baseline b
     join signing_guest_race.requests r on (r.tenant, r.name, r.side) =
       (b.tenant, b.name, coalesce(p_winner, 'writer'))
-    left join signing_guest_race.receipts receipt on (receipt.company_id, receipt.assignment_id, receipt.event_id) =
-      (b.company_id, b.assignment_id, case b.budget when 'issuance' then r.challenge_id else r.failure_id end)
   )
   select
-    (p_winner is null and e.event_id is null or p_winner is not null and e.event_id = e.winner_id)
-    and (select count(*) from signing_guest_race.receipts receipt
-      where (receipt.company_id, receipt.assignment_id) = (e.company_id, e.assignment_id))
-      = case when p_winner is null then 0 else 1 end
+    (p_winner is null) = (p_charge_time is null)
     and (select count(*) from opencharter_private.signing_guest_limits m
       where (m.company_id, m.envelope_id, m.review_revision_id, m.assignment_id) =
         (e.company_id, e.envelope_id, e.review_id, e.assignment_id))
@@ -220,7 +212,8 @@ returns boolean language sql as $$
         where (m.company_id, m.envelope_id, m.review_revision_id, m.assignment_id, m.budget) =
           (e.company_id, e.envelope_id, e.review_id, e.assignment_id, e.budget)
           and m.event_ids = case when p_winner is null then e.event_ids else array_append(e.event_ids, e.winner_id) end
-          and m.event_times = case when p_winner is null then e.event_times else array_append(e.event_times, e.event_time) end
+          and m.event_times[1:cardinality(e.event_times)] = e.event_times
+          and (p_winner is null or extract(epoch from m.event_times[cardinality(m.event_times)]) = p_charge_time)
       )
     )
     and (select count(*) = 2 and bool_and((
