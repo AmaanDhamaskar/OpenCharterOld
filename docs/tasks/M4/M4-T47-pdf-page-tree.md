@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T47-pdf-page-tree |
 | Base | milestone/M4 |
 | Depends on | T29, T39 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Validate page identities and counts before geometry and resource admission.
+
+- in_progress — Resolve exact page order, counts and inherited properties from T39 before geometry or resource admission.
