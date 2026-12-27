@@ -158,7 +158,11 @@ function sourceBudgets() {
   };
 }
 
-function makeByteCopy(snapshot: Blob, byteLength: number, signal?: AbortSignal) {
+function makeByteCopy(
+  snapshot: Blob,
+  byteLength: number,
+  signal?: AbortSignal,
+) {
   return async () => {
     requireActive(signal);
     try {
@@ -276,11 +280,7 @@ export async function admitPdfSourceSet(
     let totalPixels = 0;
     let totalBytes = 0;
     for (const [index, slot] of expected.documents.entries()) {
-      const copyBytes = makeByteCopy(
-        snapshots[index],
-        slot.byteLength,
-        signal,
-      );
+      const copyBytes = makeByteCopy(snapshots[index], slot.byteLength, signal);
       const geometry = await admitDocument(
         copyBytes,
         pdfProcessingLimits.pagesPerSet - totalPages,
