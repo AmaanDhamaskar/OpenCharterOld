@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T65-consent-source-versions |
 | Base | milestone/M4 |
 | Depends on | T55, T29, T20 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Complete T55 with exact document bindings and independently tested completeness.
 
 - todo — Include the M4-T52 reviewer’s requested cross-references for the split requirements.
+
+- in_progress — Match the T55 declaration to exact approved source bindings. Update T52 follow-up references. T66 will recompute the content commitment.
