@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T98-signing-delivery-protocol |
 | Base | milestone/M4 |
 | Depends on | T12, T13, T34, T35, T36, T42, T77, T88, T95 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #493. Specify post-pinning sealed confirmation authorization and prevent SMTP admission when required authentication is missing.
 
 - changes_requested — Fix 1 assigned at 368b80c. Fix 1. Describe separate atomic authorization of each pinned attempt, preserve the later seal decision, enforce SMTP authentication and add the isolated denial case to the test plan.
+
+- in_review — PR #493 at a6ecc9b. Hosted run 52181308300 passed. Independent review assigned. Round 2 covers explicit authorization for each pinned sealed attempt and enforcement of successful SMTP authentication.
