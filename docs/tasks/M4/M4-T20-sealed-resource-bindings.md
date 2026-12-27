@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T20-sealed-resource-bindings |
 | Base | milestone/M4 |
 | Depends on | T08, T11 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Bind candidate and review artifact categories after the sealed profile is reconciled.
 
 - todo — Keep shared PDF handling separate from T30 private submissions. Preserve the older primitive without exposing private data through it.
+
+- in_progress — Bind each sealed PDF purpose and exact revision to a distinct authorized context. Keep private submissions out of the shared key scope. Propose decision 0036.
