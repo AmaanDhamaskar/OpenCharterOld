@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T92-sealed-browser-isolation |
 | Base | milestone/M4 |
 | Depends on | T11, T20, T30, T61, T90 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Resolve opaque origin, native worker and CSP constraints before browser integration.
+
+- in_progress — Specify sealed frame and native worker isolation with the T90 and T91 pins and T109 same-origin deployment contract.
