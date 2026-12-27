@@ -171,7 +171,8 @@ def check_agreement(frame, ordinal, require):
         def trace(call, event, _details):
             if event == "exception" and call.f_code.co_filename.endswith("/pdf_inspector_agreement.py"):
                 if not result:
-                    result.append(call.f_lineno)
+                    source_call = call.f_back if call.f_code.co_name == "_require" else call
+                    result.append(source_call.f_lineno)
             return trace
         sys.settrace(trace)
         try:
