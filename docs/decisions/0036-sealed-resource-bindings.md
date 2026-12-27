@@ -1,7 +1,11 @@
 # 0036 Sealed shared PDF resource bindings
 
-- Status is proposed.
-- Task is [M4-T20](../tasks/M4/M4-T20-sealed-resource-bindings.md).
+| Field | Value |
+| --- | --- |
+| Status | accepted |
+| Date | 2026-12-27 |
+| Decided by | Orchestrator after [M4-T20 review](../reviews/tasks/M4-T20.md) |
+| Task | [M4-T20](../tasks/M4/M4-T20-sealed-resource-bindings.md) |
 
 ## Context
 
