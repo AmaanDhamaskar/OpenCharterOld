@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T59-pdf-source-resources |
 | Base | milestone/M4 |
 | Depends on | T47, T49, T50 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Classify source resources before accepting any page drawing commands.
+
+- in_progress — Resolve page content, images and fonts from the exact validated layout and admitted streams. Reject conflicting roles and bound cumulative work.
