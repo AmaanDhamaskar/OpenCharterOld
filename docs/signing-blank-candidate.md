@@ -12,11 +12,15 @@ caller. In particular, run the full measured
 [`matchReviewedPdfSet` check](signing-limits.md#project-and-measure-each-stage)
 before any confirmation.
 
-The new static document has a flat page tree. The writer consumes its context
-on the first attempt, including failures. The caller transfers exclusive
-ownership before the call and discards every alias and pending reference to the
-document, page objects and context. Build a fresh document for a new attempt.
-Set fixed or omitted metadata while building the source of the candidate.
+The new static document has a flat page tree whose root omits `/Parent`.
+The writer consumes its context on the first attempt, including failures. The
+caller transfers exclusive ownership before the call and discards every alias and
+pending reference to the document, page objects and context. Build a fresh
+document for a new attempt. Set fixed or omitted metadata while building the
+source of the candidate. In sealed mode, the caller adds an inert marker with
+at least 128 bits of independent randomness to each candidate's covered bytes
+before transferring ownership to the freeze helper. Follow the
+[sealed manifest contract](signing-pdf.md#manifest-and-issuance).
 
 The writer adds one terminal signature field named `OpenCharterSeal` with one
 reachable `/Type /Sig` dictionary using `/Filter /Adobe.PPKLite` and

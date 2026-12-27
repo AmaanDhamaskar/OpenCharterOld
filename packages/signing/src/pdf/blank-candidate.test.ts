@@ -258,6 +258,16 @@ describe("candidate authoring admission and structure", () => {
     ).rejects.toMatchObject(fixedError("verification_failed"));
   });
 
+  it("rejects a serialized page tree root with itself as parent", async () => {
+    const document = await authoredDocument();
+    const rootRef = document.catalog.get(writer.PDFName.of("Pages"));
+    assert(rootRef instanceof writer.PDFRef);
+    document.catalog.Pages().set(writer.PDFName.of("Parent"), rootRef);
+    await expect(
+      freezePdfBlankCandidate(writer, document, budget("standard", 1)),
+    ).rejects.toMatchObject(fixedError("verification_failed"));
+  });
+
   it("rejects a reference that would alias the new signature", async () => {
     const document = await authoredDocument();
     const future = writer.PDFRef.of(document.context.largestObjectNumber + 2);

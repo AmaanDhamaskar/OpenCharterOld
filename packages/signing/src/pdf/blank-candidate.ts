@@ -119,6 +119,7 @@ function requireWrittenPages(layout: PdfLayout, expected: readonly number[]) {
     tree?.stream ||
     type?.kind !== "name" ||
     type.name !== "Pages" ||
+    entry(pages, "Parent") !== undefined ||
     count?.kind !== "integer" ||
     count.value !== expected.length ||
     kids?.kind !== "array" ||
