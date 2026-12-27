@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at ee4b5a0. Change the plan and the field rows together. Check each bound field on valid signing projections and clarify mandatory classification in the guide.
 
 - in_review — PR #473 at 29b3741. Hosted run 52118786968 passed. Independent review assigned. Round 2 checks coherent field changes, the serial compatibility vector and the T16 clarification.
+
+- in_review — APPROVE. Hosted run 52118786968 passed. Round 2 approved. The commitment covers assignments, routing, contact wrappers, field placement and document access. Authoritative checks stay with the private service.
