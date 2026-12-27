@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind T20 sealed PDF ciphertext to a full frame digest and compare both directions of actual cross-mode substitution with T70.
 
 - in_review — PR #465 at d87d306. Hosted run 52090357431 passed. Independent review assigned. Verify bounded framing, authenticated browser recovery, sealed source binding and cross-mode rejection with T70.
+
+- in_review — APPROVE. Hosted run 52090357431 passed. Round 1 approved. Bounded profile 2 framing and cross-mode rejection passed. Private service measures ciphertext while the browser authenticates content.
