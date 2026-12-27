@@ -674,19 +674,24 @@ describe("complete signing review commitment", () => {
     expect(verifyReviewCommitment(input, stored)).toEqual(invalid);
   });
 
-  it.each(["standard", "sealed"] as const)(
-    "rejects an invalid %s frame marker with a matching digest",
-    (mode) => {
+  describe.each(["standard", "sealed"] as const)("%s frame header", (mode) => {
+    it.each([
+      ["marker byte 0", 0],
+      ["marker byte 1", 1],
+      ["marker byte 2", 2],
+      ["marker byte 3", 3],
+      ["format version", 4],
+    ] as const)("rejects an invalid %s with a matching digest", (_, offset) => {
       const input = fixture(mode);
       const stored = storedReview(input);
       const row = input.artifacts[0];
-      row.frame[4] ^= 1;
+      row.frame[offset] ^= 1;
       row.frameSha256 = digest(row.frame);
 
       expect(computeReviewCommitment(input)).toEqual(invalid);
       expect(verifyReviewCommitment(input, stored)).toEqual(invalid);
-    },
-  );
+    });
+  });
 
   it("bounds cumulative traversal of aliased projection records", () => {
     let nested: unknown = { evidence: "fixture" };
