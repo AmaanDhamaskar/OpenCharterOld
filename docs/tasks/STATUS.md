@@ -576,6 +576,10 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T107](M4/M4-T107-seal-capacity-qualification.md) | Qualify the exact credential against the lifetime PDF reservation | todo | `task/M4-T107-seal-capacity-qualification` | 0 | Use the same fixed capacity input in offline and issuer qualification. |
 | [M4-T108](M4/M4-T108-seal-qualification-evidence.md) | Bind the inspected public certificate path and qualification results | todo | `task/M4-T108-seal-qualification-evidence` | 0 | Keep the canonical leaf public-key identity stable across reissued certificates. |
 | [M4-T109](M4/M4-T109-signing-deployment-compatibility.md) | Check the signing deployment against both supported hosting options | todo | `task/M4-T109-signing-deployment-compatibility` | 0 | Check the hosting options against the exact member policy, guest timing and issuer custody requirements. |
+| [M4-T110](M4/M4-T110-guest-comparison-result.md) | Distinguish an unequal guest code from a rejected comparison | todo | `task/M4-T110-guest-comparison-result` | 0 | Preserve the T13 boolean contract and expose a private typed result under the T88 locks. |
+| [M4-T111](M4/M4-T111-signing-session-revocations.md) | Record explicit member signing revocations by exact Auth session | todo | `task/M4-T111-signing-session-revocations` | 0 | Serialize after 05430. Keep logout evidence independent of mutable Auth rows. |
+| [M4-T112](M4/M4-T112-signing-code-receipts.md) | Store immutable outcomes for exact guest verification operations | todo | `task/M4-T112-signing-code-receipts` | 0 | Serialize after 05440. Record only the exact scoped worker outcome. |
+| [M4-T113](M4/M4-T113-signing-driver-transaction.md) | Require a confirmed PostgreSQL commit before returning signing results | todo | `task/M4-T113-signing-driver-transaction` | 0 | Exercise commit handling before connecting any deployed lane. |
 
 ## Local verification environment
 
