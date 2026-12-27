@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T51-director-contact-history |
 | Base | milestone/M4 |
 | Depends on | T26, T43 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Record immutable protected T26 contact revisions and withdrawal. Preserve history when roles or memberships change. Serialize updates by company and person.
 
 - in_review — PR #443 at 9901bd0. Hosted run 52049514570 passed. Independent review assigned. Verify exact administrator grant, history integrity after withdrawal or revocation, tenant binding and all role tests.
+
+- changes_requested — Round 1 on PR #443. The documented company lock alone cannot protect against grant version changes without a role or scope change.
