@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T99-pdf-inspector-decoder |
 | Base | milestone/M4 |
 | Depends on | T29, T48, T74, T94 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Apply the single-frame lifetime rule to the T94 generator while testing the decoder.
 
 - in_progress — Decode the T94 private exchange and test both control frames in the T74 offline sandbox on x86-64 and arm64.
+
+- in_review — PR #481 at ac2c78e. Hosted run 52136995944 passed. Independent review assigned. Both native lanes of run 52136995930 passed the offline T94 controls. Review exact decoding, budgets and sandbox.
