@@ -130,11 +130,13 @@ contention with the same assignment and operation IDs. On rollback, the waiter
 preserves the earlier charges and records its own charge using a database clock
 reading after the writer's release marker.
 
-The workflow step has a four-minute deadline and records hosted elapsed time.
-Each database operation has a bounded timeout. A separate run forces a failure
-with the writer paused and the waiter blocked. The driver verifies that both
-runs remove their own container and temporary files. The suite uses the existing
-Docker and PostgreSQL configuration and AGPL-3.0-or-later repository licence.
+The race and its controlled-failure teardown took about 4 seconds in
+[hosted verification](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52044442658/job/160920605886).
+The step has a four-minute deadline and each database operation has a bounded
+timeout. The controlled failure pauses the writer and blocks the waiter before
+teardown. The driver verifies that both runs remove their own container and
+temporary files. The suite uses the existing Docker and PostgreSQL configuration
+and AGPL-3.0-or-later repository licence.
 
 The authorized service still needs integration tests for live authority and
 attempt rechecks, resend and downstream invalidation, code comparison, ingress
