@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #490 at 8cc0d12. Hosted run 52170637664 passed. Independent review assigned. Supabase exposes PUBLIC TEMP and 353 callable non-catalog routines. The full proof passed on the disposable cluster. T109 must address effective privileges.
 
 - changes_requested — Round 1 on PR #490. The inventory omits table maintenance and sequence privileges. Behavioral denials can mask unintended column grants.
+
+- changes_requested — Fix 1 assigned at 8cc0d12. Fix 1. Check the complete effective ACLs, including command exclusivity, from the catalog independently of RLS. Never issue destructive commands. Retain both isolated runs.
