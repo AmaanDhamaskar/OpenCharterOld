@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T79-envelope-review-commitment |
 | Base | milestone/M4 |
 | Depends on | T56, T66, T71, T77, T78 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Verify the full stored review before authorizing any delivery.
+
+- in_progress — Bind all immutable review facts to the T04 stored commitment. Verify both modes, secure send and linked consents.
