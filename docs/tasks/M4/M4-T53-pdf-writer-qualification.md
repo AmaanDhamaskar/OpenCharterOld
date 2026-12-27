@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T53-pdf-writer-qualification |
 | Base | milestone/M4 |
 | Depends on | T29, T39 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #444 at 5477c3f. Hosted run 52050919307 passed. Independent review assigned. Check the pinned dependency and licences, raw stream assertions, repeatability and Node 24 CommonJS qualification.
 
 - in_review — APPROVE. Hosted run 52050919307 passed. Round 1 approved. The pinned writer qualifies through its CommonJS entry on Node 24 for new synthetic input. Record remaining deployment gates in ADR 0028.
+
+- done — PR #444 squash-merged at 06e902d. Round 1 approved. The pinned writer qualifies through its CommonJS entry on Node 24 for new synthetic input. Record remaining deployment gates in ADR 0028.
