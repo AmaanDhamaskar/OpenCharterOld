@@ -55,6 +55,33 @@ open slot per invitation until consumption or revocation. This includes expired
 or exhausted rows so resends must retire the prior challenge explicitly.
 The challenge table has the same private access boundary as the invitation table.
 
+## Sessions
+
+The private `opencharter_private.signing_guest_sessions` table stores the
+opaque UUID locator from the `gs1` credential, its separate keyed verifier
+and the minimum control metadata. Select by the locator and the independently
+configured company. Verify the credential with the ADR 0034 helper against
+the exact scope, challenge UUID, locator and expiry. Store only the unique
+canonical 32-byte Base64url verifier. The session carries no bearer secret,
+email address, IP, event payload or document content.
+
+The tenant-qualified challenge reference binds the locator permanently to
+one exact successful challenge and its immutable invitation scope, including
+the review, assignment, purpose, attempt and credential versions. At issue,
+the invitation must have been consumed and still be free of supersession or
+revocation. The challenge must have been consumed, remain unrevoked and still
+be within its verification lifetime. An issued session has its own exclusive
+expiry, which may extend beyond those earlier redemption windows. Expiry is
+an integer UTC millisecond strictly after database-stamped issuance and at
+most fifteen minutes later. The authorized service further bounds it by the
+current assignment, envelope and applicable attempt deadlines.
+
+Each challenge reserves a single session for its entire history. The locator,
+challenge, verifier and issuance and expiry times are immutable. Revocation
+can apply before or after expiry and is irreversible. Revoked rows and their
+consumed challenges are retained. Browser and worker roles have no direct
+table access.
+
 ## Issuance, redemption and replacement contract
 
 The later authorized service must use the same lock order for issuance,
@@ -99,8 +126,28 @@ and the shared counter update together before returning the generic failure.
 On success, consume the challenge and create one fresh session bound to that
 exact successful challenge and scope in the same transaction. A failed session
 write rolls back consumption. Concurrent verification and resend requests must
-observe the committed prior result under the same locks. Recheck live authority
-and revocation at each protected use.
+observe the committed prior result under the same locks. Send the session cookie
+only after the transaction commits. Replacement requires fresh authorization
+and verification with a new invitation and code. When the new session commits,
+ensure that the prior session is revoked in the same transaction if it was
+still active. A replayed invitation or challenge cannot recover or replace a
+session.
+
+A stored session proves no current entitlement on its own. At each protected
+use, take the same scope locks, followed by the invitation, challenge and
+session locks in that order. Verify the credential under the current key and
+check `issued_at <= now < expires_at` using trusted time read under lock.
+Check session and challenge revocation, invitation supersession and revocation,
+the live grant, contact revision, stage, deadlines and the pinned attempt where
+applicable. Commit the required audit before protected release. Collect explicit
+electronic consent and a separate signature confirmation for signing actions.
+
+Keep the bearer credential in a dedicated Secure, HttpOnly, SameSite cookie
+with scope limited to the guest flow and a lifetime bounded by session expiry.
+Clear it when verification or authorization is lost. Use explicit POSTs and
+verify the expected origin and a session-bound CSRF token for state changes.
+Maintain guest session scope separately from Supabase Auth, workspace
+membership and room credentials.
 
 When reissuing, hold the same scope locks and perform replacement in one
 transaction. Supersede affected live invitations, invalidate every affected
