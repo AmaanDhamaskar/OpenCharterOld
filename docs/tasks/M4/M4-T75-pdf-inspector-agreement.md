@@ -1,0 +1,43 @@
+# M4-T75 Check the admitted standard PDF independently with pikepdf
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T75-pdf-inspector-agreement |
+| Base | milestone/M4 |
+| Depends on | T61, T74 |
+| Requirements | SIG-1, SIG-6, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Fail before drawing when the independent inspector disagrees with the exact validated T61 source snapshot.
+
+## Scope
+
+Only a private bounded inspector under apps/worker/src/signing/, its scripts/signing/ checks, T73 workflow and docs/signing-inspector.md. No production launcher, network, storage or changes to source admission.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Define a versioned private bounded exchange for a single source and the necessary T61 facts. Require the same document content and order. Reject malformed, ambiguous, incomplete, trailing and oversized data before use. No file paths or arbitrary options from input. Run the pinned pikepdf with recovery disabled. Reject syntax issues, warnings, encryption, unexpected object identities, disallowed structure and conflicting page order, effective boxes, rotation, resource or stream interpretation. Keep the T61 positive checks mandatory.
+- [ ] Check all pages and the exact permitted object set before success, preserving T29 and T48 budgets. Suppress parser messages, raw inputs and identifiers on every failure path. Document which checks are independent, the required upstream evidence and remaining renderer and isolation gates.
+- [ ] Exercise real T61 examples in the offline T74 runtime, including two pages, cropped rotated pages, shared resources and static text. Reject changed input, mismatched claims, syntax warnings, active content, extra revisions, oversized and partial frames. Assert the fixed failure surface and absence of content in diagnostics.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Require independent interpretation of the exact checked source before rendering.

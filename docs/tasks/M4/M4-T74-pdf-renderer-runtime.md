@@ -1,0 +1,43 @@
+# M4-T74 Qualify an offline Linux runtime for standard PDF rendering
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T74-pdf-renderer-runtime |
+| Base | milestone/M4 |
+| Depends on | T73 |
+| Requirements | SIG-1, SIG-6, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Exercise the actual worker prerequisites in a pinned disposable Linux environment before processing any user document.
+
+## Scope
+
+Only the T73 workflow, scripts/signing/ runtime image recipes and synthetic checks, docs/signing-renderer-runtime.md and proposed decision 0051. Follow ADR 0028 and docs/converter-sandbox.md. No image push, live worker, host policy changes or credentials.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Build from a verified immutable Linux base for native glibc hosts. Pin patched distribution Poppler utilities, font and fontconfig inputs and real qpdf CLI plus the T73 Python environment. Inventory provenance, notices and licensing. Reproduce the required standard-font mapping without user or network fonts. Record the supported profile and architecture evidence. Keep deployer security updates documented.
+- [ ] Run the verified tools in an offline test container without elevated capabilities or writable runtime, with non-root identity, bounded private scratch, process, memory, CPU, time and output limits and no checkout, host service or secret mounts. Use only synthetic PDFs. Exercise qpdf --check, pikepdf and pdftoppm at T48 resolution, verify the expected raster on static text and image controls and require fixed failures on warnings, missing tools or fonts and failed limits.
+- [ ] Record what the environment proves and the remaining separate deployment isolation checks, including unprivileged namespaces, seccomp, process cleanup and network denial. Do not relax isolation to make a test pass.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Exercise pinned renderer tools on offline synthetic controls.

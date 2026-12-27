@@ -1,0 +1,43 @@
+# M4-T73 Qualify the Python PDF inspector and its native dependencies
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T73-pdf-inspector-pins |
+| Base | milestone/M4 |
+| Depends on | T03, T57 |
+| Requirements | SIG-1, SIG-6, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give the standard-mode inspector a reproducible Python runtime with a verified qpdf version and a complete dependency and licence inventory.
+
+## Scope
+
+Qualification only in scripts/signing/, a separate read-only check workflow under .github/workflows/, docs/signing-inspector.md and proposed decision 0050. Follow ADR 0028. No production access, untrusted document processing, deploy or publishing.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Verify the current supported pikepdf and qpdf releases against official sources and ADR 0028, advisory status, compatible CPython and Linux glibc requirements. Pin the interpreter line and lock all wheels by exact version and SHA-256 for x86-64 and arm64 including transitives. Require the expected native library at runtime. Review wheel contents and licence obligations, including bundled native components, source availability and redistribution notices. List copyleft and unusual licences in the PR.
+- [ ] Use a disposable isolated environment, verified binary-only install without mutable resolution, least privilege, time and byte bounds, fixed origins and no cache publication. Test a clean static PDF and rejection of malformed input by the actual pinned inspector with recovery off and warnings treated as failure. Exercise mismatched hashes, versions and missing dependency. Never include parser output in diagnostics.
+- [ ] Run on the PR and relevant future changes. Keep checkout read-only with credentials persistence disabled and action versions pinned. Record exact native platforms exercised, commands and remaining isolation checks. If a proposed pin is unavailable document the evidence and agree a compatible alternative in the decision before any production use.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Qualify a locked Python inspector independently of any application parser.

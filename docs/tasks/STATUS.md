@@ -539,6 +539,10 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T70](M4/M4-T70-standard-pdf-frame.md) | Serialize encrypted standard PDFs for private storage | todo | `task/M4-T70-standard-pdf-frame` | 0 | Give each encrypted standard PDF a stable storage representation without changing authentication. |
 | [M4-T71](M4/M4-T71-reviewed-pdf-storage.md) | Store the exact encrypted sources and normalized review PDFs | todo | `task/M4-T71-reviewed-pdf-storage` | 0 | Keep encrypted originals and reviewed renditions distinct before authorizing delivery. |
 | [M4-T72](M4/M4-T72-race-image-retries.md) | Allow the PostgreSQL registry time to recover between checks | in_review | `task/M4-T72-race-image-retries` | 0 | PR #457 at 9142df2. Hosted run 52075985641 passed. Independent review assigned. Check the deadline, transient-only bounded backoff, exact pinned image inspection and all workflow gates. |
+| [M4-T73](M4/M4-T73-pdf-inspector-pins.md) | Qualify the Python PDF inspector and its native dependencies | todo | `task/M4-T73-pdf-inspector-pins` | 0 | Qualify a locked Python inspector independently of any application parser. |
+| [M4-T74](M4/M4-T74-pdf-renderer-runtime.md) | Qualify an offline Linux runtime for standard PDF rendering | todo | `task/M4-T74-pdf-renderer-runtime` | 0 | Exercise pinned renderer tools on offline synthetic controls. |
+| [M4-T75](M4/M4-T75-pdf-inspector-agreement.md) | Check the admitted standard PDF independently with pikepdf | todo | `task/M4-T75-pdf-inspector-agreement` | 0 | Require independent interpretation of the exact checked source before rendering. |
+| [M4-T76](M4/M4-T76-pdf-standard-render.md) | Rasterize the admitted source one checked page at a time | todo | `task/M4-T76-pdf-standard-render` | 0 | Turn admitted pages into bounded, independently checked RGB output. |
 
 ## Local verification environment
 
