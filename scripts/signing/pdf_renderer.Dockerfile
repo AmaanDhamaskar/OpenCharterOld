@@ -41,11 +41,20 @@ RUN --network=none --mount=type=bind,source=wheels,target=/wheels \
     rm "$resources/RNG2Schtrn.xsl" "$resources/XSD2Schtrn.xsl"; \
     rm -rf /opt/python/lib/python3.14/ensurepip /opt/python/lib/python3.14/site-packages/pip*
 
+FROM inspector-build AS qpdf-notices-build
+COPY qpdf/ /opt/qpdf/
+COPY --chmod=0444 pdf_renderer_qpdf.py /opt/qpdf-qualification.py
+RUN --network=none chmod -R a+rX /opt/qpdf
+WORKDIR /tmp
+USER 65532:65532
+RUN --network=none --mount=type=bind,source=qpdf.AppImage,target=/qpdf.AppImage \
+    /opt/python/bin/python3.14 -IB /opt/qpdf-qualification.py
+
 FROM system AS qualification
 COPY --from=inspector-build /opt/python /opt/python
 COPY --from=inspector-build /opt/inspector /opt/inspector
-COPY qpdf/ /opt/qpdf/
-RUN --network=none chmod -R a+rX /opt/qpdf
+COPY --from=qpdf-notices-build /opt/qpdf /opt/qpdf
+COPY --from=qpdf-notices-build /tmp/qpdf-notices /opt/qpdf/notices
 COPY --chmod=0444 qpdf-library pdf_renderer_fonts.conf pdf_renderer_probe.py pdf_inspector_pins.py pdf_inspector_probe.py /opt/probe/
 ENV PATH=/usr/bin:/bin \
     LD_LIBRARY_PATH=/opt/python/lib \

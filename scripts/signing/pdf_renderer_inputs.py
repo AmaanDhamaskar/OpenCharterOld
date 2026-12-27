@@ -39,6 +39,11 @@ QPDF_CLI = {
     "x86_64": (4050369, "97a6a97d983827e9e89694b02936c41bd832af0646a7dd0058825cb4f6da4f04"),
     "aarch64": (3881532, "4c727247c38776f1ba154322542e6c5f6b083a3dbfcbf61863d7fd3b570e328c"),
 }
+# The companion AppImages carry the notices omitted from the CLI ZIPs.
+QPDF_APPIMAGE = {
+    "x86_64": (9988600, "5f86501504079ce9dd3b63bbb8ad95a24a51e6b4bbb5760a98accd32811d3ab3"),
+    "aarch64": (9701896, "bd7a2db661f3c5f03b9eb2828bdfd44cfbb885ca87cc642d1091eb33c2ee8b12"),
+}
 SOURCE = Path(__file__).resolve().parent
 
 
@@ -82,15 +87,13 @@ def stage(work, architecture):
     run(["/usr/bin/unzip", "-q", bundle, "-d", qpdf], work, "Pinned qpdf extraction failed.")
     bundle.unlink()
 
-    inventory = []
-    for entry in sorted(qpdf.rglob("*")):
-        path = entry.relative_to(qpdf).as_posix()
-        if entry.is_symlink():
-            inventory.append(f"{path}->{entry.readlink()}")
-        elif entry.is_file():
-            with entry.open("rb") as source:
-                inventory.append(f"{path}={hashlib.file_digest(source, 'sha256').hexdigest()}")
-    print("::notice title=Pinned qpdf ZIP members::" + " ".join(inventory), flush=True)
+    size, digest = QPDF_APPIMAGE[architecture]
+    appimage = work / "qpdf.AppImage"
+    fetch(
+        f"https://github.com/qpdf/qpdf/releases/download/v{QPDF}/qpdf-{QPDF}-{architecture}.AppImage",
+        appimage, size, digest, release=True,
+    )
+    appimage.chmod(0o555)
 
     wheelhouse = work / "wheels"
     wheelhouse.mkdir()
@@ -100,6 +103,7 @@ def stage(work, architecture):
         "pdf_renderer.Dockerfile",
         "pdf_renderer_fonts.conf",
         "pdf_renderer_probe.py",
+        "pdf_renderer_qpdf.py",
         "pdf_inspector_pins.py",
         "pdf_inspector_probe.py",
     ):

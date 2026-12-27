@@ -28,6 +28,68 @@ FONTS = (
     ("Times-Italic", "NimbusRoman-Italic"), ("Times-BoldItalic", "NimbusRoman-BoldItalic"),
     ("Symbol", "StandardSymbolsPS"), ("ZapfDingbats", "D050000L"),
 )
+TEXT_WIDTH = 56
+TEXT_HEIGHT = 288
+# Top-left pixel offsets and fixed masks from the pinned Poppler/URW profile.
+# With antialiasing disabled, each # is black and all other pixels are white.
+TEXT_MASKS = (
+    (11, 7, (  # Courier
+        "##.##.", "#...#.", "#...#.", "#####.",
+        "#...#.", "#...#.", "##.###",
+    )),
+    (10, 27, (  # Courier-Bold
+        ".##.###", ".#...#.", ".#...#.", ".#####.",
+        ".#...#.", ".#...#.", "###.###",
+    )),
+    (11, 47, (  # Courier-Oblique
+        ".##..##", ".#...#.", ".#...#.", ".#####.",
+        ".#..#..", "#...#..", "##.###.",
+    )),
+    (10, 67, (  # Courier-BoldOblique
+        "..######", "..##..#.", "..#...#.", "..#####.",
+        "..#..##.", ".##..#..", "###.###.",
+    )),
+    (11, 85, (  # Helvetica
+        "#.....#", "#.....#", "#.....#", "#.....#", "#######",
+        "#.....#", "#.....#", "#.....#", "#.....#",
+    )),
+    (11, 105, (  # Helvetica-Bold
+        "##...##", "##...##", "##...##", "##...##", "#######",
+        "##...##", "##...##", "##...##", "##...##",
+    )),
+    (11, 125, (  # Helvetica-Oblique
+        "..#....##", "..#....#.", ".##....#.", ".#.....#.", ".#######.",
+        ".#....#..", ".#....#..", "#.....#..", "#.....#..",
+    )),
+    (11, 145, (  # Helvetica-BoldOblique
+        "..#....##", ".##....#.", ".##...##.", ".##...##.", ".#######.",
+        ".#....##.", "##....#..", "##...##..", "##...##..",
+    )),
+    (11, 166, (  # Times-Roman
+        "##...##", "##...#.", "##...#.", "##...#.",
+        "######.", "##...#.", "##...#.", "##...##",
+    )),
+    (11, 186, (  # Times-Bold
+        "##...##", "##...##", "##...##", "##...##",
+        "#######", "##...##", "##...##", "##...##",
+    )),
+    (11, 206, (  # Times-Italic
+        ".##...##", ".##...#.", ".#....#.", ".#...##.",
+        ".#####..", "#....#..", "#....#..", "#...##..",
+    )),
+    (10, 226, (  # Times-BoldItalic
+        "..##...##", "..##...##", "..##..##.", "..#...##.",
+        ".#######.", ".##...#..", ".##..##..", "##...##..",
+    )),
+    (11, 246, (  # Symbol
+        "..#....", "..##...", "..##...", ".#.##..",
+        ".#..#..", "#.####.", "#....#.", "#....##",
+    )),
+    (10, 267, (  # ZapfDingbats
+        "###........", ".##........", "...#.......",
+        "....#######", "####.#.....", "###...#....",
+    )),
+)
 MIB = 1024 * 1024
 MAX_DIAGNOSTIC = 8192
 
@@ -164,14 +226,14 @@ def stream(attributes, data):
     return b"<< " + attributes + f" /Length {len(data)} >>\nstream\n".encode() + data + b"\nendstream"
 
 
-def text_pdf():
+def text_pdf(*, latin_glyph="H"):
     fonts = []
     resources = []
     rows = []
     for index, (name, _) in enumerate(FONTS):
         resources.append(f"/F{index} {index + 5} 0 R")
         fonts.append(f"<< /Type /Font /Subtype /Type1 /BaseFont /{name} >>".encode())
-        glyph = "A" if name == "Symbol" else "!" if name == "ZapfDingbats" else "H"
+        glyph = "A" if name == "Symbol" else "!" if name == "ZapfDingbats" else latin_glyph
         rows.append(f"BT /F{index} 6 Tf 1 0 0 1 5 {137 - index * 10} Tm ({glyph}) Tj ET\n")
     return page(
         "0 0 28 144", "0 0 28 144", 0, f"<< /Font << {' '.join(resources)} >> >>".encode(),
@@ -183,6 +245,7 @@ RED = b"\xff\x00\x00"
 GREEN = b"\x00\xff\x00"
 BLUE = b"\x00\x00\xff"
 WHITE = b"\xff\xff\xff"
+BLACK = b"\x00\x00\x00"
 
 
 def image_pdf():
@@ -226,6 +289,17 @@ def check_font_mapping(document, work, env=None):
         require(row.split()[0] == name.encode() and row.split()[-1] == os.fsencode(FONT_DIR / f"{font}.otf"), "font_mapping")
 
 
+def check_text_pixels(pixels):
+    expected = bytearray(WHITE * TEXT_WIDTH * TEXT_HEIGHT)
+    for x, y, rows in TEXT_MASKS:
+        for row_index, row in enumerate(rows, start=y):
+            for column, pixel in enumerate(row, start=x):
+                if pixel == "#":
+                    start = (row_index * TEXT_WIDTH + column) * 3
+                    expected[start:start + 3] = BLACK
+    require(pixels == expected, "text_pixels")
+
+
 def check_text(document, work):
     check_font_mapping(document, work)
     absent = work / "fontless.conf"
@@ -235,23 +309,23 @@ def check_text(document, work):
         encoding="ascii",
     )
     rejects("font_inventory", check_font_mapping, document, work, {**os.environ, "FONTCONFIG_FILE": str(absent)})
-    width = 56
-    pixels = raster(document, work, width, 288)
-    for band in range(len(FONTS)):
-        mask = []
-        for y in range(band * 20, (band + 1) * 20):
-            start = (y * width + 8) * 3
-            row = pixels[start:start + 24 * 3]
-            mask.append(f"{int(''.join('1' if row[i:i + 3] != WHITE else '0' for i in range(0, len(row), 3)), 2):06x}")
-        print(f"Glyph mask {band} {''.join(mask)}.", flush=True)
-    regions = [0] * len(FONTS)
-    for index in range(0, len(pixels), 3):
-        if pixels[index:index + 3] != WHITE:
-            y, x = divmod(index // 3, width)
-            band = y // 20
-            require(band < len(FONTS) and 8 <= x < 32, "text_position")
-            regions[band] += 1
-    require(all(10 <= count <= 150 for count in regions), "text_pixels")
+    pixels = raster(document, work, TEXT_WIDTH, TEXT_HEIGHT)
+    check_text_pixels(pixels)
+
+    wrong_glyph = work / "wrong-glyph.pdf"
+    wrong_glyph.write_bytes(text_pdf(latin_glyph="M"))
+    check_font_mapping(wrong_glyph, work)
+    wrong_pixels = raster(wrong_glyph, work, TEXT_WIDTH, TEXT_HEIGHT)
+    rejects("text_pixels", check_text_pixels, wrong_pixels)
+
+    # Fill the Helvetica glyph's bounding box while preserving its placement.
+    block = bytearray(pixels)
+    x, y, rows = TEXT_MASKS[4]
+    width = len(rows[0])
+    for row in range(y, y + len(rows)):
+        start = (row * TEXT_WIDTH + x) * 3
+        block[start:start + width * 3] = BLACK * width
+    rejects("text_pixels", check_text_pixels, block)
 
 
 def check_pdfs(pikepdf, work):
@@ -292,7 +366,7 @@ def main():
     except (OSError, ImportError, KeyError, ValueError, IndexError):
         print("Renderer check failed (runtime_prerequisite).", file=sys.stderr)
         return 1
-    print("Offline renderer identity, limits, strict inspection, Base 14 text and RGB image controls passed.")
+    print("Offline renderer identity, limits, strict inspection, Base 14 glyph masks, wrong-raster denials and RGB image control passed.")
     return 0
 
 

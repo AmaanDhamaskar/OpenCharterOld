@@ -30,7 +30,9 @@ if ! timeout --kill-after=10s 360s prlimit --fsize=2097152:2097152 -- \
     printf '%s\n' 'Pinned Debian archive metadata integrity check failed.' >&2
   elif grep -Eq '^#[0-9]+ [0-9.]+ (E:|W:) .*snapshot\.debian\.org' "$scratch/build.log"; then
     printf '%s\n' 'Pinned Debian snapshot metadata or package download failed.' >&2
-  elif grep -q 'RUN --network=none --mount' "$scratch/build.log"; then
+  elif grep -Eq '^#[0-9]+ [0-9.]+ Pinned qpdf bundle qualification failed \([a-zA-Z0-9_+.-]+\)\.$' "$scratch/build.log"; then
+    grep -Eo 'Pinned qpdf bundle qualification failed \([a-zA-Z0-9_+.-]+\)\.' "$scratch/build.log" | head -n 1 >&2
+  elif grep -q 'RUN --network=none --mount=type=bind,source=wheels' "$scratch/build.log"; then
     printf '%s\n' 'Offline inspector installation or resource exclusion failed.' >&2
   else
     printf '%s\n' 'Pinned renderer image build failed.' >&2
@@ -57,8 +59,5 @@ if ! timeout --kill-after=5s 60s prlimit --fsize=16384:16384 -- \
   exit 1
 fi
 grep -Ex 'Debian package (poppler-utils|poppler-data|fontconfig|fonts-urw-base35) [0-9A-Za-z.+:~-]+\.' "$scratch/probe.log"
-grep -Fx 'Offline renderer identity, limits, strict inspection, Base 14 text and RGB image controls passed.' "$scratch/probe.log"
-while IFS= read -r line; do
-  printf '::notice title=Synthetic Base 14 ink mask::%s\n' "$line"
-done < <(grep -Ex 'Glyph mask [0-9]{1,2} [0-9a-f]{120}\.' "$scratch/probe.log")
+grep -Fx 'Offline renderer identity, limits, strict inspection, Base 14 glyph masks, wrong-raster denials and RGB image control passed.' "$scratch/probe.log"
 printf 'Qualified the offline renderer on native Linux %s.\n' "$architecture"
