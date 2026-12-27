@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T75-pdf-inspector-agreement |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T94, T99 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Compare T99 facts with an independent pikepdf reading of the actual PDF in both native offline lanes. Keep rendering disabled.
 
 - in_review — PR #484 at b0a2637. Hosted run 52143663826 passed. Independent review assigned. Inspector 52143663765 and CMS receipt 52143663778 passed on both architectures. Synthetic fixtures only until T82.
+
+- changes_requested — Round 1 on PR #484. Fully overridden boxes bypass the shape check. Repeated validation of one shared font can exhaust work for admitted inputs.
