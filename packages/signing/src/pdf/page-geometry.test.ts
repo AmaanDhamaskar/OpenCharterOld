@@ -14,7 +14,7 @@ function syntheticPdf(objects: readonly string[]): PdfValueReader {
   const xrefRows = ["0000000000 65535 f "];
   for (const [index, body] of objects.entries()) {
     xrefRows.push(String(text.length).padStart(10, "0") + " 00000 n ");
-    text += (index + 1) + " 0 obj\n" + body + "\nendobj\n";
+    text += `${index + 1} 0 obj\n${body}\nendobj\n`;
   }
   text += [
     "xref",
@@ -38,7 +38,7 @@ function flatPdf(
     const override = index === pageCount - 1 ? lastPageAttributes : "";
     return "<< /Type /Page /Parent 2 0 R " + override + " >>";
   });
-  const kids = leaves.map((_, index) => (index + 3) + " 0 R").join(" ");
+  const kids = leaves.map((_, index) => `${index + 3} 0 R`).join(" ");
   return syntheticPdf([
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [" +
