@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T49-pdf-source-structure |
 | Base | milestone/M4 |
 | Depends on | T39, T47 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate whole-file source policy from the later resource and operator profile.
 
 - in_progress — Check the static unsigned source structure across every dictionary. Keep the independent stream, resource and drawing checks for T50 and T59 through T61.
+
+- in_review — PR #453 at 0665835. Hosted run 52066917325 passed. Independent review assigned. Check structural role assignment, whole-file coverage, limits and denial of active features independent of later resource checks.
