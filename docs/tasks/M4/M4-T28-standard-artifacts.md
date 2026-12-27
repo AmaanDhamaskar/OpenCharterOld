@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T28-standard-artifacts |
 | Base | milestone/M4 |
 | Depends on | T07, T11, T29 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #459 at b13be31. Hosted run 52081089500 passed. Independent review assigned. Check purpose separation, size limits, authenticated context and format 1 recovery.
 
 - in_review — APPROVE. Hosted run 52081089500 passed. Round 1 approved. Distinct authenticated purposes preserve all five existing format 1 payloads.
+
+- done — PR #459 squash-merged at 4a65ac9. Round 1 approved. Distinct authenticated purposes preserve all five existing format 1 payloads.
