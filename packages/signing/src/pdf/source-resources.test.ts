@@ -154,10 +154,46 @@ describe("unsigned PDF source resource accounting", () => {
       [10, 9],
     ]);
     expect(pages.map(({ fonts }) => [...fonts])).toEqual([
-      [["F1", { baseFont: "Helvetica", encoding: "WinAnsiEncoding" }]],
-      [["F1", { baseFont: "Helvetica", encoding: "WinAnsiEncoding" }]],
-      [["F1", { baseFont: "Times-Roman", encoding: "WinAnsiEncoding" }]],
-      [["F1", { baseFont: "Times-Roman", encoding: "WinAnsiEncoding" }]],
+      [
+        [
+          "F1",
+          {
+            baseFont: "Helvetica",
+            encoding: "WinAnsiEncoding",
+            objectNumber: 0,
+          },
+        ],
+      ],
+      [
+        [
+          "F1",
+          {
+            baseFont: "Helvetica",
+            encoding: "WinAnsiEncoding",
+            objectNumber: 0,
+          },
+        ],
+      ],
+      [
+        [
+          "F1",
+          {
+            baseFont: "Times-Roman",
+            encoding: "WinAnsiEncoding",
+            objectNumber: 14,
+          },
+        ],
+      ],
+      [
+        [
+          "F1",
+          {
+            baseFont: "Times-Roman",
+            encoding: "WinAnsiEncoding",
+            objectNumber: 14,
+          },
+        ],
+      ],
     ]);
     expect(pages.map(({ images }) => [...images.keys()])).toEqual([
       ["Im0", "Alias"],

@@ -32,6 +32,7 @@ export type PdfPageGeometry = Readonly<{
   objectNumber: number;
   generation: 0;
   viewBox: Box;
+  boxesInMillionths: Readonly<{ media: Box; crop: Box; view: Box }>;
   rotation: Rotation;
   widthPoints: number;
   heightPoints: number;
@@ -196,6 +197,11 @@ function normalizePage(
     objectNumber: page.objectNumber,
     generation: page.generation,
     viewBox: Object.freeze(viewBox),
+    boxesInMillionths: Object.freeze({
+      media: Object.freeze(media),
+      crop: Object.freeze(crop),
+      view: Object.freeze([left, bottom, right, top] as const),
+    }),
     rotation,
     widthPoints: width / unitsPerPoint,
     heightPoints: height / unitsPerPoint,

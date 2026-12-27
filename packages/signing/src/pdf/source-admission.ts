@@ -52,16 +52,39 @@ type AdmittedSource = Readonly<
   }
 >;
 
-type SourceAdmission =
-  | Readonly<{ success: false; code: FailureCode }>
-  | Readonly<{
-      success: true;
-      mode: PdfSet["mode"];
-      documents: readonly AdmittedSource[];
-      totalBytes: number;
-      totalPages: number;
-      totalPixels: number;
-    }>;
+type AdmittedSourceSet = Readonly<{
+  success: true;
+  mode: PdfSet["mode"];
+  documents: readonly AdmittedSource[];
+  totalBytes: number;
+  totalPages: number;
+  totalPixels: number;
+}>;
+
+type FailedSourceAdmission = {
+  readonly success: false;
+  readonly code: FailureCode;
+};
+
+type SourceAdmission = AdmittedSourceSet | FailedSourceAdmission;
+
+const admittedSets = new WeakMap<
+  object,
+  { review: ReviewedPlan; signal?: AbortSignal }
+>();
+
+/** Only the completed result, checked review and original job qualify. */
+export function isAdmittedPdfSourceSet(
+  input: unknown,
+  review: ReviewedPlan,
+  signal?: AbortSignal,
+): input is AdmittedSourceSet {
+  const job =
+    input !== null && typeof input === "object"
+      ? admittedSets.get(input)
+      : undefined;
+  return job !== undefined && job.review === review && job.signal === signal;
+}
 
 function fail(code: FailureCode): SourceAdmission {
   return { success: false, code };
@@ -298,7 +321,7 @@ export async function admitPdfSourceSet(
       totalBytes += slot.byteLength;
       documents.push(Object.freeze({ ...slot, geometry, copyBytes }));
     }
-    return Object.freeze({
+    const admitted: AdmittedSourceSet = Object.freeze({
       success: true,
       mode: expected.mode,
       documents: Object.freeze(documents),
@@ -306,6 +329,8 @@ export async function admitPdfSourceSet(
       totalPages,
       totalPixels,
     });
+    admittedSets.set(admitted, { review, signal });
+    return admitted;
   } catch (error) {
     return admissionFailure(error, signal);
   }
