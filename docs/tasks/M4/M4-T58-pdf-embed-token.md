@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T58-pdf-embed-token |
 | Base | milestone/M4 |
 | Depends on | T19, T40, T54 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Embed the receipt-bound token only after the frozen candidate passes T40.
 
 - in_progress — Embed the authenticated issuer token on a private copy of the T54 snapshot. Compare all independent coverage evidence and unchanged bytes.
+
+- in_review — PR #451 at be6b59f. Hosted run 52062397494 passed. Independent review assigned. Verify ownership, limits, exact receipt-bound token insertion and byte-for-byte preservation of both covered ranges.
