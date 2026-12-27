@@ -115,22 +115,27 @@ patches for those revisions and meet the applicable LGPL library replacement,
 reverse-engineering permissions and corresponding-source requirements.
 Use the package-specific notices for file-level terms.
 
-The full wheel archives are build-only. The private installation excludes
-both unlicensed lxml extraction stylesheets, `RNG2Schtrn.xsl` and
-`XSD2Schtrn.xsl`, before any installed Python files enter the runtime
-layer. Reconcile the separate ISO/IEC 2015 schema notice, Schematron skeleton
-terms, statically linked LGPL libiconv relinking obligations, and any
-corresponding source or licence obligations before redistribution.
+The full wheel archives are available only in a read-only BuildKit bind
+mount. The private installation removes both unlicensed lxml extraction
+stylesheets, `RNG2Schtrn.xsl` and `XSD2Schtrn.xsl`, in the same offline build
+instruction that installs the wheels. The final stage copies the pruned
+installation. The native probe checks that neither resource exists in
+site-packages and that the separate ISO/IEC 2015 schema and Schematron
+skeleton notices remain present. Before any redistribution, reconcile the
+licences and corresponding sources, including relinking material for the
+statically linked LGPL libiconv.
 
 ## Deployment gates
 
-Keep this image for private synthetic checks. Before any release or user
-document processing, [T82](tasks/M4/M4-T82-inspector-dependency-update.md)
-must qualify a patched dependency set for the Pillow advisory and revisit the
-wheel and redistribution inventory. Deployers must track the distribution
-and upstream security advisories, update the base, signed package snapshot
-and native artifact pins together, and rerun both architectures. Preserve
-the corresponding sources, patches and notices for any distributed image.
+Keep this image for private synthetic checks. The native harness verifies
+that release staging rejects the current Pillow lock before any input is
+downloaded or written. User document processing remains gated on a compatible
+patched wheel set and the redistribution and deployment checks in
+[ADR 0055](decisions/0055-signing-inspector-dependency-update.md). Deployers must
+track distribution and upstream security advisories, update the base, signed
+package snapshot and native artifact pins together, and rerun both
+architectures. Preserve the corresponding sources, patches and notices for any
+distributed image.
 
 Qualification covers this Docker sandbox on hosted native runners. Test the
 actual service policy under a dedicated unprivileged worker account, using

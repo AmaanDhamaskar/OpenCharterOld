@@ -11,7 +11,10 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pdf_inspector_pins import CPYTHON, QPDF, VERSIONS
+from pdf_inspector_pins import (
+    CPYTHON, LXML_EXCLUDED_STYLESHEETS, LXML_SCHEMA, LXML_SKELETON, LXML_SKELETON_STYLESHEETS,
+    QPDF, VERSIONS,
+)
 from pdf_inspector_probe import MALFORMED, WARNINGS, fixture, inspect
 
 
@@ -186,10 +189,17 @@ def check_versions(work):
     }
     require(libraries == {expected_lib}, "pikepdf_qpdf_origin")
     require(pikepdf.__version__ == VERSIONS["pikepdf"] and pikepdf.__libqpdf_version__ == QPDF, "pikepdf_version")
-    require(not any(
-        any((site / "lxml").rglob(name))
-        for name in ("RNG2Schtrn.xsl", "XSD2Schtrn.xsl")
-    ), "excluded_lxml_resources")
+    require(etree.LIBXML_VERSION == (2, 14, 6) and etree.LIBXSLT_VERSION == (1, 1, 43), "lxml_native_versions")
+    require(not any(any(site.rglob(name)) for name in LXML_EXCLUDED_STYLESHEETS), "excluded_lxml_resources")
+    schema = (site / LXML_SCHEMA).read_bytes()
+    require(
+        b"ISO/IEC 2015" in schema and b"Permission is hereby granted" in schema
+        and b"THIS SCHEMA HAS BEEN MODIFIED" in schema,
+        "lxml_schema_notice",
+    )
+    for name in LXML_SKELETON_STYLESHEETS:
+        stylesheet = (site / LXML_SKELETON / name).read_bytes().lower()
+        require(b"copyright" in stylesheet and b"permission is" in stylesheet, "lxml_skeleton_notice")
     require(run_tool([QPDF_CLI, "--version"], work).splitlines()[0] == f"qpdf version {QPDF}".encode(), "qpdf_version")
     inventory = dict(line.split("\t")[:2] for line in Path("/usr/share/doc/renderer-packages.tsv").read_text().splitlines())
     for package in ("poppler-utils", "poppler-data", "fontconfig", "fonts-urw-base35"):

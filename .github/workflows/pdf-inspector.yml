@@ -18,6 +18,7 @@ on:
       - 'docs/signing-inspector.md'
       - 'docs/decisions/0028-signing-pdf-tools.md'
       - 'docs/decisions/0050-signing-inspector-runtime.md'
+      - 'docs/decisions/0055-signing-inspector-dependency-update.md'
   push:
     branches: [main, 'milestone/**']
     paths:
@@ -36,6 +37,7 @@ on:
       - 'docs/signing-inspector.md'
       - 'docs/decisions/0028-signing-pdf-tools.md'
       - 'docs/decisions/0050-signing-inspector-runtime.md'
+      - 'docs/decisions/0055-signing-inspector-dependency-update.md'
 
 permissions:
   contents: read
@@ -67,6 +69,13 @@ jobs:
           node-version: '24.23.0'
           package-manager-cache: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Recheck public Pillow advisory, release and provenance records
+        if: matrix.architecture == 'x86_64'
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          CPYTHON: ${{ steps.python.outputs.python-path }}
+        run: env -i PATH=/usr/bin:/bin "$CPYTHON" -IB scripts/signing/pdf_inspector_release_records.py
       - name: Install frozen synthetic fixture dependencies
         timeout-minutes: 3
         run: pnpm --filter @opencharter/signing install --frozen-lockfile

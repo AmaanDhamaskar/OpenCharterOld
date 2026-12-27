@@ -39,6 +39,7 @@ RUN --network=none --mount=type=bind,source=wheels,target=/wheels \
     "$py" -IB -m pip --isolated --disable-pip-version-check uninstall --yes pip; \
     resources=/opt/inspector/lib/python3.14/site-packages/lxml/isoschematron/resources/xsl; \
     rm "$resources/RNG2Schtrn.xsl" "$resources/XSD2Schtrn.xsl"; \
+    test -z "$(find /opt/inspector -name RNG2Schtrn.xsl -o -name XSD2Schtrn.xsl)"; \
     rm -rf /opt/python/lib/python3.14/ensurepip /opt/python/lib/python3.14/site-packages/pip*
 
 FROM inspector-build AS qpdf-notices-build

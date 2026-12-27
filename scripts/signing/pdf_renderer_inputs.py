@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pdf_inspector_pins import ARCHITECTURES, QPDF, WHEELS
+from pdf_inspector_pins import ARCHITECTURES, QPDF, RELEASE_PILLOW_SHA256, WHEELS
 from pdf_inspector_qualification import (
     CURL, READELF, QualificationFailure, check_host, install_wheel_files, require_bounded_curl, run,
 )
@@ -236,8 +236,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("architecture", choices=ARCHITECTURES)
+    parser.add_argument("--release", action="store_true", help="Require a qualified lock before staging.")
     options = parser.parse_args()
     try:
+        if options.release and RELEASE_PILLOW_SHA256 != {
+            architecture: WHEELS[("pillow", architecture)].sha256 for architecture in ARCHITECTURES
+        }:
+            raise QualificationFailure("Release staging blocked: Pillow remediation is unqualified.")
         architecture, _ = check_host(options.architecture)
         work = options.directory.resolve(strict=True)
         os.umask(0o077)

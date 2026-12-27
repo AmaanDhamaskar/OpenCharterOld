@@ -161,7 +161,10 @@ def main(library, expected_qpdf, kind):
     for module in (packaging, pikepdf, etree, _imaging):
         if not Path(module.__file__).resolve().is_relative_to(site):
             return IDENTITY_FAILURE
-    if pikepdf.__version__ != VERSIONS["pikepdf"] or pikepdf.__libqpdf_version__ != expected_qpdf:
+    if (
+        pikepdf.__version__ != VERSIONS["pikepdf"] or pikepdf.__libqpdf_version__ != expected_qpdf
+        or etree.LIBXML_VERSION != (2, 14, 6) or etree.LIBXSLT_VERSION != (1, 1, 43)
+    ):
         return IDENTITY_FAILURE
     expected_path = str(site / library)
     with Path("/proc/self/maps").open(encoding="utf-8") as maps:
