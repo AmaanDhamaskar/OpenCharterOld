@@ -55,7 +55,8 @@ export async function candidateFixture() {
   return packagePdf(pdf, coverage);
 }
 
-async function sealExpectation(der: Buffer) {
+async function sealExpectation(input: unknown) {
+  const der = decode(input, PDF_SEAL_DER_CAPACITY);
   const issued = await encodeIssuedSealReservation(profile, der);
   assert(issued);
   return { ...issued, validatedDer: der };
@@ -67,10 +68,8 @@ export async function embedFixtures(
   secondInput: unknown,
 ) {
   const candidate = decode(candidateInput, maxFixture);
-  const first = await sealExpectation(decode(firstInput, PDF_SEAL_DER_CAPACITY));
-  const second = await sealExpectation(
-    decode(secondInput, PDF_SEAL_DER_CAPACITY),
-  );
+  const first = await sealExpectation(firstInput);
+  const second = await sealExpectation(secondInput);
   const reader = new PdfValueReader(candidate);
   const blank = await verifyCandidatePdfSealCoverage(reader);
 
@@ -167,14 +166,14 @@ export async function receiptFixtures(
   verifiedLeaf: unknown,
   coveredSha256: unknown,
 ) {
-  assert(typeof verifiedLeaf === "string" && /^[0-9a-f]{64}$/.test(verifiedLeaf));
-  assert(typeof coveredSha256 === "string" && /^[0-9a-f]{64}$/.test(coveredSha256));
+  assert(typeof verifiedLeaf === "string");
+  assert(typeof coveredSha256 === "string");
+  assert(/^[0-9a-f]{64}$/.test(verifiedLeaf));
+  assert(/^[0-9a-f]{64}$/.test(coveredSha256));
   const original = decode(originalInput, maxFixture);
   const replacement = decode(replacementInput, maxFixture);
-  const first = await sealExpectation(decode(firstInput, PDF_SEAL_DER_CAPACITY));
-  const second = await sealExpectation(
-    decode(secondInput, PDF_SEAL_DER_CAPACITY),
-  );
+  const first = await sealExpectation(firstInput);
+  const second = await sealExpectation(secondInput);
 
   const slot = {
     companyId: id(10),
@@ -279,7 +278,12 @@ export async function receiptFixtures(
       fileSha256: coverage.fileSha256,
       tokenSha256: coverage.tokenSha256,
     };
-    return matchPdfIssuanceEvidence(selection, target.receipt, completion, measured);
+    return matchPdfIssuanceEvidence(
+      selection,
+      target.receipt,
+      completion,
+      measured,
+    );
   }
 
   const expected = { issuanceBinding: "match", wholeFile: "match" };
@@ -290,7 +294,10 @@ export async function receiptFixtures(
   const substitute = await store(replacement, firstRecord, id(42));
   assert(authentic.frameSha256 !== substitute.frameSha256);
   assert(firstRecord.receipt.tokenSha256 !== secondRecord.receipt.tokenSha256);
-  assert.deepEqual(await retrieve(authentic, firstRecord, original, first), expected);
+  assert.deepEqual(
+    await retrieve(authentic, firstRecord, original, first),
+    expected,
+  );
   assert.deepEqual(
     await retrieve(ownReplacement, secondRecord, replacement, second),
     expected,
@@ -300,5 +307,8 @@ export async function receiptFixtures(
     code: "verification_failed",
     message: "verification_failed",
   });
-  assert.deepEqual(await retrieve(authentic, firstRecord, original, first), expected);
+  assert.deepEqual(
+    await retrieve(authentic, firstRecord, original, first),
+    expected,
+  );
 }

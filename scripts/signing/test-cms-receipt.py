@@ -23,6 +23,7 @@ import time
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import certificate_test_support as isolation
 import pdfbox_runtime as runtime
@@ -118,7 +119,7 @@ def private_runner(cms, work, args, data=None, fds=(), *, result_output=False,
 
 def test_writer_pipe(work):
     sentinel = b"fictional-writer-diagnostic-control"
-    for response, seconds in ((b"", 0.5), (b"x" * 4097, 5)):
+    for size, seconds in ((0, 0.5), (4097, 5)):
         children = []
         spawn = subprocess.Popen
 
@@ -131,14 +132,14 @@ def test_writer_pipe(work):
             sys.executable, "-I", "-c",
             "import os, signal, sys; os.write(2, b'" + sentinel.decode("ascii") + "'); "
             "os.write(1, b'x' * int(sys.argv[1])); signal.pause()",
-            str(len(response)),
+            str(size),
         ]
         with patch.object(writer, "WRITER_SECONDS", seconds), \
              patch.object(writer, "MAX_RESPONSE", 4096), \
              patch.object(writer.subprocess, "Popen", side_effect=capture):
             try:
                 writer._read_private_response(command, work)
-            except runtime.QualificationFailure as error:
+            except (runtime.QualificationFailure, cms.QualificationFailure) as error:
                 require(str(error) == writer.WRITER_FAILURE, "Unsafe writer failure diagnostic.")
             else:
                 raise isolation.ControlFailure("Writer pipe accepted a stalled or oversized response.")
@@ -277,8 +278,7 @@ def verify_tampering(cms, cli, run, reader, work, records, original, coverage, l
     require(pdf_bytes(records["appended"]).startswith(original), "Appended control changed the original.")
 
 
-def qualify(prefix, javac, jre, jars, work):
-    cms = cms_support()
+def qualify(cms, prefix, javac, jre, jars, work):
     setup = isolation.load_setup()
     cms.test_collector_controls(setup)
     cms.test_private_channels()
@@ -293,7 +293,7 @@ def qualify(prefix, javac, jre, jars, work):
             [node, "--max-old-space-size=128", DIRECTORY / "cms-receipt-fixtures.mjs", action],
             request, result_output=True, node=True,
         )
-        require(result.returncode == 0, "Node CMS receipt fixture failed.")
+        require(result.returncode == 0, f"Node CMS receipt fixture failed: {action}.")
         return result.stdout
 
     candidate = json.loads(node_fixture("candidate"))
@@ -303,7 +303,7 @@ def qualify(prefix, javac, jre, jars, work):
             "Independent reader rejected the frozen PDF candidate.")
     content = covered_bytes(pdf, blank)
     digest = hashlib.sha256(content).digest()
-    protected = partial(run, digests=cms.digest_sentinels(digest))
+    protected = partial(run, digests=(*cms.digest_sentinels(digest), b"%PDF-", b"JVBERi0"))
     leaf, first, second = issue(cms, prefix, work, digest, protected)
     cli = prefix / "bin" / "openssl"
 
@@ -346,10 +346,12 @@ def main():
     parser.add_argument("--work-parent", type=Path, default=Path("/tmp"))
     options = parser.parse_args()
 
+    cms = cms_support()
+
     def exercise():
         try:
             prefix = options.openssl.resolve(strict=True)
-            runtime.qualify(options.work_parent, options.javac, partial(qualify, prefix))
+            runtime.qualify(options.work_parent, options.javac, partial(qualify, cms, prefix))
         except runtime.QualificationFailure as error:
             raise isolation.ControlFailure(str(error)) from None
 
