@@ -37,11 +37,17 @@ and successful finalization.
 
 The chain gives Governance and signing the same stable identity and immutable
 review references. The latest numbered row is the single source of truth for
-eligibility, including after withdrawal. T55 defines the canonical committed
-requirements and T56 links exact reviews and assignments. Signing completion
-will reference the exact chain entry. M5 can use the consent identity and
-closure receipt in the Governance record. Sensitive content stays within the
-protected document and signing paths.
+eligibility, including after withdrawal. [T55](../tasks/M4/M4-T55-consent-requirements.md)
+declares the exact director pair and source mode and count.
+[T65](../tasks/M4/M4-T65-consent-source-versions.md) pins the complete set of
+exact source versions, including a private SHA-256 binding of the exact
+randomized authenticated ciphertext payload for each sealed upload.
+[T66](../tasks/M4/M4-T66-consent-revision-commitment.md) defines the canonical
+approval commitment and verifies the independently resolved bindings.
+[T56](../tasks/M4/M4-T56-consent-review-links.md) links exact reviews and
+assignments. Signing completion will reference the exact chain entry. M5 can
+use the consent identity and closure receipt in the Governance record.
+Sensitive content stays within the protected document and signing paths.
 
 ## Alternatives considered
 

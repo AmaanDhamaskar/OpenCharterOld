@@ -25,8 +25,8 @@ pending revision after that withdrawal. A retired revision ID remains reserved
 within the tenant. Timestamps can coincide. The revision number determines
 order.
 
-Treat the commitment as private. The requirements integration defines the
-canonical, versioned content representation for the exact company, approval,
+Treat the commitment as private. [T66](tasks/M4/M4-T66-consent-revision-commitment.md) defines the canonical,
+versioned content representation for the exact company, approval,
 subject and revision. It commits the approved consent content, the required
 director appointment and person bindings, and the exact approved source
 versions. Persist the commitment with the pending revision and use it to check
@@ -69,9 +69,13 @@ logging or responding.
 
 ## Signing and Governance handoff
 
-[T55](tasks/M4/M4-T55-consent-requirements.md) binds exactly two distinct
-director appointments and people and the approved documents and versions to
-this exact approval revision. [T56](tasks/M4/M4-T56-consent-review-links.md)
+[T55](tasks/M4/M4-T55-consent-requirements.md) declares the exact director
+appointments and people and the source mode and count. [T65](tasks/M4/M4-T65-consent-source-versions.md)
+pins each document and exact version to that declaration. Persist the pending
+revision, declaration and complete [source set](signing-consent-requirements.md#exact-source-bindings)
+and the restricted audit together. [T66](tasks/M4/M4-T66-consent-revision-commitment.md)
+verifies the commitment against independently resolved content and bindings
+before signing use. [T56](tasks/M4/M4-T56-consent-review-links.md)
 binds that revision to an immutable envelope review with one assignment and
 authentic contact binding per required director. The service resolves current
 contacts and appointments independently and checks the full [T27 roster
