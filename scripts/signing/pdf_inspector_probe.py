@@ -1,8 +1,10 @@
 """Private child process for the fixed synthetic PDF inspector probes."""
 
+import ctypes
 from importlib import metadata
 import io
 from pathlib import Path
+import re
 import socket
 import sys
 import sysconfig
@@ -18,6 +20,7 @@ MALFORMED = 3
 WARNINGS = 4
 MISSING_DEPENDENCY = 5
 UNEXPECTED = 6
+HOST_FRIBIDI = 7
 MAX_INPUT = 4096
 
 
@@ -31,6 +34,50 @@ def socket_creation_blocked():
             endpoint.close()
         return False
     return True
+
+
+def mapped_libraries(stem):
+    with Path("/proc/self/maps").open(encoding="utf-8") as maps:
+        return {
+            Path(line.split(maxsplit=5)[-1].rstrip("\n"))
+            for line in maps if f"/{stem}.so" in line
+        }
+
+
+def pillow_inventory():
+    if sys.prefix == sys.base_prefix or not socket_creation_blocked():
+        return UNEXPECTED
+    if mapped_libraries("libfribidi"):
+        return IDENTITY_FAILURE
+    from PIL import _imaging, _imagingft
+
+    site = Path(sysconfig.get_path("platlib"))
+    if any(
+        not Path(module.__file__).resolve().is_relative_to(site)
+        for module in (_imaging, _imagingft)
+    ):
+        return IDENTITY_FAILURE
+    if (
+        _imaging.zlib_ng_version != "2.3.3"
+        or re.fullmatch(r"1\.\d+(?:\.\d+){0,2}", _imaging.zlib_version) is None
+    ):
+        return IDENTITY_FAILURE
+    raqm_version = ctypes.CDLL(_imagingft.__file__).raqm_version_string
+    raqm_version.argtypes = ()
+    raqm_version.restype = ctypes.c_char_p
+    if raqm_version() != b"0.11.0":
+        return IDENTITY_FAILURE
+    zlib = mapped_libraries("libz")
+    if len(zlib) != 1 or any(path.is_relative_to(site) for path in zlib):
+        return IDENTITY_FAILURE
+    fribidi = mapped_libraries("libfribidi")
+    if any(path.is_relative_to(site) for path in fribidi):
+        return IDENTITY_FAILURE
+    if _imagingft.HAVE_FRIBIDI:
+        if len(fribidi) != 1 or _imagingft.raqm_version != "0.11.0":
+            return IDENTITY_FAILURE
+        return HOST_FRIBIDI
+    return IDENTITY_FAILURE if fribidi or _imagingft.HAVE_RAQM else 0
 
 
 def fixture(kind):
@@ -131,4 +178,6 @@ def main(library, expected_qpdf, kind):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--pillow-inventory"]:
+        sys.exit(pillow_inventory())
     sys.exit(main(*sys.argv[1:]))

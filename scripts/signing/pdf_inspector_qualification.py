@@ -6,6 +6,7 @@ from dataclasses import replace
 import ensurepip
 import errno
 import hashlib
+import json
 import os
 from pathlib import Path
 import platform
@@ -14,6 +15,7 @@ import resource
 import signal
 import subprocess
 import sys
+import sysconfig
 import tempfile
 from zipfile import BadZipFile, ZipFile
 
@@ -27,8 +29,21 @@ from pdf_inspector_pins import (  # noqa: E402
 
 
 CURL = "/usr/bin/curl"
+READELF = "/usr/bin/readelf"
 PROBE = DIRECTORY / "pdf_inspector_probe.py"
 MIB = 1024 * 1024
+PILLOW_LIBRARIES = {
+    "libXau", "libavif", "libbrotlicommon", "libbrotlidec", "libfreetype",
+    "libharfbuzz", "libjpeg", "liblcms2", "liblzma", "libopenjp2", "libpng16",
+    "libsharpyuv", "libtiff", "libwebp", "libwebpdemux", "libwebpmux",
+    "libxcb", "libzstd",
+}
+PILLOW_SBOM_COMPONENTS = {
+    ("raqm", "0.11.0", "MIT"),
+    ("fribidi-shim", "1.x", "MIT-CMU"),
+    ("FriBiDi", "1.0.17", "LGPL-2.1-or-later"),
+    ("zlib", "2.3.3", "Zlib"),
+}
 
 
 class QualificationFailure(Exception):
@@ -123,9 +138,10 @@ def run(command, work, failure, *, seconds=20, expected=0, offline=True, capture
                     child.wait()
     except (OSError, subprocess.SubprocessError) as error:
         raise QualificationFailure(failure) from error
-    if child.returncode != expected:
+    expected_codes = expected if isinstance(expected, tuple) else (expected,)
+    if child.returncode not in expected_codes:
         raise QualificationFailure(failure)
-    return stdout
+    return stdout if capture else child.returncode
 
 
 def require_bounded_curl(work):
@@ -154,6 +170,36 @@ def verify_wheel(path, pin):
         raise WheelHashMismatch("A wheel SHA-256 did not match the lock.")
 
 
+def check_pillow_wheel(archive, members, dist_info):
+    libraries = {
+        member.removeprefix("pillow.libs/").split("-", 1)[0]
+        for member in members if member.startswith("pillow.libs/") and not member.endswith("/")
+    }
+    if libraries != PILLOW_LIBRARIES:
+        raise QualificationFailure("Pillow shared-library inventory differs from the documented inventory.")
+
+    sboms = [
+        member for member in members
+        if member.startswith(f"{dist_info}sboms/") and member.endswith(".cdx.json")
+    ]
+    if len(sboms) != 1 or archive.getinfo(sboms[0]).file_size > MIB:
+        raise QualificationFailure("Expected the bounded Pillow wheel SBOM.")
+    try:
+        components = {
+            (component.get("name"), component.get("version"), item.get("license", {}).get("id"))
+            for component in json.loads(archive.read(sboms[0]))["components"]
+            for item in component.get("licenses", ())
+        }
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        raise QualificationFailure("Could not read the expected Pillow wheel SBOM.") from error
+    if not PILLOW_SBOM_COMPONENTS <= components:
+        raise QualificationFailure("Expected the Raqm, FriBiDi and zlib build entries in the Pillow SBOM.")
+
+    notice = archive.getinfo(f"{dist_info}licenses/LICENSE")
+    if notice.file_size > MIB or b"\nRAQM\n" not in archive.read(notice):
+        raise QualificationFailure("Expected the Raqm notice in the combined Pillow licence.")
+
+
 def install_wheel_files(architecture, wheelhouse, work):
     require_bounded_curl(work)
     lines = []
@@ -173,13 +219,15 @@ def install_wheel_files(architecture, wheelhouse, work):
                 pass
             else:
                 raise QualificationFailure("Wheel hash rejection control failed.")
-        base = f"{name}-{version}.dist-info/licenses/"
+        dist_info = f"{name}-{version}.dist-info/"
         with ZipFile(path) as archive:
             members = set(archive.namelist())
-            if any(base + notice not in members for notice in NOTICES[name]):
+            if any(f"{dist_info}licenses/{notice}" not in members for notice in NOTICES[name]):
                 raise QualificationFailure(f"Expected wheel notices are missing for {name}.")
             if pin.qpdf_library and pin.qpdf_library not in members:
                 raise QualificationFailure("Expected qpdf library is missing from the wheel.")
+            if name == "pillow":
+                check_pillow_wheel(archive, members, dist_info)
         lines.append(f"{name}=={version} --hash=sha256:{pin.sha256}")
     requirements = work / "requirements.txt"
     requirements.write_text("\n".join(lines) + "\n", encoding="ascii")
@@ -214,6 +262,44 @@ def smoke(python, architecture, work):
         (work / "lxml-missing").rename(dependency)
 
 
+def qualify_pillow(python, work):
+    site = work / "venv/lib/python3.14/site-packages"
+    suffix = sysconfig.get_config_var("EXT_SUFFIX")
+    imaging = site / "PIL" / f"_imaging{suffix}"
+    imaging_ft = site / "PIL" / f"_imagingft{suffix}"
+
+    def read_elf(option, extension):
+        return run(
+            [READELF, option, "--wide", extension], work,
+            "Could not inspect the pinned Pillow ELF extension.",
+            seconds=5, capture=True,
+        )
+
+    needed = rb"\(NEEDED\)[^\n]*\[([^\]]+)\]"
+    font_libraries = re.findall(needed, read_elf("--dynamic", imaging_ft))
+    if any(b"libraqm" in library or b"libfribidi" in library for library in font_libraries):
+        raise QualificationFailure("Pillow directly links a separate Raqm or FriBiDi library.")
+    symbols = {
+        fields[-1]
+        for line in read_elf("--dyn-syms", imaging_ft).splitlines()
+        if len(fields := line.split()) >= 8 and fields[-2] != b"UND"
+    }
+    if not {b"raqm_version_string", b"load_fribidi"} <= symbols:
+        raise QualificationFailure("Pillow's compiled Raqm or FriBiDi loader symbol is missing.")
+    if b"libz.so.1" not in re.findall(needed, read_elf("--dynamic", imaging)):
+        raise QualificationFailure("Expected Pillow to link the system libz.so.1 ABI.")
+
+    outcome = run(
+        [python, "-IB", "-W", "error", PROBE, "--pillow-inventory"], work,
+        "Pillow runtime native dependency check failed.", expected=(0, 7),
+    )
+    print("Verified Pillow wheel inventory, Raqm 0.11.0, FriBiDi loader and host zlib.")
+    if outcome == 7:
+        print("Pillow loaded the optional host FriBiDi library.")
+    else:
+        print("Pillow ran without the optional host FriBiDi library.")
+
+
 def qualify(work, architecture):
     wheelhouse = work / "wheels"
     wheelhouse.mkdir()
@@ -232,6 +318,7 @@ def qualify(work, architecture):
     ], work, "Binary-only installation failed.", seconds=45)
     run([*pip, "check"], work, "Locked runtime dependency check failed.")
     run([*pip, "uninstall", "--yes", "pip"], work, "Installer removal failed.")
+    qualify_pillow(python, work)
     smoke(python, architecture, work)
 
 

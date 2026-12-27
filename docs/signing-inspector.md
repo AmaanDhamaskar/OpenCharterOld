@@ -10,8 +10,8 @@ remain gated by [ADR 0050](decisions/0050-signing-inspector-runtime.md).
 
 Use standard CPython **3.14.11** and its bundled pip **26.3**. The common wheel
 baseline is Linux with glibc **2.28** or newer. Local runs need an unprivileged
-user, `/proc/self/maps`, the system `libseccomp.so.2`, curl and libcurl 8.4.0 or
-newer, and the normal system TLS trust store. The Ubuntu 24.04 lanes use the
+user, `/proc/self/maps`, the system `libseccomp.so.2`, GNU `readelf` from
+binutils, curl and libcurl 8.4.0 or newer, and the normal system TLS trust store. The Ubuntu 24.04 lanes use the
 upstream GitHub Actions CPython binaries. [CPython source](https://github.com/python/cpython/tree/v3.14.11) · [CPython binary release](https://github.com/actions/python-versions/releases/tag/3.14.11-48195171397)
 
 ```bash
@@ -42,6 +42,15 @@ single-page PDF to pass strict opening and syntax checks and the native QPDFJob
 and the syntax-warning fixture to fail with their respective outcomes. Controls check a
 wrong wheel hash, wrong qpdf and distribution versions, and a missing lxml import.
 
+Both native lanes also compare the verified Pillow wheel's shared-library members
+with the documented inventory and check its combined licence and SBOM. Offline
+ELF checks confirm Raqm and the FriBiDi loader are defined in `PIL._imagingft`
+and check the shared libraries required by `PIL._imagingft` and `PIL._imaging`.
+The offline import probe verifies Raqm's native version, compares Pillow's
+compression build and runtime versions, and verifies the loaded library
+locations through `/proc/self/maps`. It reports whether the loader found a host
+FriBiDi library using fixed messages.
+
 Each subprocess starts with a minimal environment, disabled privilege escalation,
 closed inherited file descriptors, discarded diagnostics and limits on CPU, elapsed time,
 memory and file size. Once wheel files are fetched, seccomp blocks socket creation and
@@ -54,7 +63,7 @@ parser messages. Scratch is private and removed after each run.
 | Artifact | Components and licence |
 | --- | --- |
 | pikepdf 10.19.0 | MPL-2.0, with the embedded BSD-3-Clause nanobind binding runtime. The wheel includes qpdf 12.4.4 (Apache-2.0), libjpeg-turbo 1.5.3-14.el8_10 (IJG, BSD-3-Clause and Zlib), and PDF/A data under CC-BY-4.0 (veraPDF profiles), Zlib (sRGB ICC) and MIT (pdfminer.six table). |
-| Pillow 13.0.0 | MIT-CMU. The Linux wheel ships native libraries for JPEG, AVIF, WebP, TIFF, PNG, JPEG 2000, FreeType, HarfBuzz, Little CMS, Brotli, XZ, Zstandard and X11 transport. See the native inventory below. |
+| Pillow 13.0.0 | MIT-CMU with the vendored pythoncapi-compat header (0BSD). See below for shared libraries, compiled-in code, build inputs and optional host libraries. |
 | lxml 6.2.1 | BSD-3-Clause, with ElementTree and PSF-licensed code and Schematron resource notices. The Linux wheels statically link libxml2 2.14.6 and libxslt/libexslt 1.1.43 (MIT), zlib 1.4 (Zlib), and GNU libiconv 1.18 (LGPL-2.1-or-later library). The release recipe applies upstream security backports. |
 | packaging 26.4 | Apache-2.0 or BSD-2-Clause, pure Python. |
 | CPython 3.14.11 and installer | PSF-2.0 and CPython's third-party notices. Its bundled MIT pip 26.3 and vendored installer components are used in scratch only. |
@@ -72,9 +81,9 @@ copies and derivations, and include the specified ISO/IEC 19757-3 modification
 notice in modified copies. The Schematron skeleton stylesheets in
 `iso-schematron-xslt1/` carry their own notices. [Tagged wheel configuration](https://github.com/lxml/lxml/blob/lxml-6.2.1/setup.py#L82-L87) · [lxml resource inventory](https://github.com/lxml/lxml/blob/lxml-6.2.1/LICENSES.txt#L24-L36) · [ISO/IEC schema notice](https://github.com/lxml/lxml/blob/lxml-6.2.1/src/lxml/isoschematron/resources/rng/iso-schematron.rng#L2-L27)
 
-The Pillow Linux wheel member lists match on both architectures by component.
-Auditwheel renames the shared libraries. The versions below come from the tagged
-build recipe and the wheel SBOM.
+The pinned x86-64 and arm64 Pillow wheels have the same bundled shared-library
+inventory by component. Auditwheel renames the shared libraries. The versions
+below come from the tagged build recipe, source notices and wheel SBOM.
 
 | Pillow native component | Version and terms |
 | --- | --- |
@@ -82,14 +91,40 @@ build recipe and the wheel SBOM.
 | libavif, AOM, dav1d and libyuv | libavif 1.4.2, AOM 3.14.1, dav1d 1.5.3 and libyuv at upstream `644251f25`. BSD-2-Clause or BSD-3-Clause per component, with the AOM patent terms. |
 | libwebp, libwebpdemux, libwebpmux and libsharpyuv | 1.6.0, BSD-3-Clause and WebP patent terms. The AVIF build also uses the tagged libsharpyuv source. |
 | libtiff, libpng and OpenJPEG | libtiff 4.7.2 (libtiff licence), libpng 1.6.58 (libpng-2.0), OpenJPEG 2.5.4 (BSD-2-Clause). |
-| FreeType, HarfBuzz and Little CMS | FreeType 2.14.3 (FreeType licence or GPL-2.0-or-later), HarfBuzz 14.5.0 (MIT and data notices), Little CMS 2.19.1 (MIT). |
+| FreeType, HarfBuzz and Little CMS | FreeType 2.14.3 (FreeType licence or GPL-2.0-or-later), HarfBuzz 14.5.0 (MIT and data notices), Little CMS 2.19.1 (MIT). The FreeType recipe also builds bzip2 1.0.8 (bzip2 licence). |
+| Raqm and FriBiDi loader | Patched Raqm 0.11.0 (MIT) and the Pillow-authored loader (MIT-CMU) are compiled into `PIL._imagingft` in both wheels. |
+| Host GNU FriBiDi | Optional `libfribidi.so` or `libfribidi.so.0` (LGPL-2.1-or-later) loaded by the shim when available. The wheel SBOM lists optional FriBiDi 1.0.17. The actual version comes from the host package. |
+| zlib-ng and host zlib | The wheel recipe builds against zlib-ng 2.3.3 in zlib compatibility mode (Zlib). Both pinned wheels' `PIL._imaging` extensions load the runner's zlib through `libz.so.1` (Zlib). |
 | Brotli, liblzma and Zstandard | Brotli 1.2.0 (MIT), liblzma 5.8.4 (0BSD), Zstandard 1.5.7 (BSD-3-Clause or GPL-2.0-only). |
 | libxcb and libXau | libxcb 1.17.0 and libXau 1.0.9-3.el8, X11/MIT-style terms. |
+
+For Raqm, preserve the copyright and MIT permission notices from the exact
+vendored source and the combined wheel licence. Pillow's tagged copy adjusts
+the version header and selects the shim when building without system FriBiDi.
+For the loader, retain Pillow's MIT-CMU copyright and permission notices. Both
+licences permit binary redistribution with the applicable notices. Use the exact
+tagged Pillow sources for provenance. [Raqm 0.11.0 source and notice](https://github.com/HOST-Oman/libraqm/tree/v0.11.0) · [Vendored Raqm](https://github.com/python-pillow/Pillow/tree/13.0.0/src/thirdparty/raqm) · [Loader source](https://github.com/python-pillow/Pillow/tree/13.0.0/src/thirdparty/fribidi-shim) · [Build and licence metadata](https://github.com/python-pillow/Pillow/blob/13.0.0/.github/generate-sbom.py#L117-L248)
+
+If a deployment image includes GNU FriBiDi, record the exact distribution
+package and patches, preserve its copyright and licence notices, and provide the
+corresponding library source and build material under the applicable LGPL
+distribution terms. Preserve users' ability to use a compatible modified
+library through the shared loader. Include prominent attribution and the
+applicable licence text, and permit reverse engineering for debugging library
+modifications where the licence requires it. [FriBiDi source](https://github.com/fribidi/fribidi) · [LGPL 2.1 terms](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.en.html)
+
+Pillow exposes the zlib-ng build version from its headers and the loaded
+compression implementation's version via `zlibVersion()`. Qualification
+requires a zlib-ng 2.3.3 build marker, the `libz.so.1` dependency and a host
+zlib mapping with a classic zlib runtime version. Record and retain the terms
+for the compression library actually included in a deployment image. Preserve
+the applicable Zlib notices, including notices on redistributed source, and
+identify altered source versions. [Compatibility build recipe](https://github.com/python-pillow/Pillow/blob/13.0.0/.github/workflows/wheels-dependencies.sh#L139-L150) · [Pillow build marker](https://github.com/python-pillow/Pillow/blob/13.0.0/src/_imaging.c#L5038-L5072) · [Runtime version call](https://github.com/python-pillow/Pillow/blob/13.0.0/src/libImaging/ZipEncode.c#L363-L366) · [zlib-ng licence](https://github.com/zlib-ng/zlib-ng/blob/2.3.3/LICENSE.md) · [zlib licence](https://github.com/madler/zlib/blob/v1.3.1/LICENSE)
 
 Pillow carries a combined licence file. Preserve its copyright, dependency and patent
 notices. Its tagged source carries dependency notice files and source build references.
 Use the permissive FreeType licence and Zstandard terms for a future redistribution where
-applicable. [Pillow wheel dependency versions](https://github.com/python-pillow/Pillow/blob/13.0.0/.github/dependencies.json) · [Wheel recipe](https://github.com/python-pillow/Pillow/blob/13.0.0/.github/workflows/wheels-dependencies.sh) · [Dependency notices](https://github.com/python-pillow/Pillow/tree/13.0.0/wheels/dependency_licenses) · [AVIF codec sources](https://github.com/AOMediaCodec/libavif/tree/v1.4.2/ext) · [liblzma licence](https://github.com/tukaani-project/xz/blob/v5.8.4/COPYING)
+applicable. [Pillow wheel dependency versions](https://github.com/python-pillow/Pillow/blob/13.0.0/.github/dependencies.json) · [Wheel recipe](https://github.com/python-pillow/Pillow/blob/13.0.0/.github/workflows/wheels-dependencies.sh) · [Dependency notices](https://github.com/python-pillow/Pillow/tree/13.0.0/wheels/dependency_licenses) · [FreeType build inputs](https://github.com/multi-build/multibuild/blob/c893f305c6066b6d940e10d3333be8cb27fa3947/library_builders.sh) · [AVIF codec sources](https://github.com/AOMediaCodec/libavif/tree/v1.4.2/ext) · [liblzma licence](https://github.com/tukaani-project/xz/blob/v5.8.4/COPYING)
 
 Pikepdf wheel notices also cover platform-specific libraries that are absent from these
 Linux glibc wheels. Retain the MPL-2.0 licence and make the exact covered pikepdf
