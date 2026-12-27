@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #436 at fbfd27f. Hosted run 52033407650 passed. Independent review assigned. Check collector guard, fixed diagnostics, inherited limits, fixture cleanup and retained controls.
 
 - changes_requested — Round 1 on PR #436. Cancellation can orphan child processes and scratch. T23 launcher needs direct diagnostic containment tests.
+
+- changes_requested — Fix 1 assigned at fbfd27f. Handle cancellation safely through launch and cleanup. Verify reaping and private workspace removal. Exercise both T23 launcher channels under success and failure.
