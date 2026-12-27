@@ -1,0 +1,43 @@
+# M4-T123 Verify the signing database session before private binds
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T123-signing-session-profile |
+| Base | milestone/M4 |
+| Depends on | T87, T88, T101, T109, T113 |
+| Requirements | SIG-1, SIG-2, SIG-4, SIG-6, SIG-7, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Reject a connection that lacks the required PostgreSQL session protections before private command input is bound.
+
+## Scope
+
+Private driver helpers and tests under apps/worker/src/signing/, read-only profile SQL if needed under scripts/db/signing/ and docs/signing-session-profile.md. Follow T113 and the T88 physical transaction profile. No deployed connection, credential, new dependency, activation, role changes or accepting command.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Implement fixed preflight queries and closed result validation for the qualified primary. Require the same physical backend, expected database and exact login and role, writable primary, PostgreSQL version, isolation, RLS, durability, bounded deadlines and all T87 observable diagnostics. Check again where transaction-scoped settings could differ. No request bytes or user-selected SQL in probes. Handle settings that a least-privileged role cannot read without silently assuming they pass or giving the caller broader rights.
+- [ ] Require explicit external evidence for transport verification, ACLs, installed build, diagnostic sinks and other properties the connection cannot establish. Pin it to the expected target and workload and document its source, invalidation and remaining deployment gates. Enforce the result before the first private command on the T113 path. Retain the synthetic testing boundary without a production bypass.
+- [ ] Use the real pinned driver with synthetic protocol tests for success, every missing or changed setting, malformed or extra rows, stale profile, wrong backend, cancellation, timeout, notice and disconnect. Verify query order, destruction on failure, absence of any private bind before admission and fixed diagnostics. Document an isolated live qualification plan.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Gate private binds on the T88 physical session profile.

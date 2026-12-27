@@ -1,0 +1,43 @@
+# M4-T122 Check effective signing login privileges against an explicit command set
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T122-signing-login-acl |
+| Base | milestone/M4 |
+| Depends on | T87, T88, T102, T109 |
+| Requirements | SIG-1, SIG-2, SIG-4, SIG-6, SIG-7, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give the private installer a repeatable fail-closed check for each of the five command logins. Detect the incompatible defaults identified by T102 before activation.
+
+## Scope
+
+Read-only PostgreSQL 17 installer checks under scripts/db/signing/, rollback-only synthetic qualification through the network-free T102 branch of scripts/db/agent_run_authority_race.sh and docs/signing-login-privileges.md. No production grants or role installation, migration changes, workflow edits, live services or new dependencies.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use a trusted explicit manifest of login, private schema and exact allowed command signatures. Reject missing identities, overload confusion, unintended command use, role or database powers, memberships or role assumption, object ownership and grant options. Check effective schema and routine access, relations including sequences, individual column grants, database CREATE and TEMP and other T102/T109 restrictions. Include PUBLIC rights and define the exact treatment of built-in catalog and extension surfaces. A zero-command baseline must be testable before adding any commands.
+- [ ] Use the existing network-free disposable PostgreSQL proof to exercise five independent synthetic lanes with valid scoped permissions and then effective permission drift. Include a wrong-lane command, newly callable routine, implicit defaults, column-only rights, inherited access, public temporary objects privilege and schema creation. Keep the qualification rollback-only and isolated. Require deterministic success or failure without revealing ACL or role data in routine diagnostics.
+- [ ] Document who runs the gate and when it must be repeated. Separate checks for the login from later command owners, default ACLs, role provisioning, server diagnostics, platform compatibility and end-to-end deployment checks. Do not alter a shared database or weaken any T102 proof.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Qualify the login inventory on isolated PostgreSQL before installing any commands.

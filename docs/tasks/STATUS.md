@@ -591,6 +591,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T118](M4/M4-T118-signing-invitation-id.md) | Give new invitations an immutable delivery reference | todo | `task/M4-T118-signing-invitation-id` | 0 | Serialize after 05450. Keep invitation verifiers in the credential lane. |
 | [M4-T119](M4/M4-T119-signing-mail-contract.md) | Prepare one authorized signing message and classify its SMTP response | todo | `task/M4-T119-signing-mail-contract` | 0 | Qualify the exact message shape before connecting the isolated SMTP peer. |
 | [M4-T120](M4/M4-T120-signing-browser-binding.md) | Specify the guest browser binding and signing request protections | todo | `task/M4-T120-signing-browser-binding` | 0 | Keep the landing inert and require a distinct browser binding for pre-verification actions. |
+| [M4-T121](M4/M4-T121-signing-field-editor.md) | Edit signer fields within the selected page and document grants | todo | `task/M4-T121-signing-field-editor` | 0 | Start the field placement interface with shared draft operations. Keep authority in the service. |
+| [M4-T122](M4/M4-T122-signing-login-acl.md) | Check effective signing login privileges against an explicit command set | todo | `task/M4-T122-signing-login-acl` | 0 | Qualify the login inventory on isolated PostgreSQL before installing any commands. |
+| [M4-T123](M4/M4-T123-signing-session-profile.md) | Verify the signing database session before private binds | todo | `task/M4-T123-signing-session-profile` | 0 | Gate private binds on the T88 physical session profile. |
 
 ## Local verification environment
 
