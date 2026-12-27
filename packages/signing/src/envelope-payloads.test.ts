@@ -181,7 +181,7 @@ describe("standard envelope payloads", () => {
     }
   });
 
-  it.each(legacyBounds)("recovers existing format 1 %s bytes", (purpose, max) => {
+  it.each(legacyBounds)("opens legacy %s payloads", (purpose, max) => {
     const scope = { ...context, purpose };
     const aad = Buffer.from(
       `opencharter:envelope-payload:1:standard:1:${scope.companyId}:${scope.envelopeId}:${scope.reviewRevisionId}:${scope.resourceId}:${purpose}`,
