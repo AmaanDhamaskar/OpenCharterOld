@@ -22,8 +22,8 @@ and the provisioned approval profile. For the offline software profile, use Node
 `node:crypto` signing and verification with the algorithm parameter set to `null`. Protect the
 software key in offline owner custody. A deployment may provision a profile requiring
 hardware-backed user verification.
-[Node signing](https://github.com/nodejs/node/blob/v24.23.0/doc/api/crypto.md#L6584-L6628) ·
-[Node verification](https://github.com/nodejs/node/blob/v24.23.0/doc/api/crypto.md#L6719-L6757)
+[Node signing](https://github.com/nodejs/node/blob/v24.23.0/doc/api/crypto.md#L6584-L6635) ·
+[Node verification](https://github.com/nodejs/node/blob/v24.23.0/doc/api/crypto.md#L6719-L6775)
 
 Require affirmative confirmation of the qualified bundle, independently recorded leaf pin,
 exact company and deployment, document-seal purpose, expected predecessor and new history
@@ -32,14 +32,20 @@ service. Bind the approval to the exact qualification and record an append-only 
 Set up explicit per-company selections and keep the bundle and passphrase in separate deployment
 custody outside Supabase.
 
-Use one supervised issuer per deployment with an admission gate that drains or terminates its
-native children before an active certificate change. Serialize activation, replacement, retirement,
-revocation and publication through company-first locking on the primary. Give the control
-service its own restricted identity and reserve issuance for the separate issuer lane. Advance a monotonic
-generation on each change and keep an independent deployment checkpoint. Recheck the current
-generation, version and pin on each operation and at publication. Fence unfinished attempts when
-the selection changes. Verify completed exports against their historical leaf, exact issuance
-receipt and current export authority. Evaluate offline trust separately under the verifier's policy.
+Validate the authenticated owner decision and exact scope and predecessor before issuer-side
+candidate requalification. Qualify capacity on a fixed internal input, discard the CMS output
+and bind the result to the exact staged bundle and secret versions. Recheck acceptance under the
+company and certificate state locks before updating selection.
+
+Use one supervised issuer per deployment. Give each certificate change exclusive scoped gate
+ownership from admission closure through drain, requalification, commit and independent
+checkpoint persistence. Hold publication and assembly release admission through commit and
+assembler response admission respectively. A change advances a monotonic generation and fences
+unfinished attempts. Arm the primary commit in independently durable transition evidence first.
+A restore to the preceding checkpoint with an unresolved commit remains closed until the
+outcome is established. The control service and issuer retain separate restricted identities.
+Verify completed exports against their historical leaf, exact issuance receipt and current
+export authority. Evaluate offline trust separately under the verifier's policy.
 
 ## Relationship to prior decisions
 

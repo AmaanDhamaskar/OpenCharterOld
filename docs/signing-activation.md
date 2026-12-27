@@ -45,10 +45,11 @@ scope, even if the operation ID was previously accepted.
 Qualify the exact bundle and path before approval. Apply authenticated PKCS#12 inspection, the
 leaf and path policy at the evaluation time and CMS capacity qualification. Record the public
 leaf, the exact chain, the pinned runtime and policy versions, the evaluation time and the
-capacity result in the protected report. Match those values on import and rerun policy, pin and
-capacity checks on the staged material in isolation. A different protected bundle or chain
-requires new qualification and confirmation, even when its leaf is unchanged. A replacement
-uses a new dedicated key and fresh passphrase.
+capacity result in the protected report. Import matches that report to the signed decision.
+Issuer-side requalification follows owner verification and the scoped predecessor check in
+[the installation sequence](#installation-and-concurrency). A different protected bundle or
+chain requires new qualification and confirmation, even when its leaf is unchanged. A
+replacement uses a new dedicated key and fresh passphrase.
 [Certificate preparation](signing-certificates.md#check-seal-eligibility) ·
 [CMS bounds](signing-cms.md#inputs-and-output)
 
@@ -71,8 +72,9 @@ an inactive version. An activation's history version also identifies that certif
 for its lifetime. Every company requires a separate decision and a dedicated leaf key, even on
 the same deployment. Register a SHA-256 digest of the leaf's DER SubjectPublicKeyInfo against
 its company in protected deployment history. Enforce the unique binding during acceptance so a
-new certificate for the same key cannot evade the cross-company check. The prepared self-signed instance certificate can be the initial selection
-for one company. A company with no active selection has no issuance path. Bind the deployment
+new certificate for the same key cannot evade the cross-company check. The prepared self-signed
+instance certificate can be the initial selection for one company. A company with no active
+selection has no issuance path. Bind the deployment
 ID outside the application and resolve the exact company and purpose from stored authority.
 Derive the issuer selection from the scope and active record. Closing a company's access cannot
 select a certificate from another company or deployment.
@@ -108,56 +110,122 @@ disclosure to recipients, free of personal data and confidential labels.
 ## Installation and concurrency
 
 1. Stage an immutable bundle version and matching secret version through their independent
-   custody channels. Persist a private pending installation record with the signed decision and
-   qualification commitments, and verify the staged material. The current selection continues
-   until the deployment control service admits the change. Staging and qualification grant no
-   issuance authority.
-2. Use one deployment-managed issuer supervisor for key use and certificate changes. Its gate
-   spans the bounded lifetime of every native process for the affected scope. To apply a change
-   close admission first, then wait for a current child to finish or terminate it and reap the
-   entire process tree. Keep admission closed until recovery if process termination is uncertain.
-   An unreachable issuer or uncertain old supervisor keeps the gate closed. Before restarting
-   on another host, prove that the old process tree is gone or that its host has been fenced
-   from executing and from both custody stores. A database lease alone cannot fence a key
-   already in memory. Use the same gate for expiry, revocation and retirement. On suspected
-   compromise, close the gate promptly, terminate active work and keep it closed pending the
-   owner's recorded revocation.
-3. On the writable primary, start a Read Committed transaction and take the
+   custody channels. Freeze the staged version pair in the private installation record with
+   the signed decision and prior qualification commitments. Staging does not grant issuer
+   access. Before requesting issuer-side requalification, the control service authenticates
+   the signed owner record against the provisioned key and profile and verifies its time
+   window, exact deployment, company, purpose, pin and qualification commitments. On the
+   verified writable primary, check the exact predecessor and proposed next version under
+   the company and certificate state locks described below. For retirement or revocation,
+   also verify the exact target version and pin. Let an authenticated replay of an already
+   accepted identical operation recover only its protected receipt. Conflicting reuse of an
+   operation ID or a stale predecessor for a new operation fails before issuer work. Release
+   the preflight locks before acquiring transition ownership.
+2. Acquire exclusive transition ownership from the single deployment-managed issuer supervisor
+   for that scope. The owner of the transition holds a fenced supervisor token from before
+   closing admission through drain, requalification, primary commit, reconciliation and
+   persistence of the independent checkpoint or verified abort. A competing change waits
+   without closing or reopening the gate and repeats the locked checks when it acquires
+   ownership. New work, including issuance, publication and assembler release, needs
+   supervisor admission for the scope and current generation. Take the primary locks for
+   gated operations and locked rechecks only after acquiring the corresponding admission or
+   transition token. Admitted operations require a live supervisor epoch and recheck primary
+   state against the independent checkpoint under the scope lock.
+3. Close admission for the scope and drain or cancel existing admissions before starting the
+   change. Reap the entire native process tree before it can proceed. If the issuer is
+   unreachable or the old supervisor is uncertain, keep admission closed. A replacement
+   supervisor starts closed and proves the old supervisor and its children are gone or fences
+   their hosts from execution, the custody stores, the transition journal and primary writes
+   before recovering ownership. A database lease alone cannot fence a key already in memory.
+   Expiry uses the same gate. The deployment's authenticated incident controller can latch an
+   immediate admission closure on suspected compromise and terminate cancellable work,
+   including work admitted by a transition in progress. Persist the incident latch outside
+   the primary through the supervisor's incident control path. Check it before admitting
+   requalification and dispatching a change commit. The pending owner-authorized revocation
+   may proceed under exclusive transition ownership with admission closed. An ordinary
+   transition cannot clear the latch. Keep issuance closed until the revocation is recorded
+   and reconciled.
+4. With the gate closed, repeat the primary preflight on the signed decision and predecessor
+   under the locks. Before staged key access or primary writes, persist the independent
+   pending transition described below. Setup and replacement permit a single bounded
+   requalification for that transition. The issuer verifies the authenticated request from
+   the control service, including the live supervisor token and exact predecessor verified
+   in the locked preflight. The issuer independently checks the pinned owner decision, scope
+   and clock, then resolves the exact immutable bundle and secret versions in the request. Check the protected bundle's commitment before importing it. Verify the
+   authenticated bundle, supplied path, expected leaf pin, time, runtime and policy before
+   any qualification signature. Repeat the CMS capacity check with the 32 binary bytes of
+   SHA-256 of the ASCII string `OpenCharter document-seal capacity qualification v1` with no
+   line ending. The issuer supplies this fixed input internally. It accepts no document,
+   manifest or caller digest on the qualification path. Discard the CMS bytes within the
+   isolated qualification process. Return only an authenticated private result binding the
+   capacity outcome to the transition attempt, supervisor epoch, owner operation, signed
+   decision, prior report, scope, predecessor, leaf pin, bundle commitment, immutable bundle
+   and secret version identifiers, runtime, policy, profile and qualified time. Keep the result
+   out of the issuance and receipt paths. Retirement and revocation do not require candidate
+   key access.
+5. On the verified writable primary, start a Read Committed transaction. Take the
    [T51 company row lock](signing-contact-history.md#transaction-contract-for-the-signing-service)
-   first, in its own statement. Resolve the trusted scope in fresh statements after the lock.
-   In issuance and publication transactions, take every membership and other authority lock
-   in the existing order, then lock scoped certificate state before locking the envelope and
-   attempt. Activation takes the company lock and certificate state lock without deriving
-   any authority from workspace membership. Check the signed decision, exact predecessor,
-   pinned deployment and company, purpose, qualification, time window and expected version. Append the history
-   and atomically compare and advance the scope state. Replacement activates the new version
-   and retires the prior active version in the same transaction. Retirement of the active
-   version leaves the scope inactive. Revocation permanently bars the target version from
-   key use and records its status even if it was already retired. Clear the selection on
-   revocation of the active version. Keep the current selection when revoking an inactive version. Every change advances the generation
-   and fences unfinished attempts and assembly authorizations pinned to the preceding state.
-   Treat closed-gate or unavailable state as a fixed private operation failure.
-4. Require a confirmed commit and a primary reread matching the exact operation, generation,
-   active version and intended pin. Persist the confirmed generation and record commitment
-   in durable deployment custody independent of the database before opening admission. Reject
-   stale database restores, divergent history, unknown configuration generations and replacement
-   of any staged bundle or secret version. Keep the gate closed when the independent checkpoint
-   is missing or cannot be reconciled. Disallow fallback to an old credential. After a failed
-   installation of a committed version, the owner can approve a fresh replacement at a greater
-   generation. Superseded private material is removed from runtime custody after all processes
-   stop. Apply the retirement or incident policy to separately controlled backups.
+   first in its own statement. Resolve trusted scope in fresh statements after the lock. In
+   issuance and publication, take the existing membership and authority locks next. Lock
+   scoped certificate state before locking the envelope and attempt. A certificate change
+   takes the company and certificate state locks without deriving authority from workspace
+   membership. Revalidate the owner decision, scope, time window, expected predecessor and
+   version, key-to-company binding, pending transition and exact requalification result and
+   custody versions under those locks. Discard a result if any bound input, qualified time,
+   eligibility or supervisor ownership is stale. Append history and atomically compare and
+   advance the scope state. Replacement activates the new version and retires the prior active
+   version in the same transaction. Retirement of the active version leaves the scope inactive.
+   Revocation permanently bars the target version from key use, even if it was already retired.
+   Clear the selection if the target was active. Keep the current selection if it was inactive.
+   Every change advances the generation and fences unfinished attempts and assembly
+   authorizations pinned to the preceding state.
+6. Before dispatching commit, durably arm it in the independent transition journal. Bound
+   the journal acknowledgement deadline and roll back if it expires. After commit, reread
+   the verified primary and require the exact operation, generation, active version, pin and
+   record commitment. Persist the committed transition and matching checkpoint together in
+   independent custody before releasing transition ownership or reopening admission.
+   Reopen only for a reconciled, eligible active selection and in the absence of an unresolved
+   emergency closure. An ineligible or inactive scope denies new issuance. After a failed
+   installation of a known committed version, the owner can approve a fresh replacement at a
+   greater generation. Remove superseded private material from runtime custody after all
+   processes stop. Apply the retirement or incident policy to separately controlled backups.
 
-Use the pending installation record to reconcile crashes and lost replies. If no change
-committed, leave unverified material staged without issuance access, and allow the same exact
-unexpired owner decision to be retried using its original predecessor. Reopen the preceding
-selection only after proving the proposed change did not commit and clearing the pending
-installation. A pending revocation for suspected compromise keeps the gate closed. If the
-matching history record committed, recover that exact record, verify custody and advance the
-independent checkpoint before reopening. An identical replay returns the original protected
-receipt without changing selection. A reused operation ID with conflicting inputs or a
-stale predecessor for a different operation fails. On any disagreement, keep issuance disabled
-until the operator can reconcile the durable records under owner control. Recovering public
-history or an export never requires an old private key.
+### Independent transition evidence and recovery
+
+Keep an append-only, durable transition journal and monotonic checkpoint in deployment control
+custody outside the database and its restore domain. Protect them against stale replacement
+and allow writes only by the fenced transition owner. Provision and verify a scoped genesis
+checkpoint at generation zero before initial setup. The pending entry binds the transition
+attempt and supervisor epoch to the exact owner operation, decision commitment, preceding
+checkpoint, proposed change, resulting generation and selection, and staged custody version
+identifiers when applicable. The `commit-armed` entry also binds the intended history record
+commitment and exact primary transaction identity. Require durable acknowledgement of that
+entry before releasing `COMMIT` to the primary. Without acknowledgement, keep the gate closed,
+cancel the primary transaction without dispatching commit and reread the independent journal.
+Primary updates and independent checkpoint writes are separate operations.
+
+Reconcile a crash or lost reply under exclusive ownership, with the gate closed and the old
+writer fenced. Recover the exact protected receipt from the verified writable primary when its
+committed history matches the independent armed entry. Match the scope, decision, predecessor,
+record commitment, resulting state and custody, then finalize the checkpoint before reopening. Reopen the preceding selection only if the verified journal proves commit was never
+armed, or independently retained evidence establishes a definitive rollback for that exact
+transaction on the original verified primary. For example, durably record the terminal
+rollback acknowledged on the original verified session when the fenced sender never
+dispatched commit. In either case, first ensure no former writer or in-flight transaction can
+still commit the change, verify that the primary matches the preceding checkpoint, and persist
+the abort before reopening. An exact unexpired decision may then retry from its original
+predecessor with a fresh transition attempt.
+
+A lost commit reply can leave an armed transition and the preceding checkpoint. A primary
+restored to that checkpoint can lack the history row even when the original commit succeeded.
+A missing row, disconnected client, replacement primary or matching preceding generation is
+insufficient proof of abort. Keep admission closed on missing or divergent evidence, an armed
+transition of unknown outcome, an unknown supervisor or custody version, or a checkpoint
+that cannot be reconciled. Recovery requires independent evidence of the exact outcome and
+matching primary history and selection. A fresh owner record cannot clear the unresolved
+transition or roll back the checkpoint. Recover public history and completed exports through
+the existing authorization and audit controls using historical public certificate material.
+Former signing keys remain outside that path.
 
 ## Issuance and publication
 
@@ -185,25 +253,39 @@ authorized covered digest, scope, review, manifest, version, pin, generation, at
 
 Recheck the live fence, certificate state, authority, grants, time and complete ordered
 receipt set before authorizing assembly, at each assembler release or retry and again in the
-publication transaction. Serialize each release authorization and publication with changes to
-certificate state under the same scope lock. Resolve the assembler session and commit the
-required access audit before release. Check the generation at response admission and cancel
-pending delivery if the gate closes. A change invalidates an earlier assembly authorization
-for further releases or publication, even when the assembler already has a copy. Only a
-publication committed before the certificate change remains completed. A change mid-attempt
-exposes no partial results, publishes no mixed-version set, and creates no completion
-certificate, completion journal entry or linked Governance closure. Preserve committed prior
-receipts as restricted evidence and deny their reuse. For a certificate-only change with the
-reviewed inputs still current, retain the original signature and consent receipts. Start a new
-attempt with the active version, collect fresh sealed confirmations and require fresh
-administrator sealing authorization. Changed reviewed inputs require a new review and send.
+publication transaction. Hold the same scoped supervisor admission from before the primary
+checks through publication commit and outcome resolution, or through the assembler access
+audit commit and response admission. Serialize release authorization and publication with
+changes to certificate state under the scope lock. Resolve the assembler session and commit
+its required access audit before release. Check the generation and live gate at the response
+handoff, atomically with admission of the response, and suppress any handoff still pending
+when closure starts.
+
+The supervisor orders closure and the final permit to dispatch publication commit. Once
+closure starts, new publication and release requests fail even if the old generation is
+still current on the primary. Revoke admission for work that has yet to dispatch commit
+and roll it back. A commit already dispatched under a live permit may settle. Hold its
+admission until the outcome is known, keep responses fenced and let the certificate change
+proceed only after all prior admissions settle. An unknown commit outcome keeps admission
+closed pending reconciliation. A pre-closure commit that settles successfully preserves
+its completed export.
+
+A change invalidates earlier assembly authorization for further releases or publication, even
+when the assembler already has a copy. An invalidated attempt exposes no partial results,
+publishes no mixed-version set, and creates no completion certificate, completion journal
+entry or linked Governance closure. Preserve committed prior slot receipts as restricted
+evidence and deny their reuse. For a certificate-only change with the reviewed inputs still
+current, retain the original signature and consent receipts. Start a new attempt with the
+active version, collect fresh sealed confirmations and require fresh administrator sealing
+authorization. Changed reviewed inputs require a new review and send.
 
 ## Historical verification
 
 Continue serving committed exports through a live, authorized and audited download. Resolve
-certificate material from the completed slot's historical version and pin. Return the committed exact token and covered-byte digests, scope and
-artifact bindings through the export's authenticated evidence projection. Verify the canonical
-token, exact covered bytes, CMS leaf and whole file against their own authenticated receipts.
+certificate material from the completed slot's historical version and pin. Return the
+committed exact token and covered-byte digests, scope and artifact bindings through the
+export's authenticated evidence projection. Verify the canonical token, exact covered bytes,
+CMS leaf and whole file against their own authenticated receipts.
 Show integrity, issuance binding, whole-file match and certificate trust separately.
 
 Suitability is an offline policy and capacity check. Activation is the deployment owner's
@@ -224,9 +306,10 @@ components. The future activation implementation must pass the end-to-end cases 
 
 | Case | Required result |
 | --- | --- |
-| Initial setup and replacement | Use a disposable encrypted software owner key with fresh local authentication and confirmation. Qualify synthetic leaf A for fixture company A, independently check its pin and approve version 1. Before approval deny issuance. After activation persist the signed owner record, active pin and history, then complete a separately approved envelope with exact slot receipts. Replace with qualified leaf B at version 2. The single transaction retires A, records B and advances the checkpoint. Reject replay with changed data and log only fixed synthetic outcomes. |
-| Unauthorized and substituted input | A workspace administrator, Agent, issuer, unauthenticated operator, spoofed owner key and wrong-company owner record cannot activate. Reject a missing confirmation, stale reauthentication, fallback from a required hardware policy, unapproved profile, stale predecessor, downgrade, unknown purpose, incorrect pin, substituted chain, bundle or secret, duplicate leaf-key reuse, changed runtime or profile, unqualified CMS length, and expired certificates or an untrusted clock. Assert unchanged history, no native signing call and no sensitive output. |
-| Installation and recovery | Kill staging, stop a native child, lose the database connection before commit and lose the reply after commit. Exercise stale restore, unavailable independent checkpoint, process fencing before failover and concurrent owner decisions. Before commit the staged candidate stays inactive. After commit recover one identical activation receipt and reconcile before issuing. A stale, split or indeterminate state denies issuance. |
+| Initial setup and replacement | Use a disposable encrypted software owner key with fresh local authentication and confirmation. Qualify synthetic leaf A for fixture company A, independently check its pin and approve version 1. Deny access before approval. After activation persist the signed owner record, active pin and history, then complete a separately approved envelope with exact slot receipts. Replace with qualified leaf B at version 2. Verify that a single primary transaction retires A and records B, while independent evidence arms the commit before dispatch and advances the checkpoint after primary reconciliation. Verify one exact replay receipt and reject replay with changed data. |
+| Owner preflight and requalification | Submit missing, spoofed and expired owner records, valid records for the wrong deployment or company, stale or downgraded predecessors, wrong purpose or pin, unapproved profiles, missing confirmation, stale reauthentication, fallback from required hardware verification and prepared material from a caller with only workspace, Agent or issuer authority. Instrument the issuer and assert zero staged secret opens and native signing calls. With a valid decision, reject arbitrary qualification input, swapped bundle, secret or chain, changed runtime or policy, duplicate leaf-key reuse, certificate expiry and untrusted clock evidence. Verify that only the fixed digest reaches the qualification signer, an oversized CMS fails without a history write, and successful or failed qualification emits no CMS or issuance receipt. Change a bound version or time check after requalification and require the locked acceptance to fail. |
+| Overlapping transitions and emergency closure | Pause a transition after drain, before primary commit and during independent checkpoint persistence after commit. Attempt a competing transition during each pause. Assert one transition owner, no early reopen, and a fresh predecessor check before B can proceed. Latch emergency closure while the revocation transaction is paused before commit. Attempt publication and assembler release and pause earlier requests immediately before commit dispatch or response handoff. Deny new requests, roll back unsubmitted publication and suppress pending responses while the primary still shows the old version. If publication already dispatched commit under a live permit, settle it before the change can commit. Check that a concurrent ordinary transition cannot clear the incident latch. |
+| Installation and recovery | Kill staging or the qualification child, and lose connection before the journal arms commit. Reopen the preceding selection only after durable abort evidence and fencing the old writer. Lose the commit acknowledgement after the primary commits, then restore the primary to the preceding checkpoint so the history row is absent. Assert that the armed journal entry survives and blocks all issuance, release and publication until the exact committed history and checkpoint reconcile. Also test loss of the journal's arm acknowledgement, write failure after primary commit, missing or divergent independent evidence and supervisor failover with live and fenced old processes. Verify no duplicate history, no fallback and one identical activation receipt after recovery. |
 | Rotation during multi-document issuance | Complete only slot 1 under A, then replace, retire or revoke A with slot 2 awaiting issuance. Race the change against a running native process, staging, assembly delivery and final publication. Old children finish or are reaped before the change, fenced writes and retries fail, and recipients and assemblers receive no partial result, token or receipt. After replacement, fresh confirmations and approval produce both slots under B. Complete a separate publication before the change and confirm it remains downloadable. |
 | Historical download | Download the first envelope after replacement with original pin, version and receipt digests. Show verification with an explicit fixture anchor and unknown trust without one, then record revocation of A and check the trust result separately. Deny a different valid CMS token, wrong slot, current instead of historical leaf, and a different company's artifact or history. |
 | Isolation and CI | Test RLS and all role grants, configured workload identities, primary and scope checks, exact history CAS, cancellation and both commit orderings. Assert expiry while waiting, a clock rollback, entrypoint isolation and zero exposure of synthetic bundle, passphrase, key, document or digest markers in logs, traces or artifacts. On native Linux x86-64 and arm64 run the signing and PDFBox qualification and exact CMS receipt tests. Run frozen install, lint, typecheck, unit tests, offline evals, isolated database races and browser flows. |
