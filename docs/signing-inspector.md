@@ -43,8 +43,13 @@ and the syntax-warning fixture to fail with their respective outcomes. Controls 
 wrong wheel hash, wrong qpdf and distribution versions, and a missing lxml import.
 
 Both native lanes also compare the verified Pillow wheel's shared-library members
-with the documented inventory and check its combined licence and SBOM. Offline
-ELF checks confirm Raqm and the FriBiDi loader are defined in `PIL._imagingft`
+with the documented inventory and check its combined licence. The check requires
+the Raqm, FriBiDi and zlib entries in the embedded SBOM or the official
+Pillow 13.0.0 release SBOM. The detached SBOM download is restricted to GitHub's
+release and release-asset origins and checked against its locked byte count and
+SHA-256 before parsing. [Official release SBOM](https://github.com/python-pillow/Pillow/releases/tag/13.0.0)
+
+Offline ELF checks confirm Raqm and the FriBiDi loader are defined in `PIL._imagingft`
 and check the shared libraries required by `PIL._imagingft` and `PIL._imaging`.
 The offline import probe verifies Raqm's native version, compares Pillow's
 compression build and runtime versions, and verifies the loaded library
@@ -83,7 +88,7 @@ notice in modified copies. The Schematron skeleton stylesheets in
 
 The pinned x86-64 and arm64 Pillow wheels have the same bundled shared-library
 inventory by component. Auditwheel renames the shared libraries. The versions
-below come from the tagged build recipe, source notices and wheel SBOM.
+below come from the tagged build recipe, source notices and upstream SBOM.
 
 | Pillow native component | Version and terms |
 | --- | --- |
@@ -93,7 +98,7 @@ below come from the tagged build recipe, source notices and wheel SBOM.
 | libtiff, libpng and OpenJPEG | libtiff 4.7.2 (libtiff licence), libpng 1.6.58 (libpng-2.0), OpenJPEG 2.5.4 (BSD-2-Clause). |
 | FreeType, HarfBuzz and Little CMS | FreeType 2.14.3 (FreeType licence or GPL-2.0-or-later), HarfBuzz 14.5.0 (MIT and data notices), Little CMS 2.19.1 (MIT). The FreeType recipe also builds bzip2 1.0.8 (bzip2 licence). |
 | Raqm and FriBiDi loader | Patched Raqm 0.11.0 (MIT) and the Pillow-authored loader (MIT-CMU) are compiled into `PIL._imagingft` in both wheels. |
-| Host GNU FriBiDi | Optional `libfribidi.so` or `libfribidi.so.0` (LGPL-2.1-or-later) loaded by the shim when available. The wheel SBOM lists optional FriBiDi 1.0.17. The actual version comes from the host package. |
+| Host GNU FriBiDi | Optional `libfribidi.so` or `libfribidi.so.0` (LGPL-2.1-or-later) loaded by the shim when available. The upstream SBOM lists optional FriBiDi 1.0.17. The actual version comes from the host package. |
 | zlib-ng and host zlib | The wheel recipe builds against zlib-ng 2.3.3 in zlib compatibility mode (Zlib). Both pinned wheels' `PIL._imaging` extensions load the runner's zlib through `libz.so.1` (Zlib). |
 | Brotli, liblzma and Zstandard | Brotli 1.2.0 (MIT), liblzma 5.8.4 (0BSD), Zstandard 1.5.7 (BSD-3-Clause or GPL-2.0-only). |
 | libxcb and libXau | libxcb 1.17.0 and libXau 1.0.9-3.el8, X11/MIT-style terms. |
