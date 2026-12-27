@@ -65,6 +65,13 @@ The inventory describes the original package used for qualification.
 | `iccs/` | The `CGATS001Compat-v2-micro.icc` profile and its CC0-1.0 `LICENSE`. Preserve the notice if using the profile. |
 | `wasm/` | `jbig2.wasm`, `openjpeg.wasm`, their two `*_nowasm_fallback.js` modules, `qcms_bg.wasm`, and `quickjs-eval.js` plus `quickjs-eval.wasm`. Keep the paired `LICENSE_*` and `LICENSE_PDFJS_*` notices for any later qualified component. JBIG2 combines Apache-2.0 and the PDFium BSD notice, OpenJPEG and its wrapper are BSD-2-Clause, and qcms and QuickJS and their wrappers are MIT. Exclude the QuickJS sandbox and both dynamic JavaScript fallback modules from the candidate. |
 
+Retain notices for source included inside a bundle as well as for separate files.
+The tagged parser imports the MIT Brotli JavaScript decoder. Its full notice lives in
+the tagged source tree, outside the npm archive's notice inventory. Preserve it if
+the patched parser retains that code. Apply the same rule to bundled decoder wrappers
+and color-conversion code even when their separate Wasm assets are excluded.
+[Parser Brotli import](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/core/brotli_stream.js#L16-L18) · [Brotli licence](https://github.com/mozilla/pdf.js/blob/v6.5.438/external/brotli/LICENSE_BROTLI)
+
 The release also includes minified and legacy triplets, source maps, a scripting
 sandbox, image-decoder entry points and viewer files. Use an explicit allowlist of
 outputs and notices. Exclude these alternate entries as well as Node/native modules,
