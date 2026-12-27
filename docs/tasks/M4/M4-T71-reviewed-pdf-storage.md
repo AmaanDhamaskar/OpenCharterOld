@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T71-reviewed-pdf-storage |
 | Base | milestone/M4 |
 | Depends on | T21, T29, T69, T70 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 4d1b194. Keep validation and history checks intact, suppress rejected row contents at the private SQL boundary and test fixed diagnostics.
 
 - changes_requested — Fix 1 assigned at 4d1b194. Preserve history and test fixed SQL rejection diagnostics.
+
+- in_review — PR #467 at a25055e. Hosted run 52101936875 passed. Independent review assigned. Round 2 checks fixed SQL diagnostics, denied writes and immutable history.
