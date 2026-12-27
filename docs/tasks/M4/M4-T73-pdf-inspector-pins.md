@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at e3d9f7a. Verify both architectures, native component licences and redistribution terms against the actual artifacts and upstream sources.
 
 - in_review — PR #469 at 8c02725. Hosted run 52105979015 passed. Independent review assigned. Round 3 checks actual native Pillow dependencies and both hosted inspector jobs in run 52105979017.
+
+- in_review — APPROVE. Hosted run 52105979015 passed. Round 3 approved. Inspector run 52105979017 passed on native x86-64 and arm64. Synthetic tests only until T82, redistribution review and isolation checks.
