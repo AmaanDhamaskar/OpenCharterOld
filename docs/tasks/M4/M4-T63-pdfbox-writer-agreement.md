@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T63-pdfbox-writer-agreement |
 | Base | milestone/M4 |
 | Depends on | T62, T58 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #458 at 011ea09. Hosted run 52079108938 passed. Independent review assigned. Check the exact writer output in both readers, seven negative controls, test confinement and cleanup.
 
 - in_review — APPROVE. Hosted run 52079108938 passed. Round 1 approved. Both readers agreed on four exact files and rejected seven controls. T81 covers real CMS and receipt matching.
+
+- done — PR #458 squash-merged at d0d5e49. Round 1 approved. Both readers agreed on four exact files and rejected seven controls. T81 covers real CMS and receipt matching.
