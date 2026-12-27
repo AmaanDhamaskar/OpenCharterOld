@@ -125,9 +125,9 @@ describe("authoritative director contacts", () => {
     ).toThrow(openError);
     const sharedSealedKey = generateCompanyKey();
     try {
-      expect(() => openDirectorContact(sharedSealedKey, context, sealed)).toThrow(
-        openError,
-      );
+      expect(() =>
+        openDirectorContact(sharedSealedKey, context, sealed),
+      ).toThrow(openError);
     } finally {
       sharedSealedKey.fill(0);
     }
