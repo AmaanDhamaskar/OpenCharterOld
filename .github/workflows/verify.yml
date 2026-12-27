@@ -62,6 +62,9 @@ jobs:
       - name: Prepare the pinned PostgreSQL race image before inbox checks
         timeout-minutes: 6
         run: python3 .github/ci/prepare_race_image.py
+      - name: Prove the signing role on network-free disposable PostgreSQL
+        timeout-minutes: 3
+        run: bash scripts/db/agent_run_authority_race.sh --signing-role-qualification
       - name: Test concurrent approvals inbox receipt visibility
         timeout-minutes: 4
         run: bash scripts/db/agent_run_authority_race.sh --inbox

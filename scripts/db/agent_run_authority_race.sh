@@ -27,6 +27,9 @@ elif [[ $# -eq 1 && "$suite" == --job-history ]]; then
   migration=supabase/migrations/20261201004900_agent_job_history.sql
 elif [[ $# -eq 1 && "$suite" == --sweep-metering ]]; then
   migration=supabase/migrations/20261201005000_sweep_metering.sql
+elif [[ $# -eq 1 && "$suite" == --signing-role-qualification ]]; then
+  diagnostic_prefix='Signing role qualification: '
+  migration=''
 elif [[ $# -eq 1 && ( "$suite" == --signing-journal || "$suite" == --signing-journal-cleanup ) ]]; then
   diagnostic_prefix='Signing journal race diagnostic: '
   migration=supabase/migrations/20261201005300_signing_event_storage.sql
@@ -36,9 +39,10 @@ elif [[ $# -eq 1 && ( "$suite" == --signing-guest-limits || "$suite" == --signin
   migration=supabase/migrations/20261201005340_signing_guest_limits.sql
   race_labels=(--label "opencharter.signing-guest-limit-race=${TMPDIR:-/tmp}")
 else
-  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering|--signing-journal|--signing-journal-cleanup|--signing-guest-limits|--signing-guest-limits-cleanup]'
+  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering|--signing-journal|--signing-journal-cleanup|--signing-guest-limits|--signing-guest-limits-cleanup|--signing-role-qualification]'
 fi
-[[ -f "$migration" ]] || fail 'The final migration for this race suite is missing.'
+[[ "$suite" == --signing-role-qualification || -f "$migration" ]] ||
+  fail 'The final migration for this race suite is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
 local_docker=(docker --host unix:///var/run/docker.sock)
 timeout --kill-after=2s 10s "${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail 'The pinned local Supabase Postgres image is required.'
@@ -87,6 +91,29 @@ for attempt in {1..100}; do
   sleep 0.2
 done
 [[ "$ready" == true ]] || fail 'The disposable agent run database did not start.'
+
+if [[ "$suite" == --signing-role-qualification ]]; then
+  # Use the same fixture as the Supabase suite, on a local initdb superuser connection.
+  result="$work/signing-role-qualification.out"
+  if ! {
+    cat <<'SQL'
+begin;
+create role anon nologin noinherit;
+create role authenticated nologin noinherit;
+create role authenticator nologin noinherit;
+create role service_role nologin noinherit bypassrls;
+SQL
+    cat supabase/tests/signing_role_qualification.sql || exit 1
+    printf '\nrollback;\n'
+  } | sql signing-role-qualification >"$result" 2>&1; then
+    sed -nE 's/^ERROR:  (Signing role qualification failed at [A-Za-z ]+ \(SQLSTATE [0-9A-Z]{5}\))$/\1/p' "$result" >&2
+    fail 'Disposable PostgreSQL fixture failed.'
+  fi
+  grep -Fxq 'NOTICE:  Signing role qualification passed and rolled back: scoped command, shared lock, four RLS operations and denied callers' "$result" ||
+    fail 'Disposable PostgreSQL did not report the complete signing role proof and rollback.'
+  echo 'Signing role qualification passed and rolled back on the network-free disposable PostgreSQL runner.'
+  exit
+fi
 
 {
   cat <<'SQL'
