@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T12-provider-interface |
 | Base | milestone/M4 |
 | Depends on | T01, T02 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #468 at c86cf5d. Hosted run 52100548120 passed. Independent review assigned. Round 2 checks method-specific results and separate revocation authority.
 
 - in_review — APPROVE. Hosted run 52100548120 passed. Round 2 approved. Opaque provider contract with method-specific results and independent revocation approval in the fake.
+
+- done — PR #468 squash-merged at ce1cfe5. Round 2 approved. Opaque provider contract with method-specific results and independent revocation approval in the fake.
