@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #455 at 3a50bad. Hosted run 52070583950 passed. Independent review assigned. Check current review, appointment and contact bindings under lock, complete source and assignment sets and replacement history.
 
 - changes_requested — Round 1 on PR #455. The old review link can revive after an unlinked successor is selected. Two tests can fail on unrelated constraints.
+
+- changes_requested — Fix 1 assigned at 3a50bad. Prevent reuse of retired review links, including interim pointer changes. Prove the exact declaration foreign key rejects both negative fixtures.
