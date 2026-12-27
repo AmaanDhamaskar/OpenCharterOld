@@ -546,7 +546,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T77](M4/M4-T77-review-terms.md) | Bind the review to expiry, disclosure and exact administrator authority | todo | `task/M4-T77-review-terms` | 0 | Record who reviewed the exact terms and which assembler is permitted in sealed mode. |
 | [M4-T78](M4/M4-T78-review-assignment-commitment.md) | Commit to the reviewed assignments, routing, fields and document access | todo | `task/M4-T78-review-assignment-commitment` | 0 | Define one reproducible plan projection for the full review digest. |
 | [M4-T79](M4/M4-T79-envelope-review-commitment.md) | Recompute and verify the complete immutable review commitment | todo | `task/M4-T79-envelope-review-commitment` | 0 | Verify the full stored review before authorizing any delivery. |
-| [M4-T80](M4/M4-T80-milestone-ci-queue.md) | Coalesce waiting milestone checks without interrupting active jobs | todo | `task/M4-T80-milestone-ci-queue` | 0 | Limit duplicated registry requests while preserving every task PR and the milestone exit checks. |
+| [M4-T80](M4/M4-T80-milestone-ci-queue.md) | Coalesce waiting milestone checks without interrupting active jobs | in_progress | `task/M4-T80-milestone-ci-queue` | 0 | Group queued verify pushes for each milestone to reduce repeated registry traffic. Keep all PR and main checks independent and let running jobs finish. |
 | [M4-T81](M4/M4-T81-cms-receipt-integration.md) | Match separate real seals on one authored PDF to their own receipts | todo | `task/M4-T81-cms-receipt-integration` | 0 | Verify complete synthetic exports and discriminate two valid issuances of identical content. |
 
 ## Local verification environment

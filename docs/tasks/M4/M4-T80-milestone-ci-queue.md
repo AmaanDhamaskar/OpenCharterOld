@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T80-milestone-ci-queue |
 | Base | milestone/M4 |
 | Depends on | T63, T72 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Limit duplicated registry requests while preserving every task PR and the milestone exit checks.
+
+- in_progress — Group queued verify pushes for each milestone to reduce repeated registry traffic. Keep all PR and main checks independent and let running jobs finish.
