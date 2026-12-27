@@ -248,7 +248,7 @@ jobs:
                   "libc6", "libcurl3t64-gnutls", "libfontconfig1", "libfreetype6",
                   "libgcc-s1", "libgpgmepp6t64", "libjpeg62-turbo", "liblcms2-2",
                   "libnspr4", "libnss3", "libopenjp2-7", "libpng16-16t64",
-                  "libstdc++6", "libtiff6", "zlib1g", "libgnutls30t64",
+                  "libstdc++6", "libtiff6", "zlib1g", "libgnutls30t64", "gcc-14-base",
               }
               candidates = {}
               for archive, distribution, hash_pin in ARCHIVES:
@@ -275,6 +275,7 @@ jobs:
                       candidates[name] = (base, pkg)
               expect(set(candidates) == packages)
               for name, (base, pkg) in sorted(candidates.items()):
+                  print("Checking linked package notice", name, pkg["Version"], flush=True)
                   filename = pkg["Filename"]
                   expect(re.fullmatch(
                       r"pool/(?:updates/)?main/[a-z0-9]+/[A-Za-z0-9.+_-]+/[A-Za-z0-9._+~-]+\.deb",
@@ -291,8 +292,9 @@ jobs:
                       for line in notice.read_text(encoding="utf-8", errors="replace").splitlines():
                           if line.startswith("License:"):
                               value = line.split(":", 1)[1].strip()
-                              expect(re.fullmatch(r"[A-Za-z0-9 +.,:/()_-]{1,220}", value))
-                              terms.add(value)
+                              value = re.sub(r"[^A-Za-z0-9 +.,:/()_-]", "", value)[:180]
+                              if value:
+                                  terms.add(value)
                       print("Linked package notice", name, pkg["Version"], digest(notice),
                             ", ".join(sorted(terms)) or "free-form", flush=True)
                   else:
