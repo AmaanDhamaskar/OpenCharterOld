@@ -7,17 +7,22 @@ Issuance access stays disabled until the implementation passes the checks below.
 
 ## Owner authorization
 
-The deployment owner uses a named local account on a trusted, offline Linux console and a
-dedicated hardware-backed approval key that requires owner authentication and physical confirmation
-for each approval. Provision the verification key and owner identifier out of band in
-deployment-managed, read-only configuration before first use. Only the deployment's infrastructure
-owner can replace that trust configuration through a separately audited provisioning change.
-Require the signature verifier to check the approved credential and its proof of user verification
-and presence for the record. The approval credential is separate from the document-seal key.
-Workspace sessions, administrator
-roles, application or Agent credentials, prompts, uploaded files and caller assertions confer
-no owner authority. An operator can prepare and stage a candidate without being able to activate
-it. The installed owner key is the authority for an offline decision carried between systems.
+The deployment owner uses a named local OS account on a trusted, offline Linux console. The
+owner-only console requires fresh local OS reauthentication and explicit confirmation for
+each decision. Use a dedicated Ed25519 approval key held in offline owner custody. For the
+self-hosted baseline, use a software key in an encrypted owner-only store with a separately
+held unlock secret. Use the platform cryptography implementation and a fixed, versioned
+activation-record signature profile. Keep the key out of operator, issuer, application
+and workspace custody. Provision its exact verification key, owner identifier and required
+approval profile out of band in deployment-managed, read-only configuration before first
+use. Additional hardware-backed user verification can be required by deployment policy.
+Pin that requirement at provisioning and reject missing proof, an unapproved key or profile,
+and any fallback to a software-only approval. Only the deployment's infrastructure owner
+can change the trust configuration through a separately audited provisioning change.
+
+The pinned owner key authenticates offline decisions carried between systems. An operator
+can prepare and stage a candidate. Workspace sessions, administrator roles, application
+or Agent credentials, prompts, uploaded files and caller assertions confer no owner authority.
 
 Before asking for confirmation, the console displays the operation, configured deployment ID,
 exact immutable company ID, purpose `document-seal`, expected preceding history version, new
@@ -26,8 +31,11 @@ fingerprint against the independently retained public leaf from qualification, t
 confirms the displayed record. Reject implicit confirmation, ambiguous encodings, wildcards
 and a missing or mismatched pin. For retirement and revocation, display and confirm the exact
 target historical version and its pin, plus the expected current history version. The owner
-signs a canonical, versioned record covering those fields, the owner key identifier, an
-operation ID, a bounded acceptance interval, approval time and reason code. Setup and replacement
+signs a canonical record with a fixed activation purpose and format version. It covers those
+fields, the owner key identifier and approval profile, a freshly generated operation ID,
+a bounded acceptance interval, approval time and reason code. The software credential uses
+ordinary Ed25519 signature verification under the pinned key. The trusted console enforces
+fresh owner authentication and confirmation before use of that credential. Setup and replacement
 also bind the protected bundle's SHA-256, the exact supplied certificate set, the chosen
 `pdf-seal-v1` profile and the prior qualification report digest. At first setup, use expected
 history version zero and generation one. Imports require the registered owner key and exact
@@ -72,10 +80,14 @@ Keep the protected bundle in an immutable, restricted issuer-side store and its 
 an independently authorized secret store. Give only the isolated issuer access to both for
 validated operations, with separate provisioning permissions and private descriptors for the
 short-lived native process. Use a dedicated issuer workload identity, separate from the web,
-general worker and database effect lanes. Use restricted, operation-specific primary database
-access for checking authority and committing receipts. Give the deployment control service a
-separate identity that can apply owner decisions but has no issuance or bundle access. Supabase
-may store opaque version identifiers, scoped control evidence and public certificate history.
+general worker and database effect lanes. Qualify a dedicated execute-only issuer login and
+verified direct PostgreSQL primary connection for authority checks and receipt commits, as
+proposed for the private issuer lane in [T88](tasks/M4/M4-T88-signing-service-authority.md).
+Give the deployment control service its own workload identity and restricted database login
+with execute on certificate change functions only. It applies verified offline owner records
+and has no issuance, bundle or passphrase access. The issuer login cannot apply owner records
+or update certificate selection. Supabase may store opaque version identifiers, scoped control
+evidence and public certificate history.
 Bundle bytes, passphrases, private keys and custody locators stay outside Supabase. Keep them
 out of application builds, browser traffic, logs and artifacts.
 [Process and secret isolation](signing-cms.md#requirements-for-the-later-worker)
@@ -109,9 +121,14 @@ disclosure to recipients, free of personal data and confidential labels.
    already in memory. Use the same gate for expiry, revocation and retirement. On suspected
    compromise, close the gate promptly, terminate active work and keep it closed pending the
    owner's recorded revocation.
-3. Under a transaction on the writable primary, lock the scoped certificate state before
-   envelope and attempt state. Check the signed decision, exact predecessor, pinned deployment
-   and company, purpose, qualification, time window and expected version. Append the history
+3. On the writable primary, start a Read Committed transaction and take the
+   [T51 company row lock](signing-contact-history.md#transaction-contract-for-the-signing-service)
+   first, in its own statement. Resolve the trusted scope in fresh statements after the lock.
+   In issuance and publication transactions, take every membership and other authority lock
+   in the existing order, then lock scoped certificate state before locking the envelope and
+   attempt. Activation takes the company lock and certificate state lock without deriving
+   any authority from workspace membership. Check the signed decision, exact predecessor,
+   pinned deployment and company, purpose, qualification, time window and expected version. Append the history
    and atomically compare and advance the scope state. Replacement activates the new version
    and retires the prior active version in the same transaction. Retirement of the active
    version leaves the scope inactive. Revocation permanently bars the target version from
@@ -183,8 +200,7 @@ administrator sealing authorization. Changed reviewed inputs require a new revie
 ## Historical verification
 
 Continue serving committed exports through a live, authorized and audited download. Resolve
-certificate material from the completed slot's historical version and pin rather than from
-the current selection. Return the committed exact token and covered-byte digests, scope and
+certificate material from the completed slot's historical version and pin. Return the committed exact token and covered-byte digests, scope and
 artifact bindings through the export's authenticated evidence projection. Verify the canonical
 token, exact covered bytes, CMS leaf and whole file against their own authenticated receipts.
 Show integrity, issuance binding, whole-file match and certificate trust separately.
@@ -207,8 +223,8 @@ components. The future activation implementation must pass the end-to-end cases 
 
 | Case | Required result |
 | --- | --- |
-| Initial setup and replacement | Qualify synthetic leaf A for fixture company A, independently check its pin and approve version 1. Before approval deny issuance. After activation persist the signed owner record, active pin and history, then complete a separately approved envelope with exact slot receipts. Replace with qualified leaf B at version 2. The single transaction retires A, records B and advances the checkpoint. Reject replay with changed data and log only fixed synthetic outcomes. |
-| Unauthorized and substituted input | A workspace administrator, Agent, issuer, unauthenticated operator, spoofed owner key and wrong-company owner record cannot activate. Reject stale predecessor, downgrade, unknown purpose, incorrect pin, substituted chain, bundle or secret, duplicate leaf-key reuse, changed runtime or profile, unqualified CMS length, and expired certificates or an untrusted clock. Assert unchanged history, no native signing call and no sensitive output. |
+| Initial setup and replacement | Use a disposable encrypted software owner key with fresh local authentication and confirmation. Qualify synthetic leaf A for fixture company A, independently check its pin and approve version 1. Before approval deny issuance. After activation persist the signed owner record, active pin and history, then complete a separately approved envelope with exact slot receipts. Replace with qualified leaf B at version 2. The single transaction retires A, records B and advances the checkpoint. Reject replay with changed data and log only fixed synthetic outcomes. |
+| Unauthorized and substituted input | A workspace administrator, Agent, issuer, unauthenticated operator, spoofed owner key and wrong-company owner record cannot activate. Reject a missing confirmation, stale reauthentication, fallback from a required hardware policy, unapproved profile, stale predecessor, downgrade, unknown purpose, incorrect pin, substituted chain, bundle or secret, duplicate leaf-key reuse, changed runtime or profile, unqualified CMS length, and expired certificates or an untrusted clock. Assert unchanged history, no native signing call and no sensitive output. |
 | Installation and recovery | Kill staging, stop a native child, lose the database connection before commit and lose the reply after commit. Exercise stale restore, unavailable independent checkpoint, process fencing before failover and concurrent owner decisions. Before commit the staged candidate stays inactive. After commit recover one identical activation receipt and reconcile before issuing. A stale, split or indeterminate state denies issuance. |
 | Rotation during multi-document issuance | Complete only slot 1 under A, then replace, retire or revoke A with slot 2 awaiting issuance. Race the change against a running native process, staging, assembly delivery and final publication. Old children finish or are reaped before the change, fenced writes and retries fail, and recipients and assemblers receive no partial result, token or receipt. After replacement, fresh confirmations and approval produce both slots under B. Complete a separate publication before the change and confirm it remains downloadable. |
 | Historical download | Download the first envelope after replacement with original pin, version and receipt digests. Show verification with an explicit fixture anchor and unknown trust without one, then record revocation of A and check the trust result separately. Deny a different valid CMS token, wrong slot, current instead of historical leaf, and a different company's artifact or history. |

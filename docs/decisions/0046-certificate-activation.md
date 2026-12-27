@@ -15,8 +15,10 @@ administrator separately authorizes the exact envelope to be sealed.
 
 ## Decision
 
-Use an authenticated offline owner console and a dedicated, hardware-backed owner approval
-key pinned by deployment provisioning. Require affirmative confirmation of the qualified
+Use a trusted offline console with fresh authentication of the named local owner account
+and a dedicated approval key pinned by deployment provisioning. Support a protected offline
+software key and allow provisioning to require hardware-backed user verification. Require
+affirmative confirmation of the qualified
 bundle, independently recorded leaf pin, exact company and deployment, document-seal purpose,
 expected predecessor and new history version. Import only the authenticated, time-bounded
 owner record through the deployment control service. Bind the approval to the exact qualification
@@ -25,7 +27,8 @@ bundle and passphrase in separate deployment custody outside Supabase.
 
 Use one supervised issuer per deployment with an admission gate that drains or terminates its
 native children before an active certificate change. Serialize activation, replacement, retirement,
-revocation and publication through locked company-scoped primary state. Advance a monotonic
+revocation and publication through company-first locking on the primary. Give the control
+service its own restricted identity and reserve issuance for the separate issuer lane. Advance a monotonic
 generation on each change and keep an independent deployment checkpoint. Recheck the current
 generation, version and pin on each operation and at publication. Fence unfinished attempts when
 the selection changes. Verify completed exports against their historical leaf, exact issuance
