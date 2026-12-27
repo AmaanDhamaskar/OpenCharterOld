@@ -133,6 +133,16 @@ describe("Governance consent commitment", () => {
   });
 
   it.each([
+    { subjectId: id(2) },
+    { approvalRevisionId: id(2) },
+    { approvalRevisionId: id(3) },
+  ])("rejects aliased approval, subject and revision IDs", (edit) => {
+    const input = { ...standardFixture(), ...edit };
+    expect(computeConsentCommitment(input)).toEqual(invalid);
+    expect(verifyConsentCommitment(input, standardVector)).toEqual(invalid);
+  });
+
+  it.each([
     { appointmentId: id(31) },
     { appointmentUpdatedAt: "2027-12-29T12:03:04.010204Z" },
     { personId: id(31) },
@@ -282,6 +292,44 @@ describe("Governance consent commitment", () => {
     }
     expect(getter).not.toHaveBeenCalled();
     expect(trap).not.toHaveBeenCalled();
+  });
+
+  it("rejects nonprimitive scalar fields through both helpers", () => {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    const standard = standardFixture();
+    const sealed = sealedFixture();
+    const inputs = [
+      { ...standard, approvalId: proxy },
+      { ...standard, approvalRevisionNumber: proxy },
+      {
+        ...standard,
+        requiredDirectors: [
+          { ...standard.requiredDirectors[0], appointmentUpdatedAt: proxy },
+          standard.requiredDirectors[1],
+        ],
+      },
+      {
+        ...standard,
+        sources: [
+          { ...standard.sources[0], documentVersionId: proxy },
+          standard.sources[1],
+        ],
+      },
+      {
+        ...sealed,
+        sources: [
+          { ...sealed.sources[0], sealedArtifactVersionId: proxy },
+          sealed.sources[1],
+        ],
+      },
+    ];
+    for (const input of inputs) {
+      const expected =
+        input.sourceMode === "sealed" ? sealedVector : standardVector;
+      expect(computeConsentCommitment(input)).toEqual(invalid);
+      expect(verifyConsentCommitment(input, expected)).toEqual(invalid);
+    }
   });
 
   it("uses an independent digest and returns owned bytes", () => {

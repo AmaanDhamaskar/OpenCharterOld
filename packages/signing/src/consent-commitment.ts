@@ -92,7 +92,11 @@ function ownData(record: object, key: string): unknown {
     : undefined;
 }
 
-function snapshotRecord(value: unknown, keys: readonly string[]) {
+function snapshotRecord(
+  value: unknown,
+  keys: readonly string[],
+  structuredKeys: readonly string[] = [],
+) {
   if (value === null || typeof value !== "object" || types.isProxy(value)) {
     return undefined;
   }
@@ -104,7 +108,19 @@ function snapshotRecord(value: unknown, keys: readonly string[]) {
   ) {
     return undefined;
   }
-  return Object.fromEntries(keys.map((key) => [key, ownData(value, key)]));
+  const snapshot: Record<string, unknown> = {};
+  for (const key of keys) {
+    const data = ownData(value, key);
+    if (
+      typeof data !== "string" &&
+      typeof data !== "number" &&
+      !structuredKeys.includes(key)
+    ) {
+      return undefined;
+    }
+    snapshot[key] = data;
+  }
+  return snapshot;
 }
 
 function snapshotArray(
@@ -148,7 +164,9 @@ function snapshotSource(value: unknown) {
   if (standard) {
     return standard;
   }
-  const sealed = snapshotRecord(value, sealedSourceKeys);
+  const sealed = snapshotRecord(value, sealedSourceKeys, [
+    "sealedContentBinding",
+  ]);
   if (sealed?.sourceMode !== "sealed") {
     return undefined;
   }
@@ -161,7 +179,10 @@ function hasDuplicates<T>(items: readonly T[], key: (item: T) => string) {
 }
 
 function readInput(input: unknown): ConsentInput | undefined {
-  const snapshot = snapshotRecord(input, commitmentKeys);
+  const snapshot = snapshotRecord(input, commitmentKeys, [
+    "requiredDirectors",
+    "sources",
+  ]);
   if (!snapshot) {
     return undefined;
   }
@@ -178,8 +199,17 @@ function readInput(input: unknown): ConsentInput | undefined {
     return undefined;
   }
 
-  const { requiredDirectors, sources, sourceCount, sourceMode } = parsed.data;
+  const {
+    approvalId,
+    subjectId,
+    approvalRevisionId,
+    requiredDirectors,
+    sources,
+    sourceCount,
+    sourceMode,
+  } = parsed.data;
   if (
+    new Set([approvalId, subjectId, approvalRevisionId]).size !== 3 ||
     hasDuplicates(requiredDirectors, ({ appointmentId }) => appointmentId) ||
     hasDuplicates(requiredDirectors, ({ personId }) => personId) ||
     sources.length !== sourceCount ||

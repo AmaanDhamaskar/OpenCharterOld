@@ -36,8 +36,9 @@ takes only the protected ciphertext binding and version identities. Sealed
 plaintext and plaintext digests stay in the browser.
 [Sealed resources](signing-sealed-resources.md#artifact-bindings-and-limits)
 
-Project the fields explicitly. Use canonical lowercase UUID text, positive
-PostgreSQL integer revision numbers, and UTC appointment versions in
+Project the fields explicitly. Use distinct IDs for the approval, subject and
+approval revision. Use canonical lowercase UUID text, positive PostgreSQL
+integer revision numbers, and UTC appointment versions in
 `YYYY-MM-DDTHH:MM:SS[.fraction]Z` form or with `+00:00` in place of `Z`.
 Supply zero through six fractional digits, omitting the decimal point when
 there is no fraction. Preserve the full database precision during projection.
