@@ -86,14 +86,15 @@ state before each protected effect. If a revision changes or is withdrawn,
 stop use of its stale reviews and credentials and require fresh bindings,
 review, send authorization and signer confirmations on a new pending revision.
 
-The later M5 Governance closure transaction requires both exact signature
+The Governance closure transaction requires both exact signature
 receipts and successful finalization under the applicable signing mode.
 It rechecks that the approval is still pending on the exact revision and that
 each receipt belongs to a distinct required director on the exact review.
 It commits the linked completion receipt, sealed document and certificate
 references, and closure together. Only this validated signing completion
-can close a pending Governance consent as signed. Agent and Equity decisions
-authorize only their own respective operations. See the
+can close a pending Governance consent as signed. M5 can use the same consent
+identity and exact closure receipt for its minute book and approval trace.
+Agent and Equity decisions authorize their respective operations. See the
 [signing lifecycle](signing.md#linked-governance-and-equity-records).
 
 This migration provides private storage and constraints. Audit, exact roster and

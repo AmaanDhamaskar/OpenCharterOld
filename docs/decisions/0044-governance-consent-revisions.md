@@ -38,9 +38,10 @@ and successful finalization.
 The chain gives Governance and signing the same stable identity and immutable
 review references. The latest numbered row is the single source of truth for
 eligibility, including after withdrawal. T55 defines the canonical committed
-requirements and T56 links exact reviews and assignments. M5 can add Governance
-record and completion links by referencing the exact chain entry. Sensitive
-content stays within the protected document and signing paths.
+requirements and T56 links exact reviews and assignments. Signing completion
+will reference the exact chain entry. M5 can use the consent identity and
+closure receipt in the Governance record. Sensitive content stays within the
+protected document and signing paths.
 
 ## Alternatives considered
 
