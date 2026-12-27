@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #437 at 6e0ba6a. Hosted run 52040921799 passed. Independent review assigned. Check first-insert ambiguity in either order, serialization, role isolation and journal compatibility.
 
 - changes_requested — Round 2 on PR #437. Require real contention between a pending append and attachment, then verify rejection on retry.
+
+- changes_requested — Fix 2 assigned at 6e0ba6a. Extend the T33 disposable test via scripts/db/signing_journal_race_cases.sh and an evidence-specific test helper only. Apply the remaining migrations through 05350 inside the fixture. Preserve all checks and avoid shared harness edits.
