@@ -185,24 +185,26 @@ jobs:
                       patterns = entry["Files"].split()
                       expect(all(re.fullmatch(r"[A-Za-z0-9./_*?-]+", path) for path in patterns))
                       print("Debian source licence", terms, "files:", " ".join(patterns), flush=True)
-              for path in PATHS:
-                  original = work / "upstream"
-                  download(UPSTREAM + path, original, 2 * 1024 * 1024)
-                  for first, last in TRACE_RANGES.get(path, ()):
-                      lines = original.read_bytes().splitlines(keepends=True)
-                      fragment = b"".join(lines[first - 1:last])
-                      identical = fragment in (unpack / path).read_bytes()
-                      print("Debian trace range", path, first, last,
-                            "match" if identical else "changed", flush=True)
-                  supplied = digest(unpack / path)
-                  upstream = digest(original)
-                  relevant = [entry["License"].splitlines()[0] for entry in licences
-                              if "Files" in entry and "License" in entry and
-                              any(fnmatch.fnmatchcase(path, pattern)
-                                  for pattern in entry["Files"].split())]
-                  print("Source trace", path, "match" if supplied == upstream else "patched",
-                        supplied, upstream, relevant[-1] if relevant else "unclassified",
-                        flush=True)
+              with tarfile.open(work / "poppler_25.03.0.orig.tar.xz", "r:xz") as upstream_tar:
+                  for path in PATHS:
+                      member = upstream_tar.getmember("poppler-25.03.0/" + path)
+                      expect(member.isfile() and 0 < member.size < 2 * 1024 * 1024)
+                      original = upstream_tar.extractfile(member).read()
+                      for first, last in TRACE_RANGES.get(path, ()):
+                          lines = original.splitlines(keepends=True)
+                          fragment = b"".join(lines[first - 1:last])
+                          identical = fragment in (unpack / path).read_bytes()
+                          print("Debian trace range", path, first, last,
+                                "match" if identical else "changed", flush=True)
+                      supplied = digest(unpack / path)
+                      upstream = hashlib.sha256(original).hexdigest()
+                      relevant = [entry["License"].splitlines()[0] for entry in licences
+                                  if "Files" in entry and "License" in entry and
+                                  any(fnmatch.fnmatchcase(path, pattern)
+                                      for pattern in entry["Files"].split())]
+                      print("Source trace", path, "match" if supplied == upstream else "patched",
+                            supplied, upstream, relevant[-1] if relevant else "unclassified",
+                            flush=True)
 
           def verify_elf(work, arch):
               base, matches = signed_index("main/binary-" + arch + "/Packages.xz", work)
