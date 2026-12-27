@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Include the T63 reviewer’s synthetic pipe failure cases when reusing the writer harness for real CMS.
 
 - in_progress — Verify real distinct same-leaf issuances, independent coverage, scoped matching receipts and failure controls on both native architectures.
+
+- in_progress — PR #479. The full-history scanner flagged a synthetic hexadecimal alphabet. Preserve original commit ed5f655396d8d51dcd32aed922ca5c306ef5b3c7 on 2009713 and amend only the alphabet check with an exact task-branch lease. Scanner rules remain unchanged.
