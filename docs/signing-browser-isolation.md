@@ -52,7 +52,7 @@ has access to member or guest credentials. The frame receives no app scripts, ro
 parameters, private recipient information, keys, passphrases, submission openings, encrypted
 transport, cookies, CSRF tokens, access tokens or storage capabilities. Add no service
 worker, storage, network callbacks or telemetry.
-[HTML iframe sandbox](https://html.spec.whatwg.org/multipage/iframe-embed-object.html#attr-iframe-sandbox) · [Chrome credentialless iframes](https://developer.chrome.com/blog/iframe-credentialless) · [Pinned Chromium interface](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/core/html/html_iframe_element.idl#L66-L68)
+[HTML iframe sandbox](https://html.spec.whatwg.org/multipage/iframe-embed-object.html#attr-iframe-sandbox) · [Chrome credentialless iframes](https://developer.chrome.com/blog/iframe-credentialless) · [Pinned Chromium interface](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/core/html/html_iframe_element.idl#L66-L68) · [Chromium stable feature](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/platform/runtime_enabled_features.json5#L707-L709)
 
 ## Bootstrap and enforcing policies
 
@@ -104,7 +104,7 @@ network loads or URL-based recovery paths. Check the whole build graph for these
 restrictions as well as the headers. The worker policy's `blob:` source by itself
 does not prohibit nesting if code were to create another blob. Only the coordinator
 constructs workers. No PDF field, document bytes or message can supply a script source.
-[CSP inheritance](https://w3c.github.io/webappsec-csp/#security-inherit-csp) · [Worker source directive](https://w3c.github.io/webappsec-csp/#directive-worker-src) · [Blob origin and partition](https://w3c.github.io/FileAPI/#originOfBlobURL) · [HTML dedicated workers](https://html.spec.whatwg.org/multipage/workers.html#dedicated-workers-and-the-worker-interface)
+[CSP inheritance](https://w3c.github.io/webappsec-csp/#security-inherit-csp) · [Worker source directive](https://w3c.github.io/webappsec-csp/#directive-worker-src) · [Blob origin and partition](https://w3c.github.io/FileAPI/#originOfBlobURL) · [HTML dedicated workers](https://html.spec.whatwg.org/multipage/workers.html#dedicated-workers-and-the-worker-interface) · [Pinned Chromium worker policy inheritance](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/core/workers/dedicated_worker_global_scope.cc#L262-L272)
 
 Pin the actual browser binary. The workspace uses Playwright 1.65.1 and upstream lists
 Chromium 159.0.8154.6, revision 1255, for Chrome for Testing and Headless Shell.
@@ -121,7 +121,10 @@ versions disabled until qualified.
 [Workspace pin](../package.json) · [Playwright binary manifest](https://github.com/microsoft/playwright/blob/v1.65.1/packages/playwright-core/browsers.json) · [Chromium secure origin](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/core/loader/document_loader.cc#L2652-L2656) · [Chromium worker setup](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/core/workers/dedicated_worker.cc#L552-L558) · [Secure contexts](https://html.spec.whatwg.org/multipage/webappapis.html#secure-context)
 
 The release manifest pins the exact coordinator, workers, adapter, application build,
-protocol and supported PDF profile. Reproduce the offline build twice, record source,
+protocol and supported PDF profile. Derive the release URL from that manifest after
+building the HTML. Keep the URL and manifest hash out of the hashed coordinator bytes.
+The coordinator uses its immutable route to identify the release and the embedded
+manifest inputs to verify each worker. Reproduce the offline build twice, record source,
 patch and output SHA-256, and validate the installed HTML bytes, canonical headers,
 bundled source hashes, MIME, manifest and asset allowlist before the broker can serve
 the frame. Bundle verified worker bytes as inert base64 data inside the static
@@ -236,7 +239,7 @@ echoes cannot select a different artifact, recipient or approval.
 | `run`, parent to frame | `bindingDigest`. Exactly once after the complete ordered set has reached checked custody and the parent still owns current authority. No parser operation may start on a partial input set. |
 | `slot-result`, frame to parent | `bindingDigest`, `slot`, `documentId`, `documentVersion`, `evidence` and, only for normalize, compose or assemble, `bytes` as one exact-sized transferred artifact buffer. The exact evidence schema depends on the operation below. Results arrive once per slot in order and are staged privately. |
 | `complete`, frame to parent | `bindingDigest`, `resultSetDigest`, the independently measured ordered digest of the result evidence records and, where applicable, artifact byte hashes. Exactly once and only after all slots succeed and worker work for the request has settled. |
-| `present`, parent to frame | `bindingDigest`, `resultSetDigest`, `slot`, `page` and increasing `viewId`. Allowed only when the complete validated set has been accepted and the parent still authorizes that exact view. One request at a time. The frame discards its previous visible bitmap before presenting the next page. |
+| `present`, parent to frame | `bindingDigest`, `resultSetDigest`, `slot`, `page` and increasing `viewId`. Allowed for normalize, compose and confirm only, when the complete validated set has been accepted and the parent still authorizes that exact view. One request at a time. The frame discards its previous visible bitmap before presenting the next page. |
 | `presented`, frame to parent | `bindingDigest`, `resultSetDigest`, `slot`, `page`, `viewId`, `pixelDigest`. Exact acknowledgement after the full page bitmap is presented and agrees with the previously checked page evidence. |
 | `cancel` or `finish`, parent to frame | `bindingDigest` if already bound, otherwise only the common fields for `cancel`. These request immediate shutdown and end the parent's acceptance of results. |
 | `failed`, frame to parent | `bindingDigest` if already bound, `code` from `invalid_document`, `unsupported_document`, `processing_limit`, `verification_failed` or `processing_unavailable`. No other diagnostic data. Terminal in any active state. |
@@ -272,23 +275,24 @@ abort signal. No trust in parser recovery or a bare echoed hash substitutes for
 that proof. Keep parsing, byte range checks, PDF writing and CMS work inside the
 sandbox workers. Independently compute the output evidence over the actual bytes in
 the validation worker, separate from the PDF.js parser/renderer and from the writer.
-A job may use an additional fixed local authoring worker with the same startup and
-cleanup rules once packaged. Use validated structure plus rendered evidence and
-reject disagreements.
+Use a pinned writer entry in the parser worker wrapper for normalization and candidate
+authoring. The independent validator measures the written bytes and performs the
+deterministic assembly and export checks in its separate worker. Use validated
+structure plus rendered evidence and reject disagreements.
 
-For each slot result the closed evidence variants use fixed fields:
-`normalize` reports measured source and output digests, output length, page count,
-and ordered per-page physical geometry, raster dimensions and background pixel digest.
-`compose` and `confirm` report the normalized and candidate digests, length, page
-count, the exact covered-byte digest and reservation offset and length, and ordered
-per-page geometry, background and final pixel digests plus a bounded ordered list
-of approved field IDs and matching mark pixel digests. `assemble` and `verify`
-report the measured final length and digest, page count, exact covered-byte and
-canonical token digests, leaf fingerprint and four separate results for CMS integrity,
-issuance binding, whole-file integrity and offline trust. Use booleans for the first
-three outcomes and the closed trust set `trusted`, `untrusted`, `undetermined`.
-Only a matching profile with all required verification outcomes can be exported as
-verified. Derive geometry from the strict reader and compare it with the renderer
+Each slot result's `evidence` uses precisely the fields for its bound operation.
+
+| Operation | Exact evidence fields |
+| --- | --- |
+| `normalize` | `sourceSha256`, `normalizedSha256`, `byteLength`, `pages` with a geometry record and `backgroundSha256` per page. |
+| `compose`, `confirm` | `normalizedSha256`, `candidateSha256`, `byteLength`, `coverageSha256`, `reservationOffset`, `reservationLength`, `pages` with a geometry record, `backgroundSha256`, `pageSha256` and ordered `marks` per page. Each mark has `fieldId` and `markSha256`. Compose measures all approved marks. Confirm independently reproduces and measures only the current signer's own marks and checks all approved rectangles for unchanged backgrounds outside them. |
+| `assemble`, `verify` | `finalSha256`, `byteLength`, `pageCount`, `coverageSha256`, `tokenSha256`, `leafSha256`, `cmsIntegrity`, `issuanceBinding`, `wholeFileIntegrity`, `offlineTrust`. The first three verification outcomes are booleans and trust is `trusted`, `untrusted` or `undetermined`. |
+
+Use the canonical T61 page geometry fields plus exact raster dimensions. Array
+order is reviewed page order and the array length is the measured page count.
+A `presented` pixel digest matches the checked background digest for normalize
+and the checked candidate page digest for compose and confirm. Only a matching
+profile with all required verification outcomes can be exported as verified. Derive geometry from the strict reader and compare it with the renderer
 at the fixed profile resolution. Candidate pages must preserve the reviewed
 normalized backgrounds outside approved rectangles. Reject clipping, unreadable
 marks, wrong geometry, missing fields and indistinguishable placements.
