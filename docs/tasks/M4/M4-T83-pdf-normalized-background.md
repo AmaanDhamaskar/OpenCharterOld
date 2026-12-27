@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T83-pdf-normalized-background |
 | Base | milestone/M4 |
 | Depends on | T48, T53, T54, T61 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #485 at 6a49d52. Hosted run 52154704533 passed. Independent review assigned. Round 1 covers deterministic flat backgrounds and T54 compatibility. CMS receipt run 52154704520 passed.
 
 - in_review — APPROVE. Hosted run 52154704533 passed. Round 1 approved. Owned RGB buffers, exact upright geometry and deterministic flat backgrounds. T84 checks serialization and the complete set.
+
+- done — PR #485 squash-merged at 4d7044e. Round 1 approved. Owned RGB buffers, exact upright geometry and deterministic flat backgrounds. T84 checks serialization and the complete set.
