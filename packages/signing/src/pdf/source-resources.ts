@@ -7,12 +7,17 @@ import { readPdfSourceStructure } from "./source-structure.ts";
 import { admitPdfStreams, pdfStreamLimits } from "./streams.ts";
 import type { PdfValue, PdfValueReader } from "./values.ts";
 
-const resourceLimits = {
+export const pdfSourceResourceLimits = Object.freeze({
   work: 32_768,
   imagePixels: pdfProcessingLimits.renderPixels,
   pageImagePixels: 2 * pdfProcessingLimits.renderPixels,
   pageContentBytes: pdfStreamLimits.decodedBytes,
-} as const;
+});
+
+type ResourceUsage = Record<keyof typeof pdfSourceResourceLimits, number>;
+type Options = Parameters<typeof admitPdfStreams>[2] & {
+  resourceLimits?: Partial<ResourceUsage>;
+};
 
 type Dictionary = Extract<PdfValue, { kind: "dictionary" }>;
 type Font = Readonly<{
@@ -109,18 +114,34 @@ function readImage(value: Dictionary, objectNumber: number): Image {
 export async function readPdfSourceResources(
   reader: PdfValueReader,
   layout: PdfLayout,
-  options: Parameters<typeof admitPdfStreams>[2] = {},
+  { resourceLimits, ...streamOptions }: Options = {},
 ) {
   if (!isPdfLayoutForReader(layout, reader)) {
     return invalid();
   }
   const { pages } = readPdfSourceStructure(layout);
-  const usage = {
+  const usage: ResourceUsage = {
     work: 0,
     imagePixels: 0,
     pageImagePixels: 0,
     pageContentBytes: 0,
   };
+  const budget: ResourceUsage = {
+    ...pdfSourceResourceLimits,
+    ...resourceLimits,
+  };
+  for (const key of Object.keys(
+    pdfSourceResourceLimits,
+  ) as (keyof ResourceUsage)[]) {
+    const ceiling = budget[key];
+    if (
+      !Number.isSafeInteger(ceiling) ||
+      ceiling < 0 ||
+      ceiling > pdfSourceResourceLimits[key]
+    ) {
+      limit();
+    }
+  }
   const emptyResources: Resources = {
     fonts: new Map(),
     images: new Map(),
@@ -130,8 +151,8 @@ export async function readPdfSourceResources(
   const resourceCache = new Map<Dictionary, Resources>();
   const fontCache = new Map<Dictionary, Font>();
 
-  function spend(key: keyof typeof resourceLimits, units: number): void {
-    if (units > resourceLimits[key] - usage[key]) {
+  function spend(key: keyof ResourceUsage, units: number): void {
+    if (units > budget[key] - usage[key]) {
       limit();
     }
     usage[key] += units;
@@ -278,7 +299,7 @@ export async function readPdfSourceResources(
     }
   }
 
-  const admitted = await admitPdfStreams(reader, layout, options);
+  const admitted = await admitPdfStreams(reader, layout, streamOptions);
   for (const [objectNumber, role] of roles) {
     const bytes = admitted.streams.get(objectNumber);
     if (!bytes || (role !== "content" && bytes.length !== role.pixels * 3)) {
