@@ -100,17 +100,20 @@ int main(int argc, char **argv)
     }
     fixture_time = 0;
 
-    /* Dispose of the private material before releasing any public result. */
+    pem = BIO_new(BIO_s_mem());
+    if (pem == NULL || !PEM_write_bio_X509(pem, leaf))
+        goto done;
+    long pem_length = BIO_get_mem_data(pem, &public_certificate);
+
+    /* X509 holds a reference to the original key until it is freed. */
+    X509_free(leaf);
+    leaf = NULL;
     oc_certificate_bundle_clear(&bundle);
     EVP_PKEY_free(key);
     key = NULL;
     OPENSSL_cleanse(password, sizeof(password));
     OPENSSL_cleanse(digest, sizeof(digest));
 
-    pem = BIO_new(BIO_s_mem());
-    if (pem == NULL || !PEM_write_bio_X509(pem, leaf))
-        goto done;
-    long pem_length = BIO_get_mem_data(pem, &public_certificate);
     ok = pem_length > 0 && frame(public_certificate, (size_t)pem_length) &&
          frame(seals[0].der, seals[0].length) && frame(seals[1].der, seals[1].length) &&
          fflush(stdout) == 0;

@@ -4,6 +4,7 @@
 """Qualify real detached CMS and exact receipt binding on one synthetic PDF."""
 
 import base64
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from functools import partial
 import hashlib
@@ -40,6 +41,18 @@ PRIVATE_SECONDS = 25
 def require(ok, diagnostic):
     if not ok:
         raise isolation.ControlFailure(diagnostic)
+
+
+@contextmanager
+def fixture_phase(label):
+    try:
+        yield
+    except (isolation.ControlFailure, runtime.QualificationFailure):
+        raise
+    except (KeyError, TypeError, ValueError):
+        raise isolation.ControlFailure(f"Invalid synthetic data during {label}.") from None
+    except Exception:
+        raise isolation.ControlFailure(f"CMS receipt qualification failed during {label}.") from None
 
 
 def cms_support():
@@ -139,7 +152,7 @@ def test_writer_pipe(work):
              patch.object(writer.subprocess, "Popen", side_effect=capture):
             try:
                 writer._read_private_response(command, work)
-            except (runtime.QualificationFailure, cms.QualificationFailure) as error:
+            except runtime.QualificationFailure as error:
                 require(str(error) == writer.WRITER_FAILURE, "Unsafe writer failure diagnostic.")
             else:
                 raise isolation.ControlFailure("Writer pipe accepted a stalled or oversized response.")
@@ -236,10 +249,9 @@ def verify_issued(cms, cli, run, reader, work, record, original, blank, leaf, de
     )
     expected = datetime.fromtimestamp(int(cms.CHECK_TIME) + offset, timezone.utc)
     # ASN1_TIME_print uses an English month, a two-column day and GMT.
+    rendered = f"{expected:%b} {expected.day:2d} {expected:%H:%M:%S %Y} GMT"
     require(
-        printed.returncode == 0 and len(times) == 1
-        and datetime.strptime(times[0].decode("ascii").strip(), "%b %d %H:%M:%S %Y GMT")
-        .replace(tzinfo=timezone.utc) == expected,
+        printed.returncode == 0 and times == [rendered.encode("ascii")],
         "CMS signing time did not match the synthetic fixture clock.",
     )
 
@@ -279,10 +291,11 @@ def verify_tampering(cms, cli, run, reader, work, records, original, coverage, l
 
 
 def qualify(cms, prefix, javac, jre, jars, work):
-    setup = isolation.load_setup()
-    cms.test_collector_controls(setup)
-    cms.test_private_channels()
-    test_writer_pipe(work)
+    with fixture_phase("process isolation controls"):
+        setup = isolation.load_setup()
+        cms.test_collector_controls(setup)
+        cms.test_private_channels()
+        test_writer_pipe(work)
     node = runtime.require_tool("Node 24.23.0", "node")
     reader = compile_reader(javac, jre, jars, work)
     run = partial(private_runner, cms, work)
@@ -296,45 +309,49 @@ def qualify(cms, prefix, javac, jre, jars, work):
         require(result.returncode == 0, f"Node CMS receipt fixture failed: {action}.")
         return result.stdout
 
-    candidate = json.loads(node_fixture("candidate"))
-    blank = candidate["coverage"]
-    pdf = pdf_bytes(candidate["pdf"])
-    require(check_coverage(reader, work, pdf, blank, kind="candidate"),
-            "Independent reader rejected the frozen PDF candidate.")
-    content = covered_bytes(pdf, blank)
-    digest = hashlib.sha256(content).digest()
-    protected = partial(run, digests=(*cms.digest_sentinels(digest), b"%PDF-", b"JVBERi0"))
-    leaf, first, second = issue(cms, prefix, work, digest, protected)
+    with fixture_phase("candidate authoring"):
+        candidate = json.loads(node_fixture("candidate"))
+        blank = candidate["coverage"]
+        pdf = pdf_bytes(candidate["pdf"])
+        require(check_coverage(reader, work, pdf, blank, kind="candidate"),
+                "Independent reader rejected the frozen PDF candidate.")
+        content = covered_bytes(pdf, blank)
+        digest = hashlib.sha256(content).digest()
+        protected = partial(run, digests=(*cms.digest_sentinels(digest), b"%PDF-", b"JVBERi0"))
+    with fixture_phase("private issuance"):
+        leaf, first, second = issue(cms, prefix, work, digest, protected)
     cli = prefix / "bin" / "openssl"
 
     def b64(data):
         return base64.b64encode(data).decode("ascii")
 
     seals = {"first": b64(first), "second": b64(second)}
-    records = json.loads(node_fixture(
-        "embed", {"candidate": candidate["pdf"], **seals}, invoke=protected,
-    ))
-    original, coverage = verify_issued(
-        cms, cli, protected, reader, work, records["original"], content, blank, leaf, first, 0,
-    )
-    _, alternate = verify_issued(
-        cms, cli, protected, reader, work, records["replacement"], content, blank, leaf, second, 1,
-    )
-    require(
-        coverage["tokenSha256"] != alternate["tokenSha256"]
-        and coverage["fileSha256"] != alternate["fileSha256"],
-        "Distinct CMS results did not produce distinct exact tokens and files.",
-    )
-    verify_tampering(cms, cli, protected, reader, work, records, original, coverage, leaf, first)
-    leaf_pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(leaf.decode("ascii"))).hexdigest()
-    result = node_fixture("receipt", {
-        **seals,
-        "original": records["original"]["pdf"],
-        "replacement": records["replacement"]["pdf"],
-        "leaf": leaf_pin,
-        "covered": digest.hex(),
-    }, invoke=protected)
-    require(result == b"passed", "Exact sealed receipt checks did not complete.")
+    with fixture_phase("independent layout and CMS verification"):
+        records = json.loads(node_fixture(
+            "embed", {"candidate": candidate["pdf"], **seals}, invoke=protected,
+        ))
+        original, coverage = verify_issued(
+            cms, cli, protected, reader, work, records["original"], content, blank, leaf, first, 0,
+        )
+        _, alternate = verify_issued(
+            cms, cli, protected, reader, work, records["replacement"], content, blank, leaf, second, 1,
+        )
+        require(
+            coverage["tokenSha256"] != alternate["tokenSha256"]
+            and coverage["fileSha256"] != alternate["fileSha256"],
+            "Distinct CMS results did not produce distinct exact tokens and files.",
+        )
+        verify_tampering(cms, cli, protected, reader, work, records, original, coverage, leaf, first)
+    with fixture_phase("sealed receipt retrieval"):
+        leaf_pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(leaf.decode("ascii"))).hexdigest()
+        result = node_fixture("receipt", {
+            **seals,
+            "original": records["original"]["pdf"],
+            "replacement": records["replacement"]["pdf"],
+            "leaf": leaf_pin,
+            "covered": digest.hex(),
+        }, invoke=protected)
+        require(result == b"passed", "Exact sealed receipt checks did not complete.")
 
 
 def main():
@@ -351,7 +368,8 @@ def main():
     def exercise():
         try:
             prefix = options.openssl.resolve(strict=True)
-            runtime.qualify(options.work_parent, options.javac, partial(qualify, cms, prefix))
+            with fixture_phase("pinned runtime setup"):
+                runtime.qualify(options.work_parent, options.javac, partial(qualify, cms, prefix))
         except runtime.QualificationFailure as error:
             raise isolation.ControlFailure(str(error)) from None
 
