@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T67-openssl-install-bounds |
 | Base | milestone/M4 |
 | Depends on | T18, T57 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #474 at f067d9c. Hosted run 52114943825 passed. Independent review assigned. Independently verify the real installer and the fixed failure controls for bounded downloads and local copies.
 
 - in_review — APPROVE. Hosted run 52114943825 passed. Round 1 approved. Fixed limits cover streamed and local inputs. T68 will clarify prerequisites for failure controls on both architectures.
+
+- done — PR #474 squash-merged at 39f2de5. Round 1 approved. Fixed limits cover streamed and local inputs. T68 will clarify prerequisites for failure controls on both architectures.
