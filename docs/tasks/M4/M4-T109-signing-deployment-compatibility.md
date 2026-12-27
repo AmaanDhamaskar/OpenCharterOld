@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T109-signing-deployment-compatibility |
 | Base | milestone/M4 |
 | Depends on | T64, T87, T88, T102 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #495 at cc4c9e4. Hosted run 52184205373 passed. Independent review assigned. Round 2 covers the Vercel upload and response limits, maximum Vault request and T64 transition timing.
 
 - in_review — APPROVE. Hosted run 52184205373 passed. Round 2 approved. Use the same-origin broker before Vercel and require separate operator qualification. The 20 MiB request beta cannot cover 25 MiB.
+
+- done — PR #495 squash-merged at 81feeb4. Round 2 approved. Use the same-origin broker before Vercel and require separate operator qualification. The 20 MiB request beta cannot cover 25 MiB.
