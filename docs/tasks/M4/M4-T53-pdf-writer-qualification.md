@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Qualify the ADR 0028 writer on Node 24 with a frozen install, independent layout checks and licence review. Keep any temporary lockfile generation in a read-only task job.
 
 - in_review — PR #444 at 5477c3f. Hosted run 52050919307 passed. Independent review assigned. Check the pinned dependency and licences, raw stream assertions, repeatability and Node 24 CommonJS qualification.
+
+- in_review — APPROVE. Hosted run 52050919307 passed. Round 1 approved. The pinned writer qualifies through its CommonJS entry on Node 24 for new synthetic input. Record remaining deployment gates in ADR 0028.
