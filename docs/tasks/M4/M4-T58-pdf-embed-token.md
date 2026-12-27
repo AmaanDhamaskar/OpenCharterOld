@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T58-pdf-embed-token |
 | Base | milestone/M4 |
 | Depends on | T19, T40, T54 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Embed the receipt-bound token only after the frozen candidate passes T40.
+
+- in_progress — Embed the authenticated issuer token on a private copy of the T54 snapshot. Compare all independent coverage evidence and unchanged bytes.
