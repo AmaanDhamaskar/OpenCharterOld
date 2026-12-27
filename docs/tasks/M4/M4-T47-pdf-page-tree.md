@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T47-pdf-page-tree |
 | Base | milestone/M4 |
 | Depends on | T29, T39 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Validate page identities and counts before geometry and resource admission.
 
 - in_progress — Resolve exact page order, counts and inherited properties from T39 before geometry or resource admission.
+
+- in_review — PR #445 at fec3962. Hosted run 52053961096 passed. Independent review assigned. Check bounded traversal, exact page and parent identities, orphan detection, inheritance and count validation.
