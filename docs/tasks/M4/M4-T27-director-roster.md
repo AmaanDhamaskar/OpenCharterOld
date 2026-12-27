@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T27-director-roster |
 | Base | milestone/M4 |
 | Depends on | T16, T26 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #442 at fe1dc1c. Hosted run 52049100711 passed. Independent review assigned. Check current appointments, distinct contacts, exact document versions and recipient assignments in serial and parallel reviews.
 
 - in_review — APPROVE. Hosted run 52049100711 passed. Round 1 approved. Consent roster checks bind both current appointments and authenticated contacts to the reviewed documents and assignments.
+
+- done — PR #442 squash-merged at 2ea221e. Round 1 approved. Consent roster checks bind both current appointments and authenticated contacts to the reviewed documents and assignments.
