@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #468 at c3490b5. Hosted run 52096449074 passed. Independent review assigned. Check opaque scope, result validation, retries, ambiguous handoff, live authority and separation from linked decisions.
 
 - changes_requested — Round 1 on PR #468. Receipt recovery accepts pending results and the fake lacks an independent revocation decision.
+
+- changes_requested — Fix 1 assigned at c3490b5. Fix 1 assigned at c3490b5. Validate results per method and test a separate recorded revocation decision on initial use and replay.
