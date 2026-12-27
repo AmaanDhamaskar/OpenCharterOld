@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T74-pdf-renderer-runtime |
 | Base | milestone/M4 |
 | Depends on | T73 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Exercise pinned tools offline on synthetic fixtures only. T82 tracks the Pillow advisory before any real inputs.
 
 - todo — Record the lxml exclusions from T73. Keep the T82 Pillow release gate.
+
+- in_progress — Qualify the offline synthetic renderer on both architectures. Keep T73 supply and release restrictions.
