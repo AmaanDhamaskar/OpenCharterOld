@@ -53,8 +53,7 @@ declare
   other_assignment uuid := gen_random_uuid();
   actor uuid := gen_random_uuid();
   evidence uuid := gen_random_uuid();
-  consent_evidence uuid := gen_random_uuid();
-  service_evidence uuid := gen_random_uuid();
+  ambiguous_evidence uuid := gen_random_uuid();
   later_evidence uuid := gen_random_uuid();
   away_evidence uuid := gen_random_uuid();
   sealed_evidence uuid := gen_random_uuid();
@@ -70,6 +69,7 @@ declare
   event_fk constant text := 'signing_address_evidence_event_fkey';
   envelope_fk constant text := 'signing_address_evidence_envelope_fkey';
   format_check constant text := 'signing_address_evidence_wrapper';
+  ambiguity_check constant text := 'signing_address_evidence_unambiguous_event';
   receipt record;
   fixture record;
   probe jsonb;
@@ -122,11 +122,13 @@ begin
     'signing', 'standard', 'signer', 'parallel', address_wrap);
 
   for fixture in select * from (values
-    (home, envelope, review, 'signed', 'recipient', evidence, 1),
-    (home, envelope, review, 'consented', 'recipient', consent_evidence, 2),
-    (home, envelope, review, 'signed', 'service', service_evidence, 3),
+    (home, envelope, review, 'signed', 'recipient', ambiguous_evidence, 1),
+    (home, envelope, review, 'consented', 'recipient', evidence, 2),
+    (home, envelope, review, 'signed', 'service', evidence, 3),
     (home, envelope, later_review, 'signed', 'recipient', later_evidence, 4),
-    (home, envelope, review, 'signed', 'recipient', evidence, 5),
+    (home, envelope, review, 'signed', 'recipient', ambiguous_evidence, 5),
+    (home, envelope, review, 'signed', 'recipient', evidence, 6),
+    (home, other_envelope, review, 'signed', 'recipient', evidence, 1),
     (away, envelope, review, 'signed', 'recipient', away_evidence, 1),
     (away, envelope, review, 'signed', 'recipient', evidence, 2),
     (home, sealed_envelope, review, 'signed', 'recipient', sealed_evidence, 1),
@@ -141,19 +143,33 @@ begin
   end loop;
 
   probe := jsonb_build_object('company_id', home, 'envelope_id', envelope, 'review_revision_id', review,
-    'mode', 'standard', 'assignment_id', assignment, 'event_sequence', 1,
+    'mode', 'standard', 'assignment_id', assignment, 'event_sequence', 6,
     'evidence_id', evidence, 'wrapped_address', address_wrap);
+
+  -- Both events share the exact T15 context, so neither can claim a projection.
+  -- Try the later event first while no projection has used the evidence GUID.
+  perform pg_temp.deny_signing_address(pg_temp.signing_address_insert(probe ||
+    jsonb_build_object('event_sequence', 5, 'evidence_id', ambiguous_evidence)),
+    '23514', 'later event cannot claim the ambiguous evidence first', ambiguity_check);
+  perform pg_temp.deny_signing_address(pg_temp.signing_address_insert(probe ||
+    jsonb_build_object('event_sequence', 1, 'evidence_id', ambiguous_evidence)),
+    '23514', 'earlier event also cannot claim the ambiguous evidence', ambiguity_check);
+  perform pg_temp.assert_signing_address(not exists (
+    select 1 from opencharter_private.signing_address_evidence
+    where company_id = home and evidence_id = ambiguous_evidence), 'no ambiguous projection is recorded');
+
   for fixture in select * from (values
     ('tenant', jsonb_build_object('company_id', away), event_fk),
     ('envelope', jsonb_build_object('envelope_id', other_envelope), event_fk),
     ('review', jsonb_build_object('review_revision_id', later_review), event_fk),
     ('mode', '{"mode":"sealed"}'::jsonb, envelope_fk),
     ('sequence', '{"event_sequence":0}'::jsonb, event_fk),
-    ('non-signature event', jsonb_build_object('event_sequence', 2, 'evidence_id', consent_evidence), event_fk),
-    ('non-recipient principal', jsonb_build_object('event_sequence', 3, 'evidence_id', service_evidence), event_fk),
+    ('non-signature event', '{"event_sequence":2}'::jsonb, event_fk),
+    ('non-recipient principal', '{"event_sequence":3}'::jsonb, event_fk),
     ('other signer in same review', jsonb_build_object('assignment_id', other_assignment), event_fk),
     ('resource ID', jsonb_build_object('evidence_id', gen_random_uuid()), event_fk),
-    ('viewer assignment', jsonb_build_object('envelope_id', viewer_envelope, 'evidence_id', viewer_evidence), envelope_fk)
+    ('viewer assignment', jsonb_build_object('envelope_id', viewer_envelope, 'event_sequence', 1,
+      'evidence_id', viewer_evidence), envelope_fk)
   ) as f(label, difference, constraint_id)
   loop
     perform pg_temp.deny_signing_address(pg_temp.signing_address_insert(probe || fixture.difference),
@@ -193,11 +209,12 @@ begin
   -- Opaque IDs can coincide across tenants without granting cross-tenant access.
   execute pg_temp.signing_address_insert(probe || jsonb_build_object('company_id', away, 'event_sequence', 2));
   execute pg_temp.signing_address_insert(probe || jsonb_build_object('envelope_id', sealed_envelope,
-    'mode', 'sealed', 'evidence_id', sealed_evidence, 'wrapped_address', max_address_wrap));
+    'mode', 'sealed', 'event_sequence', 1, 'evidence_id', sealed_evidence, 'wrapped_address', max_address_wrap));
 
   perform pg_temp.deny_signing_address(pg_temp.signing_address_insert(probe), '23505', 'duplicate attachment');
-  perform pg_temp.deny_signing_address(pg_temp.signing_address_insert(probe || '{"event_sequence":5}'::jsonb),
-    '23505', 'same evidence GUID on a different signed event', 'signing_address_evidence_pkey');
+  perform pg_temp.deny_signing_address(pg_temp.signing_address_insert(probe ||
+    jsonb_build_object('envelope_id', other_envelope, 'event_sequence', 1)),
+    '23505', 'same tenant evidence GUID cannot bind to a second envelope', 'signing_address_evidence_pkey');
   perform pg_temp.deny_signing_address(pg_temp.signing_address_insert(probe) ||
     ' on conflict (company_id, evidence_id) do update set wrapped_address = excluded.wrapped_address',
     '55000', 'upsert cannot replace history');
@@ -217,17 +234,17 @@ begin
       home, envelope, later_review, 'signed', 'recipient', assignment, commitment, rollback_evidence);
     execute pg_temp.signing_address_insert(probe || jsonb_build_object(
       'review_revision_id', later_review, 'event_sequence', receipt.event_count, 'evidence_id', rollback_evidence));
-    perform pg_temp.assert_signing_address(receipt.event_count = 6 and exists (
+    perform pg_temp.assert_signing_address(receipt.event_count = 7 and exists (
       select 1 from opencharter_private.signing_address_evidence
       where company_id = home and evidence_id = rollback_evidence), 'append and evidence are staged together');
     raise exception 'Roll back signing address operation' using errcode = 'OC201';
   exception when sqlstate 'OC201' then
     null;
   end;
-  perform pg_temp.assert_signing_address((select (journal_head_sequence, journal_head_digest) = (5, prior_digest)
+  perform pg_temp.assert_signing_address((select (journal_head_sequence, journal_head_digest) = (6, prior_digest)
     from opencharter_private.signing_envelopes where (company_id, id) = (home, envelope))
     and not exists (select 1 from opencharter_private.signing_events
-      where company_id = home and envelope_id = envelope and sequence = 6)
+      where company_id = home and envelope_id = envelope and sequence = 7)
     and not exists (select 1 from opencharter_private.signing_address_evidence
       where company_id = home and evidence_id = rollback_evidence), 'rollback restores head and removes both records');
 
@@ -341,6 +358,14 @@ begin
     join opencharter_private.signing_events j
       on (a.company_id, a.envelope_id, a.event_sequence) = (j.company_id, j.envelope_id, j.sequence)
     where a.company_id in (home, away)), 'owner inserts the probe and reads the intact projections');
+
+  select * into strict receipt from opencharter_private.append_signing_event(
+    home, envelope, review, 'signed', 'recipient', assignment, commitment, evidence);
+  perform pg_temp.assert_signing_address(receipt.event_count = 7 and (select event_sequence = 6
+    from opencharter_private.signing_address_evidence where company_id = home and evidence_id = evidence),
+    'a later generic append preserves the existing exact attachment');
+  perform pg_temp.deny_signing_address(pg_temp.signing_address_insert(probe || '{"event_sequence":7}'::jsonb),
+    '23505', 'a later journal reference cannot acquire the existing projection', 'signing_address_evidence_pkey');
 
   raise exception 'Roll back signing address evidence fixtures' using errcode = 'OC200';
 exception when sqlstate 'OC200' then

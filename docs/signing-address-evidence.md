@@ -17,6 +17,22 @@ roles, including the shared worker role. The [signing journal](signing-journal.m
 keeps its existing append operation, digest format, opaque evidence IDs
 and checkpoints. Existing journal rows need no backfill.
 
+T15 authenticates the company, envelope, review, mode, assignment and
+evidence GUID. The journal sequence is recorded by the attachment. A
+projection insert requires exactly one recipient signature for that T15
+context when it records the attachment. If two eligible events share the
+context, both attachment requests fail, regardless of which is tried
+first. The envelope determines the mode. The exact event foreign key
+also checks the selected sequence.
+
+The insert checks for ambiguity while holding the same envelope row lock
+as the journal append. A standalone insert fails with a retryable lock
+error if an append already holds the lock. Retry the entire transaction
+after a lock or serialization failure. In the atomic signing operation,
+the append already holds that lock. A later generic append can reference
+the same GUID, and the existing projection remains bound to its original
+sequence.
+
 ## Record the signature and its evidence together
 
 The future private signing operation must derive the scope and actor from
@@ -63,7 +79,8 @@ the committed event from the trusted journal checkpoint and verify its
 chain, recipient, reviewed assignment, mode and evidence GUID. Verify
 signer identity separately against the reviewed contact and committed
 mailbox verification. Use all of the validated event and scope fields to
-resolve the single private projection.
+resolve the single private projection. A later event with a reused GUID
+cannot resolve the projection attached to an earlier sequence.
 
 Commit a scoped sensitive-access audit for the actor, exact resource and
 purpose before opening or releasing private data. Enforce current
