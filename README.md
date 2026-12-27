@@ -129,16 +129,24 @@ for deployment logging requirements.
 For local browser tests that exercise worker authorization, encryption and document inspection,
 enable the [disposable vault worker](docs/vault-browser-testing.md).
 
-The hosted workflow prepares the pinned PostgreSQL image separately from the six concurrency
-checks. It checks the local Docker socket for `public.ecr.aws/supabase/postgres:17.12.0.006` before
-the inbox check and again after the database and browser suites. If the image is missing, the
-helper allows three pull attempts and waits 5 and 10 seconds after transient registry failures.
-Each pull has a 90-second timeout, each local inspection has a 10-second timeout, and each
-preparation step has a six-minute limit. Setup fails if a command times out, the pull fails
-permanently or exhausts retries, or the image is absent after a successful pull. Docker output
+The hosted workflow checks the local Docker socket for the pinned PostgreSQL image
+`public.ecr.aws/supabase/postgres:17.12.0.006` before the inbox concurrency check and again after
+the isolated database and browser suites. If the image is missing, the helper allows up to six
+pull attempts and verifies local availability after a successful pull.
+
+Each preparation has a 330-second deadline measured on a monotonic clock, leaving 30 seconds of
+the six-minute workflow step for process cleanup and runner overhead. Each inspection has a
+10-second timeout and each pull has a 90-second timeout. A pull's timeout can be shorter to reserve
+10 seconds for the final inspection. After a transient registry error, the waits before further
+attempts are 5, 10, 20, 40 and 40 seconds, each with up to 3 extra seconds of random jitter. If
+the next wait would use up the pull budget, preparation ends immediately.
+
+If a temporary registry outage outlasts these retries, wait for the registry to recover and rerun
+the failed `workspace` job under the pull request's `verify` workflow. Permanent pull errors,
+command timeouts and failed local verification end the preparation step immediately. Docker output
 stays out of the diagnostics. Run the isolated helper tests with
-`python3 .github/ci/test_prepare_race_image.py`. The helper uses the existing runner tools and
-the Python standard library.
+`python3 .github/ci/test_prepare_race_image.py`. The timing limits are fixed in the helper, which
+uses the existing runner tools and Python standard library. There are no new dependencies.
 
 ## Licence
 
