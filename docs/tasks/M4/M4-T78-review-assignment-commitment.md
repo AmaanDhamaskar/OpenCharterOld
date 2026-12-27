@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T78-review-assignment-commitment |
 | Base | milestone/M4 |
 | Depends on | T09, T16, T21, T22, T29 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Define one reproducible plan projection for the full review digest.
+
+- in_progress — Bind reviewed routing, exact assignments, protected contact versions, document access and placement facts for T79.
