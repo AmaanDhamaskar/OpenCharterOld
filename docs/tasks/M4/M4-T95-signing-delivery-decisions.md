@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T95-signing-delivery-decisions |
 | Base | milestone/M4 |
 | Depends on | T10, T16, T56, T71, T77, T79, T87, T88 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #486 at 67d179c. Hosted run 52163959640 passed. Independent review assigned. Round 2 covers linked consent approval and independent changes to each governance grant.
 
 - in_review — APPROVE. Hosted run 52163959640 passed. Round 2 approved. A send or share needs an exact administrator decision. The linked consent tests recheck both Governance grants. Delivery remains disabled.
+
+- done — PR #486 squash-merged at cb9d3f1. Round 2 approved. A send or share needs an exact administrator decision. The linked consent tests recheck both Governance grants. Delivery remains disabled.
