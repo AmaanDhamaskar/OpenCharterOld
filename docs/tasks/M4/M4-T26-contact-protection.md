@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Protect exact authoritative director contact revisions separately from envelope delivery copies. Preserve mailbox spelling and reject duplicate director mailboxes.
 
 - in_review — PR #441 at 6cb0f97. Hosted run 52044386629 passed. Independent review assigned. Check authority source, encryption domains, mailbox identity, equality on rotation and scoped cleanup.
+
+- in_review — APPROVE. Hosted run 52044386629 passed. Round 1 approved. Protected authoritative director contacts and exact review equality checks are separate from envelope delivery copies.
