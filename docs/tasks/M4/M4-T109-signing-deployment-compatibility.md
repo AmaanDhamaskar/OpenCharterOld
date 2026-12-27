@@ -16,7 +16,7 @@ Resolve deployment constraints early enough to exercise a working signing flow o
 
 ## Scope
 
-Documentation only. docs/signing-deployment.md, docs/ARCHITECTURE.md deployment section and proposed decision 0072. Check primary sources and T102's isolated results. No external deployment, settings, commands that change a live host, credentials, new runtime code or new grants.
+Documentation only. docs/signing-deployment.md, docs/ARCHITECTURE.md deployment section and proposed decision 0072. Check primary sources and T102's isolated results. Also clarify the opening of docs/signing-role-qualification.md to distinguish the Supabase inventory from the disposable PostgreSQL proof. No external deployment, settings, commands that change a live host, credentials, new runtime code or new grants.
 
 ## May touch
 
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Verify hosting and routing limits before wiring the web broker to signing services.
 
 - todo — Check the hosting options against the exact member policy, guest timing and issuer custody requirements.
+
+- todo — Address the T102 documentation note and qualify the effective privileges, including PUBLIC TEMP and routine execution.
