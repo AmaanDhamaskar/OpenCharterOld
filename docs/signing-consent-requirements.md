@@ -29,6 +29,34 @@ intermediate input to signing eligibility. A matching declaration cannot
 supply an eligible roster until the exact T65 sources and T66 commitment
 verification are available and pass.
 
+## Exact source bindings
+
+The private `opencharter_private.governance_consent_sources` table attaches one
+row per document to the exact company and T55 revision. Its bounded slots
+allow only the declared count. Each slot and document identity is unique
+within a revision. The slot counts rows and carries no signing order.
+`current_governance_consent_sources` yields every binding when the exact
+pending declaration still resolves and its full set is present. An absent,
+partial, superseded or withdrawn set yields zero rows. Historical rows stay
+immutable and accessible only through authorized history. The table and both
+functions exclude browser and shared worker access.
+
+- **Standard.** Store the exact Vault document and version pair. A
+  tenant-qualified foreign key fixes both against one immutable Vault
+  version. A later Vault version leaves the approved pair unchanged. A
+  replacement for signing needs a fresh approval revision.
+- **Sealed.** Use direct private browser input and a tenant-scoped,
+  authorized upload. Allocate an opaque document identity, source version,
+  upload identity and exact immutable ciphertext artifact version. Pin those
+  identities and the private SHA-256 binding of the exact serialized,
+  randomized authenticated ciphertext payload, including nonce and tag.
+  Validate this binding against authoritative upload metadata and the
+  ciphertext version. Each sealed source version, upload identity,
+  ciphertext version and binding is single-use within the company, including
+  history. For a renewed consent, prepare fresh upload and version bindings.
+  Keep the original bytes and plaintext digests in the browser. The sealed
+  fields are required together. Standard rows can only bind a Vault pair.
+
 ## Private service transaction
 
 1. Start a Read Committed transaction and derive the company and operation
@@ -45,29 +73,48 @@ verification are available and pass.
    state or access audit commit.
 2. At authoring, resolve both director terms independently from the company
    record and check that each covers the trusted civil date of the operation.
-   Validate the administrator's recorded decision over the exact director and
-   source set. In the full flow, compute the T66 commitment and persist it
-   with the T52 revision, this declaration, the exact T65 sources and the
-   restricted audit in the same transaction. The insert trigger has its own
-   company lock and exact T52 grant check as a backstop.
-3. Before any signing use, look up the current declaration in a separate
-   statement under those locks and load the T52 commitment from that exact
-   pending revision. Independently resolve the complete T65 source set and
-   verify the mode, count, distinct document identities and exact versions.
-   For standard sources, recheck tenant ownership, Vault version and current
-   document access, including scope and privilege. For sealed sources,
-   recheck the authorized private upload identity, immutable binding,
-   artifact version and current access for the operation. Recompute the T66
-   commitment from these exact bindings and compare it against the stored
-   T52 value. A missing binding, changed approval, revoked access or
-   commitment mismatch stops use.
-4. Independently resolve current director terms and active contact revisions
-   and apply the full T27 roster and document grant checks for the intended
-   effect. Commit any scoped access audit before disclosure. Keep contact
-   information, source content and the private commitment out of the
-   declaration projection and keep private values out of logs, guest
-   surfaces, search and Agent inputs. Use fixed errors for failed checks.
-   Contention or changed bindings require a fresh locked check.
+   Validate the administrator's recorded decision over the exact director
+   and source set. Compute the [T66 commitment](tasks/M4/M4-T66-consent-revision-commitment.md)
+   and insert the T52 pending revision, the T55 declaration, all T65 sources
+   and the restricted audit in the same transaction. Check the complete
+   source lookup before commit. Roll back if it yields no rows or any binding
+   differs. The source insert trigger separately rechecks the current
+   pending head and locks the exact T52 authoring grant as a backstop.
+   The service acquires every applicable grant lock before insertion.
+3. Before approving a review or any subsequent signing use, resolve the
+   complete set in a separate statement under those locks. Load the T52
+   commitment from the exact pending revision. Recompute T66 from the
+   independently resolved consent content, exact declaration and source
+   bindings, and compare it with the stored value. An incomplete set, stale
+   approval or commitment mismatch stops use.
+4. Recheck current source eligibility. For standard, resolve each exact
+   company, Vault document and version again. Check the operation's live
+   workspace and privilege access. Privileged material is ineligible for
+   guest review. For sealed, require the deployment to allow sealed mode
+   and independently resolve the live authorization for the exact company,
+   private upload, document, source version and ciphertext artifact version.
+   Match the stored sealed binding against that exact payload. Authenticate
+   the [T20 original PDF context](signing-sealed-resources.md) using
+   authorized metadata, including purpose `document`, company, envelope,
+   numeric revision, immutable review revision, resource, document, slot
+   and source version. Match the original resource to the approved upload
+   and its exact ciphertext version. The browser opens and validates the
+   authenticated original. Bind any normalized rendition, candidate or final
+   file through its own purpose, resource, ciphertext version and required
+   receipt. Apply the [PDF limits and validation](signing-pdf.md#isolation-and-bounds).
+5. Resolve the two active [director contact revisions](signing-contact-history.md)
+   independently. Match each current person, appointment and authoritative
+   contact revision, evidence version, recipient assignment, delivery
+   contact version and approved mailbox to the exact review using T27.
+   Validate the plan, fields and [document grants](signing-grants.md) for
+   the exact source versions. Require each requested operation and field
+   to be covered by the appropriate assignment's live grant. Sealed reviews
+   require preview and download for both directors on every document.
+   Before sending or later effects, recheck the recorded send decision,
+   current eligibility, revocation, expiry and the required signing stage.
+   Commit the scoped access audit before disclosure. Keep private values
+   out of logs, guest surfaces, search and Agent inputs. Use fixed errors
+   and retry contention only with fresh locked checks.
 
 No configuration or dependencies are added. The existing AGPL-3.0-or-later
 licence applies.
