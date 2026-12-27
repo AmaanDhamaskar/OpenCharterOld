@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T88-signing-service-authority |
 | Base | milestone/M4 |
 | Depends on | T10, T12, T13, T42, T51, T56, T71, T77, T79, T87 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #482. ADR 0034 requires timingSafeEqual in the worker under the credential locks. T42 also requires exact RLS permissions for pre-authentication metering.
 
 - changes_requested — Fix 2 assigned at 8e93835. Preserve the T13 worker comparison and define a restricted metering context with atomic rollback and no release before confirmed commit. Specify grants and tests for fresh and existing budgets.
+
+- in_review — PR #482 at b4b35b5. Hosted run 52147728027 passed. Independent review assigned. Round 3 covers T13 comparison under lock, T42 meter permissions and interruption controls.
