@@ -559,6 +559,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T90](M4/M4-T90-pdf-browser-tools.md) | Qualify the local PDF.js assets for sealed browser rendering | todo | `task/M4-T90-pdf-browser-tools` | 0 | Qualify exact local PDF.js assets before implementing either native worker handshake. |
 | [M4-T91](M4/M4-T91-pdf-browser-cms-tools.md) | Qualify the PKI.js module and the local certificate verification inputs | todo | `task/M4-T91-pdf-browser-cms-tools` | 0 | Resolve the browser verifier after the PDF.js task releases the package manifest and lockfile. |
 | [M4-T92](M4/M4-T92-sealed-browser-isolation.md) | Design the isolated browser frame and private message flow | todo | `task/M4-T92-sealed-browser-isolation` | 0 | Resolve opaque origin, native worker and CSP constraints before browser integration. |
+| [M4-T93](M4/M4-T93-postgres-image-identity.md) | Verify the PostgreSQL race image by content on hosted runners | todo | `task/M4-T93-postgres-image-identity` | 0 | Verify the exact current PostgreSQL image and investigate identical official sources for transient recovery. |
 
 ## Local verification environment
 
