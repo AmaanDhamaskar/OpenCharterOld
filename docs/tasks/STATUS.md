@@ -566,6 +566,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T97](M4/M4-T97-sealed-submission-storage-frame.md) | Encode the two sealed signer-private records for bounded storage | todo | `task/M4-T97-sealed-submission-storage-frame` | 0 | Keep the service limited to opaque, bounded authenticated ciphertext records. |
 | [M4-T98](M4/M4-T98-signing-delivery-protocol.md) | Define durable delivery, retry and reconciliation for invitations and codes | todo | `task/M4-T98-signing-delivery-protocol` | 0 | Set transport-specific recovery rules before making any invitation or challenge deliverable. |
 | [M4-T99](M4/M4-T99-pdf-inspector-decoder.md) | Read one bounded standard PDF frame inside the offline inspector | in_progress | `task/M4-T99-pdf-inspector-decoder` | 0 | Decode the T94 private exchange and test both control frames in the T74 offline sandbox on x86-64 and arm64. |
+| [M4-T100](M4/M4-T100-pdfbox-qualification-failures.md) | Distinguish transient PDFBox downloads from permanent qualification failures | todo | `task/M4-T100-pdfbox-qualification-failures` | 0 | T68 and T81 each needed a PDFBox download retry. Preserve separate evidence of timeout and overflow. |
+| [M4-T101](M4/M4-T101-signing-pg-driver.md) | Qualify the private PostgreSQL driver and its binary command encoding | todo | `task/M4-T101-signing-pg-driver` | 0 | Qualify the service driver before adding a direct connection. Serialize dependency lockfile changes with T90 and T91. |
+| [M4-T102](M4/M4-T102-signing-role-bootstrap.md) | Prove the signing role and tenant bootstrap design on isolated PostgreSQL | todo | `task/M4-T102-signing-role-bootstrap` | 0 | Prove the protected transaction context and inspect inherited privileges before provisioning real service grants. |
 
 ## Local verification environment
 

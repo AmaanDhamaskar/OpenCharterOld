@@ -1,0 +1,43 @@
+# M4-T102 Prove the signing role and tenant bootstrap design on isolated PostgreSQL
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T102-signing-role-bootstrap |
+| Base | milestone/M4 |
+| Depends on | T87, T88 |
+| Requirements | SIG-1, SIG-2, SIG-4, SIG-7, SIG-8, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Establish a least-privilege route to one verified transaction context without widening the existing browser, service or Agent roles.
+
+## Scope
+
+Only rollback-isolated qualification SQL in supabase/tests/ and docs/signing-role-qualification.md. No persistent roles, real login credentials, production command functions, migrations, service activation, policy changes to existing tables, cluster-wide setting changes or grants to existing roles. Do not reset, drop or truncate. Use synthetic private fixtures only.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Using the exact T88 design, inventory effective PUBLIC and inherited grants, default EXECUTE, TEMP and CREATE on the isolated project. Identify which defaults cannot be restricted for an individual signing login and how an operator can qualify a compatible deployment without breaking existing Supabase roles. Document the distinct provisioning and runtime responsibilities. Preserve the T87 logging and startup gates.
+- [ ] Exercise a minimal synthetic operation with separate scoped call and non-bypass execution principals, owner-independent FORCE RLS, explicit operation grants, pinned search paths and a protected backend and transaction context. Bind company_id throughout. Show a non-recursive context lookup and cleanup that cannot be selected by a caller-controlled GUC or role switch. Check PostgreSQL locking privileges for a shared parent. Qualify with synthetic NOLOGIN roles, a separate schema and transaction-local objects on the isolated runner. Verify all disappear on rollback. If the installed privileges cannot support the test, report the exact blocker without escalating grants. Keep all four policy operations tested on every test relation.
+- [ ] Verify valid access, absent context, another tenant, another role, stale context after success and rollback, forged claims and direct relation denials. Catch failure diagnostics internally. Explain actual limitations and any precise changes T88 requires before production migrations. Test fixture changes must roll back separately from the surrounding suite.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Prove the protected transaction context and inspect inherited privileges before provisioning real service grants.
