@@ -162,6 +162,9 @@ declare
   current_binding constant text := 'consent_review_current_binding';
   probe_insert text;
   probe_lookup text;
+  terms_insert text;
+  terms_lookup text;
+  terms_eligible boolean;
   rls_phase boolean;
   db_role text;
   app_role text;
@@ -550,7 +553,43 @@ begin
     end loop;
   end loop;
 
+  -- Terms carry the exact T56 revision and preserve its independent reviewer grant.
+  insert into opencharter_private.signing_review_policy_versions (company_id, purpose, mode, kind, version, retention_days)
+  values (home, 'signing', 'standard', 'disclosure', 1, null),
+    (home, 'signing', 'standard', 'access-logging', 1, null),
+    (home, 'signing', 'standard', 'electronic-consent', 1, null),
+    (home, 'signing', 'standard', 'private-evidence-retention', 1, 90);
+  terms_insert := format('insert into opencharter_private.signing_review_terms
+    (company_id, envelope_id, review_revision_id, review_revision_number, purpose, mode,
+      reviewer_id, reviewer_membership_id, reviewer_membership_updated_at, expires_at,
+      disclosure_version, access_logging_version, electronic_consent_version,
+      private_evidence_retention_version, consent_approval_revision_id)
+    values (%L, %L, %L, %L, %L, %L, %L, %L, %L, clock_timestamp() + interval ''1 hour'', 1, 1, 1, 1, ',
+    home, access_review ->> 'envelope_id', access_review ->> 'review_revision_id',
+    access_review ->> 'review_revision_number', 'signing', 'standard', home_grant.user_id, home_grant.id, home_grant.updated_at);
+  terms_lookup := format('select exists (
+    select 1 from opencharter_private.current_signing_review_terms(%L, %L, %L, %L, clock_timestamp())
+  )', home, access_review ->> 'envelope_id', access_review ->> 'review_revision_id', access_review ->> 'review_revision_number');
+  begin
+    execute terms_insert || 'null)';
+    execute terms_lookup into terms_eligible;
+    perform pg_temp.assert_consent_review(terms_eligible, 'an exact review can declare no link');
+    execute probe_insert;
+    execute terms_lookup into terms_eligible;
+    perform pg_temp.assert_consent_review(not terms_eligible, 'adding a link invalidates terms that declare no link');
+    raise exception 'Roll back late consent link' using errcode = 'OC212';
+  exception when sqlstate 'OC212' then
+    null;
+  end;
+
   execute probe_insert;
+  perform pg_temp.deny_consent_review(terms_insert || 'null)', '23514',
+    'terms for existing link must declare it', 'signing_review_terms_current');
+  perform pg_temp.deny_consent_review(terms_insert || quote_literal(gen_random_uuid()) || ')', '23503',
+    'terms must bind the exact approval revision', 'signing_review_terms_consent_link_fkey');
+  execute terms_insert || quote_literal(access_review ->> 'approval_revision_id') || ')';
+  execute terms_lookup into terms_eligible;
+  perform pg_temp.assert_consent_review(terms_eligible, 'terms compose with the live exact T56 link');
   perform pg_temp.assert_consent_review(pg_temp.consent_review_is_current(access_review),
     'owner control inserts and resolves the same complete review');
   begin
@@ -558,6 +597,9 @@ begin
       where (company_id, id) = (home, reviewer_grant.id);
     perform pg_temp.assert_consent_review(not pg_temp.consent_review_is_current(access_review),
       'unchanged reviewer role and scopes still require the exact grant version');
+    execute terms_lookup into terms_eligible;
+    perform pg_temp.assert_consent_review(not terms_eligible,
+      'the independent T56 reviewer version remains mandatory for linked terms');
     raise exception 'Roll back reviewer grant change' using errcode = 'OC208';
   exception when sqlstate 'OC208' then
     null;
