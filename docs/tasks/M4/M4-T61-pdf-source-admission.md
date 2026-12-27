@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T61-pdf-source-admission |
 | Base | milestone/M4 |
 | Depends on | T29, T48, T49, T50, T59, T60 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Connect checked source snapshots to the later independent inspection and rasterizers.
 
 - in_progress — Tie the complete ordered source set to checked immutable snapshots. Apply every resource, operator and geometry gate and aggregate limits before rendering.
+
+- in_review — PR #466 at 018a17b. Hosted run 52091817360 passed. Independent review assigned. Review identity and order, exact immutable bytes, cumulative limits, cancellation and all-or-nothing checks.
