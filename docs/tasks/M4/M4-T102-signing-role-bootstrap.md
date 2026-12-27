@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T102-signing-role-bootstrap |
 | Base | milestone/M4 |
 | Depends on | T87, T88 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #490. The inventory omits table maintenance and sequence privileges. Behavioral denials can mask unintended column grants.
 
 - changes_requested — Fix 1 assigned at 8cc0d12. Fix 1. Check the complete effective ACLs, including command exclusivity, from the catalog independently of RLS. Never issue destructive commands. Retain both isolated runs.
+
+- in_review — PR #490 at fd6cbc1. Hosted run 52174836485 passed. Independent review assigned. Round 2 checks effective table, sequence, column and routine privileges separately from the RLS tests.
