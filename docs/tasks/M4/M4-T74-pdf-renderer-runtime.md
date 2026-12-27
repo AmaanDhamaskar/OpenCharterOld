@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T74-pdf-renderer-runtime |
 | Base | milestone/M4 |
 | Depends on | T73 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #472 at 8a73524. Hosted run 52117237632 passed. Independent review assigned. Round 2 checks the qpdf and Ubuntu notices and the exact Base 14 masks on both architectures in run 52117237605.
 
 - in_review — APPROVE. Hosted run 52117237632 passed. Round 2 approved. Native inspector run 52117237605 passed after an arm64 retry. Exact glyph controls and all nine Ubuntu library notices verified. Synthetic checks only.
+
+- done — PR #472 squash-merged at a8ebb8b. Round 2 approved. Native inspector run 52117237605 passed after an arm64 retry. Exact glyph controls and all nine Ubuntu library notices verified. Synthetic checks only.
