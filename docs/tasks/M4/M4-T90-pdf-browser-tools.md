@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T90-pdf-browser-tools |
 | Base | milestone/M4 |
 | Depends on | T03, T11, T53, T61 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Qualify exact local PDF.js assets before implementing either native worker handshake.
+
+- in_progress — Qualify local PDF.js inputs and mandatory worker safeguards. Keep browser deployment disabled until the packaged checks pass.
