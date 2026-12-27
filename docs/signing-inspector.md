@@ -73,16 +73,19 @@ against qpdf's live xref. It opens the same source bytes with recovery disabled
 and preserves the serialized page tree by disabling qpdf's promotion of
 inherited attributes. It rejects encryption, linearization, parser warnings,
 syntax issues and objects outside the static profile. It walks the page tree, checks qpdf
-page order, resolves inherited boxes and resources and compares exact clipped
-geometry at 144 DPI. It checks ordered contents with repetitions, page-local
-font and image bindings using decoded name bytes, and every stream, including
-images declared in shadowed resources. It compares stream roles, dimensions,
+page order, validates four direct numbers in every declared box and compares
+exact clipped geometry at 144 DPI using the effective boxes. It checks ordered
+contents with repetitions, page-local font and image bindings using decoded name
+bytes, and every stream, including images declared in shadowed resources. Each
+font alias is charged to the work budget and each indirect font definition is
+validated once per document. It compares stream roles, dimensions,
 raw lengths and decoded lengths and digests. Bounded Deflate preflight checks
 expansion before qpdf decodes streams or examines page content syntax.
 
 The two native T74 lanes run the real synthetic T61 frames through agreement
-and exercise altered claims, source changes, syntax warnings, active content,
-extra revisions and invalid transport. Failures return
+and exercise malformed shadowed boxes, many aliases of a shared font near the
+T61 resource limit, altered claims, source changes, syntax warnings, active
+content, extra revisions and invalid transport. Failures return
 `pdf_inspector_unavailable` without PDF content, identifiers or parser text.
 Use the qualification workflow's existing configuration and pinned offline
 runtime. This check adds no dependencies or deployment settings. The new code

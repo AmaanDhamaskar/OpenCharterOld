@@ -134,6 +134,20 @@ def check_frame_control(channel, ordinal, require):
     check_agreement(frame, ordinal, require)
 
 
+def check_shared_fonts(channel, require):
+    frame = channel.read(524_289)
+    require(0 < len(frame) <= 524_288, "shared_font_fixture_size")
+    decoded = decode(BytesIO(frame), 1)
+    require(isinstance(decoded, Frame), "shared_font_frame")
+    diagnostics = StringIO()
+    with redirect_stderr(diagnostics), redirect_stdout(diagnostics):
+        actual = inspect_frame(
+            BytesIO(frame), expected_ordinal=1, expected_document_count=2, remaining=FrameBudget(),
+        )
+        require(actual == decoded.remaining, "agreement_shared_fonts")
+    require(not diagnostics.getvalue(), "agreement_diagnostics")
+
+
 def rebuilt_source(source, old, new):
     """Rewrite a small synthetic source and regenerate its classic xref."""
     body, trailer = source.split(b"\nxref\n", 1)
@@ -202,6 +216,13 @@ def check_agreement(frame, ordinal, require):
                 put(frame, 84 + 17, frame[84 + 17] ^ 1, 1),      # shadowed image digest
                 bind_source(frame, rebuilt_source(source, b"/Hidden 4 0 R", b"/Hidden 3 0 R")),
             ))
+            for old, new in (
+                (b"/MediaBox [40000 0 0 20]", b"/MediaBox /Synthetic"),
+                (b"/CropBox [0 0 20.0000001 20]", b"/CropBox [0 0 (20) 20]"),
+            ):
+                candidate = bind_source(frame, rebuilt_source(source, old, new))
+                require(isinstance(decode(BytesIO(candidate), ordinal), Frame), "shadowed_box_frame")
+                require(inspect(BytesIO(candidate)) == denied, "agreement_shadowed_box")
         for candidate in variants:
             require(isinstance(decode(BytesIO(candidate), ordinal), Frame), "agreement_canonical_control")
             require(inspect(BytesIO(candidate)) == denied, "agreement_disagreement")

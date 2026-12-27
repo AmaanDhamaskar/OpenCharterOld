@@ -11,7 +11,7 @@ export HOME=$scratch
 export DOCKER_BUILDKIT=1
 
 cleanup() {
-  for cid in "$scratch/cid" "$scratch/cid-0" "$scratch/cid-1"; do
+  for cid in "$scratch/cid" "$scratch/cid-0" "$scratch/cid-1" "$scratch/cid-2"; do
     if [[ -s "$cid" ]]; then
       docker rm -f "$(cat "$cid")" >/dev/null 2>&1 || true
     fi
@@ -78,10 +78,10 @@ grep -Fx 'Offline renderer identity, limits, strict inspection, Base 14 glyph ma
 printf 'Qualified the offline renderer on native Linux %s.\n' "$architecture"
 
 if [[ -n "$node" ]]; then
-  for ordinal in 0 1; do
+  for control in 0 1 2; do
     if ! timeout --kill-after=3s 20s env -i PATH=/usr/bin:/bin \
-        "$node" "$source_dir/pdf-inspector-fixtures.mjs" "$ordinal" 2>/dev/null |
-        run_probe "$scratch/frame.log" "$scratch/cid-$ordinal" yes --frame-control "$ordinal"; then
+        "$node" "$source_dir/pdf-inspector-fixtures.mjs" "$control" 2>/dev/null |
+        run_probe "$scratch/frame.log" "$scratch/cid-$control" yes --frame-control "$control"; then
       printf '%s\n' 'Offline PDF inspector frame qualification failed.' >&2
       exit 1
     fi

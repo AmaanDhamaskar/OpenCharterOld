@@ -180,17 +180,26 @@ def _check_xref(pdf, frame, body, xref, footer):
     return payloads
 
 
-def _box(value):
-    coordinates = []
-    for item in _array(value, 4):
+def _box_values(value):
+    items = _array(value, 4)
+    _require(len(items) == 4)
+    numbers = []
+    for item in items:
         _require(item.objgen == (0, 0))
         number = unbox(item)
-        _require(type(number) in (int, Decimal) and abs(number) <= 32_768)
+        _require(type(number) in (int, Decimal))
+        numbers.append(number)
+    return numbers
+
+
+def _box(numbers):
+    coordinates = []
+    for number in numbers:
+        _require(abs(number) <= 32_768)
         numerator, denominator = number.as_integer_ratio()
         coordinate, fraction = divmod(numerator * 1_000_000, denominator)
         _require(fraction == 0)
         coordinates.append(coordinate)
-    _require(len(coordinates) == 4)
     left, bottom, right, top = coordinates
     _require(left < right and bottom < top)
     return tuple(coordinates)
@@ -203,6 +212,7 @@ class _Document:
         self.roles = {}
         self.tree = set()
         self.resources = {}
+        self.fonts = {}
         self.streams = {}
         self.pages = []
         self.work = 100_000
@@ -224,6 +234,8 @@ class _Document:
 
     def read_font(self, value):
         number = self.claim(value, "font")
+        if number in self.fonts:
+            return number, self.fonts[number]
         entries = _entries(value, ("/Type", "/Subtype", "/Encoding", "/BaseFont"))
         if "/Type" in entries:
             _name(entries["/Type"], "/Font")
@@ -232,7 +244,10 @@ class _Document:
         base = _name(entries["/BaseFont"], *_BASE_FONTS)
         for item in entries.values():
             self.claim(item, "name", direct=True)
-        return number, _BASE_FONTS[base]
+        font = _BASE_FONTS[base]
+        if number:
+            self.fonts[number] = font
+        return number, font
 
     def bind_stream(self, value, *, image=False):
         number = self.claim(value, "image" if image else "content", indirect=True)
@@ -301,7 +316,7 @@ class _Document:
                 effective[key] = _integer(item)
             else:
                 self.claim(item, "box")
-                effective[key] = item
+                effective[key] = _box_values(item)
 
         if kind == "/Page":
             _require("/Count" not in entries and "/Kids" not in entries)

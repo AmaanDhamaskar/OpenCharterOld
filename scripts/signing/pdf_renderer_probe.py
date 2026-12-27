@@ -356,10 +356,16 @@ def main():
         check_isolation()
         os.umask(0o077)
         if len(sys.argv) > 1:
-            require(sys.argv[1:] in (["--frame-control", "0"], ["--frame-control", "1"]), "frame_control")
-            from pdf_inspector_frame_controls import check_frame_control
+            require(
+                len(sys.argv) == 3 and sys.argv[1] == "--frame-control" and sys.argv[2] in ("0", "1", "2"),
+                "frame_control",
+            )
+            from pdf_inspector_frame_controls import check_frame_control, check_shared_fonts
 
-            check_frame_control(sys.stdin.buffer, int(sys.argv[2]), require)
+            if sys.argv[2] == "2":
+                check_shared_fonts(sys.stdin.buffer, require)
+            else:
+                check_frame_control(sys.stdin.buffer, int(sys.argv[2]), require)
             print("Offline PDF inspector frame control passed.")
             print("Offline PDF inspector agreement control passed.")
             return 0
