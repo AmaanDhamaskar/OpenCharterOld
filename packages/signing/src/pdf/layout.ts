@@ -14,7 +14,7 @@ import {
 } from "./layout-syntax.ts";
 import { PdfValueError, type PdfValue, type PdfValueReader } from "./values.ts";
 
-const maxXrefEntries = 16_384;
+export const PDF_LAYOUT_MAX_XREF_ENTRIES = 16_384;
 const xrefRowBytes = 20;
 const trailerKeys = new Set(["Size", "Root", "Info", "ID"]);
 
@@ -95,7 +95,7 @@ function readXref(reader: PdfValueReader, start: number, end: number) {
       return invalidLayout();
     }
     const count = readUnsignedDecimal(section[2]);
-    if (count > maxXrefEntries - offsets.length) {
+    if (count > PDF_LAYOUT_MAX_XREF_ENTRIES - offsets.length) {
       throw new PdfLayoutError("pdf_layout_limit");
     }
 
