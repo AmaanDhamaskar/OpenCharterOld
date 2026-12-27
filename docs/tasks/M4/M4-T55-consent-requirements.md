@@ -12,11 +12,11 @@
 
 ## Goal
 
-Resolve the named directors and the entire set of approved document versions from the immutable Governance revision, independently of a signing draft.
+Resolve the named directors and the approved source mode and count from the immutable Governance revision, independently of a signing draft.
 
 ## Scope
 
-One additive migration in supabase/migrations with rollback-only supabase/tests and docs/signing-consent-requirements.md. Use decision 0044 and docs/signing-roster.md. Limit this task to immutable requirements. No send, action, closure, public access, endpoint or new mailbox storage.
+One additive migration in supabase/migrations with rollback-only supabase/tests and docs/signing-consent-requirements.md. Use decision 0044 and docs/signing-roster.md. Limit this task to immutable director requirements and the source set declaration. T65 stores the individual sources and T66 verifies the commitment. No send, action, closure, public access, endpoint or new mailbox storage.
 
 ## May touch
 
@@ -28,8 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Bind exactly two distinct person and director appointment IDs with their exact UTC versions and a nonempty bounded set of distinct document and source version pairs to one company, approval and revision. Enforce identity, uniqueness and exact completeness when reading an eligible requirement set. A partial set or missing binding can never supply a valid roster. Prevent additional inserts or mutation from changing a complete set. Keep the T52 revision commitment authoritative.
-- [ ] Use real tenant-qualified company record references and check the authority snapshot when the requirements are established. Preserve historical bindings through later term and contact changes. Standard Vault versions must belong to the stated document and company. Sealed source identities refer to browser uploads and require separate live eligibility and artifact checks before use. Keep sensitive details, email, plaintext and content out of the projection. Document how the service checks current requirements and source access and rechecks the content commitment under lock.
+- [ ] Bind exactly two distinct person and director appointment IDs with their exact UTC versions and one source mode with the exact source count from one through eight to one company, approval and revision. Enforce identity, uniqueness and exact completeness when reading an eligible requirement set. A partial set or missing binding can never supply a valid roster. Prevent additional inserts or mutation from changing a complete set. Keep the T52 revision commitment authoritative.
+- [ ] Use real tenant-qualified company record references and check the authority snapshot when the requirements are established. Preserve historical bindings through later term and contact changes. T65 will check exact Vault or sealed source bindings. No set is eligible before these bindings and the T66 commitment are verified. Keep sensitive details, email, plaintext and content out of the projection. Document how the service checks current requirements and source access and rechecks the content commitment under lock.
 - [ ] Follow the T51 Read Committed lock order. Take the company row lock and then lock and recheck all applicable exact membership rows in stable order through commit, including versions even if roles and scopes look unchanged. Use separate statements for checks that must see a concurrent commit.
 - [ ] Test both source modes, count and identity constraints, duplicate or non-director appointments, wrong and stale versions, other tenants, missing or additional rows, historical stability and protected reads. Use synthetic fixtures.
 - [ ] Every new table carries company_id, tenant-qualified foreign keys, RLS covering all four operations and explicit ACL revokes including service_role. Test same and other tenants, populated owner controls and browser and worker denials. Isolate RLS with temporary table grants for non-bypass roles, constant updates and unconditional deletes. Check history trigger metadata without destructive commands. Roll back the fixture block independently as in T35.
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Store the immutable director and source requirements that T27 consumes.
+
+- todo — Record directors, mode and count first. T65 adds source versions and T66 checks the commitment.

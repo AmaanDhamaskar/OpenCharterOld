@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T56-consent-review-links |
 | Base | milestone/M4 |
-| Depends on | T55, T51, T21, T09 |
+| Depends on | T55, T51, T21, T09, T65 |
 | Requirements | GOV-3, SIG-1, SIG-2, SIG-8, REC-10 |
 | Security-sensitive | yes |
 
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Bridge administrative authority and reviewed recipient identity before collecting confirmations.
+
+- todo — Also depends on M4-T65. Resolve all immutable document bindings before linking an envelope.
