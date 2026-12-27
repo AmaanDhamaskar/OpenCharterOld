@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T43-private-signing-evidence |
 | Base | milestone/M4 |
 | Depends on | T10, T15, T42 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Tie encrypted address evidence to its exact recipient signature event. Keep all evidence independent of viewer analytics.
 
 - in_review — PR #437 at 6d38b46. Hosted run 52034788500 passed. Independent review assigned. Check exact event, recipient, evidence and mode binding as well as ACL and RLS denials for each role.
+
+- changes_requested — Round 1 on PR #437. Two eligible events can carry the same T15 context. The first inserted projection could select the wrong event.
