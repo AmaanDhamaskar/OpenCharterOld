@@ -93,8 +93,10 @@ begin
   values (home, 'Fictional Code Receipt Company'), (away, 'Fictional Separate Code Receipt Company');
   insert into public.company_keys (company_id, wrapped_key)
   select id, key_wrap || '{"masterKeyVersion":1}'::jsonb from public.companies where id in (home, away);
-  insert into opencharter_private.signing_envelopes (company_id, id, purpose, mode)
-  values (home, envelope, 'signing', 'sealed'), (away, envelope, 'secure-send', 'standard');
+  insert into opencharter_private.signing_envelopes
+    (company_id, id, purpose, mode, key_version, wrapped_envelope_key)
+  values (home, envelope, 'signing', 'sealed', null, null),
+    (away, envelope, 'secure-send', 'standard', 1, key_wrap);
   insert into opencharter_private.signing_envelope_reviews
     (company_id, envelope_id, id, revision_number, mode, review_commitment, sealed_key_parameters, recipient_routing)
   select f.company_id, envelope, f.review_id, f.revision_number, e.mode, decode(repeat('ab', 32), 'hex'),
