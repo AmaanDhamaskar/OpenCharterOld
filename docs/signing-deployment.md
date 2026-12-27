@@ -19,12 +19,23 @@ The ingress and broker are proposed deployment components. The repository's loca
 architecture sketch do not constitute a packaged signing deployment. Keep the signing broker
 server-only and outside Next.js Proxy and Server Actions. Next.js Proxy buffers request bodies and
 its experimental body limit can pass a truncated body to the handler. Use hard byte enforcement in
-the ingress and broker. A Vercel Function's documented 4.5 MB request and response body limit
-cannot carry an 8 MiB original or a 24 MiB standard rendition. The upload limit alone requires an ingress **before** Vercel. Qualify effective Vercel CPU, memory, duration and request and response
-limits for ordinary web routes on the selected plan and runtime. Signing time and resource budgets
-belong to the private host. [Vercel Functions limits](https://vercel.com/docs/functions/limitations) ·
-[Vercel upload guidance](https://github.com/vercel/storage/blob/main/packages/blob/README.md#vercel-blob) ·
+the ingress and broker. Vercel Functions default to 4.5 MB for request bodies and buffered
+responses. The public beta raises the request cap to 20 MiB for Node.js, Python and Bun with
+Fluid Compute, Performance memory (4 GB, Pro or Enterprise), `VERCEL_SUPPORT_LARGE_REQUEST_BODY=1`
+and a redeploy. Edge retains the 4.5 MB limit. Routing Middleware receives only headers on the
+beta path. Streamed responses are exempt from the buffered response cap.
+[Vercel Functions limits](https://vercel.com/docs/functions/limitations) ·
+[Vercel runtime and payload guidance](https://github.com/vercel/vercel-plugin/blob/7f509c81e0de4819345313a8e216f57ad2e447a1/skills/vercel-functions/SKILL.md#L573-L578) ·
 [Next.js Proxy request buffering](https://nextjs.org/docs/app/api-reference/config/next-config-js/proxyClientMaxBodySize)
+
+The beta still falls short of the 25 MiB signing request budget. A 24 MiB rendition plus
+33 bytes of framing alone exceeds 20 MiB on a request hop. Response streaming can carry
+a large download, provided the release audit has committed before the first byte. Use the
+dedicated broker before Vercel to qualify the full signing transport in both directions
+and enforce same-origin authorization, private authenticated hops, byte and time limits,
+and the release gate at one boundary. Qualify effective Vercel CPU, memory, duration and
+request and response limits for ordinary web routes on the selected plan and runtime.
+Signing time and resource budgets belong to the private host.
 
 Use an exact route allowlist and a single canonical HTTPS origin. Reject alternate hosts and
 ambiguous, encoded or rewritten signing paths before selecting an upstream. Reserve the namespace
@@ -150,11 +161,22 @@ runtime. [Compose networks](https://docs.docker.com/reference/compose-file/netwo
   journal and monotonic checkpoint beyond the database restore boundary. Its atomic registry
   reserves the canonical public-key identity across all companies before private use, then
   permanently binds an exact committed activation, including after retirement or revocation.
-  Arming the exact primary commit needs durable journal acknowledgment. Reconcile exact primary
-  history, scope, versions and pin and persist the matching independent checkpoint before
-  reopening. A lost acknowledgment, a restored primary missing the history row, or an
-  unfenced former issuer leaves admission closed. A database lease alone cannot fence key use.
-  [T64 transition, replacement and recovery](signing-activation.md#installation-and-concurrency)
+  Hold the exclusive transition fence and keep issuance closed. After revalidating the
+  transition and staging the state change, keep the primary transaction's company and
+  certificate state locks while the control service makes the bounded wait for durable
+  acknowledgment of the independent journal's exact `commit-armed` entry. Bind it to the
+  primary transaction identity, intended history commitment and any required live
+  reservation. Bound the wait by the primary transaction deadline and the live fence.
+  Dispatch `COMMIT` only after acknowledgment while both remain valid. If acknowledgment
+  expires, cancel and roll back the primary transaction without dispatching `COMMIT` and
+  reread the journal. Keep admission closed and retain any unresolved reservation under
+  the exclusive fence until the verified primary and independent journal prove the exact
+  outcome. Persist the matching checkpoint and any permanent key binding on commit, or
+  verify the preceding checkpoint and durably record the abort and reservation release.
+  A restored primary missing the history row or an unfenced former issuer leaves
+  admission closed. A database lease alone cannot fence key use.
+  [T64 transition, replacement and recovery](signing-activation.md#installation-and-concurrency) ·
+  [T64 independent transition evidence](signing-activation.md#independent-transition-evidence-and-recovery)
 
 The ordinary Supabase 17.12 runner measured PUBLIC CONNECT and TEMP, default PUBLIC routine
 EXECUTE and 353 callable non-catalog routines, with zero creatable schemas and zero reachable
@@ -177,7 +199,7 @@ and review as the evidence record.
 | PostgreSQL wire and bounded scratch | One owned binary frame plus bounded metadata per bind. Cap each original payload at 8 MiB, each standard rendition at 24 MiB, and each sealed rendition at 16 MiB, with 33 bytes per frame. Cap original and rendition stages separately at 32 MiB each. For eight documents, both stage sets together can reach 64 MiB plus 528 bytes of framing. The largest canonical Base64 row projection is 33,554,476 ASCII bytes. PostgreSQL wire projections never become web responses. |
 | Transfer and verification process | Start at one active full set per process and a 384 MiB ceiling. Separately bound broker copies and streams, staging and database quotas, and native inspection, rendering, normalization and issuance. Measure Node RSS and backend peaks at maximum size with permitted lane concurrency. Enforce host CPU and memory budgets and reject saturation before opening a stage. |
 | Render sandbox | T74's synthetic-only runtime uses one aggregate CPU, 512 MiB memory without swap, a 60-second container deadline, a 1 MiB file cap and 16 MiB private tmpfs. A production profile must separately qualify the admitted PDF subset, native limits and private scratch on both target architectures. Budget the keyless verifier and issuer separately. |
-| Request and worker time | Qualify finite connection, TLS, upload, response and idle deadlines on the public and private hops, with an absolute broker deadline and deadline propagation. Bound the release by remaining session and authorization time. Never hold database locks while streaming or while waiting for an external call. Slow processing goes to fenced asynchronous work. |
+| Request and worker time | Qualify finite connection, TLS, upload, response and idle deadlines on the public and private hops, with an absolute broker deadline and deadline propagation. Bound the release by remaining session and authorization time. Release database locks before streaming. Keep external calls outside lock-held transactions except for the bounded T64 journal acknowledgment under the exclusive transition fence. Slow processing goes to fenced asynchronous work. |
 
 For an NGINX ingress, `client_max_body_size` caps ingress bodies. The client body, proxy read,
 proxy send and client send timeouts bound inactivity between operations. Turn off request and response buffering on the
@@ -230,12 +252,25 @@ broker boundary both paths use the same role, custody and transaction profiles.
 1. **Maximum review.** The browser starts the exact same-origin member staging attempt. The
    member lane reserves opaque stage and artifact IDs in a short committed transaction and
    admits one frame at a time over mTLS. Exercise the 8 MiB original and 24 MiB standard
-   rendition limits and separate 32 MiB stage totals. Qualify a direct broker path for any
-   signing source intake that would otherwise cross a Vercel-sized endpoint, retaining the
-   existing Vault authorization and exact source version for standard input. Resolve and
-   authenticate those exact Vault versions. For sealed input, open and measure the PDFs in the
-   authorized browser and bound sealed ciphertext in the lane. Prepare the exact T79 review
-   projection and trusted measurements outside locks using the qualified isolated processors.
+   rendition limits and separate 32 MiB stage totals. For a standard source, exercise the
+   existing same-origin `POST /api/vault/upload` through the selected ingress. An 8 MiB file
+   becomes 11,184,812 ASCII bytes of canonical Base64 before JSON syntax and fields.
+   Measure the complete serialized UTF-8 request body for both create and append,
+   including escaped metadata and identity preconditions. Verify that the largest
+   supported body fits every hop and the Vault parser's 12 MiB cap. Test a one-byte
+   overflow of both the decoded-file and full-body caps.
+   [Vault upload route](../apps/web/app/api/vault/upload/route.ts) ·
+   [Vault upload parser](../apps/web/lib/vault/upload-input.ts)
+
+   In Compose, qualify the ingress-to-Next.js hop for this Vault route. On Vercel, qualify
+   the 20 MiB beta for the Vault route or direct that exact path at the same-origin ingress
+   to a private Next.js host running the existing Vault handler. Verify origin, session,
+   upload authorization and receipt checks on the chosen path. If no qualified Vault
+   path carries the full body, keep maximum-size source intake unavailable. For review,
+   resolve and authenticate the exact authorized Vault version. For sealed input, open
+   and measure the PDFs in the authorized browser and bound sealed ciphertext in the lane.
+   Prepare the exact T79 review projection and trusted measurements outside locks using
+   the qualified isolated processors.
    In the synthetic demo, test maximal transport capacity independently of small offline
    renderer controls. Production standard review requires the patched runtime and independent
    page facts, and rejects sets outside the qualified subset before rasterization.
@@ -309,11 +344,13 @@ broker boundary both paths use the same role, custody and transaction profiles.
   maximum frames, one-byte overflow, mobile and keyboard use, wrong recipient and revocation,
   expiry across a lock wait, and download cancellation. Keep maximum-size transport checks
   distinct from small T74 synthetic render controls and prove pre-render rejection outside
-  the isolated sandbox's budget. Inject a lost commit reply, a failed
-  final slot and a lost checkpoint acknowledgment. Verify exact receipts and no early
-  disclosure, duplicate effect or partial closure. The current CI covers the synthetic ACL
-  proof, signing components, database tests and browser suites. The complete signing demo
-  depends on the integrated lanes and their future qualification. [M4 exit test](ROADMAP.md#m4-signing-owner-review) ·
+  the isolated sandbox's budget. Inject a lost commit reply, a failed final slot and a lost
+  checkpoint acknowledgment. Delay the `commit-armed` acknowledgment past its deadline
+  and verify rollback without commit dispatch, continued closure and fenced reconciliation
+  before reopening. Verify exact receipts and no early disclosure, duplicate effect or
+  partial closure. The current CI covers the synthetic ACL proof, signing components,
+  database tests and browser suites. The complete signing demo depends on the integrated
+  lanes and their future qualification. [M4 exit test](ROADMAP.md#m4-signing-owner-review) ·
   [T88 qualification plan](signing-service.md#qualification-before-activation)
 - **M9 clean deployment.** Have a new operator deploy from the README on each proposed profile
   and complete the walkthrough. Record exact builds, plan and runtime limits, canonical

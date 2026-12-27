@@ -9,13 +9,18 @@
 
 ## Context
 
-Signing handles a single 24 MiB standard rendition plus a 33-byte frame and up to 32 MiB
-of payload per stage. Vercel Functions have a documented 4.5 MB body limit. The browser
-requires a same-origin session and an audited private release. The private database lane
-requires a qualified direct PostgreSQL session with exact grants, effective logging
-controls and confirmed commit. The certificate transition also requires independent
-control and durable state beyond the primary restore boundary.
+Signing handles a single 24 MiB standard rendition plus 33 bytes of framing and up to
+32 MiB of payload per stage. Vercel Functions default to 4.5 MB for requests and buffered
+responses. Qualifying Fluid Compute configurations can opt into a 20 MiB request beta
+on Node.js, Python and Bun. Streamed responses are exempt from the buffered limit. The
+20 MiB beta still falls short of the 25 MiB signing request budget. A streamed download
+still requires a same-origin session, a private transfer path and a committed release
+audit before any browser bytes. The private database lane requires a qualified direct
+PostgreSQL session with exact grants, effective logging controls and confirmed commit.
+The certificate transition also requires independent control and durable state beyond
+the primary restore boundary.
 [Vercel Functions limits](https://vercel.com/docs/functions/limitations) ·
+[Vercel runtime and payload guidance](https://github.com/vercel/vercel-plugin/blob/7f509c81e0de4819345313a8e216f57ad2e447a1/skills/vercel-functions/SKILL.md#L573-L578) ·
 [Private signing transport](../signing-service.md#artifact-transfer-and-verification) ·
 [Certificate transition](../signing-activation.md#installation-and-concurrency)
 
@@ -33,8 +38,11 @@ Keep T88's member, guest, effect and issuer callers and its exact SQL authority 
 transaction boundaries. T64's separate control service has an additional execute-only
 login for certificate state changes. Keep the offline owner approval key, independent
 transition journal and permanent cross-company key bindings out of the application
-database and its restore domain. T87 diagnostics and the T88 Auth profile remain
-activation gates.
+database and its restore domain. Under the exclusive transition fence, bound the wait
+for durable `commit-armed` acknowledgment while the primary holds the company and
+certificate state locks. Roll back without dispatching commit if the acknowledgment
+deadline expires. Keep issuance closed through reconciliation. T87 diagnostics and
+the T88 Auth profile remain activation gates.
 [Topology and provisioning](../signing-deployment.md#routing-and-process-boundaries) ·
 [T87 SQL privacy](0058-signing-sql-privacy.md) ·
 [T88 authority](0059-signing-service-authority.md)
