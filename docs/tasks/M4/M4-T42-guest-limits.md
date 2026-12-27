@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T42-guest-limits |
 | Base | milestone/M4 |
 | Depends on | T34, T35, T36 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Add shared verification budgets before any guest redemption service.
 
 - in_progress — Serialize challenge issuance and failed attempt budgets on the immutable reviewed assignment across invitations and resends. Capture defaults in proposed decision 0042.
+
+- in_review — PR #434 at 33d0778. Hosted run 52029560084 passed. Independent review assigned. Check rolling assignment budgets across credential replacement, clock handling, authorization boundaries and role tests.
