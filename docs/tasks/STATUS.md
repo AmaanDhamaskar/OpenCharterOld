@@ -521,6 +521,10 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T52](M4/M4-T52-consent-approval-revisions.md) | Store pending Governance approval revisions for signing | todo | `task/M4-T52-consent-approval-revisions` | 0 | Keep a pending Governance approval distinct from an administrator’s authorization to send. |
 | [M4-T53](M4/M4-T53-pdf-writer-qualification.md) | Qualify the pinned PDF writer against the strict layout reader | done | `task/M4-T53-pdf-writer-qualification` | 1 | PR #444 squash-merged at 06e902d. Round 1 approved. The pinned writer qualifies through its CommonJS entry on Node 24 for new synthetic input. Record remaining deployment gates in ADR 0028. |
 | [M4-T54](M4/M4-T54-pdf-blank-candidate.md) | Freeze a single PDF with an exact empty signature reservation | in_progress | `task/M4-T54-pdf-blank-candidate` | 0 | Use the qualified T53 CommonJS entry in Node fixtures. Keep runtime selection separate from shared authoring logic. Require an exact reservation through T40 before any approval. |
+| [M4-T55](M4/M4-T55-consent-requirements.md) | Bind the required director pair and sources to one consent revision | todo | `task/M4-T55-consent-requirements` | 0 | Store the immutable director and source requirements that T27 consumes. |
+| [M4-T56](M4/M4-T56-consent-review-links.md) | Link a consent revision to the exact two reviewed signer assignments | todo | `task/M4-T56-consent-review-links` | 0 | Bridge administrative authority and reviewed recipient identity before collecting confirmations. |
+| [M4-T57](M4/M4-T57-pdfbox-runtime.md) | Qualify a checksum-pinned independent PDFBox runtime | todo | `task/M4-T57-pdfbox-runtime` | 0 | Prepare a keyless verifier runtime with fixed artifacts and explicit notices. |
+| [M4-T58](M4/M4-T58-pdf-embed-token.md) | Embed an issued token in the exact authorized PDF candidate | todo | `task/M4-T58-pdf-embed-token` | 0 | Embed the receipt-bound token only after the frozen candidate passes T40. |
 
 ## Local verification environment
 

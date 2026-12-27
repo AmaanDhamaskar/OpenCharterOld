@@ -1,0 +1,43 @@
+# M4-T57 Qualify a checksum-pinned independent PDFBox runtime
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T57-pdfbox-runtime |
+| Base | milestone/M4 |
+| Depends on | T53, T45 |
+| Requirements | SIG-5, SIG-6, SIG-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Make the independent export verifier reproducible before it handles any signed document.
+
+## Scope
+
+Only scripts/signing/ runtime build and qualification tools, a separate read-only job or step in .github/workflows/verify.yml, docs/signing-pdfbox.md and proposed decision 0045. Use ADR 0028 and its exact Temurin JRE pins. No live documents or key material, production launcher, package changes, signing service or verifier implementation.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Pin the exact maintained PDFBox library and required runtime jars from official release sources, including PDFBox IO, FontBox and Commons Logging. Verify checksums and versions before use. Record official provenance and licence notices, including JRE and any bundled terms. Avoid optional dependencies, system classpath fallback and unverified network installs. Keep the keyless verification runtime separate from signer jobs.
+- [ ] Select only the ADR 0028 Linux glibc architectures and exact runtime pins. Confirm the selected JRE and each classpath component using a small isolated synthetic smoke test. Bound downloads and subprocesses, keep temporary directories private, and fail safely on missing tools, unsupported architecture, mismatched identity, tampering or failed cleanup. No packages, jars, Java runtime, cache or generated outputs in the repository.
+- [ ] Exercise the installed runtime and negative controls in GitHub Actions with pinned actions, read-only permission and no persisted credentials. Keep every existing CI gate. Document hosted platform evidence, a repeatable local check and remaining architecture, production isolation and PDF verification work.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Prepare a keyless verifier runtime with fixed artifacts and explicit notices.
