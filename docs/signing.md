@@ -7,6 +7,7 @@ carries out those decisions. External adapters remain disabled, and Agent
 tools, jobs and history have no authority to approve, send, share, sign,
 finalize or export signing material. See [decision 0027](decisions/0027-signing-boundaries.md),
 [proposed sealed finalization decision 0033](decisions/0033-sealed-finalization.md),
+[private service and transaction boundary](signing-service.md),
 [product requirements](PRODUCT.md#8-signing-and-sending),
 [security controls](SECURITY.md#3-threats-and-required-controls) and
 [Agent grants](agent-grants.md).

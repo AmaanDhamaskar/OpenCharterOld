@@ -49,6 +49,11 @@ audit and query-plan logging, proxy logs, client error reporting and
 application traces. PostgreSQL can log statement text independently of
 its error detail and parameter settings.
 
+Follow [decision 0058](decisions/0058-signing-sql-privacy.md) for the complete
+physical-session profile, pre-entry diagnostics and commit safeguards.
+Qualify those controls on the [private signing transport](signing-service.md#database-functions-and-physical-sessions)
+before enabling writes.
+
 ## Required check before use
 
 Run the following inside the authorized service transaction at Read
