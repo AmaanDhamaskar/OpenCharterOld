@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #472 at 96239da. Hosted run 52112183519 passed. Independent review assigned. Verify immutable Linux inputs and offline raster and failure controls on both architectures in run 52112183457.
 
 - changes_requested — Round 1 on PR #472. The copied qpdf archive needs a complete native inventory and notices. Text checks can miss a wrong glyph.
+
+- changes_requested — Fix 1 assigned at 96239da. Verify exact bundled components and retain upstream notices. Check expected synthetic glyphs and reject a deliberately incorrect raster.
