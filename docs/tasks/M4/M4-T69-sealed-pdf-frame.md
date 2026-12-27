@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T69-sealed-pdf-frame |
 | Base | milestone/M4 |
 | Depends on | T20, T29, T65, T70 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Pin the exact encrypted payload that T65 reserves for Governance.
 
 - todo — Verify that each mode rejects the other’s exact representation, keeping the standard implementation out of browser code.
+
+- in_progress — Bind T20 sealed PDF ciphertext to a full frame digest and compare both directions of actual cross-mode substitution with T70.
