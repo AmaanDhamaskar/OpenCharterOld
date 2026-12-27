@@ -67,7 +67,9 @@ const payloadSchema = z.strictObject({
 });
 
 export type SealedEnvelopeContext = Readonly<z.input<typeof contextSchema>>;
-export type SealedKeyParameters = Readonly<z.output<typeof sealedKeyParametersSchema>>;
+export type SealedKeyParameters = Readonly<
+  z.output<typeof sealedKeyParametersSchema>
+>;
 type SealedPayload<Version extends number> = Readonly<{
   version: Version;
   nonce: Uint8Array<ArrayBuffer>;

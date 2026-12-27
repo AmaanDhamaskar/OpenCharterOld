@@ -69,6 +69,7 @@ const sourceIdentity = {
   documentVersionId: id,
 };
 
+const maxProjectionVisits = 768;
 export const frameOverhead = 33;
 const frame = fixedByteViewSchema.refine(
   (view) =>
@@ -227,8 +228,14 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 // Capture own data before schema parsing. Native, non-shared frame spans
 // stay private to this synchronous call and can be hashed without copying.
-export function snapshot(value: unknown, depth = 0): unknown {
-  if (depth > 8) {
+export function snapshot(
+  value: unknown,
+  depth = 0,
+  budget = { remainingVisits: maxProjectionVisits },
+): unknown {
+  // Charge repeated visits as well as distinct values to bound aliased trees.
+  budget.remainingVisits -= 1;
+  if (depth > 8 || budget.remainingVisits < 0) {
     throw new Error("Invalid review projection.");
   }
   if (typeof value === "string" && value.length <= 128) {
@@ -256,7 +263,7 @@ export function snapshot(value: unknown, depth = 0): unknown {
     Reflect.ownKeys(value).length === value.length + 1
   ) {
     return Array.from({ length: value.length }, (_, index) =>
-      snapshot(readData(value, String(index)), depth + 1),
+      snapshot(readData(value, String(index)), depth + 1, budget),
     );
   }
   if (isRecord(value)) {
@@ -271,7 +278,7 @@ export function snapshot(value: unknown, depth = 0): unknown {
           ) {
             throw new Error("Invalid review projection.");
           }
-          return [key, snapshot(readData(value, key), depth + 1)];
+          return [key, snapshot(readData(value, key), depth + 1, budget)];
         }),
       );
     }

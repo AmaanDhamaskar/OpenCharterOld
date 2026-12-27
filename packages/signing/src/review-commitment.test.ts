@@ -4,6 +4,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { computeConsentCommitment } from "./consent-commitment.ts";
+import { snapshot } from "./review-commitment-projections.ts";
 import {
   computeReviewCommitment,
   verifyReviewCommitment,
@@ -297,8 +298,13 @@ function storedReview(input: Fixture) {
   if (!computed.success) {
     throw new Error("Expected a valid synthetic review fixture.");
   }
-  const { companyId, envelopeId, mode, reviewRevisionId, reviewRevisionNumber } =
-    input.review;
+  const {
+    companyId,
+    envelopeId,
+    mode,
+    reviewRevisionId,
+    reviewRevisionNumber,
+  } = input.review;
   return {
     companyId,
     envelopeId,
@@ -350,122 +356,144 @@ describe("complete signing review commitment", () => {
     expect(verifyReviewCommitment(input, stored)).toEqual(mismatch);
   });
 
-  const incoherent: Array<[string, (input: Fixture) => unknown]> = [
-    ["envelope tenant", (input) => (input.envelope.companyId = id(901))],
-    ["envelope purpose", (input) => (input.envelope.purpose = "secure-send")],
-    ["review GUID", (input) => (input.review.reviewRevisionId = id(901))],
-    ["review number", (input) => (input.review.reviewRevisionNumber += 1)],
-    ["terms context", (input) => (input.terms.envelopeId = id(901))],
-    ["policy context", (input) => (input.retentionPolicy!.mode = "sealed")],
-    ["policy version", (input) => (input.retentionPolicy!.version += 1)],
-    ["artifact tenant", (input) => (input.artifacts[0].companyId = id(901))],
-    [
-      "artifact review",
-      (input) => (input.artifacts[0].reviewRevisionNumber += 1),
-    ],
-    ["artifact document", (input) => (input.artifacts[0].documentId = id(901))],
-    [
-      "artifact version",
-      (input) => (input.artifacts[0].documentVersionId = id(901)),
-    ],
-    [
-      "artifact purpose",
-      (input) => (input.artifacts[0].artifactPurpose = "document"),
-    ],
-    ["artifact key", (input) => (input.artifacts[0].keyVersion = 10)],
-    [
-      "artifact resource duplicate",
-      (input) =>
-        (input.artifacts[0].resourceId = input.artifacts[1].resourceId),
-    ],
-    ["artifact frame", (input) => (input.artifacts[0].frame[33] ^= 1)],
-    ["artifact digest", (input) => (input.artifacts[0].frameSha256[0] ^= 1)],
-    ["missing artifact", (input) => input.artifacts.pop()],
-    [
-      "assignment context",
-      (input) => (input.assignment.context.companyId = id(901)),
-    ],
-    ["assignment plan", (input) => input.assignment.review.plan.fields.pop()],
-    [
-      "no-link disagreement",
-      (input) => (input.terms.consentApprovalRevisionId = id(901)),
-    ],
-    ["unknown link kind", (input) => (input.link.kind = "grant")],
-  ];
+  const incoherent: Record<string, (input: Fixture) => void> = {
+    "envelope tenant"(input) {
+      input.envelope.companyId = id(901);
+    },
+    "envelope purpose"(input) {
+      input.envelope.purpose = "secure-send";
+    },
+    "review GUID"(input) {
+      input.review.reviewRevisionId = id(901);
+    },
+    "review number"(input) {
+      input.review.reviewRevisionNumber += 1;
+    },
+    "terms context"(input) {
+      input.terms.envelopeId = id(901);
+    },
+    "policy context"(input) {
+      input.retentionPolicy!.mode = "sealed";
+    },
+    "policy version"(input) {
+      input.retentionPolicy!.version += 1;
+    },
+    "artifact tenant"(input) {
+      input.artifacts[0].companyId = id(901);
+    },
+    "artifact review"(input) {
+      input.artifacts[0].reviewRevisionNumber += 1;
+    },
+    "artifact document"(input) {
+      input.artifacts[0].documentId = id(901);
+    },
+    "artifact version"(input) {
+      input.artifacts[0].documentVersionId = id(901);
+    },
+    "artifact purpose"(input) {
+      input.artifacts[0].artifactPurpose = "document";
+    },
+    "artifact key"(input) {
+      input.artifacts[0].keyVersion = 10;
+    },
+    "duplicate artifact resource"(input) {
+      input.artifacts[0].resourceId = input.artifacts[1].resourceId;
+    },
+    "artifact frame"(input) {
+      input.artifacts[0].frame[33] ^= 1;
+    },
+    "artifact digest"(input) {
+      input.artifacts[0].frameSha256[0] ^= 1;
+    },
+    "missing artifact"(input) {
+      input.artifacts.pop();
+    },
+    "assignment context"(input) {
+      input.assignment.context.companyId = id(901);
+    },
+    "assignment plan"(input) {
+      input.assignment.review.plan.fields.pop();
+    },
+    "no-link disagreement"(input) {
+      input.terms.consentApprovalRevisionId = id(901);
+    },
+    "unknown link kind"(input) {
+      input.link.kind = "grant";
+    },
+  };
 
-  it.each(incoherent)("rejects inconsistent %s", (_, mutate) => {
-    const input = fixture();
-    const stored = storedReview(input);
-    mutate(input);
-    expect(computeReviewCommitment(input)).toEqual(invalid);
-    expect(verifyReviewCommitment(input, stored)).toEqual(invalid);
-  });
+  it.each(Object.entries(incoherent))(
+    "rejects inconsistent %s",
+    (_, mutate) => {
+      const input = fixture();
+      const stored = storedReview(input);
+      mutate(input);
+      expect(computeReviewCommitment(input)).toEqual(invalid);
+      expect(verifyReviewCommitment(input, stored)).toEqual(invalid);
+    },
+  );
 
-  const coherent: Array<[string, (input: Fixture) => unknown]> = [
-    [
-      "wrapped key",
-      (input) =>
-        (input.envelope.wrappedEnvelopeKey!.ciphertext = "B" + "A".repeat(42)),
-    ],
-    ["key version", (input) => {
+  const coherent: Record<string, (input: Fixture) => void> = {
+    "wrapped key"(input) {
+      input.envelope.wrappedEnvelopeKey!.ciphertext = "B" + "A".repeat(42);
+    },
+    "key version"(input) {
       input.envelope.keyVersion = 10;
-      input.artifacts.forEach((row) => (row.keyVersion = 10));
-    }],
-    ["reviewer user", (input) => (input.terms.reviewer.userId = id(901))],
-    [
-      "reviewer membership",
-      (input) => (input.terms.reviewer.membershipId = id(901)),
-    ],
-    [
-      "reviewer version",
-      (input) =>
-        (input.terms.reviewer.membershipUpdatedAt =
-          instant.replace("456", "457")),
-    ],
-    [
-      "expiry precision",
-      (input) => (input.terms.expiresAt = expiry.replace("456", "457")),
-    ],
-    [
-      "retention period",
-      (input) => (input.retentionPolicy!.retentionDays += 1),
-    ],
-    ["resource identity", (input) => (input.artifacts[0].resourceId = id(901))],
-    [
-      "ciphertext identity",
-      (input) => (input.artifacts[0].ciphertextVersionId = id(901)),
-    ],
-    ["resealed bytes", (input) => {
-      input.artifacts[0].frame[20] ^= 1;
-      input.artifacts[0].frameSha256 = digest(input.artifacts[0].frame);
-    }],
-    ["measured frame length", (input) => {
+      input.artifacts.forEach((row) => {
+        row.keyVersion = 10;
+      });
+    },
+    "reviewer user"(input) {
+      input.terms.reviewer.userId = id(901);
+    },
+    "reviewer membership"(input) {
+      input.terms.reviewer.membershipId = id(901);
+    },
+    "reviewer version"(input) {
+      input.terms.reviewer.membershipUpdatedAt = instant.replace("456", "457");
+    },
+    "expiry precision"(input) {
+      input.terms.expiresAt = expiry.replace("456", "457");
+    },
+    "retention period"(input) {
+      input.retentionPolicy!.retentionDays += 1;
+    },
+    "resource identity"(input) {
+      input.artifacts[0].resourceId = id(901);
+    },
+    "ciphertext identity"(input) {
+      input.artifacts[0].ciphertextVersionId = id(901);
+    },
+    "resealed bytes"(input) {
+      const row = input.artifacts[0];
+      row.frame[20] ^= 1;
+      row.frameSha256 = digest(row.frame);
+    },
+    "measured frame length"(input) {
       const row = input.artifacts[0];
       row.frame = Buffer.concat([row.frame, Buffer.of(4)]);
       row.frameSha256 = digest(row.frame);
-    }],
-    [
-      "assignment principal",
-      (input) => (input.assignment.assignments[0].principalId = id(901)),
-    ],
-    [
-      "delivery contact version",
-      (input) => (input.assignment.assignments[0].contactVersionId = id(901)),
-    ],
-    [
-      "delivery wrapper",
-      (input) =>
-        (input.assignment.assignments[0].wrappedDeliveryContact.ciphertext =
-          "AQ"),
-    ],
-  ];
+    },
+    "assignment principal"(input) {
+      input.assignment.assignments[0].principalId = id(901);
+    },
+    "delivery contact version"(input) {
+      input.assignment.assignments[0].contactVersionId = id(901);
+    },
+    "delivery wrapper"(input) {
+      input.assignment.assignments[0].wrappedDeliveryContact.ciphertext = "AQ";
+    },
+  };
 
-  it.each(coherent)("detects coherent changes to %s", (_, mutate) => {
-    const input = fixture();
-    const stored = storedReview(input);
-    mutate(input);
-    expect(verifyReviewCommitment(input, stored)).toEqual(mismatch);
-  });
+  it.each(Object.entries(coherent))(
+    "detects coherent changes to %s",
+    (_, mutate) => {
+      const input = fixture();
+      const stored = storedReview(input);
+      mutate(input);
+      expect(verifyReviewCommitment(input, stored)).toEqual(mismatch);
+    },
+  );
 
   it("binds the sealed derivation parameters and assembler grant", () => {
     const input = fixture("sealed");
@@ -580,9 +608,20 @@ describe("complete signing review commitment", () => {
     expect(verifyReviewCommitment(proxy, stored)).toEqual(invalid);
     expect(observed).toBe(false);
     const shared = new Uint8Array(new SharedArrayBuffer(32));
-    expect(
-      verifyReviewCommitment(fixture(), { ...stored, reviewCommitment: shared }),
-    ).toEqual(invalid);
+    const sharedCommitment = { ...stored, reviewCommitment: shared };
+    expect(verifyReviewCommitment(fixture(), sharedCommitment)).toEqual(invalid);
+  });
+
+  it("bounds cumulative traversal of aliased projection records", () => {
+    let nested: unknown = { evidence: "fixture" };
+    for (let level = 0; level < 5; level += 1) {
+      const child = nested;
+      nested = Array.from({ length: 5 }, () => child);
+    }
+    expect(() => snapshot(nested)).toThrow("Invalid review projection.");
+    expect(computeReviewCommitment({ ...fixture(), terms: nested })).toEqual(
+      invalid,
+    );
   });
 
   it("returns an owned digest and preserves frozen input", () => {

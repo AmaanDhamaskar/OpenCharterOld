@@ -40,10 +40,10 @@ function readProjection(input: unknown) {
     return undefined;
   }
   const projection = Object.fromEntries(
-    projectionKeys.map((key) => [key, snapshot(readData(input, key))]),
+    projectionKeys.map((key) => [key, readData(input, key)]),
   );
   return {
-    ...projectionSchema.parse(projection),
+    ...projectionSchema.parse(snapshot(projection)),
     assignmentInput: readData(input, "assignment"),
   };
 }
@@ -241,11 +241,8 @@ function hashProjection(input: NonNullable<ReturnType<typeof readProjection>>) {
     return undefined;
   }
 
-  const link = reviewLinkTuple(
-    input,
-    assignments,
-    [...artifacts.originalSlots.values()],
-  );
+  const originals = Array.from(artifacts.originalSlots.values());
+  const link = reviewLinkTuple(input, assignments, originals);
   if (!link) {
     return undefined;
   }
