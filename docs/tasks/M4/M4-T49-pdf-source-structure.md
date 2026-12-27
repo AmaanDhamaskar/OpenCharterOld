@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T49-pdf-source-structure |
 | Base | milestone/M4 |
 | Depends on | T39, T47 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #453 at 0665835. Hosted run 52066917325 passed. Independent review assigned. Check structural role assignment, whole-file coverage, limits and denial of active features independent of later resource checks.
 
 - in_review — APPROVE. Hosted run 52066917325 passed. Round 1 approved. Checks cover the entire static layout, including detached dictionaries and decoded names.
+
+- done — PR #453 squash-merged at 6c58277. Round 1 approved. Checks cover the entire static layout, including detached dictionaries and decoded names.
