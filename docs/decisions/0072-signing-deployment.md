@@ -2,8 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
 | Date | 2026-12-27 |
+| Decided by | Orchestrator after [M4-T109 review](../reviews/tasks/M4-T109.md) |
 | Milestone | M4 |
 | Task | [M4-T109](../tasks/M4/M4-T109-signing-deployment-compatibility.md) |
 
