@@ -134,6 +134,12 @@ jobs:
                       return base, matches
               raise ValueError("pinned version absent from signed indices")
 
+          TRACE_RANGES = {
+              "poppler/PDFDoc.cc": ((631, 637), (2122, 2183)),
+              "poppler/Page.cc": ((69, 191), (193, 268), (535, 560), (563, 609), (719, 777)),
+              "poppler/SplashOutputDev.cc": ((1216, 1256), (1310, 1347), (1393, 1398)),
+          }
+
           def verify_source(work):
               base, matches = signed_index("main/source/Sources.xz", work)
               expect(len(matches) == 1 and matches[0].get("Package") == "poppler")
@@ -163,7 +169,10 @@ jobs:
                       continue
                   patch = line.split()[0]
                   expect(re.fullmatch(r"[A-Za-z0-9._+-]+", patch))
-                  print("Debian patch", patch, digest(packaging / "patches" / patch), flush=True)
+                  data = (packaging / "patches" / patch).read_bytes()
+                  changed = sorted(set(re.findall(rb"(?m)^\+\+\+ [ab]/([A-Za-z0-9/._+-]+)", data)))
+                  print("Debian patch", patch, digest(packaging / "patches" / patch),
+                        " ".join(path.decode("ascii") for path in changed), flush=True)
               for item in sorted(set(re.findall(
                       r"-D[A-Z0-9_]+=[A-Za-z0-9_]+", (packaging / "rules").read_text()))):
                   print("Debian build flag", item, flush=True)
@@ -173,10 +182,18 @@ jobs:
                   if "Files" in entry and "License" in entry:
                       terms = entry["License"].splitlines()[0]
                       expect(re.fullmatch(r"[A-Za-z0-9 +.,:/()_-]{1,180}", terms))
-                      print("Debian source licence", terms, flush=True)
+                      patterns = entry["Files"].split()
+                      expect(all(re.fullmatch(r"[A-Za-z0-9./_*?-]+", path) for path in patterns))
+                      print("Debian source licence", terms, "files:", " ".join(patterns), flush=True)
               for path in PATHS:
                   original = work / "upstream"
                   download(UPSTREAM + path, original, 2 * 1024 * 1024)
+                  for first, last in TRACE_RANGES.get(path, ()):
+                      lines = original.read_bytes().splitlines(keepends=True)
+                      fragment = b"".join(lines[first - 1:last])
+                      identical = fragment in (unpack / path).read_bytes()
+                      print("Debian trace range", path, first, last,
+                            "match" if identical else "changed", flush=True)
                   supplied = digest(unpack / path)
                   upstream = digest(original)
                   relevant = [entry["License"].splitlines()[0] for entry in licences
@@ -223,6 +240,63 @@ jobs:
                       print("ELF direct links", arch, elf.name,
                             " ".join(lib.decode("ascii") for lib in names), flush=True)
 
+
+          def verify_dependency_notices(work):
+              packages = {
+                  "libc6", "libcurl3t64-gnutls", "libfontconfig1", "libfreetype6",
+                  "libgcc-s1", "libgpgmepp6t64", "libjpeg62-turbo", "liblcms2-2",
+                  "libnspr4", "libnss3", "libopenjp2-7", "libpng16-16t64",
+                  "libstdc++6", "libtiff6", "zlib1g", "libgnutls30t64",
+              }
+              candidates = {}
+              for archive, distribution, hash_pin in ARCHIVES:
+                  base = SNAPSHOT + archive + "/" + STAMP + "/"
+                  signed = work / "notices-InRelease"
+                  verified = work / "notices-Release"
+                  verified.unlink(missing_ok=True)
+                  download(base + "dists/" + distribution + "/InRelease",
+                           signed, 1024 * 1024, hash_pin)
+                  run("gpgv", "--keyring", str(work / "archive.pgp"), "--output",
+                      str(verified), str(signed))
+                  for pkg in index(base, distribution, verified, "main/binary-amd64/Packages.xz", work):
+                      name = pkg.get("Package")
+                      if name not in packages:
+                          continue
+                      previous = candidates.get(name)
+                      if previous:
+                          result = subprocess.run(
+                              ("dpkg", "--compare-versions", pkg["Version"], "gt", previous[1]["Version"]),
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
+                          )
+                          if result.returncode != 0:
+                              continue
+                      candidates[name] = (base, pkg)
+              expect(set(candidates) == packages)
+              for name, (base, pkg) in sorted(candidates.items()):
+                  filename = pkg["Filename"]
+                  expect(re.fullmatch(
+                      r"pool/(?:updates/)?main/[a-z0-9]+/[A-Za-z0-9.+_-]+/[A-Za-z0-9._+~-]+\.deb",
+                      filename))
+                  fetch = work / "dep.deb"
+                  download(base + filename, fetch, 32 * 1024 * 1024,
+                           pkg["SHA256"], int(pkg["Size"]))
+                  dest = work / ("notice-" + name)
+                  run("dpkg-deb", "--extract", str(fetch), str(dest))
+                  notices = list(dest.glob("usr/share/doc/*/copyright"))
+                  if notices:
+                      notice = notices[0]
+                      terms = set()
+                      for line in notice.read_text(encoding="utf-8", errors="replace").splitlines():
+                          if line.startswith("License:"):
+                              value = line.split(":", 1)[1].strip()
+                              expect(re.fullmatch(r"[A-Za-z0-9 +.,:/()_-]{1,220}", value))
+                              terms.add(value)
+                      print("Linked package notice", name, pkg["Version"], digest(notice),
+                            ", ".join(sorted(terms)) or "free-form", flush=True)
+                  else:
+                      print("Linked package notice", name, pkg["Version"], "shared notice",
+                            flush=True)
+
           stage = "base archive"
           try:
               with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as scratch:
@@ -240,6 +314,8 @@ jobs:
                   for arch in ("amd64", "arm64"):
                       stage = "signed binary " + arch
                       verify_elf(work, arch)
+                  stage = "linked package notices"
+                  verify_dependency_notices(work)
           except Exception as exc:
               print("Source evidence check failed at", stage, type(exc).__name__, flush=True)
               raise SystemExit(1) from None
