@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T43-private-signing-evidence |
 | Base | milestone/M4 |
 | Depends on | T10, T15, T42 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Protect SIG-7 evidence beyond the viewer analytics lifecycle.
 
 - in_progress — Tie encrypted address evidence to its exact recipient signature event. Keep all evidence independent of viewer analytics.
+
+- in_review — PR #437 at 6d38b46. Hosted run 52034788500 passed. Independent review assigned. Check exact event, recipient, evidence and mode binding as well as ACL and RLS denials for each role.
