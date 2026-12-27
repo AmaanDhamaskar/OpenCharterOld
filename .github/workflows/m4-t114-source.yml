@@ -1,0 +1,246 @@
+name: M4-T114 Debian source evidence
+on:
+  pull_request:
+    branches: [milestone/M4]
+    types: [opened, synchronize]
+permissions:
+  contents: read
+jobs:
+  source:
+    if: github.repository == 'AmaanDhamaskar/OpenCharterOld' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'task/M4-T114-poppler-page-evidence'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Verify official source and ELF link metadata
+        shell: bash
+        run: |
+          umask 077
+          ulimit -c 0
+          ulimit -f 131072
+          python3 -I - <<'PY'
+          import fnmatch
+          import gzip
+          import hashlib
+          import lzma
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+          import tarfile
+          import tempfile
+
+          ROOTFS = (
+              "https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts/"
+              "487d9833dca11a746bb161bf9c7d7277a17c41b3/trixie/slim/oci/blobs/rootfs.tar.gz"
+          )
+          ROOT_HASH = "95e67d9a68c49a4851abf3fb57c4ce47e2062edebb16dd0a4bd711b40f37a13b"
+          SNAPSHOT = "https://snapshot.debian.org/archive/"
+          STAMP = "20261227T000000Z"
+          VERSION = "25.03.0-5+deb13u4"
+          ARCHIVES = (
+              ("debian-security", "trixie-security",
+               "98595594ecee49c407783917470ca25f923a314770db2b3988712c654b3cff05"),
+              ("debian", "trixie-updates",
+               "139b9c8326a3a5dc7d81e3af3ce7b9c6d1a02bc34acba867e753480d24d5e99c"),
+              ("debian", "trixie",
+               "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870"),
+          )
+          UPSTREAM = (
+              "https://raw.githubusercontent.com/tsdgeos/poppler_mirror/"
+              "7b620e866b6729ceffb5ecb0298e9acc968e1c1f/"
+          )
+          PATHS = (
+              "COPYING", "README-XPDF", "CMakeLists.txt", "utils/CMakeLists.txt",
+              "utils/pdftoppm.cc", "utils/pdfinfo.cc", "utils/parseargs.cc", "utils/sanitychecks.cc",
+              "poppler/PDFDoc.cc", "poppler/PDFDoc.h", "poppler/Catalog.cc",
+              "poppler/Page.cc", "poppler/Page.h", "poppler/Lexer.cc", "poppler/Object.h",
+              "poppler/OutputDev.h", "poppler/Gfx.cc", "poppler/GfxState.cc",
+              "poppler/SplashOutputDev.cc", "poppler/SplashOutputDev.h",
+              "splash/SplashBitmap.cc", "splash/SplashTypes.h", "cpp/poppler-page.cpp",
+              "cpp/poppler-page-renderer.cpp", "glib/poppler-page.cc", "qt6/src/poppler-page.cc",
+          )
+
+          def run(*command):
+              return subprocess.check_output(command, stderr=subprocess.DEVNULL, timeout=40)
+
+          def expect(condition):
+              if not condition:
+                  raise ValueError("source evidence mismatch")
+
+          def digest(path):
+              with path.open("rb") as stream:
+                  return hashlib.file_digest(stream, "sha256").hexdigest()
+
+          def download(url, output, maximum, expected=None, size=None):
+              run("curl", "-q", "--fail", "--silent", "--location", "--max-redirs", "4",
+                  "--proto", "=https", "--proto-redir", "=https", "--retry", "2",
+                  "--connect-timeout", "7", "--max-time", "30", "--max-filesize",
+                  str(maximum), "--output", str(output), url)
+              expect(0 < output.stat().st_size <= maximum)
+              if size is not None:
+                  expect(output.stat().st_size == size)
+              if expected is not None:
+                  expect(digest(output) == expected)
+
+          def paragraphs(text):
+              for paragraph in re.split(r"\n[ \t]*\n", text):
+                  fields = {}
+                  key = None
+                  for line in paragraph.splitlines():
+                      if line.startswith((" ", "\t")) and key is not None:
+                          fields[key] += "\n" + line.strip()
+                      elif ":" in line:
+                          key, value = line.split(":", 1)
+                          fields[key] = value.strip()
+                  if fields:
+                      yield fields
+
+          def index(base, distribution, release, name, work):
+              found = []
+              in_hashes = False
+              for line in release.read_text(encoding="utf-8").splitlines():
+                  if not line.startswith((" ", "\t")):
+                      in_hashes = line == "SHA256:"
+                  elif in_hashes:
+                      sha, size, path = line.split()
+                      if path == name:
+                          found.append((sha, int(size)))
+              expect(len(found) == 1)
+              sha, size = found[0]
+              packed = work / "index.xz"
+              download(base + "dists/" + distribution + "/" + name,
+                       packed, 32 * 1024 * 1024, sha, size)
+              with lzma.open(packed, "rt", encoding="utf-8") as decoded:
+                  text = decoded.read(128 * 1024 * 1024 + 1)
+              expect(len(text) <= 128 * 1024 * 1024)
+              print("Signed index", distribution, name, sha, flush=True)
+              return paragraphs(text)
+
+          def signed_index(search, work):
+              for archive, distribution, hash_pin in ARCHIVES:
+                  base = SNAPSHOT + archive + "/" + STAMP + "/"
+                  signed = work / "InRelease"
+                  verified = work / "Release"
+                  verified.unlink(missing_ok=True)
+                  download(base + "dists/" + distribution + "/InRelease",
+                           signed, 1024 * 1024, hash_pin)
+                  run("gpgv", "--keyring", str(work / "archive.pgp"), "--output",
+                      str(verified), str(signed))
+                  print("Verified InRelease", distribution, hash_pin, flush=True)
+                  matches = [p for p in index(base, distribution, verified, search, work)
+                             if p.get("Version") == VERSION and
+                             (p.get("Package") in ("poppler", "poppler-utils") or
+                              re.fullmatch(r"libpoppler[0-9]+", p.get("Package", "")))]
+                  if matches:
+                      return base, matches
+              raise ValueError("pinned version absent from signed indices")
+
+          def verify_source(work):
+              base, matches = signed_index("main/source/Sources.xz", work)
+              expect(len(matches) == 1 and matches[0].get("Package") == "poppler")
+              source = matches[0]
+              directory = source["Directory"]
+              expect(re.fullmatch(r"pool/(?:updates/)?main/p/poppler", directory))
+              dsc = None
+              for line in source["Checksums-Sha256"].splitlines():
+                  sha, count, name = line.split()
+                  expect(re.fullmatch(r"poppler_[A-Za-z0-9.+~-]+(?:\.dsc|\.tar\.[a-z0-9]+)", name))
+                  download(base + directory + "/" + name, work / name, 16 * 1024 * 1024,
+                           sha, int(count))
+                  print("Signed source", name, count, sha, flush=True)
+                  if name.endswith(".dsc"):
+                      expect(dsc is None)
+                      dsc = work / name
+              expect(dsc is not None)
+              unpack = work / "source"
+              run("dpkg-source", "--no-check", "-x", str(dsc), str(unpack))
+              packaging = unpack / "debian"
+              for p in ("copyright", "control", "rules", "patches/series"):
+                  print("Debian packaging digest", p, digest(packaging / p), flush=True)
+              for line in (packaging / "patches/series").read_text(encoding="utf-8").splitlines():
+                  if not line.strip() or line.lstrip().startswith("#"):
+                      continue
+                  patch = line.split()[0]
+                  expect(re.fullmatch(r"[A-Za-z0-9._+-]+", patch))
+                  print("Debian patch", patch, digest(packaging / "patches" / patch), flush=True)
+              for item in sorted(set(re.findall(
+                      r"-D[A-Z0-9_]+=[A-Za-z0-9_]+", (packaging / "rules").read_text()))):
+                  print("Debian build flag", item, flush=True)
+
+              licences = list(paragraphs((packaging / "copyright").read_text(encoding="utf-8")))
+              for entry in licences:
+                  if "Files" in entry and "License" in entry:
+                      terms = entry["License"].splitlines()[0]
+                      expect(re.fullmatch(r"[A-Za-z0-9 +.,:/()_-]{1,180}", terms))
+                      print("Debian source licence", terms, flush=True)
+              for path in PATHS:
+                  original = work / "upstream"
+                  download(UPSTREAM + path, original, 2 * 1024 * 1024)
+                  supplied = digest(unpack / path)
+                  upstream = digest(original)
+                  relevant = [entry["License"].splitlines()[0] for entry in licences
+                              if "Files" in entry and "License" in entry and
+                              any(fnmatch.fnmatchcase(path, pattern)
+                                  for pattern in entry["Files"].split())]
+                  print("Source trace", path, "match" if supplied == upstream else "patched",
+                        supplied, upstream, relevant[-1] if relevant else "unclassified",
+                        flush=True)
+
+          def verify_elf(work, arch):
+              base, matches = signed_index("main/binary-" + arch + "/Packages.xz", work)
+              expect(len(matches) == 2)
+              for binary in matches:
+                  name = binary["Package"]
+                  source = binary.get("Source", "")
+                  expect(source in ("poppler", f"poppler ({VERSION})"))
+                  filename = binary["Filename"]
+                  expect(re.fullmatch(r"pool/(?:updates/)?main/p/poppler/[A-Za-z0-9._+~-]+\.deb",
+                                      filename))
+                  bundle = work / (name + "_" + arch + ".deb")
+                  download(base + filename, bundle, 16 * 1024 * 1024,
+                           binary["SHA256"], int(binary["Size"]))
+                  print("Signed binary", arch, name, binary["Version"], binary["SHA256"],
+                        flush=True)
+                  leaves = work / (name + "_" + arch)
+                  run("dpkg-deb", "--extract", str(bundle), str(leaves))
+                  dependencies = binary.get("Depends", "")
+                  for dep in dependencies.split(","):
+                      dependency = dep.strip().split()[0]
+                      expect(re.fullmatch(r"[A-Za-z0-9.+-]+", dependency))
+                      print("Debian declared dependency", arch, name, dependency, flush=True)
+                  if name == "poppler-utils":
+                      executables = [leaves / "usr/bin" / executable
+                                     for executable in ("pdftoppm", "pdfinfo")]
+                  else:
+                      executables = [path for path in leaves.glob("usr/lib/*/libpoppler.so.*")
+                                     if path.is_file() and not path.is_symlink()]
+                      expect(len(executables) == 1)
+                  for elf in executables:
+                      names = re.findall(rb"\(NEEDED\)[^\n]+\[([A-Za-z0-9_.+-]+)\]",
+                                         run("readelf", "--dynamic", str(elf)))
+                      expect(names)
+                      print("ELF direct links", arch, elf.name,
+                            " ".join(lib.decode("ascii") for lib in names), flush=True)
+
+          stage = "base archive"
+          try:
+              with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as scratch:
+                  work = Path(scratch)
+                  root = work / "rootfs.tar.gz"
+                  download(ROOTFS, root, 32 * 1024 * 1024, ROOT_HASH, 29929815)
+                  with tarfile.open(root, "r:gz") as archive:
+                      member = next(item for item in archive
+                                    if item.name.lstrip("./") ==
+                                    "usr/share/keyrings/debian-archive-keyring.pgp")
+                      expect(member.isfile() and 0 < member.size < 1024 * 1024)
+                      (work / "archive.pgp").write_bytes(archive.extractfile(member).read())
+                  stage = "signed source"
+                  verify_source(work)
+                  for arch in ("amd64", "arm64"):
+                      stage = "signed binary " + arch
+                      verify_elf(work, arch)
+          except Exception as exc:
+              print("Source evidence check failed at", stage, type(exc).__name__, flush=True)
+              raise SystemExit(1) from None
+          print("Debian source and ELF provenance checks passed.")
+          PY
