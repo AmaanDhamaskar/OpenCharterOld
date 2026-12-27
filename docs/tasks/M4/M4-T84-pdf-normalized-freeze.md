@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T84-pdf-normalized-freeze |
 | Base | milestone/M4 |
 | Depends on | T29, T48, T61, T83 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #487 at 1429531. Hosted run 52159877336 passed. Independent review assigned. Round 1 checks complete ordered normalization, exact writer measurement and mutation defenses. CMS receipt run 52159877372 passed.
 
 - in_review — APPROVE. Hosted run 52159877336 passed. Round 1 approved. Exact classic writer sizing, closed output verification and immutable normalized sets for standard, sealed and secure send.
+
+- done — PR #487 squash-merged at 02919cb. Round 1 approved. Exact classic writer sizing, closed output verification and immutable normalized sets for standard, sealed and secure send.
