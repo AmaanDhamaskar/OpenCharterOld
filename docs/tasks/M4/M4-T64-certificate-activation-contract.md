@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T64-certificate-activation-contract |
 | Base | milestone/M4 |
 | Depends on | T23, T25, T37 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #483. Owner confirmation needs full material and report comparison. Private requalification requires a deployment-wide leaf key reservation before use.
 
 - changes_requested — Fix 2 assigned at 05ddde4. Require independent comparison of every candidate commitment and serialize exact public-key reservation across companies through reconciliation. Cover same-leaf substitution and concurrent reuse.
+
+- in_review — PR #483 at 83c99fa. Hosted run 52149247969 passed. Independent review assigned. Round 3 covers the exact candidate commitments and permanent deployment-wide leaf key binding. CMS receipt run 52149247947 passed on both architectures.
