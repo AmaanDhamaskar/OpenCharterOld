@@ -118,9 +118,10 @@ There are no new application settings or dependencies. The runtime notices cover
 
 Successful qualification establishes suitability. The proposed [deployment owner activation
 contract](signing-activation.md#owner-authorization) establishes the active version for the exact
-company. The control service verifies the owner decision and current predecessor before the
-issuer reruns capacity qualification. That isolated check uses a fixed input, discards CMS
-output and binds its result to the [staged custody versions](signing-activation.md#installation-and-concurrency).
+company. Before the issuer reruns capacity qualification, the control service verifies the
+owner decision and current predecessor and obtains an exact deployment-wide reservation for the
+authenticated leaf key. The isolated check uses a fixed input, discards CMS output and binds its
+result to the [reservation and staged custody versions](signing-activation.md#installation-and-concurrency).
 
 The envelope administrator separately authorizes the exact issuance manifest. A later
 private issuer must resolve the credential from issuer-only custody and acquire a fenced

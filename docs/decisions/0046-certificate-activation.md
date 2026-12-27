@@ -25,17 +25,21 @@ hardware-backed user verification.
 [Node signing](https://github.com/nodejs/node/blob/v24.23.0/doc/api/crypto.md#L6584-L6635) ·
 [Node verification](https://github.com/nodejs/node/blob/v24.23.0/doc/api/crypto.md#L6719-L6775)
 
-Require affirmative confirmation of the qualified bundle, independently recorded leaf pin,
-exact company and deployment, document-seal purpose, expected predecessor and new history
-version. Import only the authenticated, time-bounded owner record through the deployment control
-service. Bind the approval to the exact qualification and record an append-only change receipt.
+Require the owner to compare every candidate field and commitment with independently retained
+qualification evidence before confirming the exact deployment, company, purpose and history
+versions. Bind the signed decision to the confirmed leaf pin and expiry, protected bundle,
+certificate set, seal profile and qualification report. The deployment control service imports
+the authenticated, time-bounded record and records an append-only change receipt.
 Set up explicit per-company selections and keep the bundle and passphrase in separate deployment
 custody outside Supabase.
 
 Validate the authenticated owner decision and exact scope and predecessor before issuer-side
-candidate requalification. Qualify capacity on a fixed internal input, discard the CMS output
-and bind the result to the exact staged bundle and secret versions. Recheck acceptance under the
-company and certificate state locks before updating selection.
+candidate requalification. Before private issuer access, atomically reserve the owner-authenticated
+leaf public-key identity in the deployment-wide journal across all companies. Bind requalification
+to the exact reservation, owner decision and staged bundle and secret versions. Qualify capacity
+on a fixed internal input and discard the CMS output. Recheck the binding under the company and
+certificate state locks. Keep the reservation through reconciliation and make the key binding
+permanent on commit. Release an uncommitted reservation only after a verified, durable abort.
 
 Use one supervised issuer per deployment. Give each certificate change exclusive scoped gate
 ownership from admission closure through drain, requalification, commit and independent
