@@ -94,4 +94,15 @@ if [[ -n "$node" ]]; then
     fi
     cat "$scratch/frame.log"
   done
+  if ! timeout --kill-after=3s 20s env -i PATH=/usr/bin:/bin \
+      "$node" "$source_dir/pdf_renderer_fixtures.mjs" 2>/dev/null |
+      run_probe "$scratch/standard.log" "$scratch/cid-standard" yes --standard-render-control; then
+    printf '%s\n' 'Offline standard PDF render qualification failed.' >&2
+    exit 1
+  fi
+  if ! cmp -s "$scratch/standard.log" <(printf '%s\n' 'Offline standard PDF render controls passed.'); then
+    printf '%s\n' 'Offline standard PDF renderer emitted an unexpected diagnostic.' >&2
+    exit 1
+  fi
+  cat "$scratch/standard.log"
 fi

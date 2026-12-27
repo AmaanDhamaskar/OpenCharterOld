@@ -569,11 +569,11 @@ class _Document:
             _require(len(decoded) == expected.decoded_length and sha256(decoded).digest() == expected.digest)
 
 
-def inspect_frame(
+def _read_checked_frame(
     channel: BinaryIO, *, expected_ordinal: int, expected_document_count: int,
     remaining: FrameBudget,
-) -> FrameBudget | str:
-    """Check one admitted slot and expose only its remaining budget or a fixed failure."""
+) -> Frame | str:
+    """Return the exact immutable frame only after independent agreement."""
     try:
         frame = read_frame(
             channel, expected_ordinal=expected_ordinal,
@@ -596,7 +596,19 @@ def inspect_frame(
                 reading.check_streams(payloads)
                 _require(tuple(p.obj.objgen for p in pdf.pages) == tuple((p, 0) for p in reading.pages))
                 _require(not pdf.get_warnings() and not pdf.check_pdf_syntax() and not pdf.get_warnings())
-        return frame.remaining
+        return frame
     except Exception:
         # Parser exceptions and warnings can contain source text and identities.
         return _FAILURE
+
+
+def inspect_frame(
+    channel: BinaryIO, *, expected_ordinal: int, expected_document_count: int,
+    remaining: FrameBudget,
+) -> FrameBudget | str:
+    """Check one admitted slot and expose only its remaining budget or a fixed failure."""
+    frame = _read_checked_frame(
+        channel, expected_ordinal=expected_ordinal, expected_document_count=expected_document_count,
+        remaining=remaining,
+    )
+    return frame.remaining if isinstance(frame, Frame) else frame

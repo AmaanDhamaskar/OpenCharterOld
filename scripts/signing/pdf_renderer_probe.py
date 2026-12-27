@@ -355,6 +355,12 @@ def main():
     try:
         check_isolation()
         os.umask(0o077)
+        if sys.argv[1:] == ["--standard-render-control"]:
+            from pdf_renderer_controls import check_standard_renderer
+
+            check_standard_renderer(sys.stdin.buffer, require)
+            print("Offline standard PDF render controls passed.")
+            return 0
         if len(sys.argv) > 1:
             require(
                 len(sys.argv) == 3
