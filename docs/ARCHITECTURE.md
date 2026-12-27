@@ -376,6 +376,16 @@ recovery steps. [M3 integration decision](decisions/0026-agent-integration.md) Â
 
 ## 14. Deployment
 
-- `docker-compose.yml`: web, worker, and optionally the Supabase stack.
-- Alternative: Vercel (web) plus hosted Supabase plus one container for the worker.
-- Health endpoints for web and worker. Structured logs without document contents or secrets.
+- The Compose deployment target runs the web app, worker and optionally the Supabase stack.
+- The alternative runs the web app on Vercel, uses hosted Supabase and runs the worker on a
+  separate container host.
+- Signing requires a dedicated same-origin web broker and private signing processes. Compose
+  can route them through its public HTTPS ingress. The hosted profile needs an ingress before
+  Vercel to direct signing traffic to the broker and keep full-sized artifacts off Vercel's
+  request path. Both profiles require a qualified direct PostgreSQL primary, Auth and logging
+  profile, and separate certificate control and custody. Keep unqualified signing lanes disabled.
+- Health endpoints expose fixed web and worker readiness. Structured logs omit document
+  contents and secrets.
+
+[Signing deployment and qualification](signing-deployment.md) Â·
+[Proposed decision 0072](decisions/0072-signing-deployment.md)

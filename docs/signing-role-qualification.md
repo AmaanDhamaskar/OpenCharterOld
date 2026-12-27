@@ -1,9 +1,10 @@
 # Signing role and tenant bootstrap qualification
 
 [M4-T88](signing-service.md#database-functions-and-physical-sessions) defines four private
-execute-only signing lanes on the PostgreSQL 17 primary. This qualification exercises one
-synthetic lane in the isolated Supabase database suite. The fixture uses NOLOGIN principals and
-has its own rollback boundary inside the suite transaction.
+execute-only signing lanes on the PostgreSQL 17 primary. The ordinary Supabase database suite
+runs the effective ACL inventory and rolls it back. The separate network-free disposable
+PostgreSQL runner executes and rolls back the full synthetic lane, including the checks under its
+NOLOGIN principals.
 [Qualification SQL](../supabase/tests/signing_role_qualification.sql)
 
 ## Effective privileges on the isolated database
