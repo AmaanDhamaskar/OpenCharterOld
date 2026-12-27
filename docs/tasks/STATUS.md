@@ -594,6 +594,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T121](M4/M4-T121-signing-field-editor.md) | Edit signer fields within the selected page and document grants | todo | `task/M4-T121-signing-field-editor` | 0 | Start the field placement interface with shared draft operations. Keep authority in the service. |
 | [M4-T122](M4/M4-T122-signing-login-acl.md) | Check effective signing login privileges against an explicit command set | todo | `task/M4-T122-signing-login-acl` | 0 | Qualify the login inventory on isolated PostgreSQL before installing any commands. |
 | [M4-T123](M4/M4-T123-signing-session-profile.md) | Verify the signing database session before private binds | todo | `task/M4-T123-signing-session-profile` | 0 | Gate private binds on the T88 physical session profile. |
+| [M4-T124](M4/M4-T124-signing-invitation-intents.md) | Commit the initial invitation set with each new send or share approval | todo | `task/M4-T124-signing-invitation-intents` | 0 | Serialize the initial outbox records after the invitation reference migration. |
+| [M4-T125](M4/M4-T125-signing-smtp-pin.md) | Pin the existing SMTP client for private delivery qualification | todo | `task/M4-T125-signing-smtp-pin` | 0 | Qualify the T98 callback behavior before introducing any network path. |
+| [M4-T126](M4/M4-T126-signing-smtp-loopback.md) | Exercise one private SMTP submission against an isolated TLS peer | todo | `task/M4-T126-signing-smtp-loopback` | 0 | Confirm the real SMTP wire behavior and denial paths with a synthetic local peer. |
 
 ## Local verification environment
 
