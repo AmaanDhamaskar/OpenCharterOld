@@ -16,7 +16,7 @@ Provide actual arm64 qualification evidence for both independent release runtime
 
 ## Scope
 
-Only the signing and PDFBox jobs in .github/workflows/verify.yml, scripts/signing/ checks where an architecture assumption requires it, docs/signing-runtime.md and docs/signing-pdfbox.md. No new private material, altered pins, production packaging, paid runners, emulation or removal of existing gates.
+Only the signing and PDFBox jobs in .github/workflows/verify.yml, a separate read-only workflow beside it for those same jobs on native arm64 if needed to limit milestone push triggers, scripts/signing/ checks where an architecture assumption requires it, docs/signing-runtime.md and docs/signing-pdfbox.md. No new private material, altered pins, production packaging, paid runners, emulation or removal of existing gates.
 
 ## May touch
 
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Include the local-archive prerequisites from T67 and verify both native architectures.
 
 - in_progress — Exercise the signing and PDFBox suites on native arm64 in addition to x86-64. Keep each existing required check on all PRs.
+
+- in_progress — Check both native architectures. A separate arm64 qualification workflow may handle the path filters.
