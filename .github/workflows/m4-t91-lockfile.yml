@@ -36,6 +36,7 @@ jobs:
           import json
           import re
           from pathlib import Path
+          from urllib.error import HTTPError
           from urllib.request import urlopen
 
           registry = "https://registry.npmjs.org"
@@ -43,14 +44,25 @@ jobs:
               assert response.url.startswith(registry + "/")
               latest = json.load(response)["version"]
               assert re.fullmatch(r"\d+\.\d+\.\d+", latest)
+          pinned = "4.1.0"
+          try:
+              with urlopen(f"{registry}/pkijs/{pinned}", timeout=20) as response:
+                  assert response.url.startswith(registry + "/")
+                  assert json.load(response)["version"] == pinned
+          except HTTPError as error:
+              if error.code != 404:
+                  raise
+              print("M4_T91_ADR_REGISTRY_STATUS " + str(error.code))
+              pinned = latest
+          print("M4_T91_PIN " + pinned)
           manifest_path = Path("packages/signing/package.json")
           manifest = json.loads(manifest_path.read_text())
-          manifest["devDependencies"]["pkijs"] = "4.1.0"
+          manifest["devDependencies"]["pkijs"] = pinned
           manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
           print("M4_T91_LATEST " + latest)
           PY
           pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile --registry=https://registry.npmjs.org > "$RUNNER_TEMP/pkijs-resolution.txt" 2>&1 || {
-            rg --only-matching -m 1 "ERR_PNPM_[A-Z_]+" "$RUNNER_TEMP/pkijs-resolution.txt" >&2 || true
+            rg --only-matching -m 2 "(ERR_PNPM_[A-Z_]+|ERR_PNPM|ENOTFOUND|ETIMEDOUT|ERR_SOCKET_TIMEOUT|ERR_PNPM_FETCH|[45][0-9][0-9] Not Found|Unsupported engine|Unsupported option|Unknown option|WARN)" "$RUNNER_TEMP/pkijs-resolution.txt" >&2 || true
             exit 42
           }
           ruby -ryaml -rjson -e '
