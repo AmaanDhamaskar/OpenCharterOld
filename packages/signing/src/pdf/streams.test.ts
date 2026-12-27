@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Duplex } from "node:stream";
-import { createInflate, deflateRawSync, deflateSync, gzipSync } from "node:zlib";
+import {
+  createInflate,
+  deflateRawSync,
+  deflateSync,
+  gzipSync,
+} from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readPdfLayout } from "./layout.ts";
 import { admitPdfStreams, PDF_STREAM_CHUNK_BYTES } from "./streams.ts";
@@ -71,7 +76,7 @@ afterEach(() => {
 
 describe("PDF stream admission", () => {
   it("returns all decoded streams from the T39 snapshot, including unused and empty streams", async () => {
-    const payload = Uint8Array.from({ length: 4096 }, (_, index) => index & 255);
+    const payload = Uint8Array.from({ length: 4096 }, (_, i) => i & 255);
     const encoded = deflateSync(payload, { level: 0 });
     const empty = new Uint8Array();
     const binary = Buffer.from("\x00\xff\nendstream\nendobj\nxref", "latin1");
@@ -238,14 +243,12 @@ describe("PDF stream admission", () => {
         }
         return copy(from, to);
       });
-    const options = { signal: controller.signal };
-    await expect(admitPdfStreams(reader, layout, options)).rejects.toMatchObject(
-      fixedFailure("processing_unavailable"),
-    );
+    const run = () =>
+      admitPdfStreams(reader, layout, { signal: controller.signal });
+    const failure = fixedFailure("processing_unavailable");
+    await expect(run()).rejects.toMatchObject(failure);
     expect(copied).toHaveBeenCalledTimes(2);
-    await expect(admitPdfStreams(reader, layout, options)).rejects.toMatchObject(
-      fixedFailure("processing_unavailable"),
-    );
+    await expect(run()).rejects.toMatchObject(failure);
     expect(copied).toHaveBeenCalledTimes(2);
   });
 });
