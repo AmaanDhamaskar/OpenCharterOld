@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T64-certificate-activation-contract |
 | Base | milestone/M4 |
 | Depends on | T23, T25, T37 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Define offline deployment-owner activation and replacement, separated from per-envelope approval. No real keys or operational changes.
 
 - in_review — PR #483 at b9b4d7e. Hosted run 52139394930 passed. Independent review assigned. Independent offline owner authority, rollover fencing, key separation and historical verification. CMS receipt run 52139394935 passed on both architectures.
+
+- changes_requested — Round 1 on PR #483. Issuer requalification, exclusive supervisor gate ownership and independent precommit evidence need explicit ordering.
