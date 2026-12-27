@@ -89,14 +89,28 @@ export function inspectorControlSet({
   const review = checkDocumentGrants({
     mode,
     plan: {
-      purpose: "secure-send",
+      purpose: mode === "sealed" ? "signing" : "secure-send",
       routing: { kind: "parallel" },
       documents: documents.map(({ documentId, pageCount }) => ({
         id: documentId,
         pageCount,
       })),
-      recipients: [{ id: recipientId, role: "viewer" }],
-      fields: [],
+      recipients: [
+        { id: recipientId, role: mode === "sealed" ? "signer" : "viewer" },
+      ],
+      fields:
+        mode === "sealed"
+          ? [
+              {
+                id: fixtureId(21),
+                kind: "signature",
+                recipientId,
+                documentId: documents[0].documentId,
+                page: 1,
+                rect: { x: 0, y: 0, width: 20, height: 20 },
+              },
+            ]
+          : [],
     },
     reviewedDocuments: documents.map(({ documentId, documentVersionId }) => ({
       documentId,
