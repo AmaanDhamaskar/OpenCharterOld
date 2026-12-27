@@ -120,6 +120,7 @@ type RosterResult =
         | "assignment_mismatch";
     };
 
+const maxRecordKeys = Object.keys(reviewedDirectorSchema.shape).length;
 const arrayLimits = new Map([
   ["requiredDirectors", directorCount],
   ["currentDirectors", directorCount],
@@ -185,7 +186,7 @@ function snapshot(
   const keys = Reflect.ownKeys(value);
   if (
     (prototype !== Object.prototype && prototype !== null) ||
-    keys.length > 8
+    keys.length > maxRecordKeys
   ) {
     throw new Error("Invalid director roster projection.");
   }
