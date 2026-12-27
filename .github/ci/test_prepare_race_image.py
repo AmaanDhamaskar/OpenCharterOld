@@ -32,33 +32,83 @@ PULL = docker_call("pull", 90, subprocess.PIPE)
 
 
 class PrepareRaceImageTests(unittest.TestCase):
-    def check_scenario(self, results, commands, waits, message=None):
+    def check_scenario(self, results, commands, waits, message=None, *, durations=None):
+        now = 1000
+        outcomes = iter(results)
+        runtimes = iter(durations if durations is not None else [0] * len(results))
+
+        def advance(seconds):
+            nonlocal now
+            now += seconds
+
+        def run_docker(*_args, **_kwargs):
+            advance(next(runtimes))
+            result = next(outcomes)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
         with (
-            patch.object(prepare_race_image.subprocess, "run", side_effect=results) as run,
-            patch.object(prepare_race_image.time, "sleep") as sleep,
+            patch.object(prepare_race_image.subprocess, "run", side_effect=run_docker) as run,
+            patch.object(prepare_race_image.time, "monotonic", side_effect=lambda: now),
+            patch.object(prepare_race_image.time, "sleep", side_effect=advance) as sleep,
+            patch.object(prepare_race_image.random, "uniform", return_value=2) as jitter,
         ):
             self.assertEqual(prepare_race_image.main(), message)
             self.assertEqual(run.call_args_list, commands)
             self.assertEqual(sleep.call_args_list, [call(wait) for wait in waits])
+            for jitter_call in jitter.call_args_list:
+                self.assertEqual(jitter_call, call(0, 3))
 
     def test_reuses_the_exact_local_image(self):
         self.check_scenario([docker_result(0)], [INSPECT], [])
 
-    def test_retries_a_transient_registry_error_then_checks_local_availability(self):
-        for transient_error in (RATE_LIMIT, b"HTTP status code 429", UNAVAILABLE):
-            with self.subTest(transient_error=transient_error):
-                self.check_scenario(
-                    [docker_result(1), docker_result(1, transient_error), docker_result(0), docker_result(0)],
-                    [INSPECT, PULL, PULL, INSPECT],
-                    [5],
-                )
+    def test_recovers_after_three_transient_errors_then_checks_local_availability(self):
+        self.check_scenario(
+            [
+                docker_result(1),
+                docker_result(1, RATE_LIMIT),
+                docker_result(1, b"HTTP status code 429"),
+                docker_result(1, UNAVAILABLE),
+                docker_result(0),
+                docker_result(0),
+            ],
+            [INSPECT, PULL, PULL, PULL, PULL, INSPECT],
+            [7, 12, 22],
+        )
 
     def test_fails_when_retries_are_exhausted(self):
         self.check_scenario(
-            [docker_result(1), docker_result(1, RATE_LIMIT), docker_result(1, UNAVAILABLE), docker_result(1, RATE_LIMIT)],
-            [INSPECT, PULL, PULL, PULL],
-            [5, 10],
-            "Could not pull the pinned PostgreSQL race image after three attempts.",
+            [docker_result(1)] + [docker_result(1, RATE_LIMIT)] * 6,
+            [INSPECT] + [PULL] * 6,
+            [7, 12, 22, 42, 42],
+            "Could not pull the pinned PostgreSQL race image after 6 attempts.",
+        )
+
+    def test_stops_when_the_next_wait_would_consume_the_remaining_pull_budget(self):
+        self.check_scenario(
+            [docker_result(1)] + [docker_result(1, UNAVAILABLE)] * 3,
+            [INSPECT] + [PULL] * 3,
+            [7, 12],
+            "Preparing the pinned PostgreSQL race image timed out.",
+            durations=[10, 90, 90, 90],
+        )
+
+    def test_shortens_the_last_pull_to_reserve_time_for_local_verification(self):
+        self.check_scenario(
+            [docker_result(1)] + [docker_result(1, UNAVAILABLE)] * 3 + [docker_result(0), docker_result(0)],
+            [INSPECT, PULL, PULL, PULL, docker_call("pull", 9, subprocess.PIPE), INSPECT],
+            [7, 12, 22],
+            durations=[10, 90, 90, 80, 9, 9],
+        )
+
+    def test_fails_if_inspection_completes_after_the_total_deadline(self):
+        self.check_scenario(
+            [docker_result(1)] + [docker_result(1, UNAVAILABLE)] * 3 + [docker_result(0), docker_result(0)],
+            [INSPECT, PULL, PULL, PULL, docker_call("pull", 9, subprocess.PIPE), INSPECT],
+            [7, 12, 22],
+            "Preparing the pinned PostgreSQL race image timed out.",
+            durations=[10, 90, 90, 80, 9, 11],
         )
 
     def test_fails_when_the_image_is_missing_after_a_successful_pull(self):
