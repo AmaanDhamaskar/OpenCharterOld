@@ -361,6 +361,7 @@ def main():
 
             check_frame_control(sys.stdin.buffer, int(sys.argv[2]), require)
             print("Offline PDF inspector frame control passed.")
+            print("Offline PDF inspector agreement control passed.")
             return 0
         with tempfile.TemporaryDirectory(prefix="renderer-", dir="/tmp") as work:
             work = Path(work)

@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Exact T94 synthetic fixture and decoder rejection controls for T74."""
 
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
-from io import BytesIO
+from io import BytesIO, StringIO
+import re
 from zlib import compress
 
+from pdf_inspector_agreement import inspect_frame
 from pdf_inspector_frame import Frame, FrameBudget, Page, Stream, read_frame
 
 
@@ -128,3 +131,78 @@ def check_frame_control(channel, ordinal, require):
     if ordinal == 0:
         for invalid_frame in malformed_first(frame):
             require(decode(BytesIO(invalid_frame), ordinal) == invalid, "frame_invalid_facts")
+    check_agreement(frame, ordinal, require)
+
+
+def rebuilt_source(source, old, new):
+    """Rewrite a small synthetic source and regenerate its classic xref."""
+    body, trailer = source.split(b"\nxref\n", 1)
+    body = (body + b"\n").replace(old, new, 1)
+    offsets = sorted(
+        (int(match[1]), match.start())
+        for match in re.finditer(rb"(?m)^([1-9][0-9]*) 0 obj\n", body)
+    )
+    rows = b"".join(f"{offset:010d} 00000 n \n".encode() for _, offset in offsets)
+    fields = trailer.split(b"trailer\n", 1)[1].split(b"startxref\n", 1)[0]
+    return (
+        body + f"xref\n0 {len(offsets) + 1}\n0000000000 65535 f \n".encode()
+        + rows + b"trailer\n" + fields + f"startxref\n{len(body)}\n%%EOF".encode()
+    )
+
+
+def bind_source(frame, source):
+    offset = 20 + int.from_bytes(frame[12:16], "big")
+    return put(frame[:offset], 16, len(source), 4)[:24] + sha256(source).digest() + frame[56:offset] + source
+
+
+def check_agreement(frame, ordinal, require):
+    def inspect(channel, budget=FrameBudget()):
+        return inspect_frame(
+            channel, expected_ordinal=ordinal, expected_document_count=2, remaining=budget,
+        )
+
+    decoded = decode(BytesIO(frame), ordinal)
+    diagnostics = StringIO()
+    with redirect_stderr(diagnostics), redirect_stdout(diagnostics):
+        require(inspect(ShortReads(frame)) == decoded.remaining, "agreement_positive")
+        denied = "pdf_inspector_unavailable"
+        for candidate in (frame[:-1], frame + b"\0", put(frame, 16, 8_388_609, 4), frame[:-1] + b"X"):
+            require(inspect(BytesIO(candidate)) == denied, "agreement_transport")
+        require(inspect(BrokenChannel()) == denied, "agreement_channel")
+        require(inspect(BytesIO(frame), FrameBudget(pages=0)) == denied, "agreement_set_budget")
+
+        source = decoded.source
+        variants = [
+            bind_source(frame, source + b"\nsynthetic trailing text"),
+            bind_source(frame, rebuilt_source(source, b"/Type /Catalog", b"/Type /Catalog /Type /Catalog")),
+            bind_source(frame, rebuilt_source(source, b"/Type /Catalog", b"/Type /Catalog /OpenAction 3 0 R")),
+            bind_source(frame, rebuilt_source(source, b"\xff\x00\x80", b"\xff\x01\x80")),
+            bind_source(frame, rebuilt_source(source, b"\nendobj", b"\nendobj\nstartxref\n0\n%%EOF")),
+        ]
+        xref = int(source.split(b"startxref\n")[1].splitlines()[0])
+        revision = (
+            source + b"\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size "
+            + str(len(decoded.objects) + 1).encode() + b" /Root 1 0 R /Prev "
+            + str(xref).encode() + b" >>\nstartxref\n" + str(len(source) + 1).encode() + b"\n%%EOF"
+        )
+        variants.append(bind_source(frame, revision))
+        if ordinal == 0:
+            variants.extend((
+                put(frame, 56, 10),                              # root
+                put(frame, 125, 254, 1),                         # exact decoded name byte
+                put(frame, 143, frame[143] ^ 1, 1),                # shadow-independent image digest
+                put(frame, 273 + 100, 270),                        # upright geometry with same dimensions
+                put(frame, 273 + 112 + 8, 6),                      # repeated contents
+                put(frame, 273 + 112 + 12 + 13, 3, 1),             # inline base font
+                put(frame, 110, ord("B"), 1),                     # image alias
+                bind_source(frame, rebuilt_source(source, b"[8 0 R 3 0 R]", b"[3 0 R 8 0 R]")),
+            ))
+        else:
+            variants.extend((
+                put(frame, 84 + 17, frame[84 + 17] ^ 1, 1),      # shadowed image digest
+                bind_source(frame, rebuilt_source(source, b"/Hidden 4 0 R", b"/Hidden 3 0 R")),
+            ))
+        for candidate in variants:
+            require(isinstance(decode(BytesIO(candidate), ordinal), Frame), "agreement_canonical_control")
+            require(inspect(BytesIO(candidate)) == denied, "agreement_disagreement")
+    require(not diagnostics.getvalue(), "agreement_diagnostics")

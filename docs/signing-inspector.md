@@ -59,6 +59,39 @@ memory and file size. Once wheel files are fetched, seccomp blocks socket creati
 Synthetic PDF bytes are bounded, and process output contains fixed results rather than
 parser messages. Scratch is private and removed after each run.
 
+## Independent agreement on admitted standard PDFs
+
+The private agreement check consumes one complete
+[T94 frame](signing-inspector-handoff.md) through the T99 decoder. The isolated
+job must supply the exact frame emitted from the successful
+[T61 admission](signing-source-admission.md) and its trusted ordinal, document
+count and remaining budget. Pass the returned budget to the next slot after
+releasing the current frame. Discard the complete set if any slot fails.
+
+The check compares the single classic xref and serialized object envelopes
+against qpdf's live xref. It opens the same source bytes with recovery disabled
+and rejects encryption, linearization, parser warnings, syntax issues and
+objects outside the static profile. It walks the actual page tree, checks qpdf
+page order, resolves inherited boxes and resources and compares exact clipped
+geometry at 144 DPI. It checks ordered contents with repetitions, page-local
+font and image bindings using decoded name bytes, and every stream, including
+images declared in shadowed resources. It compares stream roles, dimensions,
+raw lengths and decoded lengths and digests. Bounded Deflate preflight checks
+expansion before qpdf decodes streams or examines page content syntax.
+
+The two native T74 lanes run the real synthetic T61 frames through agreement
+and exercise altered claims, source changes, syntax warnings, active content,
+extra revisions and invalid transport. Failures return
+`pdf_inspector_unavailable` without PDF content, identifiers or parser text.
+Use the qualification workflow's existing configuration and pinned offline
+runtime. This check adds no dependencies or deployment settings. The new code
+and tests use AGPL-3.0-or-later.
+
+T61 remains responsible for authenticating the exact admitted snapshot and
+enforcing source, resource and drawing-operator limits. Keep the independent
+renderer comparison and the deployment isolation, deadline and resource gates
+mandatory before drawing or releasing any standard output.
+
 ## Dependency and licence inventory
 
 | Artifact | Components and licence |

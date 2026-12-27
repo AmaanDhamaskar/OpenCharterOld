@@ -85,6 +85,14 @@ if [[ -n "$node" ]]; then
       printf '%s\n' 'Offline PDF inspector frame qualification failed.' >&2
       exit 1
     fi
-    grep -Fx 'Offline PDF inspector frame control passed.' "$scratch/frame.log"
+    expected=
+  done
+fi
+Offline PDF inspector frame control passed.\nOffline PDF inspector agreement control passed.'
+    if [[ $(< "$scratch/frame.log") != "$expected" ]]; then
+      printf '%s\n' 'Offline PDF inspector emitted an unexpected diagnostic.' >&2
+      exit 1
+    fi
+    printf '%s\n' "$expected"
   done
 fi
