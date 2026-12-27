@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T66-consent-revision-commitment |
 | Base | milestone/M4 |
 | Depends on | T52, T55, T65, T27 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #464. Reject malformed scalar values with fixed errors and enforce distinct approval, subject and revision identities.
 
 - changes_requested — Fix 1 assigned at 4114e02. Fix 1 assigned at 4114e02. Validate scalar primitives before Zod, test both helpers and enforce each T52 identity distinction.
+
+- in_review — PR #464 at b32b041. Hosted run 52091696063 passed. Independent review assigned. Round 2 checks malformed scalars, the T52 identity invariants, independent vectors and all criteria.
