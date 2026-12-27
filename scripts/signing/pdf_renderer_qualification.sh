@@ -4,15 +4,18 @@ umask 077
 
 cpython=$1
 architecture=$2
+node=${4:-}
 scratch=$(mktemp -d "$3/opencharter-renderer.XXXXXXXX")
 source_dir=$(cd -- "$(dirname -- "$0")" && pwd)
 export HOME=$scratch
 export DOCKER_BUILDKIT=1
 
 cleanup() {
-  if [[ -s "$scratch/cid" ]]; then
-    docker rm -f "$(cat "$scratch/cid")" >/dev/null 2>&1 || true
-  fi
+  for cid in "$scratch/cid" "$scratch/cid-0" "$scratch/cid-1"; do
+    if [[ -s "$cid" ]]; then
+      docker rm -f "$(cat "$cid")" >/dev/null 2>&1 || true
+    fi
+  done
   if [[ -s "$scratch/iid" ]]; then
     docker image rm "$(cat "$scratch/iid")" >/dev/null 2>&1 || true
   fi
@@ -40,24 +43,48 @@ if ! timeout --kill-after=10s 360s prlimit --fsize=2097152:2097152 -- \
   exit 1
 fi
 
-if ! timeout --kill-after=5s 60s prlimit --fsize=16384:16384 -- \
-    docker run --rm --cidfile "$scratch/cid" --pull=never --log-driver none \
-    --network none --ipc none --cgroupns private --read-only --user 65532:65532 \
-    --cap-drop ALL --security-opt no-new-privileges=true \
-    --pids-limit 24 --memory 512m --memory-swap 512m --cpus 1 \
-    --ulimit cpu=12:12 --ulimit fsize=1048576:1048576 --ulimit nofile=64:64 --ulimit core=0:0 \
-    --tmpfs /tmp:rw,nosuid,nodev,noexec,mode=0700,uid=65532,gid=65532,size=16m \
-    "$(cat "$scratch/iid")" >"$scratch/probe.log" 2>&1; then
-  grep -Ex 'Renderer check failed \([a-z_]+\)\.' "$scratch/probe.log" >&2 ||
-    case "$(cat "$scratch/probe.log")" in
-      *'Permission denied'*) printf '%s\n' 'Offline renderer runtime permissions failed.' >&2 ;;
-      *'exec format error'*) printf '%s\n' 'Offline renderer executable does not match the native architecture.' >&2 ;;
-      *'No such file or directory'*) printf '%s\n' 'Offline renderer executable or dynamic loader was absent.' >&2 ;;
-      *'unknown flag'* | *'invalid argument'*) printf '%s\n' 'Docker rejected a required isolation option.' >&2 ;;
-      *) printf '%s\n' 'Offline renderer container failed to start or exceeded its deadline.' >&2 ;;
-    esac
-  exit 1
-fi
+run_probe() {
+  local output=$1
+  local cid=$2
+  local interactive=$3
+  shift 3
+  local input=()
+  if [[ "$interactive" == yes ]]; then
+    input=(--interactive)
+  fi
+  if ! timeout --kill-after=5s 60s prlimit --fsize=16384:16384 -- \
+      docker run --rm --cidfile "$cid" --pull=never --log-driver none \
+      --network none --ipc none --cgroupns private --read-only --user 65532:65532 \
+      --cap-drop ALL --security-opt no-new-privileges=true \
+      --pids-limit 24 --memory 512m --memory-swap 512m --cpus 1 \
+      --ulimit cpu=12:12 --ulimit fsize=1048576:1048576 --ulimit nofile=64:64 --ulimit core=0:0 \
+      --tmpfs /tmp:rw,nosuid,nodev,noexec,mode=0700,uid=65532,gid=65532,size=16m \
+      "${input[@]}" "$(cat "$scratch/iid")" "$@" >"$output" 2>&1; then
+    grep -Ex 'Renderer check failed \([a-z_]+\)\.' "$output" >&2 ||
+      case "$(cat "$output")" in
+        *'Permission denied'*) printf '%s\n' 'Offline renderer runtime permissions failed.' >&2 ;;
+        *'exec format error'*) printf '%s\n' 'Offline renderer executable does not match the native architecture.' >&2 ;;
+        *'No such file or directory'*) printf '%s\n' 'Offline renderer executable or dynamic loader was absent.' >&2 ;;
+        *'unknown flag'* | *'invalid argument'*) printf '%s\n' 'Docker rejected a required isolation option.' >&2 ;;
+        *) printf '%s\n' 'Offline renderer container failed to start or exceeded its deadline.' >&2 ;;
+      esac
+    return 1
+  fi
+}
+
+run_probe "$scratch/probe.log" "$scratch/cid" no
 grep -Ex 'Debian package (poppler-utils|poppler-data|fontconfig|fonts-urw-base35) [0-9A-Za-z.+:~-]+\.' "$scratch/probe.log"
 grep -Fx 'Offline renderer identity, limits, strict inspection, Base 14 glyph masks, wrong-raster denials and RGB image control passed.' "$scratch/probe.log"
 printf 'Qualified the offline renderer on native Linux %s.\n' "$architecture"
+
+if [[ -n "$node" ]]; then
+  for ordinal in 0 1; do
+    if ! timeout --kill-after=3s 20s env -i PATH=/usr/bin:/bin \
+        "$node" "$source_dir/pdf-inspector-fixtures.mjs" "$ordinal" 2>/dev/null |
+        run_probe "$scratch/frame.log" "$scratch/cid-$ordinal" yes --frame-control "$ordinal"; then
+      printf '%s\n' 'Offline PDF inspector frame qualification failed.' >&2
+      exit 1
+    fi
+    grep -Fx 'Offline PDF inspector frame control passed.' "$scratch/frame.log"
+  done
+fi

@@ -104,6 +104,41 @@ after the declared source. Use one complete frame per invocation.
 Require the independently decoded source to agree with the entire
 facts section.
 
+## Private decoder
+
+The offline inspector calls `read_frame` with a blocking binary channel and
+the ordinal and document count from the trusted job. The sender closes its
+write end after the source so the decoder can require EOF. The decoder
+checks the fixed header before reading records, then charges counts,
+lengths and projected geometry as it reads. It verifies SHA-256 over the
+exact source bytes and returns immutable bytes and tuples. Real object
+identities are represented by their number after validation of generation
+zero. The inline font sentinel is represented by zero. PDF names stay as
+raw bytes, and page order and repeated occurrences are preserved.
+
+Start an ordered set with one `FrameBudget` and pass the remaining budget
+returned by each successful call to the next invocation. The decoder
+enforces both the per-document limits and the remaining set limits for
+projected pages and pixels, source and stream bytes, stream count, unique
+image pixels, mapped image pixels, resource bindings and content
+occurrences and bytes. Each mapping or occurrence is charged again even
+when it references a shared object. Parser work, operators and other
+source-only limits still require the upstream admission and independent
+interpretation.
+
+The decoder processes facts incrementally. It retains at most one
+bounded source buffer plus its immutable copy during reading, at most
+8 MiB of name bytes, and count-bounded object, stream, page and binding
+records with temporary indexes. It reads the source at most once, hashes
+it once and performs bounded work per record and per name byte. A
+blocking read can still wait for input or EOF. The caller must enforce
+the external wall-clock deadline and CPU and memory limits, discard the
+whole job on failure, and release the frame before opening another.
+Invalid, incomplete or unreadable frames yield only
+`invalid_pdf_inspector_frame`. A successful frame is still a set of claims.
+T75 must independently interpret the PDF and compare every fact before
+any rendering is authorized.
+
 ## Limits and lifetime
 
 T29 still caps source bytes at 8 MiB per document and 32 MiB per set,
@@ -161,10 +196,19 @@ static text, shared fonts and image aliases, distinct object and page
 orders, duplicate content occurrences, a fractional crop and rotation.
 The second contains a blank page with a shadowed image resource. The
 workspace tests also decode the frame independently of the encoder and
-verify the control facts and exact source bytes. The pikepdf agreement
-and renderer checks belong to their respective offline qualification
-tasks.
+verify the control facts and exact source bytes.
 
-This handoff has no deployment configuration and adds no dependencies
-or bundled assets. Code, documentation and fixtures use AGPL-3.0-or-later
-and SHA-256 uses Node's existing crypto module.
+The PDF inspector qualification workflow uses pinned Node and the frozen
+signing dependencies to generate one fixture at a time. It pipes each
+fixture to a separate decoder control inside the same read-only, networkless
+T74 container used by the renderer checks. The controls compare the exact
+facts on both native architectures and exercise partial reads, malformed
+facts and budget failures. Only fixed outcomes are published. To run the
+same controls locally, pass the absolute path to the pinned Node binary
+as the optional fourth argument to the
+[T74 qualification command](signing-renderer-runtime.md#reproduce-the-checks).
+
+This handoff has no deployment configuration and adds no dependencies or
+bundled assets. Code, documentation and fixtures use AGPL-3.0-or-later.
+The encoder uses Node's existing crypto module for SHA-256, and the decoder
+uses CPython's standard-library `hashlib`.

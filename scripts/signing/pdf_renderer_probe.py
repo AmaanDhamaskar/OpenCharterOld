@@ -355,6 +355,13 @@ def main():
     try:
         check_isolation()
         os.umask(0o077)
+        if len(sys.argv) > 1:
+            require(sys.argv[1:] in (["--frame-control", "0"], ["--frame-control", "1"]), "frame_control")
+            from pdf_inspector_frame_controls import check_frame_control
+
+            check_frame_control(sys.stdin.buffer, int(sys.argv[2]), require)
+            print("Offline PDF inspector frame control passed.")
+            return 0
         with tempfile.TemporaryDirectory(prefix="renderer-", dir="/tmp") as work:
             work = Path(work)
             pikepdf = check_versions(work)
