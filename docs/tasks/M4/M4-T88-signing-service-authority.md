@@ -69,3 +69,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I checked the five-file diff and the metering grants at b4b35b5. They permit the counter changes but omit the receipt path. The fifth failure closes normal verification, so lost-commit recovery needs separate authority. Reassign only that gap on PR #482.
 
 - in_review — PR #482 at 6af1b98. Hosted run 52152520798 passed. Independent review assigned. Round 4 covers preauthorization receipt permissions and recovery after the fifth failed code or lost session reply.
+
+- in_review — APPROVE. Hosted run 52152520798 passed. Round 4 approved. Restricted roles, guest comparison under lock and recovery of exact outcomes. T101 and T102 must qualify driver and privileges before activation.
