@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #446 at 17e31ca. Hosted run 52054870449 passed. Independent review assigned. Verify final sizing, candidate ownership, reserve and range placement and T40 coverage of the exact snapshot.
 
 - changes_requested — Round 1 on PR #446. A root Pages node with a Parent reference can survive the authoring check.
+
+- changes_requested — Fix 1 assigned at 17e31ca. Require an absent Parent on the serialized page tree root. Test self-reference and clarify when to add the sealed marker.
