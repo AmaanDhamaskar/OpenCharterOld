@@ -38,37 +38,54 @@ Agent, search, guest and analytics paths.
 1. Start a Read Committed transaction. Acquire the company row with
    `SELECT ... FOR UPDATE` before reading the person, current contact, evidence,
    appointment or grant. Use the same lock for administration, sensitive
-   contact reads and signing state transitions. Keep it through the decision
-   or audit commit. This lock is shared with membership changes and conflicts
-   with the company lock taken by Record writes. Run the protected lookups in
-   separate statements after taking the lock so their snapshots include any
-   transaction that committed while the lock was being acquired.
-2. Resolve the exact company and person from trusted state, then read the latest
+   contact reads and signing state transitions. It conflicts with the company
+   lock taken by Record writes. Run protected lookups in separate statements
+   after taking the lock so they see transactions that committed while it was
+   being acquired.
+2. After taking the company lock, lock every live membership row on which the
+   operation's authority depends. Select from `public.memberships` with
+   `FOR SHARE OF m` on the membership alias `m`, scoped by the trusted company,
+   user and exact grant ID. Acquire multiple grant locks in grant ID order.
+   Recheck the locked rows against the expected company, user, grant ID and
+   `updated_at` version, and verify the role and workspace scopes required by
+   each operation, including any evidence access. This applies to the
+   administrator for contact changes, the authorized caller for sensitive
+   reads, and every live grant required by a signing transition, including the
+   original administrator grant when the transition relies on the send
+   decision. An update that retains the role and scopes can advance the grant
+   version independently of the company lock. Hold the company and grant
+   locks through commit of the protected read and audit or the state change
+   and audit. On a missing or stale grant, roll back before releasing contact
+   material or committing the transition. Any retry after lock contention or a
+   deadlock starts a new transaction and repeats the locked checks.
+3. Resolve the exact company and person from trusted state, then read the latest
    revision for that pair. Match the decision's expected record, predecessor
    and version to the live chain. For an initial establishment, require the
    chain to be absent. On contention or a stale decision, roll back and
    re-read under lock. Require a fresh decision if the expected binding has
    changed.
-3. For administration, independently validate the administrator's live
-   authority, recorded decision, current company Record and exact evidence
-   version. Establish that the mailbox belongs to the intended director,
-   using the evidence and confirmation rules in T26. Resolve permissions for
-   the evidence without treating its foreign key as document access. Take the
-   trusted time from the database. Build the wrapper under the new revision
-   context, append the revision and commit the restricted audit together.
-   Keep contact values and ciphertext out of diagnostics and public receipts.
-4. Before disclosing historical or current contact material, independently
-   authorize the sensitive access, authenticate the expected T26 revision under
-   the correct company key and commit the access audit. Hold the lock through
-   the read and audit transaction and release only the authorized projection
-   after commit. A historical projection never qualifies as a current binding.
-5. Before each pending signing transition, compare the current contact with
+4. For administration, independently validate the recorded decision, current
+   company Record and exact evidence version under the required locks.
+   Establish that the mailbox belongs to the intended director, using the
+   evidence and confirmation rules in T26. Authorize access to the evidence
+   through its current permissions. Take the trusted time from the database.
+   Build the wrapper under the new revision context, append the revision and
+   commit the restricted audit together. Keep contact values and ciphertext
+   out of diagnostics and public receipts.
+5. Before disclosing historical or current contact material, independently
+   authorize the sensitive access under the required locks, authenticate the
+   expected T26 revision under the correct company key and commit the access
+   audit. Release only the authorized projection after commit. A current
+   binding requires the highest revision number and an active state.
+6. Before each pending signing transition, compare the current contact with
    the review's exact binding and recheck the related authority and source
-   under the same lock. A withdrawal yields no active mailbox. It invalidates
-   the old contact binding for dispatch, codes, guest sessions, signatures and
-   closure. Retire stale invitations, challenges and sessions within the
-   authorized lifecycle. A fresh active revision requires a new review, send
-   decision and recipient verification. Preserve the original review and its
+   under the required locks. A withdrawal yields no active mailbox. It
+   invalidates the old contact binding for send authorization, dispatch,
+   code issuance and redemption, guest sessions and access, consent,
+   signatures, sealed candidate review, finalization and closure. Retire stale
+   invitations, challenges and sessions within the authorized lifecycle. A
+   fresh active revision requires a new review, send decision and recipient
+   verification. Preserve the original review and its
    [separate delivery copy](signing-contacts.md#administration-and-review).
 
 The private insert trigger also takes the company lock and fails immediately
