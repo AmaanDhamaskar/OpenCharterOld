@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T75-pdf-inspector-agreement |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T94, T99 |
@@ -77,3 +77,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Rewritten task fix 1 assigned at a57b94f. Add an inert native warning fixture that passes serialized preflight and demonstrates rejection and silent diagnostics through the agreement gate on both architectures.
 
 - changes_requested — PR #484 at 580050c. An automated safety check interrupted the executor after its synthetic warning test commit. Reassigned the executor to read-only CI status verification. No further changes requested pending those checks.
+
+- in_review — PR #484 at 580050c. Hosted run 52161201706 passed. Independent review assigned. Round 5 covers the native warning regression test. Inspector 52161201729 and CMS receipt 52161201734 passed on both architectures.
