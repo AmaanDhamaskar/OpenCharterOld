@@ -94,6 +94,7 @@ jobs:
           entries = json.loads((Path(os.environ["RUNNER_TEMP"]) / "pdf-packages.json").read_text())
           report = []
           assets = {}
+          native_sbom = {}
           audit_packages = {}
           for package, integrity in entries:
               name, version = package.rsplit("@", 1)
@@ -133,6 +134,17 @@ jobs:
                       "peerDependencies": manifest.get("peerDependencies", {}),
                       "integrity": integrity,
                   })
+                  if name.startswith("@napi-rs/canvas-"):
+                      sbom = json.load(tar.extractfile("package/sbom.cdx.json"))
+                      for component in sbom.get("components", []):
+                          key = component.get("name")
+                          assert isinstance(key, str) and re.fullmatch(r"[a-zA-Z0-9_./:+@=-]{1,128}", key)
+                          licences = native_sbom.setdefault(key, set())
+                          for entry in component.get("licenses", []):
+                              label = entry.get("expression") or entry.get("license", {}).get("id") or entry.get("license", {}).get("name")
+                              if label:
+                                  assert len(label) <= 200
+                                  licences.add(label)
                   if name == "pdfjs-dist":
                       files = {}
                       for member in tar.getmembers():
@@ -162,6 +174,7 @@ jobs:
           audit = json.loads(fetch(f"{registry}/-/npm/v1/security/advisories/bulk", json.dumps(audit_packages).encode()))
           diff = subprocess.check_output(["git", "diff", "--no-color", "--", "pnpm-lock.yaml"], text=True)
           result = {"diff": diff, "packages": report, "assets": assets, "advisories": {name: [item["id"] for item in items] for name, items in audit.items()}}
+          result["native_sbom"] = {name: sorted(licences) for name, licences in sorted(native_sbom.items())}
           for key, value in result.items():
               safe = json.dumps(value, separators=(",", ":"))
               assert len(safe) <= 26_000
