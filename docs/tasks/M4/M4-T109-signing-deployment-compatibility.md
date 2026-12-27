@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T109-signing-deployment-compatibility |
 | Base | milestone/M4 |
 | Depends on | T64, T87, T88, T102 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check the hosting options against the exact member policy, guest timing and issuer custody requirements.
 
 - todo — Address the T102 documentation note and qualify the effective privileges, including PUBLIC TEMP and routine execution.
+
+- in_progress — Check both supported hosting profiles and record the compatible deployment boundary for signing.
