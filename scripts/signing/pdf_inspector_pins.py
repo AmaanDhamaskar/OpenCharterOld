@@ -18,6 +18,23 @@ VERSIONS = {
 }
 
 
+# Only explicitly qualified, patched artifacts can pass release staging.
+# GHSA-rr9w-vmjp-9cg9 has no compatible fixed build qualified for either lane.
+RELEASE_PILLOW_SHA256: dict[str, str] = {}
+
+LXML_RESOURCES = "lxml/isoschematron/resources"
+LXML_EXCLUDED_STYLESHEETS = ("RNG2Schtrn.xsl", "XSD2Schtrn.xsl")
+LXML_SCHEMA = f"{LXML_RESOURCES}/rng/iso-schematron.rng"
+LXML_SKELETON = f"{LXML_RESOURCES}/xsl/iso-schematron-xslt1"
+LXML_SKELETON_STYLESHEETS = (
+    "iso_abstract_expand.xsl",
+    "iso_dsdl_include.xsl",
+    "iso_schematron_message.xsl",
+    "iso_schematron_skeleton_for_xslt1.xsl",
+    "iso_svrl_for_xslt1.xsl",
+)
+
+
 @dataclass(frozen=True)
 class Wheel:
     filename: str

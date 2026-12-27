@@ -25,6 +25,17 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
 mkdir "$scratch/context"
+if "$cpython" -IB "$source_dir/pdf_renderer_inputs.py" "$scratch/context" "$architecture" \
+    --release >"$scratch/release.log" 2>&1; then
+  printf '%s\n' 'Release staging accepted the synthetic-only Pillow wheels.' >&2
+  exit 1
+fi
+if ! cmp -s "$scratch/release.log" <(printf '%s\n' 'Release staging blocked: Pillow remediation is unqualified.') ||
+   [[ -n "$(find "$scratch/context" -mindepth 1 -print -quit)" ]]; then
+  printf '%s\n' 'Release staging did not reject before writing inputs.' >&2
+  exit 1
+fi
+printf '%s\n' 'Release staging refused the synthetic-only Pillow lock before downloading inputs.'
 "$cpython" -IB "$source_dir/pdf_renderer_inputs.py" "$scratch/context" "$architecture"
 if ! timeout --kill-after=10s 360s prlimit --fsize=2097152:2097152 -- \
     docker build --progress=plain --file "$scratch/context/pdf_renderer.Dockerfile" --iidfile "$scratch/iid" \

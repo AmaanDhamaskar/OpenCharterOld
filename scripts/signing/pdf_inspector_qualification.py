@@ -24,7 +24,8 @@ DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(DIRECTORY))
 
 from pdf_inspector_pins import (  # noqa: E402
-    ARCHITECTURES, CPYTHON, MIN_GLIBC, NOTICES, PIP, QPDF, VERSIONS, WHEELS,
+    ARCHITECTURES, CPYTHON, LXML_SCHEMA, LXML_SKELETON, LXML_SKELETON_STYLESHEETS,
+    MIN_GLIBC, NOTICES, PIP, QPDF, VERSIONS, WHEELS,
 )
 
 
@@ -39,10 +40,30 @@ PILLOW_LIBRARIES = {
     "libxcb", "libzstd",
 }
 PILLOW_SBOM_COMPONENTS = {
-    ("raqm", "0.11.0", "MIT"),
-    ("fribidi-shim", "1.x", "MIT-CMU"),
-    ("FriBiDi", "1.0.17", "LGPL-2.1-or-later"),
-    ("zlib", "2.3.3", "Zlib"),
+    "FreeType": "2.14.3",
+    "FriBiDi": "1.0.17",
+    "HarfBuzz": "14.5.0",
+    "Little CMS 2": "2.19.1",
+    "OpenJPEG": "2.5.4",
+    "fribidi-shim": "1.x",
+    "libavif": "1.4.2",
+    "libimagequant": "4.4.1",
+    "libjpeg / libjpeg-turbo": "3.2.0",
+    "libtiff": "4.7.2",
+    "libwebp": "1.6.0",
+    "libxcb": "1.17.0",
+    "pybind11": None,
+    "pythoncapi_compat": None,
+    "raqm": "0.11.0",
+    "zlib": "2.3.3",
+    **dict.fromkeys((
+        "PIL._avif", "PIL._imaging", "PIL._imagingcms", "PIL._imagingft", "PIL._imagingmath",
+        "PIL._imagingmorph", "PIL._imagingtk", "PIL._webp",
+    ), VERSIONS["pillow"]),
+}
+PILLOW_SBOM_REQUIRED_LICENCES = {
+    "FriBiDi": "LGPL-2.1-or-later", "fribidi-shim": "MIT-CMU",
+    "pythoncapi_compat": "0BSD", "raqm": "MIT", "zlib": "Zlib",
 }
 
 
@@ -183,15 +204,18 @@ def check_pillow_wheel(archive, members, dist_info):
     if len(sboms) != 1 or sboms[0].file_size > MIB:
         raise QualificationFailure("Expected one bounded Pillow release SBOM in the wheel.")
     try:
-        components = {
-            (component.get("name"), component.get("version"), item.get("license", {}).get("id"))
-            for component in json.loads(archive.read(sboms[0]))["components"]
-            for item in component.get("licenses", ())
+        components = json.loads(archive.read(sboms[0]))["components"]
+        versions = {component["name"]: component.get("version") for component in components}
+        licences = {
+            component["name"]: {item["license"]["id"] for item in component["licenses"] if "license" in item}
+            for component in components
         }
     except (AttributeError, KeyError, TypeError, ValueError) as error:
         raise QualificationFailure("Could not read the expected Pillow wheel SBOM.") from error
-    if not PILLOW_SBOM_COMPONENTS <= components:
-        raise QualificationFailure("Expected the Raqm, FriBiDi and zlib build entries in the Pillow SBOM.")
+    if versions != PILLOW_SBOM_COMPONENTS or len(components) != len(versions):
+        raise QualificationFailure("Pillow release SBOM differs from the documented component inventory.")
+    if any(licence not in licences[name] for name, licence in PILLOW_SBOM_REQUIRED_LICENCES.items()):
+        raise QualificationFailure("Pillow release SBOM is missing a required dependency licence.")
 
     notice = archive.getinfo(f"{dist_info}licenses/LICENSE")
     if notice.file_size > MIB or b"\nraqm\n" not in archive.read(notice).lower():
@@ -222,10 +246,22 @@ def install_wheel_files(architecture, wheelhouse, work):
             members = set(archive.namelist())
             if any(f"{dist_info}licenses/{notice}" not in members for notice in NOTICES[name]):
                 raise QualificationFailure(f"Expected wheel notices are missing for {name}.")
-            if pin.qpdf_library and pin.qpdf_library not in members:
-                raise QualificationFailure("Expected qpdf library is missing from the wheel.")
+            if name == "pikepdf":
+                libraries = {
+                    member for member in members
+                    if member.startswith("pikepdf.libs/") and not member.endswith("/")
+                }
+                if pin.qpdf_library not in libraries or len(libraries) != 2 or not any(
+                    re.fullmatch(r"pikepdf\.libs/libjpeg-[0-9a-f]+\.so\.[0-9.]+", member)
+                    for member in libraries - {pin.qpdf_library}
+                ):
+                    raise QualificationFailure("Pikepdf native library inventory differs from the wheel lock.")
             if name == "pillow":
                 check_pillow_wheel(archive, members, dist_info)
+            if name == "lxml" and not {LXML_SCHEMA, *(
+                f"{LXML_SKELETON}/{file}" for file in LXML_SKELETON_STYLESHEETS
+            )} <= members:
+                raise QualificationFailure("Expected lxml schema and skeleton resources are missing.")
         lines.append(f"{name}=={version} --hash=sha256:{pin.sha256}")
     requirements = work / "requirements.txt"
     requirements.write_text("\n".join(lines) + "\n", encoding="ascii")
