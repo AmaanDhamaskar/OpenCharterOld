@@ -3,11 +3,14 @@
 import { z } from "zod";
 
 const version = 1;
+const sharedPdfVersion = 2;
 const iterations = 600_000;
 const saltBytes = 16;
 const nonceBytes = 12;
 const tagBytes = 16;
 const maxPayloadBytes = 16 * 1024 * 1024;
+const maxSourcePdfBytes = Math.min(8 * 1024 * 1024, maxPayloadBytes);
+const maxOutputPdfBytes = Math.min(16 * 1024 * 1024, maxPayloadBytes);
 const minPassphraseBytes = 20;
 const maxPassphraseBytes = 1_024;
 const utf8 = new TextEncoder();
@@ -20,6 +23,33 @@ const contextSchema = z.strictObject({
   resourceId: idSchema,
   purpose: z.enum(["document", "field-submission", "final-output"]),
 });
+const sharedPdfFields = {
+  companyId: idSchema,
+  envelopeId: idSchema,
+  revision: contextSchema.shape.revision,
+  reviewRevisionId: idSchema,
+  resourceId: idSchema,
+  documentId: idSchema,
+  documentSlot: z.int().min(1).max(8),
+  sourceVersionId: idSchema,
+};
+const sharedPdfContextSchema = z.discriminatedUnion("purpose", [
+  z.strictObject({
+    ...sharedPdfFields,
+    purpose: z.enum(["document", "normalized-pdf"]),
+  }),
+  z.strictObject({
+    ...sharedPdfFields,
+    purpose: z.literal("seal-candidate"),
+    finalizationId: idSchema,
+  }),
+  z.strictObject({
+    ...sharedPdfFields,
+    purpose: z.literal("final-output"),
+    finalizationId: idSchema,
+    issuanceReceiptId: idSchema,
+  }),
+]);
 const parametersSchema = z.strictObject({
   version: z.literal(version),
   iterations: z.literal(iterations),
@@ -29,18 +59,36 @@ const parametersSchema = z.strictObject({
     .regex(/^[0-9a-f]{32}$/),
 });
 const payloadSchema = z.strictObject({
-  version: z.literal(version),
+  version: z.unknown(),
   nonce: z.unknown(),
   ciphertext: z.unknown(),
 });
 
 export type SealedEnvelopeContext = Readonly<z.input<typeof contextSchema>>;
 export type SealedKeyParameters = Readonly<z.output<typeof parametersSchema>>;
-export type SealedEnvelopePayload = Readonly<{
-  version: typeof version;
+type SealedPayload<Version extends number> = Readonly<{
+  version: Version;
   nonce: Uint8Array<ArrayBuffer>;
   ciphertext: Uint8Array<ArrayBuffer>;
 }>;
+
+export type SealedEnvelopePayload = SealedPayload<typeof version>;
+export type SealedSharedPdfPayload = SealedPayload<typeof sharedPdfVersion>;
+export type SealedSharedPdfContext = Readonly<
+  z.input<typeof sharedPdfContextSchema>
+>;
+
+type PreparedContext<Version extends number> = {
+  version: Version;
+  salt: Uint8Array<ArrayBuffer>;
+  additionalData: Uint8Array<ArrayBuffer>;
+  maxBytes: number;
+};
+
+/** Allocate an opaque identifier for a new immutable shared PDF artifact. */
+export function generateSealedPdfResourceId(): string {
+  return crypto.randomUUID();
+}
 
 export function generateSealedKeyParameters(): SealedKeyParameters {
   const salt = crypto.getRandomValues(new Uint8Array(saltBytes));
@@ -54,12 +102,16 @@ export function generateSealedKeyParameters(): SealedKeyParameters {
 }
 
 // Validate only own data properties. Snapshot them before invoking Zod.
-function recordData(input: unknown, size: number): Record<string, unknown> {
+function recordData(
+  input: unknown,
+  minimum: number,
+  maximum = minimum,
+): Record<string, unknown> {
   if (input === null || typeof input !== "object" || Array.isArray(input)) {
     throw new Error("Invalid sealed data.");
   }
   const keys = Reflect.ownKeys(input);
-  if (keys.length !== size) {
+  if (keys.length < minimum || keys.length > maximum) {
     throw new Error("Invalid sealed data.");
   }
   return Object.fromEntries(
@@ -118,26 +170,74 @@ function encodePassphrase(passphrase: unknown): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-function prepareContext(parameters: unknown, context: unknown) {
-  const profile = parametersSchema.parse(recordData(parameters, 3));
-  const { companyId, envelopeId, revision, resourceId, purpose } =
-    contextSchema.parse(recordData(context, 5));
-  const identity = `${companyId}:${envelopeId}:${revision}`;
-  const prefix = utf8.encode(
-    `opencharter:sealed-envelope:kdf:${version}:${identity}:`,
-  );
+function scopedSalt(prefixText: string, hex: string): Uint8Array<ArrayBuffer> {
+  const prefix = utf8.encode(prefixText);
   const salt = new Uint8Array(prefix.length + saltBytes);
   salt.set(prefix);
   for (let index = 0; index < saltBytes; index++) {
     salt[prefix.length + index] = Number.parseInt(
-      profile.salt.slice(index * 2, index * 2 + 2),
+      hex.slice(index * 2, index * 2 + 2),
       16,
     );
   }
-  const additionalData = utf8.encode(
-    `opencharter:sealed-envelope:payload:${version}:${identity}:${purpose}:${resourceId}`,
-  );
-  return { salt, additionalData };
+  return salt;
+}
+
+function prepareEnvelopeContext(
+  parameters: unknown,
+  context: unknown,
+): PreparedContext<typeof version> {
+  const profile = parametersSchema.parse(recordData(parameters, 3));
+  const { companyId, envelopeId, revision, resourceId, purpose } =
+    contextSchema.parse(recordData(context, 5));
+  const identity = `${companyId}:${envelopeId}:${revision}`;
+  return {
+    version,
+    salt: scopedSalt(
+      `opencharter:sealed-envelope:kdf:${version}:${identity}:`,
+      profile.salt,
+    ),
+    additionalData: utf8.encode(
+      `opencharter:sealed-envelope:payload:${version}:${identity}:${purpose}:${resourceId}`,
+    ),
+    maxBytes: maxPayloadBytes,
+  };
+}
+
+function prepareSharedPdfContext(
+  parameters: unknown,
+  context: unknown,
+): PreparedContext<typeof sharedPdfVersion> {
+  const profile = parametersSchema.parse(recordData(parameters, 3));
+  const binding = sharedPdfContextSchema.parse(recordData(context, 9, 11));
+  const {
+    companyId,
+    envelopeId,
+    revision,
+    reviewRevisionId,
+    purpose,
+    resourceId,
+    documentId,
+    documentSlot,
+    sourceVersionId,
+  } = binding;
+  const identity = `${companyId}:${envelopeId}:${revision}:${reviewRevisionId}`;
+  const artifact = `${purpose}:${resourceId}:${documentId}:${documentSlot}:${sourceVersionId}`;
+  const attempt =
+    "finalizationId" in binding ? `:${binding.finalizationId}` : "";
+  const receipt =
+    "issuanceReceiptId" in binding ? `:${binding.issuanceReceiptId}` : "";
+  return {
+    version: sharedPdfVersion,
+    salt: scopedSalt(
+      `opencharter:sealed-envelope:kdf:${sharedPdfVersion}:${identity}:`,
+      profile.salt,
+    ),
+    additionalData: utf8.encode(
+      `opencharter:sealed-envelope:payload:${sharedPdfVersion}:${identity}:${artifact}${attempt}${receipt}`,
+    ),
+    maxBytes: purpose === "document" ? maxSourcePdfBytes : maxOutputPdfBytes,
+  };
 }
 
 async function deriveKey(
@@ -162,17 +262,17 @@ async function deriveKey(
   );
 }
 
-export async function sealEnvelopePayload(
+async function sealPayload<Version extends number>(
   passphrase: unknown,
-  parameters: unknown,
-  context: unknown,
+  prepare: () => PreparedContext<Version>,
   plaintext: unknown,
-): Promise<SealedEnvelopePayload> {
+  failure: string,
+): Promise<SealedPayload<Version>> {
   let secret: Uint8Array<ArrayBuffer> | undefined;
   let copy: Uint8Array<ArrayBuffer> | undefined;
   try {
-    const { salt, additionalData } = prepareContext(parameters, context);
-    const bytes = boundedBytes(plaintext, 1, maxPayloadBytes);
+    const { version, salt, additionalData, maxBytes } = prepare();
+    const bytes = boundedBytes(plaintext, 1, maxBytes);
     secret = encodePassphrase(passphrase);
     // Capture the caller's exact view before the asynchronous key derivation.
     copy = bytes.slice();
@@ -185,28 +285,31 @@ export async function sealEnvelopePayload(
     );
     return { version, nonce, ciphertext: new Uint8Array(encrypted) };
   } catch {
-    throw new Error("Unable to seal envelope payload.");
+    throw new Error(failure);
   } finally {
     secret?.fill(0);
     copy?.fill(0);
   }
 }
 
-export async function openEnvelopePayload(
+async function openPayload(
   passphrase: unknown,
-  parameters: unknown,
-  context: unknown,
+  prepare: () => PreparedContext<number>,
   payload: unknown,
+  failure: string,
 ): Promise<Uint8Array<ArrayBuffer>> {
   let secret: Uint8Array<ArrayBuffer> | undefined;
   try {
-    const { salt, additionalData } = prepareContext(parameters, context);
+    const { version, salt, additionalData, maxBytes } = prepare();
     const parsed = payloadSchema.parse(recordData(payload, 3));
+    if (parsed.version !== version) {
+      throw new Error("Invalid sealed format.");
+    }
     const nonce = boundedBytes(parsed.nonce, nonceBytes, nonceBytes);
     const bytes = boundedBytes(
       parsed.ciphertext,
       tagBytes + 1,
-      maxPayloadBytes + tagBytes,
+      maxBytes + tagBytes,
     );
     secret = encodePassphrase(passphrase);
     const iv = nonce.slice();
@@ -219,8 +322,67 @@ export async function openEnvelopePayload(
     );
     return new Uint8Array(plaintext);
   } catch {
-    throw new Error("Unable to open envelope payload.");
+    throw new Error(failure);
   } finally {
     secret?.fill(0);
   }
+}
+
+/** Profile 1 compatibility primitive. New shared PDFs use sealSharedPdf. */
+export function sealEnvelopePayload(
+  passphrase: unknown,
+  parameters: unknown,
+  context: unknown,
+  plaintext: unknown,
+): Promise<SealedEnvelopePayload> {
+  return sealPayload(
+    passphrase,
+    () => prepareEnvelopeContext(parameters, context),
+    plaintext,
+    "Unable to seal envelope payload.",
+  );
+}
+
+export function openEnvelopePayload(
+  passphrase: unknown,
+  parameters: unknown,
+  context: unknown,
+  payload: unknown,
+): Promise<Uint8Array<ArrayBuffer>> {
+  return openPayload(
+    passphrase,
+    () => prepareEnvelopeContext(parameters, context),
+    payload,
+    "Unable to open envelope payload.",
+  );
+}
+
+/** Seal a shared PDF under an independently authorized immutable context. */
+export function sealSharedPdf(
+  passphrase: unknown,
+  parameters: unknown,
+  context: unknown,
+  plaintext: unknown,
+): Promise<SealedSharedPdfPayload> {
+  return sealPayload(
+    passphrase,
+    () => prepareSharedPdfContext(parameters, context),
+    plaintext,
+    "Unable to seal shared PDF.",
+  );
+}
+
+/** Open only profile 2 under the caller's expected context. */
+export function openSharedPdf(
+  passphrase: unknown,
+  parameters: unknown,
+  context: unknown,
+  payload: unknown,
+): Promise<Uint8Array<ArrayBuffer>> {
+  return openPayload(
+    passphrase,
+    () => prepareSharedPdfContext(parameters, context),
+    payload,
+    "Unable to open shared PDF.",
+  );
 }
