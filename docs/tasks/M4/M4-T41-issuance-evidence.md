@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 0798138. Individually swap schema-valid sealed receipts, completion and local facts into an otherwise identical standard case. Exercise both complete controls.
 
 - in_review — PR #470 at 5f8f3d8. Hosted run 52109548426 passed. Independent review assigned. Round 2 checks three individually valid substitutions against both complete controls.
+
+- in_review — APPROVE. Hosted run 52109548426 passed. Round 2 approved. Exact issuance comparison rejects substitutions across modes and different tokens with identical coverage and leaf. T81 adds real CMS checks.
