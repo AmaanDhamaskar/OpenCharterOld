@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T62-pdfbox-coverage |
 | Base | milestone/M4 |
 | Depends on | T57, T40, T54 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check authoring results with an independent strict parser before CMS verification.
 
 - in_progress — Use the dedicated T57 job to test PDFBox strict resolution, exact byte range and agreement with expected T40 facts on bounded synthetic fixtures.
+
+- in_review — PR #456 at 4c5dfdd. Hosted run 52071031691 passed. Independent review assigned. Review PDFBox coverage, object identities, parser warnings, exact spans and limited private IPC against T40 facts.
