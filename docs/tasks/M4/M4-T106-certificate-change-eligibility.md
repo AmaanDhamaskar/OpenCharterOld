@@ -1,0 +1,43 @@
+# M4-T106 Check a verified owner decision against scoped certificate history
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T106-certificate-change-eligibility |
+| Base | milestone/M4 |
+| Depends on | T64, T103, T104, T105 |
+| Requirements | SIG-6, SIG-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Produce the proposed change or identify an identical receipt for locked revalidation by the control service.
+
+## Scope
+
+Only pure internal helpers and tests under packages/signing/src/activation/ and docs/signing-certificate-changes.md. Keep SQL, native qualification, key handling, control service and issuer integration separate. No executable change or new access.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Require verified T104 input and independently validated scoped evidence. Enforce T64 operation and version rules, current selection, exact target, confirmed checkpoint and previously registered leaf keys. Require a newly qualified candidate for each activation or replacement. Check exact protected bundle, leaf, certificate set, pin, runtime, policy, report, lifetime and profile commitments from the trusted qualification path. Use T105 with the required time evidence. Refuse stale, ambiguous or divergent evidence.
+- [ ] Compute only a bounded proposed transition, an authenticated identical prior receipt or a fixed failure. A retry of a previously committed decision must never reactivate its certificate or advance state. Bind the exact predecessor and successor and preserve inactive history on retirement, replacement and revocation. Document how independent custody, live verification, concurrency, durable receipts and atomic acceptance are enforced by later integration.
+- [ ] Exercise setup, replacement, retirement, fresh activation, revocation of active and inactive targets, exact historical replay, ID conflicts, changed qualification, reused key, uncertain checkpoint, crossed scope, stale generation, expired or revoked material and time boundaries. Assert no mutating behavior, credential exposure or output that independently authorizes a seal.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Check activation and rotation outcomes before implementing the durable compare and update.

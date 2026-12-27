@@ -1,0 +1,43 @@
+# M4-T105 Check clock uncertainty and strict authorization windows
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T105-signing-clock-bounds |
+| Base | milestone/M4 |
+| Depends on | T25, T37, T64 |
+| Requirements | SIG-6, SIG-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give issuer and control operations an exact and consistent way to evaluate qualified time readings and certificate validity.
+
+## Scope
+
+Only internal pure TypeScript clock checks and tests under packages/signing/src/activation/ and docs/signing-clocks.md. Follow T64, T25 and T37. Do not acquire external time or read configuration here. No clock service, deployment changes, keys, authority, exports or new dependencies.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Specify a bounded validated sample from the trusted clock adapter, an independently configured qualification policy and the interval for the current reading. Include uncertainty and elapsed-time evidence. Preserve UTC and monotonic precision, reject stale or inconsistent evidence, backward jumps, mismatched clock sources, invalid intervals and unbounded conversions. Distinguish readings made sequentially from readings expected to overlap. Document how the adapter accounts for elapsed time, drift, suspension and reference freshness.
+- [ ] Require entire uncertainty intervals within the applicable decision window and every required certificate validity window. Honor inclusive starts and exclusive expiry. Check comparability of the service and issuer before private use. Keep authoritative primary timestamps, recorded decision times and CMS times distinct. Make no claim of external timestamp trust.
+- [ ] Test both boundaries down to the supported precision, drift widening, elapsed qualification expiry, clock jumps and suspension, interleaved observations, invalid units, stale comparison, chain member expiry, large values, invalid input and fixed denials. Document how to obtain and recheck the actual deployment evidence before enabling use.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Evaluate bounded time evidence independently of the approval and the key.

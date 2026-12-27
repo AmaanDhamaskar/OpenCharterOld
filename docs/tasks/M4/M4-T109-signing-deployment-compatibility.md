@@ -1,0 +1,43 @@
+# M4-T109 Check the signing deployment against both supported hosting options
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T109-signing-deployment-compatibility |
+| Base | milestone/M4 |
+| Depends on | T64, T87, T88, T102 |
+| Requirements | SIG-1, SIG-2, SIG-4, SIG-5, SIG-6, SIG-7, SIG-9, ADM-2, ADM-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Resolve deployment constraints early enough to exercise a working signing flow on the documented self-hosted stack and provide a credible hosted path.
+
+## Scope
+
+Documentation only. docs/signing-deployment.md, docs/ARCHITECTURE.md deployment section and proposed decision 0072. Check primary sources and T102's isolated results. No external deployment, settings, commands that change a live host, credentials, new runtime code or new grants.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Map the actual deployment and process boundaries for Compose and Vercel with hosted Supabase and a worker. Reconcile T64's additional control identity with T88. Check routing, origin and IP provenance, mTLS, direct primary connectivity, network isolation, CPU and memory limits, timeout and body caps in both directions, installer privileges, effective PUBLIC and Auth privileges, T87 logging settings, secret custody, rollback and service availability. Cite current primary sources for provider limits and configuration options. Mark unverified controls explicitly.
+- [ ] Trace a maximum-size review, download, one guest session and issuer job through each path. Resolve the web request limit without exposing the worker, granting public storage or releasing any bytes before a committed audit. Preserve the T88 and T64 roles, exact grant, identity and transaction boundaries. Record any needed architecture changes or independently testable implementation prerequisites. Provide a feasible deployment path for each verified case. For each unsupported case give the concrete dependency and safe disabled behavior.
+- [ ] List the checks for the M4 end-to-end demo and M9 clean deployment walkthrough. Separate what the isolated runner demonstrates from what needs a deployed operator check. Verify every local link. No migration or activation instructions that weaken existing product safeguards.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Verify hosting and routing limits before wiring the web broker to signing services.
