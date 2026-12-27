@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T56-consent-review-links |
 | Base | milestone/M4 |
 | Depends on | T55, T51, T21, T09, T65 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #455 at 4fc38a8. Hosted run 52074176522 passed. Independent review assigned. Round 2 checks retirement across unlinked successors, pointer resets and terminal changes plus exact declaration denial fixtures.
 
 - in_review — APPROVE. Hosted run 52074176522 passed. Round 2 approved. Exact two-director links stay retired across pointer resets and unlinked successors. Commitment and live authorization checks remain required.
+
+- done — PR #455 squash-merged at 5e19005. Round 2 approved. Exact two-director links stay retired across pointer resets and unlinked successors. Commitment and live authorization checks remain required.
