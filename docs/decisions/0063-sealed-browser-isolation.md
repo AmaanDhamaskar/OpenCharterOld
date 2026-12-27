@@ -54,9 +54,9 @@ redistribution notices under the existing dependency decisions.
 ## Alternatives considered
 
 - A local `srcdoc` or parent-created blob frame inherits the parent CSP.
-  The current Next policy grants neither blob workers nor a dedicated
-  frame script and port identity. The HTTP response supplies its own
-  frame policy without changing the current Next document or shell.
+  The current Next policy does not define a dedicated frame script and
+  worker policy. The HTTP response supplies both without changing the
+  current Next document or shell.
 - A frame using `allow-same-origin` on the canonical origin retains access
   to the application's origin and falls outside the credential boundary.
 - Stock PDF.js can proceed through the supplied parser port without an

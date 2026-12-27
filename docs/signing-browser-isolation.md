@@ -11,14 +11,17 @@ page. A PDF job receives only the PDF material and derived inputs needed for its
 At the T92 baseline, [Next Proxy](../apps/web/proxy.ts) emits `default-src 'self'`, a
 per-request script nonce with `strict-dynamic`, a nonce for inline styles in production,
 `object-src 'none'`, `base-uri 'none'`, `form-action 'self'` and
-`frame-ancestors 'none'`. It does not declare separate frame or worker sources. The
-production worker fallback therefore reaches the nonce script policy, which does not
-authorize a blob worker. The development `unsafe-eval` allowance is irrelevant to
-qualification. The dynamic [root layout](../apps/web/app/layout.tsx) retains its document
+`frame-ancestors 'none'`. It does not declare separate frame or worker sources.
+Frame sources fall back to `default-src`. Worker sources fall back through
+`child-src` and `script-src` before `default-src`; Chromium can allow dynamic workers
+through that inherited `strict-dynamic` script policy. The signing parent and frame
+therefore use explicit worker directives. The development `unsafe-eval` allowance
+is irrelevant to qualification. The dynamic [root layout](../apps/web/app/layout.tsx) retains its document
 policy across client navigation. The [workspace layout](../apps/web/app/(workspace)/layout.tsx)
 reads membership and renders the authenticated shell. The signing package's
 [public export](../packages/signing/package.json) is Node-only. Keep these Next routes and
 policies, the workspace shell and the Node entry out of the isolated frame.
+[CSP worker fallback](https://w3c.github.io/webappsec-csp/#directive-fallback-list) · [Chromium dynamic worker check](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/core/frame/csp/csp_directive_list.cc#L724-L726)
 
 Enter signing through a full navigation to the canonical HTTPS broker page so the signing
 parent gets its own response policy. Use the T109 same-origin ingress on Compose and before
