@@ -28,12 +28,15 @@ delivery service. Inputs and results use closed schemas for decoded data.
 
 Check the recorded decision, exact reviewed source, live authority, recipient stage,
 expiry, revocation and required contact bindings at the effect boundary and again on
-each retry. Status and recovery recheck current read authority. Caller flags, model
-output and provider assertions confer no permission. Treat provider-reported outcome
-data as advisory. Validate its shape and compare its operation to the trusted request
-using `parseProviderResult`. Before exposing a successful transition, independently
-resolve the exact committed receipt in the local store by tenant, operation, kind and
-receipt ID. A mismatched or missing receipt leaves the transition unconfirmed.
+each retry. Revocation requires its own current recorded administrator decision on
+first invocation and on replay. Status and recovery recheck current read authority.
+Caller flags, model output and provider assertions confer no permission. Treat
+provider-reported outcome data as advisory. Pass the invoked method and trusted
+operation reference to `parseProviderResult` to validate the response. Status lookup
+can report a pending handoff. Receipt recovery accepts only `committed` or
+`unavailable`. Before exposing a successful transition, independently resolve the
+exact committed receipt in the local store by tenant, operation, kind and receipt
+ID. A mismatched or missing receipt leaves the transition unconfirmed.
 
 Serial signing advances after the preceding stage's required local confirmations.
 Parallel assignments advance independently. Both require the full set of local

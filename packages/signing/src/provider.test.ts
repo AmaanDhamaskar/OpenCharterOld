@@ -43,6 +43,7 @@ function scenario(
     Extract<ProviderResult, { state: "committed" }>
   >();
   const confirmations = new Set<string>();
+  const revocationDecisions = new Set<string>();
   const handoff: { state: "attempted" | "accepted" | "unknown" } = {
     state: "accepted",
   };
@@ -64,7 +65,7 @@ function scenario(
   function commit(ref: ProviderOperationRef) {
     const existing = receipts.get(ref.operationId);
     if (existing) return existing;
-    const result = parseProviderResult(ref, {
+    const result = parseProviderResult("recoverReceipt", ref, {
       operation: ref,
       state: "committed",
       retry: "recover-only",
@@ -114,7 +115,7 @@ function scenario(
         receipts.get(ref.operationId) ?? observations.get(ref.operationId);
       if (existing) return existing;
       deliveriesAttempted++;
-      const result = parseProviderResult(ref, {
+      const result = parseProviderResult("deliver", ref, {
         operation: ref,
         state: handoff.state,
         retry: handoff.state === "unknown" ? "reconcile-first" : "lookup-only",
@@ -132,7 +133,10 @@ function scenario(
       );
     },
     async revoke(ref) {
-      if (!resolve(ref)) return unavailable;
+      const operation = resolve(ref);
+      if (!operation || !revocationDecisions.has(operation.operationId)) {
+        return unavailable;
+      }
       const result = commit(ref);
       revoked = true;
       return result;
@@ -161,6 +165,12 @@ function scenario(
     commitHandoff,
     confirmSignature,
     attempts: () => deliveriesAttempted,
+    approveRevocation: () => {
+      revocationDecisions.add(revocation.operationId);
+    },
+    withdrawRevocationApproval: () => {
+      revocationDecisions.delete(revocation.operationId);
+    },
     withdrawApproval: () => {
       approved = false;
     },
@@ -253,7 +263,7 @@ describe("signing provider boundary", () => {
       fixture.handoff.state = state;
 
       const result = await provider.deliver(first);
-      expect(parseProviderResult(first, result)).toEqual({
+      expect(parseProviderResult("deliver", first, result)).toEqual({
         operation: first,
         state,
         retry,
@@ -273,6 +283,7 @@ describe("signing provider boundary", () => {
 
     await provider.deliver(first);
     const deliveryReceipt = fixture.commitHandoff(first);
+    fixture.approveRevocation();
     const revoked = await provider.revoke(revocation);
     expect(revoked).toMatchObject({ state: "committed" });
     expect(await provider.revoke(revocation)).toEqual(revoked);
@@ -294,8 +305,29 @@ describe("signing provider boundary", () => {
     expect(retry.attempts()).toBe(1);
   });
 
+  it("checks the revocation decision on first use and replay", async () => {
+    const fixture = scenario("parallel");
+    const { provider, revocation, deliveries } = fixture;
+    const [first] = deliveries;
+
+    expect(await provider.revoke(revocation)).toEqual(unavailable);
+    expect(await provider.recoverReceipt(revocation)).toEqual(unavailable);
+    expect(await provider.deliver(first)).toMatchObject({ state: "accepted" });
+
+    fixture.withdrawApproval();
+    fixture.approveRevocation();
+    const receipt = await provider.revoke(revocation);
+    expect(receipt).toMatchObject({ state: "committed" });
+    expect(await provider.revoke(revocation)).toEqual(receipt);
+
+    fixture.withdrawRevocationApproval();
+    expect(await provider.revoke(revocation)).toEqual(unavailable);
+    expect(await provider.recoverReceipt(revocation)).toEqual(receipt);
+  });
+
   it("denies operations assigned to an unapproved provider", async () => {
     const fixture = scenario("parallel", "external");
+    fixture.approveRevocation();
     const { provider, revocation, finalization, deliveries } = fixture;
     const [first] = deliveries;
 
@@ -307,6 +339,18 @@ describe("signing provider boundary", () => {
     expect(fixture.attempts()).toBe(0);
   });
 
+  it.each([
+    ["attempted", "lookup-only"],
+    ["accepted", "lookup-only"],
+    ["unknown", "reconcile-first"],
+  ])("rejects %s status in receipt recovery", (state, retry) => {
+    const ref = operation("send", 2);
+    const result = { operation: ref, state, retry };
+
+    expect(parseProviderResult("getStatus", ref, result)).toEqual(result);
+    expect(parseProviderResult("recoverReceipt", ref, result)).toBeNull();
+  });
+
   it("rejects mismatched operation receipts", async () => {
     const fixture = scenario("parallel");
     const { provider, deliveries } = fixture;
@@ -314,12 +358,19 @@ describe("signing provider boundary", () => {
     await provider.deliver(first);
     const receipt = fixture.commitHandoff(first);
 
-    expect(parseProviderResult(first, receipt)).toEqual(receipt);
-    expect(parseProviderResult(second, receipt)).toBeNull();
+    expect(parseProviderResult("recoverReceipt", first, receipt)).toEqual(
+      receipt,
+    );
+    expect(parseProviderResult("recoverReceipt", first, unavailable)).toEqual(
+      unavailable,
+    );
+    expect(parseProviderResult("recoverReceipt", second, receipt)).toBeNull();
     const otherCompany = { ...first, companyId: id(20) };
     const share = { ...first, kind: "share" } as const;
-    expect(parseProviderResult(otherCompany, receipt)).toBeNull();
-    expect(parseProviderResult(share, receipt)).toBeNull();
+    expect(
+      parseProviderResult("recoverReceipt", otherCompany, receipt),
+    ).toBeNull();
+    expect(parseProviderResult("recoverReceipt", share, receipt)).toBeNull();
     expect(await provider.deliver(otherCompany)).toEqual(unavailable);
   });
 
@@ -347,9 +398,16 @@ describe("signing provider boundary", () => {
       { ...accepted, state: "signed" },
     ];
     for (const result of invalidResults) {
-      expect(parseProviderResult(ref, result)).toBeNull();
+      expect(parseProviderResult("deliver", ref, result)).toBeNull();
     }
     const acceptedFinalization = { ...accepted, operation: finalize };
-    expect(parseProviderResult(finalize, acceptedFinalization)).toBeNull();
+    const revoke = operation("revoke", 4);
+    const acceptedRevocation = { ...accepted, operation: revoke };
+    expect(
+      parseProviderResult("finalize", finalize, acceptedFinalization),
+    ).toBeNull();
+    expect(
+      parseProviderResult("revoke", revoke, acceptedRevocation),
+    ).toBeNull();
   });
 });
