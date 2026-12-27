@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T94-pdf-inspector-handoff |
 | Base | milestone/M4 |
 | Depends on | T39, T48, T50, T59, T60, T61, T74 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T61 returns geometry and private copies. Supply the missing agreed source facts before the independent reader.
+
+- in_progress — Bind the T75 independent reader to the exact admitted standard PDF and measured T61 page facts.
