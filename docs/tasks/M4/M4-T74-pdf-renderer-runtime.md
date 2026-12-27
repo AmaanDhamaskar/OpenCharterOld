@@ -16,7 +16,7 @@ Exercise the actual worker prerequisites in a pinned disposable Linux environmen
 
 ## Scope
 
-Only the T73 workflow, scripts/signing/ runtime image recipes and synthetic checks, docs/signing-renderer-runtime.md and proposed decision 0051. Follow ADR 0028 and docs/converter-sandbox.md. No image push, live worker, host policy changes or credentials.
+Only the T73 workflow, scripts/signing/ runtime image recipes and synthetic checks, docs/signing-renderer-runtime.md and proposed decision 0051. Follow ADR 0028 and docs/converter-sandbox.md. Use only synthetic fixtures. Carry the T73 advisory forward to T82 before any release or processing of user documents. No image push, live worker, host policy changes or credentials.
 
 ## May touch
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Exercise pinned renderer tools on offline synthetic controls.
+
+- todo — Exercise pinned tools offline on synthetic fixtures only. T82 tracks the Pillow advisory before any real inputs.
