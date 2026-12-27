@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T78-review-assignment-commitment |
 | Base | milestone/M4 |
 | Depends on | T09, T16, T21, T22, T29 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #473. The digest tests miss coherent changes to six field attributes.
 
 - changes_requested — Fix 1 assigned at ee4b5a0. Change the plan and the field rows together. Check each bound field on valid signing projections and clarify mandatory classification in the guide.
+
+- in_review — PR #473 at 29b3741. Hosted run 52118786968 passed. Independent review assigned. Round 2 checks coherent field changes, the serial compatibility vector and the T16 clarification.
