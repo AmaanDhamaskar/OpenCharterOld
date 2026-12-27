@@ -533,6 +533,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T64](M4/M4-T64-certificate-activation-contract.md) | Define deployment owner activation and replacement of a seal certificate | todo | `task/M4-T64-certificate-activation-contract` | 0 | Set the owner authorization boundary before provisioning storage or signer access. |
 | [M4-T65](M4/M4-T65-consent-source-versions.md) | Pin each approved consent source to an exact version | in_progress | `task/M4-T65-consent-source-versions` | 0 | Match the T55 declaration to exact approved source bindings. Update T52 follow-up references. T66 will recompute the content commitment. |
 | [M4-T66](M4/M4-T66-consent-revision-commitment.md) | Compute and verify the exact Governance consent commitment | todo | `task/M4-T66-consent-revision-commitment` | 0 | Verify the private consent commitment independently of envelope authority. |
+| [M4-T67](M4/M4-T67-openssl-install-bounds.md) | Bound the OpenSSL release and checksum downloads | todo | `task/M4-T67-openssl-install-bounds` | 0 | The T57 review prompted a check of T18. The installer currently caps time only. |
+| [M4-T68](M4/M4-T68-signing-arm64.md) | Run the signing and verification checks on native Linux arm64 | todo | `task/M4-T68-signing-arm64` | 0 | Qualify the pinned native tools on a second host architecture after the reader integration. |
 
 ## Local verification environment
 
