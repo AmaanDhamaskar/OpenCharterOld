@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T101-signing-pg-driver |
 | Base | milestone/M4 |
 | Depends on | T87, T88 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Qualify the service driver before adding a direct connection. Serialize dependency lockfile changes with T90 and T91.
+
+- in_progress — Qualify the pinned pure JavaScript driver against an in-memory protocol fixture. Keep production access disabled and isolate lockfile changes.
