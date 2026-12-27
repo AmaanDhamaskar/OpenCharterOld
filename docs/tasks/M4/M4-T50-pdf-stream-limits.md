@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T50-pdf-stream-limits |
 | Base | milestone/M4 |
 | Depends on | T29, T39 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #454 at a383630. Hosted run 52077170499 passed. Independent review assigned. Round 3 checks the common 32 KiB history requirement and the full stream admission contract.
 
 - in_review — APPROVE. Hosted run 52077170499 passed. Round 3 approved. Stream checks require a shared zlib history profile and deterministic accounting. Isolated runtime qualification still required.
+
+- done — PR #454 squash-merged at 8203833. Round 3 approved. Stream checks require a shared zlib history profile and deterministic accounting. Isolated runtime qualification still required.
