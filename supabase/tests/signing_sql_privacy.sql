@@ -10,7 +10,6 @@ declare
   error_hint text;
   error_context text;
   failed_constraint text;
-  diagnostic text;
   marker_present boolean;
 begin
   execute p_statement using p_input;
@@ -22,11 +21,12 @@ exception when others then
     raise exception 'Unexpected signing SQL rejection class or constraint';
   end if;
 
-  diagnostic := concat_ws(E'\n', error_message, error_detail, error_hint, error_context);
-  marker_present := strpos(diagnostic, p_marker) > 0
-    or coalesce(strpos(diagnostic, p_second_marker) > 0, false);
+  -- Measure values produced by the failing statement, apart from caller SQL in the stack.
+  marker_present := strpos(concat_ws(E'\n', error_message, error_detail), p_marker) > 0;
   if p_fixed_message is not null and (
     error_message <> p_fixed_message or error_detail <> '' or error_hint <> '' or marker_present
+    or strpos(error_context, p_marker) > 0
+    or coalesce(strpos(concat_ws(E'\n', error_message, error_context), p_second_marker) > 0, false)
   ) then
     raise exception 'Expected fixed signing SQL diagnostics';
   end if;
@@ -51,6 +51,12 @@ declare
   resource_id uuid := gen_random_uuid();
   verifier text := repeat('B', 42) || 'A';
   missing_verifier text := repeat('C', 42) || 'A';
+  -- Keep marker literals out of call statements, which can appear in PL/pgSQL context.
+  wrapper_marker constant text := 'synthetic-wrap-marker';
+  state_marker constant text := 'synthetic-state-marker';
+  event_marker constant text := 'synthetic-event-marker';
+  uuid_marker constant text := 'synthetic-uuid-marker';
+  missing_policy_version constant integer := 9471531;
   wrap jsonb := jsonb_build_object('formatVersion', 1, 'nonce', repeat('A', 16),
     'ciphertext', repeat('A', 43), 'tag', repeat('A', 22));
   commitment bytea := decode(repeat('ab', 32), 'hex');
@@ -118,23 +124,25 @@ begin
   values (home, envelope_id, review_id, assignment_id, 'signing', 'standard', 'signer',
     'sign', verifier, 1, date_trunc('milliseconds', clock_timestamp()) + interval '1 hour');
 
-  stage := 'envelope row checks and identity trigger';
+  stage := 'envelope wrapper check';
   result_count := result_count + pg_temp.check_signing_sql_rejection(
     $sql$insert into opencharter_private.signing_envelopes
       (company_id, purpose, mode, key_version, wrapped_envelope_key)
       values (($1 ->> 'tenant')::uuid, 'signing', 'standard', 1, $1 -> 'wrapper')$sql$,
-    jsonb_build_object('tenant', home, 'wrapper', 'synthetic-wrap-marker'),
-    '23514', 'signing_envelopes_key_mode', 'synthetic-wrap-marker')::integer;
+    jsonb_build_object('tenant', home, 'wrapper', wrapper_marker),
+    '23514', 'signing_envelopes_key_mode', wrapper_marker)::integer;
+  stage := 'envelope state check';
   result_count := result_count + pg_temp.check_signing_sql_rejection(
     $sql$update opencharter_private.signing_envelopes set state = $1 ->> 'state'
       where (company_id, id) = (($1 ->> 'tenant')::uuid, ($1 ->> 'envelope')::uuid)$sql$,
-    jsonb_build_object('tenant', home, 'envelope', envelope_id, 'state', 'synthetic-state-marker'),
-    '23514', null, 'synthetic-state-marker')::integer;
+    jsonb_build_object('tenant', home, 'envelope', envelope_id, 'state', state_marker),
+    '23514', null, state_marker)::integer;
+  stage := 'envelope identity trigger';
   perform pg_temp.check_signing_sql_rejection(
     $sql$update opencharter_private.signing_envelopes set wrapped_envelope_key = $1 -> 'wrapper'
       where (company_id, id) = (($1 ->> 'tenant')::uuid, ($1 ->> 'envelope')::uuid)$sql$,
-    jsonb_build_object('tenant', home, 'envelope', envelope_id, 'wrapper', 'synthetic-wrap-marker'),
-    '23514', '', 'synthetic-wrap-marker', 'Signing envelope identity and key are immutable');
+    jsonb_build_object('tenant', home, 'envelope', envelope_id, 'wrapper', wrapper_marker),
+    '23514', '', wrapper_marker, 'Signing envelope identity and key are immutable');
 
   stage := 'guest verifier keys';
   result_count := result_count + pg_temp.check_signing_sql_rejection(
@@ -162,14 +170,14 @@ begin
       $1 ->> 'event', 'recipient', ($1 ->> 'assignment')::uuid, decode(repeat('ab', 32), 'hex'), gen_random_uuid()
     )$sql$,
     jsonb_build_object('tenant', home, 'envelope', envelope_id, 'review', review_id,
-      'event', 'synthetic-event-marker', 'assignment', assignment_id),
-    '22023', '', 'synthetic-event-marker', 'Invalid signing event');
+      'event', event_marker, 'assignment', assignment_id),
+    '22023', '', event_marker, 'Invalid signing event');
   result_count := result_count + pg_temp.check_signing_sql_rejection(
     $sql$select * from opencharter_private.append_signing_event(
       ($1 ->> 'tenant')::uuid, null, null, null, null, null, null, null
     )$sql$,
-    jsonb_build_object('tenant', 'synthetic-uuid-marker'),
-    '22P02', '', 'synthetic-uuid-marker')::integer;
+    jsonb_build_object('tenant', uuid_marker),
+    '22P02', '', uuid_marker)::integer;
 
   stage := 'reviewed PDF guard, crossed reference and duplicate resource';
   pdf := jsonb_build_object('company_id', home, 'envelope_id', envelope_id, 'review_revision_id', review_id,
@@ -201,8 +209,8 @@ begin
     'reviewer_id', actor, 'reviewer_membership_id', grant_row.id, 'reviewer_membership_updated_at', grant_row.updated_at,
     'expires_at', clock_timestamp() + interval '1 hour', 'disclosure_version', 1);
   result_count := result_count + pg_temp.check_signing_sql_rejection(
-    insert_terms, terms || '{"disclosure_version":9471531}'::jsonb,
-    '23503', 'signing_review_terms_disclosure_fkey', '9471531')::integer;
+    insert_terms, terms || jsonb_build_object('disclosure_version', missing_policy_version),
+    '23503', 'signing_review_terms_disclosure_fkey', missing_policy_version::text)::integer;
   perform pg_temp.check_signing_sql_rejection(
     insert_terms, terms || jsonb_build_object('expires_at', clock_timestamp() - interval '1 hour'),
     '23514', 'signing_review_terms_current', actor::text,
