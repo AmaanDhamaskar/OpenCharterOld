@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use migration 20261201005420. Bind disclosure, expiry and exact administrator versions separately from the delivery decision.
 
 - in_review — PR #471 at b3a6c67. Hosted run 52106896644 passed. Independent review assigned. Check grant versions, retirement, expiry, consent link eligibility and RLS for both private tables.
+
+- in_review — APPROVE. Hosted run 52106896644 passed. Round 1 approved. Immutable policy and review terms require live grant versions, strict expiry and any exact consent link. Delivery still needs a separate decision.
