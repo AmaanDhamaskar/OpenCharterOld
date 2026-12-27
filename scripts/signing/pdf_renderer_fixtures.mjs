@@ -17,11 +17,11 @@ function controlPdf() {
     "<< /Type /Font /Subtype /Type1 /Encoding /WinAnsiEncoding /BaseFont /Helvetica >>",
     stream(
       "\xff\x00\x00\x00\xff\x00\x00\x00\xff\xff\xff\xff",
-      "/Subtype /Image /ColorSpace /DeviceRGB /BitsPerComponent 8 /Width 2 /Height 2",
+      "/Type /XObject /Subtype /Image /ColorSpace /DeviceRGB /BitsPerComponent 8 /Width 2 /Height 2",
     ),
     stream(
       "\xff\x00\x80",
-      "/Subtype /Image /ColorSpace /DeviceRGB /BitsPerComponent 8 /Width 1 /Height 1",
+      "/Type /XObject /Subtype /Image /ColorSpace /DeviceRGB /BitsPerComponent 8 /Width 1 /Height 1",
     ),
     stream("BT /F 6 Tf 1 0 0 1 5 97 Tm (H) Tj ET\n"),
     stream("q 20 0 0 12 2 0 cm /I Do Q\n"),
@@ -33,12 +33,12 @@ function controlPdf() {
   const pages = [
     "/MediaBox [0 0 28 144] /Resources << /Font << /F 3 0 R >> >> /Contents 6 0 R",
     "/MediaBox [0 0 22 12] /CropBox [2 0 22 12] /Rotate 90 /Resources << /XObject << /I 4 0 R >> >> /Contents 7 0 R",
-    "/MediaBox [0 0 5 6]",
+    "/MediaBox [0 0 5 6] /Resources << >>",
     ...[0, 90, 180, 270].map(
       (rotation) => `${crop} /Rotate ${rotation} ${marks}`,
     ),
     // A Poppler crop expansion would keep the same rounded surface dimensions.
-    "/MediaBox [0 0 20 20] /CropBox [-.5 2 19.75 18]",
+    "/MediaBox [0 0 20 20] /CropBox [-.5 2 19.75 18] /Resources << >>",
   ];
   const kids = [];
   for (const page of pages.toReversed()) {

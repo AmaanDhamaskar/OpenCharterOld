@@ -6,10 +6,12 @@ from hashlib import sha256
 from io import BytesIO, StringIO
 from pathlib import Path
 from signal import SIGKILL
+import sys
 from threading import Event
 from time import monotonic
 from unittest.mock import MagicMock, patch
 
+from pdf_inspector_agreement import inspect_frame
 from pdf_inspector_frame import Frame, FrameBudget, read_frame
 import pdf_standard_renderer as renderer
 
@@ -198,6 +200,27 @@ def _decode(data):
     return read_frame(BytesIO(data), expected_ordinal=0, expected_document_count=1, remaining=FrameBudget())
 
 
+def _check_agreement(data, require):
+    locations = []
+
+    def trace(frame, event, _arg):
+        if frame.f_globals.get("__name__") == "pdf_inspector_agreement":
+            if event == "exception":
+                locations.append(str(frame.f_lineno))
+            return trace
+        return None
+
+    prior = sys.gettrace()
+    try:
+        sys.settrace(trace)
+        result = inspect_frame(
+            BytesIO(data), expected_ordinal=0, expected_document_count=1, remaining=FrameBudget(),
+        )
+    finally:
+        sys.settrace(prior)
+    require(isinstance(result, FrameBudget), "standard_agreement_" + "_".join(locations[-6:]))
+
+
 def check_standard_renderer(channel, require):
     data = channel.read(16_385)
     require(0 < len(data) <= 16_384, "standard_synthetic_frame")
@@ -205,6 +228,7 @@ def check_standard_renderer(channel, require):
     require(isinstance(decoded, Frame), "standard_frame")
     diagnostics = StringIO()
     with redirect_stdout(diagnostics), redirect_stderr(diagnostics):
+        _check_agreement(data, require)
         _check_native(data, require)
         _check_preflight(data, decoded.source, require)
         _check_child_output(data, decoded.source, require)
