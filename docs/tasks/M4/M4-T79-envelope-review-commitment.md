@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T79-envelope-review-commitment |
 | Base | milestone/M4 |
 | Depends on | T56, T66, T71, T77, T78 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 6527918. Reject shared director contact record or revision identities and exercise each frame boundary with internally consistent digests.
 
 - in_review — PR #477 at eb33ca6. Hosted run 52128770897 passed. Independent review assigned. Round 2. Recheck conflicting director contact identities, per-frame and aggregate limits and marker checks.
+
+- changes_requested — Round 2 on PR #477. The new test exercises only the version byte. Independent marker coverage is missing.
