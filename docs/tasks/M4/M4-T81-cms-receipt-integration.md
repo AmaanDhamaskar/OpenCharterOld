@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T81-cms-receipt-integration |
 | Base | milestone/M4 |
 | Depends on | T37, T41, T46, T63, T67 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — PR #479. Compared all eight files after the task-branch amendment at c073652d25ce73972b4f00fdb1a521c05918154a. Only the synthetic C fixture changed to equivalent hexadecimal range checks. Full-history scan 161191664568 passed without exemptions. Continue qualification.
 
 - in_review — PR #479 at 6c8746a. Hosted run 52130003220 passed. Independent review assigned. Real detached CMS receipt qualification passed on both native architectures in run 52130003225. Review the private fixture boundary and substitution controls.
+
+- changes_requested — Round 1 on PR #479. New launcher needs direct failure and cleanup controls. Missing whitespace case for a valid CMS inside a changed reservation.
