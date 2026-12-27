@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T82-inspector-dependency-update |
 | Base | milestone/M4 |
 | Depends on | T73, T74 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #492 at fd71175. Hosted run 52172281171 passed. Independent review assigned. Both native checks reject the affected lock. Review the fallback and the separate synthetic qualifications.
 
 - in_review — APPROVE. Hosted run 52172281171 passed. Round 1 approved for synthetic inputs. Both native runtimes reject release staging. No fixed Pillow build was available. Keep the release gate in force.
+
+- done — PR #492 squash-merged at 3b344f9. Round 1 approved for synthetic inputs. Both native runtimes reject release staging. No fixed Pillow build was available. Keep the release gate in force.
