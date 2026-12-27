@@ -1,0 +1,43 @@
+# M4-T89 Specify the two distinct Equity signing handoffs
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T89-signing-grant-contract |
+| Base | milestone/M4 |
+| Depends on | T11, T16, T27, T52, T66 |
+| Requirements | SIG-1, SIG-4, SIG-5, SIG-7, SIG-8 |
+| Security-sensitive | yes |
+
+## Goal
+
+Preserve the posted award handoff and turn a completed pending grant into a separately reviewable proposal.
+
+## Scope
+
+Documentation only. Proposed decision 0060, docs/signing-grants-handoff.md and links from docs/grants.md. Inspect the M2 grant packet, proposal, evidence and posting implementation, ADR 0027 and docs/signing.md. No Equity code or migration changes.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Trace the exact actual M2 handoff types and available identifiers. Specify a tenant-bound immutable review projection for an already posted award, its original holder, authoritative signer mailbox, current award, instrument and consent versions and typed packet digest. Bind appointment or institutional authority where applicable. Link completion evidence once without proposing or posting a new issuance.
+- [ ] Define the distinct pending grant origin and proposal path using existing Equity types, OCF validation, exact arithmetic and revision checks. Bind parties, recipients, terms, linked evidence, immutable version, commitments, signing receipts and final instrument. Define how to handle changed ledger revision, stale contact, prior proposal, changed evidence, duplicate completion, sealed content and unresolved authority. Keep posting under its existing separate approval.
+- [ ] Give one valid and denied synthetic trace for each path. Specify how to extend the T79 link discriminator, preserve historical grants, scope all reads, prevent duplicates under races and verify the finished handoff through the actual Equity entry points. Check links and proposal consistency against docs/SECURITY.md.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Define exact grant evidence and proposal links before extending the review digest.

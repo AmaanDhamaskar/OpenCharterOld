@@ -554,6 +554,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T85](M4/M4-T85-pdf-field-coordinates.md) | Bind field rectangles to measured normalized pages | todo | `task/M4-T85-pdf-field-coordinates` | 0 | Bind the reviewed plan to actual page coordinates before drawing marks. |
 | [M4-T86](M4/M4-T86-pdf-mark-profile.md) | Specify readable static field appearances and visibility checks | todo | `task/M4-T86-pdf-mark-profile` | 0 | Fix the font, placement and visibility policy before drawing real marks. |
 | [M4-T87](M4/M4-T87-signing-sql-diagnostics.md) | Define data-free SQL failure handling for private signing writes | todo | `task/M4-T87-signing-sql-diagnostics` | 0 | Check every earlier signing projection for T71-style disclosure before connecting a writer. |
+| [M4-T88](M4/M4-T88-signing-service-authority.md) | Choose the private signing transaction and session boundary | todo | `task/M4-T88-signing-service-authority` | 0 | Fix the real transaction boundary before granting any signing service access. |
+| [M4-T89](M4/M4-T89-signing-grant-contract.md) | Specify the two distinct Equity signing handoffs | todo | `task/M4-T89-signing-grant-contract` | 0 | Define exact grant evidence and proposal links before extending the review digest. |
 
 ## Local verification environment
 
