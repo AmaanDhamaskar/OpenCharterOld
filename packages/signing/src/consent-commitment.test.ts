@@ -318,10 +318,11 @@ describe("Governance consent commitment", () => {
     const buffer = new ArrayBuffer(32);
     const detached = new Uint8Array(buffer);
     structuredClone(buffer, { transfer: [buffer] });
+    const [first, second] = input.sources;
     for (const view of [shared, detached]) {
       expect(verifyConsentCommitment(input, view)).toEqual(invalid);
-      input.sources[0].sealedContentBinding = view;
-      expect(computeConsentCommitment(input)).toEqual(invalid);
+      const sources = [{ ...first, sealedContentBinding: view }, second];
+      expect(computeConsentCommitment({ ...input, sources })).toEqual(invalid);
     }
   });
 });
