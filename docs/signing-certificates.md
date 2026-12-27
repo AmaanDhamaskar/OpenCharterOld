@@ -145,3 +145,35 @@ activation or document-signing interface.
 Setup reuses the OpenSSL release and Apache-2.0 notices described in the
 [runtime guide](signing-runtime.md#update-and-redistribution). It adds no package or lockfile
 dependencies.
+
+## Run the protected fixture tests
+
+From the repository root on the qualified Linux host, use the same checksum-pinned OpenSSL
+installation as the hosted signing job. Supply its prefix as the only argument to each suite.
+
+~~~bash
+python3 -I scripts/signing/test-certificate-isolation.py
+python3 -I scripts/signing/test-instance-certificate.py /path/to/pinned-openssl
+bash scripts/signing/test-bundle-inspection.sh /path/to/pinned-openssl
+bash scripts/signing/test-certificate-policy.sh /path/to/pinned-openssl
+~~~
+
+The suite drivers apply the setup command's collector-aware guard before creating or reading
+fixtures. They make the parent nondumpable and lower both core limits so the protection survives
+exec. A file collector can run with a zero inherited hard limit. A pipe collector needs the
+Linux one-byte recursion guard, so the suite refuses a pipe collector with a zero inherited hard
+limit. The suites fail with a fixed message if collector settings are unreadable or unsupported,
+or if the guard cannot be applied. Use a qualified host with stable collector settings. The tests
+leave host settings untouched.
+
+Fixture output and child diagnostics stay private. The synthetic isolation controls check
+unavailable, unsupported, file and pipe configurations and verify inherited limits after exec.
+They inject markers into both child output streams, including through the instance setup
+launcher, and check the exact public diagnostics for successful and failed children.
+
+The suites defer HUP, INT and TERM while assigning child cleanup. On interruption or timeout
+they stop and reap the child and its descendants before removing the private temporary workspace.
+The setup driver receives TERM first so it can clean up its own subprocesses. The suite reaps
+any remaining descendants, including those in separate sessions. A synthetic control interrupts
+child launch and checks that the child, its descendant and the workspace are gone. The suites reuse Python's standard library and the qualified OpenSSL
+release and licence described above. There is no additional test configuration or dependency.
