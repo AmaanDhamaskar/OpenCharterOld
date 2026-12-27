@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #482 at 8e93835. Hosted run 52142216874 passed. Independent review assigned. Round 2 covers scoped guest preflight, compatible Auth profile enforcement and committed incorrect-code metering.
 
 - changes_requested — Round 2 on PR #482. ADR 0034 requires timingSafeEqual in the worker under the credential locks. T42 also requires exact RLS permissions for pre-authentication metering.
+
+- changes_requested — Fix 2 assigned at 8e93835. Preserve the T13 worker comparison and define a restricted metering context with atomic rollback and no release before confirmed commit. Specify grants and tests for fresh and existing budgets.
