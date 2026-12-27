@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T43-private-signing-evidence |
 | Base | milestone/M4 |
 | Depends on | T10, T15, T42 |
@@ -60,3 +60,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #437 at cc539a4. Hosted run 52044741283 passed. Independent review assigned. Verify the two-session lock denial and both ambiguity checks after the second append commits.
 
 - in_review — APPROVE. Hosted run 52044741283 passed. Round 3 approved. Private evidence is bound to one exact signature. Concurrent and ambiguous attachments fail closed.
+
+- done — PR #437 squash-merged at 8522119. Round 3 approved. Private evidence is bound to one exact signature. Concurrent and ambiguous attachments fail closed.
