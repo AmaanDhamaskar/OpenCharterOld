@@ -409,8 +409,8 @@ function hashProjection(
   return createHash("sha256").update(canonical, "utf8").digest();
 }
 
-/** Commit the checked plan and independently resolved rows for one immutable review. */
-export function computeReviewAssignmentCommitment(input: unknown): Result {
+/** Return the checked rows used to join the other immutable review projections. */
+export function readReviewAssignmentProjection(input: unknown) {
   try {
     const { context, review, ...rows } = inputSchema.parse(snapshot(input));
     const checked = checkDocumentGrants(review);
@@ -428,7 +428,9 @@ export function computeReviewAssignmentCommitment(input: unknown): Result {
         matchFields(projection, checked.review)
       ) {
         return {
-          success: true,
+          context,
+          documents: projection.documents,
+          assignments: projection.assignments,
           commitment: hashProjection(
             projection,
             checked.review.plan.routing.kind,
@@ -437,7 +439,15 @@ export function computeReviewAssignmentCommitment(input: unknown): Result {
       }
     }
   } catch {
-    return { success: false, code: "invalid_input" };
+    return undefined;
   }
-  return { success: false, code: "invalid_input" };
+  return undefined;
+}
+
+/** Commit the checked plan and independently resolved rows for one immutable review. */
+export function computeReviewAssignmentCommitment(input: unknown): Result {
+  const projection = readReviewAssignmentProjection(input);
+  return projection
+    ? { success: true, commitment: projection.commitment }
+    : { success: false, code: "invalid_input" };
 }

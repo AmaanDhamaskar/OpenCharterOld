@@ -13,6 +13,9 @@ const payloadCipher = createPayloadCipher(
   formatVersion,
   envelopeKeyBytes,
 );
+// Internal structural validation for the T04 wrap without opening it.
+export const wrappedEnvelopeKeySchema = payloadCipher.envelopeSchema;
+
 const encodedKeyLength = Math.ceil((envelopeKeyBytes * 4) / 3);
 
 const idSchema = z.guid().length(36).toLowerCase();

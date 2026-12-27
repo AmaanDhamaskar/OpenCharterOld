@@ -52,7 +52,7 @@ const sharedPdfContextSchema = z.discriminatedUnion("purpose", [
     issuanceReceiptId: idSchema,
   }),
 ]);
-const parametersSchema = z.strictObject({
+export const sealedKeyParametersSchema = z.strictObject({
   version: z.literal(version),
   iterations: z.literal(iterations),
   salt: z
@@ -67,7 +67,7 @@ const payloadSchema = z.strictObject({
 });
 
 export type SealedEnvelopeContext = Readonly<z.input<typeof contextSchema>>;
-export type SealedKeyParameters = Readonly<z.output<typeof parametersSchema>>;
+export type SealedKeyParameters = Readonly<z.output<typeof sealedKeyParametersSchema>>;
 type SealedPayload<Version extends number> = Readonly<{
   version: Version;
   nonce: Uint8Array<ArrayBuffer>;
@@ -139,7 +139,7 @@ function prepareEnvelopeContext(
   parameters: unknown,
   context: unknown,
 ): PreparedContext<typeof version> {
-  const profile = parametersSchema.parse(recordData(parameters, 3));
+  const profile = sealedKeyParametersSchema.parse(recordData(parameters, 3));
   const { companyId, envelopeId, revision, resourceId, purpose } =
     contextSchema.parse(recordData(context, 5));
   const identity = `${companyId}:${envelopeId}:${revision}`;
@@ -160,7 +160,7 @@ function prepareSharedPdfContext(
   parameters: unknown,
   context: unknown,
 ): PreparedContext<typeof sharedPdfVersion> {
-  const profile = parametersSchema.parse(recordData(parameters, 3));
+  const profile = sealedKeyParametersSchema.parse(recordData(parameters, 3));
   const binding = sharedPdfContextSchema.parse(recordData(context, 9, 11));
   const {
     companyId,
