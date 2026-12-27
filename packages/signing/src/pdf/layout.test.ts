@@ -147,8 +147,8 @@ describe("single classic PDF revision", () => {
       .replace(between, rows[2] + "\n3 4\n" + rows[3])
       .replace("xref\n0 7\n", "xref\n0 3\n");
     const layout = parse(split);
-    const payload = layout.objects.get(4)?.stream;
-    expect(payload?.start).toBe(payload?.end);
+    const start = text.indexOf("\nstream\n\nendstream") + "\nstream\n".length;
+    expect(layout.objects.get(4)?.stream).toEqual({ start, end: start });
     expect(layout.trailer.entries.has("Info")).toBe(true);
   });
 
