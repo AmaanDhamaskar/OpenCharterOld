@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T91-pdf-browser-cms-tools |
 | Base | milestone/M4 |
 | Depends on | T03, T37, T41, T90 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Resolve the browser verifier after the PDF.js task releases the package manifest and lockfile.
+
+- in_progress — Qualify browser CMS verification inputs under the existing lock and licence policy. No private keys or production verifier.
