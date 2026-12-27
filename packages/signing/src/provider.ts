@@ -2,7 +2,8 @@
 
 import { z } from "zod";
 
-const idSchema = z.guid().length(36).refine((id) => id === id.toLowerCase());
+const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const idSchema = z.string().length(36).regex(uuidPattern);
 const operationScopeSchema = z.strictObject({
   companyId: idSchema,
   operationId: idSchema.brand<"SigningProviderOperationId">(),

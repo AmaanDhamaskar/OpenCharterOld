@@ -173,7 +173,8 @@ function scenario(
 describe("signing provider boundary", () => {
   it("waits for the preceding local signature in serial routing", async () => {
     const fixture = scenario("serial");
-    const { provider, finalization, deliveries: [first, second] } = fixture;
+    const { provider, finalization, deliveries } = fixture;
+    const [first, second] = deliveries;
 
     expect(await provider.deliver(second)).toEqual(unavailable);
     expect(await provider.deliver(first)).toMatchObject({ state: "accepted" });
@@ -193,7 +194,8 @@ describe("signing provider boundary", () => {
 
   it("deduplicates parallel effects and recovers their receipts", async () => {
     const fixture = scenario("parallel");
-    const { provider, finalization, deliveries: [first, second] } = fixture;
+    const { provider, finalization, deliveries } = fixture;
+    const [first, second] = deliveries;
 
     const handoffs = await Promise.all([
       provider.deliver(first),
@@ -227,7 +229,8 @@ describe("signing provider boundary", () => {
 
   it("keeps secure-send assignments viewer-only", async () => {
     const fixture = scenario("secure-send");
-    const { provider, finalization, deliveries: [viewer] } = fixture;
+    const { provider, finalization, deliveries } = fixture;
+    const [viewer] = deliveries;
 
     expect(await provider.deliver(viewer)).toMatchObject({
       state: "accepted",
@@ -238,35 +241,35 @@ describe("signing provider boundary", () => {
     expect(await provider.finalize(finalization)).toEqual(unavailable);
   });
 
-  it.each([
-    ["attempted", "lookup-only"],
-    ["unknown", "reconcile-first"],
-  ] as const)("keeps %s handoffs pending on replay", async (state, retry) => {
-    const fixture = scenario("parallel");
-    const { provider, deliveries: [first] } = fixture;
-    fixture.handoff.state = state;
+  it("keeps attempted and unknown handoffs pending on replay", async () => {
+    const statuses = [
+      ["attempted", "lookup-only"],
+      ["unknown", "reconcile-first"],
+    ] as const;
+    for (const [state, retry] of statuses) {
+      const fixture = scenario("parallel");
+      const { provider, deliveries } = fixture;
+      const [first] = deliveries;
+      fixture.handoff.state = state;
 
-    const result = await provider.deliver(first);
-    expect(parseProviderResult(first, result)).toEqual({
-      operation: first,
-      state,
-      retry,
-    });
-    expect(await provider.getStatus(first)).toEqual(result);
-    expect(await provider.recoverReceipt(first)).toEqual(unavailable);
-    expect(fixture.commitHandoff(first)).toEqual(unavailable);
-    expect(await provider.deliver(first)).toEqual(result);
-    expect(fixture.attempts()).toBe(1);
+      const result = await provider.deliver(first);
+      expect(parseProviderResult(first, result)).toEqual({
+        operation: first,
+        state,
+        retry,
+      });
+      expect(await provider.getStatus(first)).toEqual(result);
+      expect(await provider.recoverReceipt(first)).toEqual(unavailable);
+      expect(fixture.commitHandoff(first)).toEqual(unavailable);
+      expect(await provider.deliver(first)).toEqual(result);
+      expect(fixture.attempts()).toBe(1);
+    }
   });
 
   it("rechecks revocation and authority on replay", async () => {
     const fixture = scenario("parallel");
-    const {
-      provider,
-      revocation,
-      finalization,
-      deliveries: [first, second],
-    } = fixture;
+    const { provider, revocation, finalization, deliveries } = fixture;
+    const [first, second] = deliveries;
 
     await provider.deliver(first);
     const deliveryReceipt = fixture.commitHandoff(first);
@@ -293,7 +296,8 @@ describe("signing provider boundary", () => {
 
   it("denies operations assigned to an unapproved provider", async () => {
     const fixture = scenario("parallel", "external");
-    const { provider, revocation, finalization, deliveries: [first] } = fixture;
+    const { provider, revocation, finalization, deliveries } = fixture;
+    const [first] = deliveries;
 
     expect(await provider.deliver(first)).toEqual(unavailable);
     expect(await provider.getStatus(first)).toEqual(unavailable);
@@ -305,7 +309,8 @@ describe("signing provider boundary", () => {
 
   it("rejects mismatched operation receipts", async () => {
     const fixture = scenario("parallel");
-    const { provider, deliveries: [first, second] } = fixture;
+    const { provider, deliveries } = fixture;
+    const [first, second] = deliveries;
     await provider.deliver(first);
     const receipt = fixture.commitHandoff(first);
 
