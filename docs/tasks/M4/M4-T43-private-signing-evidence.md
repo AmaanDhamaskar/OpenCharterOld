@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T43-private-signing-evidence |
 | Base | milestone/M4 |
 | Depends on | T10, T15, T42 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #437. Two eligible events can carry the same T15 context. The first inserted projection could select the wrong event.
 
 - changes_requested — Fix 1 assigned at 6d38b46. Reject ambiguous attachment regardless of insertion order, keep existing journal semantics and add reversed-order coverage under the correct lock.
+
+- in_review — PR #437 at 6e0ba6a. Hosted run 52040921799 passed. Independent review assigned. Check first-insert ambiguity in either order, serialization, role isolation and journal compatibility.
