@@ -133,7 +133,8 @@ describe("validated PDF pages", () => {
     }
     const reorderedKids = replaced(4, "[8 0 R 3 0 R]", "[3 0 R 8 0 R]");
     const reordered = readPdfPages(layout(reorderedKids));
-    expect(reordered.map(({ objectNumber }) => objectNumber)).toEqual([6, 3, 8]);
+    const pageIds = reordered.map(({ objectNumber }) => objectNumber);
+    expect(pageIds).toEqual([6, 3, 8]);
   });
 
   it.each([
@@ -241,15 +242,15 @@ describe("validated PDF pages", () => {
 
   it("bounds the actual leaves even if the root claims a smaller count", () => {
     const { pagesPerDocument } = pdfProcessingLimits;
-    const bodies = branches(pagesPerDocument, 1);
+    const pdf = branches(pagesPerDocument, 1);
     const subtree = pagesPerDocument + 3;
     const extra = subtree + 1;
-    bodies[subtree] = bodies[2].replace("/MediaBox [0 0 20 30]", "/Parent 2 0 R");
+    pdf[subtree] = pdf[2].replace("/MediaBox [0 0 20 30]", "/Parent 2 0 R");
     for (let leaf = 3; leaf < subtree; leaf += 1) {
-      bodies[leaf] = "<< /Type /Page /Parent " + subtree + " 0 R >>";
+      pdf[leaf] = "<< /Type /Page /Parent " + subtree + " 0 R >>";
     }
-    bodies[extra] = "<< /Type /Page /Parent 2 0 R >>";
-    bodies[2] =
+    pdf[extra] = "<< /Type /Page /Parent 2 0 R >>";
+    pdf[2] =
       "<< /Type /Pages /MediaBox [0 0 20 30] /Count " +
       pagesPerDocument +
       " /Kids [" +
@@ -257,7 +258,7 @@ describe("validated PDF pages", () => {
       " 0 R " +
       extra +
       " 0 R] >>";
-    expectFailure(bodies, "pdf_page_tree_limit");
+    expectFailure(pdf, "pdf_page_tree_limit");
   });
 
   it("accepts depth 32 including the root and rejects depth 33", () => {
