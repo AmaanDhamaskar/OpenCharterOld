@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #473 at ee4b5a0. Hosted run 52112007035 passed. Independent review assigned. Review the versioned ordered encoding and correspondence to T09, T21 and T22.
 
 - changes_requested — Round 1 on PR #473. The digest tests miss coherent changes to six field attributes.
+
+- changes_requested — Fix 1 assigned at ee4b5a0. Change the plan and the field rows together. Check each bound field on valid signing projections and clarify mandatory classification in the guide.
