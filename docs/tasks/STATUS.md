@@ -549,6 +549,11 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T80](M4/M4-T80-milestone-ci-queue.md) | Coalesce waiting milestone checks without interrupting active jobs | done | `task/M4-T80-milestone-ci-queue` | 1 | PR #461 squash-merged at 763336f. Round 1 approved. Active checks finish and queued milestone pushes share one slot. Require a fresh successful review run at the final head. |
 | [M4-T81](M4/M4-T81-cms-receipt-integration.md) | Match separate real seals on one authored PDF to their own receipts | todo | `task/M4-T81-cms-receipt-integration` | 0 | Include the T63 reviewer’s synthetic pipe failure cases when reusing the writer harness for real CMS. |
 | [M4-T82](M4/M4-T82-inspector-dependency-update.md) | Qualify a patched inspector dependency set before processing user PDFs | todo | `task/M4-T82-inspector-dependency-update` | 0 | Carry forward both lxml exclusions and the separate ISO/IEC notice before redistribution. |
+| [M4-T83](M4/M4-T83-pdf-normalized-background.md) | Build a fresh PDF from checked upright RGB pages | todo | `task/M4-T83-pdf-normalized-background` | 0 | Use only checked pixels and fixed drawing operations for the reviewed background. |
+| [M4-T84](M4/M4-T84-pdf-normalized-freeze.md) | Freeze and recheck the complete normalized PDF set | todo | `task/M4-T84-pdf-normalized-freeze` | 0 | Freeze all normalized slots before any review or encryption. |
+| [M4-T85](M4/M4-T85-pdf-field-coordinates.md) | Bind field rectangles to measured normalized pages | todo | `task/M4-T85-pdf-field-coordinates` | 0 | Bind the reviewed plan to actual page coordinates before drawing marks. |
+| [M4-T86](M4/M4-T86-pdf-mark-profile.md) | Specify readable static field appearances and visibility checks | todo | `task/M4-T86-pdf-mark-profile` | 0 | Fix the font, placement and visibility policy before drawing real marks. |
+| [M4-T87](M4/M4-T87-signing-sql-diagnostics.md) | Define data-free SQL failure handling for private signing writes | todo | `task/M4-T87-signing-sql-diagnostics` | 0 | Check every earlier signing projection for T71-style disclosure before connecting a writer. |
 
 ## Local verification environment
 
