@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #464 at 4114e02. Hosted run 52088332907 passed. Independent review assigned. Check canonical field coverage, protected sealed identities, microsecond versions, set ordering and independent expected commitment.
 
 - changes_requested — Round 1 on PR #464. Reject malformed scalar values with fixed errors and enforce distinct approval, subject and revision identities.
+
+- changes_requested — Fix 1 assigned at 4114e02. Fix 1 assigned at 4114e02. Validate scalar primitives before Zod, test both helpers and enforce each T52 identity distinction.
