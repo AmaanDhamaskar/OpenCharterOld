@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T73-pdf-inspector-pins |
 | Base | milestone/M4 |
 | Depends on | T03, T57 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Qualify a locked Python inspector independently of any application parser.
 
 - in_progress — Verify locked Python and native inspector versions, notices and strict synthetic controls on Linux in a separate read-only qualification workflow.
+
+- in_review — PR #469 at 874bb16. Hosted run 52097365366 passed. Independent review assigned. Check native inspector run 52097365307, dependency integrity, licences, warnings and offline controls. T82 tracks the Pillow advisory.
