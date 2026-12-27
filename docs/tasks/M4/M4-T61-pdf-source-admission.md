@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T61-pdf-source-admission |
 | Base | milestone/M4 |
 | Depends on | T29, T48, T49, T50, T59, T60 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Connect checked source snapshots to the later independent inspection and rasterizers.
+
+- in_progress — Tie the complete ordered source set to checked immutable snapshots. Apply every resource, operator and geometry gate and aggregate limits before rendering.
