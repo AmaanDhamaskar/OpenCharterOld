@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T79-envelope-review-commitment |
 | Base | milestone/M4 |
 | Depends on | T56, T66, T71, T77, T78 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #477 at 4ab7c12. Hosted run 52132878007 passed. Independent review assigned. Round 3. Ten independent marker and format version regressions across both modes.
 
 - in_review — APPROVE. Hosted run 52132878007 passed. Round 3 approved. Standard, sealed, secure send and exact Governance links verified. Grant extension and live service eligibility still required.
+
+- done — PR #477 squash-merged at 892a636. Round 3 approved. Standard, sealed, secure send and exact Governance links verified. Grant extension and live service eligibility still required.
