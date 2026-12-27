@@ -226,7 +226,6 @@ begin
       with cleared as (
         delete from oc_t102.context c
         where c.company_id = p_company_id and c.resource_id = p_resource_id and c.operation = 'accept'
-          and c.verified = p_verified
           and c.call_login = session_user and c.backend_pid = pg_backend_pid()
           and c.transaction_id = pg_current_xact_id_if_assigned()
         returning 1
@@ -367,18 +366,19 @@ begin
     end loop;
 
     stage := 'owner force RLS';
+    -- With no referenced columns, SELECT policies cannot hide UPDATE or DELETE failures.
     set local role oc_t102_owner;
     foreach relation_name in array array['binding', 'context', 'parent', 'effect'] loop
       execute format('select count(*) from oc_t102.%I', relation_name) into result_count;
       if result_count <> 0 then
         raise exception 'Signing role qualification owner can read an RLS row';
       end if;
-      execute format('update oc_t102.%I set company_id = $1 where company_id = $1', relation_name) using home;
+      execute format('update oc_t102.%I set company_id = $1', relation_name) using home;
       get diagnostics result_count = row_count;
       if result_count <> 0 then
         raise exception 'Signing role qualification owner can update an RLS row';
       end if;
-      execute format('delete from oc_t102.%I where company_id = $1', relation_name) using home;
+      execute format('delete from oc_t102.%I', relation_name);
       get diagnostics result_count = row_count;
       if result_count <> 0 then
         raise exception 'Signing role qualification owner can delete an RLS row';
