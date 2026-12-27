@@ -68,7 +68,11 @@ const profiles: Partial<Record<Role, Readonly<Record<string, Role>>>> = {
     ModDate: "string",
     Trapped: "trapped",
   },
-  resources: { Font: "font_names", XObject: "image_names", ProcSet: "proc_set" },
+  resources: {
+    Font: "font_names",
+    XObject: "image_names",
+    ProcSet: "proc_set",
+  },
   font: {
     Type: "name",
     Subtype: "subtype",

@@ -28,7 +28,7 @@ const objects: Record<number, string> = {
   4: "<< /Type /Pages /Count 2 /Parent 2 0 R /Kids [8 0 R 3 0 R] /CropBox 10 0 R /Resources << /Font 13 0 R >> >>",
   5: "<< /Type /Pages /Count 1 /Parent 2 0 R /Kids [6 0 R] >>",
   6: "<< /Type /P#61ge /Parent 5 0 R /Contents 7 0 R >>",
-  7: stream(opaque),
+  7: stream("q Q"),
   8: "<< /Type /Page /Parent 4 0 R >>",
   9: "[0 0 100 120]",
   10: "[5 10 80 100]",
@@ -40,7 +40,7 @@ const objects: Record<number, string> = {
     "\x00\x80\xff",
     " /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB",
   ),
-  16: stream("q Q", " /Filter /FlateDecode /DecodeParms null"),
+  16: stream("BT /F1 12 Tf (Synthetic) Tj ET"),
   17: "<< /Title (Synthetic /AcroForm /ByteRange /GoToR) /Author 18 0 R /Trapped /Unknown >>",
   18: "<2F4A617661536372697074>",
 };
@@ -92,7 +92,7 @@ function expectFailure(
 }
 
 describe("unsigned PDF source structure", () => {
-  it("preserves page order and inheritance and treats bytes as data", () => {
+  it("preserves page order and inheritance in a static source", () => {
     const validated = layout();
     const result = readPdfSourceStructure(validated);
 
@@ -108,13 +108,14 @@ describe("unsigned PDF source structure", () => {
       kind: "reference",
       objectNumber: 10,
     });
-    expect(validated.objects.get(7)?.stream).toBeDefined();
   });
 
   it("allows blank pages, omitted Info, and unclaimed opaque streams", () => {
     const bodies = {
       ...objects,
       6: "<< /Type /Page /Parent 5 0 R /Contents [] >>",
+      7: stream(opaque),
+      16: stream(opaque, " /Filter /FlateDecode /DecodeParms null"),
       19: stream(opaque),
     };
     expect(readPdfSourceStructure(layout(bodies, "")).pages).toHaveLength(3);
