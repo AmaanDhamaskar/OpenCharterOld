@@ -58,4 +58,7 @@ if ! timeout --kill-after=5s 60s prlimit --fsize=16384:16384 -- \
 fi
 grep -Ex 'Debian package (poppler-utils|poppler-data|fontconfig|fonts-urw-base35) [0-9A-Za-z.+:~-]+\.' "$scratch/probe.log"
 grep -Fx 'Offline renderer identity, limits, strict inspection, Base 14 text and RGB image controls passed.' "$scratch/probe.log"
+while IFS= read -r line; do
+  printf '::notice title=Synthetic Base 14 ink mask::%s\n' "$line"
+done < <(grep -Ex 'Glyph mask [0-9]{1,2} [0-9a-f]{120}\.' "$scratch/probe.log")
 printf 'Qualified the offline renderer on native Linux %s.\n' "$architecture"

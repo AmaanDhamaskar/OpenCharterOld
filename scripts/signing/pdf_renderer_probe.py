@@ -237,6 +237,13 @@ def check_text(document, work):
     rejects("font_inventory", check_font_mapping, document, work, {**os.environ, "FONTCONFIG_FILE": str(absent)})
     width = 56
     pixels = raster(document, work, width, 288)
+    for band in range(len(FONTS)):
+        mask = []
+        for y in range(band * 20, (band + 1) * 20):
+            start = (y * width + 8) * 3
+            row = pixels[start:start + 24 * 3]
+            mask.append(f"{int(''.join('1' if row[i:i + 3] != WHITE else '0' for i in range(0, len(row), 3)), 2):06x}")
+        print(f"Glyph mask {band} {''.join(mask)}.", flush=True)
     regions = [0] * len(FONTS)
     for index in range(0, len(pixels), 3):
         if pixels[index:index + 3] != WHITE:

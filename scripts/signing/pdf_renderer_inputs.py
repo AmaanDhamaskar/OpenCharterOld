@@ -82,6 +82,16 @@ def stage(work, architecture):
     run(["/usr/bin/unzip", "-q", bundle, "-d", qpdf], work, "Pinned qpdf extraction failed.")
     bundle.unlink()
 
+    inventory = []
+    for entry in sorted(qpdf.rglob("*")):
+        path = entry.relative_to(qpdf).as_posix()
+        if entry.is_symlink():
+            inventory.append(f"{path}->{entry.readlink()}")
+        elif entry.is_file():
+            with entry.open("rb") as source:
+                inventory.append(f"{path}={hashlib.file_digest(source, 'sha256').hexdigest()}")
+    print("::notice title=Pinned qpdf ZIP members::" + " ".join(inventory), flush=True)
+
     wheelhouse = work / "wheels"
     wheelhouse.mkdir()
     install_wheel_files(architecture, wheelhouse, work).rename(wheelhouse / "requirements.txt")
