@@ -92,9 +92,18 @@ function alterSerialization(
     bytes: Uint8Array<ArrayBuffer>,
     index: number,
   ) => Uint8Array<ArrayBuffer>,
+  padLastSlot = false,
 ) {
   let index = 0;
   class AlteredWriter extends writer.PDFWriter {
+    protected override async computeBufferSize(incremental: boolean) {
+      const serialization = await super.computeBufferSize(incremental);
+      if (padLastSlot && index === 1) {
+        serialization.size += 1;
+      }
+      return serialization;
+    }
+
     override async serializeToBuffer() {
       return alter(await super.serializeToBuffer(), index++);
     }
@@ -282,12 +291,12 @@ describe("freeze the normalized PDF set", () => {
     async (kind) => {
       const input = await admittedInput();
       const first = makeAdapter();
-      const injected = alterSerialization((bytes, index) => {
+      const alter = (bytes: Uint8Array<ArrayBuffer>, index: number) => {
         if (index === 0) {
           return bytes;
         }
         if (kind === "trailing") {
-          // Equal length preserves the size hook's measured byte count.
+          // Leave the original EOF intact and exercise the layout recheck.
           bytes[bytes.length - 1] = 0x78;
           return bytes;
         }
@@ -307,7 +316,8 @@ describe("freeze the normalized PDF set", () => {
           bytes.set(Buffer.from(kind === "profile" ? "/MarkBox" : "1"), offset);
         }
         return bytes;
-      });
+      };
+      const injected = alterSerialization(alter, kind === "trailing");
       await expect(
         freezeNormalizedPdfSet(injected, input, first.open),
       ).rejects.toHaveProperty("code", "verification_failed");
@@ -340,6 +350,22 @@ describe("freeze the normalized PDF set", () => {
     expect(open).toHaveBeenCalledTimes(2);
     expect(complete).toEqual([0]);
   }, 20_000);
+
+  it("rejects a writer context reused for another slot", async () => {
+    const input = await admittedInput();
+    const document = await writer.PDFDocument.create({ updateMetadata: false });
+    const create = vi
+      .spyOn(writer.PDFDocument, "create")
+      .mockResolvedValue(document);
+    try {
+      await expect(
+        freezeNormalizedPdfSet(writer, input, makeAdapter().open),
+      ).rejects.toHaveProperty("code", "invalid_document");
+      expect(create).toHaveBeenCalledTimes(2);
+    } finally {
+      create.mockRestore();
+    }
+  });
 
   it("rechecks actual serialized length", async () => {
     const input = await admittedInput();
