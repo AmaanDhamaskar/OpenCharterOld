@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T62-pdfbox-coverage |
 | Base | milestone/M4 |
 | Depends on | T57, T40, T54 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #456 at 4c5dfdd. Hosted run 52071031691 passed. Independent review assigned. Review PDFBox coverage, object identities, parser warnings, exact spans and limited private IPC against T40 facts.
 
 - in_review — APPROVE. Hosted run 52071031691 passed. Round 1 approved. PDFBox checks object identity, complete coverage, token bytes and all three digests. T63 connects actual writer output.
+
+- done — PR #456 squash-merged at 0e0cc86. Round 1 approved. PDFBox checks object identity, complete coverage, token bytes and all three digests. T63 connects actual writer output.
