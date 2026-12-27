@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T57-pdfbox-runtime |
 | Base | milestone/M4 |
 | Depends on | T53, T45 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #449. Older curl versions can miss the transfer cap for unknown lengths.
 
 - changes_requested — Fix 1 assigned at b277c6b. Enforce the transfer bound before or during download and document it. Check CR-only manifest entries. Test both guards.
+
+- in_review — PR #449 at c81d1ed. Hosted run 52065591541 passed. Independent review assigned. Round 2 checks the curl and libcurl prerequisite before transfer, manifest line endings and full runtime job.
