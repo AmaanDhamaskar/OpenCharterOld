@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 05ddde4. Require independent comparison of every candidate commitment and serialize exact public-key reservation across companies through reconciliation. Cover same-leaf substitution and concurrent reuse.
 
 - in_review — PR #483 at 83c99fa. Hosted run 52149247969 passed. Independent review assigned. Round 3 covers the exact candidate commitments and permanent deployment-wide leaf key binding. CMS receipt run 52149247947 passed on both architectures.
+
+- in_review — APPROVE. Hosted run 52149247969 passed. Round 3 approved. Offline owner confirmation covers all commitments. Independent reservation and checkpoint fence key use and recovery. Activation remains disabled pending implementation and qualification.
