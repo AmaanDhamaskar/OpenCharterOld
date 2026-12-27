@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Exercise issuance and verification contention on real connections with held locks and rollbacks in the disposable CI database.
 
 - in_review — PR #440 at 1c28e5a. Hosted run 52045851433 passed. Independent review assigned. Review observed assignment contention, transaction outcomes, tenant independence, cooldown and rolling window isolation and teardown.
+
+- in_review — APPROVE. Hosted run 52045851433 passed. Round 1 approved. Both rolling budgets, cooldown, rollback, tenant isolation and forced teardown passed under contention.
