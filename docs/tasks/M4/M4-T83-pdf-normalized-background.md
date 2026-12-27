@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T83-pdf-normalized-background |
 | Base | milestone/M4 |
 | Depends on | T48, T53, T54, T61 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Use only checked pixels and fixed drawing operations for the reviewed background.
+
+- in_progress — Build deterministic upright RGB backgrounds with the injected T53 writer. Exercise T54 compatibility and independent reopening.
