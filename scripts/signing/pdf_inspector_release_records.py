@@ -77,23 +77,60 @@ def check_advisory(work):
         print(f"{ADVISORY} has no published fixed version.")
 
 
-def check_distributions(work):
-    sources = {
-        "Debian": f"https://security-tracker.debian.org/tracker/{CVE}",
-        "Ubuntu": f"https://ubuntu.com/security/cves/{CVE}.json",
-    }
-    for name, url in sources.items():
-        status, _ = fetch(work, url)
-        if status is None:
-            print(f"{name} official CVE endpoint unavailable.")
-        else:
-            print(f"{name} official CVE endpoint returned HTTP {status}.")
+def check_debian(work):
+    status, body = fetch(work, f"https://security-tracker.debian.org/tracker/{CVE}")
+    if status != 200:
+        print("Debian official CVE data unavailable.")
+        return
+    # The tracker's table has Release, Version and Status as its three final cells.
+    releases = set()
+    if b"/tracker/source-package/pillow" in body:
+        for row in re.findall(rb"<tr\b[^>]*>(.*?)</tr>", body, re.DOTALL):
+            cells = re.findall(rb"<td\b[^>]*>(.*?)</td>", row, re.DOTALL)
+            if len(cells) < 3:
+                continue
+            release, version, state = (re.sub(rb"<[^>]+>", b"", cell).strip() for cell in cells[-3:])
+            if (
+                re.fullmatch(rb"[a-z]{2,20}(?: \((?:security|updates|lts)\))?", release)
+                and re.fullmatch(rb"[0-9][0-9A-Za-z.+:~\-]{0,63}", version)
+                and state in (b"fixed", b"vulnerable", b"undetermined")
+            ):
+                releases.add((release, version, state))
+    if not releases:
+        print("Debian CVE data had no recognized Pillow release status.")
+    for release, version, state in sorted(releases):
+        print(f"Debian Pillow {release.decode()} package {version.decode()} status {state.decode()}.")
 
+
+def check_ubuntu(work):
+    url = (
+        "https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/"
+        f"osv/cve/2026/UBUNTU-{CVE}.json"
+    )
+    try:
+        record = json_record(work, url)
+        if record["id"] != f"UBUNTU-{CVE}":
+            raise QualificationFailure("Unexpected Ubuntu CVE record identity.")
+        releases = [release for release in record["affected"] if release["package"]["name"] == "pillow"]
+        if not releases:
+            raise QualificationFailure("Expected Pillow packages in the Ubuntu CVE record.")
+        fixed = [
+            event for release in releases for interval in release["ranges"]
+            for event in interval["events"] if "fixed" in event
+        ]
+    except (QualificationFailure, KeyError, TypeError, ValueError):
+        print("Canonical Pillow CVE data unavailable.")
+        return
+    if fixed:
+        print("Canonical lists a fixed Pillow package version for separate release qualification.")
+    else:
+        print("Canonical lists no fixed Pillow package version.")
 
 def main():
     with tempfile.TemporaryDirectory(prefix="inspector-records-") as directory:
         work = Path(directory)
-        check_distributions(work)
+        check_debian(work)
+        check_ubuntu(work)
         try:
             check_advisory(work)
             check_pypi(work)

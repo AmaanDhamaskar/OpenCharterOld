@@ -13,12 +13,13 @@ Pillow 13.0.0 remains the current stable upstream release. The maintainers'
 advisory GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940) includes Pillow versions through
 13.0.0 and identifies no fixed version. No official distribution build with
 published remediation and compatible standard CPython 3.14 Linux glibc
-artifacts for both x86-64 and arm64 has been qualified. A distribution fix
-for a different interpreter ABI or native dependency set would require its
-own lock and qualification. [Pillow stable releases](https://github.com/python-pillow/Pillow/releases) ·
+artifacts for both x86-64 and arm64 has been qualified. Canonical's published
+OSV record lists no fixed Pillow package version, including Ubuntu 24.04,
+26.04 and 26.10. A distribution fix for a different interpreter ABI or native
+dependency set would require its own lock and qualification. [Pillow stable releases](https://github.com/python-pillow/Pillow/releases) ·
 [Reviewed advisory record](https://github.com/github/advisory-database/blob/a5bdfa4cfa27ba09109f41afa783b1723d1821f8/advisories/github-reviewed/2026/12/GHSA-rr9w-vmjp-9cg9/GHSA-rr9w-vmjp-9cg9.json) ·
 [Debian Pillow tracker](https://security-tracker.debian.org/tracker/source-package/pillow) ·
-[Ubuntu CVE tracker](https://ubuntu.com/security/CVE-2026-137940)
+[Canonical OSV record](https://github.com/canonical/ubuntu-security-notices/blob/387219b64595bf6e9e96f6679f2c9a757ba5e71a/osv/cve/2026/UBUNTU-CVE-2026-137940.json)
 
 Keep the exact CPython 3.14.11, pikepdf 10.19.0, qpdf 12.4.4, Pillow 13.0.0,
 lxml 6.2.1 and packaging 26.4 artifacts from [ADR 0050](0050-signing-inspector-runtime.md)
@@ -47,7 +48,7 @@ staging directory. The controls use only synthetic PDFs and version,
 origin, configuration and resource checks.
 
 The x86-64 job rechecks the upstream release, reviewed advisory, PyPI
-identities for both native locks, and the Debian and Ubuntu CVE endpoints.
+identities for both native locks, and the Debian CVE and Canonical OSV records.
 Distribution lookup failures or missing records cannot establish
 remediation. The workflow records public metadata separately from the
 frozen synthetic runtime. [Qualification workflow](../../.github/workflows/pdf-inspector.yml) ·

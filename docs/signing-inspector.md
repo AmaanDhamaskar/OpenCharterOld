@@ -218,7 +218,7 @@ The renderer's `--release` staging preflight requires the approved Pillow SHA-25
 for each native architecture to match the lock. The approval map is empty.
 Both native lanes assert preflight denial before staging and then run the
 private synthetic checks independently. The x86-64 lane separately rechecks
-public release records, distribution CVE endpoints and exact PyPI wheel
+public release records, distribution CVE data and exact PyPI wheel
 provenance. A successful public-record check does not populate the release
 approval map. [Pillow advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) ·
 [Release decision and sources](decisions/0055-signing-inspector-dependency-update.md)
