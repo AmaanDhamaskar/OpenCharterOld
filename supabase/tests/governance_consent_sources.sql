@@ -61,7 +61,7 @@ declare
   new_sealed_revision uuid := gen_random_uuid();
   home_grant public.memberships;
   term_version constant timestamptz := '2026-01-05 07:08:09.123456+00';
-  key_wrap jsonb := jsonb_build_object('formatVersion', 1, 'nonce', repeat('A', 16),
+  key_wrap jsonb := jsonb_build_object('formatVersion', 1, 'masterKeyVersion', 1, 'nonce', repeat('A', 16),
     'ciphertext', repeat('A', 43), 'tag', repeat('A', 22));
   payload jsonb := jsonb_build_object('formatVersion', 1, 'nonce', repeat('A', 16),
     'ciphertext', '', 'tag', repeat('A', 22));
