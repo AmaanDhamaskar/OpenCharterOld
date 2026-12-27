@@ -30,7 +30,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 - [ ] Build a synthetic frozen T54 candidate and issue two distinct valid T37 results from one disposable eligible leaf for its exact digest using distinct signing times. Give the private fixture only the digest and bounded local synthetic control data. Never expose a general signing command. Use T46 crash, collector and diagnostic protections. Keep documents out of the issuer and the key out of every PDF and verification process, with no secret, digest or content in paths, arguments, environment or logs.
 - [ ] Embed each exact issuance using T19 and T58. Reopen the result and require T40 and T62 agreement, the expected leaf, complete independent detached CMS integrity over the actual ranges and the correct T41 receipt. Exercise the documented same-leaf substitute in a fresh T20 encrypted artifact, with its own matching file hash and the first receipt. Require verification_failed, while authentic retrieval and retry pass. Reject modified coverage, padding, token spelling and appended data. Separate offline trust from integrity and receipt evidence.
-- [ ] Exercise the checks against real pinned tools in CI on bounded, disposable synthetic fixtures. Require cleanup on failure, fixed diagnostics, no artifacts or credential persistence, and time and output limits. Document the repeatable test and remaining production isolation and authority gates.
+- [ ] Exercise the checks against real pinned tools in CI on bounded, disposable synthetic fixtures. Use synthetic stalled and oversized responses to check the T63 private pipe and child termination path when reusing the writer harness. Require cleanup on failure, fixed diagnostics, no artifacts or credential persistence, and time and output limits. Document the repeatable test and remaining production isolation and authority gates.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Verify complete synthetic exports and discriminate two valid issuances of identical content.
+
+- todo — Include the T63 reviewer’s synthetic pipe failure cases when reusing the writer harness for real CMS.
