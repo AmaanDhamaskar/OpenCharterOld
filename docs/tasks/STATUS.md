@@ -565,7 +565,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T96](M4/M4-T96-sealed-field-commitment.md) | Bind a sealed signer’s exact reviewed field submission to a private opening | todo | `task/M4-T96-sealed-field-commitment` | 0 | Resolve the T30 compatibility follow-up and bind the signer’s private values before candidate review. |
 | [M4-T97](M4/M4-T97-sealed-submission-storage-frame.md) | Encode the two sealed signer-private records for bounded storage | todo | `task/M4-T97-sealed-submission-storage-frame` | 0 | Keep the service limited to opaque, bounded authenticated ciphertext records. |
 | [M4-T98](M4/M4-T98-signing-delivery-protocol.md) | Define durable delivery, retry and reconciliation for invitations and codes | todo | `task/M4-T98-signing-delivery-protocol` | 0 | Set transport-specific recovery rules before making any invitation or challenge deliverable. |
-| [M4-T99](M4/M4-T99-pdf-inspector-decoder.md) | Read one bounded standard PDF frame inside the offline inspector | todo | `task/M4-T99-pdf-inspector-decoder` | 0 | Apply the single-frame lifetime rule to the T94 generator while testing the decoder. |
+| [M4-T99](M4/M4-T99-pdf-inspector-decoder.md) | Read one bounded standard PDF frame inside the offline inspector | in_progress | `task/M4-T99-pdf-inspector-decoder` | 0 | Decode the T94 private exchange and test both control frames in the T74 offline sandbox on x86-64 and arm64. |
 
 ## Local verification environment
 

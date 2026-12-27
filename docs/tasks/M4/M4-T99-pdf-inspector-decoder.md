@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T99-pdf-inspector-decoder |
 | Base | milestone/M4 |
 | Depends on | T29, T48, T74, T94 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate bounded exchange parsing from the independent PDF interpretation in T75.
 
 - todo — Apply the single-frame lifetime rule to the T94 generator while testing the decoder.
+
+- in_progress — Decode the T94 private exchange and test both control frames in the T74 offline sandbox on x86-64 and arm64.
