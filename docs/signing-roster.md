@@ -49,14 +49,15 @@ Both modes retain their existing grant rules.
 - Derive the tenant and operation target from verified authority. Load the
   current approval and pinned immutable review, appointment and person
   bindings, contact heads, authorized source versions and delivery copies
-  under locks shared with their writers. Resolve the review identity and
-  commitment from trusted state. Preserve the locks through the relevant
-  state transition so concurrent changes cannot invalidate the comparison.
+  under the same locking protocol as their writers. Resolve the review
+  identity and commitment from trusted state. Preserve the locks through the
+  relevant state transition so concurrent changes cannot invalidate the
+  comparison.
 - Authorize sensitive reads and commit their scoped access audits before
   disclosure. Keep contact details and their source bindings out of public
   receipts, logs, shared sealed content and Agent inputs.
-- Require a separate administrator's recorded authorization to send the
-  exact review. Require each signer to verify their bound mailbox,
+- Require a current administrator to record a separate send authorization
+  for the exact review. Require each signer to verify their bound mailbox,
   consent to electronic signing and confirm their own signature. Mailbox
   verification demonstrates mailbox control. Corporate authority comes
   from the pending approval and current company records. Draft names,
