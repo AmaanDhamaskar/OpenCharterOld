@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T46-certificate-test-isolation |
 | Base | milestone/M4 |
 | Depends on | T23, T24, T25, T37 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #436 at 8f9876e. Hosted run 52038587767 passed. Independent review assigned. Review cancellation handling and the T23 launcher controls alongside the complete fixture diff.
 
 - in_review — APPROVE. Hosted run 52038587767 passed. Round 2 approved. Certificate fixtures contain diagnostics and reap descendants on cancellation before removing scratch.
+
+- done — PR #436 squash-merged at d0b2a4d. Round 2 approved. Certificate fixtures contain diagnostics and reap descendants on cancellation before removing scratch.
