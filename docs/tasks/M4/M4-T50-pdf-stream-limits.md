@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T50-pdf-stream-limits |
 | Base | milestone/M4 |
 | Depends on | T29, T39 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #454. Decode-parameter alias and runtime-specific chunk accounting can disagree across renderers.
 
 - changes_requested — Fix 1 assigned at c26122e. Reject DP and DecodeParms together. Base work accounting on deterministic units, retain the runtime safety bound and test both chunk sizes.
+
+- in_review — PR #454 at 2feebfd. Hosted run 52073803002 passed. Independent review assigned. Round 2 checks the DP alias, deterministic work ceiling across native buffer boundaries and the full stream admission pass.
