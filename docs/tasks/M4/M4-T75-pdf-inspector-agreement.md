@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #484 at ecc0835. Hosted run 52148088696 passed. Independent review assigned. Round 2 checks overridden boxes and 32,000 aliases. Inspector 52148088726 and CMS receipt 52148088707 passed on both architectures.
 
 - changes_requested — Round 2 on PR #484. The inspector repeatedly processes one shared indirect ProcSet array, rejecting permitted T61 sources.
+
+- changes_requested — Fix 2 assigned at ecc0835. Validate indirect ProcSet once per identity, charge every reference and qualify a high-reuse fixture. Check analogous shared resource accounting against T61.
