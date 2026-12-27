@@ -693,4 +693,4 @@ exception when sqlstate 'OC205' then
     select 1 from opencharter_private.signing_events where company_id in (home, away)
   ), 'fixture rollback removes linked decisions and their events');
 end;
-$;
+$$;
