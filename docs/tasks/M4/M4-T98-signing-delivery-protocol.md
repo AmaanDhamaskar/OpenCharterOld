@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #493 at a6ecc9b. Hosted run 52181308300 passed. Independent review assigned. Round 2 covers explicit authorization for each pinned sealed attempt and enforcement of successful SMTP authentication.
 
 - changes_requested — Round 2 on PR #493. Nodemailer forceAuth alone cannot prove an exact SMTP 235 acknowledgment.
+
+- changes_requested — Fix 2 assigned at a6ecc9b. Fix 2. Specify the supported way to require the RFC 4954 response on that connection, denial tests for other replies and safe disabled behavior pending qualification.
