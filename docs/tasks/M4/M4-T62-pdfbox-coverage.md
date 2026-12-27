@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T62-pdfbox-coverage |
 | Base | milestone/M4 |
 | Depends on | T57, T40, T54 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Check authoring results with an independent strict parser before CMS verification.
+
+- in_progress — Use the dedicated T57 job to test PDFBox strict resolution, exact byte range and agreement with expected T40 facts on bounded synthetic fixtures.
