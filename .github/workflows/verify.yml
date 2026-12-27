@@ -122,9 +122,30 @@ jobs:
     uses: ./.github/workflows/investor-db.yml
 
   signing:
-    runs-on: ubuntu-24.04
+    name: ${{ matrix.host.arch == 'ARM64' && 'signing (arm64)' || 'signing' }}
+    strategy: &signing_hosts
+      fail-fast: false
+      matrix:
+        # Milestone pushes keep the existing x86-64 checks, including documentation updates.
+        host: >-
+          ${{ fromJSON(github.event_name == 'pull_request' &&
+            '[{"label":"ubuntu-24.04","arch":"X64","machine":"x86_64"},{"label":"ubuntu-24.04-arm","arch":"ARM64","machine":"aarch64"}]' ||
+            '[{"label":"ubuntu-24.04","arch":"X64","machine":"x86_64"}]') }}
+    runs-on: ${{ matrix.host.label }}
     timeout-minutes: 15
     steps:
+      - &verify_native_signing_host
+        name: Verify native Linux runner architecture
+        env:
+          EXPECTED_RUNNER_ARCH: ${{ matrix.host.arch }}
+          EXPECTED_MACHINE: ${{ matrix.host.machine }}
+        run: |
+          if [[ "$RUNNER_OS" != Linux || "$RUNNER_ARCH" != "$EXPECTED_RUNNER_ARCH" ||
+                "$(uname -sm)" != "Linux $EXPECTED_MACHINE" ]]; then
+            echo 'The runner did not match the requested native Linux architecture.' >&2
+            exit 1
+          fi
+          printf 'Confirmed native Linux %s (%s).\n' "$EXPECTED_MACHINE" "$EXPECTED_RUNNER_ARCH"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -149,11 +170,14 @@ jobs:
         run: python3 -I scripts/signing/test-cms-qualification.py "$RUNNER_TEMP/opencharter-openssl"
 
   pdfbox:
-    runs-on: ubuntu-24.04
+    name: ${{ matrix.host.arch == 'ARM64' && 'pdfbox (arm64)' || 'pdfbox' }}
+    strategy: *signing_hosts
+    runs-on: ${{ matrix.host.label }}
     timeout-minutes: 10
     permissions:
       contents: read
     steps:
+      - *verify_native_signing_host
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -167,7 +191,8 @@ jobs:
         run: pnpm --filter @opencharter/signing install --frozen-lockfile
       - name: Qualify the pinned keyless PDFBox runtime, seal coverage and writer agreement
         timeout-minutes: 5
-        run: python3 -I scripts/signing/test-pdfbox-coverage.py --javac "$JAVA_HOME_21_X64/bin/javac" --work-parent "$RUNNER_TEMP"
+        # Both runner images set this variable to their native Java 21 installation.
+        run: python3 -I scripts/signing/test-pdfbox-coverage.py --javac "${JAVA_HOME_21_X64:?Java 21 is required}/bin/javac" --work-parent "$RUNNER_TEMP"
       - name: Test PDFBox runtime failure handling
         timeout-minutes: 1
         run: python3 -I scripts/signing/test-pdfbox-runtime.py

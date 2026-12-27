@@ -12,8 +12,10 @@ keys, documents or signing operations.
 ## Build and qualify
 
 On a native Linux glibc host, use Bash, GCC, GNU make, binutils, GNU coreutils, GNU tar with gzip
-and Perl. A networked build requires curl and libcurl 8.4.0 or later. The failure controls use
-Python 3 on the test host. Use an unprivileged account and a new, absolute, canonical
+and Perl. A networked build requires curl and libcurl 8.4.0 or later. The T67 failure controls in
+`test-openssl.sh` require Python 3.8 or later and both curl and libcurl 8.4.0 or later, even after a
+local archive build. They exercise transfers against synthetic responses on a loopback listener.
+Use an unprivileged account and a new, absolute, canonical
 prefix under a writable parent. Prefix paths can contain ASCII letters, numbers, underscores,
 dots, plus signs, hyphens and slashes. OpenSSL embeds the chosen prefix in its default
 configuration and trust paths.
@@ -41,10 +43,10 @@ pin. It runs `sha256sum` before extracting either a downloaded archive or a loca
 
 Input failures stop the build with fixed diagnostics, remove the temporary workspace and leave
 any existing installation intact. The build stages and qualifies a new installation before
-publishing it. The `signing` job in `verify` installs the pinned release and runs the qualification
-and synthetic controls, including unknown-length responses, a stalled download, an oversized
+publishing it. The signing jobs in `verify` install the pinned release and run the qualification and
+synthetic controls, including unknown-length responses, a stalled download, an oversized
 local input and a shared OpenSSL library dependency. GitHub Actions records the build and
-qualification durations.
+qualification results separately for each architecture.
 [curl transfer limits](https://curl.se/docs/manpage.html#--max-filesize)
 [Upstream build instructions](https://github.com/openssl/openssl/blob/openssl-3.5.10/INSTALL.md)
 
@@ -57,14 +59,35 @@ Run it without network access in the isolated verifier described in the
 
 ## Linux targets
 
-| Host architecture | OpenSSL Configure target | Qualification |
-| --- | --- | --- |
-| x86-64 | `linux-x86_64` | Hosted `ubuntu-24.04` signing job |
-| arm64 | `linux-aarch64` | Build and run the same checks natively in the integration matrix |
+Both checks run on GitHub's standard Ubuntu 24.04 hosted Linux runners. Pull requests
+qualify both architectures. Push workflows keep the existing x86-64 checks, including
+on documentation-only milestone pushes. Each job checks the exact runner and kernel
+architecture before building, and the setup step records the observed match.
+[Standard runner availability](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#standard-github-hosted-runners-for-public-repositories) ·
+[Verify workflow](../.github/workflows/verify.yml)
+
+| Host architecture | Runner label | Runner architecture | `uname -m` | OpenSSL Configure target | Check |
+| --- | --- | --- | --- | --- | --- |
+| x86-64 | `ubuntu-24.04` | `X64` | `x86_64` | `linux-x86_64` | `signing` |
+| arm64 | `ubuntu-24.04-arm` | `ARM64` | `aarch64` | `linux-aarch64` | `signing (arm64)` |
+
+After the build and failure controls above, run the remaining hosted signing commands
+on each native host with the same private prefix. The certificate and CMS tests use
+disposable synthetic fixtures and require the documented [fixture host protections](signing-certificates.md#run-the-protected-fixture-tests).
+
+```bash
+python3 -I scripts/signing/test-certificate-isolation.py
+python3 -I scripts/signing/test-instance-certificate.py "$work/openssl"
+bash scripts/signing/test-bundle-inspection.sh "$work/openssl"
+bash scripts/signing/test-certificate-policy.sh "$work/openssl"
+python3 -I scripts/signing/test-cms-qualification.py "$work/openssl"
+```
 
 Build a separate tree on each architecture against the intended deployment glibc ABI. The CLI and
 native helper use the host C runtime. Build in the intended image or against a compatible
-older glibc baseline for deployment. The packaging script supports glibc Linux and native builds.
+older glibc baseline for deployment. The packaging script supports glibc Linux and native builds. Before release, separately
+qualify each immutable deployment image with the offline fixtures and exercise the
+actual worker and keyless verifier isolation in the verification matrix.
 
 ## Update and redistribution
 
