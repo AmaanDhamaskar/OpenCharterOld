@@ -442,7 +442,7 @@ def inspect_frame(
         )
         _require(isinstance(frame, Frame))
         body, xref, footer = _source_layout(frame)
-        with warnings.catch_warnings():
+        with warnings.catch_warnings(), pikepdf.explicit_conversion():
             warnings.simplefilter("error")
             with pikepdf.open(
                 BytesIO(frame.source), attempt_recovery=False, suppress_warnings=True,
