@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #483 at 05ddde4. Hosted run 52144538536 passed. Independent review assigned. Round 2 covers exclusive gate ownership, preflight before issuer use and independent transition evidence. CMS receipt run 52144538426 passed.
 
 - changes_requested — Round 2 on PR #483. Owner confirmation needs full material and report comparison. Private requalification requires a deployment-wide leaf key reservation before use.
+
+- changes_requested — Fix 2 assigned at 05ddde4. Require independent comparison of every candidate commitment and serialize exact public-key reservation across companies through reconciliation. Cover same-leaf substitution and concurrent reuse.
