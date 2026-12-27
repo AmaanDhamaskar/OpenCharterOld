@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T102-signing-role-bootstrap |
 | Base | milestone/M4 |
 | Depends on | T87, T88 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Prove the T88 transaction context and inventory effective privileges in a rollback-only test with synthetic NOLOGIN roles.
 
 - in_progress — Ensure the synthetic lane proof actually runs in CI. If Supabase cannot simulate session users, use the existing network-free disposable PostgreSQL harness without changing Supabase privileges.
+
+- in_review — PR #490 at 8cc0d12. Hosted run 52170637664 passed. Independent review assigned. Supabase exposes PUBLIC TEMP and 353 callable non-catalog routines. The full proof passed on the disposable cluster. T109 must address effective privileges.
