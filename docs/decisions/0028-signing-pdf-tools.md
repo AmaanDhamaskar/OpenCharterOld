@@ -86,6 +86,22 @@ the private OpenSSL issuer. Give production and test verifiers only the PDF and 
 verification inputs, with no issuer key, secret mounts or certificate-operation socket.
 Use the same pins when qualifying the verifier with synthetic fixtures on each architecture.
 
+### Writer qualification on 2026-12-27
+
+The [M4-T53 review](../reviews/tasks/M4-T53.md) qualified the published CommonJS entry of
+`@cantoo/pdf-lib@2.11.0` on Node 24.23.0 via `createRequire`. The native ESM entry fails to
+load because its imports of font metrics omit the JSON import attribute. Use the qualified
+entry for Node fixtures. Keep the Node loader outside browser code. The package is currently
+a development dependency. Before production use, qualify the deployed worker inside its
+offline sandbox, the pinned browser bundle in its isolated frame and the independent PDFBox
+check against the exact output.
+
+When redistributing the writer or its assets, preserve the
+[licences and bundled notices](../signing-writer.md#dependency-and-notices), including
+the Adobe Core 14 metrics notices, accompanying unmodified terms in `MustRead.html`,
+required modification notices and Unicode encoding notices. Verify these files in the
+actual distribution.
+
 ## Alternatives
 
 - `@signpdf/signpdf` **4.1.0** with `@signpdf/signer-p12` **4.1.0** is a maintained MIT
