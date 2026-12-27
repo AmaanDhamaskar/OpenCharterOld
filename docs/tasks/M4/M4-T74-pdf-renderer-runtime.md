@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 96239da. Verify exact bundled components and retain upstream notices. Check expected synthetic glyphs and reject a deliberately incorrect raster.
 
 - in_review — PR #472 at 8a73524. Hosted run 52117237632 passed. Independent review assigned. Round 2 checks the qpdf and Ubuntu notices and the exact Base 14 masks on both architectures in run 52117237605.
+
+- in_review — APPROVE. Hosted run 52117237632 passed. Round 2 approved. Native inspector run 52117237605 passed after an arm64 retry. Exact glyph controls and all nine Ubuntu library notices verified. Synthetic checks only.
