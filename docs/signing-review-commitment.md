@@ -1,4 +1,6 @@
-# Signing review assignment commitment
+# Signing review commitments
+
+## Assignment component
 
 [M4-T78](tasks/M4/M4-T78-review-assignment-commitment.md) adds the internal
 Node helper `computeReviewAssignmentCommitment(input)`. It returns a
@@ -104,8 +106,7 @@ page and render limits. Apply all applicable parser agreement,
 normalization, physical page, placement fit, and output checks from the
 [PDF contract](signing-pdf.md).
 
-Run T79 for the complete review, including its independently stored
-commitment. Enforce the recorded decision and current authority,
+Verify the complete review against its independently stored commitment. Enforce the recorded decision and current authority,
 lifecycle, expiry, revocation, recipient verification and audit
 requirements at the relevant operation. A change to any bound delivery
 fact requires a fresh review and decision.
@@ -113,3 +114,169 @@ fact requires a fresh review and decision.
 The internal module uses platform `node:crypto` and the existing
 MIT-licensed Zod dependency. The code and docs are AGPL-3.0-or-later.
 There are no new configuration settings or dependencies.
+
+
+## Complete immutable review
+
+[M4-T79](tasks/M4/M4-T79-envelope-review-commitment.md) adds the internal
+Node helpers `computeReviewCommitment(input)` and
+`verifyReviewCommitment(input, storedReview)`. These helpers bind one
+frozen review to its protected artifacts, delivery terms and linked
+records. Resolve each projection independently through the private
+service. Always project the listed fields explicitly.
+
+- `envelope` comes from the immutable T04 header. Supply `companyId`,
+  `envelopeId`, `purpose`, `mode`, `keyVersion` and `wrappedEnvelopeKey`.
+  In sealed mode both standard key fields are null.
+- `review` comes from the exact T04 review identity and carries
+  `companyId`, `envelopeId`, `reviewRevisionId`, `reviewRevisionNumber`,
+  `mode` and `sealedKeyParameters`. The parameters are null in standard
+  mode. Combine those five identity fields with `purpose` for the
+  review scope used below.
+- `assignment` is the complete T78 input described above. The helper
+  recomputes T78 and joins its checked document and assignment rows to
+  the other projections.
+- `terms` comes from [T77](signing-review-terms.md). Supply the full
+  review scope, `reviewer`, `expiresAt`, `disclosureVersion`,
+  `accessLoggingVersion`, `electronicConsentVersion`,
+  `privateEvidenceRetentionVersion`, `assembler` and
+  `consentApprovalRevisionId`. Map a reviewer, assembler or other
+  administrator binding to `userId`, `membershipId` and
+  `membershipUpdatedAt`. Use null for absent consent, retention,
+  assembler and consent link terms. Read the immutable policy versions in
+  their exact scope. For signing, `retentionPolicy` projects the private
+  evidence policy's `companyId`, `purpose`, `mode`, `version` and
+  `retentionDays`. For secure send, it is null.
+- `artifacts` supplies every [T71 original and rendition](signing-reviewed-pdfs.md)
+  row. Include the full review scope, `documentId`, `documentVersionId`,
+  `documentSlot`, `artifactPurpose`, `resourceId`, `ciphertextVersionId`,
+  `keyVersion`, `sealedUploadId`, `frame` and `frameSha256`. Use null
+  for key or upload fields where T71 does. Supply the exact frame bytes
+  and independently stored frame digest. The helper checks the frame
+  marker and version, per-frame and aggregate budgets, and hashes every
+  frame byte. It binds the measured frame length and the T21 declared
+  page count. The service measures physical pages and checks PDF
+  integrity in its authorized processing lane.
+- `link` is either `{ kind: "none" }` or the Governance consent
+  projection below. Establish no-link through a complete scoped
+  historical read and require agreement with the T77 null reference.
+  Missing rows, unrecognized link kinds and caller-selected link types
+  fail verification. The grant handoff requires a separate explicitly
+  specified extension before any grant use.
+
+### Governance consent projection
+
+For `kind: "governance-consent"`, independently resolve these records.
+The approval identity consists of `companyId`, `approvalId`, `subjectId`,
+`approvalRevisionId` and `approvalRevisionNumber`.
+
+- `binding` is the exact [T56 link](signing-consent-links.md). Include
+  the review scope, approval identity, T56 `reviewer` and `directors`
+  in declaration order. Each director contains `personId`,
+  `contactRecordId`, `contactRevisionId`, `evidenceVersionId`,
+  `assignmentId` and `deliveryContactVersionId`.
+- `approval` comes from the linked historical T52 row. Include the
+  approval identity, `state` of `pending`, `author` and
+  `contentCommitment`. `requirements` comes from the exact T55 row.
+  Include the approval identity, `sourceMode`, `sourceCount` and the two
+  `requiredDirectors` in declaration order, each with `personId`,
+  `appointmentId` and `appointmentUpdatedAt`.
+- `sources` supplies every T65 source with `companyId`,
+  `approvalRevisionId`, `sourceMode`, `documentId` and
+  `documentVersionId`. Sealed sources also supply `sealedUploadId`,
+  `sealedArtifactVersionId` and `sealedContentBinding`. Use the exact
+  protected frame binding for each sealed original. Omit sealed-only
+  properties on standard sources.
+- `contacts` supplies the two referenced historical T51 rows with
+  `companyId`, `personId`, `contactRecordId`, `contactRevisionId`,
+  `evidenceVersionId` and the original `state` of `active`.
+  The exact protected delivery copies come from T78.
+
+The helper verifies T66 against the independent T52 commitment, requires
+the exact source set, and reconciles each director's declaration position,
+contact, assignment and delivery version. The T56 reviewer, T77 reviewer
+and T52 author have independent authority bindings. A sealed commitment
+uses the ciphertext frame and its digest. Sealed plaintext and any digest
+of that plaintext stay in the authorized browser.
+
+### Complete version 1 encoding
+
+Hash the UTF-8 bytes of compact JSON with the same scalar rules as the
+T78 assignment component. Byte digests use lowercase hexadecimal text.
+UTC instants use `YYYY-MM-DDTHH:MM:SS.ffffffZ`, right-padded to six
+fractional digits. Project timestamps from the database without a
+JavaScript `Date` conversion. The helper accepts UTC `Z` and `+00:00`
+representations with zero through six fractional digits.
+
+```text
+[
+  "opencharter.signing.review", 1,
+  [companyId, envelopeId, reviewRevisionId, reviewRevisionNumber, purpose, mode],
+  key,
+  [reviewer, expiresAt, disclosureVersion, accessLoggingVersion,
+    electronicConsentVersion, privateEvidenceRetentionVersion, retentionDays,
+    assembler],
+  assignmentCommitmentHex,
+  [[documentSlot, documentId, documentVersionId, pageCount, original, rendition], ...],
+  link
+]
+```
+
+- Key is `["standard", keyVersion, formatVersion, nonce, ciphertext, tag]`
+  with canonical wrap strings, or `["sealed", version, iterations, salt]`.
+- Each authority is `[userId, membershipId, membershipUpdatedAt]`.
+  Absent terms and an absent assembler use JSON null.
+- Each artifact is `[artifactPurpose, resourceId, ciphertextVersionId, keyVersion, sealedUploadId, frameByteLength, frameSha256Hex]`.
+  Encode document slots in ascending order, with original before
+  rendition in each slot. The frame length includes its 33-byte overhead.
+- Link is `["none"]` or
+  `["governance-consent", approvalId, subjectId, approvalRevisionId, approvalRevisionNumber, reviewer, author, contentCommitmentHex, directors]`.
+  Each director is `[personId, appointmentId, appointmentUpdatedAt, contactRecordId, contactRevisionId, evidenceVersionId, assignmentId, deliveryContactVersionId]`.
+  Encode directors in declaration order. T66 binds the full source set
+  independently of document order. T79 preserves the review's document
+  order. Storage row order is immaterial.
+
+Only bounded plain decoded records and arrays, exact integers, validated
+text and native byte views are accepted. The computation is synchronous.
+The helper snapshots scalar and record data, checks bounded non-shared
+byte spans and returns an owned digest. Keep frames, commitments and
+verification details private. Verification returns only success or
+`invalid_input` or `commitment_mismatch`. Use the service's fixed failure
+response on any failure.
+
+### Prepare, persist and verify
+
+1. In the private Read Committed transaction acquire the company lock and
+   applicable membership locks in the established order. Resolve trusted
+   authority independently. Freeze the reviewed plan, exact source
+   versions, recipient rows, delivery terms and link evidence. Preallocate
+   the review GUID and number and all new resource and ciphertext
+   identities before preparing frames and protected delivery copies.
+2. Compute the commitment before inserting the T04 review. Persist it
+   with that review and insert the full immutable resources in the same
+   transaction. Follow the T56 and T77 ordering requirements for selecting
+   the review and inserting link and terms rows. Resolve the complete
+   projections again in fresh statements under the locks. Read the T04
+   stored commitment with all five review identity fields into
+   `storedReview` as `reviewCommitment`. Verify against the newly
+   resolved projections and roll back on failure before publishing the
+   review for an administrator's decision.
+3. Before every decision and protected effect, resolve the exact review
+   independently and repeat full verification against the independently
+   read T04 row. Hold the applicable locks through the decision or
+   effect, its audit and any idempotency receipt. Missing or changed
+   evidence ends use of the review. Create a new review and decision for
+   a change to a bound fact. Keep identities and protected frames frozen
+   for exact retries and repeat the locked checks.
+4. Historical verification uses immutable original evidence and is
+   separate from operational eligibility. Require the exact approved
+   decision and current actor, reviewer, assembler and linked grants as
+   applicable. Check the current review pointer, lifecycle, expiry,
+   revocation, source access, contact and appointment eligibility,
+   authenticated frame and wrapper opening, and required signer receipts
+   at the actual operation. The T77 and T56 current-state lookups, T71
+   checks and authorized PDF validation remain required.
+
+T79 uses the Node platform SHA-256 and constant-time digest comparison
+and the existing MIT-licensed Zod dependency. The code and docs are
+AGPL-3.0-or-later. No configuration settings or dependencies are added.
