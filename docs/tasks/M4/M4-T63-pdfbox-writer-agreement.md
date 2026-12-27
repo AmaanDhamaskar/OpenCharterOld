@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T63-pdfbox-writer-agreement |
 | Base | milestone/M4 |
 | Depends on | T62, T58 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check T54 and T58 exact outputs with T40 and T62 on the same run.
 
 - in_progress — Check T54 and T58 output against the independent PDFBox reader and T40 in the pinned qualification job.
+
+- in_review — PR #458 at 011ea09. Hosted run 52079108938 passed. Independent review assigned. Check the exact writer output in both readers, seven negative controls, test confinement and cleanup.
