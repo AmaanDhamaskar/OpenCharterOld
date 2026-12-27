@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #449 at b277c6b. Hosted run 52062108980 passed. Independent review assigned. Verify checksum selection, runtime identity, licence record, cleanup and the new PDFBox job independently.
 
 - changes_requested — Round 1 on PR #449. Older curl versions can miss the transfer cap for unknown lengths.
+
+- changes_requested — Fix 1 assigned at b277c6b. Enforce the transfer bound before or during download and document it. Check CR-only manifest entries. Test both guards.
