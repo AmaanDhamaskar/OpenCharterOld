@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T109-signing-deployment-compatibility |
 | Base | milestone/M4 |
 | Depends on | T64, T87, T88, T102 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Address the T102 documentation note and qualify the effective privileges, including PUBLIC TEMP and routine execution.
 
 - in_progress — Check both supported hosting profiles and record the compatible deployment boundary for signing.
+
+- in_review — PR #495 at e920453. Hosted run 52180100063 passed. Independent review assigned. Review the same-origin ingress, effective hosting limits and deployment gates. No hosted deployment is qualified.
