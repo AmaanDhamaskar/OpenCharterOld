@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Define the standard binary storage frame and fixed SQL compatibility vector without changing authentication or existing recovery.
 
 - in_review — PR #462 at ec4c6b2. Hosted run 52085346164 passed. Independent review assigned. Check canonical encoding, whole-frame identity, ceilings, snapshots and independent authenticated recovery. T69 exercises the eventual sealed format.
+
+- in_review — APPROVE. Hosted run 52085346164 passed. Round 1 approved. Standard storage identity covers every frame byte. T69 adds cross-mode checks and T71 verifies the reference digest in PostgreSQL.
