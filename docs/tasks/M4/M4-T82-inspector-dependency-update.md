@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Carry forward both lxml exclusions and the separate ISO/IEC notice before redistribution.
 
 - in_progress — Verify the official Pillow remediation and the offline runtime inventory on both architectures. Maintain the synthetic-only boundary.
+
+- in_progress — PR #492 at fd71175. No fixed Pillow release as of 2026-12-27. Both native checks rejected release staging. Continue synthetic tests and recheck before service integration.
