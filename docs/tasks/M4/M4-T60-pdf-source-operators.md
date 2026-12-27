@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T60-pdf-source-operators |
 | Base | milestone/M4 |
 | Depends on | T50, T59 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Validate resolved drawing instructions and cumulative work before either renderer runs.
 
 - in_progress — Admit bounded drawing commands against the T59 page maps and streams. Enforce strict grammar, valid state and cumulative work across pages.
+
+- in_review — PR #463 at 5cf2a91. Hosted run 52086838190 passed. Independent review assigned. Check token parsing, stream boundaries, effective graphics state, typed resource lookups and repeated drawing limits.
