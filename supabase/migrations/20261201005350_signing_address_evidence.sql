@@ -61,7 +61,7 @@ language plpgsql
 volatile
 security invoker
 set search_path = pg_catalog, pg_temp
-as $
+as $$
 begin
   -- Use the same envelope row and lock mode as append_signing_event.
   -- The insert already holds its unique keys. Fail fast if an appender
@@ -86,7 +86,7 @@ begin
 
   return new;
 end;
-$;
+$$;
 
 revoke all on function opencharter_private.require_unambiguous_signing_address_event()
   from public, anon, authenticated, service_role, authenticator;
