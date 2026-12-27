@@ -3,23 +3,29 @@
 import { Buffer } from "node:buffer";
 import { z } from "zod";
 import { createPayloadCipher } from "./payload-cipher.ts";
+import { pdfProcessingLimits } from "./pdf/limits.ts";
 
 const formatVersion = 1;
 const domain = "opencharter:envelope-payload";
 const KiB = 1024;
-const MiB = 1024 * KiB;
+const sourcePdfLimit = pdfProcessingLimits.sourceBytesPerDocument;
+const outputPdfLimit = pdfProcessingLimits.standardBytesPerArtifact;
 
 const purposeSchema = z.enum([
   "input-pdf",
+  "normalized-pdf",
+  "seal-candidate",
   "entered-fields",
   "sealed-pdf",
   "certificate",
   "private-metadata",
 ]);
 const payloadCiphers = {
-  "input-pdf": createPayloadCipher(domain, formatVersion, 8 * MiB),
+  "input-pdf": createPayloadCipher(domain, formatVersion, sourcePdfLimit),
+  "normalized-pdf": createPayloadCipher(domain, formatVersion, outputPdfLimit),
+  "seal-candidate": createPayloadCipher(domain, formatVersion, outputPdfLimit),
   "entered-fields": createPayloadCipher(domain, formatVersion, 64 * KiB),
-  "sealed-pdf": createPayloadCipher(domain, formatVersion, 24 * MiB),
+  "sealed-pdf": createPayloadCipher(domain, formatVersion, outputPdfLimit),
   certificate: createPayloadCipher(domain, formatVersion, 256 * KiB),
   "private-metadata": createPayloadCipher(domain, formatVersion, 64 * KiB),
 } satisfies Record<z.infer<typeof purposeSchema>, unknown>;
