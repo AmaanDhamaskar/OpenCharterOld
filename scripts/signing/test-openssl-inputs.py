@@ -139,7 +139,7 @@ def exercise_inputs(work, bin_dir, server):
         result = subprocess.run(
             ["bash", BUILD, prefix, *args],
             env={**env, "OPENSSL_TEST_CURL_BANNER": banner, "OPENSSL_TEST_STALL": str(int(stall))},
-            stdin=subprocess.DEVNULL, capture_output=True, timeout=8,
+            cwd=work, stdin=subprocess.DEVNULL, capture_output=True, timeout=8,
         )
         if result.returncode != 1 or result.stdout or result.stderr != (message + "\n").encode():
             raise ControlFailure(f"OpenSSL input control did not produce its expected result. {message}")

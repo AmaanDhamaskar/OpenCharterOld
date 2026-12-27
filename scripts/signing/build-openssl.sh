@@ -44,6 +44,7 @@ download() (
   # Some libcurl versions write a chunk before checking its running byte count.
   set +o posix # Bash reports file-size limits in 1024-byte blocks in this mode.
   ulimit -f "$((bytes / 1024))" || return 1
+  trap '' XFSZ # A write at the limit fails normally without generating a core dump.
   # The outer deadline includes retries, whose last attempt can exceed --retry-max-time.
   timeout --signal=KILL "$total_seconds" curl -q --fail --silent --location \
     --proto '=https' --proto-redir '=https' --retry 2 --retry-max-time "$total_seconds" \
