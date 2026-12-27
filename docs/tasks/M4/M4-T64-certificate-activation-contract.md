@@ -1,0 +1,43 @@
+# M4-T64 Define deployment owner activation and replacement of a seal certificate
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T64-certificate-activation-contract |
+| Base | milestone/M4 |
+| Depends on | T23, T25, T37 |
+| Requirements | SIG-6, SIG-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Separate qualified certificate preparation from a recorded deployment owner decision and the per-envelope administrator authorization to seal.
+
+## Scope
+
+Documentation only. Proposed decision 0046 and docs/signing-activation.md, cross-links from docs/signing-certificates.md and docs/signing-cms.md. Reconcile decisions 0027, 0028, 0033 and 0039 through 0041. No operational commands that activate a certificate, migrations, runtime changes, actual certificates, secrets or new dependencies.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Choose a concrete offline deployment owner boundary, independent of workspace roles, with explicit confirmation of a previously qualified bundle and expected leaf pin. Describe the authenticated owner, trusted clock, deployment scope, exact company scope, monotonic version, public history, purpose and activation record for initial setup and replacement. Keep bundle and passphrase custody separate and outside Supabase. Never authorize from a prompt, an uploaded file, possession of a workspace role or a caller assertion.
+- [ ] Specify how to serialize activation, retirement and revocation against in-flight signing, recover from partial installation, detect stale or substituted configuration, and recheck the active version on each private operation and publication. Retain previously issued public verification evidence. Distinguish suitability, authorization and offline trust. Reconcile any public certificate details with privacy and company isolation.
+- [ ] Trace a synthetic setup and replacement, an unauthorized attempt, a crash and a rotation during multi-document issuance. Include expected receipts, failure states, invalidation and evidence for historical downloads. List implementation and CI tests needed before enabling access. Verify links and agreement with existing schema and certificate assumptions.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Set the owner authorization boundary before provisioning storage or signer access.
