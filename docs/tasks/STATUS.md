@@ -513,6 +513,10 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T44](M4/M4-T44-address-provenance.md) | Select signing address evidence from the trusted ingress | todo | `task/M4-T44-address-provenance` | 0 | Choose signing evidence independently from optional viewer tracking. |
 | [M4-T45](M4/M4-T45-guest-limit-concurrency.md) | Verify guest limits under simultaneous issuance and verification | todo | `task/M4-T45-guest-limit-concurrency` | 0 | Serialize workflow edits after T37. Keep fixtures private to the race harness. |
 | [M4-T46](M4/M4-T46-certificate-test-isolation.md) | Contain diagnostics and crash dumps in the certificate test suites | todo | `task/M4-T46-certificate-test-isolation` | 0 | T37 review prompted a check of T23 through T25. Apply collector-aware protections to the fixture runners. |
+| [M4-T47](M4/M4-T47-pdf-page-tree.md) | Resolve the exact ordered pages of a single PDF revision | todo | `task/M4-T47-pdf-page-tree` | 0 | Validate page identities and counts before geometry and resource admission. |
+| [M4-T48](M4/M4-T48-pdf-page-geometry.md) | Normalize clipped and rotated pages before rendering | todo | `task/M4-T48-pdf-page-geometry` | 0 | Bind upright review dimensions to real page boxes. |
+| [M4-T49](M4/M4-T49-pdf-source-structure.md) | Reject interactive and ambiguous structures in unsigned source PDFs | todo | `task/M4-T49-pdf-source-structure` | 0 | Separate whole-file source policy from the later resource and operator profile. |
+| [M4-T50](M4/M4-T50-pdf-stream-limits.md) | Bound decoded PDF streams before source rendering | todo | `task/M4-T50-pdf-stream-limits` | 0 | Enforce stream expansion budgets independently of PDF renderer behavior. |
 
 ## Local verification environment
 

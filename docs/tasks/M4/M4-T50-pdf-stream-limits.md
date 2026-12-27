@@ -1,0 +1,43 @@
+# M4-T50 Bound decoded PDF streams before source rendering
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T50-pdf-stream-limits |
+| Base | milestone/M4 |
+| Depends on | T29, T39 |
+| Requirements | SIG-1, SIG-5, SIG-6, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Reject unsupported encodings and out-of-budget stream expansion with the same rules in the browser and worker.
+
+## Scope
+
+Internal platform-neutral modules in packages/signing/src/pdf/ and focused tests. Follow decision 0028 and docs/signing-pdf.md. Keep parsing confined to isolated jobs when integrated. No package exports, new dependencies, secrets, network, process launcher, UI or production wiring. Use bounded synthetic inputs, fixed failures and no content diagnostics. Only stream admission, incremental decoding and docs/signing-pdf-streams.md. Use the T39 layout and the underlying reader snapshot. Support plain and single FlateDecode streams in the initial source subset, using verified built-in platform APIs. No external decoders or resource interpretation.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Walk every actual stream, including otherwise unused objects. Check bounded raw and decoded per-stream and aggregate byte and work limits before delivering bytes. Process one stream at a time with bounded input chunks, output accounting, cleanup and cancellation. Reject extra filters, predictors and unsupported parameters. Require complete valid compressed framing with no ignored suffix, truncation or concatenated stream. Report unavailability safely if the required platform semantics are absent.
+- [ ] Ensure partial work is never accepted as successful admission. Document concrete ceilings, how to discard failed output, allocation and runtime assumptions, reuse budgets and required isolated browser and worker checks. Keep page content parsing, image validation, cumulative drawing work and renderer agreement separate.
+- [ ] Use actual synthetic stream payloads and T39 layouts for boundaries, multiple streams, malformed data, high expansion, extra members and trailing bytes, unsupported filters and parameters, cancellation, and fixed failures. Include a bounded way to test near-limit behavior without excessive CI allocations.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Enforce stream expansion budgets independently of PDF renderer behavior.
