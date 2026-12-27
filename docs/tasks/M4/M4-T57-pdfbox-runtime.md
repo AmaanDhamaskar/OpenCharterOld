@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T57-pdfbox-runtime |
 | Base | milestone/M4 |
 | Depends on | T53, T45 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Prepare a keyless verifier runtime with fixed artifacts and explicit notices.
+
+- in_progress — Qualify the independent pinned keyless PDFBox runtime and notices in its own job. Propose decision 0045.
