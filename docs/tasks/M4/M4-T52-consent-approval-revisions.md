@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T52-consent-approval-revisions |
 | Base | milestone/M4 |
 | Depends on | T27, T51 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Keep a pending Governance approval distinct from an administrator’s authorization to send.
 
 - in_progress — Store the exact pending Governance approval and revision before binding T55 requirements. Follow the T51 membership lock order and propose decision 0044.
+
+- in_review — PR #447 at 253b421. Hosted run 52057774435 passed. Independent review assigned. Verify append-only approval and grant history, current state selection, withdrawal and all tenant protections. T55 source details have been split into T65 and T66.
