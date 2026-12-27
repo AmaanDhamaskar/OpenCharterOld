@@ -43,5 +43,3 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Require exact whole-file coverage around the T19 reservation.
 
 - in_progress — Verify exact complete ByteRange and reservation boundaries. When testing stream spans, require the empty span to exist in the T39 regression as well. Keep independent CMS and trust checks separate.
-
-- in_progress — Check the complete current-file seal and require the T39 regression to find the empty stream span at its exact serialized location.
