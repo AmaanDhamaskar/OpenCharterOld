@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T40-pdf-seal-coverage |
 | Base | milestone/M4 |
 | Depends on | T19, T39 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Require exact whole-file coverage around the T19 reservation.
 
 - in_progress — Verify exact complete ByteRange and reservation boundaries. When testing stream spans, require the empty span to exist in the T39 regression as well. Keep independent CMS and trust checks separate.
+
+- in_review — PR #435 at 0e3f4af. Hosted run 52031008522 passed. Independent review assigned. Check signature resolution, exact current-file coverage and separate hash measurements.
