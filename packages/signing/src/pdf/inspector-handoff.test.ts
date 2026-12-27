@@ -278,9 +278,8 @@ it("rejects forged, changed, reordered and unsupported admissions", async () => 
     { success: true, mode: "standard", documents: [] },
     admission,
   ]) {
-    expect(() =>
-      createPdfInspectorHandoff(forged, projection, review),
-    ).toThrow(invalid);
+    const open = () => createPdfInspectorHandoff(forged, projection, review);
+    expect(open).toThrow(invalid);
   }
   const copiedReview = { ...review };
   expect(() =>
