@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { checkDocumentGrants } from "../document-grants.ts";
 import { readPdfLayout } from "./layout.ts";
 import { PdfLayoutError } from "./layout-syntax.ts";
 import {
@@ -70,10 +71,15 @@ type SourceAdmission = AdmittedSourceSet | FailedSourceAdmission;
 
 const admittedSets = new WeakMap<
   object,
-  { review: ReviewedPlan; signal?: AbortSignal }
+  { review: ReviewedPlan; reviewState: string; signal?: AbortSignal }
 >();
 
-/** Only the completed result, checked review and original job qualify. */
+function checkedReviewState(review: ReviewedPlan): string | undefined {
+  const checked = checkDocumentGrants(review);
+  return checked.success ? JSON.stringify(checked.review) : undefined;
+}
+
+/** Only the completed result, unchanged checked review and original job qualify. */
 export function isAdmittedPdfSourceSet(
   input: unknown,
   review: ReviewedPlan,
@@ -83,7 +89,12 @@ export function isAdmittedPdfSourceSet(
     input !== null && typeof input === "object"
       ? admittedSets.get(input)
       : undefined;
-  return job !== undefined && job.review === review && job.signal === signal;
+  return (
+    job !== undefined &&
+    job.review === review &&
+    job.signal === signal &&
+    job.reviewState === checkedReviewState(review)
+  );
 }
 
 function fail(code: FailureCode): SourceAdmission {
@@ -253,8 +264,14 @@ export async function admitPdfSourceSet(
 
   let expected: PdfSet;
   let snapshots: Blob[];
+  let reviewState: string;
   try {
-    const checked = matchReviewedPdfSet(projection, review);
+    const checkedReview = checkDocumentGrants(review);
+    if (!checkedReview.success) {
+      return fail("review_mismatch");
+    }
+    reviewState = JSON.stringify(checkedReview.review);
+    const checked = matchReviewedPdfSet(projection, checkedReview.review);
     if (!checked.success) {
       return fail(checked.code);
     }
@@ -329,7 +346,7 @@ export async function admitPdfSourceSet(
       totalPages,
       totalPixels,
     });
-    admittedSets.set(admitted, { review, signal });
+    admittedSets.set(admitted, { review, reviewState, signal });
     return admitted;
   } catch (error) {
     return admissionFailure(error, signal);
