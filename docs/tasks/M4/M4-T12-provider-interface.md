@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T12-provider-interface |
 | Base | milestone/M4 |
 | Depends on | T01, T02 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Define the provider boundary without enabling external services.
+
+- in_progress — Specify the internal provider operations and fake-backed retry and recovery tests. Keep all authority and final decisions local.
