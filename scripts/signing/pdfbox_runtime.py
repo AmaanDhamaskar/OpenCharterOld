@@ -93,16 +93,32 @@ def require_tool(name, command):
     return Path(path).resolve()
 
 
-def run_tool(command, work, seconds, failure, expected=0):
+def run_tool(command, work, seconds, failure, expected=0, *, capture_stdout=False):
     env = {"HOME": str(work), "TMPDIR": str(work), "LC_ALL": "C", "TZ": "UTC"}
     try:
         result = subprocess.run(
             command, cwd=work, env=env, timeout=seconds,
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            stdout=subprocess.PIPE if capture_stdout else subprocess.DEVNULL,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise QualificationFailure(failure) from error
     if result.returncode != expected:
+        raise QualificationFailure(failure)
+    return result.stdout
+
+
+def require_curl_version(curl, work):
+    failure = "PDFBox qualification requires curl and libcurl 8.4.0 or later."
+    banner = run_tool([curl, "-q", "--version"], work, 5, failure, capture_stdout=True)
+    versions = re.match(
+        rb"curl (\d{1,3}\.\d{1,3}\.\d{1,3}) \([^\r\n]+\) "
+        rb"libcurl/(\d{1,3}\.\d{1,3}\.\d{1,3})(?=\s|$)",
+        banner,
+    )
+    if versions is None or any(
+        tuple(map(int, version.split(b"."))) < (8, 4, 0) for version in versions.groups()
+    ):
         raise QualificationFailure(failure)
 
 
@@ -146,7 +162,10 @@ def check_jar_identity(path, pin):
         f"groupId={pin.group}" not in identity
         or f"artifactId={pin.artifact}" not in identity
         or f"version={pin.version}" not in identity
-        or re.search(rb"^class-path[ \t]*:", manifest, re.IGNORECASE | re.MULTILINE)
+        or any(
+            re.match(rb"class-path[ \t]*:", line, re.IGNORECASE)
+            for line in manifest.splitlines()
+        )
         or not all(notices)
     ):
         raise QualificationFailure(message)
@@ -216,6 +235,7 @@ def smoke(javac, jre, jars, java_arch, work):
 
 
 def install_and_smoke(curl, javac, work, architecture):
+    require_curl_version(curl, work)
     release_arch, java_arch, jre_hash = architecture
     archive = f"OpenJDK21U-jre_{release_arch}_linux_hotspot_{JRE_VERSION.replace('+', '_')}.tar.gz"
     jre_archive = download(curl, work, archive, f"{TEMURIN}/{archive}", jre_hash, 80 * MIB)

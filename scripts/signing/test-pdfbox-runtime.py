@@ -52,6 +52,33 @@ class PdfBoxRuntimeTests(unittest.TestCase):
                 ):
                     runtime.require_tool(tool, tool)
 
+    def test_curl_and_libcurl_version_gate(self):
+        architecture = runtime.ARCHITECTURES["x86_64"]
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+            runtime.subprocess, "run"
+        ) as run, patch.object(runtime, "download") as download:
+            work = Path(directory)
+            run.return_value.returncode = 0
+            for banner in (
+                b"curl 8.3.0 (test-linux) libcurl/8.4.0 TLS\n",
+                b"curl 8.4.0 (test-linux) libcurl/8.3.0 TLS\n",
+                b"curl 8.4.0 (test-linux) libcurl/unknown\n",
+            ):
+                with self.subTest(banner=banner), self.assertRaisesRegex(
+                    runtime.QualificationFailure, r"requires curl and libcurl 8\.4\.0 or later"
+                ):
+                    run.return_value.stdout = banner
+                    runtime.install_and_smoke("curl", "javac", work, architecture)
+
+            download.assert_not_called()
+            for version in (b"8.4.0", b"8.10.1"):
+                with self.subTest(version=version):
+                    run.return_value.stdout = b"curl %s (test-linux) libcurl/%s TLS\n" % (version, version)
+                    runtime.require_curl_version("curl", work)
+            self.assertEqual(run.call_args.args[0], ["curl", "-q", "--version"])
+            self.assertEqual(run.call_args.kwargs["stdout"], subprocess.PIPE)
+            self.assertEqual(run.call_args.kwargs["stderr"], subprocess.DEVNULL)
+
     def test_wrong_archive_or_jar_is_rejected_before_use(self):
         architecture = runtime.ARCHITECTURES["x86_64"]
         sample = b"synthetic tampered download"
@@ -69,9 +96,11 @@ class PdfBoxRuntimeTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory, patch.object(
             runtime, "run_tool", side_effect=write_download
-        ), patch.object(runtime, "extract_jre") as extract, patch.object(
-            runtime, "check_jar_identity"
-        ) as identify, patch.object(runtime, "smoke") as smoke:
+        ), patch.object(runtime, "require_curl_version"), patch.object(
+            runtime, "extract_jre"
+        ) as extract, patch.object(runtime, "check_jar_identity") as identify, patch.object(
+            runtime, "smoke"
+        ) as smoke:
             for selected, artifact in checks:
                 with self.subTest(artifact=artifact), self.assertRaisesRegex(
                     runtime.QualificationFailure, f"{artifact} SHA-256 mismatch"
@@ -90,18 +119,24 @@ class PdfBoxRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             jar_path = Path(directory) / pin.filename
             properties = f"META-INF/maven/{pin.group}/{pin.artifact}/pom.properties"
-            for version, manifest_extra, include_notice, accepted in (
-                (pin.version, "", True, True),
-                ("0.0.0", "", True, False),
-                (pin.version, "Class-Path: unexpected.jar\n", True, False),
-                (pin.version, "", False, False),
+            for version, line_end, attribute, include_notice, accepted in (
+                (pin.version, "\n", "", True, True),
+                (pin.version, "\r", "Synthetic-Attribute: permitted", True, True),
+                ("0.0.0", "\n", "", True, False),
+                (pin.version, "\n", "Class-Path: unexpected.jar", True, False),
+                (pin.version, "\r\n", "Class-Path: unexpected.jar", True, False),
+                (pin.version, "\r", "cLaSs-PaTh: unexpected.jar", True, False),
+                (pin.version, "\n", "", False, False),
             ):
-                with self.subTest(version=version, manifest=manifest_extra, notice=include_notice):
+                with self.subTest(
+                    version=version, line_end=line_end, attribute=attribute, notice=include_notice
+                ):
                     with zipfile.ZipFile(jar_path, "w") as jar:
                         jar.writestr(
                             properties, f"groupId={pin.group}\nartifactId={pin.artifact}\nversion={version}\n"
                         )
-                        jar.writestr("META-INF/MANIFEST.MF", f"Manifest-Version: 1.0\n{manifest_extra}\n")
+                        manifest = line_end.join(("Manifest-Version: 1.0", attribute, "", ""))
+                        jar.writestr("META-INF/MANIFEST.MF", manifest)
                         jar.writestr(f"META-INF/LICENSE{pin.notice_suffix}", "synthetic-license")
                         if include_notice:
                             jar.writestr(f"META-INF/NOTICE{pin.notice_suffix}", "synthetic-notice")

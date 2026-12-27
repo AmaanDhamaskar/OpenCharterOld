@@ -72,10 +72,17 @@ the exact archive bytes before extraction.
 
 ## Repeat the qualification
 
-Use a Linux glibc host with Python 3.12 or later, curl with TLS support, and a
-trusted JDK compiler that supports `--release 21`. The installed host JDK only
-compiles the synthetic probe. Its classes run with the freshly verified
-Temurin JRE. Leave `javac` on `PATH` or pass its path with `--javac`.
+Use a Linux glibc host with Python 3.12 or later and a trusted JDK compiler
+that supports `--release 21`. Use a TLS-enabled curl with both curl and
+libcurl at version 8.4.0 or later. The installer checks both versions before
+downloading.
+Starting with 8.4.0, curl enforces `--max-filesize` during a transfer even when
+the response size is unknown in advance.
+[curl manual](https://curl.se/docs/manpage.html#--max-filesize)
+
+The installed host JDK compiles the synthetic probe. Its classes run with the
+freshly verified Temurin JRE. Leave `javac` on `PATH` or pass its path with
+`--javac`.
 
 ```bash
 python3 -I scripts/signing/pdfbox_runtime.py
@@ -86,10 +93,12 @@ The installer bounds HTTPS transfers and subprocess wall time. It stages in a
 private, disposable directory under `/tmp` by default. To use another directory
 outside the repository, supply the existing parent with `--work-parent`. The
 compiler and smoke run with an allowlisted environment and use private working,
-user home and temporary directories. JVM performance data files are disabled. Subprocess output stays suppressed. An unsuccessful step or failed cleanup
+user home and temporary directories. JVM performance data files are disabled.
+Subprocess output stays suppressed. An unsuccessful step or failed cleanup
 returns failure. Negative controls cover unsupported hosts, absent tools,
-tampered downloads, unexpected classpath metadata, wrong JVM identity or JAR
-origin, child environment and timeout handling, and scratch cleanup.
+unsupported curl and libcurl versions, tampered downloads, manifest classpath
+entries with LF, CRLF or CR line endings, wrong JVM identity or JAR origin,
+child environment and timeout handling, and scratch cleanup.
 
 The dedicated read-only `pdfbox` job runs on GitHub's Ubuntu 24.04 x86-64 hosted
 image with a pinned checkout, disabled credential persistence and no signer
