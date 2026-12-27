@@ -4,6 +4,7 @@ declare
   runner constant name := session_user;
   runner_role constant name := current_user;
   original_path constant text := current_setting('search_path');
+  original_row_security constant text := current_setting('row_security');
   original_claims constant text := current_setting('request.jwt.claims', true);
   original_company constant text := current_setting('opencharter.signing_company', true);
   home constant uuid := 'c1020000-0000-4000-8000-000000000001';
@@ -47,6 +48,7 @@ begin
       raise exception 'Signing role qualification requires PostgreSQL 17';
     end if;
 
+    set local row_security = on;
     stage := 'ACL inventory';
     create role oc_t102_call nologin nosuperuser nocreatedb nocreaterole noreplication noinherit nobypassrls;
     create schema oc_t102;
@@ -457,12 +459,15 @@ begin
     exception when insufficient_privilege then
       null;
     end;
+    stage := 'foreign parent';
     if oc_t102.accept(pg_catalog.convert_to(away_selector::text || '1', 'UTF8')) is distinct from 'denied' then
       raise exception 'Signing role qualification allowed a foreign parent';
     end if;
+    stage := 'rollback after native check';
     if oc_t102.accept(failed_call) is distinct from 'write_rejected' then
       raise exception 'Signing role qualification allowed a rejected write';
     end if;
+    stage := 'valid scoped command';
     if oc_t102.accept(good_call) is distinct from 'accepted' then
       raise exception 'Signing role qualification denied the scoped command';
     end if;
@@ -513,6 +518,7 @@ begin
     or exists (select 1 from pg_roles where rolname::text = any (fixture_roles))
     or current_user <> runner_role or session_user <> runner
     or current_setting('search_path') is distinct from original_path
+    or current_setting('row_security') is distinct from original_row_security
     -- A custom GUC first introduced by set_config can remain registered as an empty placeholder.
     or nullif(current_setting('request.jwt.claims', true), '') is distinct from nullif(original_claims, '')
     or nullif(current_setting('opencharter.signing_company', true), '') is distinct from nullif(original_company, '')

@@ -86,12 +86,22 @@ both the write and context inside its handler. The harness reports only fixed ou
 checks fixture roles, schema and local settings after its independent rollback.
 
 Changing the effective role for a test leaves the authenticated `session_user` intact. The
-harness uses PostgreSQL's superuser-authenticated `SET LOCAL SESSION AUTHORIZATION` capability
-only on the already-isolated test connection to emulate NOLOGIN identities. If the runner
-lacks this capability, the SQL reports the precise blocker and rolls back the ACL inventory.
-A successful lane proof requires the distinct fixture pass notice. Use the runner's installed
-privileges and keep role escalation outside the qualification.
+fixture uses PostgreSQL's superuser-authenticated `SET LOCAL SESSION AUTHORIZATION` capability
+to emulate NOLOGIN identities. Ordinary Supabase demotes its `postgres` role. This connection
+can inventory effective ACLs but PostgreSQL rejects an attempt to change its authenticated
+session identity. The suite reports the limitation and rolls back the inventory fixture using
+the installed privileges.
+[Supabase PostgreSQL initialization](https://github.com/supabase/postgres/blob/3ab4bcf9774e6c7378e79bab369e3326e1862a01/migrations/db/migrations/10000000000000_demote-postgres.sql) ·
 [PostgreSQL session authorization](https://www.postgresql.org/docs/17/sql-set-session-authorization.html)
+
+The required CI proof runs the same SQL on the pinned PostgreSQL image with the race harness's
+network-free, disposable `initdb` cluster. Its local initialization principal can emulate the
+synthetic NOLOGIN identities. The harness requires the fixture's completed proof and
+independent rollback notice. The ordinary Supabase inventory remains the evidence for that
+stack's ACLs. A runtime sign-in and cross-transaction reuse on a physical connection require
+their own qualification.
+[Image provenance](decisions/0064-postgres-race-image-identity.md) ·
+[CI check](../.github/workflows/verify.yml)
 
 ## Before production migrations
 
