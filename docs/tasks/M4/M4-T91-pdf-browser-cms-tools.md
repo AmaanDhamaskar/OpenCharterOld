@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T91-pdf-browser-cms-tools |
 | Base | milestone/M4 |
 | Depends on | T03, T37, T41, T90 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Resolve the browser verifier after the PDF.js task releases the package manifest and lockfile.
 
 - in_progress — Qualify browser CMS verification inputs under the existing lock and licence policy. No private keys or production verifier.
+
+- in_review — PR #494 at 691230c. Hosted run 52177716422 passed. Independent review assigned. Both native CMS jobs passed in run 52177716439. Qualify npm stable pkijs 4.0.1 with asn1js 4.1.0 as development inputs.
