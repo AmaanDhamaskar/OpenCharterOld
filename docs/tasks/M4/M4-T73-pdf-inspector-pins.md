@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #469 at e3d9f7a. Hosted run 52101347074 passed. Independent review assigned. Round 2 checks lxml notices and qualification on both architectures in run 52101347070.
 
 - changes_requested — Round 2 on PR #469. The Pillow native inventory needs Raqm, FriBiDi loader, possible host library and zlib implementation evidence for both wheels.
+
+- changes_requested — Fix 2 assigned at e3d9f7a. Verify both architectures, native component licences and redistribution terms against the actual artifacts and upstream sources.
