@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T82-inspector-dependency-update |
 | Base | milestone/M4 |
 | Depends on | T73, T74 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Verify the official Pillow remediation and the offline runtime inventory on both architectures. Maintain the synthetic-only boundary.
 
 - in_progress — PR #492 at fd71175. No fixed Pillow release as of 2026-12-27. Both native checks rejected release staging. Continue synthetic tests and recheck before service integration.
+
+- in_review — PR #492 at fd71175. Hosted run 52172281171 passed. Independent review assigned. Both native checks reject the affected lock. Review the fallback and the separate synthetic qualifications.
