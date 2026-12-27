@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T59-pdf-source-resources |
 | Base | milestone/M4 |
 | Depends on | T47, T49, T50 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Classify source resources before accepting any page drawing commands.
 
 - in_progress — Resolve page content, images and fonts from the exact validated layout and admitted streams. Reject conflicting roles and bound cumulative work.
+
+- in_review — PR #460 at 1ff0699. Hosted run 52082062940 passed. Independent review assigned. Check all stream roles, overridden resources, image and shared page accounting, supported fonts and fixed failures.
