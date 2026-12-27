@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 17e31ca. Require an absent Parent on the serialized page tree root. Test self-reference and clarify when to add the sealed marker.
 
 - in_review — PR #446 at 1218a2b. Hosted run 52058574523 passed. Independent review assigned. Round 2 covers the full freeze helper and the added root Parent rejection, regression and sealed marker documentation.
+
+- in_review — APPROVE. Hosted run 52058574523 passed. Round 2 approved. Freeze one candidate with exact coverage. Root Parent references fail, including the synthetic cycle.
