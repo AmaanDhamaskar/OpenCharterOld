@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T54-pdf-blank-candidate |
 | Base | milestone/M4 |
 | Depends on | T40, T53 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #446 at 1218a2b. Hosted run 52058574523 passed. Independent review assigned. Round 2 covers the full freeze helper and the added root Parent rejection, regression and sealed marker documentation.
 
 - in_review — APPROVE. Hosted run 52058574523 passed. Round 2 approved. Freeze one candidate with exact coverage. Root Parent references fail, including the synthetic cycle.
+
+- done — PR #446 squash-merged at 5da2c44. Round 2 approved. Freeze one candidate with exact coverage. Root Parent references fail, including the synthetic cycle.
