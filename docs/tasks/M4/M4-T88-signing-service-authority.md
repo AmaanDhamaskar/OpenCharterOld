@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T88-signing-service-authority |
 | Base | milestone/M4 |
 | Depends on | T10, T12, T13, T42, T51, T56, T71, T77, T79, T87 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Base the private transaction boundary on the reviewed T79 commitment and T87 diagnostic controls.
 
 - todo — Carry T87’s logging cross-reference into the transaction design and specify the required driver and session qualification.
+
+- in_progress — Define the private service and database transaction boundary using T79 and T87. Keep service access disabled pending qualification.
