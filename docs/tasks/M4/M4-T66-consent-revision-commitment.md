@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T66-consent-revision-commitment |
 | Base | milestone/M4 |
 | Depends on | T52, T55, T65, T27 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #464 at b32b041. Hosted run 52091696063 passed. Independent review assigned. Round 2 checks malformed scalars, the T52 identity invariants, independent vectors and all criteria.
 
 - in_review — APPROVE. Hosted run 52091696063 passed. Round 2 approved. Fixed errors and distinct approval, subject and revision IDs verified alongside both consent commitment vectors.
+
+- done — PR #464 squash-merged at 4695ba3. Round 2 approved. Fixed errors and distinct approval, subject and revision IDs verified alongside both consent commitment vectors.
