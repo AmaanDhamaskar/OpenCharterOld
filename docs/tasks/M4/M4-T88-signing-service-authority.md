@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T88-signing-service-authority |
 | Base | milestone/M4 |
 | Depends on | T10, T12, T13, T42, T51, T56, T71, T77, T79, T87 |
@@ -67,3 +67,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 3 on PR #482. No scoped receipt writer or recovery reader before full guest authorization.
 
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I checked the five-file diff and the metering grants at b4b35b5. They permit the counter changes but omit the receipt path. The fifth failure closes normal verification, so lost-commit recovery needs separate authority. Reassign only that gap on PR #482.
+
+- in_review — PR #482 at 6af1b98. Hosted run 52152520798 passed. Independent review assigned. Round 4 covers preauthorization receipt permissions and recovery after the fifth failed code or lost session reply.
