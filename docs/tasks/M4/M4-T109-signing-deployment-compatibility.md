@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at e920453. Fix 1. Resolve both blockers and account for the complete Vault upload request in the maximum-source test.
 
 - in_review — PR #495 at cc4c9e4. Hosted run 52184205373 passed. Independent review assigned. Round 2 covers the Vercel upload and response limits, maximum Vault request and T64 transition timing.
+
+- in_review — APPROVE. Hosted run 52184205373 passed. Round 2 approved. Use the same-origin broker before Vercel and require separate operator qualification. The 20 MiB request beta cannot cover 25 MiB.
