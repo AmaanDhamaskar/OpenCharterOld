@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at c3490b5. Fix 1 assigned at c3490b5. Validate results per method and test a separate recorded revocation decision on initial use and replay.
 
 - in_review — PR #468 at c86cf5d. Hosted run 52100548120 passed. Independent review assigned. Round 2 checks method-specific results and separate revocation authority.
+
+- in_review — APPROVE. Hosted run 52100548120 passed. Round 2 approved. Opaque provider contract with method-specific results and independent revocation approval in the fake.
