@@ -70,7 +70,14 @@ export async function freezeWriterAgreementCandidate(
   const coverage = await verifyCandidatePdfSealCoverage(reader);
   assert.deepEqual(coverage, frozen.coverage);
   assert(decoyObject.stream.end < coverage.reservation.start);
-  return { frozen, pdf, coverage, decoyObject, layout };
+  return {
+    frozen,
+    pdf,
+    coverage,
+    decoyObject,
+    markerStart: decoyObject.stream.start,
+    layout,
+  };
 }
 
 export function appendWriterAgreementRevision(
@@ -89,7 +96,7 @@ export function appendWriterAgreementRevision(
 }
 
 async function author(mode: "standard" | "sealed", pageCount: number) {
-  const { frozen, pdf, coverage, decoyObject, layout } =
+  const { frozen, pdf, coverage, decoyObject, markerStart, layout } =
     await freezeWriterAgreementCandidate(mode, pageCount);
   // These are synthetic DER sequences, used solely at the token layout boundary.
   const validatedDer = Uint8Array.of(0x30, 3, 2, 1, 0xaa + pageCount);
@@ -142,7 +149,7 @@ async function author(mode: "standard" | "sealed", pageCount: number) {
     candidate: { pdf, coverage },
     filled: { pdf: filled, coverage: filledCoverage },
     decoyObject,
-    markerStart: decoyObject.stream.start,
+    markerStart,
     issuer,
     layout,
     receipt,

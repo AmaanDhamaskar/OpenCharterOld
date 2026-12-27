@@ -164,10 +164,11 @@ def test_writer_pipe(work):
 
 def issue(cms, prefix, work, digest, run):
     build_env = {**isolation.BUILD_ENV, **runtime.tool_environment(work)}
-    runtime.run_tool(
+    qualified = pipe_result(
         ["/bin/bash", DIRECTORY / "verify-openssl.sh", prefix],
-        work, 30, "A qualified OpenSSL prefix is required.",
+        None, (), work, build_env, MAX_DIAGNOSTICS,
     )
+    require(qualified.returncode == 0, "A qualified OpenSSL prefix is required.")
     fixture = work / "cms-receipt-fixture"
     sources = ["bundle-inspection.c", "certificate-policy.c", "cms-qualification.c"]
     result = pipe_result([
