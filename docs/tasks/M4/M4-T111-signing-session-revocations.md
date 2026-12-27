@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T111-signing-session-revocations |
 | Base | milestone/M4 |
 | Depends on | T51, T87, T88, T95 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Serialize after 05430. Keep logout evidence independent of mutable Auth rows.
 
 - in_progress — Add migration 05440 for signing-specific member revocation and live session checks. Keep runtime access disabled.
+
+- in_review — PR #496 at 077bfcb. Hosted run 52183053549 passed. Independent review assigned. Review 05440 and the deny-only revocation lookup. Activation needs the protected T88 context and scoped visibility proof.
