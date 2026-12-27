@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T79-envelope-review-commitment |
 | Base | milestone/M4 |
 | Depends on | T56, T66, T71, T77, T78 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #477. The new test exercises only the version byte. Independent marker coverage is missing.
 
 - changes_requested — Fix 2 assigned at eb33ca6. Exercise each of the four marker bytes and the version independently in both modes. Keep correct frame digests and require rejection from both entry points.
+
+- in_review — PR #477 at 4ab7c12. Hosted run 52132878007 passed. Independent review assigned. Round 3. Ten independent marker and format version regressions across both modes.
