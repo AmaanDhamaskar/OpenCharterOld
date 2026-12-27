@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T41-issuance-evidence |
 | Base | milestone/M4 |
 | Depends on | T19, T11, T40, T58 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Compare the exact T40 measurements with independent release and issuance records. Use two T58 tokens from the same T54 candidate.
 
 - in_review — PR #470 at 0798138. Hosted run 52104968498 passed. Independent review assigned. Check the three measured digests against the independent authorized projections in both modes.
+
+- changes_requested — Round 1 on PR #470. Mode tests reject malformed evidence before reaching the mode comparisons.
