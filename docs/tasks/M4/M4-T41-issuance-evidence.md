@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T41-issuance-evidence |
 | Base | milestone/M4 |
 | Depends on | T19, T11, T40, T58 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #470 at 5f8f3d8. Hosted run 52109548426 passed. Independent review assigned. Round 2 checks three individually valid substitutions against both complete controls.
 
 - in_review — APPROVE. Hosted run 52109548426 passed. Round 2 approved. Exact issuance comparison rejects substitutions across modes and different tokens with identical coverage and leaf. T81 adds real CMS checks.
+
+- done — PR #470 squash-merged at c43c618. Round 2 approved. Exact issuance comparison rejects substitutions across modes and different tokens with identical coverage and leaf. T81 adds real CMS checks.
