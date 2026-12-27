@@ -68,12 +68,17 @@ job must supply the exact frame emitted from the successful
 count and remaining budget. Pass the returned budget to the next slot after
 releasing the current frame. Discard the complete set if any slot fails.
 
-The check compares the single classic xref and serialized object envelopes
-against qpdf's live xref. It opens the same source bytes with recovery disabled
-and preserves the serialized page tree by disabling qpdf's promotion of
-inherited attributes. It rejects encryption, linearization, parser warnings,
-syntax issues and objects outside the static profile. It walks the page tree, checks qpdf
-page order, validates four direct numbers in every declared box and compares
+Before calling pikepdf, the check validates a single bounded classic xref, a
+closed trailer and the serialized object envelopes on the exact source bytes.
+Only Size, Root, Info and ID are permitted trailer fields. It opens the source
+with recovery and xref streams disabled, then compares native xref identities
+and offsets and checks the trailer against the serialized layout. The inspector
+preserves the serialized page tree by disabling qpdf's promotion of inherited
+attributes. It rejects encryption, linearization, parser warnings, syntax issues
+and objects outside the static profile. The verified xref and serialized
+values distinguish detached literal nulls from missing objects or indirect
+references when pikepdf returns Python `None`. The inspector walks the page tree,
+checks qpdf page order, validates four direct numbers in every declared box and compares
 exact clipped geometry at 144 DPI using the effective boxes. It checks ordered
 contents with repetitions, page-local font and image bindings using decoded name
 bytes, and every stream, including images declared in shadowed resources. It
@@ -87,8 +92,10 @@ expansion before qpdf decodes streams or examines page content syntax.
 The two native T74 lanes run the real synthetic T61 frames through agreement
 and exercise malformed shadowed boxes, high reuse of a shared ProcSet array,
 shared font definitions and a shared font name dictionary near the T61 resource
-limit, altered claims, source changes, syntax warnings, active content, extra
-revisions and invalid transport. Failures return
+limit, detached literal nulls and nested direct nulls, disallowed detached
+references, altered claims, source changes, syntax warnings, active content,
+extra revisions and invalid transport. Inert xref and trailer denials also
+assert that the native open call is never reached. Failures return
 `pdf_inspector_unavailable` without PDF content, identifiers or parser text.
 Use the qualification workflow's existing configuration and pinned offline
 runtime. This check adds no dependencies or deployment settings. The new code

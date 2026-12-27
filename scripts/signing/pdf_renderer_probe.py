@@ -359,13 +359,15 @@ def main():
             require(
                 len(sys.argv) == 3
                 and sys.argv[1] == "--frame-control"
-                and sys.argv[2] in ("0", "1", "2", "3", "4"),
+                and sys.argv[2] in ("0", "1", "2", "3", "4", "5"),
                 "frame_control",
             )
-            from pdf_inspector_frame_controls import check_frame_control, check_shared_resources
+            from pdf_inspector_frame_controls import check_detached_values, check_frame_control, check_shared_resources
 
             if sys.argv[2] in ("2", "3", "4"):
                 check_shared_resources(sys.stdin.buffer, require)
+            elif sys.argv[2] == "5":
+                check_detached_values(sys.stdin.buffer, require)
             else:
                 check_frame_control(sys.stdin.buffer, int(sys.argv[2]), require)
             print("Offline PDF inspector frame control passed.")

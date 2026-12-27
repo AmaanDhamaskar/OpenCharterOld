@@ -6,6 +6,8 @@ import { inspectorControlSet } from "../../packages/signing/src/pdf/inspector-ha
 import { createPdfInspectorHandoff } from "../../packages/signing/src/pdf/inspector-handoff.ts";
 import { admitPdfSourceSet } from "../../packages/signing/src/pdf/source-admission.ts";
 
+const detachedArray = "[null [null (1 0 R) <6e756c6c> /null] << >> false 0]";
+
 function shadowedSource(
   resources,
   shared = [],
@@ -72,12 +74,12 @@ function resourceControl(index) {
       ? shadowedSource(Array(8).fill(`/Font ${fontMap}`), [font])
       : shadowedSource(Array(8).fill("/Font 5 0 R"), [fontMap]);
   }
-  return shadowedSource([""]);
+  return shadowedSource([""], index === "5" ? ["null", detachedArray] : []);
 }
 
 try {
   const [index = "0", ...extra] = process.argv.slice(2);
-  if (extra.length !== 0 || !["0", "1", "2", "3", "4"].includes(index)) {
+  if (extra.length !== 0 || !["0", "1", "2", "3", "4", "5"].includes(index)) {
     throw new Error("invalid_fixture_index");
   }
   const { projection, review, sources } = inspectorControlSet();
@@ -97,6 +99,19 @@ try {
       const denial = await admitPdfSourceSet(projection, review, sources);
       if (denial.success || denial.code !== "invalid_document") {
         throw new Error("invalid_shadowed_box_control");
+      }
+    }
+  }
+  if (index === "5") {
+    for (const detached of [
+      ["6 0 R", detachedArray],
+      ["null", "[null [5 0 R]]"],
+      ["null", "[null [99 0 R]]"],
+    ]) {
+      setSecondSource(shadowedSource([""], detached));
+      const denial = await admitPdfSourceSet(projection, review, sources);
+      if (denial.success || denial.code !== "invalid_document") {
+        throw new Error("invalid_detached_reference_control");
       }
     }
   }

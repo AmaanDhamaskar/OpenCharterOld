@@ -78,7 +78,7 @@ grep -Fx 'Offline renderer identity, limits, strict inspection, Base 14 glyph ma
 printf 'Qualified the offline renderer on native Linux %s.\n' "$architecture"
 
 if [[ -n "$node" ]]; then
-  for control in 0 1 2 3 4; do
+  for control in 0 1 2 3 4 5; do
     if ! timeout --kill-after=3s 20s env -i PATH=/usr/bin:/bin \
         "$node" "$source_dir/pdf-inspector-fixtures.mjs" "$control" 2>/dev/null |
         run_probe "$scratch/frame.log" "$scratch/cid-$control" yes --frame-control "$control"; then

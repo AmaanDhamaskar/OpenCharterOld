@@ -5,7 +5,10 @@ from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
 from io import BytesIO, StringIO
 import re
+from unittest.mock import patch
 from zlib import compress
+
+import pikepdf
 
 from pdf_inspector_agreement import inspect_frame
 from pdf_inspector_frame import Frame, FrameBudget, Page, Stream, read_frame
@@ -169,6 +172,65 @@ def bind_source(frame, source):
     return put(frame[:offset], 16, len(source), 4)[:24] + sha256(source).digest() + frame[56:offset] + source
 
 
+def check_detached_values(channel, require):
+    frame = channel.read(4097)
+    require(0 < len(frame) <= 4096, "detached_fixture_size")
+    decoded = decode(BytesIO(frame), 1)
+    require(isinstance(decoded, Frame) and decoded.objects == (1, 2, 3, 4, 5, 6), "detached_frame")
+
+    def inspect(candidate):
+        return inspect_frame(
+            BytesIO(candidate), expected_ordinal=1, expected_document_count=2, remaining=FrameBudget(),
+        )
+
+    diagnostics = StringIO()
+    with redirect_stderr(diagnostics), redirect_stdout(diagnostics):
+        with patch.object(pikepdf, "open", wraps=pikepdf.open) as native:
+            require(inspect(frame) == decoded.remaining, "agreement_detached_nulls")
+            require(
+                native.call_count == 1 and native.call_args.kwargs.get("ignore_xref_streams") is True,
+                "agreement_classic_open",
+            )
+        for old, new in (
+            (b"\nnull\nendobj", b"\n6 0 R\nendobj"),
+            (b"[null [null ", b"[null [5 0 R "),
+            (b"[null [null ", b"[null [99 0 R "),
+        ):
+            source = rebuilt_source(decoded.source, old, new)
+            require(source != decoded.source, "detached_reference_source")
+            candidate = bind_source(frame, source)
+            require(isinstance(decode(BytesIO(candidate), 1), Frame), "detached_reference_frame")
+            require(inspect(candidate) == "pdf_inspector_unavailable", "agreement_detached_reference")
+    require(not diagnostics.getvalue(), "agreement_diagnostics")
+
+
+def check_preflight(frame, source, require):
+    # These inert controls carry no secondary stream or incremental payload.
+    trailer = b"/Root 1 0 R"
+    candidates = [
+        source.replace(trailer, trailer + b" " + fields, 1)
+        for fields in (
+            b"/XRefStm 0", b"/X#52efStm 0", b"/Prev 0", b"/Encrypt 1 0 R",
+            b"/R#6fot 1 0 R", b"/Unknown null", b"/ID [1 0 R (synthetic)]",
+        )
+    ]
+    candidates.extend((
+        source.replace(b"0000000000 65535 f ", b"0000000000 00000 f ", 1),
+        source.replace(b"trailer\n", b"trailer\n<< >>\n", 1),
+        rebuilt_source(source, b"/Type /Catalog", b"/Type /XR#65f"),
+        rebuilt_source(source, b"/Type /Catalog", b"/Type /ObjStm"),
+    ))
+    with patch.object(pikepdf, "open") as native:
+        for altered in candidates:
+            require(altered != source, "preflight_source")
+            candidate = bind_source(frame, altered)
+            require(isinstance(decode(BytesIO(candidate), 1), Frame), "preflight_frame")
+            outcome = inspect_frame(
+                BytesIO(candidate), expected_ordinal=1, expected_document_count=2, remaining=FrameBudget(),
+            )
+            require(outcome == "pdf_inspector_unavailable" and not native.called, "agreement_preflight")
+
+
 def check_agreement(frame, ordinal, require):
     def inspect(channel, budget=FrameBudget()):
         return inspect_frame(
@@ -212,6 +274,7 @@ def check_agreement(frame, ordinal, require):
                 bind_source(frame, rebuilt_source(source, b"[8 0 R 3 0 R]", b"[3 0 R 8 0 R]")),
             ))
         else:
+            check_preflight(frame, source, require)
             variants.extend((
                 put(frame, 84 + 17, frame[84 + 17] ^ 1, 1),      # shadowed image digest
                 bind_source(frame, rebuilt_source(source, b"/Hidden 4 0 R", b"/Hidden 3 0 R")),

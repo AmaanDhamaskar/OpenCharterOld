@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Private agreement gate for the qualified offline pikepdf runtime."""
 
+from dataclasses import dataclass
 from decimal import Decimal
 from hashlib import sha256
 from io import BytesIO
@@ -72,67 +73,144 @@ def _source_layout(frame):
     return header.end(), xref, footer.start()
 
 
-# Token scanning is only for the serialized envelope. Qpdf interprets values.
+# This reader checks the serialized envelopes. Qpdf interprets page and stream facts.
+_SEPARATORS = re.compile(rb"(?:[\x00\t\n\f\r ]++|%[^\r\n]*+)*+")
 _TOKEN = re.compile(
-    rb"%[^\r\n]*|/[^\x00\t\n\f\r ()<>\[\]/%]*|<<|>>|<[0-9a-fA-F\x00\t\n\f\r ]*>"
-    rb"|[()]|[^\x00\t\n\f\r ()<>\[\]/%]+"
+    rb"/[^\x00\t\n\f\r ()<>\[\]/%]*|<<|>>|<[0-9a-fA-F\x00\t\n\f\r ]*>"
+    rb"|[\[\](]|[^\x00\t\n\f\r ()<>\[\]/%]+"
 )
-_STRING_TOKEN = re.compile(rb"\\[\s\S]|[()]")
+_STRING_TOKEN = re.compile(rb"\\[nrtbf()\\\r\n0-7]|[\\()]")
+_NAME_ESCAPE = re.compile(rb"#([0-9a-fA-F]{2})?")
+_NUMBER = re.compile(rb"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
+_OBJECT_NUMBER = re.compile(rb"[1-9][0-9]{0,4}")
+_STREAM_START = re.compile(rb"[ \t\r\n]+stream\r?\n")
 _STREAM_EOL = re.compile(rb"\r?\n")
+_OBJECT_END = re.compile(rb"[ \t\r\n]+endobj[ \t\r\n]+")
+_XREF = re.compile(rb"xref" + _EOL)
 _XREF_SECTION = re.compile(rb"(0|[1-9][0-9]{0,4}) ([1-9][0-9]{0,4})" + _EOL)
 _XREF_ROW = re.compile(rb"([0-9]{10}) ([0-9]{5}) ([fn]) ?" + _EOL)
 _XREF_GAP = re.compile(rb"(?:[ \t]*" + _EOL + rb")+")
 _TRAILER = re.compile(rb"trailer" + _EOL)
+_TRAILER_KEYS = {b"/Size", b"/Root", b"/Info", b"/ID"}
+_STRING_LENGTH = 65_538
 
 
-def _next_token(source, start, end):
-    while match := _TOKEN.search(source, start, end):
-        token = match[0]
-        start = match.end()
-        if token == b"(":
+def _decoded_name(token):
+    _require(1 < len(token) <= 1025 and all(0x21 <= byte <= 0x7e and byte not in b"{}" for byte in token))
+
+    def escape(match):
+        _require(match[1] is not None and match[1] != b"00")
+        return bytes([int(match[1], 16)])
+
+    return _NAME_ESCAPE.sub(escape, token)
+
+
+@dataclass(frozen=True)
+class _Reference:
+    number: int
+
+
+class _SerializedValues:
+    def __init__(self, source, object_count):
+        self.source = source
+        self.object_count = object_count
+        self.remaining = 100_000
+
+    def spend(self):
+        self.remaining -= 1
+        _require(self.remaining >= 0)
+
+    def token(self):
+        start = _SEPARATORS.match(self.source, self.position, self.end).end()
+        if start == self.end:
+            return None
+        match = _TOKEN.match(self.source, start, self.end)
+        _require(match is not None)
+        self.position = match.end()
+        first = self.source[start:start + 1]
+        if first == b"(":
             depth = 1
             while depth:
-                closing = _STRING_TOKEN.search(source, start, end)
-                _require(closing is not None)
-                start = closing.end()
+                closing = _STRING_TOKEN.search(self.source, self.position, min(self.end, start + _STRING_LENGTH))
+                _require(closing is not None and closing[0] != b"\\")
+                self.position = closing.end()
                 depth += (closing[0] == b"(") - (closing[0] == b")")
-            return b"string", start
-        if not token.startswith(b"%"):
-            return token, start
-    raise _Disagreement
+                _require(depth <= 32)
+            return b"("
+        if first == b"<" and self.source[start + 1:start + 2] != b"<":
+            _require(self.position - start <= _STRING_LENGTH)
+            return b"<"
+        _require(self.position - start <= (1025 if first == b"/" else 64))
+        return match[0]
+
+    def value(self, token, depth=0):
+        self.spend()
+        _require(token is not None)
+        if token == b"[":
+            _require(depth < 32)
+            items = []
+            while (item := self.token()) != b"]":
+                _require(len(items) < 4096)
+                items.append(self.value(item, depth + 1))
+            return items
+        if token == b"<<":
+            _require(depth < 32)
+            entries = {}
+            while (key := self.token()) != b">>":
+                _require(key is not None and key.startswith(b"/") and len(entries) < 4096)
+                self.spend()
+                key = _decoded_name(key)
+                _require(key not in entries)
+                entries[key] = self.value(self.token(), depth + 1)
+            return entries
+        if token.startswith(b"/"):
+            return _decoded_name(token)
+        if token in (b"(", b"<", b"true", b"false", b"null"):
+            return token
+        _require(_NUMBER.fullmatch(token) is not None)
+        if _OBJECT_NUMBER.fullmatch(token):
+            after_number = self.position
+            if self.token() == b"0" and self.token() == b"R":
+                number = int(token)
+                _require(number <= self.object_count)
+                return _Reference(number)
+            self.position = after_number
+        return token
+
+    def read(self, start, end):
+        self.position, self.end = start, end
+        return self.value(self.token())
 
 
-def _check_object(source, start, end, number, raw_length):
+def _check_object(reader, start, end, number, raw_length):
+    source = reader.source
     marker = f"{number} 0 obj".encode("ascii")
     _require(start < end and source[start - 1] in b"\r\n")
-    _require(source.startswith(marker, start, end) and source[start + len(marker)] in b"\r\n")
-    position = start + len(marker)
+    value_start = start + len(marker)
+    _require(value_start < end and source.startswith(marker, start, end) and source[value_start] in b"\r\n")
+    value = reader.read(value_start, end)
+    position = reader.position
     payload = None
-    while True:
-        token, position = _next_token(source, position, end)
-        if token == b"stream":
-            _require(raw_length is not None and payload is None)
-            line = _STREAM_EOL.match(source, position, end)
-            _require(line is not None)
-            payload = line.end()
-            line = _STREAM_EOL.match(source, payload + raw_length, end)
-            _require(line is not None and source.startswith(b"endstream", line.end(), end))
-            position = line.end() + len(b"endstream")
-        elif token == b"endobj":
-            _require(not source[position:end].strip(_SPACE))
-            _require((payload is not None) == (raw_length is not None))
-            return payload
+    if isinstance(value, dict):
+        kind = value.get(b"/Type")
+        _require(b"/Linearized" not in value)
+        if kind is not None:
+            _require(isinstance(kind, bytes) and kind.startswith(b"/") and kind not in (b"/XRef", b"/ObjStm"))
+    if raw_length is not None:
+        _require(isinstance(value, dict) and value.get(b"/Length") == str(raw_length).encode("ascii"))
+        line = _STREAM_START.match(source, position, end)
+        _require(line is not None)
+        payload = line.end()
+        line = _STREAM_EOL.match(source, payload + raw_length, end)
+        _require(line is not None and source.startswith(b"endstream", line.end(), end))
+        position = line.end() + len(b"endstream")
+    _require(_OBJECT_END.fullmatch(source, position, end) is not None)
+    return value, payload
 
 
-def _check_xref(pdf, frame, body, xref, footer):
+def _read_classic_layout(frame, body, xref, footer):
     source = frame.source
-    native = {
-        (number, generation): entry
-        for (number, generation), entry in pdf.get_xref_table().items()
-        if (number, generation, entry.type) != (0, 65535, 0)
-    }
-    _require(sorted(native) == [(number, 0) for number in frame.objects])
-    cursor = re.compile(rb"xref" + _EOL).match(source, xref).end()
+    cursor = _XREF.match(source, xref).end()
     offsets, index = [], 0
     while True:
         gap = _XREF_GAP.match(source, cursor, footer)
@@ -153,32 +231,49 @@ def _check_xref(pdf, frame, body, xref, footer):
             if index == 0:
                 _require((offset, row[2], row[3]) == (0, b"65535", b"f"))
             else:
-                entry = native[index, 0]
-                _require((row[2], row[3], entry.type, entry.offset) == (b"00000", b"n", 1, offset))
-                _require(body <= offset < xref)
-                offsets.append((offset, index))
+                _require((row[2], row[3]) == (b"00000", b"n") and body <= offset < xref)
+                offsets.append(offset)
             index += 1
             cursor = row.end()
     _require(index == len(frame.objects) + 1)
-    # This is the final trailer, with only whitespace before startxref.
-    token, position = _next_token(source, trailer.end(), footer)
-    _require(token == b"<<")
-    depth = 1
-    while depth:
-        token, position = _next_token(source, position, footer)
-        depth += (token == b"<<") - (token == b">>")
-    _require(not source[position:footer].strip(_SPACE))
 
-    offsets.sort()
-    _require(not source[body:offsets[0][0]].strip(_SPACE))
+    reader = _SerializedValues(source, len(offsets))
+    start = trailer.end()
+    while start < footer and source[start] in _SPACE:
+        start += 1
+    _require(source.startswith(b"<<", start, footer))
+    fields = reader.read(start, footer)
+    _require(isinstance(fields, dict) and fields.keys() <= _TRAILER_KEYS)
+    _require(not source[reader.position:footer].strip(_SPACE))
+    _require(fields.get(b"/Size") == str(index).encode("ascii"))
+    _require(fields.get(b"/Root") == _Reference(frame.root))
+    if b"/Info" in fields:
+        _require(isinstance(fields[b"/Info"], _Reference))
+    if b"/ID" in fields:
+        ids = fields[b"/ID"]
+        _require(isinstance(ids, list) and len(ids) == 2 and all(item in (b"(", b"<") for item in ids))
+
+    physical_order = sorted(zip(offsets, frame.objects, strict=True))
+    _require(not source[body:physical_order[0][0]].strip(_SPACE))
     lengths = {stream.object_number: stream.raw_length for stream in frame.streams}
-    payloads = {}
-    for (start, number), (end, _) in zip(offsets, offsets[1:] + [(xref, 0)]):
-        payload = _check_object(source, start, end, number, lengths.get(number))
+    values, payloads = {}, {}
+    for (start, number), (end, _) in zip(physical_order, physical_order[1:] + [(xref, 0)]):
+        values[number], payload = _check_object(reader, start, end, number, lengths.get(number))
         if payload is not None:
             payloads[number] = payload
-    return payloads
+    return offsets, fields, values, payloads
 
+
+def _check_native_xref(pdf, frame, offsets):
+    native = {
+        identity: entry
+        for identity, entry in pdf.get_xref_table().items()
+        if (*identity, entry.type) != (0, 65535, 0)
+    }
+    _require(native.keys() == {(number, 0) for number in frame.objects})
+    for number, offset in zip(frame.objects, offsets, strict=True):
+        entry = native[number, 0]
+        _require((entry.type, entry.offset) == (1, offset))
 
 def _box_values(value):
     items = _array(value, 4)
@@ -381,19 +476,26 @@ class _Document:
         _require(images == {names[index]: number for index, number in expected.images})
         self.pages.append(number)
 
-    def check_detached(self, value, depth=0):
+    def check_detached(self, value, serialized, identity):
         self.spend()
-        _require(depth <= 32 and (not depth or value.objgen == (0, 0)))
-        if isinstance(value, Array):
-            for item in _array(value):
-                self.check_detached(item, depth + 1)
-        elif isinstance(value, Dictionary):
-            _require(not _entries(value))
+        if serialized == b"null":
+            # Pikepdf represents both direct and indirect nulls as None.
+            _require(value is None)
+            return
+        _require(value is not None and value.objgen == identity and not isinstance(serialized, _Reference))
+        if isinstance(serialized, list):
+            items = _array(value)
+            _require(len(items) == len(serialized))
+            for item, token in zip(items, serialized, strict=True):
+                self.check_detached(item, token, (0, 0))
+        elif isinstance(serialized, dict):
+            _require(not serialized and not _entries(value))
         else:
-            _require(not isinstance(value, PdfStream))
+            _require(not isinstance(value, (Array, Dictionary, PdfStream)))
 
-    def check_structure(self, pdf):
+    def check_structure(self, pdf, fields, values):
         trailer = _entries(pdf.trailer, ("/Size", "/Root", "/Info", "/ID"))
+        _require(trailer.keys() == {key.decode("ascii") for key in fields})
         self.claim(trailer["/Size"], "integer", direct=True)
         _require(_integer(trailer["/Size"]) == len(self.objects) + 1)
         root = trailer["/Root"]
@@ -410,7 +512,7 @@ class _Document:
                 _require(isinstance(item, String))
         if "/Info" in trailer:
             info = trailer["/Info"]
-            self.claim(info, "info", indirect=True)
+            _require(self.claim(info, "info", indirect=True) == fields[b"/Info"].number)
             for key, item in _entries(info, (*_INFO, "/Trapped")).items():
                 if key == "/Trapped":
                     self.claim(item, "trapped")
@@ -422,9 +524,10 @@ class _Document:
         _require(len(self.pages) == len(self.frame.pages))
         for number in self.frame.objects:
             value = pdf.get_object(number, 0)
-            _require(value.objgen == (number, 0))
-            if number not in self.roles:
-                self.check_detached(value)
+            if number in self.roles:
+                _require(value is not None and value.objgen == (number, 0))
+            else:
+                self.check_detached(value, values[number], (number, 0))
         _require(len(self.streams) == len(self.frame.streams))
 
     def check_streams(self, payloads):
@@ -477,18 +580,19 @@ def inspect_frame(
             expected_document_count=expected_document_count, remaining=remaining,
         )
         _require(isinstance(frame, Frame))
-        body, xref, footer = _source_layout(frame)
+        offsets, fields, values, payloads = _read_classic_layout(frame, *_source_layout(frame))
         with warnings.catch_warnings(), pikepdf.explicit_conversion():
             warnings.simplefilter("error")
             with pikepdf.open(
-                BytesIO(frame.source), attempt_recovery=False, suppress_warnings=True,
+                BytesIO(frame.source), attempt_recovery=False, ignore_xref_streams=True,
+                suppress_warnings=True,
                 # Preserve the serialized page tree and shadowed declarations.
                 inherit_page_attributes=False, conversion_mode="explicit",
             ) as pdf:
                 _require(not pdf.is_encrypted and not pdf.is_linearized and not pdf.get_warnings())
-                payloads = _check_xref(pdf, frame, body, xref, footer)
+                _check_native_xref(pdf, frame, offsets)
                 reading = _Document(frame)
-                reading.check_structure(pdf)
+                reading.check_structure(pdf, fields, values)
                 reading.check_streams(payloads)
                 _require(tuple(p.obj.objgen for p in pdf.pages) == tuple((p, 0) for p in reading.pages))
                 _require(not pdf.get_warnings() and not pdf.check_pdf_syntax() and not pdf.get_warnings())
