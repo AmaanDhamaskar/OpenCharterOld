@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #477 at eb33ca6. Hosted run 52128770897 passed. Independent review assigned. Round 2. Recheck conflicting director contact identities, per-frame and aggregate limits and marker checks.
 
 - changes_requested — Round 2 on PR #477. The new test exercises only the version byte. Independent marker coverage is missing.
+
+- changes_requested — Fix 2 assigned at eb33ca6. Exercise each of the four marker bytes and the version independently in both modes. Keep correct frame digests and require rejection from both entry points.
