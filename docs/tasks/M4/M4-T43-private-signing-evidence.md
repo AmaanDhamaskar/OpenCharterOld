@@ -58,3 +58,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 6e0ba6a. Extend the T33 disposable test via scripts/db/signing_journal_race_cases.sh and an evidence-specific test helper only. Apply the remaining migrations through 05350 inside the fixture. Preserve all checks and avoid shared harness edits.
 
 - in_review — PR #437 at cc539a4. Hosted run 52044741283 passed. Independent review assigned. Verify the two-session lock denial and both ambiguity checks after the second append commits.
+
+- in_review — APPROVE. Hosted run 52044741283 passed. Round 3 approved. Private evidence is bound to one exact signature. Concurrent and ambiguous attachments fail closed.
