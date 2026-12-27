@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T112-signing-code-receipts |
 | Base | milestone/M4 |
 | Depends on | T34, T35, T36, T42, T87, T88, T111 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Serialize after 05440. Record only the exact scoped worker outcome.
 
 - in_progress — Add migration 05450 for immutable scoped guest code outcomes without retaining credentials or conferring authority.
+
+- in_review — PR #497 at 8592dbc. Hosted run 52188614879 passed. Independent review assigned. Check the exact failure or consumed session evidence, immutable recovery and RLS boundaries.
