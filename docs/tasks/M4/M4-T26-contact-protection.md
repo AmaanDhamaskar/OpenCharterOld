@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T26-contact-protection |
 | Base | milestone/M4 |
 | Depends on | T15 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #441 at 6cb0f97. Hosted run 52044386629 passed. Independent review assigned. Check authority source, encryption domains, mailbox identity, equality on rotation and scoped cleanup.
 
 - in_review — APPROVE. Hosted run 52044386629 passed. Round 1 approved. Protected authoritative director contacts and exact review equality checks are separate from envelope delivery copies.
+
+- done — PR #441 squash-merged at a063ddd. Round 1 approved. Protected authoritative director contacts and exact review equality checks are separate from envelope delivery copies.
