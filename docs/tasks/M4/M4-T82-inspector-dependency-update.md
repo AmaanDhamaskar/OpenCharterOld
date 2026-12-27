@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — PR #492 at fd71175. No fixed Pillow release as of 2026-12-27. Both native checks rejected release staging. Continue synthetic tests and recheck before service integration.
 
 - in_review — PR #492 at fd71175. Hosted run 52172281171 passed. Independent review assigned. Both native checks reject the affected lock. Review the fallback and the separate synthetic qualifications.
+
+- in_review — APPROVE. Hosted run 52172281171 passed. Round 1 approved for synthetic inputs. Both native runtimes reject release staging. No fixed Pillow build was available. Keep the release gate in force.
