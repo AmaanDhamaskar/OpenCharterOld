@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T90-pdf-browser-tools |
 | Base | milestone/M4 |
 | Depends on | T03, T11, T53, T61 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #491 at af18072. Hosted run 52172086947 passed. Independent review assigned. Both CMS jobs passed in run 52172086935. Review the exact development inputs and licence inventory.
 
 - in_review — APPROVE. Hosted run 52172086947 passed. Round 1 approved. PDF.js 6.5.438 assets verified. Sealed rendering requires the patched offline browser and both worker checks.
+
+- done — PR #491 squash-merged at cc39ea4. Round 1 approved. PDF.js 6.5.438 assets verified. Sealed rendering requires the patched offline browser and both worker checks.
