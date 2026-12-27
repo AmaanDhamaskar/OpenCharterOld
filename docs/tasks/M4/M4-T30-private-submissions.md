@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T30-private-submissions |
 | Base | milestone/M4 |
 | Depends on | T17, T20 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Apply the separate key requirement from T11 review to private input records.
 
 - todo — Bind the designated assembler from the approved review into the private submission context.
+
+- in_progress — Protect private field submissions with a separate signer secret and the approved assembler identity in decision 0038. Keep shared PDF and private submission domains distinct.
