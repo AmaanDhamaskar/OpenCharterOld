@@ -356,11 +356,22 @@ def main():
         check_isolation()
         os.umask(0o077)
         if len(sys.argv) > 1:
-            require(sys.argv[1:] in (["--frame-control", "0"], ["--frame-control", "1"]), "frame_control")
-            from pdf_inspector_frame_controls import check_frame_control
+            require(
+                len(sys.argv) == 3
+                and sys.argv[1] == "--frame-control"
+                and sys.argv[2] in ("0", "1", "2", "3", "4", "5"),
+                "frame_control",
+            )
+            from pdf_inspector_frame_controls import check_detached_values, check_frame_control, check_shared_resources
 
-            check_frame_control(sys.stdin.buffer, int(sys.argv[2]), require)
+            if sys.argv[2] in ("2", "3", "4"):
+                check_shared_resources(sys.stdin.buffer, require)
+            elif sys.argv[2] == "5":
+                check_detached_values(sys.stdin.buffer, require)
+            else:
+                check_frame_control(sys.stdin.buffer, int(sys.argv[2]), require)
             print("Offline PDF inspector frame control passed.")
+            print("Offline PDF inspector agreement control passed.")
             return 0
         with tempfile.TemporaryDirectory(prefix="renderer-", dir="/tmp") as work:
             work = Path(work)

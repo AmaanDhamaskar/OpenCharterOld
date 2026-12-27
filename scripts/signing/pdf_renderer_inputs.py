@@ -226,8 +226,9 @@ def stage(work, architecture):
         "pdf_inspector_frame_controls.py",
     ):
         shutil.copyfile(SOURCE / name, work / name)
-    decoder = SOURCE.parents[1] / "apps/worker/src/signing/pdf_inspector_frame.py"
-    shutil.copyfile(decoder, work / decoder.name)
+    inspector = SOURCE.parents[1] / "apps/worker/src/signing"
+    for name in ("pdf_inspector_frame.py", "pdf_inspector_agreement.py"):
+        shutil.copyfile(inspector / name, work / name)
 
 
 def main():

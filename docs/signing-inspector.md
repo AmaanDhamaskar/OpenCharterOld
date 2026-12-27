@@ -59,6 +59,57 @@ memory and file size. Once wheel files are fetched, seccomp blocks socket creati
 Synthetic PDF bytes are bounded, and process output contains fixed results rather than
 parser messages. Scratch is private and removed after each run.
 
+## Independent agreement on admitted standard PDFs
+
+The private agreement check consumes one complete
+[T94 frame](signing-inspector-handoff.md) through the T99 decoder. The isolated
+job must supply the exact frame emitted from the successful
+[T61 admission](signing-source-admission.md) and its trusted ordinal, document
+count and remaining budget. Pass the returned budget to the next slot after
+releasing the current frame. Discard the complete set if any slot fails.
+
+Before calling pikepdf, the check validates a single bounded classic xref, a
+closed trailer and the serialized object envelopes on the exact source bytes.
+Only Size, Root, Info and ID are permitted trailer fields. It opens the source
+with recovery and xref streams disabled, then compares native xref identities
+and offsets and checks the trailer against the serialized layout. The inspector
+preserves the serialized page tree by disabling qpdf's promotion of inherited
+attributes. It rejects encryption, linearization, parser warnings, syntax issues
+and objects outside the static profile. The verified xref and serialized
+values distinguish detached literal nulls from missing objects or indirect
+references when pikepdf returns Python `None`. The inspector walks the page tree,
+checks qpdf page order, validates four direct numbers in every declared box and compares
+exact clipped geometry at 144 DPI using the effective boxes. It checks ordered
+contents with repetitions, page-local font and image bindings using decoded name
+bytes, and every stream, including images declared in shadowed resources. It
+validates each indirect ProcSet array, resource name dictionary and font
+definition once per document. It charges each resource reference and
+charges each alias when a cached name dictionary is used by a distinct
+resource dictionary. It compares stream roles, dimensions,
+raw lengths and decoded lengths and digests. Bounded Deflate preflight checks
+expansion before qpdf decodes streams or examines page content syntax.
+
+The two native T74 lanes run the real synthetic T61 frames through agreement
+and exercise malformed shadowed boxes, high reuse of a shared ProcSet array,
+shared font definitions and a shared font name dictionary near the T61 resource
+limit, detached literal nulls and nested direct nulls, disallowed detached
+references, altered claims, source changes, active content, extra revisions
+and invalid transport. Inert xref and trailer denials also assert that the
+native open call is never reached. A separate content-stream control preserves
+the classic layout and updates the source and stream digests. It confirms
+that pikepdf reports a syntax warning inside the agreement gate and that
+the gate rejects it without logging. Failures return
+`pdf_inspector_unavailable` without PDF content, identifiers or parser text.
+Use the qualification workflow's existing configuration and pinned offline
+runtime. This check adds no dependencies or deployment settings. The new code
+and tests use AGPL-3.0-or-later.
+
+The trusted job must authenticate the selected source. T61 remains mandatory
+for exact snapshot admission and the source, resource and drawing-operator
+limits. Keep the independent
+renderer comparison and the deployment isolation, deadline and resource gates
+mandatory before drawing or releasing any standard output.
+
 ## Dependency and licence inventory
 
 | Artifact | Components and licence |
