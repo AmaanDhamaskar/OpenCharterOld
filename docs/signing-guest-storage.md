@@ -108,6 +108,41 @@ result internal and return the generic guest response for failures. A successful
 verification spends no failure slot. A verification preflight may initialize the
 empty failure meter and holds the assignment lock until the transaction ends.
 
+## Concurrent verification
+
+The [hosted verify workflow](../.github/workflows/verify.yml) runs
+`bash scripts/db/signing_guest_limit_races.sh` with the prepared, pinned
+Supabase PostgreSQL image. The driver starts a disposable cluster with a private
+Unix socket and no network. Independent transactions use distinct synthetic
+invitations, sealed attempts and key versions for the same reviewed assignment.
+The observer checks the assignment lock and PostgreSQL's reported blocker before
+releasing the writer. The waiting issuance rechecks both the three-event window
+and the one-minute cooldown in separate races. The window fixture ages its third
+issue timestamp past the cooldown before releasing the waiter. The cooldown
+race has an open slot in the rolling window. The waiting verification rechecks
+the shared ten-failure window while its own challenge can still accept a failure.
+
+The observer checks the exact stored event UUIDs and timestamps against the
+seeded state and private transaction receipts. It also checks invitation and
+challenge state before release and after commit or rollback. An
+independent tenant commits its own issuance and failed verification during
+contention with the same assignment and operation IDs. On rollback, the waiter
+preserves the earlier charges and records its own charge using a database clock
+reading after the writer's release marker.
+
+The race and its controlled-failure teardown took about 4 seconds in
+[hosted verification](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52044442658/job/160920605886).
+The step has a four-minute deadline and each database operation has a bounded
+timeout. The controlled failure pauses the writer and blocks the waiter before
+teardown. The driver verifies that both runs remove their own container and
+temporary files. The suite uses the existing Docker and PostgreSQL configuration
+and AGPL-3.0-or-later repository licence.
+
+The authorized service still needs integration tests for live authority and
+attempt rechecks, resend and downstream invalidation, code comparison, ingress
+limits, generic responses, mail and session delivery after commit, and recovery
+from ambiguous commits and serialization failures.
+
 ## Issuance, redemption and replacement contract
 
 The later authorized service must use the same lock order for issuance,

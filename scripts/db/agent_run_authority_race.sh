@@ -31,8 +31,12 @@ elif [[ $# -eq 1 && ( "$suite" == --signing-journal || "$suite" == --signing-jou
   diagnostic_prefix='Signing journal race diagnostic: '
   migration=supabase/migrations/20261201005300_signing_event_storage.sql
   race_labels=(--label "opencharter.signing-journal-race=${TMPDIR:-/tmp}")
+elif [[ $# -eq 1 && ( "$suite" == --signing-guest-limits || "$suite" == --signing-guest-limits-cleanup ) ]]; then
+  diagnostic_prefix='Signing guest limit race diagnostic: '
+  migration=supabase/migrations/20261201005340_signing_guest_limits.sql
+  race_labels=(--label "opencharter.signing-guest-limit-race=${TMPDIR:-/tmp}")
 else
-  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering|--signing-journal|--signing-journal-cleanup]'
+  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering|--signing-journal|--signing-journal-cleanup|--signing-guest-limits|--signing-guest-limits-cleanup]'
 fi
 [[ -f "$migration" ]] || fail 'The final migration for this race suite is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
@@ -102,7 +106,7 @@ create function auth.jwt() returns jsonb language sql stable as $$
 $$;
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid; $$;
 SQL
-  if [[ "$suite" == --signing-journal* ]]; then
+  if [[ "$suite" == --signing-journal* || "$suite" == --signing-guest-limits* ]]; then
     # The signing ACL migrations reference the Supabase API role in this disposable cluster.
     printf '%s\n' 'create role authenticator nologin;'
   fi
@@ -185,6 +189,9 @@ elif [[ "$suite" == --sweep-metering ]]; then
   exit
 elif [[ "$suite" == --signing-journal* ]]; then
   source scripts/db/signing_journal_race_cases.sh
+  exit
+elif [[ "$suite" == --signing-guest-limits* ]]; then
+  source scripts/db/signing_guest_limit_race_cases.sh
   exit
 fi
 
