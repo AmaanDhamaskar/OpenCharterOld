@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T55-consent-requirements |
 | Base | milestone/M4 |
 | Depends on | T52, T27 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Record directors, mode and count first. T65 adds source versions and T66 checks the commitment.
 
 - in_progress — Bind both exact director appointments and the source count and mode to T52. Keep T65 individual sources and T66 commitment verification separate.
+
+- in_review — PR #450 at 0997da5. Hosted run 52061866062 passed. Independent review assigned. Check current authority and exact appointment versions, immutable source declarations, and RLS denials.
