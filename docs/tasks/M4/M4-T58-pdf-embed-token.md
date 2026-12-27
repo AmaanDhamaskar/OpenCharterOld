@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Embed the authenticated issuer token on a private copy of the T54 snapshot. Compare all independent coverage evidence and unchanged bytes.
 
 - in_review — PR #451 at be6b59f. Hosted run 52062397494 passed. Independent review assigned. Verify ownership, limits, exact receipt-bound token insertion and byte-for-byte preservation of both covered ranges.
+
+- in_review — APPROVE. Hosted run 52062397494 passed. Round 1 approved. The embedder checks the frozen candidate and token, then reopens the output and compares every covered byte.
