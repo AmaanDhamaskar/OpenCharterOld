@@ -581,6 +581,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T112](M4/M4-T112-signing-code-receipts.md) | Store immutable outcomes for exact guest verification operations | todo | `task/M4-T112-signing-code-receipts` | 0 | Serialize after 05440. Record only the exact scoped worker outcome. |
 | [M4-T113](M4/M4-T113-signing-driver-transaction.md) | Require a confirmed PostgreSQL commit before returning signing results | todo | `task/M4-T113-signing-driver-transaction` | 0 | Exercise commit handling before connecting any deployed lane. |
 | [M4-T114](M4/M4-T114-poppler-page-evidence.md) | Choose an independent source of full precision renderer page facts | todo | `task/M4-T114-poppler-page-evidence` | 0 | T76 found the stock raster output lacks object identities and pdfinfo rounds bounds. Keep real input disabled until a full precision comparison is enforced. |
+| [M4-T115](M4/M4-T115-signing-builtin-provider.md) | Route built-in signing operations and verify committed receipts | todo | `task/M4-T115-signing-builtin-provider` | 0 | Use T98 reconciliation and T12 receipt verification. Keep live transport and authority in their dedicated handlers. |
+| [M4-T116](M4/M4-T116-signing-recipient-stage.md) | Derive current signing stages from exact committed confirmations | todo | `task/M4-T116-signing-recipient-stage` | 0 | Use the same reviewed routing facts during dispatch and guest checks. Require independent live authorization. |
+| [M4-T117](M4/M4-T117-signing-director-open.md) | Recheck the two protected director mailboxes against the reviewed roster | todo | `task/M4-T117-signing-director-open` | 0 | Compose T15, T26, T27 and T79 before delivery and closure. Do not rely solely on matching record IDs. |
 
 ## Local verification environment
 
