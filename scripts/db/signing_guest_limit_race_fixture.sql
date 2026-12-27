@@ -191,7 +191,7 @@ end;
 $$;
 
 create function signing_guest_race.matches_state(p_tenant text, p_case text, p_winner text, p_charge_time numeric)
-returns boolean language sql as $
+returns boolean language sql as $$
   with baseline as (
     select * from signing_guest_race.baselines where (tenant, name) = (p_tenant, p_case)
   ), expected as (
