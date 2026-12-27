@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T69-sealed-pdf-frame |
 | Base | milestone/M4 |
 | Depends on | T20, T29, T65, T70 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #465 at d87d306. Hosted run 52090357431 passed. Independent review assigned. Verify bounded framing, authenticated browser recovery, sealed source binding and cross-mode rejection with T70.
 
 - in_review — APPROVE. Hosted run 52090357431 passed. Round 1 approved. Bounded profile 2 framing and cross-mode rejection passed. Private service measures ciphertext while the browser authenticates content.
+
+- done — PR #465 squash-merged at fd7f1af. Round 1 approved. Bounded profile 2 framing and cross-mode rejection passed. Private service measures ciphertext while the browser authenticates content.
