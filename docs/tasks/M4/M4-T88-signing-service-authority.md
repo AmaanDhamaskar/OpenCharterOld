@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T88-signing-service-authority |
 | Base | milestone/M4 |
 | Depends on | T10, T12, T13, T42, T51, T56, T71, T77, T79, T87 |
@@ -71,3 +71,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #482 at 6af1b98. Hosted run 52152520798 passed. Independent review assigned. Round 4 covers preauthorization receipt permissions and recovery after the fifth failed code or lost session reply.
 
 - in_review — APPROVE. Hosted run 52152520798 passed. Round 4 approved. Restricted roles, guest comparison under lock and recovery of exact outcomes. T101 and T102 must qualify driver and privileges before activation.
+
+- done — PR #482 squash-merged at b1f7ab9. Round 4 approved. Restricted roles, guest comparison under lock and recovery of exact outcomes. T101 and T102 must qualify driver and privileges before activation.
