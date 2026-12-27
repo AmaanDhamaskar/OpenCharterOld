@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T57-pdfbox-runtime |
 | Base | milestone/M4 |
 | Depends on | T53, T45 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Qualify the independent pinned keyless PDFBox runtime and notices in its own job. Propose decision 0045.
 
 - in_review — PR #449 at b277c6b. Hosted run 52062108980 passed. Independent review assigned. Verify checksum selection, runtime identity, licence record, cleanup and the new PDFBox job independently.
+
+- changes_requested — Round 1 on PR #449. Older curl versions can miss the transfer cap for unknown lengths.
