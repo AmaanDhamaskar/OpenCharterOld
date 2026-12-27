@@ -55,8 +55,8 @@ rotated surface and compares the complete raster. The controls use
 | Input | Source, pin and terms |
 | --- | --- |
 | Linux base | Debian 13 trixie-slim Official Images root filesystem dated 2026-12-18. The staging lock binds both native layers to their OCI commits, byte counts and SHA-256. Base packages and source versions are listed in the upstream manifests and the in-image package inventory. |
-| Poppler and Fontconfig | Debian trixie, updates and security main archives frozen at 2026-12-27 00:00 UTC. APT verifies signed release metadata, which binds package versions and package hashes, including dependencies. Poppler utilities and library carry GPL terms with per-file exceptions and variants. Fontconfig carries MIT-style terms. |
-| Font and mapping data | Debian's fonts-urw-base35 (AGPL-3.0 with the font exception where specified) and poppler-data (separate Adobe CMap and other notices), locked by the same signed snapshot. Fontconfig uses only the installed URW OTF directory and stores its temporary cache in the private scratch. |
+| Poppler and Fontconfig | Debian trixie, updates and security main archives frozen at 2026-12-27 00:00 UTC. APT verifies signed release metadata, which binds package versions and package hashes, including dependencies. Poppler utilities 25.03.0-5+deb13u4 use the Debian-supported security update and carry GPL terms with per-file exceptions and variants. Fontconfig 2.15.0-2.3 carries MIT-style and Unicode data terms. |
+| Font and mapping data | Debian's fonts-urw-base35 20200910-8 (AGPL-3.0 with the font embedding exception) and poppler-data 0.4.12-1 (separate Adobe CMap and other notices), locked by the same signed snapshot. Fontconfig uses only the installed URW OTF directory and stores its temporary cache in the private scratch. |
 | qpdf CLI | Upstream Linux native binary ZIPs for 12.4.4, checked against release asset sizes and SHA-256. qpdf is Apache-2.0 with the applicable NOTICE, including public-domain Rijndael and the permissive sphlib notice. Reconcile any bundled dynamic libraries against the upstream release build and retain their terms before redistribution. |
 | CPython and wheels | CPython 3.14.11 (PSF-2.0 and bundled notices) from the pinned GitHub Actions native release assets, pikepdf 10.19.0 (MPL-2.0), Pillow 13.0.0 (MIT-CMU), lxml 6.2.1 (BSD-3-Clause plus bundled LGPL and schema terms) and packaging 26.4 (Apache-2.0 or BSD-2-Clause), with [T73's full wheel inventory](signing-inspector.md#dependency-and-licence-inventory). |
 | System libraries | Preserve Debian's package-specific copyright files and exact source-package inventory, including LGPL glibc, GPL with GCC Runtime Library Exception, the Zlib licence and all transitive library notices. |
@@ -66,6 +66,7 @@ rotated surface and compares the complete raster. The controls use
 [arm64 OCI metadata](https://github.com/debuerreotype/docker-debian-artifacts/blob/c6456e3451089a15330de6fa33c75d47fa1ef247/trixie/slim/oci/index.json) ·
 [Debian snapshot](https://snapshot.debian.org/) ·
 [Debian Poppler security tracker](https://security-tracker.debian.org/tracker/source-package/poppler) ·
+[URW font licence](https://github.com/ArtifexSoftware/urw-base35-fonts/blob/20200910/LICENSE) ·
 [qpdf release](https://github.com/qpdf/qpdf/releases/tag/v12.4.4) ·
 [CPython binary release](https://github.com/actions/python-versions/releases/tag/3.14.11-48195171397)
 

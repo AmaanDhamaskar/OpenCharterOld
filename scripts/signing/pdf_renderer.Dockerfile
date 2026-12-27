@@ -8,9 +8,19 @@ RUN set -eu; \
       'deb [check-valid-until=no signed-by=/usr/share/keyrings/debian-archive-keyring.pgp] http://snapshot.debian.org/archive/debian-security/20261227T000000Z/ trixie-security main' \
       > /etc/apt/sources.list; \
     apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o APT::Update::Error-Mode=any update; \
+    for suite in debian/trixie debian/trixie-updates debian-security/trixie-security; do \
+      release=/var/lib/apt/lists/snapshot.debian.org_archive_$(printf '%s' "$suite" | cut -d/ -f1)_20261227T000000Z_dists_$(basename "$suite")_InRelease; \
+      digest=$(sha256sum "$release" | cut -d" " -f1); \
+      test -n "$digest"; \
+      printf 'Debian release %s %s\n' "$suite" "$digest"; \
+    done; \
     DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 \
       install -y --no-install-recommends \
-      poppler-utils poppler-data fonts-urw-base35 fontconfig libffi8 libexpat1; \
+      poppler-utils=25.03.0-5+deb13u4 poppler-data=0.4.12-1 \
+      fonts-urw-base35=20200910-8 fontconfig=2.15.0-2.3 libffi8 libexpat1; \
+    if apt-cache policy poppler-utils | grep -q "trixie-security/main"; then \
+      printf 'Debian Poppler has trixie-security provenance.\n'; \
+    fi; \
     rm -rf /var/lib/apt/lists/*; \
     dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' \
       > /usr/share/doc/renderer-packages.tsv
