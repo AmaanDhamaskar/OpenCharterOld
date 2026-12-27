@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T68-signing-arm64 |
 | Base | milestone/M4 |
 | Depends on | T67, T63, T46 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Exercise the signing and PDFBox suites on native arm64 in addition to x86-64. Keep each existing required check on all PRs.
 
 - in_progress — Check both native architectures. A separate arm64 qualification workflow may handle the path filters.
+
+- in_review — PR #476 at 537ce0b. Hosted run 52122109234 passed. Independent review assigned. Rerun the workspace and native signing and PDFBox checks on both architectures.
