@@ -519,7 +519,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T50](M4/M4-T50-pdf-stream-limits.md) | Bound decoded PDF streams before source rendering | todo | `task/M4-T50-pdf-stream-limits` | 0 | Enforce stream expansion budgets independently of PDF renderer behavior. |
 | [M4-T51](M4/M4-T51-director-contact-history.md) | Store protected director contact history and withdrawal | in_progress | `task/M4-T51-director-contact-history` | 0 | Record immutable protected T26 contact revisions and withdrawal. Preserve history when roles or memberships change. Serialize updates by company and person. |
 | [M4-T52](M4/M4-T52-consent-approval-revisions.md) | Store pending Governance approval revisions for signing | todo | `task/M4-T52-consent-approval-revisions` | 0 | Keep a pending Governance approval distinct from an administrator’s authorization to send. |
-| [M4-T53](M4/M4-T53-pdf-writer-qualification.md) | Qualify the pinned PDF writer against the strict layout reader | todo | `task/M4-T53-pdf-writer-qualification` | 0 | Qualify new PDF authoring without admitting untrusted sources to the writer. |
+| [M4-T53](M4/M4-T53-pdf-writer-qualification.md) | Qualify the pinned PDF writer against the strict layout reader | in_progress | `task/M4-T53-pdf-writer-qualification` | 0 | Qualify the ADR 0028 writer on Node 24 with a frozen install, independent layout checks and licence review. Keep any temporary lockfile generation in a read-only task job. |
 | [M4-T54](M4/M4-T54-pdf-blank-candidate.md) | Freeze a single PDF with an exact empty signature reservation | todo | `task/M4-T54-pdf-blank-candidate` | 0 | Finalize all covered bytes before the first approval of a seal candidate. |
 
 ## Local verification environment

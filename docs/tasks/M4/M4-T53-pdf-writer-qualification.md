@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T53-pdf-writer-qualification |
 | Base | milestone/M4 |
 | Depends on | T29, T39 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Qualify new PDF authoring without admitting untrusted sources to the writer.
+
+- in_progress — Qualify the ADR 0028 writer on Node 24 with a frozen install, independent layout checks and licence review. Keep any temporary lockfile generation in a read-only task job.
