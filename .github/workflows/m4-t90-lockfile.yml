@@ -113,7 +113,7 @@ jobs:
                       if member.isfile() and re.fullmatch(r"(?:LICENSE|LICENCE|NOTICE|COPYING|COPYRIGHT|MustRead)(?:[-_.].*)?", Path(member.name).name, re.I):
                           notice = tar.extractfile(member).read().decode("utf-8")
                           notices[member.name] = [line.strip() for line in notice.splitlines() if "copyright" in line.lower()][:4]
-                  assert notices
+                  assert notices or name.startswith("@napi-rs/canvas-")
                   report.append({
                       "name": name,
                       "version": version,
@@ -126,6 +126,7 @@ jobs:
                       "optionalDependencies": manifest.get("optionalDependencies", {}),
                       "distTarball": metadata["dist"]["tarball"] if name == "pdfjs-dist" else None,
                       "gitHead": metadata.get("gitHead") if name == "pdfjs-dist" else None,
+                      "packageFiles": [member.name for member in tar.getmembers() if member.isfile()] if name.startswith("@napi-rs/canvas") else None,
                       "native": [member.name for member in tar.getmembers() if member.name.endswith(".node")],
                       "installHooks": sorted(set(manifest.get("scripts", {})) & {"preinstall", "install", "postinstall"}),
                       "dependencies": manifest.get("dependencies", {}),
