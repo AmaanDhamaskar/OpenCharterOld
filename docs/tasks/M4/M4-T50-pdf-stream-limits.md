@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T50-pdf-stream-limits |
 | Base | milestone/M4 |
 | Depends on | T29, T39 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Check all source streams against the validated snapshot. Require bounded plain and FlateDecode processing and exact compressed framing.
 
 - in_review — PR #454 at c26122e. Hosted run 52070384761 passed. Independent review assigned. Check snapshot identity, all-stream byte and work ceilings, decoder qualification, complete framing and cancellation.
+
+- changes_requested — Round 1 on PR #454. Decode-parameter alias and runtime-specific chunk accounting can disagree across renderers.
