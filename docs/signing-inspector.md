@@ -62,6 +62,16 @@ parser messages. Scratch is private and removed after each run.
 
 [Pikepdf wheel notices](https://github.com/pikepdf/pikepdf/tree/v10.19.0/third-party-licenses) · [qpdf notices](https://github.com/qpdf/qpdf/blob/v12.4.4/NOTICE.md) · [Nanobind licence](https://github.com/wjakob/nanobind/blob/master/LICENSE) · [lxml licence inventory](https://github.com/lxml/lxml/blob/lxml-6.2.1/LICENSES.txt) · [lxml Linux build](https://github.com/lxml/lxml/blob/lxml-6.2.1/.github/workflows/wheels.yml) · [packaging licence](https://github.com/pypa/packaging/blob/26.4/LICENSE) · [CPython notices](https://github.com/python/cpython/blob/v3.14.11/LICENSE)
 
+The lxml 6.2.1 wheel configuration packages the `lxml.isoschematron` resources.
+Upstream identifies the bundled `RNG2Schtrn.xsl` and `XSD2Schtrn.xsl` extraction
+stylesheets as unlicensed. The separate ISO/IEC 2015 notice for
+`iso-schematron.rng` permits copies to be distributed free of charge for
+developing, implementing, installing and using software based on the schema.
+Retain the permission notice and disclaimer in
+copies and derivations, and include the specified ISO/IEC 19757-3 modification
+notice in modified copies. The Schematron skeleton stylesheets in
+`iso-schematron-xslt1/` carry their own notices. [Tagged wheel configuration](https://github.com/lxml/lxml/blob/lxml-6.2.1/setup.py#L82-L87) · [lxml resource inventory](https://github.com/lxml/lxml/blob/lxml-6.2.1/LICENSES.txt#L24-L36) · [ISO/IEC schema notice](https://github.com/lxml/lxml/blob/lxml-6.2.1/src/lxml/isoschematron/resources/rng/iso-schematron.rng#L2-L27)
+
 The Pillow Linux wheel member lists match on both architectures by component.
 Auditwheel renames the shared libraries. The versions below come from the tagged
 build recipe and the wheel SBOM.
@@ -86,6 +96,11 @@ Linux glibc wheels. Retain the MPL-2.0 licence and make the exact covered pikepd
 sources and any modifications available when redistributing executable forms. Preserve the
 Apache NOTICE, libjpeg-turbo attribution including `README.ijg`, and the PDF/A data
 notices. [Pikepdf source](https://github.com/pikepdf/pikepdf/tree/v10.19.0) · [qpdf source](https://github.com/qpdf/qpdf/tree/v12.4.4) · [Pikepdf third-party mapping](https://github.com/pikepdf/pikepdf/blob/v10.19.0/third-party-licenses/README.md)
+
+Before redistributing the lxml wheel or an inspector runtime containing it,
+obtain and document permission for both unlicensed stylesheets or exclude both
+from the distributed artifacts. Requalify the resulting runtime after excluding
+the files because `lxml.isoschematron` loads both at import. [lxml resource loading](https://github.com/lxml/lxml/blob/lxml-6.2.1/src/lxml/isoschematron/__init__.py#L44-L48)
 
 Before distributing an inspector runtime, obtain the corresponding sources and build
 material for the exact native components and patches, retain all licence and attribution
