@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T84-pdf-normalized-freeze |
 | Base | milestone/M4 |
 | Depends on | T29, T48, T61, T83 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Freeze all normalized slots before any review or encryption.
+
+- in_progress — Serialize the checked T83 backgrounds within exact T29 limits, reopen and verify each, and freeze only the complete ordered set.
