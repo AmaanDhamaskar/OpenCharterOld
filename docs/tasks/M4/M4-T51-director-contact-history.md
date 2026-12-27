@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #443 at 9901bd0. Hosted run 52049514570 passed. Independent review assigned. Verify exact administrator grant, history integrity after withdrawal or revocation, tenant binding and all role tests.
 
 - changes_requested — Round 1 on PR #443. The documented company lock alone cannot protect against grant version changes without a role or scope change.
+
+- changes_requested — Fix 1 assigned at 9901bd0. Specify exact grant row locks and authority rechecks for every protected operation through commit. Preserve the existing storage protection.
