@@ -1,0 +1,49 @@
+FROM scratch AS system
+ADD base.tar.gz /
+RUN set -eu; \
+    rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*; \
+    printf '%s\n' \
+      'deb [check-valid-until=no signed-by=/usr/share/keyrings/debian-archive-keyring.pgp] http://snapshot.debian.org/archive/debian/20261227T000000Z/ trixie main' \
+      'deb [check-valid-until=no signed-by=/usr/share/keyrings/debian-archive-keyring.pgp] http://snapshot.debian.org/archive/debian/20261227T000000Z/ trixie-updates main' \
+      'deb [check-valid-until=no signed-by=/usr/share/keyrings/debian-archive-keyring.pgp] http://snapshot.debian.org/archive/debian-security/20261227T000000Z/ trixie-security main' \
+      > /etc/apt/sources.list; \
+    apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o APT::Update::Error-Mode=any update; \
+    DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 \
+      install -y --no-install-recommends \
+      poppler-utils poppler-data fonts-urw-base35 fontconfig libffi8 libexpat1; \
+    rm -rf /var/lib/apt/lists/*; \
+    dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' \
+      > /usr/share/doc/renderer-packages.tsv
+
+FROM system AS inspector-build
+ADD python.tar.gz /opt/python/
+ENV LD_LIBRARY_PATH=/opt/python/lib
+RUN --network=none --mount=type=bind,source=wheels,target=/wheels \
+    set -eu; \
+    /opt/python/bin/python3.14 -IB -m venv /opt/inspector; \
+    py=/opt/inspector/bin/python; \
+    "$py" -IB -m pip --isolated --disable-pip-version-check --no-cache-dir --require-virtualenv \
+      install --no-index --find-links /wheels --only-binary=:all: --no-deps \
+      --require-hashes --no-compile -r /wheels/requirements.txt; \
+    "$py" -IB -m pip --isolated --disable-pip-version-check check; \
+    "$py" -IB -m pip --isolated --disable-pip-version-check uninstall --yes pip; \
+    resources=/opt/inspector/lib/python3.14/site-packages/lxml/isoschematron/resources/xsl; \
+    rm "$resources/RNG2Schtrn.xsl" "$resources/XSD2Schtrn.xsl"; \
+    rm -rf /opt/python/lib/python3.14/ensurepip /opt/python/lib/python3.14/site-packages/pip*
+
+FROM system AS qualification
+COPY --from=inspector-build /opt/python /opt/python
+COPY --from=inspector-build /opt/inspector /opt/inspector
+COPY qpdf/ /opt/qpdf/
+COPY qpdf-library pdf_renderer_fonts.conf pdf_renderer_probe.py pdf_inspector_pins.py pdf_inspector_probe.py /opt/probe/
+ENV PATH=/usr/bin:/bin \
+    LD_LIBRARY_PATH=/opt/python/lib \
+    FONTCONFIG_FILE=/opt/probe/pdf_renderer_fonts.conf \
+    FONTCONFIG_PATH=/opt/probe \
+    HOME=/nonexistent \
+    TMPDIR=/tmp \
+    LC_ALL=C \
+    MALLOC_ARENA_MAX=2
+WORKDIR /tmp
+USER 65532:65532
+ENTRYPOINT ["/opt/inspector/bin/python", "-IB", "-W", "error", "/opt/probe/pdf_renderer_probe.py"]

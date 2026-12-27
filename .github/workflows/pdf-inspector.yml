@@ -5,6 +5,9 @@ on:
     paths:
       - '.github/workflows/pdf-inspector.yml'
       - 'scripts/signing/pdf_inspector_*.py'
+      - 'scripts/signing/pdf_renderer*'
+      - 'docs/signing-renderer-runtime.md'
+      - 'docs/decisions/0051-signing-renderer-runtime.md'
       - 'docs/signing-inspector.md'
       - 'docs/decisions/0028-signing-pdf-tools.md'
       - 'docs/decisions/0050-signing-inspector-runtime.md'
@@ -13,6 +16,9 @@ on:
     paths:
       - '.github/workflows/pdf-inspector.yml'
       - 'scripts/signing/pdf_inspector_*.py'
+      - 'scripts/signing/pdf_renderer*'
+      - 'docs/signing-renderer-runtime.md'
+      - 'docs/decisions/0051-signing-renderer-runtime.md'
       - 'docs/signing-inspector.md'
       - 'docs/decisions/0028-signing-pdf-tools.md'
       - 'docs/decisions/0050-signing-inspector-runtime.md'
@@ -32,7 +38,7 @@ jobs:
             architecture: aarch64
     name: Inspector (${{ matrix.architecture }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 7
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,3 +56,11 @@ jobs:
         run: |
           env -i PATH=/usr/bin:/bin "$CPYTHON" -IB scripts/signing/pdf_inspector_qualification.py \
             --work-parent "$RUNNER_TEMP" --expected-architecture "$ARCHITECTURE"
+      - name: Qualify the offline renderer in a pinned read-only Linux container
+        timeout-minutes: 9
+        env:
+          CPYTHON: ${{ steps.python.outputs.python-path }}
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          env -i PATH=/usr/bin:/bin bash scripts/signing/pdf_renderer_qualification.sh \
+            "$CPYTHON" "$ARCHITECTURE" "$RUNNER_TEMP"
