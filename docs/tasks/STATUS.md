@@ -525,6 +525,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T56](M4/M4-T56-consent-review-links.md) | Link a consent revision to the exact two reviewed signer assignments | todo | `task/M4-T56-consent-review-links` | 0 | Bridge administrative authority and reviewed recipient identity before collecting confirmations. |
 | [M4-T57](M4/M4-T57-pdfbox-runtime.md) | Qualify a checksum-pinned independent PDFBox runtime | todo | `task/M4-T57-pdfbox-runtime` | 0 | Prepare a keyless verifier runtime with fixed artifacts and explicit notices. |
 | [M4-T58](M4/M4-T58-pdf-embed-token.md) | Embed an issued token in the exact authorized PDF candidate | todo | `task/M4-T58-pdf-embed-token` | 0 | Embed the receipt-bound token only after the frozen candidate passes T40. |
+| [M4-T59](M4/M4-T59-pdf-source-resources.md) | Account for source page resources and every stream | todo | `task/M4-T59-pdf-source-resources` | 0 | Classify source resources before accepting any page drawing commands. |
+| [M4-T60](M4/M4-T60-pdf-source-operators.md) | Check the drawing instructions on each source page | todo | `task/M4-T60-pdf-source-operators` | 0 | Validate resolved drawing instructions and cumulative work before either renderer runs. |
+| [M4-T61](M4/M4-T61-pdf-source-admission.md) | Check a complete PDF source set before rendering | todo | `task/M4-T61-pdf-source-admission` | 0 | Connect checked source snapshots to the later independent inspection and rasterizers. |
 
 ## Local verification environment
 
