@@ -3,7 +3,7 @@
 [M4-T54](tasks/M4/M4-T54-pdf-blank-candidate.md) adds the internal
 `freezePdfBlankCandidate` step for the standard worker and sealed browser paths
 described in [ADR 0028](decisions/0028-signing-pdf-tools.md). Give the step a newly
-created, exclusively owned writer document built from approved static page data.
+created, exclusively owned writer document built from admitted static page data.
 Keep source bytes and source parsing in their separate isolated path. The
 writer's caller supplies one slot from its checked review and the remaining
 ordered set byte and page allowance. Keep set admission, source version

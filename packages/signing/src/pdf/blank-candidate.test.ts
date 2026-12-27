@@ -235,11 +235,12 @@ describe("candidate authoring admission and structure", () => {
     },
   );
 
-  it.each([
+  const extraRoles = [
     "<< /Type /Sig >>",
     "<< /FT /Tx >>",
     "<< /FT /Tx /F#54 /Sig >>",
-  ])("rejects extra or ambiguous roles", async (syntax) => {
+  ];
+  it.each(extraRoles)("rejects extra or ambiguous roles", async (syntax) => {
     const document = await authoredDocument();
     const extra = writer.PDFInvalidObject.of(encoder.encode(syntax));
     document.context.register(extra);

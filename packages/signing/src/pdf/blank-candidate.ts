@@ -46,15 +46,16 @@ type FrozenPdfBlankCandidate = Readonly<{
 }>;
 
 export class PdfBlankCandidateError extends Error {
-  constructor(
-    readonly code:
-      | "invalid_document"
-      | "processing_limit"
-      | "processing_unavailable"
-      | "verification_failed",
-  ) {
+  readonly code:
+    | "invalid_document"
+    | "processing_limit"
+    | "processing_unavailable"
+    | "verification_failed";
+
+  constructor(code: PdfBlankCandidateError["code"]) {
     super(code);
     this.name = "PdfBlankCandidateError";
+    this.code = code;
   }
 }
 
