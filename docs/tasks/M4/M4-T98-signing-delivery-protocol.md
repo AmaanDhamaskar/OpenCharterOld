@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T98-signing-delivery-protocol |
 | Base | milestone/M4 |
 | Depends on | T12, T13, T34, T35, T36, T42, T77, T88, T95 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Set transport-specific recovery rules before making any invitation or challenge deliverable.
 
 - in_progress — Define the authorized invitation and challenge mail handoff, crash recovery and reconciliation sequence using T95 and the available transport.
+
+- in_review — PR #493 at 368b80c. Hosted run 52177312104 passed. Independent review assigned. Review SMTP handoff, uncertain outcomes, issuance windows and revocation races.
