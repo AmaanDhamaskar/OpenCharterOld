@@ -32,7 +32,10 @@ const streamText = decoy + "\n% " + " ".repeat(256) + "\nq Q";
 
 type WriterCase = Readonly<{ pdf: Buffer; coverage: PdfSealCoverage | null }>;
 
-async function author(mode: "standard" | "sealed", pageCount: number) {
+export async function freezeWriterAgreementCandidate(
+  mode: "standard" | "sealed",
+  pageCount: number,
+) {
   const document = await writer.PDFDocument.create({ updateMetadata: false });
   const image = await document.embedPng(png);
   const stream = document.context.register(document.context.stream(streamText));
@@ -67,6 +70,34 @@ async function author(mode: "standard" | "sealed", pageCount: number) {
   const coverage = await verifyCandidatePdfSealCoverage(reader);
   assert.deepEqual(coverage, frozen.coverage);
   assert(decoyObject.stream.end < coverage.reservation.start);
+  return {
+    frozen,
+    pdf,
+    coverage,
+    decoyObject,
+    markerStart: decoyObject.stream.start,
+    layout,
+  };
+}
+
+export function appendWriterAgreementRevision(
+  pdf: Buffer,
+  layout: ReturnType<typeof readPdfLayout>,
+): Buffer {
+  return Buffer.concat([
+    pdf,
+    Buffer.from(
+      `\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size ${layout.objects.size + 1} ` +
+        `/Root ${layout.root.objectNumber} 0 R /Prev ${layout.xrefStart} >>\n` +
+        `startxref\n${pdf.length + 1}\n%%EOF\n`,
+      "ascii",
+    ),
+  ]);
+}
+
+async function author(mode: "standard" | "sealed", pageCount: number) {
+  const { frozen, pdf, coverage, decoyObject, markerStart, layout } =
+    await freezeWriterAgreementCandidate(mode, pageCount);
   // These are synthetic DER sequences, used solely at the token layout boundary.
   const validatedDer = Uint8Array.of(0x30, 3, 2, 1, 0xaa + pageCount);
   const issuer = await encodeIssuedSealReservation(
@@ -118,7 +149,7 @@ async function author(mode: "standard" | "sealed", pageCount: number) {
     candidate: { pdf, coverage },
     filled: { pdf: filled, coverage: filledCoverage },
     decoyObject,
-    markerStart: decoyObject.stream.start,
+    markerStart,
     issuer,
     layout,
     receipt,
@@ -189,15 +220,7 @@ export async function authoredAgreementCases(): Promise<
   );
   corrupted[alpha] = 0x61;
 
-  const revision = Buffer.concat([
-    candidate.pdf,
-    Buffer.from(
-      `\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size ${layout.objects.size + 1} ` +
-        `/Root ${layout.root.objectNumber} 0 R /Prev ${layout.xrefStart} >>\n` +
-        `startxref\n${candidate.pdf.length + 1}\n%%EOF\n`,
-      "ascii",
-    ),
-  ]);
+  const revision = appendWriterAgreementRevision(candidate.pdf, layout);
 
   // Turn the decoy's indexed object into a second serialized signature dictionary.
   // Keep its object offsets and the original seal's range intact.

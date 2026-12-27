@@ -1,0 +1,74 @@
+name: signing CMS receipt qualification
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/signing-cms-receipt.yml
+      - docs/signing-cms.md
+      - packages/signing/**
+      - scripts/signing/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - tsconfig.base.json
+  push:
+    branches: [main, "milestone/**"]
+    paths:
+      - .github/workflows/signing-cms-receipt.yml
+      - docs/signing-cms.md
+      - packages/signing/**
+      - scripts/signing/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - tsconfig.base.json
+
+permissions:
+  contents: read
+
+jobs:
+  receipt:
+    name: CMS receipt (${{ matrix.host.machine }})
+    strategy:
+      fail-fast: false
+      matrix:
+        host:
+          - { label: ubuntu-24.04, arch: X64, machine: x86_64 }
+          - { label: ubuntu-24.04-arm, arch: ARM64, machine: aarch64 }
+    runs-on: ${{ matrix.host.label }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Verify native Linux runner architecture
+        env:
+          EXPECTED_RUNNER_ARCH: ${{ matrix.host.arch }}
+          EXPECTED_MACHINE: ${{ matrix.host.machine }}
+        run: |
+          if [[ "$RUNNER_OS" != Linux || "$RUNNER_ARCH" != "$EXPECTED_RUNNER_ARCH" ||
+                "$(uname -sm)" != "Linux $EXPECTED_MACHINE" ]]; then
+            echo 'The runner did not match the requested native Linux architecture.' >&2
+            exit 1
+          fi
+          printf 'Confirmed native Linux %s (%s).\n' "$EXPECTED_MACHINE" "$EXPECTED_RUNNER_ARCH"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.23.0"
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install frozen signing dependencies
+        timeout-minutes: 3
+        run: pnpm --filter @opencharter/signing install --frozen-lockfile
+      - name: Build the checksum-pinned OpenSSL runtime and qualify exact CMS receipts
+        timeout-minutes: 14
+        run: |
+          umask 077
+          work=$(mktemp -d "${RUNNER_TEMP:?}/opencharter-cms-receipt.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          bash scripts/signing/build-openssl.sh "$work/openssl"
+          python3 -I scripts/signing/test-cms-receipt.py "$work/openssl" \
+            --javac "${JAVA_HOME_21_X64:?Java 21 is required}/bin/javac" --work-parent "$work"
