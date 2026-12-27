@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T77-review-terms |
 | Base | milestone/M4 |
 | Depends on | T04, T09, T30, T51, T56 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Record who reviewed the exact terms and which assembler is permitted in sealed mode.
 
 - in_progress — Use migration 20261201005420. Bind disclosure, expiry and exact administrator versions separately from the delivery decision.
+
+- in_review — PR #471 at b3a6c67. Hosted run 52106896644 passed. Independent review assigned. Check grant versions, retirement, expiry, consent link eligibility and RLS for both private tables.
