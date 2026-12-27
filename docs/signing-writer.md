@@ -7,6 +7,12 @@ repository's Node 24 runtime with `pnpm install --frozen-lockfile` and
 `pnpm exec vitest run packages/signing/src/pdf/writer-qualification.test.ts`.
 It uses generated inputs and in-memory output, with no external services or configuration.
 
+The published ESM entry fails to load on Node 24.23.0 because it imports bundled
+font-metric JSON without the required `type: "json"` attribute. The fixture opens
+the same release's published CommonJS entry through `node:module`'s
+`createRequire`. This qualifies the CommonJS entry on Node 24. Production entry
+point selection and browser bundling still require qualification.
+
 ## APIs and serialized output
 
 - Start with `PDFDocument.create({ updateMetadata: false })`. Use `addPage` and

@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { inflateSync } from "node:zlib";
-import { PDFDocument } from "@cantoo/pdf-lib";
+import type * as CantooPdfLib from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 import { readPdfLayout, type PdfLayout } from "./layout.ts";
 import { PdfValueReader, type PdfValue } from "./values.ts";
+
+// The published ESM entry imports JSON without the Node-required attribute.
+const require = createRequire(import.meta.url);
+const { PDFDocument }: typeof CantooPdfLib = require("@cantoo/pdf-lib");
 
 // Synthetic opaque RGB PNG containing two pixels in one row.
 const png =
