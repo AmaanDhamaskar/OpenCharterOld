@@ -85,14 +85,13 @@ if [[ -n "$node" ]]; then
       printf '%s\n' 'Offline PDF inspector frame qualification failed.' >&2
       exit 1
     fi
-    expected=
-  done
-fi
-Offline PDF inspector frame control passed.\nOffline PDF inspector agreement control passed.'
-    if [[ $(< "$scratch/frame.log") != "$expected" ]]; then
+    if ! cmp -s "$scratch/frame.log" <(
+      printf '%s\n' 'Offline PDF inspector frame control passed.' \
+        'Offline PDF inspector agreement control passed.'
+    ); then
       printf '%s\n' 'Offline PDF inspector emitted an unexpected diagnostic.' >&2
       exit 1
     fi
-    printf '%s\n' "$expected"
+    cat "$scratch/frame.log"
   done
 fi

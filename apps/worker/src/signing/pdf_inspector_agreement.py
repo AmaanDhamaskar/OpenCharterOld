@@ -73,7 +73,10 @@ def _source_layout(frame):
 
 
 # Token scanning is only for the serialized envelope. Qpdf interprets values.
-_TOKEN = re.compile(rb"%[^\r\n]*|/[^\x00\t\n\f\r ()<>\[\]/%]*|<<|>>|<[^>]*>|[()]|[^\x00\t\n\f\r ()<>\[\]/%]+")
+_TOKEN = re.compile(
+    rb"%[^\r\n]*|/[^\x00\t\n\f\r ()<>\[\]/%]*|<<|>>|<[0-9a-fA-F\x00\t\n\f\r ]*>"
+    rb"|[()]|[^\x00\t\n\f\r ()<>\[\]/%]+"
+)
 _STRING_TOKEN = re.compile(rb"\\[\s\S]|[()]")
 _STREAM_EOL = re.compile(rb"\r?\n")
 _XREF_SECTION = re.compile(rb"(0|[1-9][0-9]{0,4}) ([1-9][0-9]{0,4})" + _EOL)
