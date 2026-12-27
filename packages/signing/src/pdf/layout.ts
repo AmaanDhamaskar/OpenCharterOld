@@ -41,6 +41,15 @@ export type PdfLayout = Readonly<{
   objects: ReadonlyMap<number, IndirectObject>;
 }>;
 
+const layoutReaders = new WeakMap<PdfLayout, PdfValueReader>();
+
+export function isPdfLayoutForReader(
+  layout: PdfLayout,
+  reader: PdfValueReader,
+): boolean {
+  return layoutReaders.get(layout) === reader;
+}
+
 function readHeader(reader: PdfValueReader) {
   const line = readLayoutLine(reader, 0, reader.byteLength);
   if (!/^%PDF-1\.[4-7]$/.test(line.text)) {
@@ -346,7 +355,7 @@ export function readPdfLayout(reader: PdfValueReader): PdfLayout {
       return invalidLayout();
     }
 
-    return {
+    const layout = {
       byteLength: reader.byteLength,
       version,
       ...footer,
@@ -354,6 +363,8 @@ export function readPdfLayout(reader: PdfValueReader): PdfLayout {
       root,
       objects,
     };
+    layoutReaders.set(layout, reader);
+    return layout;
   } catch (error) {
     if (error instanceof PdfValueError) {
       throw new PdfLayoutError(
