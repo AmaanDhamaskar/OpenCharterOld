@@ -73,3 +73,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #484 at a57b94f. Hosted run 52156932653 passed. Independent review assigned. Round 4 covers preflight before native open and detached nulls. Inspector 52156932658 and CMS receipt 52156932736 passed on both architectures.
 
 - changes_requested — Round 4 on PR #484. The duplicate-key test now stops before native parsing and no longer demonstrates warning rejection.
+
+- changes_requested — Rewritten task fix 1 assigned at a57b94f. Add an inert native warning fixture that passes serialized preflight and demonstrates rejection and silent diagnostics through the agreement gate on both architectures.
