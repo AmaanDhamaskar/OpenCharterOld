@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Group queued verify pushes for each milestone to reduce repeated registry traffic. Keep all PR and main checks independent and let running jobs finish.
 
 - in_review — PR #461 at 680f117. Hosted run 52082878910 passed. Independent review assigned. Verify that only same-milestone first-attempt pushes share a waiting slot and that every PR and main run stays independent.
+
+- in_review — APPROVE. Hosted run 52082878910 passed. Round 1 approved. Active checks finish and queued milestone pushes share one slot. Require a fresh successful review run at the final head.
