@@ -41,10 +41,12 @@ same class as the pure JavaScript implementation in the test.
 | `pg-int8@1.0.1`, `split2@4.2.0` | ISC |
 
 The published packages and their tarball manifests agree on the declared
-licences. The `pg-types` and `pgpass` tarballs declare MIT and have no
-standalone licence file. The declaration tree reuses the existing MIT
+licences. The `pg-types` and `pgpass` tarballs declare MIT and carry
+the licence text in their READMEs. The declaration tree reuses the existing MIT
 `@types/node@24.19.4` and `undici-types@7.24.6` entries. Retain upstream
 copyright and permission notices when distributing dependencies.
+[pg-types licence](https://github.com/brianc/node-pg-types/blob/v2.2.0/README.md#license) ·
+[pgpass licence](https://github.com/hoegaarden/pgpass/blob/v1.0.5/README.md#license)
 
 ## Effective connection and diagnostic defaults
 

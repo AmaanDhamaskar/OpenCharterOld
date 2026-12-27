@@ -28,12 +28,7 @@ type Session = {
   events: { errors: number; notices: number; ends: number };
 };
 
-type Outcome =
-  | "confirmed"
-  | "rollback"
-  | "wrong-state"
-  | "server-error"
-  | "failed";
+type Outcome = "confirmed" | "rollback" | "wrong-state" | "db-error" | "failed";
 
 async function settle(action: Promise<unknown>): Promise<boolean> {
   return action.then(
@@ -132,7 +127,7 @@ function commit({ client, wire }: Session) {
     },
     (error: unknown): Outcome =>
       error instanceof DatabaseError && error.code === "23514"
-        ? "server-error"
+        ? "db-error"
         : "failed",
   );
   return {
@@ -207,8 +202,10 @@ describe("private signing PostgreSQL driver qualification", () => {
 
       wire.expectWrite(simpleQuery("ROLLBACK"));
       const rolledBack = client.query("ROLLBACK").then(
-        (result) =>
-          result.command === "ROLLBACK" && client.getTransactionStatus() === "I",
+        (result) => {
+          const idle = client.getTransactionStatus() === "I";
+          return result.command === "ROLLBACK" && idle;
+        },
         () => false,
       );
       wire.reply(command("ROLLBACK"), ready("I"));
@@ -268,14 +265,14 @@ describe("private signing PostgreSQL driver qualification", () => {
     await withTransaction(async (session) => {
       const pending = commit(session);
       session.wire.reply(diagnostic("E", "23514"));
-      expect(await pending.settled).toBe("server-error");
+      expect(await pending.settled).toBe("db-error");
       expect(session.client.getTransactionStatus() === "T").toBe(true);
       expect(session.events.errors).toBe(0);
 
       session.wire.reply(ready("I"));
       await setImmediate();
       expect(session.client.getTransactionStatus() === "I").toBe(true);
-      expect(pending.current()).toBe("server-error");
+      expect(pending.current()).toBe("db-error");
     });
   });
 });
