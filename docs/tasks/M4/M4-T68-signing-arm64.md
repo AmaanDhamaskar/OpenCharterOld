@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Check both native architectures. A separate arm64 qualification workflow may handle the path filters.
 
 - in_review — PR #476 at 537ce0b. Hosted run 52122109234 passed. Independent review assigned. Rerun the workspace and native signing and PDFBox checks on both architectures.
+
+- in_review — APPROVE. Hosted run 52122109234 passed. Round 1 approved. Native x86-64 and arm64 signing and keyless verification passed. One x86-64 PDFBox download failed before a successful retry. Deployment images still need separate qualification.
