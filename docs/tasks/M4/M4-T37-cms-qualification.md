@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T37-cms-qualification |
 | Base | milestone/M4 |
 | Depends on | T19, T25 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #431 at 183ac09. Hosted run 52028838991 passed. Independent review assigned. Check diagnostic and core collector protections with independent signing and workspace reruns.
 
 - in_review — APPROVE. Hosted run 52028838991 passed. Round 2 approved. Detached CMS qualification passed with private diagnostics and crash protection. Production authorization remains separate.
+
+- done — PR #431 squash-merged at 55a4836. Round 2 approved. Detached CMS qualification passed with private diagnostics and crash protection. Production authorization remains separate.
