@@ -74,6 +74,10 @@ jobs:
                       native = [m for m in members if ".libs/" in m and not m.endswith("/")]
                       licences = [m for m in members if "/licenses/" in m and not m.endswith("/")]
                       print("WHEEL", json.dumps([name, arch, floor, filename, len(data), digest, url, native, licences]))
+                      for sbom in (m for m in members if m.endswith("auditwheel.cdx.json")):
+                          manifest = json.loads(wheel.read(sbom))
+                          print("SBOM", json.dumps([name, arch, [[c.get("name"), c.get("version")]
+                                for c in manifest.get("components", [])]]))
           for repo in ("pikepdf/pikepdf", "qpdf/qpdf"):
               try:
                   entries = json.loads(get(f"https://api.github.com/repos/{repo}/security-advisories?per_page=30",
@@ -82,6 +86,6 @@ jobs:
                   print("ADVISORY", json.dumps([repo, error.code]))
               else:
                   print("ADVISORY", json.dumps([repo, [[e["ghsa_id"], e["cve_id"],
-                        [[v["vulnerable_version_range"], v["patched_versions"]] for v in e["vulnerabilities"]]
+                        [[v["vulnerable_version_range"], v["patched_versions"]] for v in e["vulnerabilities"]]]
                         for e in entries]]))
           PY
