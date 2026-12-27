@@ -57,7 +57,7 @@ def run(args, data=None, fds=(), *, env=OFFLINE, result_output=False, passwords=
     require_private(
         sentinels,
         b"\0".join(os.fsencode(arg) for arg in args),
-        b"\0".join(os.fsencode(f"{key}={value}") for key, value in env.items()),
+        b"\0".join(os.fsencode(key) + b"=" + os.fsencode(value) for key, value in env.items()),
     )
     result = subprocess.run(
         args,
@@ -108,6 +108,7 @@ def test_private_channels():
         # Preflight must reject these before creating a child with the sentinel.
         expect_rejection([*echo, "stderr", sentinel])
         expect_rejection([*echo, "stderr"], env={**OFFLINE, "CMS_CONTROL": sentinel.decode("ascii")})
+    expect_rejection([*echo, "stderr"], env={**OFFLINE, b"CMS_CONTROL": digest})
     expect_rejection([*echo, "stderr"], password)
     expect_rejection([*echo, "stderr"], digest, result_output=True)
     expect_rejection([*echo, "stdout"], digest.hex().encode("ascii"))
