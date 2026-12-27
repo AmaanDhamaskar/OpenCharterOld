@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T102-signing-role-bootstrap |
 | Base | milestone/M4 |
 | Depends on | T87, T88 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #490 at fd6cbc1. Hosted run 52174836485 passed. Independent review assigned. Round 2 checks effective table, sequence, column and routine privileges separately from the RLS tests.
 
 - in_review — APPROVE. Hosted run 52174836485 passed. Round 2 approved. Supabase ran the ACL inventory. Isolated PostgreSQL passed the full NOLOGIN test and rollback. T109 will check deployment compatibility.
+
+- done — PR #490 squash-merged at f161f6f. Round 2 approved. Supabase ran the ACL inventory. Isolated PostgreSQL passed the full NOLOGIN test and rollback. T109 will check deployment compatibility.
