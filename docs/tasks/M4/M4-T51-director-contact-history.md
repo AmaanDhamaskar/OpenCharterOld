@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T51-director-contact-history |
 | Base | milestone/M4 |
 | Depends on | T26, T43 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Keep the active signing mailbox independent of each reviewed delivery copy.
+
+- in_progress — Record immutable protected T26 contact revisions and withdrawal. Preserve history when roles or memberships change. Serialize updates by company and person.
