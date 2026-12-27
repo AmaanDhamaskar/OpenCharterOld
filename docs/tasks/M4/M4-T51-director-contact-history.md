@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 9901bd0. Specify exact grant row locks and authority rechecks for every protected operation through commit. Preserve the existing storage protection.
 
 - in_review — PR #443 at e4808f0. Hosted run 52052668222 passed. Independent review assigned. Check membership locks and live authority version rechecks through commit alongside the full storage diff.
+
+- in_review — APPROVE. Hosted run 52052668222 passed. Round 2 approved. Exact live grant row locks follow the company lock through protected reads and transitions. Immutable contact history survives withdrawal.
