@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T73-pdf-inspector-pins |
 | Base | milestone/M4 |
 | Depends on | T03, T57 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #469. The Pillow native inventory needs Raqm, FriBiDi loader, possible host library and zlib implementation evidence for both wheels.
 
 - changes_requested — Fix 2 assigned at e3d9f7a. Verify both architectures, native component licences and redistribution terms against the actual artifacts and upstream sources.
+
+- in_review — PR #469 at 8c02725. Hosted run 52105979015 passed. Independent review assigned. Round 3 checks actual native Pillow dependencies and both hosted inspector jobs in run 52105979017.
