@@ -450,7 +450,11 @@ describe("review assignment commitment", () => {
   });
 
   it("enforces the lower PDF page limits on coherent projections", () => {
-    for (const counts of [[100, 100], [100, 101], [129, 2]]) {
+    for (const counts of [
+      [100, 100],
+      [100, 101],
+      [129, 2],
+    ]) {
       const input = fixture();
       input.documents.forEach((row, index) => (row.pageCount = counts[index]));
       input.review.plan.documents.forEach(
