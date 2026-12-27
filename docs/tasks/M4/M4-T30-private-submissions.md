@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T30-private-submissions |
 | Base | milestone/M4 |
 | Depends on | T17, T20 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Bind the designated assembler from the approved review into the private submission context.
 
 - in_progress — Protect private field submissions with a separate signer secret and the approved assembler identity in decision 0038. Keep shared PDF and private submission domains distinct.
+
+- in_review — PR #439 at cea07cc. Hosted run 52040396639 passed. Independent review assigned. Verify profile 3 context, signer-specific secret custody, cross-purpose denials, field validation, limits and cleanup.
