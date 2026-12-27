@@ -240,12 +240,13 @@ Preflight reserves no use and takes no credential row locks.
 The credential worker alone runs the ADR 0034 code and session comparison.
 It authenticates the private request before opening the transaction. Check
 the canonical code or cookie shape, active key version, ingress limits and
-any required CSRF proof first. Use preflight as a metadata hint. Bind only
-the selector, exact expected metadata, fixed operation and worker's stable
-operation UUID to the first SQL command. Raw codes, session secrets, the
-guest HMAC key and HMACs computed from submitted credentials stay in the
-credential worker. For invitation redemption verify the tag in the worker
-before any invitation lookup, as in ADR 0034.
+any required CSRF proof first. Use preflight as a metadata hint. Generate a
+fresh random operation UUID in the worker for each admitted request. Bind
+only the selector, expected metadata, fixed operation and that UUID to
+the first SQL command. Raw codes, session secrets, the guest HMAC key and HMACs computed
+from submitted credentials stay in the credential worker. For invitation
+redemption verify the tag in the worker before any invitation lookup, as in
+ADR 0034.
 
 1. **Prepare.** On the checked direct connection, start a Read Committed
    transaction and call the operation's fixed prepare function. Take the
@@ -291,14 +292,15 @@ before any invitation lookup, as in ADR 0034.
    transient until commit. Match the pending context's backend PID,
    current top-level transaction ID, authenticated guest `session_user`,
    exact operation, operation UUID, continuation, credential and
-   assignment scope. Consume the pending continuation once. Recheck the
-   locked tuple, eligibility and deadlines with fresh database time and
+   assignment scope. Mark the continuation used and retain the protected
+   record through receipt insertion. Recheck the locked tuple, eligibility
+   and deadlines with fresh database time and
    require the same active key generation. Retain the locks through
    commit. Only a match installs full scoped guest authorization and
-   permits the requested state, audit and receipt writes. An eligible
-   unequal code follows the restricted metered denial below. An unequal
-   session comparison, invalid context or failed check requires rollback
-   and a generic denial.
+   permits the requested state, audit and authorized receipt writes. Code
+   finish uses the [fixed receipt writer](#code-verification-receipts) for
+   session creation or metered denial. An unequal session comparison,
+   invalid context or failed check requires rollback and a generic denial.
 
 Only the authenticated credential worker holds this guest login. The
 broker has no command access and accepts no comparison verdict from the
@@ -378,12 +380,12 @@ authorization the context grants the meter owner only these rights:
 | `signing_guest_challenges` | Grant `SELECT` on `company_id`, `id`, `invitation_verifier`, `issued_at`, `expires_at`, `failed_attempts`, `consumed_at` and `revoked_at`, and `UPDATE (failed_attempts)`. `SELECT USING` requires the failure-write phase, exact company, challenge and invitation key and keeps the unused row visible after the increment, including at five failures. `UPDATE USING` requires the locked old failure count below five and a live unused challenge. `WITH CHECK` retains the exact row binding and unconsumed, unrevoked state and requires an increment of exactly one. Keep the existing lifecycle trigger. |
 
 The internal meter owner alone executes the invoker-rights T42 function
-for these phases. Require `record_failure` to return `allowed`, then
-update exactly one challenge and write the scoped denial receipt.
-Commit the shared failure charge and challenge increment together
-before returning the generic denial. A duplicate, limit, missing
-expected row or failed write rolls back the operation. Check the exact
-receipt before replay and use the same internal UUID on retries.
+for these phases. Require `record_failure` to return `allowed` and verify
+the exact operation event was appended. Update exactly one challenge
+and invoke the fixed denial receipt writer before clearing the pending
+context. Commit the shared failure charge, challenge increment and
+receipt together before returning the generic denial. A duplicate,
+limit, missing expected row or failed write rolls back the operation.
 The failure phase grants no credential consumption, revocation,
 session issuance, full authorization or artifact access. Neither phase
 permits `DELETE`, issuance-budget access or unrelated rows.
@@ -426,6 +428,77 @@ before insertion. An RLS-filtered parent cannot count as eligible.
 [T42 invoker meter](../supabase/migrations/20261201005340_signing_guest_limits.sql) ·
 [Challenge parent trigger](../supabase/migrations/20261201005320_signing_guest_challenge_storage.sql) ·
 [Session parent trigger](../supabase/migrations/20261201005330_signing_guest_session_storage.sql)
+
+### Code verification receipts
+
+The code prepare and finish pair uses an append-only receipt table in the
+private schema. Its columns are the company, envelope, review revision,
+assignment, purpose, attempt, challenge ID, fixed code-verification command,
+worker operation UUID, authenticated guest login and closed outcome
+(`metered_denial` or `session_created`). Require a unique key on company
+and operation UUID and the T13 purpose/attempt shape. The challenge ID pins
+the immutable credential input across replacements. The receipt carries
+no code-derived value, session locator, bearer, verifier or authorization.
+
+Use fixed `SECURITY DEFINER` insert and recovery functions with distinct
+`NOLOGIN`, `NOSUPERUSER`, `NOBYPASSRLS` owners, no table ownership or
+role membership and the pinned search path above. Enable and force RLS on
+the receipt and its protected context. Revoke `PUBLIC` execution. Give
+the guest finish executor alone `EXECUTE` on the insert function and the
+guest call login alone `EXECUTE` on the purpose-specific recovery functions.
+Give neither caller table grants. Give the insert owner column-level
+`INSERT` only on the listed receipt columns and the recovery owner
+column-level `SELECT` only on those columns. Grant each owner execution
+of its fixed context helpers and the recovery owner execution of the fixed
+company-lock helper. Give them no direct context-table grants. Deny receipt
+`UPDATE`, `DELETE` and `TRUNCATE` and all credential and release rights to
+both owners.
+
+- The insert function uses the protected finish record while the original
+  locks are held. Its role-only `FOR INSERT WITH CHECK` requires the exact
+  row tuple (including null-safe attempt matching), backend PID, top-level
+  transaction, authenticated `session_user`, command and operation UUID.
+  It requires the fixed outcome selected by finish after the two failure
+  writes or after authorized challenge consumption, session creation and
+  evidence writes. Finish alone installs that phase and outcome. Derive
+  all receipt fields from the protected record. Use a plain insert without
+  `RETURNING` and fail the whole transaction on any conflict or missing
+  write.
+- The worker pins the exact scope and operation from the locked prepare
+  in bounded request state that survives closing the SQL connection.
+  Only the worker can correlate an internal retry to that state. Accept
+  no operation ID or recovery tuple from the browser and provide no
+  recovery endpoint there. Match a retry to the pinned command and
+  immutable tuple. Reject any conflict. A retry of an operation with
+  a possibly sent commit enters recovery only. Retain the receipt for at
+  least as long as an operation can be recovered.
+- On recovery use a fresh qualified primary connection. Resolve the
+  company from the guest login binding and the command and purpose from
+  the fixed recovery entry point. Install a temporary read context for
+  the worker's pinned tuple through the fixed internal routine. Scope its
+  policies to the recovery principal, backend PID, top-level transaction
+  and authenticated `session_user`. Reuse the fixed company-lock helper
+  and take the same company lock as finish in its own statement. In a
+  fresh Read Committed statement the reader's role-only `FOR SELECT USING`
+  matches every receipt identity field, including null-safe attempt,
+  challenge, operation UUID and login. Project only the closed outcome
+  or an empty result. Clear the context on return and on rollback. Take
+  no credential or meter locks and do not check current credential
+  eligibility. The fifth failure, expiry or replacement cannot hide the
+  original outcome, and the replacement cannot match its receipt.
+
+Only a confirmed recovery transaction with an exact receipt resolves the
+previous commit. An absent or crossed receipt returns a fixed unavailable
+result. A failure to obtain the serialized read leaves the outcome
+unconfirmed. Recovery never re-enters verification or reissues a credential. A lost
+reply on session creation discards the transient cookie and reports no
+session to the browser, even when recovery confirms the write. Begin
+again only through a fresh admissible operation, with an authorized
+replacement when needed. Loss of the worker's pinned state also ends
+recovery and leaves any committed state subject to the normal lifecycle.
+Apply the physical session and T87 rules to both receipt paths.
+[PostgreSQL 17 row policies](https://www.postgresql.org/docs/17/sql-createpolicy.html) ·
+[Read Committed snapshots](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED)
 
 ### Physical transaction profile
 
@@ -499,10 +572,9 @@ receipt through a fresh scoped transaction, serialized on the same
 company and operation, before considering replay. Expose only an exact
 authorized receipt. Its identity binds tenant, operation, actor or
 assignment, review, purpose, attempt, idempotency key and immutable
-inputs. A changed input under the same key fails. Guest verification
-receipts contain the exact scoped worker operation and fixed committed
-outcome. They contain no credential, verifier or code-derived value.
-Recovering one never returns the bearer or creates a second session.
+inputs. A changed input under the same key fails. For code verification,
+use the [fixed preauthorization recovery](#code-verification-receipts)
+and its outcome-only projection.
 [PostgreSQL 17 commit](https://www.postgresql.org/docs/17/sql-commit.html) ·
 [Pinned driver completion](https://github.com/brianc/node-postgres/blob/pg%408.23.1/packages/pg/lib/client.js#L373)
 
@@ -745,12 +817,26 @@ actual network, Auth and logging profile again after upgrades.
   parent visibility, crossed or ineligible parents and the
   post-consumption challenge lock. Deny issuance, consumption,
   session creation, release and crossed metering with the
-  verification-only context. Exercise duplicate and uncertain commits
-  without charging twice. Inject failure after the shared meter update,
-  after the challenge increment and during deferred checks. Verify both
-  counters and the receipt roll back together, including removal of a
-  newly initialized row. A matched code commits at most one session and
-  spends no failure slot.
+  verification-only context. Inject failure after the shared meter update,
+  after the challenge increment, after receipt insertion and during
+  deferred checks. Verify rollback removes both counter changes, the
+  receipt and any newly initialized budget row. A matched code spends no
+  failure slot.
+- **Qualify exact receipt recovery.** Test the real insert and read owners
+  without full guest context. Deny raw relation access, direct writer
+  calls, forged context and cross-role, tenant, assignment, review,
+  purpose, attempt, challenge and operation lookups, including a conflicting
+  tuple under the original UUID. Drop the acknowledgment after the fifth
+  failure commits. Recover on a fresh connection while normal verification
+  is closed. Repeat with expiry and challenge replacement before recovery,
+  using only the original pinned operation. Exact retries return the same
+  outcome. Verify one budget event, one increment and one receipt. Race recovery
+  against an unresolved commit and prove the reader waits for settlement.
+  Repeat with a successful session commit and lost reply. Check for one
+  session and no cookie, bearer, release or second effect. After forced
+  rollback, the serialized lookup returns empty. Unknown operations and
+  missing worker state permit no lookup of another operation or replay.
+  Check each recovery outcome and rejection against T87 sinks.
 - **Prove cleanup between guest steps.** With a missing and an existing
   budget row, interrupt before the prepare reply, after receiving it,
   during comparison and before finish returns. Exercise a dropped

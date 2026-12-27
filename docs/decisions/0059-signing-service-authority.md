@@ -33,10 +33,13 @@ inputs needed to bind the credential. The credential worker applies
 ADR 0034's constant-time comparison between fixed prepare and finish
 commands in one bounded transaction with the exact credential and T42
 budget locks held. A restricted context permits the exact metering
-transitions before guest authorization. Commit an eligible failure charge
-and challenge increment together. Roll back an interrupted verification
-before confirming any effect. Gate the member lane on a verified compatible
-Auth profile and enforce the exact session and token deadlines under lock.
+transitions before guest authorization. Commit an eligible failure charge,
+challenge increment and exact worker-operation receipt together. Use a
+separate scoped reader to recover only the fixed outcome on a fresh
+connection, including after the fifth failure or a committed session
+creation with a lost reply. Roll back an interrupted verification before
+confirming any effect. Gate the member lane on a verified compatible Auth
+profile and enforce the exact session and token deadlines under lock.
 [Service contract and qualification](../signing-service.md)
 
 ## Consequences
