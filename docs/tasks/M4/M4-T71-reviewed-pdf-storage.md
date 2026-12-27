@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T71-reviewed-pdf-storage |
 | Base | milestone/M4 |
 | Depends on | T21, T29, T69, T70 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #467 at a25055e. Hosted run 52101936875 passed. Independent review assigned. Round 2 checks fixed SQL diagnostics, denied writes and immutable history.
 
 - in_review — APPROVE. Hosted run 52101936875 passed. Round 2 approved. The private insert guard omits frame bytes and digests from validation errors. T87 covers native reference and duplicate key details before use.
+
+- done — PR #467 squash-merged at a47e80a. Round 2 approved. The private insert guard omits frame bytes and digests from validation errors. T87 covers native reference and duplicate key details before use.
