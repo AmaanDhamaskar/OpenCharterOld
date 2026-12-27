@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T12-provider-interface |
 | Base | milestone/M4 |
 | Depends on | T01, T02 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Specify the internal provider operations and fake-backed retry and recovery tests. Keep all authority and final decisions local.
 
 - in_review — PR #468 at c3490b5. Hosted run 52096449074 passed. Independent review assigned. Check opaque scope, result validation, retries, ambiguous handoff, live authority and separation from linked decisions.
+
+- changes_requested — Round 1 on PR #468. Receipt recovery accepts pending results and the fake lacks an independent revocation decision.
