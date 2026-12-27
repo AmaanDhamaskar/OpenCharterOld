@@ -57,18 +57,21 @@ export function inspectorControlSet({
   const compressed = deflateSync(textContent);
 
   const bytes = [
-    syntheticPdf([
-      "<< /Type /Catalog /Pages 2 0 R >>",
-      "<< /Type /Pages /Count 2 /Kids [8 0 R 3 0 R] /MediaBox [-.000001 -5 400 300] /Resources 9 0 R >>",
-      "<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>",
-      `<< ${fontEntries} /BaseFont /Helvetica >>`,
-      stream(sharedImage, imageEntries),
-      stream(compressed, "/Filter /FlateDecode"),
-      stream(drawing),
-      "<< /Type /Page /Parent 2 0 R /CropBox [-1 10.000001 300.5 260] /Rotate -270 /Contents [7 0 R 6 0 R 7 0 R] >>",
-      `<< /Font << /F1 4 0 R /#FF << ${fontEntries} /BaseFont /Courier >> >> /XObject << /Im 5 0 R /Alias 5 0 R >> >>`,
-      "<< /Producer (Synthetic) >>",
-    ], "/Info 10 0 R"),
+    syntheticPdf(
+      [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Count 2 /Kids [8 0 R 3 0 R] /MediaBox [-.000001 -5 400 300] /Resources 9 0 R >>",
+        "<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>",
+        `<< ${fontEntries} /BaseFont /Helvetica >>`,
+        stream(sharedImage, imageEntries),
+        stream(compressed, "/Filter /FlateDecode"),
+        stream(drawing),
+        "<< /Type /Page /Parent 2 0 R /CropBox [-1 10.000001 300.5 260] /Rotate -270 /Contents [7 0 R 6 0 R 7 0 R] >>",
+        `<< /Font << /F1 4 0 R /#FF << ${fontEntries} /BaseFont /Courier >> >> /XObject << /Im 5 0 R /Alias 5 0 R >> >>`,
+        "<< /Producer (Synthetic) >>",
+      ],
+      "/Info 10 0 R",
+    ),
     syntheticPdf([
       `<< /Type /Catalog /Pages 2 0 R ${lastInvalid ? "/OpenAction 3 0 R" : ""} >>`,
       "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 20 20] /Resources << /XObject << /Hidden 4 0 R >> >> >>",

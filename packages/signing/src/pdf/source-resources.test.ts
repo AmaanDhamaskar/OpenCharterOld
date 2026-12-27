@@ -157,13 +157,21 @@ describe("unsigned PDF source resource accounting", () => {
       [
         [
           "F1",
-          { baseFont: "Helvetica", encoding: "WinAnsiEncoding", objectNumber: 0 },
+          {
+            baseFont: "Helvetica",
+            encoding: "WinAnsiEncoding",
+            objectNumber: 0,
+          },
         ],
       ],
       [
         [
           "F1",
-          { baseFont: "Helvetica", encoding: "WinAnsiEncoding", objectNumber: 0 },
+          {
+            baseFont: "Helvetica",
+            encoding: "WinAnsiEncoding",
+            objectNumber: 0,
+          },
         ],
       ],
       [

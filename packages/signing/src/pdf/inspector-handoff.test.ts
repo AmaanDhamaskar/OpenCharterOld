@@ -64,10 +64,26 @@ function decodeControl(frame: Buffer) {
   const nameCount = u16();
   const streamCount = u16();
   const pageCount = u16();
+  if (
+    ordinal >= documentCount ||
+    documentCount > 8 ||
+    objectCount === 0 ||
+    objectCount > 16_383 ||
+    nameCount > 32_768 ||
+    streamCount > 2_048 ||
+    pageCount === 0 ||
+    pageCount > 128
+  ) {
+    throw new Error("invalid_fixture_frame");
+  }
   const objects = Array.from({ length: objectCount }, id);
-  const names = Array.from({ length: nameCount }, () =>
-    slice(u16()).toString("latin1"),
-  );
+  const names = Array.from({ length: nameCount }, () => {
+    const size = u16();
+    if (size === 0 || size > 1024) {
+      throw new Error("invalid_fixture_frame");
+    }
+    return slice(size).toString("latin1");
+  });
   const streams = Array.from({ length: streamCount }, () => ({
     id: id(),
     kind: u8(),
@@ -87,6 +103,9 @@ function decodeControl(frame: Buffer) {
     const contentCount = u16();
     const fontCount = u16();
     const imageCount = u16();
+    if (contentCount > 8192 || fontCount + imageCount > 32_768) {
+      throw new Error("invalid_fixture_frame");
+    }
     return {
       object,
       boxes,
@@ -105,7 +124,16 @@ function decodeControl(frame: Buffer) {
   if (digest(source) !== sourceDigest) {
     throw new Error("invalid_fixture_frame");
   }
-  return { ordinal, documentCount, root, objects, names, streams, pages, source };
+  return {
+    ordinal,
+    documentCount,
+    root,
+    objects,
+    names,
+    streams,
+    pages,
+    source,
+  };
 }
 
 async function admitControl(
@@ -159,7 +187,11 @@ it("encodes the exact admitted source and ordered page facts", async () => {
       boxes: [media, crop, view],
       rotation: 90,
       pixels: [500, 602],
-      contents: [[7, 0], [6, 0], [7, 0]],
+      contents: [
+        [7, 0],
+        [6, 0],
+        [7, 0],
+      ],
       fonts,
       images,
     },
@@ -237,19 +269,23 @@ it("rejects forged, changed, reordered and unsupported admissions", async () => 
       ],
     },
   ]) {
-    expect(() => createPdfInspectorHandoff(cleanAdmission, changed, review))
-      .toThrow(invalid);
+    expect(() =>
+      createPdfInspectorHandoff(cleanAdmission, changed, review),
+    ).toThrow(invalid);
   }
   for (const forged of [
     { ...cleanAdmission },
     { success: true, mode: "standard", documents: [] },
     admission,
   ]) {
-    expect(() => createPdfInspectorHandoff(forged, projection, review))
-      .toThrow(invalid);
+    expect(() =>
+      createPdfInspectorHandoff(forged, projection, review),
+    ).toThrow(invalid);
   }
-  expect(() => createPdfInspectorHandoff(cleanAdmission, projection, { ...review }))
-    .toThrow(invalid);
+  const copiedReview = { ...review };
+  expect(() =>
+    createPdfInspectorHandoff(cleanAdmission, projection, copiedReview),
+  ).toThrow(invalid);
 
   for (const unsupported of [
     inspectorControlSet({ mode: "sealed" }),
@@ -258,7 +294,11 @@ it("rejects forged, changed, reordered and unsupported admissions", async () => 
     const result = await admitControl(unsupported);
     expect(result.success).toBe(unsupported.projection.mode === "sealed");
     expect(() =>
-      createPdfInspectorHandoff(result, unsupported.projection, unsupported.review),
+      createPdfInspectorHandoff(
+        result,
+        unsupported.projection,
+        unsupported.review,
+      ),
     ).toThrow(invalid);
   }
 });
@@ -278,7 +318,10 @@ it("binds immutable admitted bytes and emits a reproducible generator frame", as
   expect(decodeControl(frame).source).toEqual(expected);
 
   const script = fileURLToPath(
-    new URL("../../../../scripts/signing/pdf-inspector-fixtures.mjs", import.meta.url),
+    new URL(
+      "../../../../scripts/signing/pdf-inspector-fixtures.mjs",
+      import.meta.url,
+    ),
   );
   expect(execFileSync(process.execPath, [script])).toEqual(frame);
 
@@ -291,7 +334,9 @@ it("binds immutable admitted bytes and emits a reproducible generator frame", as
   ).nextFrame(0);
   const observed = decodeControl(changedFrame);
   expect(observed.source).toEqual(changed.bytes[0]);
-  expect(observed.streams[1].digest).not.toBe(decodeControl(frame).streams[1].digest);
+  expect(observed.streams[1].digest).not.toBe(
+    decodeControl(frame).streams[1].digest,
+  );
 });
 
 it("rejects malformed lengths, trailing data and a source digest mismatch", async () => {
@@ -301,11 +346,14 @@ it("rejects malformed lengths, trailing data and a source digest mismatch", asyn
   hugeFacts.writeUInt32BE(0xffffffff, 12);
   const hugeSource = Buffer.from(frame);
   hugeSource.writeUInt32BE(8_388_609, 16);
+  const invalidPageCount = Buffer.from(frame);
+  invalidPageCount.writeUInt16BE(129, 66);
   const changedSource = Buffer.from(frame);
   changedSource[changedSource.length - 1] ^= 1;
   for (const malformed of [
     hugeFacts,
     hugeSource,
+    invalidPageCount,
     changedSource,
     frame.subarray(0, 19),
     frame.subarray(0, -1),
@@ -337,7 +385,8 @@ it("closes on wrong order, concurrent selection or cancellation", async () => {
   const concurrent = await openControl();
   const pending = concurrent.handoff.nextFrame(0);
   const competing = concurrent.handoff.nextFrame(0);
-  await expect(Promise.allSettled([pending, competing])).resolves.toMatchObject([
+  const results = await Promise.allSettled([pending, competing]);
+  expect(results).toMatchObject([
     { status: "rejected", reason: { code: invalid } },
     { status: "rejected", reason: { code: invalid } },
   ]);

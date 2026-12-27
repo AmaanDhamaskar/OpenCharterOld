@@ -61,9 +61,12 @@ type AdmittedSourceSet = Readonly<{
   totalPixels: number;
 }>;
 
-type SourceAdmission =
-  | Readonly<{ success: false; code: FailureCode }>
-  | AdmittedSourceSet;
+type FailedSourceAdmission = {
+  readonly success: false;
+  readonly code: FailureCode;
+};
+
+type SourceAdmission = AdmittedSourceSet | FailedSourceAdmission;
 
 const admittedSets = new WeakMap<
   object,
