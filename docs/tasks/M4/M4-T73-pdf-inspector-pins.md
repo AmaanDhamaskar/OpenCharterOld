@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #469 at 874bb16. Hosted run 52097365366 passed. Independent review assigned. Check native inspector run 52097365307, dependency integrity, licences, warnings and offline controls. T82 tracks the Pillow advisory.
 
 - changes_requested — Round 1 on PR #469. The lxml inventory needs to distinguish two unlicensed stylesheets and the separate ISO/IEC schema terms.
+
+- changes_requested — Fix 1 assigned at 874bb16. Fix 1 assigned at 874bb16. Verify and document the lxml resources and require exclusion or permission before redistribution.
