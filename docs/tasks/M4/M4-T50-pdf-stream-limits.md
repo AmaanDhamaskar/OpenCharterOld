@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #454 at c26122e. Hosted run 52070384761 passed. Independent review assigned. Check snapshot identity, all-stream byte and work ceilings, decoder qualification, complete framing and cancellation.
 
 - changes_requested — Round 1 on PR #454. Decode-parameter alias and runtime-specific chunk accounting can disagree across renderers.
+
+- changes_requested — Fix 1 assigned at c26122e. Reject DP and DecodeParms together. Base work accounting on deterministic units, retain the runtime safety bound and test both chunk sizes.
