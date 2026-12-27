@@ -13,9 +13,10 @@ each decision. Use a dedicated Ed25519 approval key held in offline owner custod
 self-hosted baseline, use a software key in an encrypted owner-only store with a separately
 held unlock secret. Use the platform cryptography implementation and a fixed, versioned
 activation-record signature profile. Keep the key out of operator, issuer, application
-and workspace custody. Provision its exact verification key, owner identifier and required
-approval profile out of band in deployment-managed, read-only configuration before first
-use. Additional hardware-backed user verification can be required by deployment policy.
+and workspace custody. Provision its exact canonical SubjectPublicKeyInfo DER as the
+verification pin, along with the owner identifier and required approval profile, out of band
+in deployment-managed, read-only configuration before first use. Additional hardware-backed
+user verification can be required by deployment policy.
 Pin that requirement at provisioning and reject missing proof, an unapproved key or profile,
 and any fallback to a software-only approval. Only the deployment's infrastructure owner
 can change the trust configuration through a separately audited provisioning change.

@@ -16,14 +16,21 @@ administrator separately authorizes the exact envelope to be sealed.
 ## Decision
 
 Use a trusted offline console with fresh authentication of the named local owner account
-and a dedicated approval key pinned by deployment provisioning. Support a protected offline
-software key and allow provisioning to require hardware-backed user verification. Require
-affirmative confirmation of the qualified
-bundle, independently recorded leaf pin, exact company and deployment, document-seal purpose,
-expected predecessor and new history version. Import only the authenticated, time-bounded
-owner record through the deployment control service. Bind the approval to the exact qualification
-and record an append-only change receipt. Set up explicit per-company selections and keep the
-bundle and passphrase in separate deployment custody outside Supabase.
+and a dedicated Ed25519 approval key. Provision the exact canonical Ed25519 SubjectPublicKeyInfo
+DER as the public-key pin outside the application and accept signatures only under that pinned key
+and the provisioned approval profile. For the offline software profile, use Node's platform
+`node:crypto` signing and verification with the algorithm parameter set to `null`. Protect the
+software key in offline owner custody. A deployment may provision a profile requiring
+hardware-backed user verification.
+[Node signing](https://github.com/nodejs/node/blob/v24.23.0/doc/api/crypto.md#L6584-L6628) ·
+[Node verification](https://github.com/nodejs/node/blob/v24.23.0/doc/api/crypto.md#L6719-L6757)
+
+Require affirmative confirmation of the qualified bundle, independently recorded leaf pin,
+exact company and deployment, document-seal purpose, expected predecessor and new history
+version. Import only the authenticated, time-bounded owner record through the deployment control
+service. Bind the approval to the exact qualification and record an append-only change receipt.
+Set up explicit per-company selections and keep the bundle and passphrase in separate deployment
+custody outside Supabase.
 
 Use one supervised issuer per deployment with an admission gate that drains or terminates its
 native children before an active certificate change. Serialize activation, replacement, retirement,
