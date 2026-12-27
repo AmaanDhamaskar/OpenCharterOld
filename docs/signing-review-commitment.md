@@ -96,13 +96,13 @@ binding. The private service handles any authorized disclosure and its
 audit. This helper checks wrapper structure and binds its identity.
 
 Verify full current source eligibility and permissions for the complete
-source set and recipient matrix. The T16 check rejects a privileged
-classification when supplied, so use an authoritative classification
-and perform the live checks in the
-[grant contract](signing-grants.md#live-checks). Validate the real PDF
-bytes and measured ordered set against T29 byte, page and render limits.
-Apply all applicable parser agreement, normalization, physical page,
-placement fit, and output checks from the [PDF contract](signing-pdf.md).
+source set and recipient matrix. T16 requires an authoritative
+classification for each source and rejects privileged sources. Perform
+the live checks in the [grant contract](signing-grants.md#live-checks).
+Validate the real PDF bytes and measured ordered set against T29 byte,
+page and render limits. Apply all applicable parser agreement,
+normalization, physical page, placement fit, and output checks from the
+[PDF contract](signing-pdf.md).
 
 Run T79 for the complete review, including its independently stored
 commitment. Enforce the recorded decision and current authority,

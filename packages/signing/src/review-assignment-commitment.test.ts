@@ -140,6 +140,21 @@ function fixture(
   };
 }
 
+function singleRecipientFixture(purpose: "signing" | "secure-send") {
+  const input = fixture("standard", purpose, purpose === "signing");
+  input.assignments.splice(1);
+  input.documents.splice(1);
+  input.grants.splice(1);
+  input.fields.splice(1);
+  input.review.plan.routing.recipientIds?.splice(1);
+  input.review.plan.recipients.splice(1);
+  input.review.plan.documents.splice(1);
+  input.review.plan.fields.splice(1);
+  input.review.reviewedDocuments.splice(1);
+  input.review.grants.splice(1);
+  return input;
+}
+
 function digest(input: unknown): string {
   const result = computeReviewAssignmentCommitment(input);
   expect(result.success).toBe(true);
@@ -153,14 +168,7 @@ const rowGroups = ["assignments", "documents", "grants", "fields"] as const;
 
 describe("review assignment commitment", () => {
   it("matches an independent secure-send compatibility example", () => {
-    const input = fixture("standard", "secure-send");
-    input.assignments.splice(1);
-    input.documents.splice(1);
-    input.grants.splice(1);
-    input.review.plan.recipients.splice(1);
-    input.review.plan.documents.splice(1);
-    input.review.reviewedDocuments.splice(1);
-    input.review.grants.splice(1);
+    const input = singleRecipientFixture("secure-send");
 
     const preimage = [
       '["opencharter.signing.review-assignments",1,',
@@ -169,6 +177,27 @@ describe("review assignment commitment", () => {
       '[[1,"00000000-0000-4000-8000-000000000040","00000000-0000-4000-8000-000000000050",2]],',
       '[[null,"00000000-0000-4000-8000-000000000010","viewer","00000000-0000-4000-8000-000000000020","00000000-0000-4000-8000-000000000030",[1,"AAAAAAAAAAAAAAAA","AA","AAAAAAAAAAAAAAAAAAAAAA"]]],',
       '[["00000000-0000-4000-8000-000000000010","00000000-0000-4000-8000-000000000040","00000000-0000-4000-8000-000000000050","preview-and-download"]],[]]',
+    ].join("");
+    const expected = createHash("sha256").update(preimage).digest("hex");
+    expect(digest(input)).toBe(expected);
+  });
+
+  it("matches an independent serial signing compatibility example", () => {
+    const input = singleRecipientFixture("signing");
+    const rect = { x: 120, y: 230, width: 340, height: 450 };
+    Object.assign(input.fields[0], { ...rect, pageNumber: 2, pageCount: 3 });
+    Object.assign(input.review.plan.fields[0], { rect, page: 2 });
+    input.documents[0].pageCount = 3;
+    input.review.plan.documents[0].pageCount = 3;
+
+    const preimage = [
+      '["opencharter.signing.review-assignments",1,',
+      '["00000000-0000-4000-8000-000000000001","00000000-0000-4000-8000-000000000002","00000000-0000-4000-8000-000000000003",4,"signing","standard"],',
+      '"serial",',
+      '[[1,"00000000-0000-4000-8000-000000000040","00000000-0000-4000-8000-000000000050",3]],',
+      '[[1,"00000000-0000-4000-8000-000000000010","signer","00000000-0000-4000-8000-000000000020","00000000-0000-4000-8000-000000000030",[1,"AAAAAAAAAAAAAAAA","AA","AAAAAAAAAAAAAAAAAAAAAA"]]],',
+      '[["00000000-0000-4000-8000-000000000010","00000000-0000-4000-8000-000000000040","00000000-0000-4000-8000-000000000050","preview-and-download"]],',
+      '[[1,"00000000-0000-4000-8000-000000000060","00000000-0000-4000-8000-000000000010","00000000-0000-4000-8000-000000000040","00000000-0000-4000-8000-000000000050","signer","signature",3,2,120,230,340,450]]]',
     ].join("");
     const expected = createHash("sha256").update(preimage).digest("hex");
     expect(digest(input)).toBe(expected);
@@ -352,14 +381,69 @@ describe("review assignment commitment", () => {
     expect(computeReviewAssignmentCommitment(duplicates)).toEqual(invalid);
   });
 
-  it("binds geometry and checks layout and source classification", () => {
+  it.each([
+    ["ID", { fieldId: id(999) }, { id: id(999) }],
+    ["kind", { kind: "checkbox" }, { kind: "checkbox" }],
+    ["page", { pageNumber: 2 }, { page: 2 }],
+    ["assignment", { assignmentId: id(11) }, { recipientId: id(11) }],
+    [
+      "document",
+      { documentId: id(41), documentVersionId: id(51) },
+      { documentId: id(41) },
+    ],
+  ] as const)("binds a coherent field %s change", (_name, row, plan) => {
     const input = fixture();
     const initial = digest(input);
-    input.fields[0].x += 1;
+    // The initials field can change while both signers keep their signatures.
+    input.fields[2] = { ...input.fields[2], ...row };
     expect(computeReviewAssignmentCommitment(input)).toEqual(invalid);
-    input.review.plan.fields[0].rect.x += 1;
+    input.review.plan.fields[2] = { ...input.review.plan.fields[2], ...plan };
     expect(digest(input)).not.toBe(initial);
+  });
 
+  it.each(["x", "y", "width", "height"] as const)(
+    "binds coherent field geometry changes to %s",
+    (coordinate) => {
+      const input = fixture();
+      const initial = digest(input);
+      input.fields[0][coordinate] += 1;
+      expect(computeReviewAssignmentCommitment(input)).toEqual(invalid);
+      input.review.plan.fields[0].rect[coordinate] += 1;
+      expect(digest(input)).not.toBe(initial);
+    },
+  );
+
+  it("binds coherent changes to source version and page count", () => {
+    const input = fixture();
+    const initial = digest(input);
+    const document = input.documents[0];
+    const documentVersionId = id(999);
+    document.documentVersionId = documentVersionId;
+    input.review.reviewedDocuments[0].documentVersionId = documentVersionId;
+    for (const row of [
+      ...input.grants,
+      ...input.review.grants,
+      ...input.fields,
+    ]) {
+      if (row.documentId === document.documentId) {
+        row.documentVersionId = documentVersionId;
+      }
+    }
+    const revised = digest(input);
+    expect(revised).not.toBe(initial);
+
+    document.pageCount += 1;
+    input.review.plan.documents[0].pageCount = document.pageCount;
+    for (const row of input.fields) {
+      if (row.documentId === document.documentId) {
+        row.pageCount = document.pageCount;
+      }
+    }
+    expect(digest(input)).not.toBe(revised);
+  });
+
+  it("rejects overlapping placements and privileged sources", () => {
+    const input = fixture();
     const other = input.fields[2];
     input.fields[0].x = other.x;
     input.review.plan.fields[0].rect.x = other.x;
