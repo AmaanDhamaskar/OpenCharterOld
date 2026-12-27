@@ -2,7 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
+| Date | 2026-12-27 |
+| Decided by | Orchestrator after [M4-T98 review](../reviews/tasks/M4-T98.md) |
 | Task | [M4-T98](../tasks/M4/M4-T98-signing-delivery-protocol.md) |
 | Related | [T12 provider](../signing-provider.md), [T88 service](../signing-service.md), [T95 decisions](../signing-decisions.md) |
 
