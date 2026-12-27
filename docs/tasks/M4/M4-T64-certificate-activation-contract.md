@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T64-certificate-activation-contract |
 | Base | milestone/M4 |
 | Depends on | T23, T25, T37 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #483 at 83c99fa. Hosted run 52149247969 passed. Independent review assigned. Round 3 covers the exact candidate commitments and permanent deployment-wide leaf key binding. CMS receipt run 52149247947 passed on both architectures.
 
 - in_review — APPROVE. Hosted run 52149247969 passed. Round 3 approved. Offline owner confirmation covers all commitments. Independent reservation and checkpoint fence key use and recovery. Activation remains disabled pending implementation and qualification.
+
+- done — PR #483 squash-merged at 018fad6. Round 3 approved. Offline owner confirmation covers all commitments. Independent reservation and checkpoint fence key use and recovery. Activation remains disabled pending implementation and qualification.
