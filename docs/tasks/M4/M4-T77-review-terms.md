@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T77-review-terms |
 | Base | milestone/M4 |
 | Depends on | T04, T09, T30, T51, T56 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #471 at b3a6c67. Hosted run 52106896644 passed. Independent review assigned. Check grant versions, retirement, expiry, consent link eligibility and RLS for both private tables.
 
 - in_review — APPROVE. Hosted run 52106896644 passed. Round 1 approved. Immutable policy and review terms require live grant versions, strict expiry and any exact consent link. Delivery still needs a separate decision.
+
+- done — PR #471 squash-merged at be0dc68. Round 1 approved. Immutable policy and review terms require live grant versions, strict expiry and any exact consent link. Delivery still needs a separate decision.
