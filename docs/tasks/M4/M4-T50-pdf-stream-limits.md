@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 2feebfd. Require the same supported 32 KiB zlib window declaration before decompression in both paths. Update documentation and add bounded regressions.
 
 - in_review — PR #454 at a383630. Hosted run 52077170499 passed. Independent review assigned. Round 3 checks the common 32 KiB history requirement and the full stream admission contract.
+
+- in_review — APPROVE. Hosted run 52077170499 passed. Round 3 approved. Stream checks require a shared zlib history profile and deterministic accounting. Isolated runtime qualification still required.
