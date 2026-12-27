@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T74-pdf-renderer-runtime |
 | Base | milestone/M4 |
 | Depends on | T73 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #472. The copied qpdf archive needs a complete native inventory and notices. Text checks can miss a wrong glyph.
 
 - changes_requested — Fix 1 assigned at 96239da. Verify exact bundled components and retain upstream notices. Check expected synthetic glyphs and reject a deliberately incorrect raster.
+
+- in_review — PR #472 at 8a73524. Hosted run 52117237632 passed. Independent review assigned. Round 2 checks the qpdf and Ubuntu notices and the exact Base 14 masks on both architectures in run 52117237605.
