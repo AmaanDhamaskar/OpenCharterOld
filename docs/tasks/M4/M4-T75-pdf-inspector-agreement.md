@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T75-pdf-inspector-agreement |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T94, T99 |
@@ -81,3 +81,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #484 at 580050c. Hosted run 52161201706 passed. Independent review assigned. Round 5 covers the native warning regression test. Inspector 52161201729 and CMS receipt 52161201734 passed on both architectures.
 
 - in_review — APPROVE. Hosted run 52161201706 passed. Round 5 approved. Classic xref preflight, independent pikepdf agreement and native warning denials passed on both architectures. Synthetic inputs only until T82.
+
+- done — PR #484 squash-merged at 4144026. Round 5 approved. Classic xref preflight, independent pikepdf agreement and native warning denials passed on both architectures. Synthetic inputs only until T82.
