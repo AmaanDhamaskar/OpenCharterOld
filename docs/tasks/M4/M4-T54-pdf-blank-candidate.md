@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T54-pdf-blank-candidate |
 | Base | milestone/M4 |
 | Depends on | T40, T53 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use the qualified T53 CommonJS entry in Node fixtures. Keep runtime selection separate from shared authoring logic. Require an exact reservation through T40 before any approval.
 
 - in_review — PR #446 at 17e31ca. Hosted run 52054870449 passed. Independent review assigned. Verify final sizing, candidate ownership, reserve and range placement and T40 coverage of the exact snapshot.
+
+- changes_requested — Round 1 on PR #446. A root Pages node with a Parent reference can survive the authoring check.
