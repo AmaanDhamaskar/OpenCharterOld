@@ -43,6 +43,7 @@ export function reviewLinkTuple(
   }
 
   const { binding, approval, requirements, sources, contacts } = link;
+  const [firstDirector, secondDirector] = binding.directors;
   if (
     terms.purpose !== "signing" ||
     !sameScope(binding, terms) ||
@@ -53,7 +54,9 @@ export function reviewLinkTuple(
     requirements.sourceCount !== originals.length ||
     sources.length !== originals.length ||
     assignments.length !== 2 ||
-    binding.directors[0].assignmentId === binding.directors[1].assignmentId
+    firstDirector.assignmentId === secondDirector.assignmentId ||
+    firstDirector.contactRecordId === secondDirector.contactRecordId ||
+    firstDirector.contactRevisionId === secondDirector.contactRevisionId
   ) {
     return undefined;
   }

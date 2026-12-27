@@ -4,7 +4,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { computeConsentCommitment } from "./consent-commitment.ts";
-import { snapshot } from "./review-commitment-projections.ts";
+import { frameOverhead, snapshot } from "./review-commitment-projections.ts";
 import {
   computeReviewCommitment,
   verifyReviewCommitment,
@@ -13,6 +13,7 @@ import {
 const invalid = { success: false, code: "invalid_input" };
 const mismatch = { success: false, code: "commitment_mismatch" };
 const success = { success: true };
+const mebibyte = 1024 * 1024;
 const instant = "2027-01-01T01:02:03.123456Z";
 const expiry = "2027-01-02T01:02:03.123456Z";
 
@@ -35,6 +36,7 @@ function authority(index: number) {
 function fixture(
   mode: "standard" | "sealed" = "standard",
   purpose: "signing" | "secure-send" = "signing",
+  documentCount = 2,
 ) {
   const sealed = mode === "sealed";
   const signing = purpose === "signing";
@@ -65,7 +67,7 @@ function fixture(
     serialSlot: null,
     wrappedDeliveryContact: { ...wrappedDeliveryContact },
   }));
-  const documents = [0, 1].map((index) => ({
+  const documents = Array.from({ length: documentCount }, (_, index) => ({
     ...context,
     documentId: id(40 + index),
     documentVersionId: id(50 + index),
@@ -82,7 +84,7 @@ function fixture(
     })),
   );
   const fields = signing
-    ? documents.map((document, index) => ({
+    ? documents.slice(0, assignments.length).map((document, index) => ({
         ...reviewIdentity,
         fieldId: id(60 + index),
         fieldSlot: index + 1,
@@ -291,6 +293,13 @@ function linkedFixture(mode: "standard" | "sealed") {
 }
 
 type Fixture = ReturnType<typeof fixture>;
+
+function resizeFrame(row: Fixture["artifacts"][number], pdfBytes: number) {
+  const frame = Buffer.alloc(pdfBytes + frameOverhead);
+  row.frame.copy(frame, 0, 0, 5);
+  row.frame = frame;
+  row.frameSha256 = digest(frame);
+}
 
 function storedReview(input: Fixture) {
   const computed = computeReviewCommitment(input);
@@ -540,6 +549,20 @@ describe("complete signing review commitment", () => {
     }
   });
 
+  it.each(["contactRecordId", "contactRevisionId"] as const)(
+    "rejects a shared %s across both director projections",
+    (key) => {
+      const input = linkedFixture("sealed");
+      const stored = storedReview(input);
+      const [first, second] = input.link.binding.directors;
+      second[key] = first[key];
+      input.link.contacts[1][key] = first[key];
+
+      expect(computeReviewCommitment(input)).toEqual(invalid);
+      expect(verifyReviewCommitment(input, stored)).toEqual(invalid);
+    },
+  );
+
   it("binds the link kind, grants and coherent contact changes", () => {
     const input = linkedFixture("standard");
     const stored = storedReview(input);
@@ -610,26 +633,60 @@ describe("complete signing review commitment", () => {
   });
 
   it("enforces frame and aggregate stage size limits", () => {
-    const mebibyte = 1024 * 1024;
-    function resizeFrame(row: Fixture["artifacts"][number], length: number) {
-      const frame = Buffer.alloc(length);
-      row.frame.copy(frame, 0, 0, 5);
-      row.frame = frame;
-      row.frameSha256 = digest(frame);
-    }
-
     const original = fixture();
-    resizeFrame(original.artifacts[0], 8 * mebibyte + 34);
+    resizeFrame(original.artifacts[0], 8 * mebibyte + 1);
     expect(computeReviewCommitment(original)).toEqual(invalid);
 
     const rendition = fixture();
     for (const row of rendition.artifacts) {
       if (row.artifactPurpose === "normalized-pdf") {
-        resizeFrame(row, 16 * mebibyte + 34);
+        resizeFrame(row, 16 * mebibyte + 1);
       }
     }
     expect(computeReviewCommitment(rendition)).toEqual(invalid);
   });
+
+  it("rejects a sealed rendition above its 16 MiB frame payload limit", () => {
+    const input = fixture("sealed");
+    const row = input.artifacts[1];
+    resizeFrame(row, 16 * mebibyte);
+    const stored = storedReview(input);
+
+    resizeFrame(row, 16 * mebibyte + 1);
+    expect(computeReviewCommitment(input)).toEqual(invalid);
+    expect(verifyReviewCommitment(input, stored)).toEqual(invalid);
+  });
+
+  it("rejects originals above the 32 MiB stage limit", () => {
+    const input = fixture("standard", "signing", 5);
+    const originals = input.artifacts.filter(
+      (row) => row.artifactPurpose === "input-pdf",
+    );
+    const sizesInMebibytes = [7, 7, 6, 6, 6];
+    for (const [index, row] of originals.entries()) {
+      resizeFrame(row, sizesInMebibytes[index] * mebibyte);
+    }
+    const stored = storedReview(input);
+    expect(verifyReviewCommitment(input, stored)).toEqual(success);
+
+    resizeFrame(originals[4], 6 * mebibyte + 1);
+    expect(computeReviewCommitment(input)).toEqual(invalid);
+    expect(verifyReviewCommitment(input, stored)).toEqual(invalid);
+  });
+
+  it.each(["standard", "sealed"] as const)(
+    "rejects an invalid %s frame marker with a matching digest",
+    (mode) => {
+      const input = fixture(mode);
+      const stored = storedReview(input);
+      const row = input.artifacts[0];
+      row.frame[4] ^= 1;
+      row.frameSha256 = digest(row.frame);
+
+      expect(computeReviewCommitment(input)).toEqual(invalid);
+      expect(verifyReviewCommitment(input, stored)).toEqual(invalid);
+    },
+  );
 
   it("bounds cumulative traversal of aliased projection records", () => {
     let nested: unknown = { evidence: "fixture" };
