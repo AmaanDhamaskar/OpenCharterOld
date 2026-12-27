@@ -1,0 +1,43 @@
+# M4-T119 Prepare one authorized signing message and classify its SMTP response
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T119-signing-mail-contract |
+| Base | milestone/M4 |
+| Depends on | T12, T13, T88, T98 |
+| Requirements | SIG-1, SIG-2, SIG-5, SIG-7, SIG-9, SIG-10 |
+| Security-sensitive | yes |
+
+## Goal
+
+Build the closed message and outcome rules for the private, one-recipient transport. Keep ambiguous observations pending.
+
+## Scope
+
+Internal private TypeScript helpers and tests under apps/worker/src/signing/ and docs/signing-mail.md. Use the exact T98 contract and T13 canonical credential formats. No network, connection, dispatch, outbox, credentials at rest, key management, configuration changes, new dependencies, public export, template engine or integration with the Agent.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Construct a single plain-text message and exact envelope only from a trusted, currently authorized dispatch snapshot. Validate closed inputs, origin, sender, reviewed recipient, generation, purpose and deadline, conservative available time and exact dispatch Message-ID. Separate viewer and signer invitation fragments and code-only mail. Exclude custom headers, query parameters, attachments, document metadata and control characters. Return transient data only to the private delivery boundary.
+- [ ] Classify the actual pinned unpooled Nodemailer result shape per T98. Match the final reply, one exact accepted recipient and envelope, expected Message-ID and absence of contradictory evidence. Treat unqualified errors, partial or malformed results, timeouts and uncertain handoff as unknown. Never return sensitive fields, claim mailbox control, infer local commit, or authorize any retry. Document all independent caller and relay checks still needed.
+- [ ] Test exact synthetic messages, both signing purposes, secure send, code separation, short windows and equality, malformed addresses and origins, mixed recipient replies, transport exceptions and mutation. Prove closed diagnostics without printing the message or bearer, including on test failure.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Qualify the exact message shape before connecting the isolated SMTP peer.

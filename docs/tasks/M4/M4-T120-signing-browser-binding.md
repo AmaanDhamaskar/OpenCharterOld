@@ -1,0 +1,43 @@
+# M4-T120 Specify the guest browser binding and signing request protections
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T120-signing-browser-binding |
+| Base | milestone/M4 |
+| Depends on | T13, T34, T35, T36, T42, T88, T98 |
+| Requirements | SIG-2, SIG-3, SIG-5, SIG-7, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Resolve explicit guest redemption, challenge replacement, verification and recovery without returning any invitation or code to persistent browser storage.
+
+## Scope
+
+Documentation only in docs/signing-browser-requests.md and proposed decision 0074. Review existing web authentication, origin, CSRF, session, proxy and logout controls, T13, T34–36, T42, T88 and T98. No credential use, new runtime code, UI or live requests.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Specify the exact neutral /s and /v landing sequence, how signing and final-confirmation purposes are selected and constrained, fragment removal, inert scanner and prefetch behavior, and the first same-origin operation. Define purpose-bound CSRF, pre-verification browser state, verification and authenticated session cookies. Cover origin and host validation, TLS, scope, attributes, expiry, rotation, tab collisions, device change, logout, invalidation, no caching or telemetry and accessible generic failures.
+- [ ] Bind every replay, issuance and replacement to the exact server-verified browser, principal, challenge, live decision, review, attempt and parent constraints. Account for the T13 one-way verifiers and lifecycle, T88 preflight and committed receipt recovery before and after the last failed attempt and after a lost cookie response. Do not treat an opaque selector as authority. Specify whether trusted state or a new scoped credential is needed, its format and custody, including storage and rotation. Keep the ingress and T42 limits independent.
+- [ ] Trace normal signing and viewing, final confirmation, duplicate requests, stale-tab submissions, consumed or expired links, code resend and recovery after supersession. Document the future isolated browser, mailbox and race tests. Use official sources and verify local links.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Keep the landing inert and require a distinct browser binding for pre-verification actions.
