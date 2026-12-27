@@ -273,6 +273,9 @@ export function checkDirectorRoster(input: unknown): RosterResult {
     proposedAssignments.signers.map((row) => [row.assignmentId, row]),
   );
   const recipientIds = new Set(plan.recipients.map(({ id }) => id));
+  const reviewedAssignmentIds = new Set(
+    directorAssignments.map(({ assignmentId }) => assignmentId),
+  );
   if (
     proposedAssignments.companyId !== companyId ||
     proposedAssignments.envelopeId !== review.envelopeId ||
@@ -280,8 +283,7 @@ export function checkDirectorRoster(input: unknown): RosterResult {
     proposedAssignments.mode !== mode ||
     proposed.size !== directorCount ||
     recipientIds.size !== directorCount ||
-    new Set(directorAssignments.map(({ assignmentId }) => assignmentId)).size !==
-      directorCount ||
+    reviewedAssignmentIds.size !== directorCount ||
     new Set(
       directorAssignments.map(
         ({ deliveryContactVersionId }) => deliveryContactVersionId,
