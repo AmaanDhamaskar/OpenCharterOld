@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T43-private-signing-evidence |
 | Base | milestone/M4 |
 | Depends on | T10, T15, T42 |
@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #437. Require real contention between a pending append and attachment, then verify rejection on retry.
 
 - changes_requested — Fix 2 assigned at 6e0ba6a. Extend the T33 disposable test via scripts/db/signing_journal_race_cases.sh and an evidence-specific test helper only. Apply the remaining migrations through 05350 inside the fixture. Preserve all checks and avoid shared harness edits.
+
+- in_review — PR #437 at cc539a4. Hosted run 52044741283 passed. Independent review assigned. Verify the two-session lock denial and both ambiguity checks after the second append commits.
