@@ -22,7 +22,7 @@ Treat the outputs as read-only and keep them only for the current document.
 
 Numbers are signed or unsigned decimals with up to four fraction digits and magnitude
 at most 32,768. Bound words to 64 bytes and pending operands to six. Bound accumulated
-translations and the transformed extents of draws to magnitude 1,048,576. Names allow
+translations and the extents of draws, before and after transformation, to magnitude 1,048,576. Names allow
 ASCII letters, digits, dot, underscore, plus and minus after decoding two-digit `#xx`
 escapes. Resolve each operand in its typed page map. Admit only bytes 0x20 through 0x7E
 in text, with up to 1,024 bytes per string. Literal strings allow nested parentheses

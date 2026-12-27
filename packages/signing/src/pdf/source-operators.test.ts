@@ -9,8 +9,7 @@ import { PdfValueReader } from "./values.ts";
 const font = "/Subtype /Type1 /Encoding /WinAnsiEncoding /BaseFont";
 const firstResources =
   "<< /Font << /F1 5 0 R >> /XObject << /Im#30 6 0 R >> >>";
-const secondResources =
-  "<< /Font << /F1 7 0 R >> /XObject << /Im0 8 0 R >> >>";
+const secondResources = "<< /Font << /F1 7 0 R >> /XObject << /Im0 8 0 R >> >>";
 const invalid = "invalid_pdf_source_operators";
 const limit = "pdf_source_operator_limit";
 
@@ -105,10 +104,11 @@ describe("source PDF drawing admission", () => {
       transforms: 2,
       glyphs: 4,
       imagePixels: 3,
+      paintArea: 10_388,
     });
-    await expect(
-      read(content, { secondPage: "<< >>" }),
-    ).rejects.toMatchObject(failure(invalid));
+    await expect(read(content, { secondPage: "<< >>" })).rejects.toMatchObject(
+      failure(invalid),
+    );
   });
 
   it("admits isolated streams, harmless comments, and printable literal and hex strings", async () => {
@@ -176,6 +176,7 @@ BT /F1 12 Tf 1 0 0 1 10 20 Tm (Q (BI) \(ok\) \101) Tj 0 -12 Td <417a 20> Tj ET`;
     "q .001 0 0 1 0 0 cm Q",
     "q 100 0 0 100 0 0 cm 100 0 0 100 0 0 cm Q",
     "q 4096 0 0 4096 0 0 cm BT /F1 144 Tf (Wide) Tj ET Q",
+    "q .01 0 0 .01 0 0 cm BT " + "32768 0 Td ".repeat(33) + "ET Q",
     "q ".repeat(17) + "Q ".repeat(17),
     "BT /F1 12 Tf (" + "x".repeat(1_025) + ") Tj ET",
   ])("checks numeric and local work ceilings %#", async (content) => {

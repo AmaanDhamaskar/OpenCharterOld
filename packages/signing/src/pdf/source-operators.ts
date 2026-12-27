@@ -238,6 +238,8 @@ function area(
   const width = Math.abs(a * w) + Math.abs(c * h);
   const height = Math.abs(b * w) + Math.abs(d * h);
   if (
+    Math.abs(x) + w > maxCoordinate ||
+    Math.abs(y) + h > maxCoordinate ||
     Math.abs(a * x + c * y + e) + width > maxCoordinate ||
     Math.abs(b * x + d * y + f) + height > maxCoordinate
   ) {
