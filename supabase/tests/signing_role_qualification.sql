@@ -23,6 +23,9 @@ declare
     'update oc_t102.%I set company_id = $1 where company_id = $1',
     'delete from oc_t102.%I where company_id = $1'
   ];
+  table_privileges constant text := 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN';
+  column_privileges constant text := 'SELECT, INSERT, UPDATE, REFERENCES';
+  sequence_privileges constant text := 'USAGE, SELECT, UPDATE';
   stage text := 'fixture preflight';
   principal text;
   relation_name text;
@@ -34,6 +37,7 @@ declare
   callable_routines integer;
   writable_namespaces integer;
   reachable_relations integer;
+  reachable_sequences integer;
   result_count integer;
   fixture_ran boolean := false;
 begin
@@ -74,13 +78,16 @@ begin
     where n.nspname <> 'oc_t102' and n.nspname <> 'pg_catalog'
       and has_schema_privilege('oc_t102_call', n.oid, 'USAGE')
       and has_function_privilege('oc_t102_call', p.oid, 'EXECUTE');
-    select count(*) into reachable_relations
+    select count(*) filter (where c.relkind <> 'S'), count(*) filter (where c.relkind = 'S')
+    into reachable_relations, reachable_sequences
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
-    where c.relkind in ('r', 'p', 'v', 'm', 'f')
-      and n.nspname not in ('pg_catalog', 'information_schema')
+    where c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+      and n.nspname not in ('pg_catalog', 'information_schema', 'oc_t102')
       and has_schema_privilege('oc_t102_call', n.oid, 'USAGE')
-      and (has_table_privilege('oc_t102_call', c.oid, 'SELECT, INSERT, UPDATE, DELETE, REFERENCES, TRIGGER')
-        or has_any_column_privilege('oc_t102_call', c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'));
+      and case when c.relkind = 'S' then has_sequence_privilege('oc_t102_call', c.oid, sequence_privileges)
+        else has_table_privilege('oc_t102_call', c.oid, table_privileges)
+          or has_any_column_privilege('oc_t102_call', c.oid, column_privileges)
+      end;
 
     if has_database_privilege('oc_t102_call', current_database(), 'TEMP') is distinct from public_temp
       or has_database_privilege('oc_t102_call', current_database(), 'CONNECT') is distinct from public_connect
@@ -88,10 +95,10 @@ begin
     then
       raise exception 'Signing role qualification unexpected effective database ACL';
     end if;
-    raise notice 'Signing role inventory: PostgreSQL %, PUBLIC CONNECT %, PUBLIC TEMP %, database CREATE %, public schema CREATE %, default routine EXECUTE %, creatable schemas %, callable non-catalog routines %, reachable application relations %',
+    raise notice 'Signing role inventory: PostgreSQL %, PUBLIC CONNECT %, PUBLIC TEMP %, database CREATE %, public schema CREATE %, default routine EXECUTE %, creatable schemas %, callable non-catalog routines %, reachable application relations %, reachable application sequences %',
       current_setting('server_version'), public_connect, public_temp,
       has_database_privilege('oc_t102_call', current_database(), 'CREATE'), public_schema_create,
-      default_execute, writable_namespaces, callable_routines, reachable_relations;
+      default_execute, writable_namespaces, callable_routines, reachable_relations, reachable_sequences;
     revoke execute on function oc_t102.default_execute_probe() from public;
     if has_function_privilege('oc_t102_call', 'oc_t102.default_execute_probe()', 'EXECUTE') then
       raise exception 'Signing role qualification routine EXECUTE remains effective';
@@ -366,6 +373,33 @@ begin
         raise exception 'Signing role qualification existing caller has command access';
       end if;
     end loop;
+
+    stage := 'effective fixture call ACLs';
+    -- Check ACLs before the behavioral probes, where RLS can return the same SQLSTATE.
+    if exists (
+      select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'oc_t102' and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+        and case when c.relkind = 'S' then has_sequence_privilege('oc_t102_call', c.oid, sequence_privileges)
+          else has_table_privilege('oc_t102_call', c.oid, table_privileges)
+            or has_any_column_privilege('oc_t102_call', c.oid, column_privileges)
+        end
+    ) then
+      raise exception 'Signing role qualification caller has a direct relation privilege';
+    end if;
+    if not has_schema_privilege('oc_t102_call', 'oc_t102', 'USAGE')
+      or has_schema_privilege('oc_t102_call', 'oc_t102', 'CREATE')
+      or exists (
+        select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'oc_t102'
+          and (
+            has_function_privilege('oc_t102_call', p.oid, 'EXECUTE')
+              is distinct from (p.oid = 'oc_t102.accept(bytea)'::regprocedure)
+            or has_function_privilege('oc_t102_call', p.oid, 'EXECUTE WITH GRANT OPTION')
+          )
+      )
+    then
+      raise exception 'Signing role qualification caller is outside the fixture command allowlist';
+    end if;
 
     stage := 'owner force RLS';
     -- With no referenced columns, SELECT policies cannot hide UPDATE or DELETE failures.

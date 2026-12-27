@@ -11,7 +11,10 @@ has its own rollback boundary inside the suite transaction.
 The test inventories the current database ACL and actual access of a fresh role with no
 memberships or explicit grants. It reports PUBLIC CONNECT and TEMP, effective database and
 `public` schema CREATE, all creatable schemas, callable non-catalog routines, reachable
-application relations and effective EXECUTE on a function created by the fixture provisioner.
+application relations and sequences, and effective EXECUTE on a function created by the
+fixture provisioner. For reachability, the inventory requires schema USAGE and checks
+effective table and column privileges, including table TRUNCATE and MAINTAIN, or sequence
+USAGE, SELECT and UPDATE. It checks these rights without operating on the relations.
 The routine inventory requires both schema USAGE and routine EXECUTE. The new-function probe
 measures EXECUTE separately and checks that a targeted PUBLIC revocation removes it. The
 results are booleans and counts. Compare database defaults with the effective privileges of
@@ -22,7 +25,7 @@ each production identity and record only the qualification outcome.
 | Database CONNECT and TEMP | PostgreSQL grants both to PUBLIC by default. A role-level revocation cannot subtract its PUBLIC grant. TEMP permits temporary tables independently of schema CREATE. Document every reachable database and the allowed connection paths. |
 | Database and schema CREATE | Database CREATE also permits schema creation. Check it and CREATE on every existing schema as separate rights. PostgreSQL 17 fresh databases give schema `public` ownership to `pg_database_owner` and grant PUBLIC USAGE. Upgraded databases and local ACL changes can preserve or add PUBLIC CREATE. A PUBLIC or inherited grant must be removed at its source for the affected privilege to become unavailable. |
 | Functions and procedures | PostgreSQL defaults to PUBLIC EXECUTE. Schema USAGE controls name resolution. Revoke PUBLIC EXECUTE in the creation transaction for each private command and helper. Existing routines need their own ACL review. Adjust global default privileges for the actual creator if supported and review each schema's additive overrides. A schema-local default revocation cannot subtract a global default grant. Changing defaults does not rewrite existing ACLs. |
-| Membership and relation access | Check direct and transitive grants with `pg_auth_members` and `pg_has_role` for membership, inheritance and SET. Check the caller's effective database, schema, routine, table and column rights, including effective grants through PUBLIC. Inspect existing application and extension routines reachable through an allowed schema, including definer routines. Distinguish platform catalog access from application authority. |
+| Membership and relation access | Check direct and transitive grants with `pg_auth_members` and `pg_has_role` for membership, inheritance and SET. Check the caller's effective database, schema, routine, table, column and sequence rights, including effective grants through PUBLIC. Inspect existing application and extension routines reachable through an allowed schema, including definer routines. Distinguish platform catalog access from application authority. |
 
 [PostgreSQL privileges](https://www.postgresql.org/docs/17/ddl-priv.html) ·
 [Schema privileges](https://www.postgresql.org/docs/17/ddl-schemas.html#DDL-SCHEMAS-PRIV) ·
@@ -78,10 +81,13 @@ fixture relation and helper. [PostgreSQL row locking](https://www.postgresql.org
 [PostgreSQL RLS policy commands](https://www.postgresql.org/docs/17/sql-createpolicy.html)
 
 The test checks four policy operations on each test relation, including owner enforcement
-under FORCE RLS and direct call-role denial. The same selector in another company cannot affect
-that company's row. A foreign-only selector, absent scope, wrong caller, wrong backend or
-transaction context, forged claims, role assumption and direct cleanup all deny. The command
-clears its exact scope on success. A native CHECK failure after a synthetic write rolls back
+under FORCE RLS and direct call-role denial. An independent catalog check rejects any effective
+table or column privilege on the fixture relations even when RLS would deny the same operation.
+The call role has USAGE on the fixture schema and can execute only `accept(bytea)`, with
+no grant option. The same selector in another company cannot affect that company's row.
+A foreign-only selector, absent scope, wrong caller, wrong backend or transaction context,
+forged claims, role assumption and direct cleanup all deny. The command clears its exact
+scope on success. A native CHECK failure after a synthetic write rolls back
 both the write and context inside its handler. The harness reports only fixed outcomes and
 checks fixture roles, schema and local settings after its independent rollback.
 
