@@ -80,14 +80,22 @@ Starting with 8.4.0, curl enforces `--max-filesize` during a transfer even when
 the response size is unknown in advance.
 [curl manual](https://curl.se/docs/manpage.html#--max-filesize)
 
-The installed host JDK compiles the synthetic probe. Its classes run with the
-freshly verified Temurin JRE. Leave `javac` on `PATH` or pass its path with
-`--javac`.
+The host JDK compiles the synthetic probes and the coverage reader for Java 21.
+The downloaded, checksum-verified Temurin JRE runs the compiled classes. To
+repeat the full hosted check, use Node 24.23.0 and pnpm 12.25.1 and run from the
+repository root with a trusted Java 21 compiler on `PATH`. Set `javac_path` to
+its absolute path if the default compiler is older.
 
 ```bash
-python3 -I scripts/signing/pdfbox_runtime.py
+javac_path="$(command -v javac)"
+pnpm --filter @opencharter/signing install --frozen-lockfile
+python3 -I scripts/signing/test-pdfbox-coverage.py --javac "$javac_path"
 python3 -I scripts/signing/test-pdfbox-runtime.py
 ```
+
+The coverage command runs the runtime smoke, the PDF seal coverage fixtures
+and exact writer/reader agreement. For the runtime smoke alone, use
+`python3 -I scripts/signing/pdfbox_runtime.py --javac "$javac_path"`.
 
 The installer bounds HTTPS transfers and subprocess wall time. It stages in a
 private, disposable directory under `/tmp` by default. To use another directory
@@ -100,17 +108,24 @@ unsupported curl and libcurl versions, tampered downloads, manifest classpath
 entries with LF, CRLF or CR line endings, wrong JVM identity or JAR origin,
 child environment and timeout handling, and scratch cleanup.
 
-The dedicated read-only `pdfbox` job runs on GitHub's Ubuntu 24.04 x86-64 hosted
-image with a pinned checkout, disabled credential persistence and no signer
-setup. The PR checks record the runtime probe and failure controls separately.
+The separate read-only `pdfbox` and `pdfbox (arm64)` checks run on GitHub's native
+`ubuntu-24.04` and `ubuntu-24.04-arm` hosted images on pull requests. The existing
+x86-64 job also runs on pushes. Both images expose the native compiler as
+`$JAVA_HOME_21_X64/bin/javac`. The environment variable has the same name on arm64
+and points to `/usr/lib/jvm/temurin-21-jdk-arm64` there, with
+`/usr/lib/jvm/temurin-21-jdk-amd64` on x86-64. The jobs record the exact match
+between the requested runner architecture and the runner and kernel observations.
+Both use a pinned checkout with credential persistence disabled and run without
+signer setup. The runtime smoke checks the pinned JVM's own architecture and
+the JAR origins before checking PDF coverage and writer agreement.
 [Verify workflow](../.github/workflows/verify.yml) ·
-[Hosted x86-64 evidence](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/449/checks)
+[x86-64 image inventory](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md#java) ·
+[arm64 image inventory](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Arm64-Readme.md#java)
 
-Before deployment, qualify the pinned arm64 archive on a native host and run
-both architecture variants in the intended immutable runtime image. Exercise
-the production process boundary with read-only mounts, network denial,
-resource limits and no signing-key access. The PDF coverage task still needs
-to resolve the signature dictionary and check the actual serialized
-`ByteRange` and `Contents` with the independent layout reader. CMS verification
-and agreement on exact authored output follow.
+Before deployment, run the offline fixtures for both architectures in the
+intended immutable runtime images, then exercise the actual production process
+boundary with read-only mounts, network denial, resource limits and no
+signing-key access. Hosted qualification downloads the pinned runtime and
+executes the synthetic fixtures. Real CMS and issuance receipt agreement
+on the exact authored file remain part of the release verification matrix.
 [Export verification contract](signing-pdf.md#verification-matrix)
