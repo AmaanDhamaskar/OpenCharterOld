@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T93-postgres-image-identity |
 | Base | milestone/M4 |
 | Depends on | T72, T80 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #475 at 97afc20. Hosted run 52120401997 passed. Independent review assigned. Check provenance run 52119638236, local identity checks and the bounded identical-manifest fallback.
 
 - in_review — APPROVE. Hosted run 52120401997 passed. Round 1 approved. Both official registries agree on the image identity. Pinned pulls, bounded fallback and 13 concurrency suites passed.
+
+- done — PR #475 squash-merged at f291678. Round 1 approved. Both official registries agree on the image identity. Pinned pulls, bounded fallback and 13 concurrency suites passed.
