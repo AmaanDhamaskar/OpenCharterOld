@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T43-private-signing-evidence |
 | Base | milestone/M4 |
 | Depends on | T10, T15, T42 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Protect SIG-7 evidence beyond the viewer analytics lifecycle.
+
+- in_progress — Tie encrypted address evidence to its exact recipient signature event. Keep all evidence independent of viewer analytics.
