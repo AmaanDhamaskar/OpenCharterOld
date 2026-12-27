@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T52-consent-approval-revisions |
 | Base | milestone/M4 |
 | Depends on | T27, T51 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Keep a pending Governance approval distinct from an administrator’s authorization to send.
+
+- in_progress — Store the exact pending Governance approval and revision before binding T55 requirements. Follow the T51 membership lock order and propose decision 0044.
