@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Serialize challenge issuance and failed attempt budgets on the immutable reviewed assignment across invitations and resends. Capture defaults in proposed decision 0042.
 
 - in_review — PR #434 at 33d0778. Hosted run 52029560084 passed. Independent review assigned. Check rolling assignment budgets across credential replacement, clock handling, authorization boundaries and role tests.
+
+- in_review — APPROVE. Hosted run 52029560084 passed. Round 1 approved. Challenge and failure budgets persist across replacements for the same assignment. T45 covers concurrent requests.
