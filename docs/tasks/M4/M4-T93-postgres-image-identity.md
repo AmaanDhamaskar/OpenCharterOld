@@ -42,4 +42,6 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 
 - todo — Verify the exact current PostgreSQL image and investigate identical official sources for transient recovery.
 
-- in_progress — T78 also exhausted six attempts on each of three reruns. Verify the exact current content and qualify only identical official sources.
+- in_progress — T78 had three image-pull failures before passing on attempt 5. Verify the exact current content and qualify only identical official sources.
+
+- in_progress — T78 had three image-pull failures before passing on attempt 5. Verify only identical official sources.

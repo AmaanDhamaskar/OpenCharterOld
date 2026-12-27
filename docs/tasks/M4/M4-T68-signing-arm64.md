@@ -30,7 +30,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 - [ ] Confirm the official native Ubuntu arm64 standard runner availability for this public repository and JDK tool locations. Exercise the existing qualification commands on native arm64, preserving separate keyless and signer jobs, read-only permissions, nonpersistent checkout and the existing x86-64 jobs and check names. Keep the workflow maintainable and avoid running additional architecture jobs on documentation-only milestone pushes.
 - [ ] Require a precise match between requested and observed architecture, test both architectures on this PR with the same versions and failure checks. If native runners are unavailable report the specific limitation. Do not claim coverage from mocks. Keep the offline deployment image and actual isolation qualification distinct.
-- [ ] Document the repeatable workflow, tools and architecture evidence, including any platform-specific prerequisites and remaining release restrictions.
+- [ ] Clarify that the T67 failure controls require curl and libcurl 8.4.0 or later even after a local archive build, and Python 3.8 or later. Document the repeatable workflow, tools and architecture evidence, including any platform-specific prerequisites and remaining release restrictions.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Qualify the pinned native tools on a second host architecture after the reader integration.
+
+- todo — Include the local-archive prerequisites from T67 and verify both native architectures.
