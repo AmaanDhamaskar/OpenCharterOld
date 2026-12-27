@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T101-signing-pg-driver |
 | Base | milestone/M4 |
 | Depends on | T87, T88 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Qualify the service driver before adding a direct connection. Serialize dependency lockfile changes with T90 and T91.
 
 - in_progress — Qualify the pinned pure JavaScript driver against an in-memory protocol fixture. Keep production access disabled and isolate lockfile changes.
+
+- in_review — PR #488 at 97308a7. Hosted run 52165371334 passed. Independent review assigned. The private driver is a development dependency. The synthetic transcript tests cover binary binds and interrupted commits. Both CMS checks passed in run 52165371474.
