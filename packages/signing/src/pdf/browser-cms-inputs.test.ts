@@ -192,9 +192,10 @@ function readFixture(bytes: Uint8Array<ArrayBuffer>): SignedData {
 
 async function verifyFixture(
   fixture: SignedData,
-  data: Uint8Array<ArrayBuffer>,
+  covered: Uint8Array<ArrayBuffer>,
   engine: CryptoEngine,
 ): Promise<"rejected" | "invalid signature" | "unexpected success"> {
+  const data = covered.slice().buffer;
   const verified = await fixture
     .verify({ signer: 0, data, checkChain: false }, engine)
     .catch(() => undefined);

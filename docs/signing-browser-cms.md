@@ -111,7 +111,8 @@ in Chromium.
    historical fingerprint for that issuance. Resolve the pin independently of the
    CMS and any currently active certificate. Select the same unique leaf that PKI.js
    will use. Run `verify({ signer: 0, data, checkChain: false }, engine)` on the exact
-   concatenated ranges, with their binary bytes as `data`. Require a literal true.
+   concatenated ranges, copied into one exact-sized `ArrayBuffer` as `data`. Require a
+   literal true.
    Convert false, decoding errors and rejections to the fixed verification failure.
    PKI.js checks the digest and signature, while profile, leaf, authorization and
    issuance checks depend on the other inputs. [PKI.js verifier](https://github.com/PeculiarVentures/PKI.js/blob/v4.0.1/src/SignedData.ts)
