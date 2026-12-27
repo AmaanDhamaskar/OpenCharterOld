@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T50-pdf-stream-limits |
 | Base | milestone/M4 |
 | Depends on | T29, T39 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Enforce stream expansion budgets independently of PDF renderer behavior.
 
 - in_progress — Check all source streams against the validated snapshot. Require bounded plain and FlateDecode processing and exact compressed framing.
+
+- in_review — PR #454 at c26122e. Hosted run 52070384761 passed. Independent review assigned. Check snapshot identity, all-stream byte and work ceilings, decoder qualification, complete framing and cancellation.
