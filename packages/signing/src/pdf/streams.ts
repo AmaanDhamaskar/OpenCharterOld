@@ -34,13 +34,10 @@ type ReadChunk = () =>
   | Promise<Uint8Array<ArrayBuffer> | undefined>;
 type Decoder = typeof DecompressionStream;
 
-type PdfStreamFailure =
-  | "invalid_pdf_stream"
-  | "pdf_stream_limit"
-  | "processing_unavailable";
+type PdfInputStreamFailure = "invalid_pdf_stream" | "pdf_stream_limit";
 
 export class PdfStreamError extends Error {
-  readonly code: PdfStreamFailure;
+  readonly code: PdfInputStreamFailure | "processing_unavailable";
 
   constructor(code: PdfStreamError["code"]) {
     super(code);
