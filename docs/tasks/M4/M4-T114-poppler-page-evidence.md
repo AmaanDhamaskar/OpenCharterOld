@@ -16,7 +16,7 @@ Find a verifiable way to observe the actual renderer’s page identities, orderi
 
 ## Scope
 
-Decision and qualification plan only in docs/decisions/0073-renderer-page-facts.md and docs/signing-renderer-facts.md. Use authoritative pinned sources. No new dependencies, executable builds, GPL source copies, changes to existing decisions, production access or policy exceptions.
+Decision and qualification plan only in docs/decisions/0073-renderer-page-facts.md and docs/signing-renderer-facts.md. Use authoritative pinned sources. For pre-review research only, the task PR may temporarily include .github/workflows/m4-t114-source.yml to verify official Debian source metadata when the connector cannot retrieve it. Use a bounded read-only job, limited to this task PR, with no secrets, new action dependencies or execution of downloaded source. Check signed provenance. Report only fixed results, digests and public version and patch metadata. Remove the workflow before review and link the research commit and run. No new dependencies, executable builds, GPL source copies, changes to existing decisions, production access or policy exceptions.
 
 ## May touch
 
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T76 found the stock raster output lacks object identities and pdfinfo rounds bounds. Keep real input disabled until a full precision comparison is enforced.
 
 - in_progress — Qualify independent renderer page evidence and check the exact linked licence terms before implementation.
+
+- in_progress — The connector cannot fetch Debian Sources directly. Check signed Debian inputs in a temporary read-only PR job and retain the evidence link.
