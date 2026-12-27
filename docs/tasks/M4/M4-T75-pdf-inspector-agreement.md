@@ -28,6 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Before native open validate a bounded single classic xref and closed trailer on the same bytes. Disable xref streams explicitly. Reconcile with the independent native reading after open. Verify with inert small controls that prohibited structures never reach the native parser.
+- [ ] Distinguish literal detached null values from missing objects or indirect references using the verified layout. Cover positive T61 frames with a detached null and nested direct nulls, and rejection controls for disallowed references on both architectures. Preserve every earlier check.
 - [ ] Use the T99 decoder to obtain the exact T94 source and expected facts. Independently derive the facts again with pikepdf. Require the same document content and order. Reject malformed, ambiguous, incomplete, trailing and oversized data before use. No file paths or arbitrary options from input. Run the pinned pikepdf with recovery disabled. Reject syntax issues, warnings, encryption, unexpected object identities, disallowed structure and conflicting page order, effective boxes, rotation, resource or stream interpretation. Keep the T61 positive checks mandatory.
 - [ ] Check all pages and the exact permitted object set before success, preserving T29 and T48 budgets. Suppress parser messages, raw inputs and identifiers on every failure path. Document which checks are independent, the required upstream evidence and remaining renderer and isolation gates.
 - [ ] Exercise real T61 examples in the offline T74 runtime, including two pages, cropped rotated pages, shared resources and static text. Reject changed input, mismatched claims, syntax warnings, active content, extra revisions, oversized and partial frames. Assert the fixed failure surface and absence of content in diagnostics.
@@ -65,3 +67,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #484 at 258ff42. Hosted run 52152186280 passed. Independent review assigned. Round 3 covers high reuse of ProcSet and font maps. Inspector 52152186297 and CMS receipt 52152186317 passed on both architectures.
 
 - changes_requested — Round 3 on PR #484. Classic xref validation happens after native open. Detached nulls lose their identity.
+
+- changes_requested — Task rewritten after round 3 under protocol §4.5. I verified both paths at 258ff42. The serialized layout must establish the classic profile before native work and retain identity when pikepdf represents null as None. Reassign those two gaps on PR #484.
