@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 8cc0d12. Fix 1. Check the complete effective ACLs, including command exclusivity, from the catalog independently of RLS. Never issue destructive commands. Retain both isolated runs.
 
 - in_review — PR #490 at fd6cbc1. Hosted run 52174836485 passed. Independent review assigned. Round 2 checks effective table, sequence, column and routine privileges separately from the RLS tests.
+
+- in_review — APPROVE. Hosted run 52174836485 passed. Round 2 approved. Supabase ran the ACL inventory. Isolated PostgreSQL passed the full NOLOGIN test and rollback. T109 will check deployment compatibility.
