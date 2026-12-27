@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T26-contact-protection |
 | Base | milestone/M4 |
 | Depends on | T15 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate governance contact provenance from per-envelope routing.
 
 - in_progress — Protect exact authoritative director contact revisions separately from envelope delivery copies. Preserve mailbox spelling and reject duplicate director mailboxes.
+
+- in_review — PR #441 at 6cb0f97. Hosted run 52044386629 passed. Independent review assigned. Check authority source, encryption domains, mailbox identity, equality on rotation and scoped cleanup.
