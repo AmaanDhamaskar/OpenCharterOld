@@ -24,7 +24,7 @@ function pdf({
   box = "[0 0 400 300]",
   pageEntries = "",
   catalogEntries = "",
-  declaredPages = pages,
+  wrongPageCount = false,
   content = staticDrawing,
   compressed = false,
   invalidFrame = false,
@@ -32,6 +32,7 @@ function pdf({
   streams = 1,
   imageNames = 1,
 } = {}) {
+  const declaredPages = pages + Number(wrongPageCount);
   const contentStream = compressed
     ? stream(
         deflateSync(Buffer.from(content)).toString("latin1") +
@@ -269,7 +270,7 @@ it("pins both snapshots and returns independent copies", async () => {
 
 it.each([
   ["layout", () => ({ ...pdf(), bytes: Buffer.from("%PDF-1.7\ninvalid") })],
-  ["page tree", () => pdf({ declaredPages: 2 })],
+  ["page tree", () => pdf({ wrongPageCount: true })],
   ["structure", () => pdf({ catalogEntries: "/OpenAction /Forbidden" })],
   ["geometry", () => pdf({ pageEntries: "/CropBox [401 1 403 2]" })],
   ["stream framing", () => pdf({ compressed: true, invalidFrame: true })],
