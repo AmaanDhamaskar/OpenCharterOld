@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T66-consent-revision-commitment |
 | Base | milestone/M4 |
 | Depends on | T52, T55, T65, T27 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Verify the private consent commitment independently of envelope authority.
+
+- in_progress — Check the complete Governance approval commitment from trusted director and source requirements, including exact sealed bindings and microsecond versions.
