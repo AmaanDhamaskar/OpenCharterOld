@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T75-pdf-inspector-agreement |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T94, T99 |
@@ -63,3 +63,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at ecc0835. Validate indirect ProcSet once per identity, charge every reference and qualify a high-reuse fixture. Check analogous shared resource accounting against T61.
 
 - in_review — PR #484 at 258ff42. Hosted run 52152186280 passed. Independent review assigned. Round 3 covers high reuse of ProcSet and font maps. Inspector 52152186297 and CMS receipt 52152186317 passed on both architectures.
+
+- changes_requested — Round 3 on PR #484. Classic xref validation happens after native open. Detached nulls lose their identity.
