@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T51-director-contact-history |
 | Base | milestone/M4 |
 | Depends on | T26, T43 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #443 at e4808f0. Hosted run 52052668222 passed. Independent review assigned. Check membership locks and live authority version rechecks through commit alongside the full storage diff.
 
 - in_review — APPROVE. Hosted run 52052668222 passed. Round 2 approved. Exact live grant row locks follow the company lock through protected reads and transitions. Immutable contact history survives withdrawal.
+
+- done — PR #443 squash-merged at d4bc318. Round 2 approved. Exact live grant row locks follow the company lock through protected reads and transitions. Immutable contact history survives withdrawal.
