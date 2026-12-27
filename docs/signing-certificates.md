@@ -145,3 +145,30 @@ activation or document-signing interface.
 Setup reuses the OpenSSL release and Apache-2.0 notices described in the
 [runtime guide](signing-runtime.md#update-and-redistribution). It adds no package or lockfile
 dependencies.
+
+## Run the protected fixture tests
+
+From the repository root on the qualified Linux host, use the same checksum-pinned OpenSSL
+installation as the hosted signing job. Supply its prefix as the only argument to each suite.
+
+~~~bash
+python3 -I scripts/signing/test-certificate-isolation.py
+python3 -I scripts/signing/test-instance-certificate.py /path/to/pinned-openssl
+bash scripts/signing/test-bundle-inspection.sh /path/to/pinned-openssl
+bash scripts/signing/test-certificate-policy.sh /path/to/pinned-openssl
+~~~
+
+The suite drivers apply the setup command's collector-aware guard before creating or reading
+fixtures. They make the parent nondumpable and lower both core limits so the protection survives
+exec. A file collector can run with a zero inherited hard limit. A pipe collector needs the
+Linux one-byte recursion guard, so the suite refuses a pipe collector with a zero inherited hard
+limit. The suites fail with a fixed message if collector settings are unreadable or unsupported,
+or if the guard cannot be applied. Use a qualified host with stable collector settings. The tests
+leave host settings untouched.
+
+Fixture output and child diagnostics stay private. The synthetic isolation controls check
+unavailable, unsupported, file and pipe configurations, verify inherited limits after exec and
+check that a marker on either child output stream stays out of the public success and failure
+messages. The test suites use bounded child execution and private temporary workspaces for
+disposable material. They reuse Python's standard library and the qualified OpenSSL release and
+licence described above. There is no additional test configuration or dependency.

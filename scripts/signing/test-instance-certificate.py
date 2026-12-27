@@ -1,10 +1,8 @@
 """Isolated controls for offline certificate setup. All material is disposable."""
 
-import importlib.util
 import os
 from pathlib import Path
 import re
-import resource
 import shutil
 import signal
 import stat
@@ -15,13 +13,23 @@ import tempfile
 import time
 
 
-ROOT = Path(__file__).resolve().parents[2]
-NATIVE = ROOT / "packages/signing/native"
-PREPARE = NATIVE / "prepare-instance-certificate.py"
+# Isolated Python does not search the script directory for sibling modules.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from certificate_test_support import (
+    BUILD_ENV, ISOLATION_FAILURE, NATIVE, OFFLINE, PREPARE, ControlFailure, IsolationFailure,
+    protect_process, run_private, run_suite,
+)
+
+
+if sys.platform == "linux":
+    import resource
+
+
+ISOLATION_FAILURE_BYTES = ISOLATION_FAILURE.encode() + b"\n"
 ENV_MARKER = b"opencharter-disposable-environment-control"
 GENERIC_FAILURE = b"Instance certificate setup failed.\n"
 PASSPHRASE_FAILURE = b"Supply 64 random lowercase hex characters on private descriptor 3.\n"
-ISOLATION_FAILURE = b"The host cannot guarantee safe certificate process isolation.\n"
 INTERRUPTED = b"Instance certificate setup was interrupted.\n"
 QUALIFICATION_FAILURE = b"Pinned OpenSSL runtime qualification failed.\n"
 VERIFICATION_FAILURE = b"Staged instance certificate verification failed.\n"
@@ -70,28 +78,24 @@ int main(int argc, char **argv)
 
 def verify(condition, label):
     if not condition:
-        raise RuntimeError(label)
+        raise ControlFailure(f"Offline instance certificate control failed ({label}).")
 
 
-def quiet_command(arguments, *, data=None, env=None, timeout=30):
-    return subprocess.run(
-        arguments,
-        input=data,
-        capture_output=True,
-        env=env,
-        timeout=timeout,
-    )
+def quiet_command(arguments, *, data=None, env=BUILD_ENV, timeout=30):
+    return run_private(arguments, data=data, env=env, timeout=timeout, capture=True)
 
 
 def prepare(prefix, dest, password=None, *, source_fd=None, control=()):
-    env = dict(os.environ)
+    env = dict(BUILD_ENV)
     for name in ("OPENSSL_CONF", "OPENSSL_MODULES", "SSL_CERT_FILE", "SSL_CERT_DIR"):
         env[name] = os.fsdecode(ENV_MARKER)
     args = [sys.executable, "-I", str(PREPARE), str(prefix), str(dest)]
     if control:
         args = [sys.executable, "-I", __file__, "--control", *control, str(prefix), str(dest)]
     if password is None and source_fd is None:
-        return subprocess.Popen(args, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return subprocess.Popen(
+            args, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
     # The test driver moves its anonymous pipe or file to the dedicated descriptor.
     args = ["/usr/bin/bash", "-c", 'exec 3<&0 </dev/null; exec "$@"', "setup", *args]
     if source_fd is not None:
@@ -122,10 +126,7 @@ def cli_command(prefix, args, data=None):
     return quiet_command(
         [prefix / "bin/openssl", *args],
         data=data,
-        env={
-            "LC_ALL": "C", "OPENSSL_CONF": "/dev/null", "OPENSSL_MODULES": "/dev/null",
-            "SSL_CERT_FILE": "/dev/null", "SSL_CERT_DIR": "/dev/null",
-        },
+        env=OFFLINE,
     )
 
 
@@ -164,7 +165,7 @@ def wait_for_export(parent, process):
                 if re.search(r"^State:\s+T\b", status.read_text(), re.M):
                     return int(pid), marker
         time.sleep(0.02)
-    raise RuntimeError("Export pause control")
+    raise ControlFailure("Offline instance certificate export pause control failed.")
 
 
 def inject_export_controls(candidate, parent, password):
@@ -275,10 +276,7 @@ def test_default_acl(prefix, work, password, checker):
 
 
 def run_control(mode, *args):
-    spec = importlib.util.spec_from_file_location("instance_certificate", PREPARE)
-    native = importlib.util.module_from_spec(spec)
-    sys.dont_write_bytecode = True
-    spec.loader.exec_module(native)
+    native = protect_process()
     *options, prefix, destination = args
     sys.argv = [str(PREPARE), prefix, destination]
     if mode == "collector":
@@ -287,7 +285,6 @@ def run_control(mode, *args):
         if hard == "zero":
             resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     elif mode == "exec-core":
-        native.protect_process()
         os.chdir(destination)
         child = os.fork()
         if child == 0:
@@ -384,9 +381,9 @@ def test_collector_controls(prefix, work, parent):
     pattern = work / "synthetic-core-pattern"
     destination = parent / "collector"
     for value, hard, expected, label in (
-        (None, "current", ISOLATION_FAILURE, "Unreadable collector configuration"),
-        (b"@/synthetic/core-collector\n", "current", ISOLATION_FAILURE, "Socket collector"),
-        (b"|/synthetic/core-collector\n", "zero", ISOLATION_FAILURE, "Pipe with a zero hard limit"),
+        (None, "current", ISOLATION_FAILURE_BYTES, "Unreadable collector configuration"),
+        (b"@/synthetic/core-collector\n", "current", ISOLATION_FAILURE_BYTES, "Socket collector"),
+        (b"|/synthetic/core-collector\n", "zero", ISOLATION_FAILURE_BYTES, "Pipe with a zero hard limit"),
         (b"core\n", "zero", PASSPHRASE_FAILURE, "File collector with a zero hard limit"),
     ):
         if value is not None:
@@ -517,17 +514,28 @@ def tests(prefix, work):
     test_default_acl(prefix, work, password, checker)
 
 
+def test_prefix():
+    if len(sys.argv) != 2:
+        raise ValueError
+    with tempfile.TemporaryDirectory(prefix="opencharter-instance-check-") as work_dir:
+        tests(Path(sys.argv[1]).resolve(strict=True), Path(work_dir))
+
+
+def main():
+    if sys.argv[1:2] == ["--control"]:
+        try:
+            return run_control(*sys.argv[2:])
+        except IsolationFailure:
+            print(ISOLATION_FAILURE, file=sys.stderr)
+        except (Exception, KeyboardInterrupt):
+            print("Offline instance certificate controls could not run.", file=sys.stderr)
+        return 1
+    return run_suite(
+        test_prefix,
+        passed="Offline instance certificate controls passed.",
+        failed="Offline instance certificate controls could not run.",
+    )
+
+
 if __name__ == "__main__":
-    os.umask(0o077)
-    try:
-        if sys.argv[1] == "--control":
-            sys.exit(run_control(*sys.argv[2:]))
-        with tempfile.TemporaryDirectory(prefix="opencharter-instance-check-") as work_dir:
-            tests(Path(sys.argv[1]).resolve(strict=True), Path(work_dir))
-    except RuntimeError as error:
-        print(f"Offline instance certificate control failed: {error}", file=sys.stderr)
-        sys.exit(1)
-    except Exception:
-        print("Offline instance certificate controls could not run.", file=sys.stderr)
-        sys.exit(1)
-    print("Offline instance certificate controls passed.")
+    sys.exit(main())
