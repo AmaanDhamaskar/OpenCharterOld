@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Qualify local PDF.js inputs and mandatory worker safeguards. Keep browser deployment disabled until the packaged checks pass.
 
 - in_review — PR #491 at af18072. Hosted run 52172086947 passed. Independent review assigned. Both CMS jobs passed in run 52172086935. Review the exact development inputs and licence inventory.
+
+- in_review — APPROVE. Hosted run 52172086947 passed. Round 1 approved. PDF.js 6.5.438 assets verified. Sealed rendering requires the patched offline browser and both worker checks.
