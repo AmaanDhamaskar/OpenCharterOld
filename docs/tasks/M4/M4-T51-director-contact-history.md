@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T51-director-contact-history |
 | Base | milestone/M4 |
 | Depends on | T26, T43 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #443. The documented company lock alone cannot protect against grant version changes without a role or scope change.
 
 - changes_requested — Fix 1 assigned at 9901bd0. Specify exact grant row locks and authority rechecks for every protected operation through commit. Preserve the existing storage protection.
+
+- in_review — PR #443 at e4808f0. Hosted run 52052668222 passed. Independent review assigned. Check membership locks and live authority version rechecks through commit alongside the full storage diff.
