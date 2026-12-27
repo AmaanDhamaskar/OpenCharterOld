@@ -52,11 +52,10 @@ export type OpenPdfRaster = (
   signal?: AbortSignal,
 ) => Promise<() => Promise<PdfRasterPage | undefined>>;
 
+type BackgroundRejection = "invalid_document" | "processing_limit";
+
 export class PdfBackgroundError extends Error {
-  readonly code:
-    | "invalid_document"
-    | "processing_limit"
-    | "processing_unavailable";
+  readonly code: BackgroundRejection | "processing_unavailable";
 
   constructor(code: PdfBackgroundError["code"]) {
     super(code);
