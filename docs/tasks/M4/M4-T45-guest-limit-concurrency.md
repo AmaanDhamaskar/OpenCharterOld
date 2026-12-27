@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T45-guest-limit-concurrency |
 | Base | milestone/M4 |
 | Depends on | T42, T37 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Serialize workflow edits after T37. Keep fixtures private to the race harness.
+
+- in_progress — Exercise issuance and verification contention on real connections with held locks and rollbacks in the disposable CI database.
