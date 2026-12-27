@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T51-director-contact-history |
 | Base | milestone/M4 |
 | Depends on | T26, T43 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Keep the active signing mailbox independent of each reviewed delivery copy.
 
 - in_progress — Record immutable protected T26 contact revisions and withdrawal. Preserve history when roles or memberships change. Serialize updates by company and person.
+
+- in_review — PR #443 at 9901bd0. Hosted run 52049514570 passed. Independent review assigned. Verify exact administrator grant, history integrity after withdrawal or revocation, tenant binding and all role tests.
