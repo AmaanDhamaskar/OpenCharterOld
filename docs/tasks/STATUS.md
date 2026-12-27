@@ -520,7 +520,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T51](M4/M4-T51-director-contact-history.md) | Store protected director contact history and withdrawal | changes_requested | `task/M4-T51-director-contact-history` | 1 | Fix 1 assigned at 9901bd0. Specify exact grant row locks and authority rechecks for every protected operation through commit. Preserve the existing storage protection. |
 | [M4-T52](M4/M4-T52-consent-approval-revisions.md) | Store pending Governance approval revisions for signing | todo | `task/M4-T52-consent-approval-revisions` | 0 | Keep a pending Governance approval distinct from an administrator’s authorization to send. |
 | [M4-T53](M4/M4-T53-pdf-writer-qualification.md) | Qualify the pinned PDF writer against the strict layout reader | done | `task/M4-T53-pdf-writer-qualification` | 1 | PR #444 squash-merged at 06e902d. Round 1 approved. The pinned writer qualifies through its CommonJS entry on Node 24 for new synthetic input. Record remaining deployment gates in ADR 0028. |
-| [M4-T54](M4/M4-T54-pdf-blank-candidate.md) | Freeze a single PDF with an exact empty signature reservation | todo | `task/M4-T54-pdf-blank-candidate` | 0 | Finalize all covered bytes before the first approval of a seal candidate. |
+| [M4-T54](M4/M4-T54-pdf-blank-candidate.md) | Freeze a single PDF with an exact empty signature reservation | in_progress | `task/M4-T54-pdf-blank-candidate` | 0 | Use the qualified T53 CommonJS entry in Node fixtures. Keep runtime selection separate from shared authoring logic. Require an exact reservation through T40 before any approval. |
 
 ## Local verification environment
 

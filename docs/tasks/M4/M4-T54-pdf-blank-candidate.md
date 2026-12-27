@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T54-pdf-blank-candidate |
 | Base | milestone/M4 |
 | Depends on | T40, T53 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Finalize all covered bytes before the first approval of a seal candidate.
+
+- in_progress — Use the qualified T53 CommonJS entry in Node fixtures. Keep runtime selection separate from shared authoring logic. Require an exact reservation through T40 before any approval.
