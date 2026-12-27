@@ -44,11 +44,15 @@ SOURCE = Path(__file__).resolve().parent
 
 def fetch(url, target, size, digest, *, release=False):
     redirects = ["--location", "--max-redirs", "1", "--proto-redir", "=https"] if release else []
-    run([
+    outcome = run([
         CURL, "-q", "--fail", "--silent", "--proto", "=https", "--noproxy", "*",
-        "--connect-timeout", "10", "--max-time", "45", "--max-filesize", str(size),
+        "--connect-timeout", "10", "--max-time", "30", "--retry", "2", "--retry-max-time", "45",
+        "--max-filesize", str(size),
         *redirects, "--output", target, url,
-    ], target.parent, f"Pinned {target.name} download failed.", seconds=48, offline=False)
+    ], target.parent, f"Pinned {target.name} download failed.", seconds=78, offline=False,
+        expected=(0, 6, 7, 18, 22, 28, 35, 47, 56, 60, 63))
+    if outcome:
+        raise QualificationFailure(f"Pinned {target.name} download failed (curl {outcome}).")
     with target.open("rb") as archive:
         if target.stat().st_size != size or hashlib.file_digest(archive, "sha256").hexdigest() != digest:
             raise QualificationFailure(f"Pinned {target.name} integrity check failed.")

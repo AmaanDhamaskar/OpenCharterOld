@@ -45,7 +45,13 @@ if ! timeout --kill-after=5s 60s prlimit --fsize=16384:16384 -- \
     --tmpfs /tmp:rw,nosuid,nodev,noexec,mode=0700,uid=65532,gid=65532,size=16m \
     "$(cat "$scratch/iid")" >"$scratch/probe.log" 2>&1; then
   grep -Ex 'Renderer check failed \([a-z_]+\)\.' "$scratch/probe.log" >&2 ||
-    printf '%s\n' 'Offline renderer container failed to start or exceeded its deadline.' >&2
+    case "$(cat "$scratch/probe.log")" in
+      *'Permission denied'*) printf '%s\n' 'Offline renderer runtime permissions failed.' >&2 ;;
+      *'exec format error'*) printf '%s\n' 'Offline renderer executable does not match the native architecture.' >&2 ;;
+      *'No such file or directory'*) printf '%s\n' 'Offline renderer executable or dynamic loader was absent.' >&2 ;;
+      *'unknown flag'* | *'invalid argument'*) printf '%s\n' 'Docker rejected a required isolation option.' >&2 ;;
+      *) printf '%s\n' 'Offline renderer container failed to start or exceeded its deadline.' >&2 ;;
+    esac
   exit 1
 fi
 grep -Ex 'Debian package (poppler-utils|poppler-data|fontconfig|fonts-urw-base35) [0-9A-Za-z.+:~-]+\.' "$scratch/probe.log"

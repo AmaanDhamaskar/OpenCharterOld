@@ -35,7 +35,8 @@ FROM system AS qualification
 COPY --from=inspector-build /opt/python /opt/python
 COPY --from=inspector-build /opt/inspector /opt/inspector
 COPY qpdf/ /opt/qpdf/
-COPY qpdf-library pdf_renderer_fonts.conf pdf_renderer_probe.py pdf_inspector_pins.py pdf_inspector_probe.py /opt/probe/
+RUN --network=none chmod -R a+rX /opt/qpdf
+COPY --chmod=0444 qpdf-library pdf_renderer_fonts.conf pdf_renderer_probe.py pdf_inspector_pins.py pdf_inspector_probe.py /opt/probe/
 ENV PATH=/usr/bin:/bin \
     LD_LIBRARY_PATH=/opt/python/lib \
     FONTCONFIG_FILE=/opt/probe/pdf_renderer_fonts.conf \
