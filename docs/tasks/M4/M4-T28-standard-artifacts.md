@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T28-standard-artifacts |
 | Base | milestone/M4 |
 | Depends on | T07, T11, T29 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Use the same measured output ceilings for standard storage and PDF preparation.
 
 - in_progress — Bind normalized reviews and blank PDF candidates to distinct standard encryption purposes. Preserve existing payload recovery and enforce the T29 limits.
+
+- in_review — PR #459 at b13be31. Hosted run 52081089500 passed. Independent review assigned. Check purpose separation, size limits, authenticated context and format 1 recovery.
