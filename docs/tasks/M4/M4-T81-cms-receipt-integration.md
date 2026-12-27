@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 6c8746a. Exercise the actual launcher on success, diagnostic sentinel, timeout and overflow. Test whitespace inside the reservation preserving the valid decoded CMS with both readers.
 
 - in_review — PR #479 at 6117a94. Hosted run 52134562987 passed. Independent review assigned. Round 2. Direct launcher and noncanonical whitespace probes passed in both lanes of CMS run 52134562864.
+
+- in_review — APPROVE. Hosted run 52134562987 passed. Round 2 approved. Native CMS run 52134562864 passed exact receipts, substitution denial and launcher controls. Distinguish writer overflow from timeout in follow-up.
