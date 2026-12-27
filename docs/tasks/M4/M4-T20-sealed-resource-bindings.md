@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind each sealed PDF purpose and exact revision to a distinct authorized context. Keep private submissions out of the shared key scope. Propose decision 0036.
 
 - in_review — PR #438 at 20d7408. Hosted run 52035275833 passed. Independent review assigned. Verify independent shared PDF purposes, authenticated contexts, limits and compatibility with profile 1.
+
+- in_review — APPROVE. Hosted run 52035275833 passed. Round 1 approved. Profile 2 binds shared PDF resources to one purpose, review and slot. Align limits with T29 in integration.
