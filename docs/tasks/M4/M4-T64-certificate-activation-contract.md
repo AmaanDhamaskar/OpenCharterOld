@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T64-certificate-activation-contract |
 | Base | milestone/M4 |
 | Depends on | T23, T25, T37 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at b9b4d7e. Verify owner decision before issuer work. Serialize gate ownership through durable checkpoint and admission through publication. Fail closed on lost acknowledgments and restores without independent evidence. Include adversarial qualification cases.
 
 - in_review — PR #483 at 05ddde4. Hosted run 52144538536 passed. Independent review assigned. Round 2 covers exclusive gate ownership, preflight before issuer use and independent transition evidence. CMS receipt run 52144538426 passed.
+
+- changes_requested — Round 2 on PR #483. Owner confirmation needs full material and report comparison. Private requalification requires a deployment-wide leaf key reservation before use.
