@@ -176,7 +176,7 @@ and review as the evidence record.
 | Private HTTPS to broker to browser | Allow one verified binary frame at a time, with a 25 MiB response ceiling and bounded metadata. Enable backpressure and cancel upstream on disconnect or deadline. Send the exact expected representation, with no intermediary buffering, range replay, shared cache or transfer URL. Watch both response and request counters and test one-byte overflow in both directions. |
 | PostgreSQL wire and bounded scratch | One owned binary frame plus bounded metadata per bind. Cap each original payload at 8 MiB, each standard rendition at 24 MiB, and each sealed rendition at 16 MiB, with 33 bytes per frame. Cap original and rendition stages separately at 32 MiB each. For eight documents, both stage sets together can reach 64 MiB plus 528 bytes of framing. The largest canonical Base64 row projection is 33,554,476 ASCII bytes. PostgreSQL wire projections never become web responses. |
 | Transfer and verification process | Start at one active full set per process and a 384 MiB ceiling. Separately bound broker copies and streams, staging and database quotas, and native inspection, rendering, normalization and issuance. Measure Node RSS and backend peaks at maximum size with permitted lane concurrency. Enforce host CPU and memory budgets and reject saturation before opening a stage. |
-| Render sandbox | Qualify the existing network-free renderer at one aggregate CPU, 512 MiB memory without swap and a 60-second container deadline. Budget independent capped keyless inspector and issuer processes, with native time, memory, CPU, scratch and process-tree cleanup checked on each target architecture. |
+| Render sandbox | T74's synthetic-only runtime uses one aggregate CPU, 512 MiB memory without swap, a 60-second container deadline, a 1 MiB file cap and 16 MiB private tmpfs. A production profile must separately qualify the admitted PDF subset, native limits and private scratch on both target architectures. Budget the keyless verifier and issuer separately. |
 | Request and worker time | Qualify finite connection, TLS, upload, response and idle deadlines on the public and private hops, with an absolute broker deadline and deadline propagation. Bound the release by remaining session and authorization time. Never hold database locks while streaming or while waiting for an external call. Slow processing goes to fenced asynchronous work. |
 
 For an NGINX ingress, `client_max_body_size` caps ingress bodies. The client body, proxy read,
@@ -190,6 +190,35 @@ different limits. [NGINX core limits](https://nginx.org/en/docs/http/ngx_http_co
 [T88 artifact transfer](signing-service.md#artifact-transfer-and-verification) ·
 [Driver resource and topology gates](signing-driver.md#database-and-topology-gates) ·
 [Renderer limits](signing-renderer-runtime.md#reproduce-the-checks)
+
+### Standard renderer release gate
+
+The transport caps do not qualify a PDF for rendering. T74's 1 MiB file cap is smaller than
+the 8 MiB source limit and its 16 MiB private tmpfs cannot fit a full-size T76 raster. At
+T29's 16,000,000-pixel ceiling, one RGB PPM can occupy 48,000,000 bytes plus its bounded
+header. The same private scratch must hold the immutable read-only input, temporary
+descriptor output and the rest of that invocation's bounded working files. Set finite
+per-file and aggregate scratch ceilings that fit the authorized subset, alongside actual
+backend, raster memory and source buffers. Admit only a set whose measured source and
+projected raster work fit those ceilings. Reject outside the supported subset before drawing.
+Process one page and keep one RGB surface at a time, check each output's exact size and
+dimensions before allocation, debit cumulative raster and deadline budgets, and discard the
+whole staged result if any page or cleanup fails. Qualify exact boundary and one-over cases
+on both Linux architectures with private, disposable scratch, no network, and enforced
+cancellation and process-tree cleanup.
+[PDF size and pixel limits](signing-limits.md) ·
+[T76 caller and private raster contract](signing-renderer.md#caller-contract)
+
+User-document processing remains closed pending T82's patched and qualified dependency set
+and redistribution checks under ADR 0055, and T114's independent full-precision Poppler page
+identity, order, bounds and rotation agreement before allocation under ADR 0043. Test
+against the same immutable input and pinned renderer configuration. Matching output
+dimensions or rounded `pdfinfo` coordinates cannot establish full agreement. Keep the
+T74 image on private synthetic fixtures until a reviewed production sandbox and both gates
+are qualified.
+[T82 dependency gate](decisions/0055-signing-inspector-dependency-update.md#remaining-release-work) ·
+[T114 renderer evidence](tasks/M4/M4-T114-poppler-page-evidence.md) ·
+[ADR 0043](decisions/0043-pdf-page-geometry.md)
 
 ## Four requests to qualify on each path
 
@@ -207,6 +236,9 @@ broker boundary both paths use the same role, custody and transaction profiles.
    authenticate those exact Vault versions. For sealed input, open and measure the PDFs in the
    authorized browser and bound sealed ciphertext in the lane. Prepare the exact T79 review
    projection and trusted measurements outside locks using the qualified isolated processors.
+   In the synthetic demo, test maximal transport capacity independently of small offline
+   renderer controls. Production standard review requires the patched runtime and independent
+   page facts, and rejects sets outside the qualified subset before rasterization.
    The accepting transaction re-resolves the ordered projection from authoritative rows,
    rechecks exact authority, frame lengths and hashes, and commits the T04 review and T71
    artifacts together. A failed or oversized frame invalidates the affected stage and receives a
@@ -275,7 +307,9 @@ broker boundary both paths use the same role, custody and transaction profiles.
   rejection of a changed journal event and inability to open sealed content with the database
   and master key alone. Exercise viewer-only secure send, inert scanners, standard and sealed
   maximum frames, one-byte overflow, mobile and keyboard use, wrong recipient and revocation,
-  expiry across a lock wait, and download cancellation. Inject a lost commit reply, a failed
+  expiry across a lock wait, and download cancellation. Keep maximum-size transport checks
+  distinct from small T74 synthetic render controls and prove pre-render rejection outside
+  the isolated sandbox's budget. Inject a lost commit reply, a failed
   final slot and a lost checkpoint acknowledgment. Verify exact receipts and no early
   disclosure, duplicate effect or partial closure. The current CI covers the synthetic ACL
   proof, signing components, database tests and browser suites. The complete signing demo
@@ -285,7 +319,9 @@ broker boundary both paths use the same role, custody and transaction profiles.
   and complete the walkthrough. Record exact builds, plan and runtime limits, canonical
   origin and aliases, spoofed ingress checks, routing and mTLS denials, effective primary and
   Auth privileges and settings, logging sink results, maximal uploads and downloads under
-  concurrency and actual CPU/memory, lease and timeout behavior. Confirm independent custody
+  concurrency and actual CPU/memory, lease and timeout behavior. Qualify the supported standard
+  subset with the patched dependencies, exact renderer page evidence and bounded private scratch.
+  Confirm independent custody
   and restore boundaries, and demonstrate recovery with the old issuer fenced and incomplete
   transitions closed. Capture fixed evidence and capability status only. Exercise safe
   disabled behavior for every failed check. [M9 exit test](ROADMAP.md#m9-hardening-and-release)
