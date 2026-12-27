@@ -338,9 +338,6 @@ export async function admitPdfSourceSet(
       totalBytes += slot.byteLength;
       documents.push(Object.freeze({ ...slot, geometry, copyBytes }));
     }
-    if (reviewState !== checkedReviewState(review)) {
-      return fail("review_mismatch");
-    }
     const admitted: AdmittedSourceSet = Object.freeze({
       success: true,
       mode: expected.mode,
