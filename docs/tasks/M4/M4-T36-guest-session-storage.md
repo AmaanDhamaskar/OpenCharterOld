@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T36-guest-session-storage |
 | Base | milestone/M4 |
 | Depends on | T35 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #432 at 2a34be9. Hosted run 52024720069 passed. Independent review assigned. Verify successful challenge binding, irreversible expiry and revocation controls, ACLs and RLS.
 
 - in_review — APPROVE. Hosted run 52024720069 passed. Round 1 approved. Sessions require a successful challenge, stay within fifteen minutes and cannot be reissued from the same challenge.
+
+- done — PR #432 squash-merged at 0d64cda. Round 1 approved. Sessions require a successful challenge, stay within fifteen minutes and cannot be reissued from the same challenge.
