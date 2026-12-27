@@ -101,6 +101,45 @@ create policy consent_review_links_change on opencharter_private.governance_cons
 create policy consent_review_links_remove on opencharter_private.governance_consent_review_links
   for delete using (false);
 
+-- Track selections on the locked envelope row, including successors without
+-- links yet. Draft resets can clear the pointer but cannot erase retirement.
+alter table opencharter_private.signing_envelopes
+  add column retired_consent_review_revision_number integer not null default 0;
+
+create function opencharter_private.track_retired_consent_reviews()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, pg_temp
+as $$
+begin
+  if tg_op = 'INSERT' then
+    new.retired_consent_review_revision_number := 0;
+  else
+    new.retired_consent_review_revision_number := old.retired_consent_review_revision_number;
+    if new.current_review_revision_number is distinct from old.current_review_revision_number
+      or (old.state = 'completed' and new.state <> 'completed') then
+      new.retired_consent_review_revision_number := greatest(
+        new.retired_consent_review_revision_number, old.current_review_revision_number);
+    end if;
+  end if;
+
+  if new.state in ('declined', 'revoked', 'expired') then
+    new.retired_consent_review_revision_number := greatest(
+      new.retired_consent_review_revision_number, new.current_review_revision_number);
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function opencharter_private.track_retired_consent_reviews()
+  from public, anon, authenticated, service_role, authenticator;
+
+create trigger signing_envelopes_track_retired_consent_reviews
+  before insert or update on opencharter_private.signing_envelopes
+  for each row execute function opencharter_private.track_retired_consent_reviews();
+alter table opencharter_private.signing_envelopes
+  enable always trigger signing_envelopes_track_retired_consent_reviews;
+
 -- The authorized service acquires the company lock and all applicable grant
 -- locks before doing protected work. This lookup checks the two stored grants
 -- and the structural projection, and keeps its locks through transaction end.
@@ -199,27 +238,28 @@ begin
     on (r.company_id, r.envelope_id, r.id, r.revision_number) =
       (e.company_id, e.id, e.current_review_revision_id, e.current_review_revision_number)
   where (e.company_id, e.id, r.id) = (p_company_id, p_envelope_id, p_review_revision_id)
+    and r.revision_number > e.retired_consent_review_revision_number
     and e.state in ('reviewed', 'sent', 'completed')
   for share of e for update of r nowait;
   if routing_kind is null then
     return;
   end if;
 
-  -- One envelope cannot change subjects or revive an older linked review.
-  -- Another envelope cannot carry an overlapping current link for this
-  -- approval revision. A retired review remains visible in history.
+  -- One envelope keeps one subject. Another envelope cannot carry an
+  -- overlapping current link for this approval revision.
   if exists (
     select 1 from opencharter_private.governance_consent_review_links as prior
     where (prior.company_id, prior.envelope_id) = (p_company_id, p_envelope_id)
-      and ((prior.approval_id, prior.subject_id) <> (p_approval_id, p_subject_id)
-        or prior.review_revision_number > binding.review_revision_number)
+      and (prior.approval_id, prior.subject_id) <> (p_approval_id, p_subject_id)
   ) or exists (
     select 1 from opencharter_private.governance_consent_review_links as other
     join opencharter_private.signing_envelopes as e
       on (e.company_id, e.id, e.current_review_revision_id) =
         (other.company_id, other.envelope_id, other.review_revision_id)
     where (other.company_id, other.approval_revision_id) = (p_company_id, p_approval_revision_id)
-      and other.envelope_id <> p_envelope_id and e.state in ('reviewed', 'sent', 'completed')
+      and other.envelope_id <> p_envelope_id
+      and other.review_revision_number > e.retired_consent_review_revision_number
+      and e.state in ('reviewed', 'sent', 'completed')
   ) then
     return;
   end if;

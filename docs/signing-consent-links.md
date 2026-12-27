@@ -23,12 +23,19 @@ signing review retains the document order.
 A replacement uses a fresh immutable review and a new link with independently
 resolved contacts and delivery copies. A withdrawal or supersession makes
 the old link unavailable for signing. History survives, including the exact
-contact binding used at the time. The envelope keeps one consent subject.
-A newer linked review supersedes earlier links on that envelope. Retire an
-existing current link before linking a replacement envelope to the same pending
-revision. Only the current review on a reviewed, sent or completed envelope can
-supply the structural projection. The requested effect determines which of
-those states is valid.
+contact binding used at the time. The envelope keeps one consent subject and
+records the highest retired review number. Replacing or clearing the selected
+review retires it immediately, including when its successor has no link yet.
+Declining, revoking or expiring a selection also retires it. A completed review
+can still supply the structural projection for closure while the envelope
+remains completed. Leaving that state retires the selection.
+
+The current review must have a higher number than every retired selection.
+Restoring a retired pointer cannot make a historical link current or block
+linking a replacement envelope. Retire an existing current link before linking
+another envelope to the same pending approval revision. A reviewed, sent or
+completed envelope can supply the structural projection. The requested effect
+determines which of those states is valid.
 
 ## Private transaction and signing checks
 

@@ -149,6 +149,10 @@ declare
   new_review jsonb;
   viewer_review jsonb;
   access_review jsonb;
+  approval_without_declaration opencharter_private.governance_consent_approval_revisions;
+  serial_envelope_id uuid;
+  serial_revision_id uuid;
+  terminal_state text;
   home_contact_row opencharter_private.signing_director_contact_revisions;
   withdrawn_contact_id uuid := gen_random_uuid();
   restored_contact_id uuid := gen_random_uuid();
@@ -246,6 +250,8 @@ begin
   end loop;
 
   serial_review := pg_temp.consent_review_fixture(home_approval, home_documents, home_versions, 'serial');
+  serial_envelope_id := (serial_review ->> 'envelope_id')::uuid;
+  serial_revision_id := (serial_review ->> 'review_revision_id')::uuid;
   parallel_review := pg_temp.consent_review_fixture(away_approval, sealed_documents, sealed_versions, 'parallel');
   execute pg_temp.consent_review_insert(parallel_review);
   perform pg_temp.assert_consent_review(pg_temp.consent_review_is_current(parallel_review), 'sealed parallel review');
@@ -263,11 +269,22 @@ begin
   perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(serial_review ||
     jsonb_build_object('subject_id', away_approval ->> 'subject_id')), '23503', 'different consent subject',
     'consent_review_approval_fkey');
+  insert into opencharter_private.governance_consent_approval_revisions
+    (company_id, approval_id, subject_id, id, revision_number, state, content_commitment,
+      actor_id, actor_membership_id, actor_membership_updated_at)
+  values (home, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 1, 'pending', commitment,
+    home_grant.user_id, home_grant.id, home_grant.updated_at)
+  returning * into approval_without_declaration;
   perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(serial_review ||
-    jsonb_build_object('approval_revision_id', gen_random_uuid())), '23503', 'missing declaration');
+    jsonb_build_object('approval_id', approval_without_declaration.approval_id,
+      'subject_id', approval_without_declaration.subject_id, 'approval_revision_id', approval_without_declaration.id)),
+    '23503', 'pending revision without a declaration', 'consent_review_declaration_fkey');
   perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(serial_review ||
-    jsonb_build_object('first_person_id', serial_review ->> 'second_person_id')),
-    '23503', 'one person cannot fill both requirements');
+    jsonb_build_object('first_person_id', serial_review ->> 'second_person_id',
+      'first_contact_record_id', serial_review ->> 'second_contact_record_id',
+      'first_contact_revision_id', serial_review ->> 'second_contact_revision_id',
+      'first_evidence_version_id', serial_review ->> 'second_evidence_version_id')),
+    '23503', 'one person cannot fill both requirements', 'consent_review_declaration_fkey');
   perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(serial_review ||
     jsonb_build_object('review_revision_id', parallel_review ->> 'review_revision_id')),
     '23503', 'real review in another tenant');
@@ -315,6 +332,70 @@ begin
   negative_review := pg_temp.consent_review_fixture(home_approval, home_documents, home_versions, 'parallel');
   perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(negative_review),
     '23514', 'a second envelope cannot overlap the exact current binding', current_binding);
+
+  begin
+    new_review := pg_temp.consent_review_fixture(home_approval, home_documents, home_versions, 'parallel',
+      serial_envelope_id, 2);
+    perform pg_temp.assert_consent_review(not pg_temp.consent_review_is_current(serial_review)
+      and not pg_temp.consent_review_is_current(new_review), 'unlinked successor retires the old link');
+
+    update opencharter_private.signing_envelopes
+    set current_review_revision_id = serial_revision_id, current_review_revision_number = 1
+    where (company_id, id) = (home, serial_envelope_id);
+    perform pg_temp.assert_consent_review(not pg_temp.consent_review_is_current(serial_review)
+      and exists (
+        select 1 from opencharter_private.governance_consent_review_links
+        where (company_id, envelope_id, review_revision_id) = (home, serial_envelope_id, serial_revision_id)
+      ), 'pointer reversal leaves the old link historical');
+    execute pg_temp.consent_review_insert(negative_review);
+    perform pg_temp.assert_consent_review(pg_temp.consent_review_is_current(negative_review),
+      'restored historical pointer allows a replacement envelope');
+    raise exception 'Roll back unlinked successor' using errcode = 'OC210';
+  exception when sqlstate 'OC210' then
+    null;
+  end;
+
+  begin
+    update opencharter_private.signing_envelopes
+    set state = 'draft', current_review_revision_id = null, current_review_revision_number = null
+    where (company_id, id) = (home, serial_envelope_id);
+    perform pg_temp.assert_consent_review(not pg_temp.consent_review_is_current(serial_review),
+      'cleared pointer retires the review');
+    update opencharter_private.signing_envelopes
+    set state = 'reviewed', current_review_revision_id = serial_revision_id,
+      current_review_revision_number = 1, retired_consent_review_revision_number = 0
+    where (company_id, id) = (home, serial_envelope_id);
+    perform pg_temp.assert_consent_review(not pg_temp.consent_review_is_current(serial_review),
+      'restoring the pointer or writing the retirement number cannot revive a cleared review');
+    new_review := pg_temp.consent_review_fixture(home_approval, home_documents, home_versions, 'parallel',
+      serial_envelope_id, 2);
+    execute pg_temp.consent_review_insert(new_review);
+    perform pg_temp.assert_consent_review(pg_temp.consent_review_is_current(new_review),
+      'a fresh review can be linked after clearing the pointer');
+    raise exception 'Roll back cleared pointer' using errcode = 'OC211';
+  exception when sqlstate 'OC211' then
+    null;
+  end;
+
+  foreach terminal_state in array array['declined', 'revoked', 'expired', 'completed'] loop
+    begin
+      update opencharter_private.signing_envelopes set state = 'sent'
+      where (company_id, id) = (home, serial_envelope_id);
+      perform pg_temp.assert_consent_review(pg_temp.consent_review_is_current(serial_review),
+        'sending preserves the current link');
+      update opencharter_private.signing_envelopes set state = terminal_state
+      where (company_id, id) = (home, serial_envelope_id);
+      perform pg_temp.assert_consent_review(pg_temp.consent_review_is_current(serial_review) = (terminal_state = 'completed'),
+        terminal_state || ' has the expected structural eligibility');
+      update opencharter_private.signing_envelopes set state = 'reviewed'
+      where (company_id, id) = (home, serial_envelope_id);
+      perform pg_temp.assert_consent_review(not pg_temp.consent_review_is_current(serial_review),
+        terminal_state || ' cannot return to reviewed with the old link');
+      raise exception 'Roll back terminal state' using errcode = 'OC212';
+    exception when sqlstate 'OC212' then
+      null;
+    end;
+  end loop;
 
   begin
     insert into opencharter_private.signing_envelope_recipients
@@ -407,7 +488,8 @@ begin
           'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
           and not has_any_column_privilege(db_role, link_table, 'SELECT, INSERT, UPDATE, REFERENCES')
           and not has_function_privilege(db_role, lookup_sig, 'EXECUTE')
-          and not has_function_privilege(db_role, 'opencharter_private.check_governance_consent_review_link()', 'EXECUTE'),
+          and not has_function_privilege(db_role, 'opencharter_private.check_governance_consent_review_link()', 'EXECUTE')
+          and not has_function_privilege(db_role, 'opencharter_private.track_retired_consent_reviews()', 'EXECUTE'),
           db_role || ' has no private ACLs');
       end if;
 
