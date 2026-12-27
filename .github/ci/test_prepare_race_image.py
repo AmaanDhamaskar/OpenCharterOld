@@ -1,7 +1,9 @@
-"""Test PostgreSQL race image preparation with mocked Docker and backoff."""
+"""Test the verification queue and PostgreSQL race image preparation."""
 
+import re
 import subprocess
 import unittest
+from pathlib import Path
 from unittest.mock import call, patch
 
 import prepare_race_image
@@ -152,6 +154,77 @@ class PrepareRaceImageTests(unittest.TestCase):
             [],
             "Could not run Docker to prepare the pinned PostgreSQL race image.",
         )
+
+
+class VerifyConcurrencyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        workflow = Path(__file__).resolve().parents[1] / "workflows" / "verify.yml"
+        block = re.search(
+            r"^concurrency:\n((?: +[^\n]+\n)+)", workflow.read_text(encoding="utf-8"), re.MULTILINE
+        )
+        # Check the workflow-level policy and capture the operands of its Actions expression.
+        # The default queue has one waiting slot. Reject extra keys, including a larger queue.
+        cls.policy = re.fullmatch(
+            r"  group: >-\n"
+            r"\s+\$\{\{ github\.event_name == '(?P<event>[^']+)'"
+            r" && github\.run_attempt == '(?P<attempt>[^']+)' &&"
+            r"\s+startsWith\(github\.ref, '(?P<prefix>[^']+)'\) &&"
+            r"\s+format\('(?P<milestone>[^']+)', github\.ref\) \|\|"
+            r"\s+format\('(?P<independent>[^']+)', github\.run_id, github\.run_attempt\) \}\}\n"
+            r"  cancel-in-progress: false\n",
+            block.group(1) if block else "",
+        )
+        if cls.policy is None:
+            raise AssertionError("verify must use its workflow-level single-slot, non-canceling queue")
+
+    def group(self, event, ref, run_id, attempt="1"):
+        policy = self.policy
+        # Actions string comparisons, startsWith and concurrency keys ignore case.
+        if (
+            event.casefold() == policy["event"].casefold()
+            and attempt.casefold() == policy["attempt"].casefold()
+            and ref.casefold().startswith(policy["prefix"].casefold())
+        ):
+            return policy["milestone"].format(ref).casefold()
+        return policy["independent"].format(run_id, attempt).casefold()
+
+    def test_consecutive_pushes_share_a_group_only_for_the_same_milestone(self):
+        m4 = self.group("push", "refs/heads/milestone/M4", "101")
+        self.assertEqual(m4, "opencharter-verify-milestone-push-refs/heads/milestone/m4")
+        # Case-only aliases share a key. The repository uses one canonical ref per milestone.
+        self.assertEqual(self.group("push", "refs/heads/milestone/m4", "102"), m4)
+        self.assertEqual(self.group("push", "refs/heads/milestone/M4", "103"), m4)
+        self.assertNotEqual(self.group("push", "refs/heads/milestone/M5", "104"), m4)
+
+    def test_main_and_other_refs_are_independent(self):
+        for ref in ("refs/heads/main", "refs/heads/milestone-extra/M4", "refs/tags/milestone/M4"):
+            with self.subTest(ref=ref):
+                self.assertEqual(self.group("push", ref, "105"), "opencharter-verify-run-105-1")
+                self.assertEqual(self.group("push", ref, "106"), "opencharter-verify-run-106-1")
+
+    def test_every_pull_request_run_and_rerun_is_independent(self):
+        pr = "refs/pull/12/merge"
+        self.assertEqual(self.group("pull_request", pr, "107"), "opencharter-verify-run-107-1")
+        self.assertEqual(self.group("pull_request", pr, "108"), "opencharter-verify-run-108-1")
+        self.assertEqual(self.group("pull_request", pr, "107", "2"), "opencharter-verify-run-107-2")
+
+    def test_milestone_reruns_are_independent_of_the_push_queue(self):
+        ref = "refs/heads/milestone/M4"
+        self.assertEqual(self.group("push", ref, "101", "2"), "opencharter-verify-run-101-2")
+        self.assertEqual(self.group("push", ref, "101", "3"), "opencharter-verify-run-101-3")
+
+    def test_untrusted_ref_text_cannot_choose_a_pull_request_group(self):
+        for ref in (
+            "refs/heads/milestone/M4",
+            "refs/heads/milestone/OPENCHARTER-VERIFY-RUN-109-1",
+            "refs/heads/milestone/refs'--||--$(echo)",
+        ):
+            with self.subTest(ref=ref):
+                self.assertEqual(
+                    self.group("pull_request", ref, "109"), "opencharter-verify-run-109-1"
+                )
+                self.assertNotEqual(self.group("push", ref, "110"), "opencharter-verify-run-109-1")
 
 
 if __name__ == "__main__":

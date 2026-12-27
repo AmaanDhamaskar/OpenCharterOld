@@ -148,6 +148,27 @@ stays out of the diagnostics. Run the isolated helper tests with
 `python3 .github/ci/test_prepare_race_image.py`. The timing limits are fixed in the helper, which
 uses the existing runner tools and Python standard library. There are no new dependencies.
 
+### Milestone verification queue
+
+The `verify` workflow groups first-attempt pushes by their full `milestone/**` branch ref.
+An executing workflow finishes, and the single waiting slot keeps the most recently queued push.
+GitHub can replace an earlier waiting run before any of its jobs start. Queue ordering is
+[not guaranteed by GitHub](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
+Concurrency keys are case-insensitive. Use a single canonical branch name
+`milestone/M<n>` for each milestone and avoid aliases that differ only in case.
+
+Pull requests, `main` pushes and all reruns get distinct keys based on the run ID and attempt.
+Pull request branch names never enter the key. The `opencharter-verify-` prefix is reserved for
+this workflow. Documentation changes follow the same verification rules as code changes.
+
+At every milestone review, require a fresh, successful full `verify` run for the exact current milestone
+head SHA. If that head's run was superseded or failed, rerun it and verify the successful result
+before completing the review. Recheck the head if the branch advances during verification.
+
+Run `python3 .github/ci/test_prepare_race_image.py` to check the workflow's concurrency grouping
+and the race image helper. These checks use the Python standard library and are covered by the
+repository licence.
+
 ## Licence
 
 OpenCharter code and documentation, including the investor database schemas and tools, are licensed
