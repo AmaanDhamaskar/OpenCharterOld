@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T55-consent-requirements |
 | Base | milestone/M4 |
 | Depends on | T52, T27 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #450 at 0997da5. Hosted run 52061866062 passed. Independent review assigned. Check current authority and exact appointment versions, immutable source declarations, and RLS denials.
 
 - in_review — APPROVE. Hosted run 52061866062 passed. Round 1 approved. Two director appointments and source mode and count are immutable on the exact pending revision.
+
+- done — PR #450 squash-merged at 79fb019. Round 1 approved. Two director appointments and source mode and count are immutable on the exact pending revision.
