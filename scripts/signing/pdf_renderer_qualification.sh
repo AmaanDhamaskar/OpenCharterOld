@@ -60,7 +60,7 @@ run_probe() {
       --ulimit cpu=12:12 --ulimit fsize=1048576:1048576 --ulimit nofile=64:64 --ulimit core=0:0 \
       --tmpfs /tmp:rw,nosuid,nodev,noexec,mode=0700,uid=65532,gid=65532,size=16m \
       "${input[@]}" "$(cat "$scratch/iid")" "$@" >"$output" 2>&1; then
-    grep -Ex 'Renderer check failed \([a-z0-9_]+\)\.' "$output" >&2 ||
+    grep -Ex 'Renderer check failed \([a-z_]+\)\.' "$output" >&2 ||
       case "$(cat "$output")" in
         *'Permission denied'*) printf '%s\n' 'Offline renderer runtime permissions failed.' >&2 ;;
         *'exec format error'*) printf '%s\n' 'Offline renderer executable does not match the native architecture.' >&2 ;;

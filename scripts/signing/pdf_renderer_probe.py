@@ -357,22 +357,12 @@ def main():
         os.umask(0o077)
         if sys.argv[1:] == ["--standard-render-control"]:
             from pdf_renderer_controls import check_standard_renderer
+            from pdf_standard_renderer import RasterFailure
 
             try:
                 check_standard_renderer(sys.stdin.buffer, require)
-            except ProbeFailure:
-                raise
-            except Exception as error:
-                from traceback import walk_tb
-
-                # Report only internal line numbers for synthetic controls.
-                traceback = (error.__context__ or error).__traceback__
-                locations = [
-                    str(line) for frame, line in walk_tb(traceback)
-                    if frame.f_globals.get("__name__") in ("pdf_standard_renderer", "pdf_renderer_controls")
-                ]
-                reason = "_".join(locations[-3:])
-                raise ProbeFailure("standard_renderer_internal_" + reason) from None
+            except RasterFailure:
+                raise ProbeFailure("standard_renderer_unavailable") from None
             print("Offline standard PDF render controls passed.")
             return 0
         if len(sys.argv) > 1:
