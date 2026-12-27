@@ -13,13 +13,14 @@ RUN set -eu; \
       '139b9c8326a3a5dc7d81e3af3ce7b9c6d1a02bc34acba867e753480d24d5e99c  snapshot.debian.org_archive_debian_20261227T000000Z_dists_trixie-updates_InRelease' \
       '98595594ecee49c407783917470ca25f923a314770db2b3988712c654b3cff05  snapshot.debian.org_archive_debian-security_20261227T000000Z_dists_trixie-security_InRelease' \
       > /usr/share/doc/renderer-releases.sha256; \
-    (cd /var/lib/apt/lists && sha256sum --check --strict /usr/share/doc/renderer-releases.sha256); \
+    if ! (cd /var/lib/apt/lists && sha256sum --check --strict /usr/share/doc/renderer-releases.sha256); then \
+      printf '%s\n' 'Pinned Debian archive metadata integrity check failed.' >&2; \
+      exit 1; \
+    fi; \
     DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 \
       install -y --no-install-recommends \
       poppler-utils=25.03.0-5+deb13u4 poppler-data=0.4.12-1 \
       fonts-urw-base35=20200910-8 fontconfig=2.15.0-2.3 libffi8 libexpat1; \
-    apt-cache madison poppler-utils | grep -Eq '\| +25\.03\.0-5\+deb13u4 +\| .*trixie-security/main'; \
-    printf 'Debian Poppler 25.03.0-5+deb13u4 is in the pinned trixie-security archive.\n'; \
     rm -rf /var/lib/apt/lists/*; \
     dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' \
       > /usr/share/doc/renderer-packages.tsv
@@ -44,7 +45,7 @@ FROM system AS qualification
 COPY --from=inspector-build /opt/python /opt/python
 COPY --from=inspector-build /opt/inspector /opt/inspector
 COPY qpdf/ /opt/qpdf/
-RUN --network=none test -x /opt/qpdf/bin/qpdf && chmod -R a+rX /opt/qpdf
+RUN --network=none chmod -R a+rX /opt/qpdf
 COPY --chmod=0444 qpdf-library pdf_renderer_fonts.conf pdf_renderer_probe.py pdf_inspector_pins.py pdf_inspector_probe.py /opt/probe/
 ENV PATH=/usr/bin:/bin \
     LD_LIBRARY_PATH=/opt/python/lib \

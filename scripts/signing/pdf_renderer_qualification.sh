@@ -24,11 +24,11 @@ trap 'exit 1' HUP INT TERM
 mkdir "$scratch/context"
 "$cpython" -IB "$source_dir/pdf_renderer_inputs.py" "$scratch/context" "$architecture"
 if ! timeout --kill-after=10s 360s prlimit --fsize=2097152:2097152 -- \
-    docker build --file "$scratch/context/pdf_renderer.Dockerfile" --iidfile "$scratch/iid" \
+    docker build --progress=plain --file "$scratch/context/pdf_renderer.Dockerfile" --iidfile "$scratch/iid" \
     "$scratch/context" >"$scratch/build.log" 2>&1; then
-  if grep -q 'sha256sum: WARNING' "$scratch/build.log"; then
+  if grep -Eq '^#[0-9]+ [0-9.]+ Pinned Debian archive metadata integrity check failed\.$' "$scratch/build.log"; then
     printf '%s\n' 'Pinned Debian archive metadata integrity check failed.' >&2
-  elif grep -q 'snapshot.debian.org.*\(Could not\|Connection\|[45][0-9][0-9] \)' "$scratch/build.log"; then
+  elif grep -Eq '^#[0-9]+ [0-9.]+ (E:|W:) .*snapshot\.debian\.org' "$scratch/build.log"; then
     printf '%s\n' 'Pinned Debian snapshot metadata or package download failed.' >&2
   elif grep -q 'RUN --network=none --mount' "$scratch/build.log"; then
     printf '%s\n' 'Offline inspector installation or resource exclusion failed.' >&2
