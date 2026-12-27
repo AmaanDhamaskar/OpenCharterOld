@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T82-inspector-dependency-update |
 | Base | milestone/M4 |
 | Depends on | T73, T74 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Release gate for the Pillow ImageMath advisory identified during T73. Only synthetic checks until a patched runtime is qualified.
 
 - todo — Carry forward both lxml exclusions and the separate ISO/IEC notice before redistribution.
+
+- in_progress — Verify the official Pillow remediation and the offline runtime inventory on both architectures. Maintain the synthetic-only boundary.
