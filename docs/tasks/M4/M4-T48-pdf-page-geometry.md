@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T48-pdf-page-geometry |
 | Base | milestone/M4 |
 | Depends on | T14, T29, T47 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Bind upright review dimensions to real page boxes.
 
 - in_progress — Use T47 pages and T29 limits to normalize upright geometry, with decision 0043 covering scale, rounding and cumulative work.
+
+- in_review — PR #448 at 9581d89. Hosted run 52058040913 passed. Independent review assigned. Check proposed decision 0043, exact geometry, inherited boxes, all rotations and cumulative pixel limits.
