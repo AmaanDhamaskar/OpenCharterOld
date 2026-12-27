@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #482 at 12edc42. Hosted run 52137561868 passed. Independent review assigned. Review the four private lanes, trusted request and transaction context, commit handling, transfer limits and qualification plan.
 
 - changes_requested — Round 1 on PR #482. Guest session bootstrap depends on inaccessible metadata. A live Auth session row alone cannot establish the effective member deadline.
+
+- changes_requested — Fix 1 assigned at 12edc42. Specify scoped preflight with RLS, grants and exact locked recheck. Define supported Auth policies and deadline enforcement. Include counter commits on incorrect eligible codes and qualification cases.
