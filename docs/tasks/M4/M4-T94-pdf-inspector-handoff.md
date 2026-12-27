@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T94-pdf-inspector-handoff |
 | Base | milestone/M4 |
 | Depends on | T39, T48, T50, T59, T60, T61, T74 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #478 at 20ae80d. Hosted run 52126184705 passed. Independent review assigned. Verify the exact private frame, single-use selection, representation and work limits.
 
 - in_review — APPROVE. Hosted run 52126184705 passed. Round 1 approved. Private handoff binds ordered T61 admissions and page facts. T99 will release the first synthetic frame before requesting the second.
+
+- done — PR #478 squash-merged at eb061d8. Round 1 approved. Private handoff binds ordered T61 admissions and page facts. T99 will release the first synthetic frame before requesting the second.
