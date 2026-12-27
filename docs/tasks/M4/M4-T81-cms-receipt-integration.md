@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T81-cms-receipt-integration |
 | Base | milestone/M4 |
 | Depends on | T37, T41, T46, T63, T67 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #479 at 6117a94. Hosted run 52134562987 passed. Independent review assigned. Round 2. Direct launcher and noncanonical whitespace probes passed in both lanes of CMS run 52134562864.
 
 - in_review — APPROVE. Hosted run 52134562987 passed. Round 2 approved. Native CMS run 52134562864 passed exact receipts, substitution denial and launcher controls. Distinguish writer overflow from timeout in follow-up.
+
+- done — PR #479 squash-merged at d494962. Round 2 approved. Native CMS run 52134562864 passed exact receipts, substitution denial and launcher controls. Distinguish writer overflow from timeout in follow-up.
