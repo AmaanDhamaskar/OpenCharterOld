@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #470 at 0798138. Hosted run 52104968498 passed. Independent review assigned. Check the three measured digests against the independent authorized projections in both modes.
 
 - changes_requested — Round 1 on PR #470. Mode tests reject malformed evidence before reaching the mode comparisons.
+
+- changes_requested — Fix 1 assigned at 0798138. Individually swap schema-valid sealed receipts, completion and local facts into an otherwise identical standard case. Exercise both complete controls.
