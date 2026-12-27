@@ -95,6 +95,9 @@ jobs:
       - name: Test concurrent signing journal appends and rollback
         timeout-minutes: 4
         run: bash scripts/db/signing_journal_races.sh
+      - name: Test concurrent signing guest limit issuance and verification
+        timeout-minutes: 4
+        run: bash scripts/db/signing_guest_limit_races.sh
 
   secrets:
     runs-on: ubuntu-24.04
