@@ -116,11 +116,19 @@ There are no new application settings or dependencies. The runtime notices cover
 
 ## Requirements for the later worker
 
-Successful qualification neither activates a certificate nor authorizes document issuance.
-A later private worker must resolve the credential from worker-only custody and acquire a
-fenced attempt from locked, company-scoped authority records. Recheck live approval, authority,
-revocation, expiry, grants and the exact active certificate version at claim, before each
-slot and before publication. Resolve the ordered slot, frozen candidate, expected digest,
+Successful qualification establishes suitability. The proposed [deployment owner activation
+contract](signing-activation.md#owner-authorization) establishes the active version for the exact
+company. Before the issuer reruns capacity qualification, the control service verifies the
+owner decision and current predecessor and obtains an exact deployment-wide reservation for the
+authenticated leaf key. The isolated check uses a fixed input, discards CMS output and binds its
+result to the [reservation and staged custody versions](signing-activation.md#installation-and-concurrency).
+
+The envelope administrator separately authorizes the exact issuance manifest. A later
+private issuer must resolve the credential from issuer-only custody and acquire a fenced
+attempt from locked, company-scoped authority records. Follow the
+[activation and issuance fences](signing-activation.md#issuance-and-publication). Recheck live
+approval, authority, revocation, expiry, grants and the exact active certificate version at
+claim, before each slot and before publication. Resolve the ordered slot, frozen candidate, expected digest,
 profile, leaf pin and attempt from the immutable approved manifest and linked evidence.
 Keep the original frozen evidence prefix and the subsequent confirmation receipts tied to the
 same manifest. Give the native process only the authorized binary digest, eligible bundle
