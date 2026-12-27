@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T68-signing-arm64 |
 | Base | milestone/M4 |
 | Depends on | T67, T63, T46 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #476 at 537ce0b. Hosted run 52122109234 passed. Independent review assigned. Rerun the workspace and native signing and PDFBox checks on both architectures.
 
 - in_review — APPROVE. Hosted run 52122109234 passed. Round 1 approved. Native x86-64 and arm64 signing and keyless verification passed. One x86-64 PDFBox download failed before a successful retry. Deployment images still need separate qualification.
+
+- done — PR #476 squash-merged at b7860cd. Round 1 approved. Native x86-64 and arm64 signing and keyless verification passed. One x86-64 PDFBox download failed before a successful retry. Deployment images still need separate qualification.
