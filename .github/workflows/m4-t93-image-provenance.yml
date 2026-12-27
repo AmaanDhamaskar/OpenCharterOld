@@ -1,0 +1,118 @@
+name: M4-T93 public image provenance
+
+on:
+  push:
+    branches: ["task/M4-T93-postgres-image-identity"]
+
+permissions: {}
+
+jobs:
+  provenance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Compare official public image metadata
+        run: |
+          python3 -I - <<'PY'
+          import concurrent.futures
+          import hashlib
+          import json
+          import re
+          import subprocess
+          import sys
+          import tempfile
+          import time
+
+          VERSION = "17.12.0.006"
+          REGISTRIES = {
+              "ecr": "public.ecr.aws/supabase/postgres",
+              "hub": "docker.io/supabase/postgres",
+          }
+          HASH = re.compile(r"sha256:[0-9a-f]{64}")
+          IMAGE_TYPES = {
+              "application/vnd.docker.distribution.manifest.v2+json",
+              "application/vnd.oci.image.manifest.v1+json",
+          }
+
+          class RegistryError(Exception):
+              pass
+
+          def sha(data):
+              return "sha256:" + hashlib.sha256(data).hexdigest()
+
+          def query(config, ref, *options):
+              for attempt in range(4):
+                  try:
+                      result = subprocess.run(
+                          ["docker", "--config", config, "buildx", "imagetools", "inspect",
+                           *options, ref],
+                          stdin=subprocess.DEVNULL, capture_output=True, timeout=15, check=False,
+                      )
+                  except subprocess.TimeoutExpired:
+                      error = "transient"
+                  else:
+                      if result.returncode == 0:
+                          return result.stdout
+                      if re.search(rb"\b(manifest unknown|not found|404)\b", result.stderr, re.I):
+                          raise RegistryError("missing")
+                      if re.search(
+                          rb"\b(429|500|502|503|504|too many requests|toomanyrequests|rate exceeded)\b",
+                          result.stderr, re.I,
+                      ):
+                          error = "transient"
+                      else:
+                          raise RegistryError("unavailable")
+                  if attempt < 3:
+                      time.sleep(5 * (attempt + 1))
+              raise RegistryError(error)
+
+          def inspect(config, registry):
+              raw = query(config, f"{registry}:{VERSION}", "--raw")
+              version = json.loads(raw)
+              top = sha(raw)
+              if "manifests" in version:
+                  match = [
+                      entry for entry in version["manifests"]
+                      if entry.get("platform", {}).get("os") == "linux"
+                      and entry.get("platform", {}).get("architecture") == "amd64"
+                      and entry["mediaType"] in IMAGE_TYPES
+                  ]
+                  (child,) = match
+                  manifest_digest = child["digest"]
+              else:
+                  manifest_digest = top
+              if not HASH.fullmatch(manifest_digest):
+                  raise ValueError
+              immutable = f"{registry}@{manifest_digest}"
+              manifest = query(config, immutable, "--raw")
+              if sha(manifest) != manifest_digest:
+                  raise ValueError
+              details = json.loads(manifest)
+              if details["mediaType"] not in IMAGE_TYPES:
+                  raise ValueError
+              image_id = details["config"]["digest"]
+              if not HASH.fullmatch(image_id):
+                  raise ValueError
+              platform = json.loads(query(config, immutable, "--format", "{{json .Image}}"))
+              if (platform["os"], platform["architecture"]) != ("linux", "amd64"):
+                  raise ValueError
+              return f"index={top} manifest={manifest_digest} config={image_id} platform=linux/amd64"
+
+          def check(config, source, registry):
+              try:
+                  print(f"PROVENANCE {source} {inspect(config, registry)}", flush=True)
+                  return True
+              except RegistryError as error:
+                  print(f"PROVENANCE {source} {error}", flush=True)
+              except (KeyError, TypeError, ValueError, OSError):
+                  print(f"PROVENANCE {source} invalid", flush=True)
+              return False
+
+          with tempfile.TemporaryDirectory() as config:
+              with concurrent.futures.ThreadPoolExecutor() as pool:
+                  runs = {
+                      source: pool.submit(check, config, source, registry)
+                      for source, registry in REGISTRIES.items()
+                  }
+                  sys.exit(0 if runs["ecr"].result() else 1)
+          PY
