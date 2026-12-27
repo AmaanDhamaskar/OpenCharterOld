@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T65-consent-source-versions |
 | Base | milestone/M4 |
 | Depends on | T55, T29, T20 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Include the M4-T52 reviewer’s requested cross-references for the split requirements.
 
 - in_progress — Match the T55 declaration to exact approved source bindings. Update T52 follow-up references. T66 will recompute the content commitment.
+
+- in_review — PR #452 at 14c6874. Hosted run 52066518334 passed. Independent review assigned. Review exact Vault pair, sealed source identity and protected ciphertext binding, count, current revision, grant lock and tenant checks.
