@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T70-standard-pdf-frame |
 | Base | milestone/M4 |
 | Depends on | T28, T29 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Give each encrypted standard PDF a stable storage representation without changing authentication.
 
 - in_progress — Define the standard binary storage frame and fixed SQL compatibility vector without changing authentication or existing recovery.
+
+- in_review — PR #462 at ec4c6b2. Hosted run 52085346164 passed. Independent review assigned. Check canonical encoding, whole-frame identity, ceilings, snapshots and independent authenticated recovery. T69 exercises the eventual sealed format.
