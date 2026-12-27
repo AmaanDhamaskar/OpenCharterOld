@@ -1,0 +1,87 @@
+name: PDF inspector qualification
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Inventory published wheel metadata
+        run: |
+          python3 -I - <<'PY'
+          import hashlib
+          import io
+          import json
+          import re
+          import urllib.error
+          import urllib.request
+          import zipfile
+
+          def get(url, host, limit):
+              class NoRedirect(urllib.request.HTTPRedirectHandler):
+                  def redirect_request(self, *args, **kwargs):
+                      return None
+              if not url.startswith(f"https://{host}/"):
+                  raise ValueError("Unexpected source")
+              opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
+              request = urllib.request.Request(url, headers={"User-Agent": "OpenCharter wheel qualification"})
+              with opener.open(request, timeout=15) as response:
+                  data = response.read(limit + 1)
+              if len(data) > limit:
+                  raise ValueError("Download limit exceeded")
+              return data
+
+          def pypi(path):
+              return json.loads(get("https://pypi.org/pypi/" + path + "/json", "pypi.org", 4_000_000))
+
+          for name, specified in (("pikepdf", "10.19.0"), ("Pillow", ""), ("lxml", ""), ("packaging", "")):
+              version = specified or pypi(name)["info"]["version"]
+              release = pypi(f"{name}/{version}")
+              info = release["info"]
+              print("RELEASE", json.dumps([name, version, info["requires_python"],
+                    info["requires_dist"], [item["id"] for item in release["vulnerabilities"]]]))
+              candidates = []
+              for item in release["urls"]:
+                  filename = item["filename"]
+                  if item["yanked"] or item["packagetype"] != "bdist_wheel":
+                      continue
+                  if filename.endswith("-py3-none-any.whl"):
+                      candidates.append(("all", 0, item))
+                      continue
+                  if not re.search(r"-cp314-(cp314|abi3)-", filename):
+                      continue
+                  for arch in ("x86_64", "aarch64"):
+                      floors = [int(value) for value in re.findall(rf"manylinux_2_(\d+)_{arch}", filename)]
+                      if floors and min(floors) <= 39:
+                          candidates.append((arch, min(floors), item))
+              for arch in ("all", "x86_64", "aarch64"):
+                  matches = sorted((floor, item["filename"], item) for a, floor, item in candidates if a == arch)
+                  if not matches:
+                      continue
+                  floor, filename, item = matches[0]
+                  digest = item["digests"]["sha256"]
+                  url = item["url"]
+                  data = get(url, "files.pythonhosted.org", 40_000_000)
+                  if hashlib.sha256(data).hexdigest() != digest:
+                      raise ValueError("Published digest mismatch")
+                  with zipfile.ZipFile(io.BytesIO(data)) as wheel:
+                      members = wheel.namelist()
+                      native = [m for m in members if ".libs/" in m and not m.endswith("/")]
+                      licences = [m for m in members if "/licenses/" in m and not m.endswith("/")]
+                      print("WHEEL", json.dumps([name, arch, floor, filename, len(data), digest, url, native, licences]))
+          for repo in ("pikepdf/pikepdf", "qpdf/qpdf"):
+              try:
+                  entries = json.loads(get(f"https://api.github.com/repos/{repo}/security-advisories?per_page=30",
+                                           "api.github.com", 600_000))
+              except urllib.error.HTTPError as error:
+                  print("ADVISORY", json.dumps([repo, error.code]))
+              else:
+                  print("ADVISORY", json.dumps([repo, [[e["ghsa_id"], e["cve_id"],
+                        [[v["vulnerable_version_range"], v["patched_versions"]] for v in e["vulnerabilities"]]
+                        for e in entries]]))
+          PY
