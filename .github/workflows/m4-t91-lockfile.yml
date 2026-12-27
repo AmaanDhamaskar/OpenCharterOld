@@ -58,6 +58,8 @@ jobs:
           manifest_path = Path("packages/signing/package.json")
           manifest = json.loads(manifest_path.read_text())
           manifest["devDependencies"]["pkijs"] = pinned
+          manifest["devDependencies"]["asn1js"] = "4.1.0"
+          manifest["devDependencies"] = dict(sorted(manifest["devDependencies"].items()))
           manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
           print("M4_T91_LATEST " + latest)
           PY
@@ -140,9 +142,13 @@ jobs:
                           assert member.size <= 100_000
                           notice = tar.extractfile(member).read().decode("utf-8")
                           notices.append({"file": member.name, "copyright": [line.strip()[:180] for line in notice.splitlines() if "copyright" in line.lower()][:4]})
+                  entry = manifest.get("module") or manifest["main"]
+                  js = tar.extractfile("package/" + entry.removeprefix("./")).read().decode("utf-8")
+                  imports = sorted(set(re.findall(r"""^import\b[^;\n]*?["']([^"']+)["']""", js, re.M)))
+                  assert len(imports) <= 40
                   report.append({
                       "name": name, "version": version, "released": registry_item["time"][version],
-                      "gitHead": metadata.get("gitHead"), "deprecated": metadata.get("deprecated"),
+                      "gitHead": metadata.get("gitHead"), "repository": manifest.get("repository"), "deprecated": metadata.get("deprecated"),
                       "license": licence, "allowed": licence in allowed, "notices": notices,
                       "engines": manifest.get("engines", {}), "scriptNames": sorted(manifest.get("scripts", {})),
                       "dependencies": manifest.get("dependencies", {}), "optionalDependencies": manifest.get("optionalDependencies", {}),
@@ -151,6 +157,7 @@ jobs:
                       "main": manifest.get("main"), "module": manifest.get("module"),
                       "exports": manifest.get("exports"), "browser": manifest.get("browser"),
                       "gyp": any(Path(member.name).name == "binding.gyp" for member in members),
+                      "entryImports": imports,
                       "integrity": integrity,
                   })
           advisories = json.loads(fetch(f"{registry}/-/npm/v1/security/advisories/bulk", data=json.dumps(advisory_query).encode("ascii"), maximum=200_000))
