@@ -220,6 +220,7 @@ def stage(work, architecture):
         "pdf_renderer.Dockerfile",
         "pdf_renderer_fonts.conf",
         "pdf_renderer_probe.py",
+        "pdf_renderer_controls.py",
         "pdf_renderer_qpdf.py",
         "pdf_inspector_pins.py",
         "pdf_inspector_probe.py",
@@ -227,7 +228,7 @@ def stage(work, architecture):
     ):
         shutil.copyfile(SOURCE / name, work / name)
     inspector = SOURCE.parents[1] / "apps/worker/src/signing"
-    for name in ("pdf_inspector_frame.py", "pdf_inspector_agreement.py"):
+    for name in ("pdf_inspector_frame.py", "pdf_inspector_agreement.py", "pdf_standard_renderer.py"):
         shutil.copyfile(inspector / name, work / name)
 
 
