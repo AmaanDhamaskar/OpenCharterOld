@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { readPdfLayout, type PdfLayout } from "./layout.ts";
+import {
+  isPdfLayoutForReader,
+  readPdfLayout,
+  type PdfLayout,
+} from "./layout.ts";
 import { checkPdfRenderDimensions, pdfProcessingLimits } from "./limits.ts";
 import { readPdfPages, type PdfPage } from "./page-tree.ts";
 import type { PdfValue, PdfValueReader } from "./values.ts";
@@ -10,7 +14,7 @@ const maxCoordinatePoints = 32_768;
 const maxRotation = 3_600;
 const pixelsPerPoint = 2;
 const pixelsPerDocument = 128_000_000;
-const pixelsPerSet = 256_000_000;
+export const pdfGeometryPixelsPerSet = 256_000_000;
 const ascii = new TextDecoder();
 
 type Box = readonly [left: number, bottom: number, right: number, top: number];
@@ -188,18 +192,46 @@ function normalizePage(
     right / unitsPerPoint,
     top / unitsPerPoint,
   ];
-  return {
+  return Object.freeze({
     objectNumber: page.objectNumber,
     generation: page.generation,
-    viewBox,
+    viewBox: Object.freeze(viewBox),
     rotation,
     widthPoints: width / unitsPerPoint,
     heightPoints: height / unitsPerPoint,
-    toUpright: uprightTransform(viewBox, rotation),
+    toUpright: Object.freeze(uprightTransform(viewBox, rotation)),
     pixelWidth: dimensions.width,
     pixelHeight: dimensions.height,
     pixels: dimensions.pixels,
-  };
+  });
+}
+
+/** Check one document against both its own limits and the remaining set budget. */
+export function readPdfDocumentGeometry(
+  reader: PdfValueReader,
+  layout: PdfLayout,
+  remainingPages: number,
+  remainingPixels: number,
+): PdfDocumentGeometry {
+  if (!isPdfLayoutForReader(layout, reader)) {
+    return invalid();
+  }
+  const ordered = readPdfPages(layout);
+  if (ordered.length > remainingPages) {
+    return limit();
+  }
+
+  const pages: PdfPageGeometry[] = [];
+  let pixels = 0;
+  for (const page of ordered) {
+    const geometry = normalizePage(reader, layout, page);
+    pixels += geometry.pixels;
+    if (pixels > pixelsPerDocument || pixels > remainingPixels) {
+      return limit();
+    }
+    pages.push(geometry);
+  }
+  return Object.freeze({ pages: Object.freeze(pages), pixels });
 }
 
 /** Project every page in the ordered set before the caller allocates surfaces. */
@@ -220,26 +252,15 @@ export function readPdfGeometrySet(
   let pageCount = 0;
   let pixels = 0;
   for (const reader of readers) {
-    // Layout, effective values and decimal tokens share one reader snapshot.
-    const layout = readPdfLayout(reader);
-    const ordered = readPdfPages(layout);
-    pageCount += ordered.length;
-    if (pageCount > pdfProcessingLimits.pagesPerSet) {
-      return limit();
-    }
-
-    const pages: PdfPageGeometry[] = [];
-    let documentPixels = 0;
-    for (const page of ordered) {
-      const geometry = normalizePage(reader, layout, page);
-      documentPixels += geometry.pixels;
-      pixels += geometry.pixels;
-      if (documentPixels > pixelsPerDocument || pixels > pixelsPerSet) {
-        return limit();
-      }
-      pages.push(geometry);
-    }
-    documents.push({ pages, pixels: documentPixels });
+    const geometry = readPdfDocumentGeometry(
+      reader,
+      readPdfLayout(reader),
+      pdfProcessingLimits.pagesPerSet - pageCount,
+      pdfGeometryPixelsPerSet - pixels,
+    );
+    pageCount += geometry.pages.length;
+    pixels += geometry.pixels;
+    documents.push(geometry);
   }
   return { documents, pixels };
 }

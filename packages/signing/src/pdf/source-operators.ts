@@ -5,7 +5,7 @@ import { readPdfSourceResources } from "./source-resources.ts";
 import { pdfStreamLimits } from "./streams.ts";
 import type { PdfValueReader } from "./values.ts";
 
-const limits = {
+export const pdfSourceOperatorLimits = Object.freeze({
   bytes: pdfStreamLimits.decodedBytes,
   streams: 8_192,
   operators: 100_000,
@@ -13,7 +13,7 @@ const limits = {
   glyphs: 100_000,
   imagePixels: 32_000_000,
   paintArea: 64_000_000,
-} as const;
+});
 
 const maxCoordinate = 1_048_576;
 const maxDepth = 16;
@@ -21,7 +21,7 @@ const maxGlyphsPerString = 1_024;
 const maxOperands = 6;
 const numberPattern = /^[+-]?(?:[0-9]+(?:\.[0-9]{0,4})?|\.[0-9]{1,4})$/;
 
-type Usage = Record<keyof typeof limits, number>;
+type Usage = Record<keyof typeof pdfSourceOperatorLimits, number>;
 type Spend = (key: keyof Usage, units: number) => void;
 type Resources = Awaited<ReturnType<typeof readPdfSourceResources>>;
 type Options = Parameters<typeof readPdfSourceResources>[2] & {
@@ -412,14 +412,14 @@ export async function readPdfSourceOperators(
     imagePixels: 0,
     paintArea: 0,
   };
-  const budget: Usage = { ...limits };
-  for (const key of Object.keys(limits) as (keyof Usage)[]) {
+  const budget: Usage = { ...pdfSourceOperatorLimits };
+  for (const key of Object.keys(pdfSourceOperatorLimits) as (keyof Usage)[]) {
     const ceiling = operatorLimits?.[key];
     if (ceiling !== undefined) {
       if (
         !Number.isSafeInteger(ceiling) ||
         ceiling < 0 ||
-        ceiling > limits[key]
+        ceiling > pdfSourceOperatorLimits[key]
       ) {
         limit();
       }
