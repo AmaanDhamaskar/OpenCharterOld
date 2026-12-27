@@ -372,12 +372,33 @@ describe("sealed envelope payloads", () => {
   });
 
   it("uses only browser-safe production capabilities", () => {
-    const moduleUrl = new URL("./payloads.ts", import.meta.url);
-    const source = readFileSync(moduleUrl, "utf8");
-    const imports = source.match(/^import .*;$/gm);
-    expect(imports).toEqual(['import { z } from "zod";']);
-    expect(source).not.toMatch(
-      /\b(?:node:|require|process|Buffer|Worker|console|localStorage|sessionStorage|indexedDB|fetch|XMLHttpRequest|WebSocket|navigator|import\s*\()/,
-    );
+    const modules = [
+      {
+        path: "./payloads.ts",
+        imports: [
+          'import { z } from "zod";',
+          'import { boundedBytes, recordData } from "./browser-data.ts";',
+        ],
+      },
+      { path: "./browser-data.ts", imports: [] },
+      {
+        path: "./private-submissions.ts",
+        imports: [
+          'import { z } from "zod";',
+          'import { parseEnvelopePlan } from "../envelope-plan.ts";',
+          'import { validateFieldSubmission } from "../field-submissions.ts";',
+          'import { boundedBytes, recordData } from "./browser-data.ts";',
+        ],
+      },
+    ];
+
+    for (const { path, imports } of modules) {
+      const source = readFileSync(new URL(path, import.meta.url), "utf8");
+      const sourceImports = source.match(/^import\s[\s\S]*?;$/gm) ?? [];
+      expect(sourceImports, path).toEqual(imports);
+      expect(source, path).not.toMatch(
+        /\b(?:node:|require|process|Buffer|Worker|console|localStorage|sessionStorage|indexedDB|fetch|XMLHttpRequest|WebSocket|navigator|import\s*\()/,
+      );
+    }
   });
 });
