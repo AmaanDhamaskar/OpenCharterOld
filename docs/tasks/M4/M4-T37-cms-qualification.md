@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T37-cms-qualification |
 | Base | milestone/M4 |
 | Depends on | T19, T25 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #431. Private fixture diagnostics and collector-aware crash containment need explicit controls.
 
 - changes_requested — Fix 1 assigned at 4031df3. Keep diagnostics private. Add synthetic sentinel and collector tests covering fixture and verifier processes, using T23 protection before any sensitive input.
+
+- in_review — PR #431 at 183ac09. Hosted run 52028838991 passed. Independent review assigned. Check diagnostic and core collector protections with independent signing and workspace reruns.
