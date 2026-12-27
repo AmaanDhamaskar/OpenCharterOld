@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Protect private field submissions with a separate signer secret and the approved assembler identity in decision 0038. Keep shared PDF and private submission domains distinct.
 
 - in_review — PR #439 at cea07cc. Hosted run 52040396639 passed. Independent review assigned. Verify profile 3 context, signer-specific secret custody, cross-purpose denials, field validation, limits and cleanup.
+
+- in_review — APPROVE. Hosted run 52040396639 passed. Round 1 approved. Sealed profile 3 protects each signer’s values and openings. Include a fixed compatibility fixture in browser integration.
