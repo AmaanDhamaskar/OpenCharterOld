@@ -41,29 +41,59 @@ validated DER, exact zero padding and the authenticated issuance digest. Continu
 with detached CMS verification over the covered bytes, certificate and receipt
 binding, and separate trust evaluation.
 
+## Check the exact writer output
+
+[M4-T63](tasks/M4/M4-T63-pdfbox-writer-agreement.md) uses the checked
+[T53 Node writer](signing-writer.md) to author a standard one-page and a sealed
+three-page fixture. Each contains a drawn RGB image and an indexed stream with a
+decoy signature marker and a full blank token. T54 freezes each candidate. T58
+fills a separate copy with an uppercase T19 token from a synthetic DER sequence.
+The embedder preserves the original candidate and every covered byte in the
+completed copy.
+
+T40 reopens each returned Blob directly and measures its full coverage facts.
+The fixture checks these facts against the originating operation. The Node
+child sends the unmodified PDF bytes and T40 facts over a bounded private pipe
+to the harness. T62 receives those same PDF bytes and facts through its
+existing private input frame. Both readers must agree on each blank and filled
+file. The controls reject incorrect measured facts, stale candidate facts and
+changed covered bytes at the PDFBox comparison. T58 also rejects a changed
+candidate against its frozen evidence. The T40 gate rejects lowercase token
+spelling, an appended revision, a second indexed signature dictionary and
+truncation. The combined gate returns only a boolean for layout agreement.
+CMS integrity, signer identity and certificate trust require separate evidence.
+
 ## Repeat qualification
 
-On Linux glibc with the [T57 prerequisites](signing-pdfbox.md#repeat-the-qualification),
-run the same synthetic checks as the Ubuntu 24.04 x86-64 PDFBox job.
+The PDFBox job runs on Ubuntu 24.04 x86-64. On Linux glibc with
+[the pinned runtime prerequisites](signing-pdfbox.md#repeat-the-qualification),
+Node 24.23.0 and pnpm 12.25.1, run these commands from the repository root.
 
 ```bash
+pnpm --filter @opencharter/signing install --frozen-lockfile
 python3 -I scripts/signing/test-pdfbox-coverage.py
 python3 -I scripts/signing/test-pdfbox-runtime.py
 ```
 
 Use the existing `--javac` and `--work-parent` options to select the trusted host
-compiler and existing scratch parent. The synthetic harness tests candidate and
-filled reservations, changed references, extra fields, malformed ranges, incorrect
-facts and token positions, parser warnings, extra revisions, trailing data and
-malformed binary input. Each reader invocation has a 15-second wall-clock limit,
-a bounded JVM heap, an allowlisted environment and private disposable scratch.
-The caller discards both JVM output streams and interprets only the process exit
-status. Qualification emits fixed success or failure diagnostics, with scratch
-removed after success, errors or interruption.
+compiler and an existing scratch parent outside the repository. The job builds
+and verifies one disposable PDFBox runtime for both its handwritten coverage
+controls and the exact writer comparisons. The Node fixture has a 20-second
+wall-clock cap, a bounded V8 heap and a 2 MiB private response limit. Each
+reader invocation has a 15-second wall-clock cap and a bounded JVM heap.
+The children have allowlisted environments and private disposable scratch.
+All authoring and reader input stays in memory and private pipes. The harness
+discards child diagnostics, emits fixed control results, and removes scratch
+after success, failure or interruption. The job uploads no input artifacts.
 
-No deployment settings or dependencies are added. PDFBox, PDFBox IO, FontBox
-and Commons Logging use Apache-2.0. Eclipse Temurin ships separately under
-GPL-2.0-only with the applicable Classpath and Assembly exceptions. Preserve the
-[upstream notices](signing-pdfbox.md#licences-and-notices). T63 uses the same
-harness for the exact T54 and T58 output. Native arm64 and the production
-read-only, network-denied sandbox remain deployment qualification work.
+The harness uses AGPL-3.0-or-later and adds no dependencies or deployment
+settings. The existing Node writer is MIT. Preserve its
+[licence and notices](signing-writer.md#dependency-and-notices). PDFBox,
+PDFBox IO, FontBox and Commons Logging use Apache-2.0. Eclipse Temurin ships
+separately under GPL-2.0-only with the applicable Classpath and Assembly
+exceptions. Preserve the [upstream notices](signing-pdfbox.md#licences-and-notices).
+
+Before deployment, qualify the exact output with real detached CMS and its
+authorized receipt, pinned certificate and trust policy. Qualify native arm64,
+the packaged browser writer and the production read-only, network-denied,
+keyless verification sandbox under its resource limits.

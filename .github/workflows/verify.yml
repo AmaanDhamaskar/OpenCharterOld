@@ -142,14 +142,22 @@ jobs:
 
   pdfbox:
     runs-on: ubuntu-24.04
-    timeout-minutes: 6
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Qualify the pinned keyless PDFBox runtime and seal coverage
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.23.0"
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install frozen signing dependencies
+        timeout-minutes: 3
+        run: pnpm --filter @opencharter/signing install --frozen-lockfile
+      - name: Qualify the pinned keyless PDFBox runtime, seal coverage and writer agreement
         timeout-minutes: 5
         run: python3 -I scripts/signing/test-pdfbox-coverage.py --javac "$JAVA_HOME_21_X64/bin/javac" --work-parent "$RUNNER_TEMP"
       - name: Test PDFBox runtime failure handling

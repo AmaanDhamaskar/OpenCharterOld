@@ -20,6 +20,7 @@ from pdfbox_coverage import (
     compile_reader,
     encode_request,
 )
+from pdfbox_writer_agreement import exercise_writer_agreement
 
 
 BLANK = b"<" + b"0" * (TOKEN_BYTES - 2) + b">"
@@ -111,6 +112,7 @@ def require_result(label, actual, expected):
 
 def exercise_coverage(javac, jre, jars, work):
     command = compile_reader(javac, jre, jars, work)
+    exercise_writer_agreement(command, work)
     blank_pdf, blank_facts = fixture()
     filled_pdf, filled_facts = fixture(token=FILLED)
     for label, (pdf, facts), kind in (
@@ -193,5 +195,5 @@ def exercise_coverage(javac, jre, jars, work):
 if __name__ == "__main__":
     result = runtime.main(after_smoke=exercise_coverage)
     if result == 0:
-        print("Independent PDFBox seal coverage controls passed.")
+        print("Independent PDFBox seal coverage and exact writer agreement controls passed.")
     sys.exit(result)
