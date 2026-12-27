@@ -93,11 +93,14 @@ def require_tool(name, command):
     return Path(path).resolve()
 
 
+def tool_environment(work):
+    return {"HOME": str(work), "TMPDIR": str(work), "LC_ALL": "C", "TZ": "UTC"}
+
+
 def run_tool(command, work, seconds, failure, expected=0, *, capture_stdout=False):
-    env = {"HOME": str(work), "TMPDIR": str(work), "LC_ALL": "C", "TZ": "UTC"}
     try:
         result = subprocess.run(
-            command, cwd=work, env=env, timeout=seconds,
+            command, cwd=work, env=tool_environment(work), timeout=seconds,
             stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             stdout=subprocess.PIPE if capture_stdout else subprocess.DEVNULL,
         )
@@ -199,25 +202,38 @@ def extract_jre(archive, work):
     return jre
 
 
-def smoke(javac, jre, jars, java_arch, work):
-    classes = work / "classes"
+def compile_probe(javac, jars, work, classes, source, failure):
     classes.mkdir(mode=0o700)
-    jar_classpath = os.pathsep.join(map(str, jars))
     run_tool(
         [
             javac, "-J-Xmx128m", "-J-XX:ActiveProcessorCount=2", "-J-XX:-UsePerfData",
             f"-J-Duser.home={work}", f"-J-Djava.io.tmpdir={work}", "--release", "21", "-proc:none",
-            "-classpath", jar_classpath, "-sourcepath", str(classes), "-d", classes,
-            DIRECTORY / "PdfBoxSmoke.java",
+            "-classpath", os.pathsep.join(map(str, jars)), "-sourcepath", str(classes),
+            "-d", classes, source,
         ],
-        work, 25, "PDFBox synthetic smoke compilation failed.",
+        work, 25, failure,
     )
-    command = [
+
+
+def java_command(jre, jars, work, classes, entry):
+    return [
         jre / "bin/java", "-Xmx96m", "-XX:ActiveProcessorCount=2", "-XX:-UsePerfData",
         "-XX:-CreateCoredumpOnCrash", f"-XX:ErrorFile={work}/java-error-%p.log",
         f"-Duser.home={work}", f"-Djava.io.tmpdir={work}",
-        "-Djava.awt.headless=true", "-classpath", os.pathsep.join((str(classes), jar_classpath)),
-        "PdfBoxSmoke", jre, JRE_VERSION, PDFBOX_VERSION,
+        "-Djava.awt.headless=true", "-classpath", os.pathsep.join(map(str, (classes, *jars))),
+        entry,
+    ]
+
+
+def smoke(javac, jre, jars, java_arch, work):
+    classes = work / "classes"
+    compile_probe(
+        javac, jars, work, classes, DIRECTORY / "PdfBoxSmoke.java",
+        "PDFBox synthetic smoke compilation failed.",
+    )
+    command = [
+        *java_command(jre, jars, work, classes, "PdfBoxSmoke"),
+        jre, JRE_VERSION, PDFBOX_VERSION,
     ]
     run_tool(
         [*command, java_arch, *jars],
@@ -246,9 +262,10 @@ def install_and_smoke(curl, javac, work, architecture):
         jars.append(path)
     jre = extract_jre(jre_archive, work)
     smoke(javac, jre, jars, java_arch, work)
+    return jre, tuple(jars)
 
 
-def qualify(parent, javac):
+def qualify(parent, javac, after_smoke=None):
     architecture = select_architecture()
     curl = require_tool("curl", "curl")
     compiler = require_tool("javac from a JDK supporting --release 21", javac)
@@ -256,16 +273,20 @@ def qualify(parent, javac):
     if parent.is_relative_to(DIRECTORY.parents[1]) or os.pathsep in str(parent):
         raise QualificationFailure("PDFBox scratch parent must be outside the repository and classpath-safe.")
     with tempfile.TemporaryDirectory(dir=parent, prefix="opencharter-pdfbox-") as name:
-        install_and_smoke(curl, compiler, Path(name), architecture)
+        work = Path(name)
+        installation = install_and_smoke(curl, compiler, work, architecture)
+        if after_smoke is not None:
+            jre, jars = installation
+            after_smoke(compiler, jre, jars, work)
 
 
 def interrupt(_number, _frame):
     raise QualificationFailure("PDFBox qualification was interrupted.")
 
 
-def main():
+def main(after_smoke=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--javac", default="javac", help="Compiler for the synthetic probe only.")
+    parser.add_argument("--javac", default="javac", help="Compiler for the qualification probes.")
     parser.add_argument("--work-parent", type=Path, default=Path("/tmp"))
     options = parser.parse_args()
     try:
@@ -273,7 +294,7 @@ def main():
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
             signal.signal(number, interrupt)
-        qualify(options.work_parent, options.javac)
+        qualify(options.work_parent, options.javac, after_smoke)
     except QualificationFailure as error:
         print(error, file=sys.stderr)
         return 1
