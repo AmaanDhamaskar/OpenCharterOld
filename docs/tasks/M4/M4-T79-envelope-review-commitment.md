@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at eb33ca6. Exercise each of the four marker bytes and the version independently in both modes. Keep correct frame digests and require rejection from both entry points.
 
 - in_review — PR #477 at 4ab7c12. Hosted run 52132878007 passed. Independent review assigned. Round 3. Ten independent marker and format version regressions across both modes.
+
+- in_review — APPROVE. Hosted run 52132878007 passed. Round 3 approved. Standard, sealed, secure send and exact Governance links verified. Grant extension and live service eligibility still required.
