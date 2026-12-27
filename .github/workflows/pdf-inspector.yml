@@ -5,6 +5,10 @@ on:
     paths:
       - '.github/workflows/pdf-inspector.yml'
       - 'scripts/signing/pdf_inspector_*.py'
+      - 'scripts/signing/pdf-inspector-fixtures.mjs'
+      - 'apps/worker/src/signing/pdf_inspector_frame.py'
+      - 'packages/signing/src/pdf/inspector-*.ts'
+      - 'docs/signing-inspector-handoff.md'
       - 'scripts/signing/pdf_renderer*'
       - 'docs/signing-renderer-runtime.md'
       - 'docs/decisions/0051-signing-renderer-runtime.md'
@@ -16,6 +20,10 @@ on:
     paths:
       - '.github/workflows/pdf-inspector.yml'
       - 'scripts/signing/pdf_inspector_*.py'
+      - 'scripts/signing/pdf-inspector-fixtures.mjs'
+      - 'apps/worker/src/signing/pdf_inspector_frame.py'
+      - 'packages/signing/src/pdf/inspector-*.ts'
+      - 'docs/signing-inspector-handoff.md'
       - 'scripts/signing/pdf_renderer*'
       - 'docs/signing-renderer-runtime.md'
       - 'docs/decisions/0051-signing-renderer-runtime.md'
@@ -48,6 +56,14 @@ jobs:
         with:
           python-version: '3.14.11'
           update-environment: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.23.0'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install frozen synthetic fixture dependencies
+        timeout-minutes: 3
+        run: pnpm --filter @opencharter/signing install --frozen-lockfile
       - name: Qualify the exact offline PDF inspector
         timeout-minutes: 5
         env:
@@ -63,4 +79,4 @@ jobs:
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
           env -i PATH=/usr/bin:/bin bash scripts/signing/pdf_renderer_qualification.sh \
-            "$CPYTHON" "$ARCHITECTURE" "$RUNNER_TEMP"
+            "$CPYTHON" "$ARCHITECTURE" "$RUNNER_TEMP" "$(command -v node)"

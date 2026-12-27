@@ -13,10 +13,10 @@ try {
   const { projection, review, sources } = inspectorControlSet();
   const admission = await admitPdfSourceSet(projection, review, sources);
   const handoff = createPdfInspectorHandoff(admission, projection, review);
-  let frame = await handoff.nextFrame(0);
   if (index === "1") {
-    frame = await handoff.nextFrame(1);
+    await handoff.nextFrame(0);
   }
+  const frame = await handoff.nextFrame(Number(index));
   process.stdout.write(frame);
 } catch {
   process.stderr.write("pdf_inspector_fixture_unavailable\n");

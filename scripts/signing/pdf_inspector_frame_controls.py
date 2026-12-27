@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Exact T94 synthetic fixture and decoder rejection controls for T74."""
+
+from hashlib import sha256
+from io import BytesIO
+from zlib import compress
+
+from pdf_inspector_frame import Frame, FrameBudget, Page, Stream, read_frame
+
+
+class ShortReads(BytesIO):
+    def readinto(self, target):
+        return super().readinto(target[:7])
+
+
+class BrokenChannel(BytesIO):
+    def readinto(self, target):
+        raise OSError("private synthetic channel failure")
+
+
+def decode(channel, ordinal, *, count=2, budget=FrameBudget()):
+    return read_frame(
+        channel, expected_ordinal=ordinal, expected_document_count=count, remaining=budget,
+    )
+
+
+def check_expected(frame, ordinal, require):
+    text = b"BT /F1 12 Tf (Synthetic) Tj ET\n"
+    drawing = b"q 1 0 0 1 0 0 cm /Im Do Q\n"
+    image_digest = sha256(b"\xff\x00\x80").digest()
+    source_offset = (565, 245)[ordinal]
+    source = frame[source_offset:]
+    budget = FrameBudget()
+    if ordinal == 0:
+        media = (-1, -5_000_000, 400_000_000, 300_000_000)
+        crop = (-1_000_000, 10_000_001, 300_500_000, 260_000_000)
+        visible = (-1, 10_000_001, 300_500_000, 260_000_000)
+        fonts = ((1, 4, 2), (3, 0, 1))
+        images = ((0, 5), (2, 5))
+        pages = (
+            Page(8, media, crop, visible, 90, 500, 602, (7, 6, 7), fonts, images),
+            Page(3, media, media, media, 0, 801, 610, (6,), fonts, images),
+        )
+        streams = (
+            Stream(5, 1, 3, 3, 1, 1, image_digest),
+            Stream(6, 0, len(compress(text)), len(text), 0, 0, sha256(text).digest()),
+            Stream(7, 0, len(drawing), len(drawing), 0, 0, sha256(drawing).digest()),
+        )
+        names, objects = (b"Alias", b"F1", b"Im", b"\xff"), tuple(range(1, 11))
+        usage = (len(source), 2, 789_610, 3, 29 + len(compress(text)), 60, 1, 4, 4, 114, 8)
+    else:
+        box = (0, 0, 20_000_000, 20_000_000)
+        pages = (Page(3, box, box, box, 0, 40, 40, (), (), ()),)
+        streams = (Stream(4, 1, 3, 3, 1, 1, image_digest),)
+        names, objects = (), (1, 2, 3, 4)
+        usage = (len(source), 1, 1600, 1, 3, 3, 1, 0, 0, 0, 0)
+    remaining = FrameBudget(*(cap - used for cap, used in zip(budget, usage, strict=True)))
+    expected = Frame(
+        ordinal, 2, sha256(source).digest(), 1, objects, names, streams, pages, source, remaining,
+    )
+    require(source.startswith(b"%PDF-1.7\n") and source.endswith(b"%%EOF"), "frame_source")
+    require(decode(ShortReads(frame), ordinal) == expected, "frame_facts")
+
+    invalid = "invalid_pdf_inspector_frame"
+    for dimension, used in zip(budget._fields, usage, strict=True):
+        if used:
+            reduced = budget._replace(**{dimension: used - 1})
+            require(decode(BytesIO(frame), ordinal, budget=reduced) == invalid, "frame_budget")
+
+
+def put(frame, offset, value, size=2):
+    return frame[:offset] + value.to_bytes(size, "big") + frame[offset + size:]
+
+
+def malformed_first(frame):
+    # Fixture wire offsets are intentional and independent of the decoder implementation.
+    name = 108
+    stream = 126
+    page = 273
+    content = page + 112
+    font = content + 12
+    image = font + 14
+    second_page = image + 12
+    second_font = second_page + 112 + 4
+    for offset, value, size in (
+        (0, 0, 1), (8, 2, 2), (10, 1, 2),           # header identity
+        (12, 47, 4), (12, 0xffffffff, 4),          # facts bounds
+        (16, 0, 4), (16, 8_388_609, 4),            # source bounds
+        (20, 2, 2), (22, 0, 2), (22, 9, 2),       # slot and count
+        (56, 0, 2), (56, 6, 2), (58, 1, 2),       # root identities
+        (60, 0, 2), (60, 16_384, 2),               # object count
+        (62, 32_769, 2), (64, 2049, 2), (66, 129, 2),
+        (68, 2, 2), (70, 1, 2),                    # object sequence and generation
+        (name, 0, 2), (name, 1025, 2), (name + 2, 0, 1), (name + 2, 255, 1),
+        (stream, 7, 2), (stream + 2, 1, 2), (stream + 4, 2, 1),
+        (stream + 5, 8_388_609, 4), (stream + 9, 16_777_217, 4),
+        (stream + 9, 4, 4), (stream + 13, 4097, 2),  # RGB lengths and dimensions
+        (stream + 49 + 13, 1, 2),                   # dimensions on a content stream
+        (page, 5, 2), (second_page, 8, 2),           # stream used as page and duplicate page
+        (page + 4, 1 << 62, 8), (page + 68, 0, 8),  # coordinate and intersection
+        (page + 100, 45, 2), (page + 102, 501, 2),  # rotation and upright surface
+        (page + 106, 8193, 2), (page + 108, 5, 2),  # variable record lengths
+        (content, 5, 2), (content, 11, 2), (content + 2, 1, 2),
+        (font, 4, 2), (font + 7, 1, 2), (font + 2, 6, 2),
+        (font + 2, 3, 2), (font + 6, 0, 1), (second_font + 6, 1, 1),
+        (image + 2, 6, 2), (image + 6, 0, 2),
+    ):
+        yield put(frame, offset, value, size)
+    yield frame[:119] + b"\x00\x02F1" + frame[123:]  # duplicate decoded name
+    yield put(put(frame, font + 7, 2), second_font + 7, 2)  # unused name
+    yield put(frame, content + 4, 7) + b"\x00"  # trailing data
+
+
+def check_frame_control(channel, ordinal, require):
+    frame = channel.read(4097)
+    require(0 < len(frame) <= 4096, "frame_fixture_size")
+    check_expected(frame, ordinal, require)
+
+    invalid = "invalid_pdf_inspector_frame"
+    for cut in (0, 19, 20, 67, 107, len(frame) - 1):
+        require(decode(ShortReads(frame[:cut]), ordinal) == invalid, "frame_truncation")
+    changed = frame[:-1] + bytes([frame[-1] ^ 1])
+    require(decode(BytesIO(changed), ordinal) == invalid, "frame_digest")
+    require(decode(BytesIO(frame + frame), ordinal) == invalid, "frame_excess")
+    require(decode(BytesIO(frame), 1 - ordinal) == invalid, "frame_slot")
+    require(decode(BytesIO(frame), ordinal, count=3) == invalid, "frame_count")
+    require(decode(BrokenChannel(), ordinal) == invalid, "frame_channel")
+    if ordinal == 0:
+        for invalid_frame in malformed_first(frame):
+            require(decode(BytesIO(invalid_frame), ordinal) == invalid, "frame_invalid_facts")
