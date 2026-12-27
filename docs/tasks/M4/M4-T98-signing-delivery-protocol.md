@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #493 at 368b80c. Hosted run 52177312104 passed. Independent review assigned. Review SMTP handoff, uncertain outcomes, issuance windows and revocation races.
 
 - changes_requested — Round 1 on PR #493. Specify post-pinning sealed confirmation authorization and prevent SMTP admission when required authentication is missing.
+
+- changes_requested — Fix 1 assigned at 368b80c. Fix 1. Describe separate atomic authorization of each pinned attempt, preserve the later seal decision, enforce SMTP authentication and add the isolated denial case to the test plan.
