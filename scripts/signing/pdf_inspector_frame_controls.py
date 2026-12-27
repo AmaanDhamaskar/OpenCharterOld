@@ -4,14 +4,18 @@
 from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
 from io import BytesIO, StringIO
+from logging import getLogger
 import re
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 from zlib import compress
 
 import pikepdf
 
 from pdf_inspector_agreement import inspect_frame
 from pdf_inspector_frame import Frame, FrameBudget, Page, Stream, read_frame
+
+
+_DRAWING = b"q 1 0 0 1 0 0 cm /Im Do Q\n"
 
 
 class ShortReads(BytesIO):
@@ -32,7 +36,6 @@ def decode(channel, ordinal, *, count=2, budget=FrameBudget()):
 
 def check_expected(frame, ordinal, require):
     text = b"BT /F1 12 Tf (Synthetic) Tj ET\n"
-    drawing = b"q 1 0 0 1 0 0 cm /Im Do Q\n"
     image_digest = sha256(b"\xff\x00\x80").digest()
     source_offset = (565, 245)[ordinal]
     source = frame[source_offset:]
@@ -50,7 +53,7 @@ def check_expected(frame, ordinal, require):
         streams = (
             Stream(5, 1, 3, 3, 1, 1, image_digest),
             Stream(6, 0, len(compress(text)), len(text), 0, 0, sha256(text).digest()),
-            Stream(7, 0, len(drawing), len(drawing), 0, 0, sha256(drawing).digest()),
+            Stream(7, 0, len(_DRAWING), len(_DRAWING), 0, 0, sha256(_DRAWING).digest()),
         )
         names, objects = (b"Alias", b"F1", b"Im", b"\xff"), tuple(range(1, 11))
         usage = (len(source), 2, 789_610, 3, 29 + len(compress(text)), 60, 1, 4, 4, 114, 8)
@@ -231,6 +234,34 @@ def check_preflight(frame, source, require):
             require(outcome == "pdf_inspector_unavailable" and not native.called, "agreement_preflight")
 
 
+def check_native_warning(frame, source, inspect, require):
+    # An unmatched array close warns during content parsing. Keep the stream
+    # length, object offsets and all other frame facts valid.
+    drawing = _DRAWING.replace(b"Q\n", b"]\n")
+    source = source.replace(_DRAWING, drawing, 1)
+    frame = frame.replace(sha256(_DRAWING).digest(), sha256(drawing).digest(), 1)
+    candidate = bind_source(frame, source)
+
+    native_check = pikepdf.Pdf.check_pdf_syntax
+    warned = False
+
+    def check_syntax(pdf):
+        nonlocal warned
+        problems = native_check(pdf)
+        warned = bool(problems) and all(problem.startswith("WARNING: ") for problem in problems)
+        return problems
+
+    logger = getLogger("pikepdf._core")
+    with (
+        patch.object(pikepdf.Pdf, "check_pdf_syntax", check_syntax),
+        patch.multiple(logger, warning=DEFAULT, error=DEFAULT) as diagnostics,
+    ):
+        outcome = inspect(BytesIO(candidate))
+    require(warned, "agreement_native_warning")
+    require(outcome == "pdf_inspector_unavailable", "agreement_warning_denial")
+    require(not any(mock.called for mock in diagnostics.values()), "agreement_warning_diagnostics")
+
+
 def check_agreement(frame, ordinal, require):
     def inspect(channel, budget=FrameBudget()):
         return inspect_frame(
@@ -263,6 +294,7 @@ def check_agreement(frame, ordinal, require):
         )
         variants.append(bind_source(frame, revision))
         if ordinal == 0:
+            check_native_warning(frame, source, inspect, require)
             variants.extend((
                 put(frame, 56, 10),                              # root
                 put(frame, 125, 254, 1),                         # exact decoded name byte

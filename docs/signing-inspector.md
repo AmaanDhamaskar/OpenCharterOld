@@ -93,9 +93,12 @@ The two native T74 lanes run the real synthetic T61 frames through agreement
 and exercise malformed shadowed boxes, high reuse of a shared ProcSet array,
 shared font definitions and a shared font name dictionary near the T61 resource
 limit, detached literal nulls and nested direct nulls, disallowed detached
-references, altered claims, source changes, syntax warnings, active content,
-extra revisions and invalid transport. Inert xref and trailer denials also
-assert that the native open call is never reached. Failures return
+references, altered claims, source changes, active content, extra revisions
+and invalid transport. Inert xref and trailer denials also assert that the
+native open call is never reached. A separate content-stream control preserves
+the classic layout and updates the source and stream digests. It confirms
+that pikepdf reports a syntax warning inside the agreement gate and that
+the gate rejects it without logging. Failures return
 `pdf_inspector_unavailable` without PDF content, identifiers or parser text.
 Use the qualification workflow's existing configuration and pinned offline
 runtime. This check adds no dependencies or deployment settings. The new code
