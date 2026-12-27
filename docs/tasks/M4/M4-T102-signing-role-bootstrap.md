@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T102-signing-role-bootstrap |
 | Base | milestone/M4 |
 | Depends on | T87, T88 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Prove the protected transaction context and inspect inherited privileges before provisioning real service grants.
+
+- in_progress — Prove the T88 transaction context and inventory effective privileges in a rollback-only test with synthetic NOLOGIN roles.
