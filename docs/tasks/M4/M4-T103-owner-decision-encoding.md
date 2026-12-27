@@ -28,7 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Define one fixed domain and version, a closed operation union and one canonical byte representation. Bind the deployment, exact company and purpose, named owner and key identity, approval profile, operation identity, reason, decision time and bounded window, expected predecessor, next history generation and every action-specific field in T64. Distinguish first setup, reactivation after retirement, atomic replacement, retirement and revocation of an exact historical version. Cover the leaf pin, replacement or target version, candidate expiry, seal profile, exact bundle, exact certificate set and qualification commitments wherever applicable.
+- [ ] Define one fixed domain and version, a closed operation union and one canonical byte representation. Bind the deployment, exact company and purpose, named owner and key identity, approval profile, operation identity, reason, decision time and bounded window, expected predecessor, next history generation and every action-specific field in T64. Distinguish first setup, reactivation after retirement, atomic replacement, retirement and revocation of an exact historical version. Cover the leaf pin, replacement or target version, candidate expiry, seal profile, exact bundle, exact certificate set and qualification commitments wherever applicable. Define the exact SHA-256 certificate set commitment over length-delimited leaf-to-root DER as required by T64. Provide a vector that the native T108 producer can check independently.
 - [ ] Specify lengths, ordering, equality, precision, identifier domains, bounds and accepted input channels. Keep time and version arithmetic exact. Reject ambiguous, noncanonical, missing, conflicting, extraneous, malformed, oversized and trailing data. Ensure a single owned input snapshot and immutable validated output. Allow no free-form operator text, authority flags, key locators or secrets. Use a fixed failure surface without exposing input or validation details.
 - [ ] Exercise independent byte vectors for initial selection, replacement and inactive target revocation. Test each action, boundary sizes, field substitution, duplicate and unknown values, invalid times, version overflow, inconsistent candidate data, mutation, malformed encodings and diagnostics. Document the distinct later checks for authentication, independent pin matching, operation replay, clock evidence and current state.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Pin the offline decision bytes before adding authenticated import.
+
+- todo — Include a cross-runtime certificate set vector for the console and qualification producer.

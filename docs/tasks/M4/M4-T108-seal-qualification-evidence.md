@@ -29,7 +29,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 ## Acceptance criteria
 
 - [ ] Use one bounded snapshot of the actual protected bundle with private passphrase input. Inspect, check policy and qualify capacity against the exact pin before admitting evidence. Produce only the fixed versioned, bounded protected report with the exact public leaf and complete certificate set, authoritative ordered path, validity bounds, leaf and SPKI fingerprints, bundle commitment, qualification time, qualified runtime and policies, seal profile and capacity result. Exclude private material and arbitrary diagnostics.
-- [ ] Use an unambiguous canonical encoding and platform SHA-256 for the report and set bindings required by T103. Specify how importing the report for a staged bundle compares the exact original qualification and separately rechecks current eligibility without confusing a fresh timestamp with the original evaluation time. Document private custody and display restrictions.
+- [ ] Match the T103 certificate set vector independently. Derive the key identity from the canonical public parameters using the profile in T64. Include the exact canonical encoding rules. Use an unambiguous canonical encoding and platform SHA-256 for the report and set bindings required by T103. Specify how importing the report for a staged bundle compares the exact original qualification and separately rechecks current eligibility without confusing a fresh timestamp with the original evaluation time. Document private custody and display restrictions.
 - [ ] Check the report against independent public fixture encodings and digests, including reordered inputs, a reprotected bundle, altered chain, mismatched pin, expired material, over-capacity set, incorrect passphrase and partial failures. Run native x86-64 and arm64 tests with T46 protections. Assert private buffers are cleaned and outputs and diagnostics contain no secrets.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Tie owner confirmation to exact native qualification and stage revalidation.
+
+- todo — Keep the canonical leaf public-key identity stable across reissued certificates.

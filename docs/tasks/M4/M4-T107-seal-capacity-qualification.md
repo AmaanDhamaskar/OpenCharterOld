@@ -29,7 +29,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 ## Acceptance criteria
 
 - [ ] Accept only a T24-inspected bundle eligible under T25 at the independent evaluation time with the expected exact leaf pin and fixed profile. Establish and document a conservative upper bound on the size of a T37 detached CMS for that exact set through the eligible lifetime. Account for changes in time encoding and every enclosing DER length field. Enforce the 32,768-byte cap and keep T37's exact per-operation check mandatory. Use the established OpenSSL implementation. No custom signing or verification.
-- [ ] Do not accept a caller's digest for capacity qualification. Keep any internal test signature strictly private, domain separated and unusable as a document seal. Release only the bounded capacity result. Clear temporary sensitive memory and native diagnostics on all paths. Keep fixture time injection out of production and never change the host clock.
+- [ ] Do not accept a caller's digest for capacity qualification. Use only the fixed internal qualification input in T64. Keep any internal test signature strictly private, domain separated and unusable as a document seal. Release only the bounded capacity result. Clear temporary sensitive memory and native diagnostics on all paths. Keep fixture time injection out of production and never change the host clock.
 - [ ] Run synthetic self-signed and replacement controls on native x86-64 and arm64. Compare the bound to actual T37 lengths on both sides of the UTC and GeneralizedTime transition and around applicable length changes. Test near-capacity, oversize, wrong pin, expired member, malformed input and fixed denial with no signature, digest, certificate or secret in output.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Require a bound that remains valid across the candidate's lifetime.
+
+- todo — Use the same fixed capacity input in offline and issuer qualification.
