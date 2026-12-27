@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T60-pdf-source-operators |
 | Base | milestone/M4 |
 | Depends on | T50, T59 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #463 at 5cf2a91. Hosted run 52086838190 passed. Independent review assigned. Check token parsing, stream boundaries, effective graphics state, typed resource lookups and repeated drawing limits.
 
 - in_review — APPROVE. Hosted run 52086838190 passed. Round 1 approved. Drawing admission checks page-local resources and budgets repeated work. Independent renderer qualification remains mandatory.
+
+- done — PR #463 squash-merged at 002b738. Round 1 approved. Drawing admission checks page-local resources and budgets repeated work. Independent renderer qualification remains mandatory.
