@@ -160,3 +160,5 @@ finish_appender_pair rollback 3 3
 assert_journal home first,second,replacement "$committed_receipts,$waiting_receipt" \
   'The waiter did not extend the last committed event after rollback.'
 assert_journal away separate "$away_receipt" 'The home races changed the separate tenant journal.'
+
+source scripts/db/signing_address_evidence_race_cases.sh
