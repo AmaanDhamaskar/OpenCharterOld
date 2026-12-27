@@ -53,13 +53,11 @@ provider credentials or key access in the general worker or Agent process.
   Never take tenant, user, grant or authority from browser headers or body.
 - **Member revocation.** After the company and exact grant locks, lock
   the Auth user and session for share. Recheck account eligibility, session
-  owner,
-  session deadline, token deadline and signing revocation in a fresh
-  statement. Use user ID order for multiple Auth accounts and session ID
-  order within each user. Reject missing, deleted, banned or anonymous users and
-  absent, revoked or expired sessions. Coordinate the Auth lock order with
-  the installed Auth checkout and qualify sign-out, refresh, account
-  changes and auth time limits. Wire supported sign-out paths to revoke
+  owner, deadlines and signing revocation in a fresh statement using the
+  [qualified member session profile](#member-session-profile).
+  Use user ID order for multiple Auth accounts and session ID order within
+  each user. Reject missing, deleted, banned or anonymous users and absent,
+  revoked or expired sessions. Wire supported sign-out paths to revoke
   the signing session by its verified UUID before clearing local cookies,
   using the same Auth session lock for the durable revocation. Also
   propagate Supabase logout. If remote revocation cannot be confirmed,
@@ -74,13 +72,13 @@ provider credentials or key access in the general worker or Agent process.
   initially and choose `sign`, `view` or `final-confirmation` from the
   route and operation. The credential service checks the configured
   company, expected purpose, key version, authenticated scope and expiry
-  before accepting an invitation. Locate a challenge or session only
-  within that company and verify the keyed verifier in its exact stored
-  scope. The purpose and pinned attempt serve as the guest audience.
-  Under lock compare the exact credential parents, attempt, mailbox,
-  lifecycle, live grant and deadline again. Keep the guest HMAC key
-  and raw credentials and codes in transient credential handling;
-  send only keyed verifiers and trusted scope to SQL.
+  before accepting an invitation. Use the [guest selector
+  preflight](#guest-selector-preflight) to resolve a challenge or session
+  inside that company before computing a candidate verifier. The purpose
+  and pinned attempt serve as the guest audience. Accept only after the
+  locked transaction compares the verifier and exact credential parents,
+  attempt, mailbox, lifecycle, live grant and deadlines. Keep the guest HMAC
+  key, raw credentials and codes in transient credential handling.
   [Guest credentials](decisions/0034-guest-credentials.md) ·
   [Guest storage and budgets](signing-guest-storage.md)
 - **Effects and issuer.** Use a separate database login per lane and a
@@ -95,6 +93,49 @@ provider credentials or key access in the general worker or Agent process.
   sealed plaintext and keys in the authorized browser.
   [Provider contract](signing-provider.md) · [Certificate custody](signing-certificates.md#outputs-and-custody)
 
+### Member session profile
+
+The initial member lane supports Auth v2.200.0 with its global session
+timebox, inactivity timeout, low-AAL timeout and single-session enforcement
+disabled. It enforces the per-session `auth.sessions.not_after` deadline.
+The pinned Auth bearer lookup loads the user and session without running
+refresh-time session policy checks. A successful `getUser` and a retained
+session row cannot establish an unexpired session.
+
+Before activation, the deployment owner must verify the effective settings
+of every Auth instance behind the configured issuer and confirm that they
+use the same qualified database. Check that `Sessions.Timebox`,
+`Sessions.InactivityTimeout` and `Sessions.AllowLowAAL` are unset and
+`Sessions.SinglePerUser` is false. Require a protected activation record
+bound to the qualified Auth image, effective policy profile, issuer and
+database. Only the deployment provisioner can set it. Check its active
+generation at service startup and require that same generation under a
+shared lock in each member transaction before locking Auth rows. To change
+the Auth release, routing or session policy, close member admission,
+disable the activation record under a conflicting lock and drain member
+calls first. Reverify the effective settings and requalify before enabling
+a new generation. An unverifiable, mixed or incompatible
+profile leaves the member lane disabled. Supporting any of those limits
+requires its own reviewed enforcement under lock and qualification.
+
+Derive the actor from the exact locked `auth.sessions` row with the verified
+`session_id`. Require its `user_id` to match the verified bearer subject and
+the locked eligible `auth.users` row. With a fresh `clock_timestamp()`
+after lock waits, require the verified token to satisfy `nbf` if present
+and require that time to be strictly before the earlier of JWT `exp` and
+the locked session's `not_after`, when present. A null `not_after` leaves
+the JWT deadline as the bound in this supported profile. Deny invalid or
+nonfinite deadlines. Recheck time at the final authorization boundary
+while retaining the account, session and activation locks through commit.
+Cap any member release by the resulting deadline. Refresh cannot extend
+the `exp` of the exact bearer already submitted. Auth account and session
+helpers project only the identity, eligibility and deadline columns.
+[Supabase session limits](https://supabase.com/docs/guides/auth/sessions#what-are-the-recommended-next-steps) ·
+[Pinned bearer lookup](https://github.com/supabase/auth/blob/v2.200.0/internal/api/auth.go#L149-L195) ·
+[Pinned settings](https://github.com/supabase/auth/blob/v2.200.0/internal/conf/configuration.go#L267-L287) ·
+[Pinned refresh checks](https://github.com/supabase/auth/blob/v2.200.0/internal/tokens/service.go#L242-L267) ·
+[Session deadline column](https://github.com/supabase/auth/blob/v2.200.0/migrations/20221114143122_add_session_not_after_column.up.sql)
+
 ## Database functions and physical sessions
 
 Provision four execute-only `LOGIN` roles, one per lane above. Grant
@@ -107,8 +148,8 @@ as explicit role grants. Existing browser,
 `authenticator`, `service_role` and general worker roles receive no grants.
 The deployment provisioner is separate from the four application logins.
 
-Each entry point is a `SECURITY DEFINER` function owned by its lane's
-`NOLOGIN`, `NOSUPERUSER`, `NOBYPASSRLS` executor. Give those owners
+Each accepting entry point is a `SECURITY DEFINER` function owned by its
+lane's `NOLOGIN`, `NOSUPERUSER`, `NOBYPASSRLS` executor. Give those owners
 only the needed column and helper privileges, no ownership of signing
 relations, no role assumption and no arbitrary SQL interface. Pin
 `search_path` to `pg_catalog, pg_temp` and schema-qualify all application
@@ -119,14 +160,14 @@ fixed queries. Give these helpers no generic mutation path.
 
 Establish a protected, transaction-local SQL authorization context through
 the fixed entry points. Bootstrap through restricted lookups for the
-server-selected company and exact Auth session, verified guest verifier,
-or committed work claim. Use the separately authenticated call login and
-checked operation to choose the bootstrap path and resolve live authority
-in the database. A login authenticates a trusted workload, which supplies
-only its verified session or capability proof. SQL resolves the actor,
-exact grant snapshots and effect scope from authoritative rows. Bootstrap returns only its exact
-row identities and eligibility outcome to the command. Use a
-private context record keyed by backend PID and current transaction ID,
+server-selected company and exact Auth session, exact guest selector and
+candidate verifier, or committed work claim. Use the separately
+authenticated call login and checked operation to choose the bootstrap
+path and resolve live authority in the database. SQL resolves the actor,
+exact grant snapshots and effect scope from authoritative rows. The
+bootstrap lookups supply only the row identities and eligibility data
+required for the command or guest verifier derivation. Use a private
+context record keyed by backend PID and current transaction ID,
 created and removed only through internal routines inside the same
 transaction. Include the resolved company, operation and allowed resource
 scope. Use that verified context in `USING` and `WITH CHECK` predicates.
@@ -139,6 +180,87 @@ bootstrap and context routines with the same least-privilege checks.
 [PostgreSQL 17 function security](https://www.postgresql.org/docs/17/sql-createfunction.html#SQL-CREATEFUNCTION-SECURITY) ·
 [Row security](https://www.postgresql.org/docs/17/ddl-rowsecurity.html) ·
 [Row lock privileges](https://www.postgresql.org/docs/17/sql-select.html#SQL-FOR-UPDATE-SHARE)
+
+### Guest selector preflight
+
+A `gs1` cookie carries an opaque locator and secret. The credential worker
+checks the bounded canonical format and ingress budget, then calls a fixed
+guest-only preflight over its qualified database connection. Use a separate
+fixed challenge lookup for a code POST that passed the pre-verification
+CSRF check. These short transactions precede credential verification.
+The guest login has execute access to the fixed commands. Provision the
+company binding for that login in private database state and fix the
+purpose in the route-specific command. The only supplied lookup value is
+the UUID selector.
+
+Give preflight a separate `SECURITY DEFINER` owner with `NOLOGIN`,
+`NOSUPERUSER` and `NOBYPASSRLS`, no table ownership or role membership,
+and column-level `SELECT` only on the credential tables. Limit the grant
+to exact parent join keys, format and key versions, the scope tuple and
+the selected credential's expiry. The role may read the invitation's
+keyed verifier as a parent join key and code derivation input. Grant
+execution only to the guest login and revoke `PUBLIC` execution.
+
+Use a separate protected lookup record keyed by backend PID and current
+transaction ID, with the same forced RLS and private fixed routines as
+the authorization context. Its own policies bind the preflight owner to
+the current backend and transaction and the authenticated guest
+`session_user`. Install only the deployment-bound company, fixed
+purpose, credential kind and first selector. The record grants no
+authorization. Clear it on command return and roll it back on error.
+For the preflight owner add a separate `FOR SELECT` RLS policy on each
+credential table. Require the following matches:
+
+- `signing_guest_sessions` matches the lookup company and exact session
+  locator for a session lookup.
+- `signing_guest_challenges` matches the lookup company and either the
+  exact code POST challenge selector or the challenge ID read from the
+  selected session under the same lookup.
+- `signing_guest_invitations` matches the lookup company, route purpose
+  and exact invitation key read from that challenge.
+
+Only the fixed routine fills the parent selectors, in that order.
+Follow the tenant-qualified foreign keys and require a single complete
+chain with the active credential versions before returning a bounded
+projection. The session projection contains the exact scope, challenge
+ID, expiry and versions. For codes, return the exact scope, challenge
+expiry and versions and the invitation verifier that the T13 MAC binds.
+Return the same empty result for absent or crossed scope. Deny unrelated
+reads and all credential mutations for the preflight owner. Keep the
+projection inside the credential worker. It contains no mailbox,
+document, grant, lifecycle data, or stored code or session verifier.
+Preflight reserves no use and takes no credential row locks.
+[Guest storage and tenant-qualified keys](signing-guest-storage.md#sessions) ·
+[PostgreSQL 17 policies and locking](https://www.postgresql.org/docs/17/sql-createpolicy.html)
+
+Use the ADR 0034 derivation in the worker to compute the candidate
+verifier from the raw credential and projected fields. Send only the
+candidate, selector and exact derivation tuple to the accepting command.
+Start a fresh transaction, take the company lock and use an internal
+lookup with the same tenant and selector constraints to resolve the
+candidate scope. Lock applicable authority and credential rows in the
+order below. Give the accepting lock helper separate exact-row
+`SELECT` and `UPDATE USING` policies for the lock reads, with a false
+`WITH CHECK` and only the column privileges required for row locking.
+Use separate executor policies for state transitions. In a fresh statement
+rejoin the locked session (if applicable), challenge and invitation by
+their tenant-qualified keys. Compare the exact derivation tuple, parent
+identities, versions and expiry to the values resolved under lock.
+Require the requested review, assignment, purpose and attempt to match
+the resolved scope. Check live grants, stage, destination, revocation
+and strict expiry. Apply the session's own lifetime to a session use.
+Require its parents to remain consumed and free of revocation or
+supersession even after their own redemption windows elapse.
+
+Compare the candidate against the locked stored verifier with a
+fixed-length comparison. For a code, check T42 eligibility and budget
+before that comparison using a fixed metering helper scoped to the locked
+assignment. Keep the check and counter updates inside the accepting
+transaction. Install full guest authorization only after all checks
+succeed. An eligible incorrect code follows the metered denial path
+below. Any stale or crossed metadata fails closed.
+
+### Physical transaction profile
 
 For every lane, use a dedicated `pg.Client` on the direct primary
 endpoint with hostname and CA verification. Keep one physical connection
@@ -175,8 +297,9 @@ relying on fixed function messages. [PostgreSQL 17 protocol](https://www.postgre
 [Logging](https://www.postgresql.org/docs/17/runtime-config-logging.html) ·
 [Pinned bind serialization](https://github.com/brianc/node-postgres/blob/pg%408.23.1/packages/pg-protocol/src/serializer.ts#L116)
 
-In Read Committed take the company row `FOR UPDATE` in its own statement
-before protected lookups. Lock the union of applicable exact memberships
+For accepting commands in Read Committed, take the company row
+`FOR UPDATE` in its own statement before protected lookups. Lock the union
+of applicable exact memberships
 `FOR SHARE OF m` in grant ID order. Include the caller, reviewer,
 Governance author and reviewer, send authorizer, designated assembler and
 other decision authorizers where relied on. In fresh statements compare
@@ -200,8 +323,10 @@ through commit of the state, audit and receipt.
 Treat SQL results as tentative. Require the expected successful
 `COMMIT` command tag and completion through ReadyForQuery on the same
 connection. A rollback tag, cancellation, timeout, disconnect or suspect
-commit acknowledgment cannot grant authority. Retry a known rolled-back
-transient contention failure with bounded backoff and new locked checks.
+commit acknowledgment cannot grant authority. Return a fixed denial for
+a committed code-metering outcome only after confirming commit or
+recovering its exact receipt. Roll back authorization or validation
+rejections. Retry a known rolled-back transient contention failure with bounded backoff and new locked checks.
 For uncertain commits, close the connection and resolve the durable
 receipt through a fresh scoped transaction, serialized on the same
 company and operation, before considering replay. Expose only an exact
@@ -321,13 +446,22 @@ becomes a reusable storage URL or proof of display.
    challenge issuance, the T42 budget and a mail reservation. The credential
    worker may hand off the transient code only after commit, to the exact
    reviewed mailbox. A lost code requires an authorized replacement with
-   a fresh challenge under the shared limits. Under the same lock order, verify the
-   exact keyed code, apply the T42 shared budgets across replacements and
-   the per-challenge five-failure ceiling, meter failures and consume
-   success once. Commit the
-   scope-bound session and verification evidence before setting its
-   cookie. The verification record ties mailbox control to that exact
-   director/contact, delivery, assignment, review and challenge. Before
+   a fresh challenge under the shared limits. Under the same lock order,
+   compare the candidate code verifier against the locked stored verifier
+   only after T42's `check_verification` allows the comparison under the
+   shared budget and five-failure ceiling. An eligible incorrect code calls
+   `record_failure` with a stable internal operation UUID. When allowed,
+   commit the shared failure charge and one increment to the challenge
+   together before returning the generic denial. This is a successful
+   metering transition with a denied verification outcome. It creates no
+   session, consumes no challenge and grants no release. A rejected
+   command or a failed counter write rolls back the transaction under
+   T87. Recover an uncertain metering commit using the scoped operation
+   receipt to avoid charging twice. On success, consume the challenge
+   once and commit the scope-bound session and verification evidence
+   before setting its cookie. The verification record ties mailbox
+   control to that exact director/contact, delivery, assignment, review
+   and challenge. Before
    a preview or signature recheck those bindings, the live session,
    source, review, role and stage. Commit an audited release for the
    selected PDF. Record explicit electronic consent first and a separate
@@ -406,6 +540,30 @@ actual network, Auth and logging profile again after upgrades.
   and Agent paths. Check the supported Auth issuer and audience,
   session deletion and expiry, cookie/bearer mismatch, CSRF, cross-route
   capabilities and wrong workload certificate on the actual routes.
+- **Qualify member deadlines.** Prove the compatible Auth profile permits
+  an eligible member, including a session with null `not_after`. In isolated
+  Auth, retain the row and a still-valid JWT and set a finite `not_after`.
+  Prove denial at equality, after expiry and after a lock wait that crosses
+  the deadline, even when `getUser` succeeds. Test JWT expiry while the row
+  remains live. Race refresh, sign-out, account changes and signing
+  revocation. Enable timebox, inactivity, single-session and low-AAL policies
+  individually, and test missing, mixed and stale profile attestations.
+  Each must keep the lane disabled even for a bearer that passes `getUser`.
+  Check that generation changes drain existing authorization transactions
+  before Auth policy changes can take effect.
+- **Qualify guest bootstrap.** Redeem an invitation and verify a code,
+  then use the resulting `gs1` with no prior SQL authorization context.
+  Check that preflight returns only the allowed projection and cannot
+  authorize a release or inspect an unrelated row. Exercise unknown locators,
+  equal UUIDs in other tenants, crossed purpose, review, assignment and
+  attempt, and a valid locator with a wrong secret. Cross a deadline or
+  revoke or supersede a parent between preflight and the accepting
+  transaction's locked recheck. Verify generic denial, no full context and
+  no effect. Check both counters after an eligible incorrect code, a
+  duplicate operation, an ineligible or crossed challenge, a forced
+  counter-write rollback and a lost commit acknowledgment. Only a new
+  eligible incorrect check charges once, and none of those paths can
+  issue a session.
 - **Prove physical boundaries.** Inspect the driver on PostgreSQL 17
   using bounded synthetic markers. Exercise binary binds, malformed
   inputs before entry, RLS/native constraints and T71/T77 failures,

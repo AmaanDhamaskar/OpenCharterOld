@@ -28,7 +28,11 @@ as the qualification target. Connect directly to the Supabase PostgreSQL
 qualified physical sessions and explicit Read Committed transactions.
 Stage bounded artifacts, recheck trusted projections under the prescribed
 locks and release results only after a confirmed commit and current
-authorization. [Service contract and qualification](../signing-service.md)
+authorization. Give guest selector preflight only the tenant-qualified
+inputs needed to derive the verifier and require a fresh locked check
+before granting authority. Gate the member lane on a verified compatible
+Auth profile and enforce the exact session and token deadlines under lock.
+[Service contract and qualification](../signing-service.md)
 
 ## Consequences
 
