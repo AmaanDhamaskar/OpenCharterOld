@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T111-signing-session-revocations |
 | Base | milestone/M4 |
 | Depends on | T51, T87, T88, T95 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Serialize after 05430. Keep logout evidence independent of mutable Auth rows.
+
+- in_progress — Add migration 05440 for signing-specific member revocation and live session checks. Keep runtime access disabled.
