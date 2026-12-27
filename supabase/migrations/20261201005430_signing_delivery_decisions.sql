@@ -155,11 +155,21 @@ begin
     where (m.company_id, m.id, m.user_id, m.updated_at) =
       (new.company_id, new.administrator_membership_id, new.administrator_id, new.administrator_membership_updated_at)
       and m.role = 'admin'
-  ) or not exists (
+  ) then
+    raise check_violation;
+  end if;
+
+  if not exists (
     select 1 from opencharter_private.current_signing_review_terms(
       new.company_id, new.envelope_id, new.review_revision_id, new.review_revision_number, clock_timestamp()
     )
-  ) or not exists (
+  ) then
+    raise check_violation;
+  end if;
+
+  -- The terms lookup can wait on the envelope and accepts later lifecycle
+  -- states. Take a fresh snapshot after it has acquired the envelope lock.
+  if not exists (
     select 1 from opencharter_private.signing_envelopes as e
     join opencharter_private.signing_envelope_reviews as r
       on (r.company_id, r.envelope_id, r.id, r.revision_number) =
