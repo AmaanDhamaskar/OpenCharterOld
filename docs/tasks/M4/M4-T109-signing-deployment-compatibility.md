@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #495 at e920453. Hosted run 52180100063 passed. Independent review assigned. Review the same-origin ingress, effective hosting limits and deployment gates. No hosted deployment is qualified.
 
 - changes_requested — Round 1 on PR #495. Correct the default, beta and streaming Vercel limits and preserve the T64 journal acknowledgment under lock.
+
+- changes_requested — Fix 1 assigned at e920453. Fix 1. Resolve both blockers and account for the complete Vault upload request in the maximum-source test.
