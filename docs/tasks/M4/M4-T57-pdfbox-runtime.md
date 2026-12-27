@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T57-pdfbox-runtime |
 | Base | milestone/M4 |
 | Depends on | T53, T45 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #449 at c81d1ed. Hosted run 52065591541 passed. Independent review assigned. Round 2 checks the curl and libcurl prerequisite before transfer, manifest line endings and full runtime job.
 
 - in_review — APPROVE. Hosted run 52065591541 passed. Round 2 approved. The keyless PDFBox job verifies pinned artifacts and runtime identity. Download and classpath guards passed.
+
+- done — PR #449 squash-merged at adafba6. Round 2 approved. The keyless PDFBox job verifies pinned artifacts and runtime identity. Download and classpath guards passed.
