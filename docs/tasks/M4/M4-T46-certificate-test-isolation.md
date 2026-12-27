@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T46-certificate-test-isolation |
 | Base | milestone/M4 |
 | Depends on | T23, T24, T25, T37 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Reuse T37 protections for T23 to T25 fixture runners. Verify synthetic failures and preserve the existing production setup checks.
 
 - in_review — PR #436 at fbfd27f. Hosted run 52033407650 passed. Independent review assigned. Check collector guard, fixed diagnostics, inherited limits, fixture cleanup and retained controls.
+
+- changes_requested — Round 1 on PR #436. Cancellation can orphan child processes and scratch. T23 launcher needs direct diagnostic containment tests.
