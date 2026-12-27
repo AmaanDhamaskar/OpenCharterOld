@@ -212,7 +212,9 @@ begin
     jsonb_build_object('private_evidence_retention_version', 1)),
     '23514', 'secure send excludes signing evidence retention', 'signing_review_terms_purpose');
   perform pg_temp.deny_review_terms(pg_temp.review_terms_insert(viewer_terms ||
-    jsonb_build_object('mode', 'sealed')), '23514', 'secure send requires standard mode', 'signing_review_terms_purpose');
+    jsonb_build_object('mode', 'sealed', 'assembler_id', away_grant.user_id,
+      'assembler_membership_id', away_grant.id, 'assembler_membership_updated_at', away_grant.updated_at)),
+    '23514', 'secure send requires standard mode', 'signing_review_terms_purpose');
   perform pg_temp.deny_review_terms(pg_temp.review_terms_insert(sealed_terms ||
     jsonb_build_object('assembler_id', null)), '23514', 'sealed signing requires complete assembler authority',
     'signing_review_terms_assembler');
