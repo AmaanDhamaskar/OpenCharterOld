@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T88-signing-service-authority |
 | Base | milestone/M4 |
-| Depends on | T10, T12, T13, T42, T51, T56, T71, T77, T87 |
+| Depends on | T10, T12, T13, T42, T51, T56, T71, T77, T79, T87 |
 | Requirements | SIG-1, SIG-2, SIG-3, SIG-4, SIG-5, SIG-7, SIG-8, SIG-9, SIG-10 |
 | Security-sensitive | yes |
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Fix the real transaction boundary before granting any signing service access.
+
+- todo — Base the private transaction boundary on the reviewed T79 commitment and T87 diagnostic controls.
