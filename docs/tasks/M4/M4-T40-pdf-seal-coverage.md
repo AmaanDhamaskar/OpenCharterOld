@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Verify exact complete ByteRange and reservation boundaries. When testing stream spans, require the empty span to exist in the T39 regression as well. Keep independent CMS and trust checks separate.
 
 - in_review — PR #435 at 0e3f4af. Hosted run 52031008522 passed. Independent review assigned. Check signature resolution, exact current-file coverage and separate hash measurements.
+
+- in_review — APPROVE. Hosted run 52031008522 passed. Round 1 approved. One current-file seal with exact byte coverage, separate token and whole-file hashes. CMS and trust checks remain separate.
