@@ -29,8 +29,13 @@ qualified physical sessions and explicit Read Committed transactions.
 Stage bounded artifacts, recheck trusted projections under the prescribed
 locks and release results only after a confirmed commit and current
 authorization. Give guest selector preflight only the tenant-qualified
-inputs needed to derive the verifier and require a fresh locked check
-before granting authority. Gate the member lane on a verified compatible
+inputs needed to bind the credential. The credential worker applies
+ADR 0034's constant-time comparison between fixed prepare and finish
+commands in one bounded transaction with the exact credential and T42
+budget locks held. A restricted context permits the exact metering
+transitions before guest authorization. Commit an eligible failure charge
+and challenge increment together. Roll back an interrupted verification
+before confirming any effect. Gate the member lane on a verified compatible
 Auth profile and enforce the exact session and token deadlines under lock.
 [Service contract and qualification](../signing-service.md)
 

@@ -75,9 +75,11 @@ provider credentials or key access in the general worker or Agent process.
   before accepting an invitation. Use the [guest selector
   preflight](#guest-selector-preflight) to resolve a challenge or session
   inside that company before computing a candidate verifier. The purpose
-  and pinned attempt serve as the guest audience. Accept only after the
-  locked transaction compares the verifier and exact credential parents,
-  attempt, mailbox, lifecycle, live grant and deadlines. Keep the guest HMAC
+  and pinned attempt serve as the guest audience. For code and session
+  use, accept only after the credential worker compares the verifier
+  under the accepting transaction's locks and SQL rechecks the exact
+  credential parents, attempt, mailbox, lifecycle, live grant and
+  deadlines. Keep the guest HMAC
   key, raw credentials and codes in transient credential handling.
   [Guest credentials](decisions/0034-guest-credentials.md) ·
   [Guest storage and budgets](signing-guest-storage.md)
@@ -160,8 +162,8 @@ fixed queries. Give these helpers no generic mutation path.
 
 Establish a protected, transaction-local SQL authorization context through
 the fixed entry points. Bootstrap through restricted lookups for the
-server-selected company and exact Auth session, exact guest selector and
-candidate verifier, or committed work claim. Use the separately
+server-selected company and exact Auth session, exact guest credential
+chain, or committed work claim. Use the separately
 authenticated call login and checked operation to choose the bootstrap
 path and resolve live authority in the database. SQL resolves the actor,
 exact grant snapshots and effect scope from authoritative rows. The
@@ -233,32 +235,197 @@ Preflight reserves no use and takes no credential row locks.
 [Guest storage and tenant-qualified keys](signing-guest-storage.md#sessions) ·
 [PostgreSQL 17 policies and locking](https://www.postgresql.org/docs/17/sql-createpolicy.html)
 
-Use the ADR 0034 derivation in the worker to compute the candidate
-verifier from the raw credential and projected fields. Send only the
-candidate, selector and exact derivation tuple to the accepting command.
-Start a fresh transaction, take the company lock and use an internal
-lookup with the same tenant and selector constraints to resolve the
-candidate scope. Lock applicable authority and credential rows in the
-order below. Give the accepting lock helper separate exact-row
-`SELECT` and `UPDATE USING` policies for the lock reads, with a false
-`WITH CHECK` and only the column privileges required for row locking.
-Use separate executor policies for state transitions. In a fresh statement
-rejoin the locked session (if applicable), challenge and invitation by
-their tenant-qualified keys. Compare the exact derivation tuple, parent
-identities, versions and expiry to the values resolved under lock.
-Require the requested review, assignment, purpose and attempt to match
-the resolved scope. Check live grants, stage, destination, revocation
-and strict expiry. Apply the session's own lifetime to a session use.
-Require its parents to remain consumed and free of revocation or
-supersession even after their own redemption windows elapse.
+### Locked guest verification
 
-Compare the candidate against the locked stored verifier with a
-fixed-length comparison. For a code, check T42 eligibility and budget
-before that comparison using a fixed metering helper scoped to the locked
-assignment. Keep the check and counter updates inside the accepting
-transaction. Install full guest authorization only after all checks
-succeed. An eligible incorrect code follows the metered denial path
-below. Any stale or crossed metadata fails closed.
+The credential worker alone runs the ADR 0034 code and session comparison.
+It authenticates the private request before opening the transaction. Check
+the canonical code or cookie shape, active key version, ingress limits and
+any required CSRF proof first. Use preflight as a metadata hint. Bind only
+the selector, exact expected metadata, fixed operation and worker's stable
+operation UUID to the first SQL command. Raw codes, session secrets, the
+guest HMAC key and HMACs computed from submitted credentials stay in the
+credential worker. For invitation redemption verify the tag in the worker
+before any invitation lookup, as in ADR 0034.
+
+1. **Prepare.** On the checked direct connection, start a Read Committed
+   transaction and call the operation's fixed prepare function. Take the
+   company lock first, then the ordered live authority and source locks,
+   envelope, review, exact assignment `FOR NO KEY UPDATE`, invitation,
+   challenge and, for a session use, session. Include any replacement
+   targets in the ordered credential locks. In a fresh statement rejoin
+   the exact tenant-qualified chain under lock. Match the preflight
+   binding to the locked company, envelope, review, assignment, route
+   purpose, attempt, selector, projected challenge ID, active versions
+   and canonical expiry. Resolve the exact invitation key and any other
+   parent selectors from the locked chain. Match the requested resource
+   to that scope. Recheck the live grant, mailbox/contact binding,
+   stage, deadlines and parent dispositions. For a code require a
+   consumed, unsuperseded and unrevoked invitation, a current unconsumed
+   and unrevoked challenge and fewer than five challenge failures. Use
+   the restricted context below to call T42 `check_verification` for
+   that exact assignment, taking the failure budget lock after the
+   credentials. Require `allowed`. For a session use require its own
+   current lifetime and earlier consumption of its challenge and
+   invitation, with both parents free of invalidation even after their
+   redemption windows elapse. Session use does not acquire the code
+   budget lock.
+2. **Compare.** Immediately before the projection, recheck expiry
+   against fresh database time after all lock waits, including the
+   budget. Return a bounded private projection of the exact locked
+   credential's ADR 0034 inputs, its stored verifier, that database
+   time, the earliest effective deadline and a one-use continuation
+   UUID generated by SQL. Keep the transaction,
+   physical backend and all locks open. The worker checks the reply
+   against its pending operation and pins the credential key generation
+   across both steps. Use the raw credential in memory and the locked
+   inputs in the T13 `verifyCode` or `verifySession` path. Compare
+   canonical 32-byte authenticators with Node's `timingSafeEqual`.
+   Qualify a typed internal outcome from the T13 helpers before
+   activation so only a completed unequal code comparison can request a
+   charge. Treat expiry, malformed data and verifier errors as rejections.
+   The projection, verifier and continuation stay in the credential worker.
+3. **Finish.** Bind the continuation and closed comparison verdict to
+   the paired fixed finish command on the same connection and transaction.
+   A matching code path also binds the fresh session locator, expiry and
+   stored verifier generated by the worker with T13. Keep the new cookie
+   transient until commit. Match the pending context's backend PID,
+   current top-level transaction ID, authenticated guest `session_user`,
+   exact operation, operation UUID, continuation, credential and
+   assignment scope. Consume the pending continuation once. Recheck the
+   locked tuple, eligibility and deadlines with fresh database time and
+   require the same active key generation. Retain the locks through
+   commit. Only a match installs full scoped guest authorization and
+   permits the requested state, audit and receipt writes. An eligible
+   unequal code follows the restricted metered denial below. An unequal
+   session comparison, invalid context or failed check requires rollback
+   and a generic denial.
+
+Only the authenticated credential worker holds this guest login. The
+broker has no command access and accepts no comparison verdict from the
+browser. SQL trusts the worker's local result only for the exact pending
+credential and operation in the current transaction. A continuation
+selects that pending record and grants no guest access. Use one prepare
+and at most one finish per worker transaction. While locks are held,
+perform only bounded local credential work and SQL round trips. Finish
+Auth calls, mailbox preparation and artifact processing before entry.
+
+On this guest path qualify per-session `lock_timeout = 500ms`,
+`statement_timeout = 2s`, `idle_in_transaction_session_timeout = 1s` and
+PostgreSQL 17 `transaction_timeout = 5s` before the first private bind.
+Apply a worker monotonic deadline of five seconds for the transaction
+and at most 500 ms between receiving the projection and submitting
+finish, capped by any remaining operation or credential deadline.
+On cancellation, timeout, worker error or a lost reply between steps,
+roll back and close the physical connection. Discard it on failed
+rollback. Database timeouts terminate abandoned sessions. A different
+connection cannot resume finish. After a potentially sent commit,
+recover only the exact durable receipt as specified below. A new
+attempt after known rollback requires fresh locks and eligibility checks.
+
+Trap errors in each function's protected PL/pgSQL block under T87. A
+finish failure also requires outer rollback, including all preparation
+writes. Use a deferred constraint trigger on the protected pending
+record to reject a bare `COMMIT` after prepare. Give its fixed
+`SECURITY DEFINER` trigger function a narrowly privileged
+`NOLOGIN`, `NOBYPASSRLS` owner. Its only context-table access is
+`SELECT` under an exact backend, transaction and `session_user`
+policy. It checks the pending row identified by the trigger under
+either the finish executor or the guest login and emits only a fixed
+failure if that row remains. On an allowed action or metered denial,
+finish removes the pending record and clears the auxiliary contexts
+in the same protected block as
+the effects, then forces deferred checks before returning. A finish
+failure restores the pending guard through subtransaction rollback.
+An early commit cannot retain an initialized budget row or a usable
+context. Treat both command replies as tentative. Discard transient
+verifier material and driver results when the operation ends. Apply
+T87 to both binds, projections, errors, rollback and commit.
+[T13 worker helpers](../packages/signing/src/guest-credentials.ts) ·
+[Node 24 constant-time comparison](https://nodejs.org/download/release/v24.23.0/docs/api/crypto.html#cryptotimingsafeequala-b) ·
+[PostgreSQL 17 timeouts](https://www.postgresql.org/docs/17/runtime-config-client.html) ·
+[Deferred triggers](https://www.postgresql.org/docs/17/sql-createtrigger.html)
+
+### Restricted guest metering and trigger access
+
+Keep the preflight owner read-only. For locked work use fixed functions
+with distinct `NOLOGIN`, `NOBYPASSRLS) owners for credential locking and
+metering, separate from the guest call login. The internal lookup
+resolves selectors as in preflight, then fixes the exact row keys in a
+protected context for locked reads. Grant the lock owner `SELECT`
+on the columns needed by its exact-key queries, including eligibility
+and derivation fields. Grant column-level `UPDATE` on one column per
+locked relation to satisfy the lock privilege. Use exact-row `SELECT`
+and `UPDATE USING` policies with `WITH CHECK (false)` for this owner.
+Return the verifier projection only from prepare after eligibility.
+
+Activate the metering context in a fixed internal routine after locking
+and checking the live authority, exact assignment and credential chain.
+Bind it to the pending backend, transaction, authenticated call role,
+route operation and operation UUID. Store the exact assignment tuple
+`(company_id, envelope_id, review_revision_id, assignment_id)`, the
+invitation key, the challenge ID and its locked failure count. One
+phase authorizes `check_verification` in prepare. The other authorizes
+`record_failure` in finish only after the bound unequal verdict and
+fresh eligibility checks. Scope the policies by execution role, phase
+and every row key from the protected record. Only fixed command paths
+can enter the phases or select the budget. Before full guest
+authorization the context grants the meter owner only these rights:
+
+| Relation | Column grants and exact policy scope |
+| --- | --- |
+| `signing_envelope_recipients` | Grant `SELECT` on the four assignment key columns and `UPDATE (assignment_id)` for the meter's repeated `FOR NO KEY UPDATE`. Match all four columns in `SELECT` and `UPDATE USING`. Set `WITH CHECK (false)` to forbid assignment writes. |
+| `signing_guest_limits` | Grant `SELECT` on the assignment columns, `budget`, `event_ids` and `event_times`, `INSERT` on the assignment columns and `budget`, and `UPDATE` on the event arrays. `SELECT USING` and `UPDATE USING` match the exact assignment and `failure` budget in both phases, including the lock read. `INSERT WITH CHECK` matches those keys and requires empty arrays in both phases. `UPDATE WITH CHECK` matches the same keys, requires the failure-write phase and binds the appended event to the pending operation UUID. Keep the immutable-key and event bounds guards. |
+| `signing_guest_challenges` | Grant `SELECT` on `company_id`, `id`, `invitation_verifier`, `issued_at`, `expires_at`, `failed_attempts`, `consumed_at` and `revoked_at`, and `UPDATE (failed_attempts)`. `SELECT USING` requires the failure-write phase, exact company, challenge and invitation key and keeps the unused row visible after the increment, including at five failures. `UPDATE USING` requires the locked old failure count below five and a live unused challenge. `WITH CHECK` retains the exact row binding and unconsumed, unrevoked state and requires an increment of exactly one. Keep the existing lifecycle trigger. |
+
+The internal meter owner alone executes the invoker-rights T42 function
+for these phases. Require `record_failure` to return `allowed`, then
+update exactly one challenge and write the scoped denial receipt.
+Commit the shared failure charge and challenge increment together
+before returning the generic denial. A duplicate, limit, missing
+expected row or failed write rolls back the operation. Check the exact
+receipt before replay and use the same internal UUID on retries.
+The failure phase grants no credential consumption, revocation,
+session issuance, full authorization or artifact access. Neither phase
+permits `DELETE`, issuance-budget access or unrelated rows.
+
+`check_verification` can initialize a missing row. Both it and
+`record_failure` use `INSERT ... ON CONFLICT (...) DO NOTHING`.
+The `SELECT` and `INSERT` policies must accept the proposed empty row
+even when the exact budget already exists. The failure-write phase
+must first find the same row locked in prepare, including one
+initialized by that prepare.
+
+Use distinct rights for successful challenge consumption and session
+insertion, and separate scoped issuance rights for `issue`. That
+command uses the same assignment and budget grants and policies,
+scoped to the `issuance` budget, issuance phase and new challenge UUID
+as event ID.
+The session writer may only consume the verified challenge and insert
+its new session. Bind `INSERT WITH CHECK` to the exact company and
+challenge and to the fresh locator, expiry and stored verifier validated
+in finish. Bound expiry by ADR 0034's session lifetime and the locked
+assignment, envelope and applicable attempt deadlines. Grant only the
+transition and insert columns the fixed commands need.
+
+The existing after-insert triggers run with invoker rights. For challenge
+insertion give that writer `SELECT` on the exact invitation key,
+consumption and invalidation fields and a column `UPDATE` grant for
+the trigger's `FOR SHARE` lookup. For session insertion give its
+writer the same invitation rights and `SELECT` on the exact challenge
+key, parent key, consumption, revocation and expiry, with
+`UPDATE (consumed_at)` for its challenge lock and transition. Both
+writers need exact-row `SELECT` and `UPDATE USING` policies in their
+authorized operation contexts for these trigger reads. Use
+`WITH CHECK (false)` for any invitation access used only for a lock.
+Keep the session writer's challenge visible to the trigger after
+consumption, while the fixed update and history guard permit only one
+consumption of the expected previously unused challenge. Require the
+exact eligible parent rows to be visible under the real writer's RLS
+before insertion. An RLS-filtered parent cannot count as eligible.
+[PostgreSQL 17 policy checks](https://www.postgresql.org/docs/17/sql-createpolicy.html) ·
+[T42 invoker meter](../supabase/migrations/20261201005340_signing_guest_limits.sql) ·
+[Challenge parent trigger](../supabase/migrations/20261201005320_signing_guest_challenge_storage.sql) ·
+[Session parent trigger](../supabase/migrations/20261201005330_signing_guest_session_storage.sql)
 
 ### Physical transaction profile
 
@@ -332,8 +499,10 @@ receipt through a fresh scoped transaction, serialized on the same
 company and operation, before considering replay. Expose only an exact
 authorized receipt. Its identity binds tenant, operation, actor or
 assignment, review, purpose, attempt, idempotency key and immutable
-inputs. A changed input under the same key fails. Recovering a guest
-verification receipt never returns the bearer or creates a second session.
+inputs. A changed input under the same key fails. Guest verification
+receipts contain the exact scoped worker operation and fixed committed
+outcome. They contain no credential, verifier or code-derived value.
+Recovering one never returns the bearer or creates a second session.
 [PostgreSQL 17 commit](https://www.postgresql.org/docs/17/sql-commit.html) ·
 [Pinned driver completion](https://github.com/brianc/node-postgres/blob/pg%408.23.1/packages/pg/lib/client.js#L373)
 
@@ -446,23 +615,16 @@ becomes a reusable storage URL or proof of display.
    challenge issuance, the T42 budget and a mail reservation. The credential
    worker may hand off the transient code only after commit, to the exact
    reviewed mailbox. A lost code requires an authorized replacement with
-   a fresh challenge under the shared limits. Under the same lock order,
-   compare the candidate code verifier against the locked stored verifier
-   only after T42's `check_verification` allows the comparison under the
-   shared budget and five-failure ceiling. An eligible incorrect code calls
-   `record_failure` with a stable internal operation UUID. When allowed,
-   commit the shared failure charge and one increment to the challenge
-   together before returning the generic denial. This is a successful
-   metering transition with a denied verification outcome. It creates no
-   session, consumes no challenge and grants no release. A rejected
-   command or a failed counter write rolls back the transaction under
-   T87. Recover an uncertain metering commit using the scoped operation
-   receipt to avoid charging twice. On success, consume the challenge
-   once and commit the scope-bound session and verification evidence
-   before setting its cookie. The verification record ties mailbox
-   control to that exact director/contact, delivery, assignment, review
-   and challenge. Before
-   a preview or signature recheck those bindings, the live session,
+   a fresh challenge under the shared limits. Use [locked guest
+   verification](#locked-guest-verification) before permitting a code
+   comparison. An eligible incorrect code commits the two counter changes
+   and a denial receipt within the [restricted metering
+   context](#restricted-guest-metering-and-trigger-access). On a match,
+   consume the challenge once and commit the scope-bound session and
+   verification evidence before setting its cookie. The verification
+   record ties mailbox control to that exact director/contact, delivery,
+   assignment, review and challenge. Before a preview or signature,
+   recheck those bindings, the live session,
    source, review, role and stage. Commit an audited release for the
    selected PDF. Record explicit electronic consent first and a separate
    own-fields signature and evidence event afterward. Only then advance
@@ -559,11 +721,45 @@ actual network, Auth and logging profile again after upgrades.
   attempt, and a valid locator with a wrong secret. Cross a deadline or
   revoke or supersede a parent between preflight and the accepting
   transaction's locked recheck. Verify generic denial, no full context and
-  no effect. Check both counters after an eligible incorrect code, a
-  duplicate operation, an ineligible or crossed challenge, a forced
-  counter-write rollback and a lost commit acknowledgment. Only a new
-  eligible incorrect check charges once, and none of those paths can
-  issue a session.
+  no effect.
+- **Qualify locked guest comparison.** Use fixed test markers to prove
+  the worker uses `timingSafeEqual` on the exact locked canonical
+  verifier for both code and session. Assert no code comparison at the
+  shared limit, after five challenge failures, at deadline equality,
+  after a lock wait crosses expiry, or for a stale challenge, parent,
+  assignment, version or purpose. Race resend, revocation and competing
+  verification between prepare and finish. Verify the competing
+  transaction waits on the prescribed locks and observes the committed
+  result. Exercise mismatched continuation, operation, caller and
+  credential tuple, a repeat finish and finish in a new transaction
+  on the same backend or on another connection. Cross the credential
+  and worker deadlines between steps. A comparator error cannot spend
+  a failure slot or grant authorization.
+- **Qualify exact guest grants and atomic metering.** Use the real
+  non-bypass execution principals with no full guest context. Exercise
+  eligible code mismatches against both a missing and a populated budget
+  row. Verify the actual invoker meter can lock in both cases and only
+  the exact challenge and scoped failure budget change. Check that the
+  lock grant cannot mutate the assignment. Run the issuance and
+  session-insert triggers under actual writer RLS, including exact
+  parent visibility, crossed or ineligible parents and the
+  post-consumption challenge lock. Deny issuance, consumption,
+  session creation, release and crossed metering with the
+  verification-only context. Exercise duplicate and uncertain commits
+  without charging twice. Inject failure after the shared meter update,
+  after the challenge increment and during deferred checks. Verify both
+  counters and the receipt roll back together, including removal of a
+  newly initialized row. A matched code commits at most one session and
+  spends no failure slot.
+- **Prove cleanup between guest steps.** With a missing and an existing
+  budget row, interrupt before the prepare reply, after receiving it,
+  during comparison and before finish returns. Exercise a dropped
+  client, idle and total transaction timeouts and an attempted early
+  commit. Verify bounded lock release, no residual pending context or
+  partial effects, and no verifier, cookie or protected result in
+  external replies. Lose the commit acknowledgment after a successful
+  commit and recover only the authorized fixed outcome. Include both
+  SQL binds and the intermediate reply in T87 sink qualification.
 - **Prove physical boundaries.** Inspect the driver on PostgreSQL 17
   using bounded synthetic markers. Exercise binary binds, malformed
   inputs before entry, RLS/native constraints and T71/T77 failures,
