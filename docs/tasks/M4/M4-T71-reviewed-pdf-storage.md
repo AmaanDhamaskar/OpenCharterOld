@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T71-reviewed-pdf-storage |
 | Base | milestone/M4 |
 | Depends on | T21, T29, T69, T70 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Store both private encrypted PDF representations and check the complete ordered set, trusted identities, T65 bindings and both reference vectors.
 
 - in_review — PR #467 at 4d1b194. Hosted run 52096177484 passed. Independent review assigned. Verify complete ordered pairs, exact grants and T65 linkage, frame vectors, identities, budget ceilings, history guards and RLS.
+
+- changes_requested — Round 1 on PR #467. Native failing-row details can disclose rejected frame input.
