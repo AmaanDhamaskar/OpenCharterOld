@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T90-pdf-browser-tools |
 | Base | milestone/M4 |
 | Depends on | T03, T11, T53, T61 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Qualify exact local PDF.js assets before implementing either native worker handshake.
 
 - in_progress — Qualify local PDF.js inputs and mandatory worker safeguards. Keep browser deployment disabled until the packaged checks pass.
+
+- in_review — PR #491 at af18072. Hosted run 52172086947 passed. Independent review assigned. Both CMS jobs passed in run 52172086935. Review the exact development inputs and licence inventory.
