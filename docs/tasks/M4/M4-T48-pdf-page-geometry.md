@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T48-pdf-page-geometry |
 | Base | milestone/M4 |
 | Depends on | T14, T29, T47 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #448 at 9581d89. Hosted run 52058040913 passed. Independent review assigned. Check proposed decision 0043, exact geometry, inherited boxes, all rotations and cumulative pixel limits.
 
 - in_review — APPROVE. Hosted run 52058040913 passed. Round 1 approved. Clip before rotating at 144 DPI. Limit work to 128 million pixels per document and 256 million per set.
+
+- done — PR #448 squash-merged at bd66caf. Round 1 approved. Clip before rotating at 144 DPI. Limit work to 128 million pixels per document and 256 million per set.
