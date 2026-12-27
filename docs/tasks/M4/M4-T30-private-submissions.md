@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T30-private-submissions |
 | Base | milestone/M4 |
 | Depends on | T17, T20 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #439 at cea07cc. Hosted run 52040396639 passed. Independent review assigned. Verify profile 3 context, signer-specific secret custody, cross-purpose denials, field validation, limits and cleanup.
 
 - in_review — APPROVE. Hosted run 52040396639 passed. Round 1 approved. Sealed profile 3 protects each signer’s values and openings. Include a fixed compatibility fixture in browser integration.
+
+- done — PR #439 squash-merged at 3a6cb26. Round 1 approved. Sealed profile 3 protects each signer’s values and openings. Include a fixed compatibility fixture in browser integration.
