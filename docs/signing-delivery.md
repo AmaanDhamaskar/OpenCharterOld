@@ -20,20 +20,57 @@ sign-in mail settings. For tests, the repository's Supabase profile exposes
 Mailpit SMTP on loopback port 54325.
 
 Use one unpooled SMTP connection per message, exactly one reviewed envelope
-recipient and a fixed text template. Require implicit TLS on port 465 or
-verified STARTTLS everywhere else in deployment. Validate the configured
-server name and certificate using the qualified trust store. In authenticated
-mode, require both configured credentials and set Nodemailer's `forceAuth: true`
-or enforce equivalent behavior. Require successful SMTP AUTH on every send
-connection after TLS and before `MAIL FROM`. Without `forceAuth`, the pinned
-transport can skip login when the peer omits AUTH. Close the connection before
-submission if AUTH is unavailable, refused or incomplete. A startup probe
-cannot substitute for authentication on the send connection. Permit
-unauthenticated submission only under the explicitly approved restricted-relay
-profile, with deployment-enforced access limited to the effect workload.
-Missing credentials or failed authentication never select that profile.
-[Official SMTP authentication options](https://nodemailer.com/smtp/#authentication) ·
-[Pinned per-connection login gate](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-transport/index.ts#L392-L409)
+recipient and a fixed text template. Require implicit TLS (`secure: true`) on
+port 465. For all other deployment ports require STARTTLS (`secure: false`,
+`requireTLS: true`, `ignoreTLS: false` and `opportunisticTLS: false`).
+Use `tls.rejectUnauthorized: true` and the configured relay name and qualified
+trust store for certificate validation. Only the verified TLS session can
+supply authentication evidence.
+[Official SMTP options](https://nodemailer.com/smtp/)
+
+### Authenticated profile admission
+
+Require both configured credentials and construct a private, fixed-options
+Nodemailer transport with `forceAuth: true`. This makes the login step run even
+when the peer omits AUTH. The built-in PLAIN and LOGIN handlers accept other
+2xx replies, so use the documented `customAuth` hook. Set `auth.method` to
+`X-SIGNING-PLAIN` and register the matching `customAuth` handler. This name is
+local to the client. The wire mechanism is SASL PLAIN. The pin rejects an
+unregistered custom method, and the signing adapter supplies no per-message
+auth overrides or mechanism fallback.
+
+On each new connection, the handler requires PLAIN in `ctx.authMethods` from
+the verified TLS session's EHLO. Send one `AUTH PLAIN` with the SASL PLAIN
+initial response from `ctx.auth.credentials` using `ctx.sendCommand`. Use
+the RFC 4616 format with an empty authorization identity. Reject empty
+credentials, embedded NULs or values outside the qualified SASL PLAIN and
+SMTP command limits before sending them. Use the callback form and return no promise
+from the handler so that only an explicit `ctx.resolve()` can admit the send.
+Call it only when the command's reply has `status === 235` and the complete
+reply returned by Nodemailer is a single line beginning with the code `235`
+followed by an ASCII space. This profile qualifies that reply format. The
+reply text and any enhanced status supply no authority. Reject all other
+replies, including unexpected 2xx codes and a 334 continuation. On rejection,
+missing evidence, disconnect, timeout or abort, close the connection before
+`MAIL FROM`. The transport waits for login on the same connection before it
+submits the envelope. The 235 applies only to that connection and send.
+A startup probe cannot supply this evidence. Keep the response and command
+private to the handler and project failures to a closed local reason. SMTP
+error objects can carry the raw reply.
+[Custom authentication API](https://nodemailer.com/smtp/customauth) ·
+[Pinned custom handler and method dispatch](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-connection/index.ts#L1121-L1294) ·
+[Pinned transport test](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/test/smtp-transport/smtp-transport-behavior-test.ts#L347-L406) ·
+[Pinned per-connection login gate](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-transport/index.ts#L381-L409) ·
+[RFC 4954 AUTH exchange](https://www.rfc-editor.org/rfc/rfc4954.html#section-4) ·
+[RFC 4616 PLAIN mechanism](https://www.rfc-editor.org/rfc/rfc4616.html#section-2)
+
+Keep signing delivery disabled until the configured profile and its adapter
+pass isolated qualification on this pin. An authenticated relay must advertise
+PLAIN over verified TLS and support the specified initial response and reply.
+Permit unauthenticated submission only under the explicitly approved
+restricted-relay profile, with deployment-enforced access limited to the
+effect workload. Missing credentials, unsupported mechanisms and failed
+authentication never select that profile.
 
 Plaintext loopback is restricted to isolated fixtures. Disable URL and file
 access, pools, alternate transports, fallback relay selection, automatic
@@ -403,27 +440,40 @@ tie T10 outcome events to its exact reference and review commitment.
   links, code-only mail, and old-credential invalidation. Add a scripted
   loopback SMTP peer to reject before DATA, stall before the terminator,
   accept and drop the reply, emit 250 and interrupt local settlement, and
-  deliver late after revocation. In authenticated mode, test a TLS peer
-  that omits AUTH from EHLO, rejects AUTH as unsupported and would otherwise
-  accept unauthenticated mail. With the signing credentials configured,
-  require a closed connection, zero `MAIL FROM`, `RCPT TO` and DATA commands,
-  zero accepted receipt and zero queued messages. Also exercise advertised
-  AUTH with rejected credentials and a successful AUTH control on each
-  fresh send connection. Allow the same unauthenticated peer only in the
-  explicitly approved restricted-relay fixture. Include TLS failures and
-  aborts, an observed timeout before SMTP invocation, a timeout before the
-  terminator with and without conclusive negative evidence, and a timeout
-  after it. Assert both local history and exact mail counts, including retry,
-  lease expiry and crashes before and after issuance and the marker. In Playwright,
-  exercise scanner GET, explicit redemption, code resend, stale code and
-  link, success once, secure send and both director routes on keyboard and
-  mobile. Confirm no credential data in captured diagnostics and no Agent
-  or general worker access. Run only with isolated services and offline
-  models. No live relay is required to develop or run these suites.
+  deliver late after revocation. Include aborts, an observed timeout before
+  SMTP invocation, a timeout before the terminator with and without conclusive
+  negative evidence, and a timeout after it. Assert both local history and
+  exact mail counts, including retry, lease expiry and crashes before and after
+  issuance and the marker. In Playwright, exercise scanner GET, explicit
+  redemption, code resend, stale code and link, success once, secure send and
+  both director routes on keyboard and mobile. Confirm no credential data in
+  captured diagnostics and no Agent or general worker access. Run only with
+  isolated services and offline models. No live relay is required.
+- **SMTP admission tests.** Use a scripted loopback peer with a test trust
+  store and synthetic credentials. Test both implicit TLS and required
+  STARTTLS. In authenticated mode, have the peer omit AUTH or advertise only
+  an unsupported mechanism while remaining willing to accept unauthenticated
+  mail. With PLAIN advertised after TLS, have it answer `AUTH PLAIN` with
+  unexpected `250` success, `535` refusal, `334` continuation, a malformed
+  reply, or no complete reply before timeout or disconnect. Also exercise a
+  missing handler registration, invalid TLS certificates, failed STARTTLS and
+  an abort while waiting for AUTH. For every denial assert that the connection
+  closes, with zero `MAIL FROM`, `RCPT TO` or DATA commands, zero accepted
+  receipts and zero queued messages. Assert no AUTH command when TLS or PLAIN
+  advertisement is missing. For the positive control capture a valid `235`
+  before the envelope on the same verified TLS connection, followed by a
+  separate final DATA `250` for one queued message and one accepted receipt.
+  Confirm that a subsequent fresh connection returning `250` to AUTH still
+  sends zero envelope commands. Allow an unauthenticated peer only in the
+  explicitly approved restricted-relay fixture and verify that failed AUTH
+  never transitions to it. Assert the signing lane remains disabled for
+  missing credentials, an unqualified profile or an unapproved relay. Keep
+  AUTH commands, credentials and replies out of captured diagnostics.
 
 No settings, dependency or licence change is introduced by this
 specification. Future wiring uses the existing Nodemailer version and needs
-the deployment to qualify the SMTP profile and enable its private workload.
+the private delivery adapter and its configured SMTP profile to qualify
+before the deployment enables the workload.
 The upstream [package metadata](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/package.json#L151)
 declares MIT-0 and the distribution includes an
 [MIT notice](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/LICENSE).

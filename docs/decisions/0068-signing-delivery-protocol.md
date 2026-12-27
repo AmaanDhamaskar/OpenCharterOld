@@ -19,14 +19,15 @@ message without the application receiving its reply.
 Use the built-in signing provider and the existing Nodemailer SMTP transport with
 one recipient, one message and one unpooled submission per dispatch. Reuse the
 existing application origin and SMTP configuration in a qualified private
-delivery process. Require successful SMTP AUTH over verified TLS on every
-authenticated send connection before the envelope is submitted. Permit
-unauthenticated submission only through an explicitly approved restricted
-relay. Commit a single-use dispatch authorization before invoking the
-transport. Use a separate exact acceptance receipt and require fresh
-authorization and credentials for a replacement after an
-ambiguous handoff. Plain SMTP supplies neither authoritative later lookup nor
-idempotent submission. A client Message-ID provides correlation only.
+delivery process. Use Nodemailer's custom authentication hook to require the
+RFC 4954 `235` reply to SASL PLAIN on every verified TLS send connection before
+the envelope is submitted. Keep delivery disabled until the adapter and the
+configured profile are qualified. Permit unauthenticated submission only
+through an explicitly approved restricted relay. Commit a single-use dispatch
+authorization before invoking the transport. Use a separate exact acceptance
+receipt and require fresh authorization and credentials for a replacement
+after an ambiguous handoff. Plain SMTP supplies neither authoritative later
+lookup nor idempotent submission. A client Message-ID provides correlation only.
 
 The initial T95 decision authorizes the reviewed signing send or viewer share.
 Once all individual signatures are recorded and the sealed candidates are
