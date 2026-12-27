@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #479 at 6c8746a. Hosted run 52130003220 passed. Independent review assigned. Real detached CMS receipt qualification passed on both native architectures in run 52130003225. Review the private fixture boundary and substitution controls.
 
 - changes_requested — Round 1 on PR #479. New launcher needs direct failure and cleanup controls. Missing whitespace case for a valid CMS inside a changed reservation.
+
+- changes_requested — Fix 1 assigned at 6c8746a. Exercise the actual launcher on success, diagnostic sentinel, timeout and overflow. Test whitespace inside the reservation preserving the valid decoded CMS with both readers.
