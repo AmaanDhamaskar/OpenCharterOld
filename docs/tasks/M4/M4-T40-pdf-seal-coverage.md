@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T40-pdf-seal-coverage |
 | Base | milestone/M4 |
 | Depends on | T19, T39 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #435 at 0e3f4af. Hosted run 52031008522 passed. Independent review assigned. Check signature resolution, exact current-file coverage and separate hash measurements.
 
 - in_review — APPROVE. Hosted run 52031008522 passed. Round 1 approved. One current-file seal with exact byte coverage, separate token and whole-file hashes. CMS and trust checks remain separate.
+
+- done — PR #435 squash-merged at bf2e823. Round 1 approved. One current-file seal with exact byte coverage, separate token and whole-file hashes. CMS and trust checks remain separate.
