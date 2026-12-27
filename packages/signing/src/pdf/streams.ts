@@ -1,0 +1,355 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { isPdfLayoutForReader, type PdfLayout } from "./layout.ts";
+import { pdfProcessingLimits } from "./limits.ts";
+import { PdfValueError, type PdfValue, type PdfValueReader } from "./values.ts";
+
+const mebibyte = 1024 * 1024;
+export const PDF_STREAM_CHUNK_BYTES = 1024;
+const outputChunksPerStream = 32_768;
+
+export const pdfStreamLimits = Object.freeze({
+  streams: 2048,
+  rawBytesPerStream: pdfProcessingLimits.sourceBytesPerDocument,
+  rawBytes: pdfProcessingLimits.sourceBytesPerDocument,
+  decodedBytesPerStream: 16 * mebibyte,
+  decodedBytes: 32 * mebibyte,
+  workPerStream: 40 * mebibyte,
+  work: 80 * mebibyte,
+});
+
+type Limits = Record<keyof typeof pdfStreamLimits, number>;
+type Usage = Readonly<
+  Pick<Limits, "streams" | "rawBytes" | "decodedBytes" | "work">
+>;
+type Stream = {
+  objectNumber: number;
+  start: number;
+  end: number;
+  flate: boolean;
+};
+type ReadChunk = () =>
+  | Uint8Array<ArrayBuffer>
+  | undefined
+  | Promise<Uint8Array<ArrayBuffer> | undefined>;
+type Decoder = typeof DecompressionStream;
+
+export class PdfStreamError extends Error {
+  readonly code:
+    | "invalid_pdf_stream"
+    | "pdf_stream_limit"
+    | "processing_unavailable";
+
+  constructor(code: PdfStreamError["code"]) {
+    super(code);
+    this.name = "PdfStreamError";
+    this.code = code;
+  }
+}
+
+function requireActive(signal?: AbortSignal) {
+  if (signal?.aborted) {
+    throw new PdfStreamError("processing_unavailable");
+  }
+}
+
+function isFlate(value: PdfValue): boolean {
+  if (value.kind !== "dictionary" || value.entries.has("DecodeParms")) {
+    throw new PdfStreamError("invalid_pdf_stream");
+  }
+  const filter = value.entries.get("Filter")?.value;
+  if (filter === undefined) {
+    return false;
+  }
+  const name =
+    filter.kind === "array" && filter.items.length === 1
+      ? filter.items[0]
+      : filter;
+  if (name.kind !== "name" || name.name !== "FlateDecode") {
+    throw new PdfStreamError("invalid_pdf_stream");
+  }
+  return true;
+}
+
+async function inflate(
+  Decoder: Decoder,
+  readChunk: ReadChunk,
+  writeChunk: (chunk: Uint8Array) => void,
+  signal?: AbortSignal,
+) {
+  requireActive(signal);
+  let decoder: DecompressionStream;
+  try {
+    decoder = new Decoder("deflate");
+  } catch {
+    throw new PdfStreamError("processing_unavailable");
+  }
+
+  const stop = new AbortController();
+  const cancel = () => stop.abort(new PdfStreamError("processing_unavailable"));
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    const input = new ReadableStream<Uint8Array<ArrayBuffer>>(
+      {
+        async pull(controller) {
+          const chunk = await readChunk();
+          if (chunk === undefined) {
+            controller.close();
+          } else {
+            controller.enqueue(chunk);
+          }
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const output = new WritableStream<Uint8Array>({
+      write(chunk) {
+        if (!(chunk instanceof Uint8Array)) {
+          throw new PdfStreamError("processing_unavailable");
+        }
+        writeChunk(chunk);
+      },
+    });
+    const options = { signal: stop.signal };
+    const fail = (error: unknown) => stop.abort(error);
+    // Await both pipes, including input close and decoder flush. A readable
+    // ending early must not hide a later write error on the writable side.
+    await Promise.all([
+      input.pipeTo(decoder.writable, options).catch(fail),
+      decoder.readable.pipeTo(output, options).catch(fail),
+    ]);
+    if (stop.signal.aborted) {
+      throw stop.signal.reason;
+    }
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+  }
+}
+
+const qualifiedDecoders = new WeakSet<Decoder>();
+
+async function exactDecoder(signal?: AbortSignal): Promise<Decoder> {
+  const Decoder = globalThis.DecompressionStream;
+  if (typeof Decoder !== "function") {
+    throw new PdfStreamError("processing_unavailable");
+  }
+  if (qualifiedDecoders.has(Decoder)) {
+    return Decoder;
+  }
+
+  // RFC 1950 zlib stream containing the single byte 0x41.
+  const sample = Uint8Array.of(0x78, 0x9c, 0x73, 0x04, 0, 0, 0x42, 0, 0x42);
+  const corrupt = sample.slice();
+  corrupt[corrupt.length - 1] ^= 1;
+  const probe = async (
+    input: Uint8Array<ArrayBuffer>[],
+    write: (chunk: Uint8Array) => void,
+  ) => {
+    let pos = 0;
+    await inflate(Decoder, () => input[pos++], write, signal);
+  };
+
+  try {
+    let outputBytes = 0;
+    await probe([sample], (chunk) => {
+      outputBytes += chunk.length;
+      if (outputBytes > 1 || (chunk.length > 0 && chunk[0] !== 0x41)) {
+        throw new PdfStreamError("processing_unavailable");
+      }
+    });
+    if (outputBytes !== 1) {
+      throw new PdfStreamError("processing_unavailable");
+    }
+    for (const input of [
+      [corrupt],
+      [sample.slice(0, -1)],
+      [Uint8Array.of(...sample, 0)],
+      [sample, Uint8Array.of(0xff)],
+      [Uint8Array.of(...sample, ...sample)],
+      [sample, sample],
+    ]) {
+      let rejected = false;
+      let bytes = 0;
+      try {
+        await probe(input, (chunk) => {
+          bytes += chunk.length;
+          if (bytes > 2) {
+            throw new PdfStreamError("processing_unavailable");
+          }
+        });
+      } catch (error) {
+        if (error instanceof PdfStreamError) {
+          throw error;
+        }
+        rejected = true;
+      }
+      if (!rejected) {
+        throw new PdfStreamError("processing_unavailable");
+      }
+    }
+    requireActive(signal);
+    qualifiedDecoders.add(Decoder);
+    return Decoder;
+  } catch {
+    throw new PdfStreamError("processing_unavailable");
+  }
+}
+
+/** Return owned decoded bytes and usage only after every stream passes. */
+export async function admitPdfStreams(
+  reader: PdfValueReader,
+  layout: PdfLayout,
+  options: { signal?: AbortSignal; limits?: Partial<Limits> } = {},
+): Promise<{
+  streams: ReadonlyMap<number, Uint8Array<ArrayBuffer>>;
+  usage: Usage;
+}> {
+  const { signal } = options;
+  requireActive(signal);
+  if (!isPdfLayoutForReader(layout, reader)) {
+    throw new PdfStreamError("invalid_pdf_stream");
+  }
+
+  const limits = { ...pdfStreamLimits, ...options.limits };
+  for (const key of Object.keys(pdfStreamLimits) as (keyof Limits)[]) {
+    const limit = limits[key];
+    if (
+      !Number.isSafeInteger(limit) ||
+      limit < 0 ||
+      limit > pdfStreamLimits[key]
+    ) {
+      throw new PdfStreamError("pdf_stream_limit");
+    }
+  }
+
+  const usage = { streams: 0, rawBytes: 0, decodedBytes: 0, work: 0 };
+  const spend = (units: number) => {
+    if (units > limits.work - usage.work) {
+      throw new PdfStreamError("pdf_stream_limit");
+    }
+    usage.work += units;
+  };
+  if (reader.byteLength > pdfProcessingLimits.sourceBytesPerDocument) {
+    throw new PdfStreamError("pdf_stream_limit");
+  }
+
+  // Capture all stream metadata before the first await and preflight raw bytes
+  // before copying any payload. Layout order includes unreachable objects.
+  const plan: Stream[] = [];
+  for (const { objectNumber, stream, value } of layout.objects.values()) {
+    spend(1);
+    if (stream === undefined) {
+      continue;
+    }
+    const { start, end } = stream;
+    const rawBytes = end - start;
+    if (
+      usage.streams === limits.streams ||
+      rawBytes > limits.rawBytesPerStream ||
+      rawBytes > limits.rawBytes - usage.rawBytes ||
+      1 + rawBytes > limits.workPerStream
+    ) {
+      throw new PdfStreamError("pdf_stream_limit");
+    }
+    spend(1 + rawBytes);
+    usage.streams++;
+    usage.rawBytes += rawBytes;
+    plan.push({ objectNumber, start, end, flate: isFlate(value) });
+  }
+
+  const streams = new Map<number, Uint8Array<ArrayBuffer>>();
+  let decoder: Decoder | undefined;
+  let inputChunks = 0;
+  try {
+    for (const { objectNumber, start, end, flate } of plan) {
+      requireActive(signal);
+      let offset = start;
+      let work = 1 + end - start;
+      const spendStream = (units: number) => {
+        if (units > limits.workPerStream - work) {
+          throw new PdfStreamError("pdf_stream_limit");
+        }
+        spend(units);
+        work += units;
+      };
+      const readChunk = async () => {
+        requireActive(signal);
+        if (offset === end) {
+          return undefined;
+        }
+        if (++inputChunks % 128 === 0 && signal) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          requireActive(signal);
+        }
+        spendStream(1);
+        const next = Math.min(end, offset + PDF_STREAM_CHUNK_BYTES);
+        const bytes = reader.copyBytes(offset, next);
+        offset = next;
+        return bytes;
+      };
+
+      let decodedBytes = 0;
+      const account = (bytes: number, chunks: number) => {
+        if (
+          bytes > limits.decodedBytesPerStream - decodedBytes ||
+          bytes > limits.decodedBytes - usage.decodedBytes
+        ) {
+          throw new PdfStreamError("pdf_stream_limit");
+        }
+        spendStream(2 * bytes + chunks);
+        decodedBytes += bytes;
+        usage.decodedBytes += bytes;
+      };
+
+      const parts: Uint8Array[] = [];
+      if (flate) {
+        decoder ??= await exactDecoder(signal);
+        let outputChunks = 0;
+        await inflate(
+          decoder,
+          readChunk,
+          (chunk) => {
+            requireActive(signal);
+            if (++outputChunks > outputChunksPerStream) {
+              throw new PdfStreamError("pdf_stream_limit");
+            }
+            account(chunk.length, 1);
+            parts.push(chunk);
+          },
+          signal,
+        );
+      } else {
+        account(end - start, 0);
+        for (
+          let chunk = await readChunk();
+          chunk !== undefined;
+          chunk = await readChunk()
+        ) {
+          parts.push(chunk);
+        }
+      }
+
+      requireActive(signal);
+      const bytes = new Uint8Array(decodedBytes);
+      let position = 0;
+      for (const part of parts) {
+        bytes.set(part, position);
+        position += part.length;
+      }
+      streams.set(objectNumber, bytes);
+    }
+
+    requireActive(signal);
+    return { streams, usage: Object.freeze(usage) };
+  } catch (error) {
+    streams.clear();
+    requireActive(signal);
+    if (error instanceof PdfStreamError) {
+      throw error;
+    }
+    if (error instanceof PdfValueError && error.code === "pdf_value_limit") {
+      throw new PdfStreamError("pdf_stream_limit");
+    }
+    throw new PdfStreamError("invalid_pdf_stream");
+  }
+}
