@@ -212,6 +212,8 @@ class _Document:
         self.roles = {}
         self.tree = set()
         self.resources = {}
+        self.proc_sets = set()
+        self.name_maps = {}
         self.fonts = {}
         self.streams = {}
         self.pages = []
@@ -256,33 +258,49 @@ class _Document:
             self.streams[number] = (value, image)
         return number
 
+    def check_proc_set(self, value):
+        number = self.claim(value, "proc_set")
+        if number in self.proc_sets:
+            return
+        for item in _array(value):
+            self.claim(item, "name", direct=True)
+            _name(item, "/PDF", "/Text", "/ImageB", "/ImageC", "/ImageI")
+        if number:
+            self.proc_sets.add(number)
+
+    def read_name_map(self, value, role):
+        number = self.claim(value, role)
+        if number in self.name_maps:
+            bindings = self.name_maps[number]
+            # T61 charges each alias per distinct resource dictionary.
+            self.spend(len(bindings))
+            return bindings
+        bindings = {}
+        for key, item in _entries(value).items():
+            # The pinned binding uses UTF-8 with surrogateescape on keys.
+            key_bytes = key.encode("utf-8", "surrogateescape")
+            _require(key_bytes.startswith(b"/") and 1 < len(key_bytes) <= 1025 and b"\0" not in key_bytes)
+            bindings[key_bytes[1:]] = (
+                self.read_font(item) if role == "font_names" else self.bind_stream(item, image=True)
+            )
+        if number:
+            self.name_maps[number] = bindings
+        return bindings
+
     def read_resources(self, value):
         number = self.claim(value, "resources")
         if number in self.resources:
             return self.resources[number]
         entries = _entries(value, ("/Font", "/XObject", "/ProcSet"))
         if "/ProcSet" in entries:
-            proc = entries["/ProcSet"]
-            self.claim(proc, "proc_set")
-            for item in _array(proc):
-                self.claim(item, "name", direct=True)
-                _name(item, "/PDF", "/Text", "/ImageB", "/ImageC", "/ImageI")
-        maps = []
-        for key, role in (("/Font", "font_names"), ("/XObject", "image_names")):
-            bindings = {}
-            if key in entries:
-                self.claim(entries[key], role)
-                for key_string, item in _entries(entries[key]).items():
-                    # The pinned binding uses UTF-8 with surrogateescape on keys.
-                    key_bytes = key_string.encode("utf-8", "surrogateescape")
-                    _require(key_bytes.startswith(b"/") and 1 < len(key_bytes) <= 1025 and b"\0" not in key_bytes)
-                    bindings[key_bytes[1:]] = (
-                        self.read_font(item) if role == "font_names" else self.bind_stream(item, image=True)
-                    )
-            maps.append(bindings)
+            self.check_proc_set(entries["/ProcSet"])
+        maps = tuple(
+            self.read_name_map(entries[key], role) if key in entries else {}
+            for key, role in (("/Font", "font_names"), ("/XObject", "image_names"))
+        )
         if number:
-            self.resources[number] = tuple(maps)
-        return tuple(maps)
+            self.resources[number] = maps
+        return maps
 
     def read_contents(self, value):
         if isinstance(value, PdfStream):

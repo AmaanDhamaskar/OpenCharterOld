@@ -134,17 +134,17 @@ def check_frame_control(channel, ordinal, require):
     check_agreement(frame, ordinal, require)
 
 
-def check_shared_fonts(channel, require):
+def check_shared_resources(channel, require):
     frame = channel.read(524_289)
-    require(0 < len(frame) <= 524_288, "shared_font_fixture_size")
+    require(0 < len(frame) <= 524_288, "shared_resource_fixture_size")
     decoded = decode(BytesIO(frame), 1)
-    require(isinstance(decoded, Frame), "shared_font_frame")
+    require(isinstance(decoded, Frame), "shared_resource_frame")
     diagnostics = StringIO()
     with redirect_stderr(diagnostics), redirect_stdout(diagnostics):
         actual = inspect_frame(
             BytesIO(frame), expected_ordinal=1, expected_document_count=2, remaining=FrameBudget(),
         )
-        require(actual == decoded.remaining, "agreement_shared_fonts")
+        require(actual == decoded.remaining, "agreement_shared_resources")
     require(not diagnostics.getvalue(), "agreement_diagnostics")
 
 

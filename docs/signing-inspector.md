@@ -76,16 +76,19 @@ syntax issues and objects outside the static profile. It walks the page tree, ch
 page order, validates four direct numbers in every declared box and compares
 exact clipped geometry at 144 DPI using the effective boxes. It checks ordered
 contents with repetitions, page-local font and image bindings using decoded name
-bytes, and every stream, including images declared in shadowed resources. Each
-font alias is charged to the work budget and each indirect font definition is
-validated once per document. It compares stream roles, dimensions,
+bytes, and every stream, including images declared in shadowed resources. It
+validates each indirect ProcSet array, resource name dictionary and font
+definition once per document. It charges each resource reference and
+charges each alias when a cached name dictionary is used by a distinct
+resource dictionary. It compares stream roles, dimensions,
 raw lengths and decoded lengths and digests. Bounded Deflate preflight checks
 expansion before qpdf decodes streams or examines page content syntax.
 
 The two native T74 lanes run the real synthetic T61 frames through agreement
-and exercise malformed shadowed boxes, many aliases of a shared font near the
-T61 resource limit, altered claims, source changes, syntax warnings, active
-content, extra revisions and invalid transport. Failures return
+and exercise malformed shadowed boxes, high reuse of a shared ProcSet array,
+shared font definitions and a shared font name dictionary near the T61 resource
+limit, altered claims, source changes, syntax warnings, active content, extra
+revisions and invalid transport. Failures return
 `pdf_inspector_unavailable` without PDF content, identifiers or parser text.
 Use the qualification workflow's existing configuration and pinned offline
 runtime. This check adds no dependencies or deployment settings. The new code
