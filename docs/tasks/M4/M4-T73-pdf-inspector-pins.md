@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T73-pdf-inspector-pins |
 | Base | milestone/M4 |
 | Depends on | T03, T57 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Qualify a locked Python inspector independently of any application parser.
+
+- in_progress — Verify locked Python and native inspector versions, notices and strict synthetic controls on Linux in a separate read-only qualification workflow.
