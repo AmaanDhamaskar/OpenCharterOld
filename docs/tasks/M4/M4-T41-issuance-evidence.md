@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T41-issuance-evidence |
 | Base | milestone/M4 |
 | Depends on | T19, T11, T40, T58 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check all scoped receipt bindings separately from CMS integrity.
 
 - todo — Exercise receipt comparisons with two distinct tokens embedded in one frozen candidate.
+
+- in_progress — Compare the exact T40 measurements with independent release and issuance records. Use two T58 tokens from the same T54 candidate.
