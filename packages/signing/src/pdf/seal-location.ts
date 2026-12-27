@@ -111,9 +111,8 @@ function rejectExtraStructures(
   }
 }
 
-/** Resolve the one seal and its exact file span before reading any covered bytes. */
-export function readPdfSealLocation(reader: PdfValueReader): PdfSealLocation {
-  const layout = readPdfLayout(reader);
+/** Resolve the sole seal and its serialized spans before checking the range values. */
+export function readPdfSealStructure(layout: PdfLayout) {
   const catalog = resolvedDictionary(layout, layout.root);
   const form = resolvedDictionary(layout, entry(catalog, "AcroForm"));
   const fields = resolve(layout, entry(form, "Fields"));
@@ -161,7 +160,24 @@ export function readPdfSealLocation(reader: PdfValueReader): PdfSealLocation {
     rejectExtraStructures(object.value, layout, roles);
   }
 
-  const { start, end } = contents;
+  return {
+    catalogObjectNumber: layout.root.objectNumber,
+    fieldObjectNumber: fieldRef.objectNumber,
+    signatureObjectNumber:
+      signatureValue?.kind === "reference"
+        ? signatureValue.objectNumber
+        : fieldRef.objectNumber,
+    signature: { start: signature.start, end: signature.end },
+    reservation: { start: contents.start, end: contents.end },
+    range,
+  };
+}
+
+/** Resolve the one seal and its exact file span before reading any covered bytes. */
+export function readPdfSealLocation(reader: PdfValueReader): PdfSealLocation {
+  const layout = readPdfLayout(reader);
+  const { range, ...location } = readPdfSealStructure(layout);
+  const { start, end } = location.reservation;
   const [firstOffset, firstLength, secondOffset, secondLength] =
     range.items.map((value) => readDirectUnsigned(reader, value));
   if (
@@ -173,15 +189,5 @@ export function readPdfSealLocation(reader: PdfValueReader): PdfSealLocation {
     return invalidLayout();
   }
 
-  return {
-    catalogObjectNumber: layout.root.objectNumber,
-    fieldObjectNumber: fieldRef.objectNumber,
-    signatureObjectNumber:
-      signatureValue?.kind === "reference"
-        ? signatureValue.objectNumber
-        : fieldRef.objectNumber,
-    signature: { start: signature.start, end: signature.end },
-    reservation: { start, end },
-    byteRange: [0, start, end, secondLength],
-  };
+  return { ...location, byteRange: [0, start, end, secondLength] };
 }
