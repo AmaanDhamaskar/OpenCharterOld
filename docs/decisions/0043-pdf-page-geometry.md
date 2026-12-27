@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
 | Date | 2026-12-27 |
-| Decided by | Orchestrator after M4-T48 review |
+| Decided by | Orchestrator after [M4-T48 review](../reviews/tasks/M4-T48.md) |
 | Task | [M4-T48](../tasks/M4/M4-T48-pdf-page-geometry.md) |
 | Related | [ADR 0028](0028-signing-pdf-tools.md), [T29 limits](../signing-limits.md) |
 
