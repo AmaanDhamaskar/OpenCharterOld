@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T93-postgres-image-identity |
 | Base | milestone/M4 |
 | Depends on | T72, T80 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Verify the exact current PostgreSQL image and investigate identical official sources for transient recovery.
+
+- in_progress — T78 also exhausted six attempts on each of three reruns. Verify the exact current content and qualify only identical official sources.
