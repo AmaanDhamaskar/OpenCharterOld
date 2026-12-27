@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T20-sealed-resource-bindings |
 | Base | milestone/M4 |
 | Depends on | T08, T11 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #438 at 20d7408. Hosted run 52035275833 passed. Independent review assigned. Verify independent shared PDF purposes, authenticated contexts, limits and compatibility with profile 1.
 
 - in_review — APPROVE. Hosted run 52035275833 passed. Round 1 approved. Profile 2 binds shared PDF resources to one purpose, review and slot. Align limits with T29 in integration.
+
+- done — PR #438 squash-merged at 882db37. Round 1 approved. Profile 2 binds shared PDF resources to one purpose, review and slot. Align limits with T29 in integration.
