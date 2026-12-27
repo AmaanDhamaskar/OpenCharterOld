@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T93-postgres-image-identity |
 | Base | milestone/M4 |
 | Depends on | T72, T80 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — T78 had three image-pull failures before passing on attempt 5. Verify the exact current content and qualify only identical official sources.
 
 - in_progress — T78 had three image-pull failures before passing on attempt 5. Verify only identical official sources.
+
+- in_review — PR #475 at 97afc20. Hosted run 52120401997 passed. Independent review assigned. Check provenance run 52119638236, local identity checks and the bounded identical-manifest fallback.
