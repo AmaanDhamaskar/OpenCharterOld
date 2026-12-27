@@ -73,7 +73,7 @@ def _read_private_response(command, work):
 def _read_fixtures(work):
     node = require_tool("Node 24.23.0", "node")
     response = _read_private_response(
-        [node, "--max-old-space-size=128", DIRECTORY / "pdfbox-writer-fixtures.ts"],
+        [node, "--max-old-space-size=128", DIRECTORY / "pdfbox-writer-fixtures.mjs"],
         work,
     )
     try:
