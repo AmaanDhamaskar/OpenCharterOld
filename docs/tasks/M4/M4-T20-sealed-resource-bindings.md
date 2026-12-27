@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T20-sealed-resource-bindings |
 | Base | milestone/M4 |
 | Depends on | T08, T11 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Keep shared PDF handling separate from T30 private submissions. Preserve the older primitive without exposing private data through it.
 
 - in_progress — Bind each sealed PDF purpose and exact revision to a distinct authorized context. Keep private submissions out of the shared key scope. Propose decision 0036.
+
+- in_review — PR #438 at 20d7408. Hosted run 52035275833 passed. Independent review assigned. Verify independent shared PDF purposes, authenticated contexts, limits and compatibility with profile 1.
