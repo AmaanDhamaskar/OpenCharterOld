@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at a6ecc9b. Fix 2. Specify the supported way to require the RFC 4954 response on that connection, denial tests for other replies and safe disabled behavior pending qualification.
 
 - in_review — PR #493 at 515465d. Hosted run 52184937127 passed. Independent review assigned. Round 3 verifies SMTP 235 with the custom authentication hook before submission. Activation remains disabled.
+
+- in_review — APPROVE. Hosted run 52184937127 passed. Round 3 approved. Require a separate pinned attempt authorization, verified SMTP profile and exact relay evidence. Preserve unknown handoffs without retry.
