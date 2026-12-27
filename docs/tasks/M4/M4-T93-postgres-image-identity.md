@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — T78 had three image-pull failures before passing on attempt 5. Verify only identical official sources.
 
 - in_review — PR #475 at 97afc20. Hosted run 52120401997 passed. Independent review assigned. Check provenance run 52119638236, local identity checks and the bounded identical-manifest fallback.
+
+- in_review — APPROVE. Hosted run 52120401997 passed. Round 1 approved. Both official registries agree on the image identity. Pinned pulls, bounded fallback and 13 concurrency suites passed.
