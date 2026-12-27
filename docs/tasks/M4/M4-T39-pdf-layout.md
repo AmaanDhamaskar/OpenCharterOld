@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T39-pdf-layout |
 | Base | milestone/M4 |
 | Depends on | T38 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #433 at ee7ba9f. Hosted run 52024981273 passed. Independent review assigned. Check coverage, xref rows, exact stream spans and current-file boundaries.
 
 - in_review — APPROVE. Hosted run 52024981273 passed. Round 1 approved. Classic xref, object and stream bounds verified. Strengthen the empty stream assertion in T40.
+
+- done — PR #433 squash-merged at 7e33154. Round 1 approved. Classic xref, object and stream bounds verified. Strengthen the empty stream assertion in T40.
