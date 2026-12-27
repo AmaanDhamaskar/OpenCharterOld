@@ -16,7 +16,7 @@ Specify how the real web app and worker can invoke scoped signing operations wit
 
 ## Scope
 
-Only proposed decision 0059, docs/signing-service.md and links in docs/ARCHITECTURE.md and docs/signing.md. Inspect working Vault and Equity and Agent transaction boundaries and current self-hosting assumptions. No code, deployments, migration or new configuration.
+Only proposed decision 0059, docs/signing-service.md and links in docs/ARCHITECTURE.md, docs/signing.md and docs/signing-reviewed-pdfs.md. Link the T71 private writes and logging section to ADR 0058 and its physical-session, pre-entry and commit safeguards. Inspect working Vault and Equity and Agent transaction boundaries and current self-hosting assumptions. No code, deployments, migration or new configuration.
 
 ## May touch
 
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Fix the real transaction boundary before granting any signing service access.
 
 - todo — Base the private transaction boundary on the reviewed T79 commitment and T87 diagnostic controls.
+
+- todo — Carry T87’s logging cross-reference into the transaction design and specify the required driver and session qualification.
