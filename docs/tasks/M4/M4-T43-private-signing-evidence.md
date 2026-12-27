@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T43-private-signing-evidence |
 | Base | milestone/M4 |
 | Depends on | T10, T15, T42 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 6d38b46. Reject ambiguous attachment regardless of insertion order, keep existing journal semantics and add reversed-order coverage under the correct lock.
 
 - in_review — PR #437 at 6e0ba6a. Hosted run 52040921799 passed. Independent review assigned. Check first-insert ambiguity in either order, serialization, role isolation and journal compatibility.
+
+- changes_requested — Round 2 on PR #437. Require real contention between a pending append and attachment, then verify rejection on retry.
