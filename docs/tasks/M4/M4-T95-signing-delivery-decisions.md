@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T95-signing-delivery-decisions |
 | Base | milestone/M4 |
 | Depends on | T10, T16, T56, T71, T77, T79, T87, T88 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #486. Linked consent eligibility lacks decision-level coverage.
 
 - changes_requested — Fix 1 assigned at e4df805. Extend the isolated linked-consent fixture. Verify the exact event and separately stale consent reviewer and author grants without residual effects.
+
+- in_review — PR #486 at 67d179c. Hosted run 52163959640 passed. Independent review assigned. Round 2 covers linked consent approval and independent changes to each governance grant.
