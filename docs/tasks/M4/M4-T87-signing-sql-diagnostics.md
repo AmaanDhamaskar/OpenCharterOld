@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T87-signing-sql-diagnostics |
 | Base | milestone/M4 |
 | Depends on | T04, T09, T10, T34, T35, T36, T43, T51, T65, T71 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check every earlier signing projection for T71-style disclosure before connecting a writer.
 
 - in_progress — Inventory private signing SQL diagnostics and exercise isolated synthetic failure controls before service access.
+
+- in_review — PR #480 at 9c89f1c. Hosted run 52131933551 passed. Independent review assigned. Eight native rejections carried synthetic values. Review the fixed failure boundary and role and logging prerequisites.
