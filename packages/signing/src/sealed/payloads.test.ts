@@ -378,9 +378,35 @@ describe("sealed envelope payloads", () => {
         imports: [
           'import { z } from "zod";',
           'import { boundedBytes, recordData } from "./browser-data.ts";',
+          [
+            "import {",
+            "  sharedPdfPayloadLimits,",
+            "  sharedPdfVersion,",
+            '} from "./shared-pdf-profile.ts";',
+          ].join("\n"),
         ],
       },
       { path: "./browser-data.ts", imports: [] },
+      { path: "./shared-pdf-profile.ts", imports: [] },
+      {
+        path: "./shared-pdf-frame.ts",
+        imports: [
+          'import { pdfProcessingLimits } from "../pdf/limits.ts";',
+          'import { boundedBytes, recordData } from "./browser-data.ts";',
+          [
+            "import type {",
+            "  SealedSharedPdfContext,",
+            "  SealedSharedPdfPayload,",
+            '} from "./payloads.ts";',
+          ].join("\n"),
+          [
+            "import {",
+            "  sharedPdfPayloadLimits,",
+            "  sharedPdfVersion,",
+            '} from "./shared-pdf-profile.ts";',
+          ].join("\n"),
+        ],
+      },
       {
         path: "./private-submissions.ts",
         imports: [
