@@ -306,6 +306,10 @@ export async function admitPdfStreams(
 
       const parts: Uint8Array[] = [];
       if (flate) {
+        // RFC 1950 CMF 0x78 selects DEFLATE with a 32 KiB history window.
+        if (end - start < 2 || reader.byteAt(start) !== 0x78) {
+          throw new PdfStreamError("invalid_pdf_stream");
+        }
         decoder ??= await exactDecoder(signal);
         let outputChunks = 0;
         await inflate(

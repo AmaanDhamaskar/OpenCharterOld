@@ -31,7 +31,8 @@ Work charges one unit per visited object, stream setup and input chunk, plus one
 raw byte and two per decoded byte. Raw checks precede payload copying. Plain streams
 charge decoded bytes before copying, and Flate streams charge decoded bytes before
 retaining each chunk. Work is independent of native output chunk boundaries. The reader
-also charges its shared structural work budget for raw copies. Limits are inclusive.
+also charges its shared structural work budget for the Flate header read and raw copies.
+Limits are inclusive.
 Internal callers may tighten ceilings, including to zero, for bounded tests or to apply
 the remaining ordered-set budget.
 Carry successful usage across the source set in the caller and stop the whole set on
@@ -39,7 +40,9 @@ the first error. Failed work can consume reader budget, so discard that job's st
 Keep decoded output for one document at a time. Charge later content or image reuse
 against the separate cumulative resource and drawing budgets each time it is used.
 
-Flate uses the platform `DecompressionStream("deflate")`. Require complete RFC 1950
+Flate uses the platform `DecompressionStream("deflate")`. Before starting the decoder,
+require an RFC 1950 header that declares DEFLATE with a 32 KiB history window
+(`CMF = 0x78`). The worker and browser both use this window profile. Require complete
 framing and checksum, without preset dictionaries, truncation, extra members or
 trailing bytes. Before decoding PDF payloads, qualify the decoder with fixed valid and
 invalid frames, including suffixes in the same and separate input chunks. Cache a passing
@@ -57,17 +60,19 @@ Use an abort signal and an external job deadline. Cancellation stops the pipes a
 discards staged output. The isolated worker process or browser frame must still be
 terminated at its deadline to cover native calls and cleanup. Before deployment, run the
 controls and denials on the packaged Node 24 worker image and in the isolated, pinned
-Chromium and supported browser builds. Verify valid and empty streams, exact framing,
-cancellation, expansion limits, the native chunk ceiling, peak memory and runtime,
-and the job's no-network and cleanup controls on each target. This module is an internal stream gate. Resource and
-image validation, content operator admission and cumulative drawing work, and independent
-inspector and renderer agreement remain required before rendering.
+Chromium and supported browser builds. Verify valid and empty streams, rejection of
+smaller window declarations, exact framing, cancellation, expansion limits, the native
+chunk ceiling, peak memory and runtime, and the job's no-network and cleanup controls
+on each target. This module is an internal stream gate. Resource and image validation,
+content operator admission and cumulative drawing work, and independent inspector and
+renderer agreement remain required before rendering.
 
 Failures use fixed `invalid_pdf_stream`, `pdf_stream_limit` or
 `processing_unavailable` codes and carry no source details. This change adds no
 configuration settings or dependencies. The code and tests use the repository's
 AGPL-3.0-or-later licence.
 
+[RFC 1950 zlib format](https://www.rfc-editor.org/rfc/rfc1950#section-2.2) ·
 [Compression Streams specification](https://compression.spec.whatwg.org/#supported-formats) ·
 [Node 24.23.0 output handling](https://github.com/nodejs/node/blob/v24.23.0/lib/zlib.js) ·
 [Chromium 159.0.8154.6 output handling](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/modules/compression/inflate_transformer.cc)

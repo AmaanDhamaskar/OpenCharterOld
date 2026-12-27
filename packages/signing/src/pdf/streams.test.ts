@@ -254,6 +254,18 @@ describe("PDF stream admission", () => {
     ).rejects.toMatchObject(fixedFailure("invalid_pdf_stream"));
   });
 
+  it.each([9, 14])(
+    "rejects a %i-bit zlib window before requiring the decoder",
+    async (windowBits) => {
+      const encoded = deflateSync(operatorBytes, { windowBits });
+      expect(encoded[0] >> 4).toBe(windowBits - 8);
+      vi.stubGlobal("DecompressionStream", undefined);
+      await expect(
+        admit([plain(operatorBytes), flate(encoded)]),
+      ).rejects.toMatchObject(fixedFailure("invalid_pdf_stream"));
+    },
+  );
+
   it("requires the decoder only for Flate streams", async () => {
     vi.stubGlobal("DecompressionStream", undefined);
     await expect(admit([])).resolves.toMatchObject({ usage: { streams: 0 } });
