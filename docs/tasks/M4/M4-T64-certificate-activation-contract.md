@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T64-certificate-activation-contract |
 | Base | milestone/M4 |
 | Depends on | T23, T25, T37 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Set the owner authorization boundary before provisioning storage or signer access.
+
+- in_progress — Define offline deployment-owner activation and replacement, separated from per-envelope approval. No real keys or operational changes.
