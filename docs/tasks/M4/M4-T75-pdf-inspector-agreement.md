@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #484 at b0a2637. Hosted run 52143663826 passed. Independent review assigned. Inspector 52143663765 and CMS receipt 52143663778 passed on both architectures. Synthetic fixtures only until T82.
 
 - changes_requested — Round 1 on PR #484. Fully overridden boxes bypass the shape check. Repeated validation of one shared font can exhaust work for admitted inputs.
+
+- changes_requested — Fix 1 assigned at b0a2637. Check declared shapes separately from effective geometry. Cache indirect fonts while keeping alias charges and add positive and negative synthetic controls on both architectures.
