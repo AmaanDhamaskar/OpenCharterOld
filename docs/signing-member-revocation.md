@@ -73,11 +73,14 @@ insert guard stamps history after obtaining the locks.
 
 The storage uses forced row-level security with deny policies for all four
 operations, explicit ACL revokes and unconditional history guards. The
-internal helpers run as the caller. Under the migration's deny-only
-policies, the eligibility helper treats an RLS-filtered read as an error.
-There are no new runtime grants, settings or dependencies. Web sign-out and
-other application paths remain on their existing contracts. The SQL,
-tests and documentation use the repository's AGPL-3.0-or-later licence.
+internal helpers run as the caller. The eligibility helper sets
+`row_security = off` for the deny-only migration so PostgreSQL raises
+whenever RLS would apply, even if a policy would allow the matching row.
+The setting keeps filtered rows from looking like absent revocations and
+confers no privilege to bypass policies. This migration adds no runtime
+grants, deployment settings or dependencies. Web sign-out and other
+application paths remain on their existing contracts. The SQL, tests and
+documentation use the repository's AGPL-3.0-or-later licence.
 
 The synthetic SQL fixture checks exact and crossed scope, Auth account and
 session eligibility, fresh deadlines, rollback, history retention, fixed
@@ -86,10 +89,14 @@ inside its own rollback block. Browser and worker roles have no table or
 helper access. Temporary non-bypass grants inside the fixture exercise
 the four RLS policies independently.
 
-Before activation, qualify narrow executor ACLs and scoped RLS policies under
-the protected T88 context. Prove that the eligibility lookup can always see
-the exact revocation within that verified scope and fails closed if the
-context is unavailable. Run the isolated Auth integration cases with
+Before activation, add a migration that replaces this eligibility helper's
+function-level `row_security = off` with a positive protected T88 context
+check and a scoped RLS visibility check. Explicitly require the verified
+company, user and session scope to have an active transaction context before
+interpreting an empty revocation read. Qualify the exact lookup with
+`row_security = on`, scoped policies, narrow ACLs and a `NOLOGIN`,
+`NOBYPASSRLS` executor. Prove that a stored revocation is visible within its
+verified scope and that absent or mismatched context causes a fixed denial. Run the isolated Auth integration cases with
 refresh, concurrent account ban and deletion, supported local sign-out,
 and both orderings of eligibility and revocation. Check token and session
 expiry across a lock wait, and recheck with the generation draining and
