@@ -2,9 +2,9 @@
 
 | Field      | Value                                                                        |
 | ---------- | ---------------------------------------------------------------------------- |
-| Status     | proposed                                                                     |
-| Date       | 2026-12-27                                                                   |
-| Decided by | Orchestrator after [M4-T83 review](../reviews/tasks/M4-T83.md)               |
+| Status | accepted |
+| Date | 2026-12-27 |
+| Decided by | Orchestrator after [M4-T83 review](../reviews/tasks/M4-T83.md) |
 | Task       | [M4-T83](../tasks/M4/M4-T83-pdf-normalized-background.md)                    |
 | Related    | [ADR 0043](0043-pdf-page-geometry.md), [ADR 0028](0028-signing-pdf-tools.md) |
 
