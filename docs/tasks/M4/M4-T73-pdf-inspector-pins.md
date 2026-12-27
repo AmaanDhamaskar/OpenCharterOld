@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T73-pdf-inspector-pins |
 | Base | milestone/M4 |
 | Depends on | T03, T57 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #469 at 8c02725. Hosted run 52105979015 passed. Independent review assigned. Round 3 checks actual native Pillow dependencies and both hosted inspector jobs in run 52105979017.
 
 - in_review — APPROVE. Hosted run 52105979015 passed. Round 3 approved. Inspector run 52105979017 passed on native x86-64 and arm64. Synthetic tests only until T82, redistribution review and isolation checks.
+
+- done — PR #469 squash-merged at 0757d38. Round 3 approved. Inspector run 52105979017 passed on native x86-64 and arm64. Synthetic tests only until T82, redistribution review and isolation checks.
