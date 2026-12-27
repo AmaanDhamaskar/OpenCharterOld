@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 4d1b194. Preserve history and test fixed SQL rejection diagnostics.
 
 - in_review — PR #467 at a25055e. Hosted run 52101936875 passed. Independent review assigned. Round 2 checks fixed SQL diagnostics, denied writes and immutable history.
+
+- in_review — APPROVE. Hosted run 52101936875 passed. Round 2 approved. The private insert guard omits frame bytes and digests from validation errors. T87 covers native reference and duplicate key details before use.
