@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
 | Date | 2026-12-27 |
-| Decided by | orchestrator |
+| Decided by | Orchestrator after [M4-T69 review](../reviews/tasks/M4-T69.md) |
 | Task | [M4-T69](../tasks/M4/M4-T69-sealed-pdf-frame.md) |
 
 ## Context
