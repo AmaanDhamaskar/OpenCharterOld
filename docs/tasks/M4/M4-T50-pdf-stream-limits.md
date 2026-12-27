@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #454 at 2feebfd. Hosted run 52073803002 passed. Independent review assigned. Round 2 checks the DP alias, deterministic work ceiling across native buffer boundaries and the full stream admission pass.
 
 - changes_requested — Round 2 on PR #454. The native decoders can disagree on the history window declared by a zlib frame.
+
+- changes_requested — Fix 2 assigned at 2feebfd. Require the same supported 32 KiB zlib window declaration before decompression in both paths. Update documentation and add bounded regressions.
