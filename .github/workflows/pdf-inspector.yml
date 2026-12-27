@@ -37,14 +37,14 @@ jobs:
               return data
 
           def pypi(path):
-              return json.loads(get("https://pypi.org/pypi/" + path + "/json", "pypi.org", 4_000_000))
+              return json.loads(get("https://pypi.org/pypi/" + path + "/json", "pypi.org", 20_000_000))
 
-          for name, specified in (("pikepdf", "10.19.0"), ("Pillow", ""), ("lxml", ""), ("packaging", "")):
+          for name, specified in (("pikepdf", "10.19.0"), ("Pillow", "13.0.0"), ("lxml", "6.2.1"), ("packaging", "26.4")):
               version = specified or pypi(name)["info"]["version"]
               release = pypi(f"{name}/{version}")
               info = release["info"]
               print("RELEASE", json.dumps([name, version, info["requires_python"],
-                    info["requires_dist"], [item["id"] for item in release["vulnerabilities"]]]))
+                    info["requires_dist"], [[item["id"], item["aliases"], item["fixed_in"], item["link"]] for item in release["vulnerabilities"]]]))
               candidates = []
               for item in release["urls"]:
                   filename = item["filename"]
@@ -72,13 +72,13 @@ jobs:
                   with zipfile.ZipFile(io.BytesIO(data)) as wheel:
                       members = wheel.namelist()
                       native = [m for m in members if ".libs/" in m and not m.endswith("/")]
-                      licences = [m for m in members if "/licenses/" in m and not m.endswith("/")]
+                      licences = [m for m in members if re.search(r"license|copying|notice|sboms", m, re.I) and not m.endswith("/")]
                       print("WHEEL", json.dumps([name, arch, floor, filename, len(data), digest, url, native, licences]))
                       for sbom in (m for m in members if m.endswith("auditwheel.cdx.json")):
                           manifest = json.loads(wheel.read(sbom))
                           print("SBOM", json.dumps([name, arch, [[c.get("name"), c.get("version")]
                                 for c in manifest.get("components", [])]]))
-          for repo in ("pikepdf/pikepdf", "qpdf/qpdf"):
+          for repo in ("pikepdf/pikepdf", "qpdf/qpdf", "python-pillow/Pillow", "lxml/lxml", "pypa/packaging"):
               try:
                   entries = json.loads(get(f"https://api.github.com/repos/{repo}/security-advisories?per_page=30",
                                            "api.github.com", 600_000))
