@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T109-signing-deployment-compatibility |
 | Base | milestone/M4 |
 | Depends on | T64, T87, T88, T102 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #495. Correct the default, beta and streaming Vercel limits and preserve the T64 journal acknowledgment under lock.
 
 - changes_requested — Fix 1 assigned at e920453. Fix 1. Resolve both blockers and account for the complete Vault upload request in the maximum-source test.
+
+- in_review — PR #495 at cc4c9e4. Hosted run 52184205373 passed. Independent review assigned. Round 2 covers the Vercel upload and response limits, maximum Vault request and T64 transition timing.
