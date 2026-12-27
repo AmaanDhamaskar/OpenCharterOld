@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T26-contact-protection |
 | Base | milestone/M4 |
 | Depends on | T15 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate governance contact provenance from per-envelope routing.
+
+- in_progress — Protect exact authoritative director contact revisions separately from envelope delivery copies. Preserve mailbox spelling and reject duplicate director mailboxes.
