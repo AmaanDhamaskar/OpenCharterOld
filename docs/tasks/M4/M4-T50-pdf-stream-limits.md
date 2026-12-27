@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T50-pdf-stream-limits |
 | Base | milestone/M4 |
 | Depends on | T29, T39 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Enforce stream expansion budgets independently of PDF renderer behavior.
+
+- in_progress — Check all source streams against the validated snapshot. Require bounded plain and FlateDecode processing and exact compressed framing.
