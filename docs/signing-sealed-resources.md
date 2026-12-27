@@ -38,8 +38,9 @@ also requires structural validation and aggregate, page and render limits.
 1. Resolve the caller's live scope and committed audit before release. Resolve
    the expected profile, public parameters, tenant, envelope, immutable review,
    document order and source versions from authorized records. Verify the
-   immutable mapping of resource, purpose and exact ciphertext version. A
-   payload carries its format number, nonce and authenticated ciphertext only.
+   immutable mapping of resource, purpose and exact ciphertext version. The
+   frame and the original T20 payload carry the format number, nonce and
+   authenticated ciphertext. Resolve the remaining metadata independently.
 2. Resolve the candidate's exact attempt and slot before encryption. Pin the
    exact candidate ciphertext version to the committed manifest afterward.
    Use the pinned review, frozen event prefix, original send authorization and
@@ -53,6 +54,46 @@ also requires structural validation and aggregate, page and render limits.
    exact serialized issuance token and pinned leaf against the authenticated
    issuance receipt. Evaluate certificate trust separately.
    [Download verification](signing-pdf.md#bind-each-download-to-authorized-issuance)
+
+## Private storage frame
+
+The [profile 2 frame](decisions/0048-sealed-pdf-storage-frame.md) preserves
+the nonce and all the ciphertext bytes from `sealSharedPdf`, including its
+appended authentication tag. Call `encodeSealedPdfFrame` to obtain the exact
+bytes to upload and their `frameSha256`. Read or write only within the
+trusted remaining PDF-byte allowance and per-purpose limit, plus the fixed
+33-byte overhead. Supply the independently authorized purpose and remaining
+plaintext allowance to both frame helpers. The plaintext allowance includes
+the full `/Contents` token in a candidate or final PDF.
+
+For a [T65 sealed consent source](signing-consent-requirements.md), the
+private signing service resolves current authority and the immutable
+tenant-scoped upload, document, source version and ciphertext artifact
+version through the authoritative records. Apply `decodeSealedPdfFrame` to
+the bytes belonging to that upload and version. Use the SHA-256 digest of the
+complete frame, in database byte form, for the private
+`sealed_content_binding`. The ciphertext version is a separate, opaque
+identifier. Check both against the approved source and trusted upload
+metadata before use. Once recorded, a digest must come from that independent
+binding when comparing downloaded or staged bytes. A digest presented with
+the bytes cannot establish their approved identity. Use separate resource,
+version and frame digest bindings for every later artifact.
+
+After checking the exact frame digest, the authorized browser calls
+`openSharedPdf` with the decoded payload, separate public parameters and
+exact expected T20 context described above. Authenticate the authorized
+company, envelope and review revision, artifact purpose and resource,
+document and slot, source version and applicable attempt and receipt.
+A frame measurement establishes the identity of encrypted bytes. The
+private service has no browser key to authenticate the ciphertext or
+establish plaintext integrity. Validate the opened PDF and, for final
+artifacts, the covered bytes and issuance receipt as described above.
+Keep frame digests separate from plaintext PDF, covered-byte and issuance
+token digests. Keep ciphertext, frame digests, private identities and
+payload inputs out of diagnostics, Agent tools, extraction and search.
+
+The frame uses platform Web Crypto. It adds no dependencies or runtime
+settings. The code and documentation are AGPL-3.0-or-later.
 
 Keep private submissions and commitment openings in the independent
 signer-and-assembler key scope assigned to

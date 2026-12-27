@@ -2,16 +2,17 @@
 
 import { z } from "zod";
 import { boundedBytes, recordData } from "./browser-data.ts";
+import {
+  sharedPdfPayloadLimits,
+  sharedPdfVersion,
+} from "./shared-pdf-profile.ts";
 
 const version = 1;
-const sharedPdfVersion = 2;
 const iterations = 600_000;
 const saltBytes = 16;
 const nonceBytes = 12;
 const tagBytes = 16;
 const maxPayloadBytes = 16 * 1024 * 1024;
-const maxSourcePdfBytes = Math.min(8 * 1024 * 1024, maxPayloadBytes);
-const maxOutputPdfBytes = Math.min(16 * 1024 * 1024, maxPayloadBytes);
 const minPassphraseBytes = 20;
 const maxPassphraseBytes = 1_024;
 const utf8 = new TextEncoder();
@@ -187,7 +188,7 @@ function prepareSharedPdfContext(
     additionalData: utf8.encode(
       `opencharter:sealed-envelope:payload:${sharedPdfVersion}:${identity}:${artifact}${attempt}${receipt}`,
     ),
-    maxBytes: purpose === "document" ? maxSourcePdfBytes : maxOutputPdfBytes,
+    maxBytes: Math.min(sharedPdfPayloadLimits[purpose], maxPayloadBytes),
   };
 }
 
