@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T98-signing-delivery-protocol |
 | Base | milestone/M4 |
 | Depends on | T12, T13, T34, T35, T36, T42, T77, T88, T95 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #493 at 515465d. Hosted run 52184937127 passed. Independent review assigned. Round 3 verifies SMTP 235 with the custom authentication hook before submission. Activation remains disabled.
 
 - in_review — APPROVE. Hosted run 52184937127 passed. Round 3 approved. Require a separate pinned attempt authorization, verified SMTP profile and exact relay evidence. Preserve unknown handoffs without retry.
+
+- done — PR #493 squash-merged at df2c30d. Round 3 approved. Require a separate pinned attempt authorization, verified SMTP profile and exact relay evidence. Preserve unknown handoffs without retry.
