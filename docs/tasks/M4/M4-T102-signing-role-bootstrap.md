@@ -16,7 +16,7 @@ Establish a least-privilege route to one verified transaction context without wi
 
 ## Scope
 
-Only rollback-isolated qualification SQL in supabase/tests/ and docs/signing-role-qualification.md. No persistent roles, real login credentials, production command functions, migrations, service activation, policy changes to existing tables, cluster-wide setting changes or grants to existing roles. Do not reset, drop or truncate. Use synthetic private fixtures only.
+Only rollback-isolated qualification SQL in supabase/tests/ and docs/signing-role-qualification.md. If the ordinary Supabase runner cannot exercise the full fixture, also allow the minimum separate invocation of that same SQL in scripts/db/ and .github/workflows/verify.yml on the existing pinned, disposable, network-free PostgreSQL race image. Use its standard local initdb harness with synthetic NOLOGIN counterparts for platform roles. Require the complete fixture to run and roll back there, fail CI on a skip or failure there, and leave the ordinary Supabase ACL inventory and precise limitation visible. Preserve all existing checks. No persistent roles, real login credentials, production command functions, migrations, service activation, policy changes to existing tables, cluster-wide setting changes or grants to existing roles. Do not reset, drop or truncate. Use synthetic private fixtures only.
 
 ## May touch
 
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Prove the protected transaction context and inspect inherited privileges before provisioning real service grants.
 
 - in_progress — Prove the T88 transaction context and inventory effective privileges in a rollback-only test with synthetic NOLOGIN roles.
+
+- in_progress — Ensure the synthetic lane proof actually runs in CI. If Supabase cannot simulate session users, use the existing network-free disposable PostgreSQL harness without changing Supabase privileges.
