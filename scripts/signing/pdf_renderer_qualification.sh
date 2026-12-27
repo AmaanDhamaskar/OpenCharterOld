@@ -36,50 +36,8 @@ if ! timeout --kill-after=10s 360s prlimit --fsize=2097152:2097152 -- \
   exit 1
 fi
 
-grep -Eo 'Debian release (debian/trixie(-updates)?|debian-security/trixie-security) [0-9a-f]{64} prlimit --fsize=16384:16384 -- \
-    docker run --rm --cidfile "$scratch/cid" --pull=never --log-driver none \
-    --network none --ipc none --cgroupns private --read-only --user 65532:65532 \
-    --cap-drop ALL --security-opt no-new-privileges=true \
-    --pids-limit 24 --memory 512m --memory-swap 512m --cpus 1 \
-    --ulimit cpu=12:12 --ulimit fsize=1048576:1048576 --ulimit nofile=64:64 --ulimit core=0:0 \
-    --tmpfs /tmp:rw,nosuid,nodev,noexec,mode=0700,uid=65532,gid=65532,size=16m \
-    "$(cat "$scratch/iid")" >"$scratch/probe.log" 2>&1; then
-  grep -Ex 'Renderer check failed \([a-z_]+\)\.' "$scratch/probe.log" >&2 ||
-    case "$(cat "$scratch/probe.log")" in
-      *'Permission denied'*) printf '%s\n' 'Offline renderer runtime permissions failed.' >&2 ;;
-      *'exec format error'*) printf '%s\n' 'Offline renderer executable does not match the native architecture.' >&2 ;;
-      *'No such file or directory'*) printf '%s\n' 'Offline renderer executable or dynamic loader was absent.' >&2 ;;
-      *'unknown flag'* | *'invalid argument'*) printf '%s\n' 'Docker rejected a required isolation option.' >&2 ;;
-      *) printf '%s\n' 'Offline renderer container failed to start or exceeded its deadline.' >&2 ;;
-    esac
-  exit 1
-fi
-grep -Ex 'Debian package (poppler-utils|poppler-data|fontconfig|fonts-urw-base35) [0-9A-Za-z.+:~-]+\.' "$scratch/probe.log"
-grep -Fx 'Offline renderer identity, limits, strict inspection, Base 14 text and RGB image controls passed.' "$scratch/probe.log"
-printf 'Qualified the offline renderer on native Linux %s.\n' "$architecture"
- "$scratch/build.log"
-grep -Eo 'Debian Poppler has trixie-security provenance\. prlimit --fsize=16384:16384 -- \
-    docker run --rm --cidfile "$scratch/cid" --pull=never --log-driver none \
-    --network none --ipc none --cgroupns private --read-only --user 65532:65532 \
-    --cap-drop ALL --security-opt no-new-privileges=true \
-    --pids-limit 24 --memory 512m --memory-swap 512m --cpus 1 \
-    --ulimit cpu=12:12 --ulimit fsize=1048576:1048576 --ulimit nofile=64:64 --ulimit core=0:0 \
-    --tmpfs /tmp:rw,nosuid,nodev,noexec,mode=0700,uid=65532,gid=65532,size=16m \
-    "$(cat "$scratch/iid")" >"$scratch/probe.log" 2>&1; then
-  grep -Ex 'Renderer check failed \([a-z_]+\)\.' "$scratch/probe.log" >&2 ||
-    case "$(cat "$scratch/probe.log")" in
-      *'Permission denied'*) printf '%s\n' 'Offline renderer runtime permissions failed.' >&2 ;;
-      *'exec format error'*) printf '%s\n' 'Offline renderer executable does not match the native architecture.' >&2 ;;
-      *'No such file or directory'*) printf '%s\n' 'Offline renderer executable or dynamic loader was absent.' >&2 ;;
-      *'unknown flag'* | *'invalid argument'*) printf '%s\n' 'Docker rejected a required isolation option.' >&2 ;;
-      *) printf '%s\n' 'Offline renderer container failed to start or exceeded its deadline.' >&2 ;;
-    esac
-  exit 1
-fi
-grep -Ex 'Debian package (poppler-utils|poppler-data|fontconfig|fonts-urw-base35) [0-9A-Za-z.+:~-]+\.' "$scratch/probe.log"
-grep -Fx 'Offline renderer identity, limits, strict inspection, Base 14 text and RGB image controls passed.' "$scratch/probe.log"
-printf 'Qualified the offline renderer on native Linux %s.\n' "$architecture"
- "$scratch/build.log" || true
+grep -Eo 'Debian release (debian/trixie(-updates)?|debian-security/trixie-security) [0-9a-f]{64}$' "$scratch/build.log"
+grep -Eo 'Debian Poppler has trixie-security provenance\.$' "$scratch/build.log" || true
 
 if ! timeout --kill-after=5s 60s prlimit --fsize=16384:16384 -- \
     docker run --rm --cidfile "$scratch/cid" --pull=never --log-driver none \
