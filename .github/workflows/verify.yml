@@ -139,3 +139,19 @@ jobs:
       - name: Qualify detached CMS and verify it in a keyless process
         timeout-minutes: 3
         run: python3 -I scripts/signing/test-cms-qualification.py "$RUNNER_TEMP/opencharter-openssl"
+
+  pdfbox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Qualify the pinned keyless PDFBox runtime
+        timeout-minutes: 5
+        run: python3 -I scripts/signing/pdfbox_runtime.py --javac "$JAVA_HOME_21_X64/bin/javac" --work-parent "$RUNNER_TEMP"
+      - name: Test PDFBox runtime failure handling
+        timeout-minutes: 1
+        run: python3 -I scripts/signing/test-pdfbox-runtime.py
