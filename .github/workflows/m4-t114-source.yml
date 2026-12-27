@@ -19,7 +19,6 @@ jobs:
           ulimit -f 131072
           python3 -I - <<'PY'
           import fnmatch
-          import gzip
           import hashlib
           import lzma
           import os
@@ -138,12 +137,14 @@ jobs:
           def verify_source(work):
               base, matches = signed_index("main/source/Sources.xz", work)
               expect(len(matches) == 1 and matches[0].get("Package") == "poppler")
+              print("Located signed Poppler source version", VERSION, flush=True)
               source = matches[0]
               directory = source["Directory"]
               expect(re.fullmatch(r"pool/(?:updates/)?main/p/poppler", directory))
               dsc = None
-              for line in source["Checksums-Sha256"].splitlines():
+              for line in source["Checksums-Sha256"].strip().splitlines():
                   sha, count, name = line.split()
+                  print("Verifying source component", name, flush=True)
                   expect(re.fullmatch(r"poppler_[A-Za-z0-9.+~-]+(?:\.dsc|\.tar\.[a-z0-9]+)", name))
                   download(base + directory + "/" + name, work / name, 16 * 1024 * 1024,
                            sha, int(count))
