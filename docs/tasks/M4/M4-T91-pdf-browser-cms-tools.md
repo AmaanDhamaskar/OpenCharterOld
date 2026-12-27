@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T91-pdf-browser-cms-tools |
 | Base | milestone/M4 |
 | Depends on | T03, T37, T41, T90 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #494 at 691230c. Hosted run 52177716422 passed. Independent review assigned. Both native CMS jobs passed in run 52177716439. Qualify npm stable pkijs 4.0.1 with asn1js 4.1.0 as development inputs.
 
 - in_review — APPROVE. Hosted run 52177716422 passed. Round 1 approved. PKI.js 4.0.1 and ASN1.js 4.1.0 qualified as development dependencies. Packaged browser checks still required.
+
+- done — PR #494 squash-merged at 39d3002. Round 1 approved. PKI.js 4.0.1 and ASN1.js 4.1.0 qualified as development dependencies. Packaged browser checks still required.
