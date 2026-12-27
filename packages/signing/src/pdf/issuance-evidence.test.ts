@@ -267,6 +267,19 @@ describe.each(modes)("%s PDF issuance evidence", (mode) => {
   });
 });
 
+it.each(["receipt", "completion", "file"] as const)(
+  "rejects a sealed %s in standard issuance evidence",
+  (name) => {
+    const standard = projections("standard");
+    const sealed = projections("sealed");
+    const match = { issuanceBinding: "match", wholeFile: "match" };
+
+    expect(verify(standard)).toEqual(match);
+    expect(verify(sealed)).toEqual(match);
+    denies({ ...standard, [name]: sealed[name] });
+  },
+);
+
 it("rejects malformed projections with a fixed error", () => {
   const authorized = projections("sealed");
   let reads = 0;
