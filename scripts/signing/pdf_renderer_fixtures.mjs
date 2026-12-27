@@ -111,7 +111,11 @@ try {
   if (!admission.success) {
     throw new Error("invalid_synthetic_source");
   }
-  const handoff = createPdfInspectorHandoff(admission, projection, review.review);
+  const handoff = createPdfInspectorHandoff(
+    admission,
+    projection,
+    review.review,
+  );
   process.stdout.write(await handoff.nextFrame(0));
 } catch {
   process.stderr.write("pdf_renderer_fixture_unavailable\n");
