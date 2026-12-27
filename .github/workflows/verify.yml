@@ -5,6 +5,14 @@ on:
   push:
     branches: [main, "milestone/**"]
 
+concurrency:
+  group: >-
+    ${{ github.event_name == 'push' && github.run_attempt == '1' &&
+      startsWith(github.ref, 'refs/heads/milestone/') &&
+      format('opencharter-verify-milestone-push-{0}', github.ref) ||
+      format('opencharter-verify-run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
