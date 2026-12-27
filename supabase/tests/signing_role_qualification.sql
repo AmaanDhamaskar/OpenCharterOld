@@ -398,7 +398,7 @@ begin
     set local role oc_t102_execute;
     if oc_t102.in_scope(home, shared_selector, true)
       or oc_t102.in_scope(home, shared_selector, false)
-      or exists (select 1 from oc_t102.effect where company_id = home)
+      or exists (select 1 from oc_t102.effect where company_id = away and resource_id = shared_selector)
       or oc_t102.lock_parent(home, shared_selector)
     then
       raise exception 'Signing role qualification allowed access without a context';
@@ -483,10 +483,10 @@ begin
       null;
     end;
     set local session authorization default;
-    -- This separate negative control reaches the entry point without a protected company binding.
+    -- Use a fresh effect key so a duplicate cannot conceal a missing login check.
     grant execute on function oc_t102.accept(bytea) to oc_t102_other;
     set local session authorization oc_t102_other;
-    if oc_t102.accept(good_call) is distinct from 'denied' then
+    if oc_t102.accept(convert_to(failure_selector::text || '1', 'UTF8')) is distinct from 'denied' then
       raise exception 'Signing role qualification accepted a caller with no binding';
     end if;
     set local session authorization default;
