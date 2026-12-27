@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T98-signing-delivery-protocol |
 | Base | milestone/M4 |
 | Depends on | T12, T13, T34, T35, T36, T42, T77, T88, T95 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #493. Nodemailer forceAuth alone cannot prove an exact SMTP 235 acknowledgment.
 
 - changes_requested — Fix 2 assigned at a6ecc9b. Fix 2. Specify the supported way to require the RFC 4954 response on that connection, denial tests for other replies and safe disabled behavior pending qualification.
+
+- in_review — PR #493 at 515465d. Hosted run 52184937127 passed. Independent review assigned. Round 3 verifies SMTP 235 with the custom authentication hook before submission. Activation remains disabled.
