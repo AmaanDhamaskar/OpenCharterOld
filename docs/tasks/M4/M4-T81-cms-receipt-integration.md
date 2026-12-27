@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T81-cms-receipt-integration |
 | Base | milestone/M4 |
 | Depends on | T37, T41, T46, T63, T67 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #479. New launcher needs direct failure and cleanup controls. Missing whitespace case for a valid CMS inside a changed reservation.
 
 - changes_requested — Fix 1 assigned at 6c8746a. Exercise the actual launcher on success, diagnostic sentinel, timeout and overflow. Test whitespace inside the reservation preserving the valid decoded CMS with both readers.
+
+- in_review — PR #479 at 6117a94. Hosted run 52134562987 passed. Independent review assigned. Round 2. Direct launcher and noncanonical whitespace probes passed in both lanes of CMS run 52134562864.
