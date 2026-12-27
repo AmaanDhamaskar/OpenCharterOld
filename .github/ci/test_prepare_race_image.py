@@ -1,5 +1,6 @@
 """Test the verification queue and PostgreSQL race image preparation."""
 
+import json
 import re
 import subprocess
 import unittest
@@ -10,31 +11,65 @@ import prepare_race_image
 
 
 IMAGE = "public.ecr.aws/supabase/postgres:17.12.0.006"
+INDEX = "sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7"
+MANIFEST = "sha256:c90f14afa33a8e5f7c2c3be902446fec8b866be4e198abc535cf404e48a466aa"
+CONFIG = "sha256:cf266688908652a830fdfa3937d7a42777a34643f0432525976ff5ea2b1c20c1"
+ECR_REPOSITORY = "public.ecr.aws/supabase/postgres"
+ECR_IMAGE = f"{ECR_REPOSITORY}@{MANIFEST}"
+HUB_IMAGE = f"docker.io/supabase/postgres@{MANIFEST}"
+HUB_LOCAL_IMAGE = f"supabase/postgres@{MANIFEST}"
 RATE_LIMIT = b"Error response from daemon: toomanyrequests: Rate exceeded"
 UNAVAILABLE = b"unexpected response status: 503 Service Unavailable"
+MISSING = f"Error response from daemon: No such image: {IMAGE}\n".encode()
+UNVERIFIED = "The local PostgreSQL race image failed identity verification."
+TIMEOUT = "Preparing the pinned PostgreSQL race image timed out."
+PULL_FAILED = "Could not pull the pinned PostgreSQL race image."
 
 
-def docker_result(status, stderr=b""):
-    return subprocess.CompletedProcess(["docker"], status, stderr=stderr)
+def docker_result(status, stderr=b"", stdout=b""):
+    return subprocess.CompletedProcess(["docker"], status, stdout=stdout, stderr=stderr)
 
 
-def docker_call(action, timeout, stderr=subprocess.DEVNULL):
+def local_image(image_id=CONFIG, *, os="linux", architecture="amd64", repo_digests=None):
+    if repo_digests is None:
+        repo_digests = [ECR_IMAGE]
+    return docker_result(0, stdout=json.dumps([image_id, os, architecture, repo_digests]).encode())
+
+
+def docker_call(*args, timeout, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL):
     return call(
-        ["docker", "--host", "unix:///var/run/docker.sock", "image", action, IMAGE],
+        ["docker", "--host", "unix:///var/run/docker.sock", "image", *args],
         stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
+        stdout=stdout,
         stderr=stderr,
         timeout=timeout,
         check=False,
     )
 
 
-INSPECT = docker_call("inspect", 10)
-PULL = docker_call("pull", 90, subprocess.PIPE)
+def pull(source, timeout=90):
+    return docker_call(
+        "pull", "--platform", "linux/amd64", source, timeout=timeout, stderr=subprocess.PIPE
+    )
+
+
+INSPECT = docker_call(
+    "inspect",
+    "--format",
+    "[{{json .Id}},{{json .Os}},{{json .Architecture}},{{json .RepoDigests}}]",
+    IMAGE,
+    timeout=10,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+)
+TAG_ECR = docker_call("tag", ECR_IMAGE, IMAGE, timeout=10)
+TAG_HUB = docker_call("tag", HUB_IMAGE, IMAGE, timeout=10)
+NO_IMAGE = docker_result(1, MISSING)
+SUCCESS = docker_result(0)
 
 
 class PrepareRaceImageTests(unittest.TestCase):
-    def check_scenario(self, results, commands, waits, message=None, *, durations=None):
+    def check_scenario(self, results, commands, waits, message=None, *, durations=None, extra_jitter=0):
         now = 1000
         outcomes = iter(results)
         runtimes = iter(durations if durations is not None else [0] * len(results))
@@ -59,93 +94,181 @@ class PrepareRaceImageTests(unittest.TestCase):
             self.assertEqual(prepare_race_image.main(), message)
             self.assertEqual(run.call_args_list, commands)
             self.assertEqual(sleep.call_args_list, [call(wait) for wait in waits])
-            for jitter_call in jitter.call_args_list:
-                self.assertEqual(jitter_call, call(0, 3))
+            self.assertEqual(jitter.call_args_list, [call(0, 3)] * (len(waits) + extra_jitter))
 
-    def test_reuses_the_exact_local_image(self):
-        self.check_scenario([docker_result(0)], [INSPECT], [])
+    def test_reuses_an_exact_local_image_in_either_docker_store(self):
+        ecr_index = [f"{ECR_REPOSITORY}@{INDEX}"]
+        for metadata in (
+            local_image(),
+            local_image(MANIFEST),
+            local_image(repo_digests=ecr_index),
+            local_image(INDEX, repo_digests=ecr_index),
+            local_image(repo_digests=[HUB_LOCAL_IMAGE]),
+        ):
+            with self.subTest(metadata=metadata.stdout):
+                self.check_scenario([metadata], [INSPECT], [])
 
-    def test_recovers_after_three_transient_errors_then_checks_local_availability(self):
+    def test_rejects_a_stale_local_tag_without_pulling_or_retagging(self):
+        unknown = "sha256:" + "0" * 64
+        cases = (
+            local_image(image_id=unknown),
+            local_image(repo_digests=[f"{ECR_REPOSITORY}@{unknown}"]),
+            local_image(repo_digests=[f"unaffiliated.invalid/postgres@{MANIFEST}"]),
+            local_image(repo_digests=[]),
+            local_image(repo_digests=[None]),
+            local_image(architecture="arm64"),
+            local_image(os="windows"),
+            docker_result(0, stdout=b"malformed metadata"),
+        )
+        for metadata in cases:
+            with self.subTest(metadata=metadata.stdout):
+                self.check_scenario([metadata], [INSPECT], [], UNVERIFIED)
+
+    def test_docker_inspection_error_is_not_a_cache_miss(self):
+        self.check_scenario(
+            [docker_result(1, b"Cannot connect to the Docker daemon")],
+            [INSPECT],
+            [],
+            "Could not inspect the local PostgreSQL race image.",
+        )
+
+    def test_pulls_the_qualified_ecr_manifest_and_checks_the_named_reference(self):
+        self.check_scenario(
+            [NO_IMAGE, SUCCESS, SUCCESS, local_image()],
+            [INSPECT, pull(ECR_IMAGE), TAG_ECR, INSPECT],
+            [],
+        )
+
+    def test_uses_only_the_qualified_hub_digest_after_a_transient_ecr_error(self):
         self.check_scenario(
             [
-                docker_result(1),
+                NO_IMAGE,
+                docker_result(1, RATE_LIMIT),
+                SUCCESS,
+                SUCCESS,
+                local_image(repo_digests=[HUB_LOCAL_IMAGE]),
+            ],
+            [INSPECT, pull(ECR_IMAGE), pull(HUB_IMAGE), TAG_HUB, INSPECT],
+            [7],
+        )
+
+    def test_recovers_on_the_last_attempt_within_the_eight_call_budget(self):
+        self.check_scenario(
+            [
+                NO_IMAGE,
                 docker_result(1, RATE_LIMIT),
                 docker_result(1, b"HTTP status code 429"),
                 docker_result(1, UNAVAILABLE),
-                docker_result(0),
-                docker_result(0),
+                docker_result(1, b"502 Bad Gateway"),
+                SUCCESS,
+                SUCCESS,
+                local_image(),
             ],
-            [INSPECT, PULL, PULL, PULL, PULL, INSPECT],
-            [7, 12, 22],
+            [
+                INSPECT, pull(ECR_IMAGE), pull(HUB_IMAGE), pull(ECR_IMAGE),
+                pull(HUB_IMAGE), pull(ECR_IMAGE), TAG_ECR, INSPECT,
+            ],
+            [7, 12, 22, 42],
         )
 
-    def test_fails_when_retries_are_exhausted(self):
+    def test_fails_when_the_shared_attempt_budget_is_exhausted(self):
         self.check_scenario(
-            [docker_result(1)] + [docker_result(1, RATE_LIMIT)] * 6,
-            [INSPECT] + [PULL] * 6,
-            [7, 12, 22, 42, 42],
-            "Could not pull the pinned PostgreSQL race image after 6 attempts.",
+            [NO_IMAGE] + [docker_result(1, RATE_LIMIT)] * 5,
+            [INSPECT, pull(ECR_IMAGE), pull(HUB_IMAGE), pull(ECR_IMAGE), pull(HUB_IMAGE), pull(ECR_IMAGE)],
+            [7, 12, 22, 42],
+            "Could not pull the pinned PostgreSQL race image after 5 attempts.",
         )
 
     def test_stops_when_the_next_wait_would_consume_the_remaining_pull_budget(self):
         self.check_scenario(
-            [docker_result(1)] + [docker_result(1, UNAVAILABLE)] * 3,
-            [INSPECT] + [PULL] * 3,
+            [NO_IMAGE] + [docker_result(1, UNAVAILABLE)] * 3,
+            [INSPECT, pull(ECR_IMAGE), pull(HUB_IMAGE), pull(ECR_IMAGE)],
             [7, 12],
-            "Preparing the pinned PostgreSQL race image timed out.",
+            TIMEOUT,
             durations=[10, 90, 90, 90],
+            extra_jitter=1,
         )
 
-    def test_shortens_the_last_pull_to_reserve_time_for_local_verification(self):
+    def test_reserves_time_to_tag_and_verify_after_a_shortened_pull(self):
         self.check_scenario(
-            [docker_result(1)] + [docker_result(1, UNAVAILABLE)] * 3 + [docker_result(0), docker_result(0)],
-            [INSPECT, PULL, PULL, PULL, docker_call("pull", 9, subprocess.PIPE), INSPECT],
+            [NO_IMAGE] + [docker_result(1, UNAVAILABLE)] * 3
+            + [SUCCESS, SUCCESS, local_image(MANIFEST, repo_digests=[HUB_LOCAL_IMAGE])],
+            [
+                INSPECT, pull(ECR_IMAGE), pull(HUB_IMAGE), pull(ECR_IMAGE),
+                pull(HUB_IMAGE, 9), TAG_HUB, INSPECT,
+            ],
             [7, 12, 22],
-            durations=[10, 90, 90, 80, 9, 9],
+            durations=[10, 90, 90, 70, 9, 10, 9],
         )
 
-    def test_fails_if_inspection_completes_after_the_total_deadline(self):
+    def test_fails_if_final_inspection_completes_after_the_total_deadline(self):
         self.check_scenario(
-            [docker_result(1)] + [docker_result(1, UNAVAILABLE)] * 3 + [docker_result(0), docker_result(0)],
-            [INSPECT, PULL, PULL, PULL, docker_call("pull", 9, subprocess.PIPE), INSPECT],
+            [NO_IMAGE] + [docker_result(1, UNAVAILABLE)] * 3
+            + [SUCCESS, SUCCESS, local_image(MANIFEST, repo_digests=[HUB_LOCAL_IMAGE])],
+            [
+                INSPECT, pull(ECR_IMAGE), pull(HUB_IMAGE), pull(ECR_IMAGE),
+                pull(HUB_IMAGE, 9), TAG_HUB, INSPECT,
+            ],
             [7, 12, 22],
-            "Preparing the pinned PostgreSQL race image timed out.",
-            durations=[10, 90, 90, 80, 9, 11],
+            TIMEOUT,
+            durations=[10, 90, 90, 70, 9, 10, 11],
         )
 
-    def test_fails_when_the_image_is_missing_after_a_successful_pull(self):
+    def test_fails_if_the_digest_cannot_be_tagged(self):
         self.check_scenario(
-            [docker_result(1), docker_result(0), docker_result(1)],
-            [INSPECT, PULL, INSPECT],
+            [NO_IMAGE, SUCCESS, docker_result(1, b"synthetic sensitive detail")],
+            [INSPECT, pull(ECR_IMAGE), TAG_ECR],
             [],
-            "The pinned PostgreSQL race image was unavailable after the pull.",
+            "Could not name the pinned PostgreSQL race image for local use.",
         )
 
-    def test_fails_immediately_on_permanent_errors_with_a_fixed_diagnostic(self):
-        for error in (b"denied: synthetic credential detail", b"manifest unknown"):
+    def test_fails_if_the_named_reference_is_missing_or_mismatched_after_the_pull(self):
+        for inspection, message in (
+            (NO_IMAGE, "The pinned PostgreSQL race image was unavailable after the pull."),
+            (local_image(repo_digests=[f"{ECR_REPOSITORY}@sha256:{'0' * 64}"]), UNVERIFIED),
+            (local_image(image_id="sha256:" + "0" * 64), UNVERIFIED),
+        ):
+            with self.subTest(inspection=inspection, message=message):
+                self.check_scenario(
+                    [NO_IMAGE, SUCCESS, SUCCESS, inspection],
+                    [INSPECT, pull(ECR_IMAGE), TAG_ECR, INSPECT],
+                    [],
+                    message,
+                )
+
+    def test_fails_immediately_on_ecr_permanent_errors_with_a_fixed_diagnostic(self):
+        for error in (
+            b"denied: synthetic credential detail",
+            b"manifest unknown",
+            b"manifest unknown: unexpected response 503 Service Unavailable",
+        ):
             with self.subTest(error=error):
                 self.check_scenario(
-                    [docker_result(1), docker_result(1, error)],
-                    [INSPECT, PULL],
+                    [NO_IMAGE, docker_result(1, error)],
+                    [INSPECT, pull(ECR_IMAGE)],
                     [],
-                    "Could not pull the pinned PostgreSQL race image.",
+                    PULL_FAILED,
                 )
+
+    def test_fails_immediately_on_a_permanent_hub_error(self):
+        self.check_scenario(
+            [NO_IMAGE, docker_result(1, RATE_LIMIT), docker_result(1, b"403 Forbidden")],
+            [INSPECT, pull(ECR_IMAGE), pull(HUB_IMAGE)],
+            [7],
+            PULL_FAILED,
+        )
 
     def test_fails_closed_on_any_command_timeout(self):
         timed_out = subprocess.TimeoutExpired(["docker"], 10, stderr=b"synthetic registry output")
         cases = (
             ([timed_out], [INSPECT]),
-            ([docker_result(1), timed_out], [INSPECT, PULL]),
-            ([docker_result(1), docker_result(0), timed_out], [INSPECT, PULL, INSPECT]),
+            ([NO_IMAGE, timed_out], [INSPECT, pull(ECR_IMAGE)]),
+            ([NO_IMAGE, SUCCESS, timed_out], [INSPECT, pull(ECR_IMAGE), TAG_ECR]),
+            ([NO_IMAGE, SUCCESS, SUCCESS, timed_out], [INSPECT, pull(ECR_IMAGE), TAG_ECR, INSPECT]),
         )
         for results, commands in cases:
             with self.subTest(commands=commands):
-                self.check_scenario(
-                    results,
-                    commands,
-                    [],
-                    "Preparing the pinned PostgreSQL race image timed out.",
-                )
+                self.check_scenario(results, commands, [], TIMEOUT)
 
     def test_fails_closed_if_docker_cannot_be_started(self):
         self.check_scenario(
