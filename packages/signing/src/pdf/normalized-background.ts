@@ -170,12 +170,20 @@ function appendPage(
   const output = document.addPage([widthPoints, heightPoints]);
   output.setCropBox(0, 0, widthPoints, heightPoints);
   const imageRef = context.register(image);
+  const drawingRef = context.register(drawing);
   output.node.set(
     writer.PDFName.of("Resources"),
     context.obj({ XObject: { Bg: imageRef } }),
   );
-  output.node.set(writer.PDFName.of("Contents"), context.register(drawing));
-  return encodedBytes;
+  output.node.set(writer.PDFName.of("Contents"), drawingRef);
+  return {
+    encodedBytes,
+    pageObjectNumber: output.ref.objectNumber,
+    imageObjectNumber: imageRef.objectNumber,
+    drawingObjectNumber: drawingRef.objectNumber,
+    image: image.getContents(),
+    drawing: drawing.getContents(),
+  };
 }
 
 /** Build one fresh, owned writer document inside the isolated PDF job. */
@@ -229,6 +237,7 @@ export async function buildPdfBackground(
     const nextPage = await openRaster(source, signal);
     let remainingPixels = remainingSetPixels;
     let encodedBytes = 0;
+    const writtenPages: ReturnType<typeof appendPage>[] = [];
     for (const [index, page] of pages.entries()) {
       active(signal);
       if (encodedBytes >= encodedLimit) {
@@ -266,13 +275,15 @@ export async function buildPdfBackground(
       const rgb = takeRaster(handoff.rgb, byteLength);
       try {
         active(signal);
-        encodedBytes += appendPage(
+        const written = appendPage(
           writer,
           document,
           page,
           rgb,
           encodedLimit - encodedBytes,
         );
+        encodedBytes += written.encodedBytes;
+        writtenPages.push(written);
       } finally {
         rgb.fill(0);
       }
@@ -285,7 +296,12 @@ export async function buildPdfBackground(
     if (extra !== undefined) {
       throw new PdfBackgroundError("invalid_document");
     }
-    return Object.freeze({ document, encodedBytes, pageCount: pages.length });
+    return Object.freeze({
+      document,
+      encodedBytes,
+      pageCount: pages.length,
+      writtenPages: Object.freeze(writtenPages),
+    });
   } catch (error) {
     active(signal);
     if (error instanceof PdfBackgroundError) {
