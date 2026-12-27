@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #437 at 6d38b46. Hosted run 52034788500 passed. Independent review assigned. Check exact event, recipient, evidence and mode binding as well as ACL and RLS denials for each role.
 
 - changes_requested — Round 1 on PR #437. Two eligible events can carry the same T15 context. The first inserted projection could select the wrong event.
+
+- changes_requested — Fix 1 assigned at 6d38b46. Reject ambiguous attachment regardless of insertion order, keep existing journal semantics and add reversed-order coverage under the correct lock.
