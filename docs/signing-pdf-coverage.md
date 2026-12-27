@@ -56,7 +56,8 @@ bindings under the [download contract](signing-pdf.md#bind-each-download-to-auth
 Compare the complete file hash independently with the completion record.
 
 Coverage failures return fixed codes for verification failure, processing limits and
-unavailable processing. Keep PDF bytes, offsets, digests and errors with input details
-inside the isolated job. Web Crypto requires a secure browser context. This change adds
-zero settings or dependencies. The implementation and its synthetic tests use the
+unavailable processing. Keep PDF bytes, offsets, digests and input details out of
+logs, traces and crash reports. Release only the bindings required by an authorized
+downstream operation. Web Crypto requires a secure browser context. This change adds zero
+settings or dependencies. The implementation and its synthetic tests use the
 repository's AGPL-3.0-or-later licence.

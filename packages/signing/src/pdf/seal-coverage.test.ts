@@ -21,7 +21,9 @@ const otherDer = Uint8Array.of(0x30, 0x03, 0x04, 0x01, 0xcd);
 const rangeSlot = "!".repeat(80);
 const catalog = "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>";
 const form = "<< /Fields [6 0 R] /SigFlags 3 >>";
-const field = "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Seal) /V 7 0 R >>";
+const field =
+  "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Seal)" +
+  " /Rect [0 0 0 0] /P 3 0 R /V 7 0 R >>";
 const content = "q Q\n% marker A";
 
 type Span = { start: number; end: number };
