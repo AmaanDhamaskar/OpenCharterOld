@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T78-review-assignment-commitment |
 | Base | milestone/M4 |
 | Depends on | T09, T16, T21, T22, T29 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Define one reproducible plan projection for the full review digest.
 
 - in_progress — Bind reviewed routing, exact assignments, protected contact versions, document access and placement facts for T79.
+
+- in_review — PR #473 at ee4b5a0. Hosted run 52112007035 passed. Independent review assigned. Review the versioned ordered encoding and correspondence to T09, T21 and T22.
