@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T76-pdf-standard-render |
 | Base | milestone/M4 |
 | Depends on | T75 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Turn admitted pages into bounded, independently checked RGB output.
+
+- in_progress — Rasterize only the exact T75-checked synthetic source one page at a time. Require T48 agreement and strict diagnostics in both native jobs.
