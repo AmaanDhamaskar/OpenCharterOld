@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Verify real distinct same-leaf issuances, independent coverage, scoped matching receipts and failure controls on both native architectures.
 
 - in_progress — PR #479. The full-history scanner flagged a synthetic hexadecimal alphabet. Preserve original commit ed5f655396d8d51dcd32aed922ca5c306ef5b3c7 on 2009713 and amend only the alphabet check with an exact task-branch lease. Scanner rules remain unchanged.
+
+- in_progress — PR #479. Compared all eight files after the task-branch amendment at c073652d25ce73972b4f00fdb1a521c05918154a. Only the synthetic C fixture changed to equivalent hexadecimal range checks. Full-history scan 161191664568 passed without exemptions. Continue qualification.
