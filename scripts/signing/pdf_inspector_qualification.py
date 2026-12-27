@@ -277,10 +277,12 @@ def qualify_pillow(python, work):
     font_libraries = re.findall(needed, read_elf("--dynamic", imaging_ft))
     if any(b"libraqm" in library or b"libfribidi" in library for library in font_libraries):
         raise QualificationFailure("Pillow directly links a separate Raqm or FriBiDi library.")
+    # Check local as well as exported definitions in the repaired wheel.
     symbols = {
         fields[-1]
-        for line in read_elf("--dyn-syms", imaging_ft).splitlines()
-        if len(fields := line.split()) >= 8 and fields[-2] != b"UND"
+        for line in read_elf("--symbols", imaging_ft).splitlines()
+        if len(fields := line.split()) >= 8
+        and fields[3] == b"FUNC" and fields[6].isdigit()
     }
     if not {b"raqm_version_string", b"load_fribidi"} <= symbols:
         raise QualificationFailure("Pillow's compiled Raqm or FriBiDi loader symbol is missing.")
