@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T75-pdf-inspector-agreement |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T94, T99 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Verify pikepdf interpretation against the exact frame emitted by T94.
 
 - todo — T99 owns frame validation and synthetic transport. T75 must compare every decoded fact to an independent reading of the actual PDF.
+
+- in_progress — Compare T99 facts with an independent pikepdf reading of the actual PDF in both native offline lanes. Keep rendering disabled.
