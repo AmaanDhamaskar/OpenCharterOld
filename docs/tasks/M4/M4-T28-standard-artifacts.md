@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T28-standard-artifacts |
 | Base | milestone/M4 |
-| Depends on | T07, T11 |
+| Depends on | T07, T11, T29 |
 | Requirements | SIG-1, SIG-4, SIG-6, SIG-9 |
 | Security-sensitive | yes |
 
@@ -28,7 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Introduce the normalized-pdf and seal-candidate purposes for one exact standard resource per version. Preserve the existing input, field, certificate, private metadata and sealed-pdf authentication domains. Bind tenant, envelope, immutable review GUID, key version and resource. Require caller-supplied authorized context. Keep payloads size-bounded before decoding or allocation.
+- [ ] Introduce the normalized-pdf and seal-candidate purposes for one exact standard resource per version. Preserve the existing input, field, certificate, private metadata and sealed-pdf authentication domains. Bind tenant, envelope, immutable review GUID, key version and resource. Require caller-supplied authorized context. Use the T29 standard output cap for both added PDF purposes and check agreement with the existing PDF limits. Keep payloads size-bounded before decoding or allocation.
 - [ ] Test round trips and rejected substitutions across every PDF purpose even with coincident IDs, wrong key, changed version, mode, company, purpose, review and resource, malformed encoding, upper bounds and recovery of existing format data. Use shared encryption and safe diagnostics.
 - [ ] Document the independently checked mapping to document, version, slot, attempt and receipt, live access controls, aggregate byte caps and required cleanup. Keep generated bitmaps transient.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Implement the standard counterparts to T20 for reviewed and candidate bytes.
+
+- todo — Use the same measured output ceilings for standard storage and PDF preparation.
