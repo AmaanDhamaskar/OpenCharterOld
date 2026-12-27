@@ -63,6 +63,85 @@ def fetch(url, target, size, digest, *, release=False):
             raise QualificationFailure(f"Pinned {target.name} integrity check failed.")
 
 
+def measure_ubuntu_packages(work, architecture, qpdf):
+    import re
+    from pdf_inspector_qualification import READELF
+
+    packages = {
+        "libffi8": "libffi.so.8",
+        "libgnutls30": "libgnutls.so.30",
+        "libhogweed6": "libhogweed.so.6",
+        "libidn2-0": "libidn2.so.0",
+        "libjpeg-turbo8": "libjpeg.so.8",
+        "libnettle8": "libnettle.so.8",
+        "libp11-kit0": "libp11-kit.so.0",
+        "libtasn1-6": "libtasn1.so.6",
+        "libunistring2": "libunistring.so.2",
+    }
+    apt_arch = "arm64" if architecture == "aarch64" else "amd64"
+    snapshot = "https://snapshot.ubuntu.com/"
+    archives = ("ubuntu-ports", "ubuntu") if apt_arch == "arm64" else ("ubuntu",)
+    stamp = "20261220T230000Z"
+    apt_root = work / "apt"
+    apt_root.mkdir()
+    lists = apt_root / "lists"
+    lists.mkdir()
+    sources = apt_root / "sources.list"
+    options = [
+        "-o", f"Dir::Etc::sourcelist={sources}", "-o", "Dir::Etc::sourceparts=-",
+        "-o", f"Dir::State::lists={lists}", "-o", "Dir::State::status=/dev/null",
+        "-o", "Dir::Cache::pkgcache=", "-o", "Dir::Cache::srcpkgcache=",
+        "-o", "Acquire::Retries=1", "-o", "Acquire::https::Timeout=18",
+        "-o", "Acquire::Languages=none", "-o", "APT::Update::Error-Mode=any",
+    ]
+    for archive in archives:
+        url = f"{snapshot}{archive}/{stamp}/"
+        sources.write_text("".join(
+            f"deb [arch={apt_arch} check-valid-until=no signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] "
+            f"{url} {suite} main\n"
+            for suite in ("jammy", "jammy-updates", "jammy-security")
+        ), encoding="ascii")
+        result = run(
+            ["/usr/bin/apt-get", *options, "update"], apt_root,
+            "Ubuntu snapshot indexing did not complete.", seconds=100, offline=False, expected=(0, 100),
+        )
+        if result == 0:
+            break
+    else:
+        raise QualificationFailure("Official Ubuntu snapshot package indices unavailable.")
+
+    def build_id(path):
+        result = run([READELF, "-n", path], apt_root, "Ubuntu package build ID unavailable.", capture=True)
+        return re.search(rb"Build ID: ([0-9a-f]+)", result).group(1).decode("ascii")
+
+    for package, library in packages.items():
+        record = run(
+            ["/usr/bin/apt-cache", *options, "show", "--no-all-versions", package],
+            apt_root, "Ubuntu snapshot package metadata unavailable.", capture=True,
+        ).decode("ascii", errors="replace")
+        fields = dict(line.split(": ", 1) for line in record.splitlines() if re.match(r"^[A-Za-z0-9-]+: ", line))
+        path, size, sha = (fields[key] for key in ("Filename", "Size", "SHA256"))
+        if not re.fullmatch(r"pool/main/[A-Za-z0-9+./_~%-]+[.]deb", path):
+            raise QualificationFailure("Unexpected Ubuntu archive path.")
+        asset = apt_root / (package + ".deb")
+        fetch(url + path, asset, int(size), sha)
+        extracted = apt_root / package
+        run(["/usr/bin/dpkg-deb", "-x", asset, extracted], apt_root, "Ubuntu package extraction failed.")
+        matching = list(extracted.rglob(library))
+        if len(matching) != 1:
+            raise QualificationFailure("Ubuntu package library member unavailable.")
+        upstream_id = build_id(qpdf / "lib" / library)
+        package_id = build_id(matching[0])
+        copyright_file = extracted / "usr/share/doc" / package / "copyright"
+        data = copyright_file.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        print(
+            f"Renderer Ubuntu package {package} {fields['Version']} {size} {sha} {archive} "
+            f"{path} {upstream_id} {package_id} {len(data)} {digest}.",
+            flush=True,
+        )
+
+
 def stage(work, architecture):
     require_bounded_curl(work)
     revision, size, digest = DEBIAN[architecture]
@@ -86,6 +165,7 @@ def stage(work, architecture):
     qpdf = work / "qpdf"
     run(["/usr/bin/unzip", "-q", bundle, "-d", qpdf], work, "Pinned qpdf extraction failed.")
     bundle.unlink()
+    measure_ubuntu_packages(work, architecture, qpdf)
 
     size, digest = QPDF_APPIMAGE[architecture]
     appimage = work / "qpdf.AppImage"
