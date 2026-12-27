@@ -186,15 +186,17 @@ def smoke(javac, jre, jars, java_arch, work):
     jar_classpath = os.pathsep.join(map(str, jars))
     run_tool(
         [
-            javac, "-J-Xmx128m", "-J-XX:ActiveProcessorCount=2", "--release", "21", "-proc:none",
+            javac, "-J-Xmx128m", "-J-XX:ActiveProcessorCount=2", "-J-XX:-UsePerfData",
+            f"-J-Duser.home={work}", f"-J-Djava.io.tmpdir={work}", "--release", "21", "-proc:none",
             "-classpath", jar_classpath, "-sourcepath", str(classes), "-d", classes,
             DIRECTORY / "PdfBoxSmoke.java",
         ],
         work, 25, "PDFBox synthetic smoke compilation failed.",
     )
     command = [
-        jre / "bin/java", "-Xmx96m", "-XX:ActiveProcessorCount=2", "-XX:-CreateCoredumpOnCrash",
-        f"-XX:ErrorFile={work}/java-error-%p.log", f"-Djava.io.tmpdir={work}",
+        jre / "bin/java", "-Xmx96m", "-XX:ActiveProcessorCount=2", "-XX:-UsePerfData",
+        "-XX:-CreateCoredumpOnCrash", f"-XX:ErrorFile={work}/java-error-%p.log",
+        f"-Duser.home={work}", f"-Djava.io.tmpdir={work}",
         "-Djava.awt.headless=true", "-classpath", os.pathsep.join((str(classes), jar_classpath)),
         "PdfBoxSmoke", jre, JRE_VERSION, PDFBOX_VERSION,
     ]

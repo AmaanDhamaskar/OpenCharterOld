@@ -85,8 +85,8 @@ python3 -I scripts/signing/test-pdfbox-runtime.py
 The installer bounds HTTPS transfers and subprocess wall time. It stages in a
 private, disposable directory under `/tmp` by default. To use another directory
 outside the repository, supply the existing parent with `--work-parent`. The
-compiler and smoke run with an allowlisted environment and private working
-directory. Their output stays suppressed. An unsuccessful step or failed cleanup
+compiler and smoke run with an allowlisted environment and use private working,
+user home and temporary directories. JVM performance data files are disabled. Subprocess output stays suppressed. An unsuccessful step or failed cleanup
 returns failure. Negative controls cover unsupported hosts, absent tools,
 tampered downloads, unexpected classpath metadata, wrong JVM identity or JAR
 origin, child environment and timeout handling, and scratch cleanup.

@@ -31,7 +31,11 @@ final class PdfBoxSmoke {
         require("OpenJDK 64-Bit Server VM".equals(System.getProperty("java.vm.name")));
         require("Linux".equals(System.getProperty("os.name")));
         require(args[3].equals(System.getProperty("os.arch")));
-        require(Path.of(System.getProperty("java.home")).toRealPath().equals(Path.of(args[0])));
+        var jre = Path.of(args[0]);
+        require(Path.of(System.getProperty("java.home")).toRealPath().equals(jre));
+        var scratch = jre.getParent().getParent();
+        require(Path.of(System.getProperty("user.home")).equals(scratch));
+        require(Path.of(System.getProperty("java.io.tmpdir")).equals(scratch));
         requireOrigin(PDFParser.class, args[4]);
         requireOrigin(RandomAccessReadBuffer.class, args[5]);
         requireOrigin(BoundingBox.class, args[6]);
