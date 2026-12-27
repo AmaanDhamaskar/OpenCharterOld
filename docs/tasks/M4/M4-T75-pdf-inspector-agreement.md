@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T75-pdf-inspector-agreement |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T94, T99 |
@@ -71,3 +71,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I verified both paths at 258ff42. The serialized layout must establish the classic profile before native work and retain identity when pikepdf represents null as None. Reassign those two gaps on PR #484.
 
 - in_review — PR #484 at a57b94f. Hosted run 52156932653 passed. Independent review assigned. Round 4 covers preflight before native open and detached nulls. Inspector 52156932658 and CMS receipt 52156932736 passed on both architectures.
+
+- changes_requested — Round 4 on PR #484. The duplicate-key test now stops before native parsing and no longer demonstrates warning rejection.
