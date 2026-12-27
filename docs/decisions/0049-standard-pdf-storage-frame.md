@@ -2,8 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
 | Date | 2026-12-27 |
+| Decided by | Orchestrator after [M4-T70 review](../reviews/tasks/M4-T70.md) |
 | Proposed by | M4-T70 executor |
 | Task | [M4-T70](../tasks/M4/M4-T70-standard-pdf-frame.md) |
 
