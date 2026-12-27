@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T112-signing-code-receipts |
 | Base | milestone/M4 |
 | Depends on | T34, T35, T36, T42, T87, T88, T111 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Serialize after 05440. Record only the exact scoped worker outcome.
+
+- in_progress — Add migration 05450 for immutable scoped guest code outcomes without retaining credentials or conferring authority.
