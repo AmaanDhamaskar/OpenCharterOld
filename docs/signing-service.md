@@ -348,8 +348,8 @@ T87 to both binds, projections, errors, rollback and commit.
 ### Restricted guest metering and trigger access
 
 Keep the preflight owner read-only. For locked work use fixed functions
-with distinct `NOLOGIN`, `NOBYPASSRLS) owners for credential locking and
-metering, separate from the guest call login. The internal lookup
+with separate `NOLOGIN`, `NOSUPERUSER`, `NOBYPASSRLS` owners for credential
+locking and metering. The guest call login remains separate. The internal lookup
 resolves selectors as in preflight, then fixes the exact row keys in a
 protected context for locked reads. Grant the lock owner `SELECT`
 on the columns needed by its exact-key queries, including eligibility
