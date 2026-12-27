@@ -5,7 +5,6 @@ from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
 from io import BytesIO, StringIO
 import re
-import sys
 from zlib import compress
 
 from pdf_inspector_agreement import inspect_frame
@@ -165,21 +164,7 @@ def check_agreement(frame, ordinal, require):
     decoded = decode(BytesIO(frame), ordinal)
     diagnostics = StringIO()
     with redirect_stderr(diagnostics), redirect_stdout(diagnostics):
-        # Report only a source location from this module if a synthetic positive
-        # control fails. Exception values can contain PDF text.
-        result = []
-        def trace(call, event, _details):
-            if event == "exception" and call.f_code.co_filename.endswith("/pdf_inspector_agreement.py"):
-                if not result:
-                    source_call = call.f_back if call.f_code.co_name == "_require" else call
-                    result.append(source_call.f_lineno)
-            return trace
-        sys.settrace(trace)
-        try:
-            accepted = inspect(ShortReads(frame))
-        finally:
-            sys.settrace(None)
-        require(accepted == decoded.remaining, "agreement_positive" + "".join("_" + "".join("abcdefghij"[int(d)] for d in str(n)) for n in result))
+        require(inspect(ShortReads(frame)) == decoded.remaining, "agreement_positive")
         denied = "pdf_inspector_unavailable"
         for candidate in (frame[:-1], frame + b"\0", put(frame, 16, 8_388_609, 4), frame[:-1] + b"X"):
             require(inspect(BytesIO(candidate)) == denied, "agreement_transport")

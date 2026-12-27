@@ -446,7 +446,8 @@ def inspect_frame(
             warnings.simplefilter("error")
             with pikepdf.open(
                 BytesIO(frame.source), attempt_recovery=False, suppress_warnings=True,
-                conversion_mode="explicit",
+                # Preserve the serialized page tree and shadowed declarations.
+                inherit_page_attributes=False, conversion_mode="explicit",
             ) as pdf:
                 _require(not pdf.is_encrypted and not pdf.is_linearized and not pdf.get_warnings())
                 payloads = _check_xref(pdf, frame, body, xref, footer)

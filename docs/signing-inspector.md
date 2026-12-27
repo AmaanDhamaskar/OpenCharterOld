@@ -70,8 +70,9 @@ releasing the current frame. Discard the complete set if any slot fails.
 
 The check compares the single classic xref and serialized object envelopes
 against qpdf's live xref. It opens the same source bytes with recovery disabled
-and rejects encryption, linearization, parser warnings, syntax issues and
-objects outside the static profile. It walks the actual page tree, checks qpdf
+and preserves the serialized page tree by disabling qpdf's promotion of
+inherited attributes. It rejects encryption, linearization, parser warnings,
+syntax issues and objects outside the static profile. It walks the page tree, checks qpdf
 page order, resolves inherited boxes and resources and compares exact clipped
 geometry at 144 DPI. It checks ordered contents with repetitions, page-local
 font and image bindings using decoded name bytes, and every stream, including
@@ -87,8 +88,9 @@ Use the qualification workflow's existing configuration and pinned offline
 runtime. This check adds no dependencies or deployment settings. The new code
 and tests use AGPL-3.0-or-later.
 
-T61 remains responsible for authenticating the exact admitted snapshot and
-enforcing source, resource and drawing-operator limits. Keep the independent
+The trusted job must authenticate the selected source. T61 remains mandatory
+for exact snapshot admission and the source, resource and drawing-operator
+limits. Keep the independent
 renderer comparison and the deployment isolation, deadline and resource gates
 mandatory before drawing or releasing any standard output.
 
