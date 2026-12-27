@@ -120,6 +120,9 @@ describe("PDF stream admission", () => {
     "/Filter /FlateDecode /DecodeParms << >>",
     "/Filter [/FlateDecode] /DecodeParms [null]",
     "/DecodeParms null",
+    "/Filter /FlateDecode /DP << /Predictor 12 >>",
+    "/Filter [/FlateDecode] /D#50 [null]",
+    "/DP null",
   ])(
     "rejects an unsupported encoding on an unused stream (%s)",
     async (entries) => {
@@ -172,6 +175,53 @@ describe("PDF stream admission", () => {
       admit([flate(member), flate(member)], { limits: { decodedBytes: 5 } }),
     ).rejects.toMatchObject(fixedFailure("pdf_stream_limit"));
   });
+
+  it.each([16 * 1024, 64 * 1024])(
+    "enforces exact Flate work ceilings with %i-byte decoder output chunks",
+    async (chunkSize) => {
+      const payload = new Uint8Array(128 * 1024);
+      const encoded = deflateSync(payload);
+      expect(encoded.length).toBeLessThan(PDF_STREAM_CHUNK_BYTES);
+
+      const outputSizes: number[] = [];
+      class SizedDecoder {
+        readonly #stream = Duplex.toWeb(
+          createInflate({ chunkSize, rejectGarbageAfterEnd: true }).on(
+            "data",
+            (chunk: Uint8Array) => {
+              if (chunk.length > 2) {
+                outputSizes.push(chunk.length);
+              }
+            },
+          ),
+        );
+        readonly readable = this.#stream.readable;
+        readonly writable = this.#stream.writable;
+      }
+      vi.stubGlobal("DecompressionStream", SizedDecoder);
+
+      // Charge stream setup, one input chunk, raw bytes and two units per
+      // decoded byte. The document also charges for its four objects.
+      const workPerStream = 2 + encoded.length + 2 * payload.length;
+      const work = 4 + workPerStream;
+      const result = await admit([flate(encoded)], {
+        limits: { workPerStream, work },
+      });
+      expect(result.streams.get(4)).toEqual(payload);
+      expect(result.usage.work).toBe(work);
+      expect(outputSizes).toEqual(
+        Array.from({ length: payload.length / chunkSize }, () => chunkSize),
+      );
+      await expect(
+        admit([flate(encoded)], {
+          limits: { workPerStream: workPerStream - 1 },
+        }),
+      ).rejects.toMatchObject(fixedFailure("pdf_stream_limit"));
+      await expect(
+        admit([flate(encoded)], { limits: { work: work - 1 } }),
+      ).rejects.toMatchObject(fixedFailure("pdf_stream_limit"));
+    },
+  );
 
   const badChecksum = Buffer.from(member);
   badChecksum[badChecksum.length - 1] ^= 1;

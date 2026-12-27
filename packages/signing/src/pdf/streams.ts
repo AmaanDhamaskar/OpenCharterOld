@@ -53,7 +53,11 @@ function requireActive(signal?: AbortSignal) {
 }
 
 function isFlate(value: PdfValue): boolean {
-  if (value.kind !== "dictionary" || value.entries.has("DecodeParms")) {
+  if (
+    value.kind !== "dictionary" ||
+    value.entries.has("DecodeParms") ||
+    value.entries.has("DP")
+  ) {
     throw new PdfStreamError("invalid_pdf_stream");
   }
   const filter = value.entries.get("Filter")?.value;
@@ -288,14 +292,14 @@ export async function admitPdfStreams(
       };
 
       let decodedBytes = 0;
-      const account = (bytes: number, chunks: number) => {
+      const account = (bytes: number) => {
         if (
           bytes > limits.decodedBytesPerStream - decodedBytes ||
           bytes > limits.decodedBytes - usage.decodedBytes
         ) {
           throw new PdfStreamError("pdf_stream_limit");
         }
-        spendStream(2 * bytes + chunks);
+        spendStream(2 * bytes);
         decodedBytes += bytes;
         usage.decodedBytes += bytes;
       };
@@ -309,16 +313,17 @@ export async function admitPdfStreams(
           readChunk,
           (chunk) => {
             requireActive(signal);
+            // Bound native output handling independently of admission work.
             if (++outputChunks > outputChunksPerStream) {
               throw new PdfStreamError("pdf_stream_limit");
             }
-            account(chunk.length, 1);
+            account(chunk.length);
             parts.push(chunk);
           },
           signal,
         );
       } else {
-        account(end - start, 0);
+        account(end - start);
         for (
           let chunk = await readChunk();
           chunk !== undefined;
