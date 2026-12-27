@@ -1,0 +1,52 @@
+# 0046 Activate a qualified document seal certificate by deployment owner decision
+
+| Field | Value |
+| --- | --- |
+| Status | proposed |
+| Proposed by | M4-T64 executor |
+| Task | [M4-T64](../tasks/M4/M4-T64-certificate-activation-contract.md) |
+
+## Context
+
+SIG-6 permits a company to install its own document seal certificate. SIG-7 requires evidence
+for each completed PDF. Offline preparation and a successful CMS qualification establish a
+candidate's technical suitability. Selection is a deployment decision. A current workspace
+administrator separately authorizes the exact envelope to be sealed.
+
+## Decision
+
+Use an authenticated offline owner console and a dedicated, hardware-backed owner approval
+key pinned by deployment provisioning. Require affirmative confirmation of the qualified
+bundle, independently recorded leaf pin, exact company and deployment, document-seal purpose,
+expected predecessor and new history version. Import only the authenticated, time-bounded
+owner record through the deployment control service. Bind the approval to the exact qualification
+and record an append-only change receipt. Set up explicit per-company selections and keep the
+bundle and passphrase in separate deployment custody outside Supabase.
+
+Use one supervised issuer per deployment with an admission gate that drains or terminates its
+native children before an active certificate change. Serialize activation, replacement, retirement,
+revocation and publication through locked company-scoped primary state. Advance a monotonic
+generation on each change and keep an independent deployment checkpoint. Recheck the current
+generation, version and pin on each operation and at publication. Fence unfinished attempts when
+the selection changes. Verify completed exports against their historical leaf, exact issuance
+receipt and current export authority. Evaluate offline trust separately under the verifier's policy.
+
+## Relationship to prior decisions
+
+| Decision | Contract |
+| --- | --- |
+| [0027 Signing authority](0027-signing-boundaries.md) | Keep explicit send, consent and sealing decisions and company-scoped authority checks. Owner activation only enables a credential to be selected by the scoped issuer. |
+| [0028 PDF tools](0028-signing-pdf-tools.md) | Preserve the dedicated document key, common PDF coverage contract, private digest-only issuer and independent token, CMS and trust checks. |
+| [0033 Sealed finalization](0033-sealed-finalization.md) | Preserve exact candidate confirmation and separate administrator sealing approval. Rotation fences a pending attempt and its private partial results. Use fresh final confirmations and approval for a replacement attempt. |
+| [0039 Instance certificate](0039-instance-certificate.md) | Setup prepares the default self-signed candidate. The owner explicitly activates it under the same boundary as a qualified replacement. |
+| [0040 Bundle inspection](0040-bundle-inspection.md) | Authenticate and inspect the entire eligible PKCS#12 structure in the isolated native process before selecting the key. |
+| [0041 Certificate policy](0041-certificate-policy.md) | Re-evaluate the eligible key, path, time and leaf pin. Qualification includes the exact CMS reservation and is separate from both owner authorization and offline trust. |
+
+## Consequences
+
+Certificate access requires implementation and synthetic qualification of the
+[owner procedure and controls](../signing-activation.md#synthetic-qualification-before-enabling-access).
+The owner provisions the console, trust key, clocks, isolated issuer, control service and secret
+custody before any rollout. Any deployment that cannot fence key operations and enforce company
+scope leaves issuance disabled. This documentation changes no runtime configuration or licences
+and introduces no dependencies.

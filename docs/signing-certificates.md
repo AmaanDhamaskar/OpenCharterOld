@@ -2,7 +2,7 @@
 
 An operator can prepare a dedicated self-signed certificate for a deployment. A separate
 owner decision is required to select and activate a certificate. This setup command prepares
-material for that decision. See the [preparation decision](decisions/0039-instance-certificate.md),
+material for the proposed [offline owner activation procedure](signing-activation.md#owner-authorization). See the [preparation decision](decisions/0039-instance-certificate.md),
 the [seal certificate policy](decisions/0041-certificate-policy.md) and the
 [certificate replacement contract](signing-pdf.md#deployment-and-certificate-replacement).
 
