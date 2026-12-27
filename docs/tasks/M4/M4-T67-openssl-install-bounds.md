@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T67-openssl-install-bounds |
 | Base | milestone/M4 |
 | Depends on | T18, T57 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — The T57 review prompted a check of T18. The installer currently caps time only.
 
 - in_progress — Bound the release archive, checksum and local copy before extraction. Exercise the real pinned installation in CI.
+
+- in_review — PR #474 at f067d9c. Hosted run 52114943825 passed. Independent review assigned. Independently verify the real installer and the fixed failure controls for bounded downloads and local copies.
