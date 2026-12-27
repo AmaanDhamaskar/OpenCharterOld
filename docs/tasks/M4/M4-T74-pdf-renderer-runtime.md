@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T74-pdf-renderer-runtime |
 | Base | milestone/M4 |
 | Depends on | T73 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Qualify the offline synthetic renderer on both architectures. Keep T73 supply and release restrictions.
 
 - in_review — PR #472 at 96239da. Hosted run 52112183519 passed. Independent review assigned. Verify immutable Linux inputs and offline raster and failure controls on both architectures in run 52112183457.
+
+- changes_requested — Round 1 on PR #472. The copied qpdf archive needs a complete native inventory and notices. Text checks can miss a wrong glyph.
