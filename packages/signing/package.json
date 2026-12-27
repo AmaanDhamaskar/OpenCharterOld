@@ -18,6 +18,8 @@
   },
   "devDependencies": {
     "@cantoo/pdf-lib": "2.11.0",
-    "pdfjs-dist": "6.5.438"
+    "asn1js": "4.1.0",
+    "pdfjs-dist": "6.5.438",
+    "pkijs": "4.0.1"
   }
 }
