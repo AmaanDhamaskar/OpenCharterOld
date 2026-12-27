@@ -1,0 +1,508 @@
+-- Keep this suite's fixtures and temporary ACLs inside an independent rollback.
+create function pg_temp.assert_consent_review(p_ok boolean, p_case text)
+returns void language plpgsql as $$
+begin
+  if p_ok is distinct from true then
+    raise exception 'Consent review assertion failed: %', p_case;
+  end if;
+end;
+$$;
+
+create function pg_temp.deny_consent_review(
+  p_sql text, p_code text, p_case text, p_constraint text default null, p_message_prefix text default null
+)
+returns void language plpgsql as $$
+declare
+  failed_constraint text;
+  failure_message text;
+begin
+  execute p_sql;
+  raise exception 'Unexpected consent review success' using errcode = 'OC404';
+exception when others then
+  get stacked diagnostics failed_constraint = constraint_name, failure_message = message_text;
+  if sqlstate <> p_code
+    or (p_constraint is not null and failed_constraint is distinct from p_constraint)
+    or (p_message_prefix is not null and not starts_with(failure_message, p_message_prefix)) then
+    raise exception 'Consent review assertion failed: % (expected %, got %)', p_case, p_code, sqlstate;
+  end if;
+end;
+$$;
+
+create function pg_temp.consent_review_insert(p_binding jsonb)
+returns text language sql as $$
+  select format('insert into opencharter_private.governance_consent_review_links (%s) values (%s)',
+    string_agg(format('%I', key), ', ' order by key),
+    string_agg(format('%L', value), ', ' order by key))
+  from jsonb_each_text(p_binding);
+$$;
+
+create function pg_temp.consent_review_lookup(p_binding jsonb)
+returns text language sql as $$
+  select format('select * from opencharter_private.current_governance_consent_review_link(%L,%L,%L,%L,%L,%L)',
+    p_binding ->> 'company_id', p_binding ->> 'approval_id', p_binding ->> 'subject_id',
+    p_binding ->> 'approval_revision_id', p_binding ->> 'envelope_id', p_binding ->> 'review_revision_id');
+$$;
+
+create function pg_temp.consent_review_is_current(p_binding jsonb)
+returns boolean language plpgsql as $$
+declare
+  matched boolean;
+begin
+  execute format('select exists (%s)', pg_temp.consent_review_lookup(p_binding)) into matched;
+  return matched;
+end;
+$$;
+
+create function pg_temp.consent_review_fixture(
+  p_approval jsonb, p_documents uuid[], p_versions uuid[], p_routing text,
+  p_envelope uuid default null, p_revision_number integer default 1, p_recipients integer default 2,
+  p_purpose text default 'signing'
+)
+returns jsonb language plpgsql as $$
+declare
+  tenant uuid := (p_approval ->> 'company_id')::uuid;
+  envelope uuid := coalesce(p_envelope, gen_random_uuid());
+  revision uuid := gen_random_uuid();
+  signing_mode text := p_approval ->> 'mode';
+  assignments uuid[] := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
+  copies uuid[] := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
+  wrapped_value jsonb := jsonb_build_object('formatVersion', 1, 'nonce', repeat('A', 16),
+    'ciphertext', 'AA', 'tag', repeat('A', 22));
+begin
+  if p_envelope is null then
+    insert into opencharter_private.signing_envelopes (company_id, id, purpose, mode, key_version, wrapped_envelope_key)
+    values (tenant, envelope, p_purpose, signing_mode,
+      case when signing_mode = 'standard' then 1 end,
+      case when signing_mode = 'standard' then wrapped_value || jsonb_build_object('ciphertext', repeat('A', 43)) end);
+  end if;
+  insert into opencharter_private.signing_envelope_reviews
+    (company_id, envelope_id, id, revision_number, mode, review_commitment, sealed_key_parameters, recipient_routing)
+  values (tenant, envelope, revision, p_revision_number, signing_mode, decode(repeat('00', 32), 'hex'),
+    case when signing_mode = 'sealed' then jsonb_build_object('version', 1, 'iterations', 600000, 'salt', repeat('0', 32)) end,
+    p_routing);
+  insert into opencharter_private.signing_envelope_recipients
+    (company_id, envelope_id, review_revision_id, review_revision_number, assignment_id, principal_id,
+      contact_version_id, purpose, mode, role, routing, serial_slot, wrapped_delivery_contact)
+  select tenant, envelope, revision, p_revision_number, assignments[n], gen_random_uuid(), copies[n],
+    p_purpose, signing_mode, case when p_purpose = 'signing' then 'signer' else 'viewer' end,
+    p_routing, case when p_routing = 'serial' then n end, wrapped_value
+  from generate_series(1, p_recipients) as slots(n);
+  insert into opencharter_private.signing_envelope_documents
+    (company_id, envelope_id, review_revision_id, review_revision_number, document_id,
+      document_version_id, document_slot, page_count, purpose, mode)
+  select tenant, envelope, revision, p_revision_number, p_documents[n], p_versions[n], n, 1, p_purpose, signing_mode
+  from generate_subscripts(p_documents, 1) as slots(n);
+
+  update opencharter_private.signing_envelopes
+  set state = 'reviewed', current_review_revision_id = revision, current_review_revision_number = p_revision_number
+  where (company_id, id) = (tenant, envelope);
+
+  return p_approval || jsonb_build_object('envelope_id', envelope, 'review_revision_id', revision,
+    'review_revision_number', p_revision_number, 'first_assignment_id', assignments[1],
+    'second_assignment_id', assignments[2], 'first_delivery_contact_version_id', copies[1],
+    'second_delivery_contact_version_id', copies[2]);
+end;
+$$;
+
+do $$
+declare
+  home uuid := gen_random_uuid();
+  away uuid := gen_random_uuid();
+  home_author uuid := gen_random_uuid();
+  home_reviewer uuid := gen_random_uuid();
+  away_admin uuid := gen_random_uuid();
+  caller uuid := gen_random_uuid();
+  home_grant public.memberships;
+  reviewer_grant public.memberships;
+  away_grant public.memberships;
+  authority public.memberships;
+  reviewer public.memberships;
+  tenant uuid;
+  approval uuid;
+  subject uuid;
+  revision uuid;
+  document_ids uuid[];
+  version_ids uuid[];
+  home_documents uuid[] := array[gen_random_uuid(), gen_random_uuid()];
+  home_versions uuid[] := array[gen_random_uuid(), gen_random_uuid()];
+  evidence_docs uuid[] := array[gen_random_uuid(), gen_random_uuid()];
+  evidence_versions uuid[] := array[gen_random_uuid(), gen_random_uuid()];
+  sealed_documents uuid[] := array[gen_random_uuid()];
+  sealed_versions uuid[] := array[gen_random_uuid()];
+  people uuid[];
+  appointments uuid[];
+  contact_records uuid[];
+  contact_revisions uuid[];
+  term_version constant timestamptz := '2026-01-05 07:08:09.123456+00';
+  key_wrap jsonb := jsonb_build_object('formatVersion', 1, 'masterKeyVersion', 1, 'nonce', repeat('A', 16),
+    'ciphertext', repeat('A', 43), 'tag', repeat('A', 22));
+  payload jsonb := jsonb_build_object('formatVersion', 1, 'nonce', repeat('A', 16),
+    'ciphertext', 'AA', 'tag', repeat('A', 22));
+  commitment bytea := decode(repeat('ab', 32), 'hex');
+  source_mode text;
+  bound jsonb;
+  home_approval jsonb;
+  away_approval jsonb;
+  serial_review jsonb;
+  parallel_review jsonb;
+  negative_review jsonb;
+  new_review jsonb;
+  viewer_review jsonb;
+  access_review jsonb;
+  home_contact_row opencharter_private.signing_director_contact_revisions;
+  withdrawn_contact_id uuid := gen_random_uuid();
+  restored_contact_id uuid := gen_random_uuid();
+  link_table constant text := 'opencharter_private.governance_consent_review_links';
+  lookup_sig constant text :=
+    'opencharter_private.current_governance_consent_review_link(uuid, uuid, uuid, uuid, uuid, uuid)';
+  current_binding constant text := 'consent_review_current_binding';
+  probe_insert text;
+  probe_lookup text;
+  rls_phase boolean;
+  db_role text;
+  app_role text;
+  affected integer;
+begin
+  insert into auth.users (id, email, email_confirmed_at, is_anonymous)
+  select id, id::text || '@example.test', clock_timestamp(), false
+  from unnest(array[home_author, home_reviewer, away_admin, caller]) as accounts(id);
+  insert into public.companies (id, name)
+  values (home, 'Fictional Serial Consent'), (away, 'Fictional Parallel Consent');
+  insert into public.memberships (company_id, user_id, role) values (home, home_author, 'admin')
+    returning * into home_grant;
+  insert into public.memberships (company_id, user_id, role) values (home, home_reviewer, 'admin')
+    returning * into reviewer_grant;
+  insert into public.memberships (company_id, user_id, role) values (away, away_admin, 'admin')
+    returning * into away_grant;
+
+  foreach tenant in array array[home, away] loop
+    approval := gen_random_uuid();
+    subject := gen_random_uuid();
+    revision := gen_random_uuid();
+    people := array[gen_random_uuid(), gen_random_uuid()];
+    appointments := array[gen_random_uuid(), gen_random_uuid()];
+    contact_records := array[gen_random_uuid(), gen_random_uuid()];
+    contact_revisions := array[gen_random_uuid(), gen_random_uuid()];
+    authority := case when tenant = home then home_grant else away_grant end;
+    reviewer := case when tenant = home then reviewer_grant else away_grant end;
+    source_mode := case when tenant = home then 'standard' else 'sealed' end;
+    document_ids := case when tenant = home then home_documents else evidence_docs end;
+    version_ids := case when tenant = home then home_versions else evidence_versions end;
+
+    insert into public.company_keys (company_id, wrapped_key, created_by)
+    values (tenant, key_wrap, authority.user_id);
+    insert into public.documents (company_id, id, title, folder, workspace_scope, created_by)
+    select tenant, document_ids[n], 'Fictional Source', 'governance', 'governance', authority.user_id
+    from generate_series(1, 2) as slots(n);
+    insert into public.document_versions
+      (company_id, document_id, id, version_number, media_type, size_bytes, content_sha256, encrypted_payload, created_by)
+    select tenant, document_ids[n], version_ids[n], 1, 'application/pdf', 0, repeat('0', 64), payload || jsonb_build_object('ciphertext', ''), authority.user_id
+    from generate_series(1, 2) as slots(n);
+
+    insert into public.people (company_id, id, name, created_at, updated_at, created_by)
+    select tenant, people[n], 'Fictional Director ' || n, term_version, term_version, authority.user_id
+    from generate_series(1, 2) as slots(n);
+    insert into public.roles_held (company_id, id, person_id, kind, title, starts_on, created_at, updated_at, created_by)
+    select tenant, appointments[n], people[n], 'director', 'Fictional Director Term',
+      date '2020-01-01', term_version, term_version, authority.user_id
+    from generate_series(1, 2) as slots(n);
+    insert into opencharter_private.signing_director_contact_revisions
+      (company_id, person_id, contact_record_id, id, revision_number, actor_id, actor_membership_id,
+        actor_membership_updated_at, recorded_at, evidence_version_id, state, key_version, wrapped_mailbox)
+    select tenant, people[n], contact_records[n], contact_revisions[n], 1, authority.user_id, authority.id,
+      authority.updated_at, clock_timestamp(), version_ids[n], 'active', 1, payload
+    from generate_series(1, 2) as slots(n);
+
+    insert into opencharter_private.governance_consent_approval_revisions
+      (company_id, approval_id, subject_id, id, revision_number, state, content_commitment,
+        actor_id, actor_membership_id, actor_membership_updated_at)
+    values (tenant, approval, subject, revision, 1, 'pending', commitment,
+      authority.user_id, authority.id, authority.updated_at);
+    insert into opencharter_private.governance_consent_requirements
+      (company_id, approval_id, subject_id, revision_id, revision_number,
+        first_person_id, first_appointment_id, first_appointment_updated_at,
+        second_person_id, second_appointment_id, second_appointment_updated_at, source_mode, source_count)
+    values (tenant, approval, subject, revision, 1, people[1], appointments[1], term_version,
+      people[2], appointments[2], term_version, source_mode, case when tenant = home then 2 else 1 end);
+
+    bound := jsonb_build_object('company_id', tenant, 'approval_id', approval, 'subject_id', subject,
+      'approval_revision_id', revision, 'approval_revision_number', 1, 'mode', source_mode,
+      'reviewer_id', reviewer.user_id, 'reviewer_membership_id', reviewer.id,
+      'reviewer_membership_updated_at', reviewer.updated_at,
+      'first_person_id', people[1], 'first_contact_record_id', contact_records[1],
+      'first_contact_revision_id', contact_revisions[1], 'first_evidence_version_id', version_ids[1],
+      'second_person_id', people[2], 'second_contact_record_id', contact_records[2],
+      'second_contact_revision_id', contact_revisions[2], 'second_evidence_version_id', version_ids[2]);
+    if tenant = home then
+      home_approval := bound;
+    else
+      away_approval := bound;
+      insert into opencharter_private.governance_consent_sources
+        (company_id, revision_id, source_slot, source_mode, document_id, document_version_id,
+          sealed_upload_id, sealed_artifact_version_id, sealed_content_binding)
+      values (away, revision, 1, 'sealed', sealed_documents[1], sealed_versions[1],
+        gen_random_uuid(), gen_random_uuid(), commitment);
+    end if;
+  end loop;
+
+  serial_review := pg_temp.consent_review_fixture(home_approval, home_documents, home_versions, 'serial');
+  parallel_review := pg_temp.consent_review_fixture(away_approval, sealed_documents, sealed_versions, 'parallel');
+  execute pg_temp.consent_review_insert(parallel_review);
+  perform pg_temp.assert_consent_review(pg_temp.consent_review_is_current(parallel_review), 'sealed parallel review');
+  perform pg_temp.assert_consent_review(not pg_temp.consent_review_is_current(serial_review), 'unlinked review is unavailable');
+
+  insert into opencharter_private.governance_consent_sources
+    (company_id, revision_id, source_slot, source_mode, document_id, document_version_id)
+  values (home, (home_approval ->> 'approval_revision_id')::uuid, 1, 'standard', home_documents[1], home_versions[1]);
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(serial_review),
+    '23514', 'incomplete approved source set', current_binding);
+  insert into opencharter_private.governance_consent_sources
+    (company_id, revision_id, source_slot, source_mode, document_id, document_version_id)
+  values (home, (home_approval ->> 'approval_revision_id')::uuid, 2, 'standard', home_documents[2], home_versions[2]);
+
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(serial_review ||
+    jsonb_build_object('subject_id', away_approval ->> 'subject_id')), '23503', 'different consent subject',
+    'consent_review_approval_fkey');
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(serial_review ||
+    jsonb_build_object('approval_revision_id', gen_random_uuid())), '23503', 'missing declaration');
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(serial_review ||
+    jsonb_build_object('first_person_id', serial_review ->> 'second_person_id')),
+    '23503', 'one person cannot fill both requirements');
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(serial_review ||
+    jsonb_build_object('review_revision_id', parallel_review ->> 'review_revision_id')),
+    '23503', 'real review in another tenant');
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(serial_review ||
+    jsonb_build_object('first_contact_record_id', serial_review ->> 'second_contact_record_id',
+      'first_contact_revision_id', serial_review ->> 'second_contact_revision_id',
+      'first_evidence_version_id', serial_review ->> 'second_evidence_version_id')),
+    '23503', 'contact from the other required director', 'consent_review_first_contact_fkey');
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(serial_review ||
+    jsonb_build_object('first_evidence_version_id', serial_review ->> 'second_evidence_version_id')),
+    '23503', 'wrong contact evidence', 'consent_review_first_contact_fkey');
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(serial_review ||
+    jsonb_build_object('first_assignment_id', serial_review ->> 'second_assignment_id')),
+    '23514', 'same assignment cannot satisfy two directors', 'consent_review_distinct_assignments');
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(serial_review ||
+    jsonb_build_object('first_delivery_contact_version_id', serial_review ->> 'first_contact_revision_id')),
+    '23514', 'authoritative and delivery contacts are separate', 'consent_review_separate_contacts');
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(serial_review ||
+    jsonb_build_object('first_assignment_id', parallel_review ->> 'first_assignment_id',
+      'first_delivery_contact_version_id', parallel_review ->> 'first_delivery_contact_version_id')),
+    '23503', 'assignment from another review and tenant', 'consent_review_first_assignment_fkey');
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(serial_review ||
+    jsonb_build_object('reviewer_id', home_author)), '23514', 'reviewer cannot substitute another admin grant', current_binding);
+
+  viewer_review := pg_temp.consent_review_fixture(home_approval, home_documents, home_versions, 'parallel',
+    p_purpose => 'secure-send');
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(viewer_review),
+    '23503', 'viewer-only review', 'consent_review_envelope_fkey');
+  negative_review := pg_temp.consent_review_fixture(home_approval, home_documents, home_versions, 'serial',
+    p_recipients => 1);
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(negative_review),
+    '23503', 'missing signer assignment', 'consent_review_second_assignment_fkey');
+  negative_review := pg_temp.consent_review_fixture(home_approval, home_documents, home_versions, 'parallel',
+    p_recipients => 3);
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(negative_review),
+    '23514', 'additional signer assignment', current_binding);
+  negative_review := pg_temp.consent_review_fixture(home_approval, home_documents,
+    array[home_versions[1], gen_random_uuid()], 'parallel');
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(negative_review),
+    '23514', 'reviewed source version substitution', current_binding);
+
+  execute pg_temp.consent_review_insert(serial_review);
+  perform pg_temp.assert_consent_review(pg_temp.consent_review_is_current(serial_review), 'standard serial review');
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(serial_review), '23505', 'immutable review is linked once');
+  negative_review := pg_temp.consent_review_fixture(home_approval, home_documents, home_versions, 'parallel');
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(negative_review),
+    '23514', 'a second envelope cannot overlap the exact current binding', current_binding);
+
+  begin
+    insert into opencharter_private.signing_envelope_recipients
+      (company_id, envelope_id, review_revision_id, review_revision_number, assignment_id, principal_id,
+        contact_version_id, purpose, mode, role, routing, serial_slot, wrapped_delivery_contact)
+    values (home, (serial_review ->> 'envelope_id')::uuid, (serial_review ->> 'review_revision_id')::uuid, 1,
+      gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'signing', 'standard', 'signer', 'serial', 3, payload);
+    perform pg_temp.assert_consent_review(not pg_temp.consent_review_is_current(serial_review),
+      'an extra recipient added after linkage makes the whole review unavailable');
+    raise exception 'Roll back the extra recipient' using errcode = 'OC207';
+  exception when sqlstate 'OC207' then
+    null;
+  end;
+
+  select * into home_contact_row from opencharter_private.signing_director_contact_revisions
+  where (company_id, id) = (home, (home_approval ->> 'first_contact_revision_id')::uuid);
+  insert into opencharter_private.signing_director_contact_revisions
+    (company_id, person_id, contact_record_id, id, revision_number, predecessor_id, actor_id, actor_membership_id,
+      actor_membership_updated_at, recorded_at, evidence_version_id, state)
+  values (home, home_contact_row.person_id, home_contact_row.contact_record_id, withdrawn_contact_id, 2,
+    home_contact_row.id, home_grant.user_id, home_grant.id, home_grant.updated_at,
+    clock_timestamp(), home_contact_row.evidence_version_id, 'withdrawn');
+  perform pg_temp.assert_consent_review(not pg_temp.consent_review_is_current(serial_review), 'withdrawal invalidates the link');
+  new_review := pg_temp.consent_review_fixture(home_approval, home_documents, home_versions, 'parallel',
+    (serial_review ->> 'envelope_id')::uuid, 2);
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(new_review ||
+    jsonb_build_object('first_contact_revision_id', withdrawn_contact_id)), '23503', 'withdrawn contact is no active binding',
+    'consent_review_first_contact_fkey');
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(new_review),
+    '23514', 'historical active contact cannot be carried forward', current_binding);
+  insert into opencharter_private.signing_director_contact_revisions
+    (company_id, person_id, contact_record_id, id, revision_number, predecessor_id, actor_id, actor_membership_id,
+      actor_membership_updated_at, recorded_at, evidence_version_id, state, key_version, wrapped_mailbox)
+  values (home, home_contact_row.person_id, home_contact_row.contact_record_id, restored_contact_id, 3,
+    withdrawn_contact_id, home_grant.user_id, home_grant.id, home_grant.updated_at,
+    clock_timestamp(), home_contact_row.evidence_version_id, 'active', 1, payload);
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(new_review),
+    '23514', 're-establishment with the same payload does not revive an old binding', current_binding);
+
+  new_review := new_review || jsonb_build_object('first_contact_revision_id', restored_contact_id);
+  perform pg_temp.deny_consent_review(pg_temp.consent_review_insert(new_review ||
+    jsonb_build_object('first_assignment_id', serial_review ->> 'first_assignment_id',
+      'first_delivery_contact_version_id', serial_review ->> 'first_delivery_contact_version_id')),
+    '23503', 'prior review assignment cannot be carried forward', 'consent_review_first_assignment_fkey');
+  execute pg_temp.consent_review_insert(new_review);
+  perform pg_temp.assert_consent_review(pg_temp.consent_review_is_current(new_review)
+    and not pg_temp.consent_review_is_current(serial_review), 're-review requires and resolves fresh bindings');
+  perform pg_temp.assert_consent_review((select count(*) = 2 from opencharter_private.governance_consent_review_links
+    where company_id = home and first_contact_revision_id in (home_contact_row.id, restored_contact_id)),
+    'historical contact links are preserved through re-review');
+
+  access_review := pg_temp.consent_review_fixture(new_review, home_documents, home_versions, 'parallel',
+    (serial_review ->> 'envelope_id')::uuid, 3);
+  probe_insert := pg_temp.consent_review_insert(access_review);
+  probe_lookup := pg_temp.consent_review_lookup(access_review);
+  perform pg_temp.deny_consent_review(format('update %s set approval_revision_number = 3', link_table),
+    '55000', 'owner cannot update link history');
+  perform pg_temp.deny_consent_review(format('delete from %s', link_table),
+    '55000', 'owner cannot delete link history');
+  perform pg_temp.assert_consent_review((select count(*) = 2 from pg_catalog.pg_trigger
+    where tgrelid = link_table::regclass and not tgisinternal and tgenabled = 'A' and tgqual is null and tgnargs = 0
+      and tgfoid = 'opencharter_private.reject_history_mutation()'::regprocedure
+      and ((tgname = 'consent_review_links_keep_history' and tgtype = 1 + 2 + 8 + 16)
+        or (tgname = 'consent_review_links_keep_history_on_truncate' and tgtype = 2 + 32))),
+    'immutability trigger configuration');
+  perform pg_temp.assert_consent_review((select relrowsecurity
+    and not exists (select 1 from aclexplode(relacl) where grantee = 0)
+    from pg_catalog.pg_class where oid = link_table::regclass), 'RLS enabled and no PUBLIC ACL');
+  perform pg_temp.assert_consent_review((select array_agg(polcmd::text order by polcmd::text) = array['a','d','r','w']
+    from pg_catalog.pg_policy where polrelid = link_table::regclass and polpermissive and polroles = array[0::oid]
+      and case polcmd when 'a' then polqual is null else pg_get_expr(polqual, polrelid) = 'false' end
+      and case when polcmd in ('a','w') then pg_get_expr(polwithcheck, polrelid) = 'false' else polwithcheck is null end),
+    'four explicit denying policies');
+  perform pg_temp.assert_consent_review((select count(*) filter (where company_id = home) = 2
+      and count(*) filter (where company_id = away) = 1
+    from opencharter_private.governance_consent_review_links), 'populated owner controls in both tenants');
+
+  grant usage on schema opencharter_private to anon, authenticated, service_role, authenticator;
+  foreach rls_phase in array array[false, true] loop
+    if rls_phase then
+      grant select, insert, update, delete on opencharter_private.governance_consent_review_links
+        to anon, authenticated, authenticator;
+    end if;
+    for db_role in select rolname from pg_catalog.pg_roles
+      where rolname in ('anon', 'authenticated', 'service_role', 'authenticator')
+        and (not rls_phase or not rolbypassrls)
+    loop
+      if not rls_phase then
+        perform pg_temp.assert_consent_review(not has_table_privilege(db_role, link_table,
+          'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+          and not has_any_column_privilege(db_role, link_table, 'SELECT, INSERT, UPDATE, REFERENCES')
+          and not has_function_privilege(db_role, lookup_sig, 'EXECUTE')
+          and not has_function_privilege(db_role, 'opencharter_private.check_governance_consent_review_link()', 'EXECUTE'),
+          db_role || ' has no private ACLs');
+      end if;
+
+      for app_role in select unnest(case when db_role = 'authenticated'
+        then array['admin', 'member', 'counsel', 'finance', 'advisor', 'nonmember'] else array[db_role] end)
+      loop
+        if db_role = 'authenticated' then
+          if app_role = 'nonmember' then
+            delete from public.memberships where (company_id, user_id) = (home, caller);
+          else
+            insert into public.memberships (company_id, user_id, role) values (home, caller, app_role)
+            on conflict (company_id, user_id) do update set role = excluded.role;
+          end if;
+        end if;
+        perform set_config('request.jwt.claims', jsonb_build_object('role', db_role, 'sub', caller)::text, true);
+        execute format('set local role %I', db_role);
+        if db_role = 'authenticated' then
+          perform pg_temp.assert_consent_review(opencharter_private.has_role(home, array[app_role]) =
+            (app_role <> 'nonmember') and exists (select 1 from public.companies where id = home) = (app_role <> 'nonmember')
+            and not exists (select 1 from public.companies where id = away), app_role || ' membership control');
+        end if;
+        if rls_phase then
+          perform pg_temp.assert_consent_review(not exists (
+            select 1 from opencharter_private.governance_consent_review_links where company_id = home)
+            and not exists (select 1 from opencharter_private.governance_consent_review_links where company_id = away),
+            app_role || ' same- and other-tenant RLS reads');
+          perform pg_temp.deny_consent_review(probe_insert, '42501', app_role || ' RLS insert', null,
+            'new row violates row-level security policy');
+          update opencharter_private.governance_consent_review_links set approval_revision_number = 3;
+          get diagnostics affected = row_count;
+          perform pg_temp.assert_consent_review(affected = 0, app_role || ' RLS update');
+          delete from opencharter_private.governance_consent_review_links;
+          get diagnostics affected = row_count;
+          perform pg_temp.assert_consent_review(affected = 0, app_role || ' RLS delete');
+          perform set_config('request.jwt.claims', jsonb_build_object('role', 'service_role', 'sub', caller)::text, true);
+          perform pg_temp.assert_consent_review(not exists (
+            select 1 from opencharter_private.governance_consent_review_links), app_role || ' forged worker claim');
+          set local row_security = off;
+          perform pg_temp.deny_consent_review(format('select * from %s', link_table),
+            '42501', app_role || ' cannot disable RLS', null, 'query would be affected by row-level security policy');
+        else
+          perform pg_temp.deny_consent_review(format('select * from %s where company_id = %L', link_table, home),
+            '42501', app_role || ' same-tenant ACL read', null, 'permission denied for table');
+          perform pg_temp.deny_consent_review(format('select * from %s where company_id = %L', link_table, away),
+            '42501', app_role || ' other-tenant ACL read', null, 'permission denied for table');
+          perform pg_temp.deny_consent_review(probe_lookup, '42501', app_role || ' private lookup ACL', null,
+            'permission denied for function');
+          perform pg_temp.deny_consent_review(probe_insert, '42501', app_role || ' ACL insert', null,
+            'permission denied for table');
+          perform pg_temp.deny_consent_review(format('update %s set approval_revision_number = 3', link_table),
+            '42501', app_role || ' ACL update', null, 'permission denied for table');
+          perform pg_temp.deny_consent_review(format('delete from %s', link_table),
+            '42501', app_role || ' ACL delete', null, 'permission denied for table');
+        end if;
+        set local row_security = on;
+        reset role;
+      end loop;
+    end loop;
+  end loop;
+
+  execute probe_insert;
+  perform pg_temp.assert_consent_review(pg_temp.consent_review_is_current(access_review),
+    'owner control inserts and resolves the same complete review');
+  begin
+    update public.memberships set workspace_scopes = workspace_scopes
+      where (company_id, id) = (home, reviewer_grant.id);
+    perform pg_temp.assert_consent_review(not pg_temp.consent_review_is_current(access_review),
+      'unchanged reviewer role and scopes still require the exact grant version');
+    raise exception 'Roll back reviewer grant change' using errcode = 'OC208';
+  exception when sqlstate 'OC208' then
+    null;
+  end;
+  begin
+    update public.memberships set workspace_scopes = workspace_scopes
+      where (company_id, id) = (home, home_grant.id);
+    perform pg_temp.assert_consent_review(not pg_temp.consent_review_is_current(access_review),
+      'unchanged author role and scopes still require the exact grant version');
+    raise exception 'Roll back author grant change' using errcode = 'OC209';
+  exception when sqlstate 'OC209' then
+    null;
+  end;
+
+  insert into opencharter_private.governance_consent_approval_revisions
+    (company_id, approval_id, subject_id, id, revision_number, predecessor_id, state,
+      actor_id, actor_membership_id, actor_membership_updated_at)
+  values (home, (home_approval ->> 'approval_id')::uuid, (home_approval ->> 'subject_id')::uuid,
+    gen_random_uuid(), 2, (home_approval ->> 'approval_revision_id')::uuid, 'withdrawn',
+    home_grant.user_id, home_grant.id, home_grant.updated_at);
+  perform pg_temp.assert_consent_review(not pg_temp.consent_review_is_current(access_review)
+    and pg_temp.consent_review_is_current(parallel_review), 'approval withdrawal affects only the exact tenant and revision');
+  perform pg_temp.assert_consent_review((select count(*) = 4 from opencharter_private.governance_consent_review_links
+    where company_id in (home, away)), 'both tenants retain all review links in history');
+
+  raise exception 'Roll back consent review fixtures' using errcode = 'OC205';
+exception when sqlstate 'OC205' then
+  null;
+end;
+$$;
