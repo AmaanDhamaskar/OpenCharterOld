@@ -2,7 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
+| Date | 2026-12-27 |
+| Decided by | Orchestrator after [M4-T42 review](../reviews/tasks/M4-T42.md) |
 | Task | [M4-T42](../tasks/M4/M4-T42-guest-limits.md) |
 | Related | [ADR 0034](0034-guest-credentials.md), [guest storage contract](../signing-guest-storage.md#shared-challenge-limits) |
 
