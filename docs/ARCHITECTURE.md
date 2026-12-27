@@ -320,6 +320,9 @@ recovery steps. [M3 integration decision](decisions/0026-agent-integration.md) Â
   email-code verification, electronic consent and individual signature confirmation.
   Standard signing supports ordered and parallel assignments with scoped document access.
   Standard viewer-only secure send ends at audited viewing or download.
+- The proposed private signing service separates member, guest, provider and issuer calls.
+  Its direct PostgreSQL transactions recheck live authority and confirm commit before release.
+  [Signing service boundary](signing-service.md)
 - Sealed mode stays off by default. After individual signatures, freeze the signing event
   prefix and bind the candidates to it. Each required signer explicitly confirms the full
   pinned candidate set in an attempt-scoped verified session after their browser validates

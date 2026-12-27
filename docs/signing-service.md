@@ -1,0 +1,451 @@
+# Private signing service
+
+[Proposed decision 0059](decisions/0059-signing-service-authority.md) sets
+the implementation and qualification contract. Signing entry points and
+private SQL access remain disabled until qualified. Use only the built-in
+provider and leave sealed mode off by default.
+
+## Request and authority boundaries
+
+| Lane | Authenticated request | Allowed authority |
+| --- | --- | --- |
+| Member | Server-side web broker with a verified Supabase Auth session | Draft and authorized review reads; eligible administrator review, send/share, revoke, seal authorization or export. Each decision is explicit and separately recorded. |
+| Guest | Server-side web broker with the exact verified invitation, challenge or session | Only the requested action for the bound recipient, review, purpose and attempt. A viewer has no signing actions. |
+| Provider effect | Private delivery/finalizer process with its own workload identity | Claim, reconcile or complete persisted approved work under a lease fence. No authority to choose recipients, approve, sign as a person or post Equity. |
+| Certificate | Isolated issuer with its own workload identity and deployment-owner activated key | Issue or recover one exact slot of a currently fenced attempt. Accept only the committed, approved manifest and pinned certificate identity. |
+
+Use closed operation schemas on same-origin browser POSTs, including
+protected reads which record an audit. Verify the exact configured public
+Origin and Host and a server-issued, purpose-bound CSRF token tied to the
+member Auth session, guest session or pre-verification browser nonce.
+Keep GETs, prefetch and link scanners inert. Use the signing and viewer
+landing shells and scoped cookies in the
+[guest contract](signing.md#guest-credentials-and-evidence-privacy).
+Credentials travel in cookies or bounded private request bodies, never in
+URLs sent to the server. Require TLS, no redirects, no automatic retries,
+no shared caching and no credential, request or response capture.
+Return fixed failures without confirming whether another tenant's record exists.
+
+The broker forwards member and guest commands on separate private HTTPS
+routes. Require mutual TLS using the deployment CA, exact server DNS name
+and allowlisted broker certificate identity per route. Use distinct
+certificate identities and no browser listener for effect and issuer calls
+or completion callbacks. Verify both peers at the service boundary. Give
+each endpoint a fixed audience of permitted callers and methods. Strip
+browser-supplied identity, forwarding and internal authorization headers.
+Treat caller IDs, grants, approval flags, provider reports, PDF counts and
+hashes as inputs to check. The worker resolves their authoritative
+counterparts before using them. Install no signing routes, database logins,
+provider credentials or key access in the general worker or Agent process.
+
+- **Member authentication.** Use the same verified, non-anonymous user
+  for the cookie session and the exact forwarded bearer. At the worker,
+  verify that bearer via the configured Supabase Auth `getUser` endpoint
+  over verified TLS. Require the exact configured Auth issuer, audience
+  `authenticated`, role `authenticated`, valid `exp` and any `nbf`, a
+  UUID `sub` matching the Auth reply and a matching UUID `session_id`.
+  Require an explicitly non-anonymous Auth user and reject malformed or
+  conflicting anonymous claims. Obtain issuer configuration from the
+  deployment and compare after bearer verification. Never discover an
+  issuer from the bearer. Resolve the currently selected company from
+  verified workspace state. The database derives the actor from the
+  matching live Auth session and finds the exact current membership.
+  Never take tenant, user, grant or authority from browser headers or body.
+- **Member revocation.** After the company and exact grant locks, lock
+  the Auth user and session for share. Recheck account eligibility, session
+  owner,
+  session deadline, token deadline and signing revocation in a fresh
+  statement. Use user ID order for multiple Auth accounts and session ID
+  order within each user. Reject missing, deleted, banned or anonymous users and
+  absent, revoked or expired sessions. Coordinate the Auth lock order with
+  the installed Auth checkout and qualify sign-out, refresh, account
+  changes and auth time limits. Wire supported sign-out paths to revoke
+  the signing session by its verified UUID before clearing local cookies,
+  using the same Auth session lock for the durable revocation. Also
+  propagate Supabase logout. If remote revocation cannot be confirmed,
+  clear local cookies and report it as unconfirmed. Async work derives
+  from the recorded human decision and live authorizer grant and account,
+  as required by that operation, rather than an expired browser token.
+  A later member action or release always requires a live session.
+  [Equity account checks](equity-active-sessions.md) ·
+  [Existing sign-out behavior](agent-sign-out.md) ·
+  [Supabase Auth session deletion](https://github.com/supabase/auth/blob/v2.200.0/internal/models/sessions.go)
+- **Guest authentication.** Use a single-company deployment binding
+  initially and choose `sign`, `view` or `final-confirmation` from the
+  route and operation. The credential service checks the configured
+  company, expected purpose, key version, authenticated scope and expiry
+  before accepting an invitation. Locate a challenge or session only
+  within that company and verify the keyed verifier in its exact stored
+  scope. The purpose and pinned attempt serve as the guest audience.
+  Under lock compare the exact credential parents, attempt, mailbox,
+  lifecycle, live grant and deadline again. Keep the guest HMAC key
+  and raw credentials and codes in transient credential handling;
+  send only keyed verifiers and trusted scope to SQL.
+  [Guest credentials](decisions/0034-guest-credentials.md) ·
+  [Guest storage and budgets](signing-guest-storage.md)
+- **Effects and issuer.** Use a separate database login per lane and a
+  separate network identity for each process. Resolve operation, tenant,
+  authorization, exact participants and inputs from a committed work
+  reservation and an unexpired fenced claim. Never accept a submitted
+  mailbox, certificate or content digest as the effect target. The
+  deployment owner separately provisions and activates the certificate.
+  The issuer alone can open the bundle/key, receives only the approved
+  per-slot issuance inputs, and has no guest credential or envelope key.
+  Only authenticated standard processing opens standard PDFs. Keep
+  sealed plaintext and keys in the authorized browser.
+  [Provider contract](signing-provider.md) · [Certificate custody](signing-certificates.md#outputs-and-custody)
+
+## Database functions and physical sessions
+
+Provision four execute-only `LOGIN` roles, one per lane above. Grant
+`CONNECT` to the target database, `USAGE` on a private command schema
+outside Supabase's exposed schemas, and `EXECUTE` on that lane's
+operation-specific functions. Revoke default `PUBLIC` execution at
+creation. Give call logins no role membership, schema creation, database
+temp tables or direct relation privileges. Check effective grants via `PUBLIC` as well
+as explicit role grants. Existing browser,
+`authenticator`, `service_role` and general worker roles receive no grants.
+The deployment provisioner is separate from the four application logins.
+
+Each entry point is a `SECURITY DEFINER` function owned by its lane's
+`NOLOGIN`, `NOSUPERUSER`, `NOBYPASSRLS` executor. Give those owners
+only the needed column and helper privileges, no ownership of signing
+relations, no role assumption and no arbitrary SQL interface. Pin
+`search_path` to `pg_catalog, pg_temp` and schema-qualify all application
+objects. Give helpers only private execute grants. For locks on shared
+Record and Auth rows, isolate the narrowly scoped SQL helpers, including
+any UPDATE privilege required by PostgreSQL for a row lock, behind
+fixed queries. Give these helpers no generic mutation path.
+
+Establish a protected, transaction-local SQL authorization context through
+the fixed entry points. Bootstrap through restricted lookups for the
+server-selected company and exact Auth session, verified guest verifier,
+or committed work claim. Use the separately authenticated call login and
+checked operation to choose the bootstrap path and resolve live authority
+in the database. A login authenticates a trusted workload, which supplies
+only its verified session or capability proof. SQL resolves the actor,
+exact grant snapshots and effect scope from authoritative rows. Bootstrap returns only its exact
+row identities and eligibility outcome to the command. Use a
+private context record keyed by backend PID and current transaction ID,
+created and removed only through internal routines inside the same
+transaction. Include the resolved company, operation and allowed resource
+scope. Use that verified context in `USING` and `WITH CHECK` predicates.
+Reject absence and mismatches. Never derive RLS scope from a writable
+session GUC, HTTP claim or unverified payload. Enable and force RLS on
+signing tables, including any staging, context, work and receipt tables.
+Keep deny policies and append-only guards for existing roles and add
+only the executor policies and rights each operation needs. Qualify the
+bootstrap and context routines with the same least-privilege checks.
+[PostgreSQL 17 function security](https://www.postgresql.org/docs/17/sql-createfunction.html#SQL-CREATEFUNCTION-SECURITY) ·
+[Row security](https://www.postgresql.org/docs/17/ddl-rowsecurity.html) ·
+[Row lock privileges](https://www.postgresql.org/docs/17/sql-select.html#SQL-FOR-UPDATE-SHARE)
+
+For every lane, use a dedicated `pg.Client` on the direct primary
+endpoint with hostname and CA verification. Keep one physical connection
+through startup checks, `BEGIN ISOLATION LEVEL READ COMMITTED`, the command,
+and `COMMIT` or `ROLLBACK`. Bound concurrent connections per lane. Close
+the connection after each transaction in the initial rollout. Disallow
+PostgREST, Supavisor, PgBouncer and replica reads for this connection.
+Before the first private bind, verify the backend identity, effective
+login and role, `row_security = on`, writable primary, `fsync = on`,
+`synchronous_commit = on` and the DBA-set
+[T87 diagnostic profile](signing-sql-privacy.md#required-write-boundary).
+Apply finite lock, statement and idle-in-transaction timeouts. A missing
+or unqualified setting leaves the lane unavailable. Requalify any future
+connection reuse and verify the profile before each private transaction.
+[Supabase direct connections](https://supabase.com/docs/guides/database/connecting-to-postgres#direct-connection) ·
+[PostgreSQL 17 commit settings](https://www.postgresql.org/docs/17/runtime-config-wal.html#GUC-SYNCHRONOUS-COMMIT)
+
+Use a fixed, unnamed extended-protocol query with a single typed
+`bytea` argument. Pass an owned Node Buffer so the driver binds binary
+input without SQL literal formatting. Decode, validate and authorize
+inside an exception-protected PL/pgSQL subtransaction that includes all
+nested DML and immediate integrity checks. Force any future deferred
+checks inside that protected block before reporting success. T87 applies
+from Parse and Bind through `COMMIT`. In particular set both parameter
+log lengths to zero, `log_statement = none`, `log_duration = off`, both
+statement duration thresholds to `-1`, `log_transaction_sample_rate = 0`,
+`log_error_verbosity = terse`, `log_min_messages = panic` and
+`log_min_error_statement = panic`. Exclude unsafe SQL auditing and
+query-plan sinks, proxies, APM, process diagnostics and crash artifacts.
+Discard raw errors, notices, causes and result objects in diagnostics.
+Keep only fixed outcomes and bounded counters. Preserve the committed
+product audit. Check server settings and all enabled sinks rather than
+relying on fixed function messages. [PostgreSQL 17 protocol](https://www.postgresql.org/docs/17/protocol-flow.html#PROTOCOL-FLOW-EXT-QUERY) ·
+[Logging](https://www.postgresql.org/docs/17/runtime-config-logging.html) ·
+[Pinned bind serialization](https://github.com/brianc/node-postgres/blob/pg%408.23.1/packages/pg-protocol/src/serializer.ts#L116)
+
+In Read Committed take the company row `FOR UPDATE` in its own statement
+before protected lookups. Lock the union of applicable exact memberships
+`FOR SHARE OF m` in grant ID order. Include the caller, reviewer,
+Governance author and reviewer, send authorizer, designated assembler and
+other decision authorizers where relied on. In fresh statements compare
+tenant, actor, exact grant ID, full UTC microsecond version, role and
+workspace scopes. Resolve Auth, appointments, contact heads, and the
+exact source parents and versions through fresh tenant-qualified queries.
+Lock relevant live appointment and source parent/eligibility rows in
+stable ID order, followed by exact immutable version rows, and recheck
+pinned versions and metadata revisions. Qualify their lock compatibility
+with the Record, Auth and Vault mutation paths. Then lock envelope,
+review, assignment and credential rows using T42's invitation, challenge,
+session and budget order. Take trusted wall time after waiting and check
+strict expiry again at the last authorization boundary. Use T10's
+envelope lock to append the event and advance the head. Hold all locks
+through commit of the state, audit and receipt.
+[T51 locks](signing-contact-history.md#transaction-contract-for-the-signing-service) ·
+[T56 checks](signing-consent-links.md#private-transaction-and-signing-checks) ·
+[T77 terms](signing-review-terms.md#current-review-and-grant-checks) ·
+[T10 journal](signing-journal.md#private-append)
+
+Treat SQL results as tentative. Require the expected successful
+`COMMIT` command tag and completion through ReadyForQuery on the same
+connection. A rollback tag, cancellation, timeout, disconnect or suspect
+commit acknowledgment cannot grant authority. Retry a known rolled-back
+transient contention failure with bounded backoff and new locked checks.
+For uncertain commits, close the connection and resolve the durable
+receipt through a fresh scoped transaction, serialized on the same
+company and operation, before considering replay. Expose only an exact
+authorized receipt. Its identity binds tenant, operation, actor or
+assignment, review, purpose, attempt, idempotency key and immutable
+inputs. A changed input under the same key fails. Recovering a guest
+verification receipt never returns the bearer or creates a second session.
+[PostgreSQL 17 commit](https://www.postgresql.org/docs/17/sql-commit.html) ·
+[Pinned driver completion](https://github.com/brianc/node-postgres/blob/pg%408.23.1/packages/pg/lib/client.js#L373)
+
+## Artifact transfer and verification
+
+Reserve opaque artifact identities and an owned staging attempt in a
+short transaction. Admit and verify one frame at a time. Use at most
+64 KiB of validated command metadata and one bounded frame per SQL
+input. Cap the corresponding octet-stream body at 25 MiB on the web
+and private HTTPS legs, with a separate 64 KiB cap for metadata-only
+commands. Reject compression and enforce caps on chunked input. Enforce T71's 8 MiB original, 24 MiB standard rendition and 16 MiB
+sealed rendition caps plus 33 bytes of framing, and 32 MiB of payload
+per stage. Never serialize a set of frames into one SQL message.
+Retrieve one exact authorized frame as bounded canonical Base64 text
+within the service. PostgreSQL Base64 inserts line breaks, so remove
+those in the fixed projection and verify canonical encoding, expected
+length and digest before use. Qualify the driver with arbitrary binary
+values, including zero bytes. Its data-row parser is text-oriented.
+[PostgreSQL 17 `bytea` encoding](https://www.postgresql.org/docs/17/functions-binarystring.html) ·
+[Pinned data-row parser](https://github.com/brianc/node-postgres/blob/pg%408.23.1/packages/pg-protocol/src/parser.ts#L309) ·
+[Frame checks](signing-reviewed-pdfs.md#required-check-before-use)
+
+Enforce inclusive caps while reading, before allocating or encoding.
+The largest Base64 frame reply is 33,554,476 ASCII bytes, with small
+fixed metadata bounded separately. A full original plus rendition set
+holds at most 64 MiB plus 528 bytes of frames. Budget the driver's
+buffered message and conversion copies, the synchronous T79 input and
+the parser's working set separately. Start with one active full-set job
+per artifact process and a 384 MiB process ceiling for the transfer and
+verification lane, with rendering inside its separate sandbox. Set DB
+connection and stage quotas before accepting work. Measure RSS and
+backend peaks for max-size sets and concurrent lanes on the deployment
+sizing. Reject excess work, and stop activation if the budgets fail.
+The PostgreSQL field size ceiling is much larger than these application
+limits. Use bounded private scratch, abort on failure and clean up
+abandoned stages. [PostgreSQL 17 limits](https://www.postgresql.org/docs/17/limits.html) ·
+[T29 PDF limits](signing-limits.md)
+
+A short audited preparation transaction pins the exact inputs and grants
+internal access to immutable staging or protected artifacts. Release no
+browser bytes from that transaction. Outside locks, load the complete
+independently resolved projection and verify T79 against the independently
+read T04 commitment, using actual frame bytes, exact UTC microseconds and
+complete T56/T66/T71/T77/T78 inputs. Authenticate opened standard
+sources against the authorized Vault version, length and digest, measure
+the actual opened and normalized PDFs in the isolated processing lane,
+and bind their counts to the exact document rows. For sealed artifacts,
+the service measures frames; the authorized browser authenticates and
+independently measures the opened PDF. [T79 verification](signing-review-commitment.md#prepare-persist-and-verify)
+
+The accepting transaction re-resolves every ordered scalar and row
+identity under lock and measures exact stored frame lengths and hashes
+again. Match the complete projection to the trusted preparation, including
+the independently stored T04 commitment for an existing review. An
+unrecognized link, missing row or mismatched measurement requires new
+preparation or a new review. For review creation, calculate T79 from
+trusted prepared data, then insert the T04 commitment and rows together.
+Reread and verify the complete projection in the same transaction before
+acceptance. Copy already staged frames into T71 in SQL. The follow-up
+implementation must prove agreement between the transactional projection
+and the T79 verifier on the versioned vectors and changed fields. Any
+optimization that avoids retaining all frames must do the same work and
+agree with the existing verifier.
+
+For a release, prepare and verify the complete authorized projection in
+private scratch, then take a fresh lock-protected authorization and commit
+a one-use audit receipt for the exact principal, session, version,
+artifact, scope and deadline. Mark the authorization used by the exact
+request in that transaction. Start the response only after confirming
+commit. Stream the verified bytes (or
+verified ciphertext in sealed mode) over the authenticated private
+channel and same-origin broker with backpressure, a finite deadline and
+no buffering by intermediaries. Validate framing and exact scope before
+starting the browser response. Stop on cancellation, expiry or known
+revocation. A later request, range or reconnect needs fresh authorization
+and audit. The audited transition authorizes that request's transfer.
+It cannot recall bytes already disclosed. An interrupted response never
+becomes a reusable storage URL or proof of display.
+
+## Workflow and ordered verification
+
+1. **Provision and review.** In an isolated project, provision the
+   supported immutable T77 policies, contact history and pending
+   Governance consent for two synthetic directors with distinct current
+   appointments and authoritative contact revisions. Lock and independently
+   authorize each source use and take it through the artifact preparation
+   path. Authenticate each active T26 contact and separate T15 delivery
+   copy, and check exact mailbox equality against the independently
+   established Record binding. Bind the proof to the exact wrapper,
+   contact, evidence, assignment and delivery versions, re-resolve those
+   rows under lock, and repeat the check before subsequent effects.
+   Freeze the standard ordered PDFs and assignments with T16 field and
+   grant checks. In the review transaction insert the exact T04 revision,
+   artifacts and assignments, select the review, then attach the T56 link
+   and T77 terms. Re-read the complete set and T79 before review commit.
+2. **Decide and deliver.** A live administrator sees that exact review
+   and confirms a separate send decision. Recheck sources, roster,
+   current grant and commitment. Commit the decision, per-recipient
+   outbox reservations and audit. Claim only the eligible serial stage
+   in another transaction with a fence. Recheck the exact destination
+   and commit the short pre-dispatch claim before calling the configured
+   mailer. Settle by verified handoff identity in a new transaction.
+   Reconcile uncertain effects by stable delivery ID and transport
+   status or deduplication. With neither, require a fresh authorized
+   resend. Revocation before the claim stops the dispatch; a racing
+   accepted handoff cannot be recalled. Retire affected credentials
+   and prevent stale work from advancing state. Hold no locks over a
+   provider, Auth network call, rendering, certificate process or stream.
+3. **Verify and sign.** The first director's explicit redemption commits
+   challenge issuance, the T42 budget and a mail reservation. The credential
+   worker may hand off the transient code only after commit, to the exact
+   reviewed mailbox. A lost code requires an authorized replacement with
+   a fresh challenge under the shared limits. Under the same lock order, verify the
+   exact keyed code, apply the T42 shared budgets across replacements and
+   the per-challenge five-failure ceiling, meter failures and consume
+   success once. Commit the
+   scope-bound session and verification evidence before setting its
+   cookie. The verification record ties mailbox control to that exact
+   director/contact, delivery, assignment, review and challenge. Before
+   a preview or signature recheck those bindings, the live session,
+   source, review, role and stage. Commit an audited release for the
+   selected PDF. Record explicit electronic consent first and a separate
+   own-fields signature and evidence event afterward. Only then advance
+   the second director to their eligible stage. Repeat for the second
+   director. Supersession invalidates descendant sessions even if their
+   invitations were consumed or expired.
+4. **Finalize and export.** After both signatures, commit the exact
+   T10 frozen head/count, required receipt set and fenced finalization
+   inputs. Prepare, issue and independently verify each standard slot
+   outside the transaction. Stage per-slot results privately. Under
+   fresh locks verify the full artifact set, current pending approval,
+   appointments, contact versions, sources and verified signature evidence.
+   Commit completed artifacts, certificate of completion, the exact
+   Governance closure, audit and receipt together. Keep the completion
+   head/count separate from the live head. Export uses a fresh scoped
+   audited release and verifies the completion snapshot, exact PDF,
+   coverage, issuance token and pinned leaf; trust is checked separately.
+5. **Sealed slot.** Bind the browser-encrypted original and normalized
+   frames to the exact T65/T71 sealed upload, ciphertext versions, slot
+   and measured frame digests. Keep decrypted page checks in the
+   authorized browsers. After individual signatures freeze the journal
+   prefix and pin the complete browser candidate set. Each signer
+   uses fresh attempt-specific mailbox verification and separately checks
+   the candidates and their own prior marks. Require the designated
+   assembler and separate live administrator sealing authorization.
+   The issuer signs only the pinned covered-byte digest and slot for
+   that attempt and certificate. Stage privately; expose the complete
+   committed issuance set only to the assembler after every slot passes.
+   Publish after independent browser sealing verification and current
+   authorization. Repeat exact slot verification at export.
+   [ADR 0033](decisions/0033-sealed-finalization.md) ·
+   [Issuance evidence](signing-issuance-evidence.md)
+6. **Viewer release.** Select a standard secure-send review and an exact
+   share decision. Verify a `view` guest session and the requested
+   document/version and preview or download grant. Show the required
+   disclosure and commit the audit before releasing only that eligible
+   artifact. Viewer assignments cannot consent, sign or finalize. Optional
+   engagement tracking is separate from the required access audit.
+
+## Existing boundaries
+
+Reuse Vault's verified broker identity and authorized, audited exact
+version reads. Resolve signing's source access under its own transaction
+locks. The Vault service-role RPC cannot write signing tables or attest a
+signing release. Follow Equity's strict active Auth and exact-grant checks
+and independent durable receipt recovery. Agent's commit-only gateway
+and invocation fencing establish the analogous defense for its own
+operations. Signing cannot use an Agent approval, run session, job lease
+or RPC grant as authority. The two Equity handoffs wait for [T89](tasks/M4/M4-T89-signing-grant-contract.md) and a
+versioned extension to T79. The posted award can receive exact linked
+evidence; a pending grant can supply an authorized proposal candidate.
+Equity's separate human approval and posting transaction own ledger writes.
+[Vault transport](decisions/0009-vault-transport.md) ·
+[Vault source locks and audit](vault-storage.md#worker-reads) ·
+[Equity commit-only RPC](equity-worker-rpc.md#postgrest-transaction-mode) ·
+[Agent gateway](agent-invocation-guard.md#verify-the-deployment-gateway)
+
+## Qualification before activation
+
+Use the pinned Node/Supabase toolchain and PostgreSQL 17, and the
+[versioned database image provenance](decisions/0064-postgres-race-image-identity.md).
+Capture the exact installed PostgreSQL, Auth, driver and TLS/gateway
+versions and test only disposable local Supabase, Mailpit or fake mail,
+synthetic signers and fixture certificates. Existing self-host setup
+allows a private Node worker. Deployments need a direct primary path and
+control of the DBA diagnostic settings to enable signing. Qualify the
+actual network, Auth and logging profile again after upgrades.
+
+- **Provision and deny.** Apply future command, narrow RLS, context,
+  staging, decision/outbox, receipt and session-revocation migrations to
+  a disposable database. Check all four table operations across all
+  roles, wrong schema, spoofed contexts, cross-tenant joins, role
+  assumption, temp-schema shadowing, and altered or retired source
+  versions. Verify deny also through PostgREST, browser, general worker
+  and Agent paths. Check the supported Auth issuer and audience,
+  session deletion and expiry, cookie/bearer mismatch, CSRF, cross-route
+  capabilities and wrong workload certificate on the actual routes.
+- **Prove physical boundaries.** Inspect the driver on PostgreSQL 17
+  using bounded synthetic markers. Exercise binary binds, malformed
+  inputs before entry, RLS/native constraints and T71/T77 failures,
+  deferrable integrity failures, cancellations and network loss before
+  and after server commit. Assert no private marker in any enabled
+  sink, including structured logs, notices and crash handling. Verify
+  role, read/write profile and the exact commit tag, reject a
+  rollback response, and exercise a second transaction in the same
+  physical session to test context cleanup and profile drift. Check
+  hard byte and process budgets with boundary-size sets and one-byte
+  overflow. Verify transient retries and recovery by a fresh exact
+  receipt, and no state transitions on a rejected or rolled-back path.
+- **Race the workflow.** Use competing transactions for session
+  revocation, same-scope grant version edits, appointment/contact
+  changes, source eligibility, credential replacement, guest limits,
+  competing outbox claims and expiry while waiting on a lock. Pause
+  dispatch or issuer work and race lease takeover, revocation and
+  missing commit acknowledgments. Verify exact receipt replay and no
+  duplicate delivery, signature, closure or T10 append. Verify a
+  committed frozen prefix after further events and reject a tampered
+  or truncated copy. Inject one bad final slot or late closure
+  failure and inspect for zero partial browser release or approval
+  closure. Verify browser stream cancellation and stale-release refusal.
+- **Run the journeys.** Run both isolated database and Playwright
+  suites for the ordered two-director, viewer and sealed cases above.
+  Include a scanner that takes no explicit action, keyboard and
+  mobile signing, cross-recipient access, an isolated sealed browser
+  and database-plus-master-key access without a sealed key. Exercise
+  wrong slot, stale attempt, certificate-only replacement and single
+  slot staging. Test certificate duplication and verify exact ordered
+  sources, covered bytes, token and pinned certificate with independent
+  readers. A lost release response may leave its audit without delivery.
+  [Existing qualification workflow](../.github/workflows/verify.yml)
+
+Before enabling each lane, implement its runtime and migration grants,
+qualify the driver and topology, and verify the dependent lifecycle.
+T64 owns certificate activation, T95 exact send/share decisions, T98
+delivery recovery, and T89 the Equity handoffs. Standard PDF preparation
+requires the reviewed inspection, rendering and normalization pipeline.
+Sealed mode also requires qualified browser tooling, isolation, signer-private
+submissions and complete-set issuance and publication. Keep unqualified
+operations disabled. This specification adds no code, dependency,
+configuration entry or licence change.
