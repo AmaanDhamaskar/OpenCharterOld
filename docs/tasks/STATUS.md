@@ -538,7 +538,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T69](M4/M4-T69-sealed-pdf-frame.md) | Serialize sealed PDF ciphertext for exact version checks | todo | `task/M4-T69-sealed-pdf-frame` | 0 | Pin the exact encrypted payload that T65 reserves for Governance. |
 | [M4-T70](M4/M4-T70-standard-pdf-frame.md) | Serialize encrypted standard PDFs for private storage | todo | `task/M4-T70-standard-pdf-frame` | 0 | Give each encrypted standard PDF a stable storage representation without changing authentication. |
 | [M4-T71](M4/M4-T71-reviewed-pdf-storage.md) | Store the exact encrypted sources and normalized review PDFs | todo | `task/M4-T71-reviewed-pdf-storage` | 0 | Keep encrypted originals and reviewed renditions distinct before authorizing delivery. |
-| [M4-T72](M4/M4-T72-race-image-retries.md) | Allow the PostgreSQL registry time to recover between checks | in_progress | `task/M4-T72-race-image-retries` | 0 | Keep every existing gate. Bound the transient registry retry schedule within the existing workflow timeout and exercise it with deterministic mocks. |
+| [M4-T72](M4/M4-T72-race-image-retries.md) | Allow the PostgreSQL registry time to recover between checks | in_review | `task/M4-T72-race-image-retries` | 0 | PR #457 at 9142df2. Hosted run 52075985641 passed. Independent review assigned. Check the deadline, transient-only bounded backoff, exact pinned image inspection and all workflow gates. |
 
 ## Local verification environment
 
