@@ -313,7 +313,8 @@ begin
           perform pg_temp.deny_signing_address(format('select * from %s', address_table),
             '42501', app_role || ' cannot disable RLS', null, 'query would be affected by row-level security policy');
         else
-          set local row_security = off;
+          -- Keep RLS enabled so query rewrite reaches the table ACL check.
+          set local row_security = on;
           perform pg_temp.deny_signing_address(format('select * from %s where company_id = %L', address_table, home),
             '42501', app_role || ' same-tenant ACL read', null, 'permission denied for table');
           perform pg_temp.deny_signing_address(format('select * from %s where company_id = %L', address_table, away),
