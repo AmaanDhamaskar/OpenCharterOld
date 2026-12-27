@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T69-sealed-pdf-frame |
 | Base | milestone/M4 |
 | Depends on | T20, T29, T65, T70 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Verify that each mode rejects the other’s exact representation, keeping the standard implementation out of browser code.
 
 - in_progress — Bind T20 sealed PDF ciphertext to a full frame digest and compare both directions of actual cross-mode substitution with T70.
+
+- in_review — PR #465 at d87d306. Hosted run 52090357431 passed. Independent review assigned. Verify bounded framing, authenticated browser recovery, sealed source binding and cross-mode rejection with T70.
