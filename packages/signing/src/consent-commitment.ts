@@ -249,7 +249,8 @@ function hashCommitment(input: ConsentInput): Buffer {
       );
     }
   }
-  return createHash("sha256").update(lines.join("\n") + "\n", "ascii").digest();
+  const canonical = lines.join("\n") + "\n";
+  return createHash("sha256").update(canonical, "ascii").digest();
 }
 
 /** Compute a private commitment for the exact independently resolved requirements. */
