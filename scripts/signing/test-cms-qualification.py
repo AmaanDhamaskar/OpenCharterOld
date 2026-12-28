@@ -253,24 +253,33 @@ def verify_case(run_private, cli, content, der, public_certificates, anchor, exp
         require(bad.returncode != 0, "Keyless verification accepted changed content.")
 
 
+def compile_fixture(prefix, scratch, name, *flags):
+    fixture = Path(scratch) / name
+    compiler = run([
+        "/usr/bin/gcc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+        "-I", prefix / "include", "-I", NATIVE, NATIVE / "bundle-inspection.c",
+        NATIVE / "certificate-policy.c", NATIVE / "cms-qualification.c",
+        DIRECTORY / f"{name}.c", prefix / "lib" / "libcrypto.a",
+        *flags, "-pthread", "-ldl", "-o", fixture,
+    ], env={**OFFLINE, "PATH": "/usr/bin:/bin"})
+    require(compiler.returncode == 0, "CMS qualification fixtures could not be built.")
+    linked = run(["/usr/bin/readelf", "-dW", fixture])
+    require(linked.returncode == 0 and not re.search(rb"\(NEEDED\).*lib(?:crypto|ssl)\.so", linked.stdout),
+            "CMS qualification fixtures depend on an unqualified shared library.")
+    return fixture
+
+
 def qualify(prefix):
     build_env = {**OFFLINE, "PATH": "/usr/bin:/bin"}
     runtime = run(["/bin/bash", DIRECTORY / "verify-openssl.sh", prefix], env=build_env)
     require(runtime.returncode == 0, "A qualified OpenSSL prefix is required.")
 
     with TemporaryDirectory() as scratch:
-        fixtures = Path(scratch) / "cms-qualification-fixtures"
-        compiler = run([
-            "/usr/bin/gcc", "-std=c11", "-Wall", "-Wextra", "-Werror",
-            "-I", prefix / "include", "-I", NATIVE, NATIVE / "bundle-inspection.c",
-            NATIVE / "certificate-policy.c", NATIVE / "cms-qualification.c",
-            DIRECTORY / "cms-qualification-fixtures.c", prefix / "lib" / "libcrypto.a",
-            "-pthread", "-ldl", "-o", fixtures,
-        ], env=build_env)
-        require(compiler.returncode == 0, "CMS qualification fixtures could not be built.")
-        linked = run(["/usr/bin/readelf", "-dW", fixtures])
-        require(linked.returncode == 0 and not re.search(rb"\(NEEDED\).*lib(?:crypto|ssl)\.so", linked.stdout),
-                "CMS qualification fixtures depend on an unqualified shared library.")
+        fixtures = compile_fixture(prefix, scratch, "cms-qualification-fixtures")
+        capacity = compile_fixture(
+            prefix, scratch, "cms-capacity-fixtures",
+            "-Wl,--wrap=time", "-Wl,--wrap=CMS_final_digest",
+        )
         # NUL, high-bit bytes and mixed line endings exercise binary mode.
         binary_prefix = b"\x00\xff\r\n\n\x80"
         content = binary_prefix + secrets.token_bytes(128 - len(binary_prefix))
@@ -282,6 +291,10 @@ def qualify(prefix):
         )
         generated = run_private([fixtures], password + content, result_output=True)
         require(generated.returncode == 0, "Native CMS controls failed.")
+        measured = run_private([capacity], password)
+        require(not measured.stdout and not measured.stderr,
+                "The capacity fixture emitted unexpected output.")
+        require(measured.returncode == 0, "Lifetime CMS capacity controls failed.")
 
     # The issuer has exited. Only synthetic content, DER and public certificates
     # reach the independent verifier through stdin or anonymous descriptors.
@@ -311,7 +324,7 @@ def main():
     except (Exception, KeyboardInterrupt):
         print("CMS qualification could not complete.", file=sys.stderr)
         return 1
-    print("Pinned detached CMS qualification and keyless verification passed.")
+    print("Pinned detached CMS qualification, lifetime capacity and keyless verification passed.")
     return 0
 
 
