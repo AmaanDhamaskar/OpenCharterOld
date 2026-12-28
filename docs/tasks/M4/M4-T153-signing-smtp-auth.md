@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 679d44f. Require a per-connection write observation before accepting completion and parse bounded safe projections with Zod. No live transport.
 
 - in_review — PR #548 at 60504dd. Hosted run 52399805046 passed. Independent review assigned. Round 2 checks the same-connection AUTH write ordering contract and closed Zod projections.
+
+- in_review — APPROVE. Hosted run 52399805046 passed. Round 2 approved. The private callback requires verified TLS, post-TLS PLAIN and a complete write before the exact 235 reply. T126 must qualify the socket.
