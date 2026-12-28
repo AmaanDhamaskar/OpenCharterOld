@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at aae5fa5. Repeat the temporary signed-source probe with enforced range checks and fix the crop example and citations.
 
 - in_review — PR #499 at cac9b40. Hosted run 52194517185 passed. Independent review assigned. Round 2 checks the 34 signed source matches and the visible intersection comparison.
+
+- in_review — APPROVE. Hosted run 52194517185 passed. Round 2 approved. Signed Debian sources matched all 34 ranges. Actual renderer integration, licensing and T82 clearance remain open.
