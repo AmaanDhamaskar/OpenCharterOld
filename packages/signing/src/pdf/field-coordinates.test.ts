@@ -20,6 +20,7 @@ const writer: typeof CantooPdfLib = require("@cantoo/pdf-lib");
 async function fixture(
   routing: "serial" | "parallel" = "serial",
   edit?: (fields: EnvelopePlan["fields"]) => void,
+  signal?: AbortSignal,
 ) {
   const { projection, review, sources } = inspectorControlSet({
     mode: "sealed",
@@ -66,9 +67,9 @@ async function fixture(
   plan.fields.push(add("initials", one, 0, 0, 0, 2));
   plan.fields.push(add("text", one, 3_000, 0));
   edit?.(plan.fields);
-  const sourceSet = await admitPdfSourceSet(projection, review, sources);
+  const sourceSet = await admitPdfSourceSet(projection, review, sources, signal);
   assert(sourceSet.success);
-  return { review, sourceSet };
+  return { review, sourceSet, signal };
 }
 
 function raster(change?: "reverse" | "short" | "extra"): OpenPdfRaster {
@@ -78,7 +79,7 @@ function raster(change?: "reverse" | "short" | "extra"): OpenPdfRaster {
       change === "reverse"
         ? [...ordered].reverse()
         : change === "short"
-          ? ordered.slice(1)
+          ? ordered.slice(0, -1)
           : change === "extra"
             ? [...ordered, ordered[0]]
             : ordered;
@@ -262,6 +263,21 @@ describe("bind reviewed fields to normalized PDF coordinates", () => {
       ).rejects.toHaveProperty("code", "invalid_document");
     },
   );
+
+  it("denies mapping a frozen set after cancellation", async () => {
+    const controller = new AbortController();
+    const input = await fixture("serial", undefined, controller.signal);
+    const normalized = await freezeNormalizedPdfSet(writer, input, raster());
+    expect(mapNormalizedPdfFields(normalized, input.review)).toMatchObject({
+      success: true,
+    });
+
+    controller.abort();
+    expect(mapNormalizedPdfFields(normalized, input.review)).toEqual({
+      success: false,
+      code: "review_mismatch",
+    });
+  });
 
   it("denies changed reviews, crossed slots and wrong counts", async () => {
     const input = await fixture();
