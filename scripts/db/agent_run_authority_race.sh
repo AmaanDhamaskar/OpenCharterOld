@@ -44,7 +44,7 @@ elif [[ $# -eq 1 && ( "$suite" == --signing-member-locks || "$suite" == --signin
   race_labels=(--label "opencharter.signing-member-lock-race=${TMPDIR:-/tmp}")
 elif [[ $# -eq 1 && "$suite" == --signing-invitation-claims ]]; then
   diagnostic_prefix='Signing invitation claim race: '
-  migration=supabase/migrations/20261201005540_signing_invitation_settlement.sql
+  migration=supabase/migrations/20261201005560_signing_guest_redemption_lock.sql
 elif [[ $# -eq 1 && ( "$suite" == --signing-guest-starts || "$suite" == --signing-guest-starts-cleanup ) ]]; then
   diagnostic_prefix='Signing guest start race: '
   migration=supabase/migrations/20261201005550_signing_guest_start.sql
@@ -306,6 +306,18 @@ elif [[ "$suite" == --signing-guest-limits* ]]; then
   exit
 elif [[ "$suite" == --signing-invitation-claims ]]; then
   source scripts/db/signing_invitation_claim_race_cases.sh
+  if ! {
+    printf '%s\n' '\set VERBOSITY verbose'
+    cat supabase/tests/signing_invitation_claims.sql || exit 1
+    cat supabase/tests/signing_guest_redemption_lock.sql || exit 1
+    cat supabase/tests/isolated/signing_guest_redemption_lock.sql || exit 1
+  } | sql redemption_commit_fixture >"$work/redemption_commit_fixture.out" 2>&1; then
+    sed -nE 's/^ERROR:  ([0-9A-Z]{5}): .*$/Guest redemption fixture SQLSTATE \1/p;
+      s/^ERROR:  P0001: (Signing invitation claim assertion failed: [A-Za-z0-9 ,_-]+)$/\1/p' \
+      "$work/redemption_commit_fixture.out" >&2
+    fail 'The disposable guest redemption fixture failed.'
+  fi
+  echo 'Guest redemption matched both live invitation families after dispatch commit, without durable effects.'
   exit
 elif [[ "$suite" == --signing-member-locks* ]]; then
   source scripts/db/signing_member_lock_race_cases.sh
