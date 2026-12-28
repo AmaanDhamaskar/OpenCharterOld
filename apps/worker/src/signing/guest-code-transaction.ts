@@ -166,9 +166,17 @@ export function createGuestCodeTransaction(
       ) {
         const bind = bindFrame(value);
         try {
-          return readFrame(
-            await db.run(command, deadline, { signal, bind, dispatchDeadline }),
-          );
+          const result = await db.run(command, deadline, {
+            signal,
+            bind,
+            dispatchDeadline,
+          });
+          if (result && typeof result !== "string") {
+            return {
+              value: readFrame(result.text),
+              receivedAt: result.receivedAt,
+            };
+          }
         } finally {
           bind.fill(0);
         }
@@ -187,8 +195,9 @@ export function createGuestCodeTransaction(
         }
 
         const reply = await invoke("prepare", { ...expected, operationId });
-        const received = performance.now();
-        const prepared = preparedReply.safeParse(reply);
+        if (!reply) return undefined;
+        const { value, receivedAt } = reply;
+        const prepared = preparedReply.safeParse(value);
         if (!prepared.success) return undefined;
 
         const locked = prepared.data;
@@ -207,12 +216,12 @@ export function createGuestCodeTransaction(
 
         const credentialDeadline = Math.min(
           workDeadline,
-          received + locked.deadlineAt - locked.checkedAt,
-          received + locked.deadlineAt - Date.now(),
+          receivedAt + locked.deadlineAt - locked.checkedAt,
+          performance.now() + locked.deadlineAt - Date.now(),
         );
         const compareDeadline = Math.min(
           credentialDeadline,
-          received + comparisonMs,
+          receivedAt + comparisonMs,
         );
         if (signal?.aborted || performance.now() >= compareDeadline) {
           return undefined;
@@ -251,14 +260,13 @@ export function createGuestCodeTransaction(
           return undefined;
         }
 
-        const finish = finishReply.safeParse(
-          await invoke(
-            "finish",
-            { operationId, continuation: locked.continuation, ...verdict },
-            Math.min(statementDeadline(), credentialDeadline),
-            compareDeadline,
-          ),
+        const finished = await invoke(
+          "finish",
+          { operationId, continuation: locked.continuation, ...verdict },
+          Math.min(statementDeadline(), credentialDeadline),
+          compareDeadline,
         );
+        const finish = finishReply.safeParse(finished?.value);
         const expectedOutcome =
           verdict.verdict === "equal" ? "session_created" : "metered_denial";
         if (

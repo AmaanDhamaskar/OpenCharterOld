@@ -135,6 +135,18 @@ export class PgFixture extends Duplex {
     }
   }
 
+  override emit(event: string | symbol, ...args: unknown[]): boolean {
+    if (event !== "data") return super.emit(event, ...args);
+    try {
+      return super.emit(event, ...args);
+    } catch {
+      // The driver's synchronous parser can throw on immediate or buffered
+      // delivery. Close the connection without forwarding the parser cause.
+      this.destroy();
+      return false;
+    }
+  }
+
   reply(...frames: Buffer[]): void {
     this.assertWritten();
     const size = boundedSize(frames, this.#replyBytes);

@@ -24,6 +24,7 @@ type WireMessage = {
 type Exchange = {
   sequence: string[];
   tag?: string;
+  projectionReceivedAt?: number;
   ready: () => void;
 };
 
@@ -139,6 +140,10 @@ export function openSyntheticGuestConnection(
         return;
       }
 
+      if (message.name === "dataRow") {
+        exchange.projectionReceivedAt ??= performance.now();
+      }
+
       if (exchange.sequence.length < maxMessages) {
         exchange.sequence.push(
           message.name === "dataRow" && message.fields?.length !== 1
@@ -234,7 +239,11 @@ export function openSyntheticGuestConnection(
           ),
           ready,
         ]);
-        return { value, tag: exchange?.tag };
+        return {
+          value,
+          tag: exchange?.tag,
+          projectionReceivedAt: exchange?.projectionReceivedAt,
+        };
       });
       exchange = undefined;
       return synchronized && !unusable && finished
@@ -305,9 +314,10 @@ export function openSyntheticGuestConnection(
           row?.length === 1 &&
           singleField(result) &&
           client.getTransactionStatus() === "T" &&
-          typeof row[0] === "string"
+          typeof row[0] === "string" &&
+          completed.projectionReceivedAt !== undefined
         ) {
-          return row[0];
+          return { text: row[0], receivedAt: completed.projectionReceivedAt };
         }
         return undefined;
       }

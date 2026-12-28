@@ -36,9 +36,11 @@ completed unequal code comparison can request a metered denial.
 The five-second worker limit uses a monotonic clock. Each round trip
 has a two-second ceiling, and the worker reserves up to 100 ms for
 rollback within the transaction limit. The worker checks the 500 ms
-window from prepare receipt immediately before submitting finish, after
-validation and bind construction. The finish reply uses the separate
-statement deadline, capped by the operation and credential deadlines.
+window from the prepare data row's arrival, even when ReadyForQuery
+arrives later. It checks that cutoff before comparing and again
+immediately before submitting finish, after validation and bind
+construction. The finish reply uses the separate statement deadline,
+capped by the operation and credential deadlines.
 The comparison must execute bounded local work synchronously. An abort
 or overrun prevents finish or commit, even if the comparison
 subsequently produces a verdict. The runner clears
@@ -64,7 +66,10 @@ protocol boundary prevents an explicit rollback, closing the dedicated
 connection abandons the uncommitted transaction. The runner opens no
 second connection to send a cancellation request. It destroys the
 physical transport on every path it owns and discards a teardown failure
-without replacing the classified transaction outcome.
+without replacing the classified transaction outcome. If the driver
+throws while parsing a fixture reply, the transport closes and discards
+the cause. The runner classifies the closure according to whether it
+may have sent commit.
 
 If commit may have been sent and its outcome remains uncertain, the
 runner returns only `commit_unknown`. Each operation handle is

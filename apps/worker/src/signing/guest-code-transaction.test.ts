@@ -457,6 +457,25 @@ describe("private guest code transaction", () => {
     },
   );
 
+  it("rolls back when readiness misses the projection cutoff", async () => {
+    const realNow = performance.now.bind(performance);
+    const clock = vi.spyOn(performance, "now");
+    try {
+      const flow = startFlow();
+      await flow.preparing();
+      flow.wire.reply(frame("1"), frame("2"), ...project(flow.projection));
+      await setImmediate();
+      expect(flow.compared()).toBe(0);
+      expect(flow.visible()).toBe(false);
+
+      clock.mockImplementation(() => realNow() + 501);
+      await rollBack(flow, [command("SELECT 1"), ready("T")]);
+      expect(flow.compared()).toBe(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("rolls back when finish dispatch expires after comparison", async () => {
     const realNow = performance.now.bind(performance);
     const clock = vi.spyOn(performance, "now");
@@ -498,6 +517,25 @@ describe("private guest code transaction", () => {
       if (failure === "disconnect") flow.wire.destroy();
 
       await redactedResult(flow, { status: "refused" });
+    },
+  );
+
+  it.each(["prepare", "commit"])(
+    "closes and redacts a malformed frame during %s",
+    async (phase) => {
+      const flow = startFlow();
+      if (phase === "prepare") await flow.preparing();
+      else await flow.committing();
+
+      // The pinned driver throws while parsing a negative DataRow field count.
+      const malformed = frame("D", int16(-1));
+      if (phase === "prepare") flow.wire.reply(malformed);
+      else flow.wire.reply(command("COMMIT"), malformed);
+
+      await redactedResult(flow, {
+        status: phase === "prepare" ? "refused" : "commit_unknown",
+      });
+      expect(flow.compared()).toBe(phase === "prepare" ? 0 : 1);
     },
   );
 
