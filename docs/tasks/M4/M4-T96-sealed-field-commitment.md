@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T96-sealed-field-commitment |
 | Base | milestone/M4 |
 | Depends on | T17, T30, T77, T79 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #508 at 9fa9769. Hosted run 52219178886 passed. Independent review assigned. Recheck both serial signers and the unchanged receipt against a reversed valid order or a different reviewed assignment.
 
 - in_review — APPROVE. Hosted run 52219178886 passed. Round 2 approved. Both signers verified their own submissions. Changing serial order or selecting the other valid assignment failed.
+
+- done — PR #508 squash-merged at 2dc2f46. Round 2 approved. Both signers verified their own submissions. Changing serial order or selecting the other valid assignment failed.
