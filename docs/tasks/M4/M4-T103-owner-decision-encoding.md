@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T103-owner-decision-encoding |
 | Base | milestone/M4 |
 | Depends on | T23, T25, T37, T64 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #503. Cover a reconciled inactive scope after active revocation and apply all T64 candidate gates to reactivation.
 
 - changes_requested — Fix 1 assigned at e7d4689. Clarify reactivation without relaxing the incident stop, deployment key reservation or independent requalification.
+
+- in_review — PR #503 at 3ac8456. Hosted run 52208906884 passed. Independent review assigned. Reactivation covers reconciled active revocation. Verify incident resolution and reservation requirements.
