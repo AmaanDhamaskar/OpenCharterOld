@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T126-signing-smtp-loopback |
 | Base | milestone/M4 |
 | Depends on | T98, T119, T125, T153 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Qualify the private mailer with an isolated loopback TLS peer, including the T153 socket write observation. No live delivery.
 
 - in_progress — PR #552 in progress. Keep synthetic key generation and the relay strictly in memory.
+
+- in_review — PR #552 at dc4258b. Hosted run 52408363880 passed. Independent review assigned. Round 1 checks isolated SMTP, authentication write ordering, classification and socket closure.
