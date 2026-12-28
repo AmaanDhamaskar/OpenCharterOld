@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T145-signing-rendition-fields |
 | Base | milestone/M4 |
 | Depends on | T16, T29, T71, T79, T84, T85, T130, T134, T144 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #539. Match unordered T79 collections by full keyed contents, preserving ordered scopes.
 
 - changes_requested — Fix 2 assigned at 4520dbf. Allow equivalent projections in the initial comparison. Retain the exact original plan snapshot for freshness and test reordering against authentic T79 evidence.
+
+- in_review — PR #539 at 8d29518. Hosted run 52366515146 passed. Independent review assigned. Round 3 checks keyed collection equivalence, ordered slots and original T16 freshness.
