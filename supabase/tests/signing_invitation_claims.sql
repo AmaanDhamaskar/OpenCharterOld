@@ -1,0 +1,358 @@
+-- Synthetic evidence is built through T77, T95 and T124, then rolled back.
+create function pg_temp.assert_signing_claim(p_ok boolean, p_case text)
+returns void language plpgsql as $$
+begin
+  if p_ok is distinct from true then
+    raise exception 'Signing invitation claim assertion failed: %', p_case;
+  end if;
+end;
+$$;
+
+create function pg_temp.deny_signing_claim(p_sql text, p_code text, p_case text, p_message text default null)
+returns void language plpgsql as $$
+declare
+  message text;
+  detail text;
+  hint text;
+begin
+  execute p_sql;
+  raise exception 'Unexpected signing invitation claim success' using errcode = 'OC404';
+exception when others then
+  get stacked diagnostics message = message_text, detail = pg_exception_detail, hint = pg_exception_hint;
+  perform pg_temp.assert_signing_claim(sqlstate = p_code and
+    (p_message is null or (message = p_message and detail = '' and hint = '')), p_case);
+end;
+$$;
+
+create function pg_temp.signing_claim_fixture(
+  p_authorizer public.memberships, p_reviewer public.memberships, p_assembler public.memberships,
+  p_purpose text, p_routing text, p_expires_at timestamptz, p_action text
+)
+returns uuid[] language plpgsql as $$
+declare
+  company uuid := p_authorizer.company_id;
+  envelope uuid := gen_random_uuid();
+  review uuid := gen_random_uuid();
+  review_mode text := case when p_assembler.id is null then 'standard' else 'sealed' end;
+  commitment bytea := decode(repeat('ca', 32), 'hex');
+  wrapper jsonb := jsonb_build_object('formatVersion', 1, 'nonce', repeat('A', 16),
+    'ciphertext', repeat('A', 43), 'tag', repeat('A', 22));
+  operations uuid[];
+begin
+  insert into opencharter_private.signing_review_policy_versions (company_id, purpose, mode, kind, version)
+  values (company, p_purpose, review_mode, 'disclosure', 1), (company, p_purpose, review_mode, 'access-logging', 1)
+  on conflict do nothing;
+  if p_purpose = 'signing' then
+    insert into opencharter_private.signing_review_policy_versions
+      (company_id, purpose, mode, kind, version, retention_days)
+    values (company, p_purpose, review_mode, 'electronic-consent', 1, null),
+      (company, p_purpose, review_mode, 'private-evidence-retention', 1, 90)
+    on conflict do nothing;
+  end if;
+
+  insert into opencharter_private.signing_envelopes (company_id, id, purpose, mode, key_version, wrapped_envelope_key)
+  values (company, envelope, p_purpose, review_mode,
+    case when review_mode = 'standard' then 1 end, case when review_mode = 'standard' then wrapper end);
+  insert into opencharter_private.signing_envelope_reviews
+    (company_id, envelope_id, id, revision_number, mode, review_commitment, sealed_key_parameters, recipient_routing)
+  values (company, envelope, review, 1, review_mode, commitment,
+    case when review_mode = 'sealed' then jsonb_build_object('version', 1, 'iterations', 600000, 'salt', repeat('0', 32)) end,
+    p_routing);
+  insert into opencharter_private.signing_envelope_recipients
+    (company_id, envelope_id, review_revision_id, review_revision_number, assignment_id, principal_id,
+      contact_version_id, purpose, mode, role, routing, serial_slot, wrapped_delivery_contact)
+  select company, envelope, review, 1, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
+    p_purpose, review_mode, case when p_purpose = 'signing' then 'signer' else 'viewer' end,
+    p_routing, case when p_routing = 'serial' then slot::smallint end, wrapper
+  from generate_series(1, 2) as slots(slot);
+
+  update opencharter_private.signing_envelopes
+  set state = 'reviewed', current_review_revision_id = review, current_review_revision_number = 1
+  where (company_id, id) = (company, envelope);
+  insert into opencharter_private.signing_review_terms
+    (company_id, envelope_id, review_revision_id, review_revision_number, purpose, mode,
+      reviewer_id, reviewer_membership_id, reviewer_membership_updated_at, expires_at, disclosure_version,
+      access_logging_version, electronic_consent_version, private_evidence_retention_version,
+      assembler_id, assembler_membership_id, assembler_membership_updated_at)
+  values (company, envelope, review, 1, p_purpose, review_mode, p_reviewer.user_id, p_reviewer.id,
+    p_reviewer.updated_at, p_expires_at, 1, 1, case when p_purpose = 'signing' then 1 end,
+    case when p_purpose = 'signing' then 1 end, p_assembler.user_id, p_assembler.id, p_assembler.updated_at);
+
+  insert into opencharter_private.signing_delivery_decisions
+    (company_id, envelope_id, review_revision_id, review_revision_number, purpose, mode, review_commitment,
+      administrator_id, administrator_membership_id, administrator_membership_updated_at, action, operation_id, evidence_id)
+  values (company, envelope, review, 1, p_purpose, review_mode, commitment, p_authorizer.user_id,
+    p_authorizer.id, p_authorizer.updated_at, p_action, gen_random_uuid(), gen_random_uuid());
+  select array_agg(i.operation_id order by a.serial_slot nulls last, a.assignment_id) into operations
+  from opencharter_private.signing_invitation_intents as i
+  join opencharter_private.signing_envelope_recipients as a
+    on (a.company_id, a.envelope_id, a.review_revision_id, a.assignment_id) =
+      (i.company_id, i.envelope_id, i.review_revision_id, i.assignment_id)
+  where (i.company_id, i.envelope_id, i.review_revision_id) = (company, envelope, review);
+  return operations;
+end;
+$$;
+
+do $fixture$
+declare
+  home constant uuid := 'c1290000-0000-4000-8000-000000000001';
+  away constant uuid := 'c1290000-0000-4000-8000-000000000002';
+  authorizer_user uuid := gen_random_uuid();
+  reviewer_user uuid := gen_random_uuid();
+  assembler_user uuid := gen_random_uuid();
+  outsider_user uuid := gen_random_uuid();
+  authorizer public.memberships;
+  reviewer public.memberships;
+  assembler public.memberships;
+  outsider public.memberships;
+  worker uuid := gen_random_uuid();
+  successor uuid := gen_random_uuid();
+  command uuid := gen_random_uuid();
+  next_command uuid := gen_random_uuid();
+  other_command uuid := gen_random_uuid();
+  browser uuid := gen_random_uuid();
+  grant_id uuid;
+  home_work uuid[];
+  away_work uuid[];
+  serial_work uuid[];
+  capped_work uuid[];
+  capped_expiry timestamptz;
+  regular_expiry timestamptz := clock_timestamp() + interval '1 day';
+  first_claim opencharter_private.signing_invitation_claims;
+  takeover opencharter_private.signing_invitation_claims;
+  active_intent opencharter_private.signing_invitation_intents;
+  catchup_review uuid := gen_random_uuid();
+  table_name constant text := 'opencharter_private.signing_invitation_claims';
+  append_signature constant text :=
+    'opencharter_private.append_signing_invitation_claim(uuid, uuid, uuid, uuid, bigint)';
+  append_sql constant text := 'select opencharter_private.append_signing_invitation_claim(%L, %L, %L, %L, %L)';
+  insert_sql constant text := 'insert into opencharter_private.signing_invitation_claims
+    (company_id, intent_operation_id, claim_command_id, worker_instance_id, fence) values (%L, %L, %L, %L, 1)';
+  invalid constant text := 'Invalid signing invitation claim';
+  duplicate constant text := 'Signing invitation claim command already used';
+  rls_denial constant text := 'new row violates row-level security policy for table "signing_invitation_claims"';
+  same_tenant_insert text;
+  other_tenant_insert text;
+  db_role text;
+  app_role text;
+  affected integer;
+begin
+  set local row_security = on;
+  insert into public.companies (id, name) values (home, 'Fictional claim home'), (away, 'Fictional claim away');
+  insert into auth.users (id, email, email_confirmed_at, is_anonymous)
+  select id, id::text || '@example.test', clock_timestamp(), false
+  from unnest(array[authorizer_user, reviewer_user, assembler_user, outsider_user, browser]) as users(id);
+  insert into public.memberships (company_id, user_id, role) values (home, authorizer_user, 'admin')
+  returning * into authorizer;
+  insert into public.memberships (company_id, user_id, role) values (home, reviewer_user, 'admin')
+  returning * into reviewer;
+  insert into public.memberships (company_id, user_id, role) values (home, assembler_user, 'admin')
+  returning * into assembler;
+  insert into public.memberships (company_id, user_id, role) values (away, outsider_user, 'admin')
+  returning * into outsider;
+  insert into public.company_keys (company_id, wrapped_key, created_by)
+  select tenant, jsonb_build_object('formatVersion', 1, 'masterKeyVersion', 1, 'nonce', repeat('A', 16),
+    'ciphertext', repeat('A', 43), 'tag', repeat('A', 22)), actor
+  from (values (home, authorizer.user_id), (away, outsider.user_id)) as keys(tenant, actor);
+
+  home_work := pg_temp.signing_claim_fixture(authorizer, reviewer, null, 'signing', 'parallel',
+    regular_expiry, 'approve_send');
+  away_work := pg_temp.signing_claim_fixture(outsider, outsider, null, 'secure-send', 'parallel',
+    regular_expiry, 'approve_share');
+  serial_work := pg_temp.signing_claim_fixture(authorizer, reviewer, assembler, 'signing', 'serial',
+    regular_expiry, 'approve_send');
+  perform pg_temp.assert_signing_claim(cardinality(home_work) = 2 and cardinality(away_work) = 2
+    and cardinality(serial_work) = 2 and pg_temp.signing_claim_fixture(
+      authorizer, reviewer, null, 'signing', 'parallel', regular_expiry, 'reject'
+    ) is null, 'positive decisions bind each assignment and a rejection creates no claimable intent');
+
+  perform pg_temp.deny_signing_claim(format(append_sql, home, gen_random_uuid(), command, worker, 1),
+    '23514', 'unknown intent', invalid);
+  perform pg_temp.deny_signing_claim(format(append_sql, away, home_work[1], command, worker, 1),
+    '23514', 'different tenant binding', invalid);
+  perform pg_temp.deny_signing_claim(format(append_sql, home, home_work[1], command, null, 1),
+    '23514', 'missing exact worker', invalid);
+  perform pg_temp.deny_signing_claim(format(append_sql, home, home_work[1], command, worker, 0),
+    '23514', 'nonpositive predecessor', invalid);
+  perform pg_temp.deny_signing_claim(format(append_sql, home, home_work[1], command, worker, 2),
+    '23514', 'first fence must be one', invalid);
+  perform pg_temp.deny_signing_claim(format(append_sql, home, serial_work[2], command, worker, 1),
+    '23514', 'later serial slot needs earlier receipts', invalid);
+
+  foreach grant_id in array array[authorizer.id, reviewer.id, assembler.id] loop
+    begin
+      update public.memberships set workspace_scopes = workspace_scopes where id = grant_id;
+      perform pg_temp.deny_signing_claim(format(append_sql, home, serial_work[1], command, worker, 1),
+        '23514', 'same-role, same-scope edit invalidates an exact grant version', invalid);
+      raise exception 'Restore the authorized grant' using errcode = 'OC901';
+    exception when sqlstate 'OC901' then
+      null;
+    end;
+  end loop;
+  begin
+    update auth.users set banned_until = clock_timestamp() + interval '1 hour' where id = authorizer.user_id;
+    perform pg_temp.deny_signing_claim(format(append_sql, home, serial_work[1], command, worker, 1),
+      '23514', 'withdrawn account eligibility', invalid);
+    raise exception 'Restore the eligible account' using errcode = 'OC902';
+  exception when sqlstate 'OC902' then
+    null;
+  end;
+  perform opencharter_private.append_signing_invitation_claim(home, serial_work[1], gen_random_uuid(), worker, 1);
+
+  begin
+    perform opencharter_private.append_signing_invitation_claim(home, home_work[2], other_command, worker, 1);
+    raise exception 'Roll back successful claim statement' using errcode = 'OC903';
+  exception when sqlstate 'OC903' then
+    perform pg_temp.assert_signing_claim(not exists (select 1 from opencharter_private.signing_invitation_claims
+      where company_id = home and claim_command_id = other_command), 'failed transaction leaves no claim or command');
+  end;
+  perform opencharter_private.append_signing_invitation_claim(home, home_work[2], other_command, worker, 1);
+  perform opencharter_private.append_signing_invitation_claim(away, away_work[1], gen_random_uuid(), worker, 1);
+  perform opencharter_private.append_signing_invitation_claim(home, home_work[1], command, worker, 1);
+  select * into strict first_claim from opencharter_private.signing_invitation_claims
+  where (company_id, intent_operation_id, fence) = (home, home_work[1], 1);
+  perform pg_temp.assert_signing_claim(first_claim.claim_command_id = command and first_claim.worker_instance_id = worker
+    and first_claim.claimed_at <= clock_timestamp()
+    and first_claim.lease_expires_at = first_claim.claimed_at + interval '5 seconds',
+    'owner sees the exact worker, command and database-stamped lease');
+  perform pg_temp.deny_signing_claim(format(append_sql, home, home_work[1], next_command, successor, 2),
+    '23514', 'live lease blocks a different worker', invalid);
+  perform pg_temp.deny_signing_claim(format(append_sql, home, home_work[1], command, worker, 1),
+    '23505', 'exact command replay is lookup only', duplicate);
+  perform pg_temp.deny_signing_claim(format(append_sql, home, home_work[1], command, successor, 1),
+    '23505', 'same command cannot change worker', duplicate);
+  perform pg_temp.deny_signing_claim(format(append_sql, home, home_work[2], command, worker, 2),
+    '23505', 'same command cannot change assignment and fence', duplicate);
+  perform pg_temp.deny_signing_claim(format(append_sql, away, away_work[2], command, worker, 1),
+    '23505', 'cross-tenant native command collision has fixed diagnostics', duplicate);
+
+  capped_expiry := clock_timestamp() + interval '4 seconds';
+  capped_work := pg_temp.signing_claim_fixture(authorizer, reviewer, null, 'signing', 'parallel',
+    capped_expiry, 'approve_send');
+  perform opencharter_private.append_signing_invitation_claim(home, capped_work[1], gen_random_uuid(), worker, 1);
+  perform pg_temp.assert_signing_claim((select lease_expires_at = capped_expiry
+    from opencharter_private.signing_invitation_claims where (company_id, intent_operation_id, fence) =
+      (home, capped_work[1], 1)), 'lease is capped by the pinned authorization expiry');
+
+  -- Wait for stored database deadlines, using neither a write bypass nor a mocked clock.
+  perform pg_sleep_until(greatest(first_claim.lease_expires_at, capped_expiry));
+  perform pg_temp.deny_signing_claim(format(append_sql, home, capped_work[2], gen_random_uuid(), worker, 1),
+    '23514', 'authorization expiry is exclusive', invalid);
+  perform pg_temp.deny_signing_claim(format(append_sql, home, home_work[1], next_command, successor, 3),
+    '23514', 'expired lease still requires a consecutive fence', invalid);
+  perform pg_temp.deny_signing_claim(format(append_sql, home, home_work[1], next_command, worker, 1),
+    '23514', 'an expired fence cannot be renewed', invalid);
+  perform opencharter_private.append_signing_invitation_claim(home, home_work[1], next_command, successor, 2);
+  select * into strict takeover from opencharter_private.signing_invitation_claims
+  where (company_id, intent_operation_id, fence) = (home, home_work[1], 2);
+  perform pg_temp.assert_signing_claim(takeover.worker_instance_id = successor
+    and takeover.claimed_at >= first_claim.lease_expires_at
+    and exists (select 1 from opencharter_private.signing_invitation_claims as c
+      where (c.company_id, c.intent_operation_id, c.fence, c.claim_command_id, c.worker_instance_id,
+        c.claimed_at, c.lease_expires_at) =
+        (home, home_work[1], 1, command, worker, first_claim.claimed_at, first_claim.lease_expires_at)),
+    'takeover starts at or after expiry and prior evidence is intact');
+  perform pg_temp.deny_signing_claim(format(append_sql, home, home_work[1], command, worker, 1),
+    '23505', 'superseded command remains reserved', duplicate);
+
+  select * into strict active_intent from opencharter_private.signing_invitation_intents
+  where (company_id, operation_id) = (home, serial_work[1]);
+  update opencharter_private.signing_envelopes set state = 'completed'
+  where (company_id, id) = (home, active_intent.envelope_id);
+  perform pg_temp.deny_signing_claim(format(append_sql, home, serial_work[1], gen_random_uuid(), successor, 2),
+    '23514', 'completed review cannot authorize takeover', invalid);
+
+  select * into strict active_intent from opencharter_private.signing_invitation_intents
+  where (company_id, operation_id) = (away, away_work[2]);
+  insert into opencharter_private.signing_envelope_reviews
+    (company_id, envelope_id, id, revision_number, mode, review_commitment, recipient_routing)
+  values (away, active_intent.envelope_id, catchup_review, 2, 'standard', decode(repeat('cd', 32), 'hex'), 'parallel');
+  update opencharter_private.signing_envelopes
+  set current_review_revision_id = catchup_review, current_review_revision_number = 2
+  where (company_id, id) = (away, active_intent.envelope_id);
+  perform pg_temp.deny_signing_claim(format(append_sql, away, away_work[2], gen_random_uuid(), worker, 1),
+    '23514', 'superseded review cannot authorize a first claim', invalid);
+
+  perform pg_temp.assert_signing_claim((select relrowsecurity and relforcerowsecurity from pg_catalog.pg_class
+    where oid = table_name::regclass), 'claim RLS is enabled and forced');
+  perform pg_temp.assert_signing_claim((select count(*) = 2 from pg_catalog.pg_trigger
+    where tgrelid = table_name::regclass and tgenabled = 'A' and not tgisinternal and tgqual is null and tgnargs = 0
+      and tgfoid = 'opencharter_private.reject_history_mutation()'::regprocedure
+      and ((tgname = 'signing_invitation_claims_keep_history' and tgtype = 1 + 2 + 8 + 16)
+        or (tgname = 'signing_invitation_claims_keep_history_on_truncate' and tgtype = 2 + 32))),
+    'claim history guards cover row changes and whole-table removal');
+  perform pg_temp.deny_signing_claim(format('update %s set fence = 1', table_name), '55000', 'owner cannot update');
+  perform pg_temp.deny_signing_claim(format('delete from %s', table_name), '55000', 'owner cannot delete');
+  perform pg_temp.assert_signing_claim((select count(*) = 6 and count(*) filter (where company_id = away) = 1
+    from opencharter_private.signing_invitation_claims where company_id in (home, away)),
+    'owner reads both populated tenants and all retained fences');
+
+  same_tenant_insert := format(insert_sql, home, home_work[1], gen_random_uuid(), worker);
+  other_tenant_insert := format(insert_sql, away, away_work[1], gen_random_uuid(), worker);
+  grant usage on schema opencharter_private to anon, authenticated, service_role, authenticator;
+  foreach db_role in array array['anon', 'authenticated', 'service_role', 'authenticator'] loop
+    perform pg_temp.assert_signing_claim(not has_table_privilege(db_role, table_name,
+      'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
+      and not has_any_column_privilege(db_role, table_name, 'SELECT, INSERT, UPDATE, REFERENCES')
+      and not has_function_privilege(db_role, append_signature, 'EXECUTE')
+      and not has_function_privilege(db_role, 'opencharter_private.prepare_signing_invitation_claim()', 'EXECUTE'),
+      db_role || ' has no effective table, column or function privileges');
+    perform set_config('request.jwt.claims', jsonb_build_object('role', db_role, 'sub', authorizer.user_id)::text, true);
+    execute format('set local role %I', db_role);
+    perform pg_temp.deny_signing_claim(format('select * from %s where company_id = %L', table_name, home),
+      '42501', db_role || ' same-tenant ACL read');
+    perform pg_temp.deny_signing_claim(format('select * from %s where company_id = %L', table_name, away),
+      '42501', db_role || ' other-tenant ACL read');
+    perform pg_temp.deny_signing_claim(same_tenant_insert, '42501', db_role || ' ACL insert');
+    perform pg_temp.deny_signing_claim(format('update %s set fence = 1', table_name), '42501', db_role || ' ACL update');
+    perform pg_temp.deny_signing_claim(format('delete from %s', table_name), '42501', db_role || ' ACL delete');
+    perform pg_temp.deny_signing_claim(format(append_sql, home, home_work[1], gen_random_uuid(), worker, 2),
+      '42501', db_role || ' private append ACL');
+    set local role none;
+  end loop;
+
+  grant select, insert, update, delete on opencharter_private.signing_invitation_claims to anon, authenticated, authenticator;
+  foreach db_role in array array['anon', 'authenticated', 'authenticator'] loop
+    for app_role in select unnest(case when db_role = 'authenticated'
+      then array['admin', 'member', 'counsel', 'finance', 'advisor', 'nonmember'] else array[db_role] end)
+    loop
+      if db_role = 'authenticated' and app_role <> 'nonmember' then
+        insert into public.memberships (company_id, user_id, role) values (home, browser, app_role)
+        on conflict (company_id, user_id) do update set role = excluded.role;
+      elsif app_role = 'nonmember' then
+        delete from public.memberships where company_id = home and user_id = browser;
+      end if;
+      perform set_config('request.jwt.claims', jsonb_build_object('role', db_role, 'sub', browser)::text, true);
+      execute format('set local role %I', db_role);
+      perform pg_temp.assert_signing_claim(row_security_active(table_name::regclass)
+        and has_table_privilege(table_name, 'SELECT') and has_table_privilege(table_name, 'INSERT')
+        and has_table_privilege(table_name, 'UPDATE') and has_table_privilege(table_name, 'DELETE'),
+        app_role || ' has temporary grants under active RLS');
+      if db_role = 'authenticated' then
+        perform pg_temp.assert_signing_claim(opencharter_private.has_role(home, array[app_role]) = (app_role <> 'nonmember')
+          and not exists (select 1 from public.companies where id = away), app_role || ' membership control');
+      end if;
+      execute format('select count(*) from %s where company_id in (%L, %L)', table_name, home, away) into affected;
+      perform pg_temp.assert_signing_claim(affected = 0, app_role || ' RLS hides both tenants');
+      perform pg_temp.deny_signing_claim(same_tenant_insert, '42501', app_role || ' RLS insert same tenant', rls_denial);
+      perform pg_temp.deny_signing_claim(other_tenant_insert, '42501', app_role || ' RLS insert other tenant', rls_denial);
+      execute format('update %s set fence = 1', table_name);
+      get diagnostics affected = row_count;
+      perform pg_temp.assert_signing_claim(affected = 0, app_role || ' unconditional RLS update');
+      execute format('delete from %s', table_name);
+      get diagnostics affected = row_count;
+      perform pg_temp.assert_signing_claim(affected = 0, app_role || ' unconditional RLS delete');
+      set local role none;
+    end loop;
+  end loop;
+
+  raise exception 'Roll back invitation claim fixtures' using errcode = 'OC129';
+exception when sqlstate 'OC129' then
+  perform pg_temp.assert_signing_claim(not exists (select 1 from public.companies where id in (home, away))
+    and not exists (select 1 from opencharter_private.signing_invitation_claims where company_id in (home, away))
+    and not has_table_privilege('anon', table_name, 'SELECT, INSERT, UPDATE, DELETE')
+    and not has_table_privilege('authenticated', table_name, 'SELECT, INSERT, UPDATE, DELETE')
+    and not has_table_privilege('authenticator', table_name, 'SELECT, INSERT, UPDATE, DELETE'),
+    'fixture data and temporary grants were rolled back independently');
+end;
+$fixture$;
