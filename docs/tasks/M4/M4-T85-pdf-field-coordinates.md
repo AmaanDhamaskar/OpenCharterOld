@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 7a59f1b. Add regression coverage for abort after freeze and a short renderer stream missing its last page.
 
 - in_review — PR #501 at c921f6c. Hosted run 52204538107 passed. Independent review assigned. Round 2 checks post-freeze cancellation and premature renderer end. CMS qualification passed in 52204538133.
+
+- in_review — APPROVE. Hosted run 52204538107 passed. Round 2 approved. Exact geometry and inward clips verified with 22,080 rectangles and 5,000 abutting pairs. Mark appearance remains T86.
