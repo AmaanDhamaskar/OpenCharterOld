@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T113-signing-driver-transaction |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T101 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Exercise commit handling before connecting any deployed lane.
 
 - in_progress — Implement a bounded private transaction on the pinned driver. Require a confirmed commit before returning any tentative result.
+
+- in_review — PR #506 at 88a42a4. Hosted run 52212200961 passed. Independent review assigned. Check exact PostgreSQL completion and uncertain commit behavior on the synthetic guest command pair.
