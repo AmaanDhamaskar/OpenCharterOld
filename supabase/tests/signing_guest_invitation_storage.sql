@@ -446,7 +446,7 @@ begin
     'PUBLIC has no invitation table or column ACLs');
   foreach db_role in array array['anon', 'authenticated', 'service_role', 'authenticator'] loop
     perform pg_temp.assert_signing_invitation(not has_table_privilege(db_role, invitations,
-      'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+      'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
       and not has_any_column_privilege(db_role, invitations, 'SELECT, INSERT, UPDATE, REFERENCES'),
       db_role || ' has no invitation ACLs');
     perform pg_temp.assert_signing_invitation(not has_function_privilege(db_role, invitation_guard, 'EXECUTE')
