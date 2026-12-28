@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T130-pdf-reopen-background |
 | Base | milestone/M4 |
 | Depends on | T39, T47, T48, T50, T83, T84, T85 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Reopen persisted renditions before implementing later preview and candidate verification.
 
 - in_progress — Recheck persisted T84 normalized PDFs without relying on writer state. Preserve the independent T71 and T79 requirements.
+
+- in_review — PR #527 at 3826c06. Hosted run 52294851416 passed. Independent review assigned. Review T83 structural profile and T84 writer comparison, including fractional edges and unchanged T50 limits.
