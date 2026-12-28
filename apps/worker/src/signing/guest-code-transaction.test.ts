@@ -313,7 +313,7 @@ describe("private signing session admission", () => {
     ...wrongTargets,
   ];
 
-  it.each(invalidEvidence)("refuses %s before connecting", async (_, change) => {
+  it.each(invalidEvidence)("refuses %s", async (_, change) => {
     const evidence = { ...qualification(), ...change };
     await refuseUnqualified(evidence as SyntheticGuestQualification);
   });
