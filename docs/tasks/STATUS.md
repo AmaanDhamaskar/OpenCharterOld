@@ -631,7 +631,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T154](M4/M4-T154-signing-guest-landing.md) | Issue the neutral landing proof and check guest command origins | todo | `task/M4-T154-signing-guest-landing` | 0 | Implement T120 broker checks and clarify bounded cookie storage from the T120 review. |
 | [M4-T155](M4/M4-T155-signing-guest-proofs.md) | Bind the pending guest cookie, tab and command proofs to one flow | todo | `task/M4-T155-signing-guest-proofs` | 0 | Implement worker proofs separately from broker admission and durable flow transitions. |
 | [M4-T156](M4/M4-T156-signing-guest-start.md) | Bound and store pending guest starts under the company lock | todo | `task/M4-T156-signing-guest-start` | 0 | Serialize pending starts ahead of invitation admission and authenticated code issuance. |
-| [M4-T157](M4/M4-T157-signing-qpdf-projection.md) | Read the bounded preflight projection in the native inspector | todo | `task/M4-T157-signing-qpdf-projection` | 0 | Decode exact T149 expectations before comparing native values. |
+| [M4-T157](M4/M4-T157-signing-qpdf-projection.md) | Read the bounded preflight projection in the native inspector | in_progress | `task/M4-T157-signing-qpdf-projection` | 0 | Read T149 in the isolated native inspector and check complete T146 layout expectations on both architectures. |
 | [M4-T158](M4/M4-T158-signing-qpdf-values.md) | Compare the original qpdf tree with every serialized value | todo | `task/M4-T158-signing-qpdf-values` | 0 | Compare native and serialized values before any page helpers. |
 
 ## Local verification environment

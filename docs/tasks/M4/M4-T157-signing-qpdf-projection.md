@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T157-signing-qpdf-projection |
 | Base | milestone/M4 |
 | Depends on | T94, T99, T131, T138, T139, T146, T149 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Decode exact T149 expectations before comparing native values.
+
+- in_progress — Read T149 in the isolated native inspector and check complete T146 layout expectations on both architectures.
