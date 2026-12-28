@@ -237,13 +237,13 @@ describe("control clock bounds", () => {
     const underflow = sample(servicePolicy, 0n, 0n, 1n);
     const checkEpoch = () => checkControlClock(servicePolicy, underflow, epoch);
     expect(checkEpoch).toThrow(denied);
-    expect(() =>
-      checkControlClock(
-        servicePolicy,
-        { ...reading, current: { ...reading.current, utcNs: Number(end - 1n) } },
-        window,
-      ),
-    ).toThrow(denied);
+    const rounded = {
+      ...reading,
+      current: { ...reading.current, utcNs: Number(end - 1n) },
+    };
+    const checkRounded = () =>
+      checkControlClock(servicePolicy, rounded, window);
+    expect(checkRounded).toThrow(denied);
     expect(() =>
       checkControlClock(
         { ...servicePolicy, maxDriftPpb: second },
@@ -391,8 +391,9 @@ describe("clock comparison before private use", () => {
   });
 
   it("denies decisions expiring before comparison", () => {
-    expect(() =>
-      checkIssuerClocks(comparisonPolicy, evidence(expiry - 5n), decision, chain),
-    ).toThrow(denied);
+    const delayed = evidence(expiry - 5n);
+    const checkDelayed = () =>
+      checkIssuerClocks(comparisonPolicy, delayed, decision, chain);
+    expect(checkDelayed).toThrow(denied);
   });
 });
