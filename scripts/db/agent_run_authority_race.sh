@@ -38,11 +38,15 @@ elif [[ $# -eq 1 && ( "$suite" == --signing-guest-limits || "$suite" == --signin
   diagnostic_prefix='Signing guest limit race diagnostic: '
   migration=supabase/migrations/20261201005490_signing_owner_rls.sql
   race_labels=(--label "opencharter.signing-guest-limit-race=${TMPDIR:-/tmp}")
+elif [[ $# -eq 1 && ( "$suite" == --signing-member-locks || "$suite" == --signing-member-locks-cleanup ) ]]; then
+  diagnostic_prefix='Signing member lock race: '
+  migration=supabase/migrations/20261201005500_signing_auth_generation.sql
+  race_labels=(--label "opencharter.signing-member-lock-race=${TMPDIR:-/tmp}")
 elif [[ $# -eq 1 && "$suite" == --signing-invitation-claims ]]; then
   diagnostic_prefix='Signing invitation claim race: '
   migration=supabase/migrations/20261201005490_signing_owner_rls.sql
 else
-  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering|--signing-journal|--signing-journal-cleanup|--signing-guest-limits|--signing-guest-limits-cleanup|--signing-role-qualification|--signing-invitation-claims]'
+  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering|--signing-journal|--signing-journal-cleanup|--signing-guest-limits|--signing-guest-limits-cleanup|--signing-role-qualification|--signing-invitation-claims|--signing-member-locks|--signing-member-locks-cleanup]'
 fi
 [[ "$suite" == --signing-role-qualification || -f "$migration" ]] ||
   fail 'The final migration for this race suite is missing.'
@@ -137,7 +141,7 @@ $$;
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid; $$;
 SQL
   if [[ "$suite" == --signing-journal* || "$suite" == --signing-guest-limits* ||
-    "$suite" == --signing-invitation-claims ]]; then
+    "$suite" == --signing-invitation-claims || "$suite" == --signing-member-locks* ]]; then
     # The signing ACL migrations reference the Supabase API role in this disposable cluster.
     printf '%s\n' 'create role authenticator nologin;'
   fi
@@ -146,7 +150,7 @@ SQL
     printf '\n'
     if [[ "$file" == "$migration" ]]; then break; fi
   done
-  if [[ "$suite" != --signing-invitation-claims ]]; then
+  if [[ "$suite" != --signing-invitation-claims && "$suite" != --signing-member-locks* ]]; then
     cat <<'SQL'
 insert into auth.users (id, email_confirmed_at)
 select md5(who)::uuid, now() from unnest(array['admin', 'member']) as users(who);
@@ -228,6 +232,9 @@ elif [[ "$suite" == --signing-guest-limits* ]]; then
   exit
 elif [[ "$suite" == --signing-invitation-claims ]]; then
   source scripts/db/signing_invitation_claim_race_cases.sh
+  exit
+elif [[ "$suite" == --signing-member-locks* ]]; then
+  source scripts/db/signing_member_lock_race_cases.sh
   exit
 fi
 
