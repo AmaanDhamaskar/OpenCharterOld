@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T125-signing-smtp-pin |
 | Base | milestone/M4 |
 | Depends on | T98, T101, T109 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Nodemailer v11.4.1 SECURITY.md confirms 10.x is unsupported. Apply the evidence-only branch and leave signing delivery disabled pending T152 and T153.
 
 - in_review — PR #542 at d591218. Hosted run 52367188995 passed. Independent review assigned. Round 1 checks the unsupported-pin evidence and qualification gates.
+
+- changes_requested — Round 1 on PR #542. Round 1 requested the remaining published support and upgrade evidence for the existing web pin.
