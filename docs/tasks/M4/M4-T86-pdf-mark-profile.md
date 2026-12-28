@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T86-pdf-mark-profile |
 | Base | milestone/M4 |
 | Depends on | T14, T17, T48, T53, T85, T92 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #505 at 9f716bb. Hosted run 52209705462 passed. Independent review assigned. Review static field appearances and independent pixel evidence. Inspector and CMS checks passed on both architectures.
 
 - in_review — APPROVE. Hosted run 52209705462 passed. Round 1 approved. Verified the 189 permitted glyphs, notice requirements and exact mark geometry. Integrate with T130 and T131 before release.
+
+- done — PR #505 squash-merged at efb46e7. Round 1 approved. Verified the 189 permitted glyphs, notice requirements and exact mark geometry. Integrate with T130 and T131 before release.
