@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T97-sealed-submission-storage-frame |
 | Base | milestone/M4 |
 | Depends on | T30, T69, T96 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Encode and verify bounded encrypted T96 records against independently bound receipt facts. Keep service code independent of signer secrets.
 
 - in_review — PR #510 at 14e3726. Hosted run 52223903420 passed. Independent review assigned. Review exact pair verification, fixed lengths and digests before browser authentication.
+
+- changes_requested — Round 1 on PR #510. Round 1 requested strict validation of own fields and independent receipt resource ID coverage.
