@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T145-signing-rendition-fields |
 | Base | milestone/M4 |
 | Depends on | T16, T29, T71, T79, T84, T85, T130, T134, T144 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Open the full authenticated set and preserve the exact review scope through T85 field mapping and T134 stencils.
 
 - in_progress — PR #539. Check that a caller-built opener cannot register substitute authentication as a T144 lane. Keep Node dependencies out of the sealed browser.
+
+- in_review — PR #539 at 42ec3b4. Hosted run 52348719042 passed. Independent review assigned. Check T144 fixed-lane authentication, complete ordered budgets, T85 and T134 bindings.
