@@ -17,7 +17,7 @@ PLAIN = b"q\nQ\n"
 BOX = (0, 0, 72_000_000, 72_000_000)
 
 
-def make_preflight(*, full=False, warning=False, projected=False):
+def make_preflight(*, full=False, warning=False, projected=False, header_eol=b"\n", stream_markers=False):
     # Construct the PDF and frame separately. The serialized layout facts below
     # come from T139's scan, including the offsets and top-level value tokens.
     bodies = {
@@ -25,10 +25,19 @@ def make_preflight(*, full=False, warning=False, projected=False):
         2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 72 72] >>",
         3: b"<< /Type /Page /Parent 2 0 R",
     }
+    payload = b"q\n% stream\nQ\n" if stream_markers else PLAIN
+    stream_start = b"<< /Length 4 >>\nstream\n"
+    if stream_markers:
+        stream_start = (
+            b"<< /L#65ngth " + str(len(payload)).encode("ascii") +
+            rb" /Note (escaped \) and (nested >>) stream\ntext)"
+            b" /Nested [<< /Length 99 >> /Length 3 0 R <3e3e>]"
+            b" % >> stream\n>>\r\nstream\r\n"
+        )
     if full:
         bodies[3] += b" /Contents 4 0 R"
         bodies.update({
-            4: b"<< /Length 4 >>\nstream\n" + PLAIN + b"\nendstream",
+            4: stream_start + payload + b"\nendstream",
             5: b"<< /Producer (Synthetic) >>",
             6: b"% Detached value\nnull",
             7: b"[null true 1]",
@@ -57,7 +66,9 @@ def make_preflight(*, full=False, warning=False, projected=False):
     bodies[3] += b" >>"
 
     order = (2, 6, 3, 1, *range(7, len(bodies) + 1), 5, 4) if full else tuple(bodies)
-    source = bytearray(b"%PDF-1.7\n%\x80\x81\x82\x83\n" if full else b"%PDF-1.4\n")
+    source = bytearray((b"%PDF-1.7" if full else b"%PDF-1.4") + header_eol)
+    if full:
+        source.extend(b"%\x80\x81\x82\x83" + header_eol)
     offsets = {}
     for number in order:
         offsets[number] = len(source)
@@ -80,7 +91,7 @@ def make_preflight(*, full=False, warning=False, projected=False):
     for number in bodies:
         facts.extend(_ID.pack(number << 16))
     if full:
-        facts.extend(_STREAM.pack(4 << 16, 0, len(PLAIN), len(PLAIN), 0, 0, sha256(PLAIN).digest()))
+        facts.extend(_STREAM.pack(4 << 16, 0, len(payload), len(payload), 0, 0, sha256(payload).digest()))
     if projected:
         facts.extend(_STREAM.pack(14 << 16, 0, 0, 0, 0, 0, sha256(b"").digest()))
     facts.extend(_PAGE.pack(3 << 16, *(BOX * 3), 0, 144, 144, streams, 0, 0))
@@ -167,5 +178,8 @@ def stage_fixtures(destination):
         ("complete", make_preflight(full=True)),
         ("lazy_warning", make_preflight(warning=True)),
         ("projected", make_preflight(full=True, projected=True)),
+        ("crlf_header", make_preflight(header_eol=b"\r\n")),
+        ("crlf_binary_header", make_preflight(full=True, header_eol=b"\r\n")),
+        ("marked_stream", make_preflight(full=True, stream_markers=True)),
     )
     destination.write_text("\n".join(fixture(name, preflight) for name, preflight in fixtures), encoding="ascii")

@@ -52,6 +52,7 @@ struct LayoutScope
     int ordinal;
     int document_count;
     std::size_t remaining_source_bytes;
+    std::size_t remaining_value_work = 100'000;
 };
 
 // Private to the isolated native inspector. A live instance retains the original

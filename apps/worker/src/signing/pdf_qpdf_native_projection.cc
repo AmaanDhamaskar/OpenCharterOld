@@ -16,7 +16,6 @@ constexpr std::size_t max_depth = 32;
 constexpr std::size_t max_entries = 4096;
 constexpr std::size_t header_size = 71;
 constexpr std::string_view magic{"OCPDFPV\0", 8};
-constexpr std::string_view layout_space = " \t\r\n";
 
 struct Rejected {};
 
@@ -291,34 +290,9 @@ ObjectKind kind(ProjectedValue const& value, std::optional<ByteRange> payload)
     throw Rejected{};
 }
 
-void check_source(
-    std::string_view source, LayoutExpectations const& layout, ProjectionScope const& scope,
-    NativeLayout::Cancelled const& cancelled)
+void check_source_digest(
+    std::string_view source, ProjectionScope const& scope, NativeLayout::Cancelled const& cancelled)
 {
-    require(source.substr(0, 7) == "%PDF-1." && source[7] == layout.version_minor);
-    auto prefix = source.substr(8, layout.body_offset - 8);
-    auto take_eol = [](std::string_view& bytes) {
-        require(!bytes.empty() && (bytes.front() == '\r' || bytes.front() == '\n'));
-        bytes.remove_prefix(bytes.substr(0, 2) == "\r\n" ? 2 : 1);
-    };
-    require(prefix.size() <= 36);
-    take_eol(prefix);
-    if (!prefix.empty()) {
-        require(prefix.front() == '%');
-        prefix.remove_prefix(1);
-        auto end = prefix.find_first_of("\r\n");
-        require(end >= 4 && end <= 31);
-        require(std::all_of(prefix.begin(), prefix.begin() + end, [](unsigned char byte) { return byte >= 0x80; }));
-        prefix.remove_prefix(end);
-        take_eol(prefix);
-        require(prefix.empty());
-    }
-    auto first = std::min_element(layout.objects.begin(), layout.objects.end(), [](auto const& lhs, auto const& rhs) {
-        return lhs.offset < rhs.offset;
-    })->offset;
-    require(source.substr(layout.body_offset, first - layout.body_offset).find_first_not_of(layout_space) ==
-            std::string_view::npos);
-
     // Compare against the separately supplied T99 digest of this isolated slot.
     // The already qualified qpdf provider supplies SHA-256 without new linkage.
     require(!cancelled());
@@ -378,9 +352,11 @@ std::unique_ptr<NativeProjection> NativeProjection::open(
             result->values_.push_back(std::move(value));
         }
         require(reader.at_end() && !cancelled());
-        check_source(source, layout, scope, cancelled);
+        check_source_digest(source, scope, cancelled);
         result->native_ = NativeLayout::open(
-            source, layout, {scope.ordinal, scope.document_count, scope.remaining.source_bytes}, cancelled);
+            source, layout,
+            {scope.ordinal, scope.document_count, scope.remaining.source_bytes, scope.remaining.value_work},
+            cancelled);
         return result->native_ ? std::move(result) : nullptr;
     } catch (...) {
         return nullptr;

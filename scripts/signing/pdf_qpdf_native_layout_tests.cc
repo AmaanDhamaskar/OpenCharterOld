@@ -293,6 +293,76 @@ bool denies_with_changes(std::size_t start, std::size_t length, std::string_view
     return denies_projection(bytes);
 }
 
+bool exact_header_endings()
+{
+    for (auto fixture : {&crlf_header, &crlf_binary_header}) {
+        auto scope = projection_scope(*fixture);
+        if (!NativeProjection::open(fixture->source, fixture->projection, scope, running)) {
+            return false;
+        }
+
+        auto layout = fixture->layout;
+        --layout.body_offset; // Between the CR and LF of the last header line.
+        std::string projection(fixture->projection);
+        projection.replace(57, 4, u32(layout.body_offset));
+        if (!denies(fixture->source, layout) ||
+            NativeProjection::open(fixture->source, projection, scope, running)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool exact_stream_span()
+{
+    auto const& fixture = marked_stream;
+    auto scope = projection_scope(fixture);
+    if (!NativeProjection::open(fixture.source, fixture.projection, scope, running)) {
+        return false;
+    }
+    auto layout = fixture.layout;
+    auto& object = layout.objects[3];
+    auto const actual = *object.payload;
+    auto bytes = fixture.source.substr(actual.offset, actual.length);
+    constexpr std::string_view marker = "stream\n";
+    auto marker_offset = bytes.find(marker);
+    if (marker_offset == std::string_view::npos || marker_offset + marker.size() >= bytes.size()) {
+        return false;
+    }
+    auto skipped = marker_offset + marker.size();
+    object.payload = ByteRange{actual.offset + skipped, actual.length - skipped};
+
+    // Keep the projected length internally consistent while changing the span.
+    // Its end still meets the original endstream delimiter.
+    std::string projection(fixture.projection);
+    auto record = projection.find(u32(object.number << 16) + u32(object.offset));
+    if (record == std::string::npos) {
+        return false;
+    }
+    auto actual_length = std::to_string(actual.length);
+    auto stored_length = token(Tag::integer, actual_length.size()) + actual_length;
+    auto field = projection.find("Length" + stored_length, record + 17);
+    if (field == std::string::npos) {
+        return false;
+    }
+    auto new_length = std::to_string(object.payload->length);
+    projection.replace(field + 6, stored_length.size(), token(Tag::integer, new_length.size()) + new_length);
+    projection.replace(record + 9, 8, u32(object.payload->offset) + u32(object.payload->length));
+    projection.replace(12, 4, u32(projection.size()));
+    if (!denies(fixture.source, layout) || NativeProjection::open(fixture.source, projection, scope, running)) {
+        return false;
+    }
+
+    std::string source(fixture.source);
+    auto declared_length = source.find("/L#65ngth " + actual_length, object.offset);
+    if (declared_length == std::string::npos) {
+        return false;
+    }
+    source.replace(declared_length + sizeof("/L#65ngth ") - 1, actual_length.size(), "00");
+    return denies(source, fixture.layout) &&
+        !NativeLayout::open(fixture.source, fixture.layout, {scope.ordinal, scope.document_count, scope.source_size, 1}, running);
+}
+
 bool projection_scope_and_limits()
 {
     auto scope = projection_scope(projected);
@@ -448,5 +518,6 @@ bool check_native_layout()
     root_warning.replace(root_warning.find("/Catalog"), 8, "/NotRoot");
     return denies(root_warning, basic.layout) && denies(lazy_warning.source, lazy_warning.layout) &&
         scope_and_limits() && layout_mismatches() && xref_mismatches() && trailer_mismatches() && cancelled_open() &&
-        exact_projection() && projection_scope_and_limits() && malformed_projection() && cancelled_projection();
+        exact_projection() && exact_header_endings() && exact_stream_span() &&
+        projection_scope_and_limits() && malformed_projection() && cancelled_projection();
 }

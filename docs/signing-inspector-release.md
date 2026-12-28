@@ -226,7 +226,12 @@ dependency or licence inventory, setup command or staging rules.
 The adapter checks the trusted slot ordinal, document count and remaining
 source budget. It verifies the header, classic xref marker and footer, exact
 object identity and bounds, physical ranges and declared stream extents before
-open. It compares the complete native xref, closed trailer, root and optional
+open. It consumes the full source header line endings, including CRLF after
+the optional binary comment. For each stream, a bounded scan of the
+serialized dictionary checks the direct length and finds the stream
+delimiter at the end of the dictionary. The declared length and exact
+payload start must agree with the expected span. It compares the complete
+native xref, closed trailer, root and optional
 references with preflight. An optional ID requires a direct array of two
 direct strings. T146 checks their shape. Comparing their exact bytes and
 metadata entries belongs with later direct-value checks.
@@ -331,7 +336,9 @@ strings, with the immutable source and original native tree. Failures
 return a single data-free result. Native x86-64 and arm64 qualification
 runs the actual T149 writer's synthetic projections through the reader and
 the T146 checks, including detached values, reordered objects, empty
-streams and malformed input. The C++17 reader is AGPL-3.0-or-later and
+streams, CRLF headers with and without a binary comment, and rejection of
+an expected stream span starting at marker text inside a synthetic payload.
+The C++17 reader is AGPL-3.0-or-later and
 uses the existing qpdf build and licence inventory. It adds no dependency,
 configuration setting or command line.
 
