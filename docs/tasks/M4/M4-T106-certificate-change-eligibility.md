@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T106-certificate-change-eligibility |
 | Base | milestone/M4 |
 | Depends on | T64, T103, T104, T105 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Require the independent key reservation through reconciliation and reject indeterminate outcomes.
 
 - todo — Apply ADR 0070 to reactivation after retirement and reconciled revocation. Require a new candidate and key reservation.
+
+- in_progress — Apply T103–T105 to scoped certificate history and verified decisions. Keep transition proposals inert.
