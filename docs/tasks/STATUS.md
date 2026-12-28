@@ -621,6 +621,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T144](M4/M4-T144-signing-open-rendition.md) | Open one pinned review PDF and measure the authenticated background | todo | `task/M4-T144-signing-open-rendition` | 0 | Check the exact private frame and measure only the resulting authenticated bytes. |
 | [M4-T145](M4/M4-T145-signing-rendition-fields.md) | Map fields on the complete reopened review set | todo | `task/M4-T145-signing-rendition-fields` | 0 | Reuse T85 only after the T144 set passes independent slot and budget checks. |
 | [M4-T146](M4/M4-T146-signing-qpdf-native-layout.md) | Compare native qpdf object offsets and identities with preflight | todo | `task/M4-T146-signing-qpdf-native-layout` | 0 | Implement the T131 native layout check inside the existing synthetic qualification. Keep release blocked. |
+| [M4-T147](M4/M4-T147-signing-invitation-dispatch.md) | Fence the first invitation dispatch with immutable attempt evidence | todo | `task/M4-T147-signing-invitation-dispatch` | 0 | Use only a live issued T142 closure. Keep the original attempt for reconciliation even after a later revocation. |
 
 ## Local verification environment
 
