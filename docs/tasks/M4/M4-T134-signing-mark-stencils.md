@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #532 at 284fa35. Hosted run 52317016112 passed. Independent review assigned. Check T86 positioning, exact field mask bytes, private assignment binding and bounded allocation.
 
 - changes_requested — Round 1 on PR #532. The mark operation can substitute a whole assignment, draft and scope together. Bind scope to the original rendition.
+
+- changes_requested — Fix 1 assigned at 284fa35. Capture the authenticated scope before yielding in the T84 private job and keep it with the checked set. Deny unbound jobs for mark construction. Verify substitutions, mutation and the original valid path.
