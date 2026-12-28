@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 7213109. Sample database time after the required reads and waits. Include the isolated T129/T141 scripts/db/ race harness and cases in test scope. Prove relation and uniqueness waits and closure visibility under contention.
 
 - in_review — PR #533 at 7cf8c84. Hosted run 52325764986 passed. Independent review assigned. Fix 1. Check deadline sampling after the reads and both closure and claim orderings through 05520.
+
+- in_review — APPROVE. Hosted run 52325764986 passed. Round 2 approved. Migration 05520 closes initial claims atomically. Both lock orderings and expiry after relation and unique command waits passed.
