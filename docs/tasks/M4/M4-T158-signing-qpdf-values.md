@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T158-signing-qpdf-values |
 | Base | milestone/M4 |
 | Depends on | T75, T131, T138, T139, T146, T149, T157 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Compare native and serialized values before any page helpers.
+
+- in_progress — Check each projected value against the original qpdf tree before page helpers or resource processing.
