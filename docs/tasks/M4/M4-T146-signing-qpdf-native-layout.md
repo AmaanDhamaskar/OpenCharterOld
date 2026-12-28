@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement the native layout comparison inside the pinned T138 sandbox. Keep the T82 staging denial and native checks on both targets.
 
 - in_review — PR #535 at f6e8a34. Hosted run 52330308239 passed. Independent review assigned. Compare native qpdf layout against T139 on both architectures. Release stays blocked.
+
+- in_review — APPROVE. Hosted run 52330308239 passed. Round 1 approved. Both native qpdf targets compared the complete xref and top-level identities against preflight. T82 staging remains denied.
