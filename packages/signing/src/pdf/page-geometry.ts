@@ -17,7 +17,7 @@ export const pdfGeometryPixelsPerDocument = 128_000_000;
 export const pdfGeometryPixelsPerSet = 256_000_000;
 const ascii = new TextDecoder();
 
-type Box = readonly [left: number, bottom: number, right: number, top: number];
+type Box<T = number> = readonly [left: T, bottom: T, right: T, top: T];
 type Rotation = 0 | 90 | 180 | 270;
 type Transform = readonly [
   a: number,
@@ -46,6 +46,11 @@ type PdfDocumentGeometry = Readonly<{
   pages: readonly PdfPageGeometry[];
   pixels: number;
 }>;
+
+type CheckPage = (
+  geometry: PdfPageGeometry,
+  tokens: Readonly<{ media: Box<string>; crop: Box<string> }>,
+) => void;
 
 type PdfRendererGeometry = Readonly<{
   objectNumber: number;
@@ -93,12 +98,15 @@ function resolve(layout: PdfLayout, value: PdfValue): PdfValue {
   return target.value;
 }
 
-/** Decode the original decimal before any floating-point rounding can hide it. */
-function coordinate(reader: PdfValueReader, value: PdfValue): number {
+function coordinateToken(reader: PdfValueReader, value: PdfValue): string {
   if (value.kind !== "integer" && value.kind !== "real") {
     return invalid();
   }
-  const token = ascii.decode(reader.copyBytes(value.start, value.end));
+  return ascii.decode(reader.copyBytes(value.start, value.end));
+}
+
+/** Decode the original decimal before any floating-point rounding can hide it. */
+function coordinate(token: string): number {
   const [whole, fraction = ""] = token.replace(/^[+-]/, "").split(".");
   const significantFraction = fraction.replace(/0+$/, "");
   if (significantFraction.length > 6 || Number(whole) > maxCoordinatePoints) {
@@ -113,22 +121,25 @@ function coordinate(reader: PdfValueReader, value: PdfValue): number {
   return token.startsWith("-") ? 0 - magnitude : magnitude;
 }
 
-function readBox(
-  reader: PdfValueReader,
-  layout: PdfLayout,
-  value: PdfValue,
-): Box {
+function readBox(reader: PdfValueReader, layout: PdfLayout, value: PdfValue) {
   const array = resolve(layout, value);
   if (array.kind !== "array" || array.items.length !== 4) {
     return invalid();
   }
-  const [left, bottom, right, top] = array.items.map((item) =>
-    coordinate(reader, resolve(layout, item)),
+  const [leftToken, bottomToken, rightToken, topToken] = array.items.map(
+    (item) => coordinateToken(reader, resolve(layout, item)),
   );
+  const left = coordinate(leftToken);
+  const bottom = coordinate(bottomToken);
+  const right = coordinate(rightToken);
+  const top = coordinate(topToken);
   if (left >= right || bottom >= top) {
     return invalid();
   }
-  return [left, bottom, right, top];
+  return {
+    bounds: [left, bottom, right, top] as const,
+    tokens: [leftToken, bottomToken, rightToken, topToken] as const,
+  };
 }
 
 function readRotation(layout: PdfLayout, value?: PdfValue): Rotation {
@@ -164,9 +175,13 @@ function normalizePage(
   reader: PdfValueReader,
   layout: PdfLayout,
   page: PdfPage,
-): PdfPageGeometry {
-  const media = readBox(reader, layout, page.mediaBox);
-  const crop = page.cropBox ? readBox(reader, layout, page.cropBox) : media;
+) {
+  const mediaBox = readBox(reader, layout, page.mediaBox);
+  const cropBox = page.cropBox
+    ? readBox(reader, layout, page.cropBox)
+    : mediaBox;
+  const media = mediaBox.bounds;
+  const crop = cropBox.bounds;
   const left = Math.max(media[0], crop[0]);
   const bottom = Math.max(media[1], crop[1]);
   const right = Math.min(media[2], crop[2]);
@@ -193,7 +208,7 @@ function normalizePage(
     right / unitsPerPoint,
     top / unitsPerPoint,
   ];
-  return Object.freeze({
+  const geometry: PdfPageGeometry = Object.freeze({
     objectNumber: page.objectNumber,
     generation: page.generation,
     viewBox: Object.freeze(viewBox),
@@ -210,6 +225,7 @@ function normalizePage(
     pixelHeight: dimensions.height,
     pixels: dimensions.pixels,
   });
+  return { geometry, tokens: { media: mediaBox.tokens, crop: cropBox.tokens } };
 }
 
 /** Check one document against both its own limits and the remaining set budget. */
@@ -218,6 +234,7 @@ export function readPdfDocumentGeometry(
   layout: PdfLayout,
   remainingPages: number,
   remainingPixels: number,
+  checkPage?: CheckPage,
 ): PdfDocumentGeometry {
   if (!isPdfLayoutForReader(layout, reader)) {
     return invalid();
@@ -230,11 +247,12 @@ export function readPdfDocumentGeometry(
   const pages: PdfPageGeometry[] = [];
   let pixels = 0;
   for (const page of ordered) {
-    const geometry = normalizePage(reader, layout, page);
+    const { geometry, tokens } = normalizePage(reader, layout, page);
     pixels += geometry.pixels;
     if (pixels > pdfGeometryPixelsPerDocument || pixels > remainingPixels) {
       return limit();
     }
+    checkPage?.(geometry, tokens);
     pages.push(geometry);
   }
   return Object.freeze({ pages: Object.freeze(pages), pixels });
