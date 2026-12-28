@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T110-guest-comparison-result |
 | Base | milestone/M4 |
 | Depends on | T13, T42, T88 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Preserve the T13 boolean contract and expose a private typed result under the T88 locks.
+
+- in_progress — Return closed comparison outcomes to the private verifier while preserving the existing boolean API and guest-facing denial.
