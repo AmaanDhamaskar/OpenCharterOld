@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T92-sealed-browser-isolation |
 | Base | milestone/M4 |
 | Depends on | T11, T20, T30, T61, T90 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Specify sealed frame and native worker isolation with the T90 and T91 pins and T109 same-origin deployment contract.
 
 - in_review — PR #498 at 1384b76. Hosted run 52189444639 passed. Independent review assigned. Check browser isolation, port and worker identity, review and slot binding, cancellation and deployment qualification.
+
+- changes_requested — Round 1 on PR #498. Separate draft, review, assembly and export. Require actual display for confirmation and prove the browser primitives together.
