@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 985f056. Include the two-session races from T159 in the T156 PR before re-review.
 
 - in_review — PR #549 at d7c9ecd. Hosted run 52398246657 passed. Independent review assigned. Round 2 checks the independent-session tests for last-slot contention, expiry while waiting and retirement visibility.
+
+- in_review — APPROVE. Hosted run 52398246657 passed. Round 2 approved. Migration 05550 caps starts at 16 live and 32 retained per company. The two-session races passed on isolated PostgreSQL.
