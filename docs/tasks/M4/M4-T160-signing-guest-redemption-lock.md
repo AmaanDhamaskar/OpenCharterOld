@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #551 at 9fa303d. Hosted run 52405982123 passed. Independent review assigned. Round 1 checks the initial sign and view locks, committed dispatch and proof projection.
 
 - changes_requested — Round 1 on PR #551. Upgrade the assignment lock and test waits, same-company family and legacy identity.
+
+- changes_requested — Fix 1 assigned at 9fa303d. Take the exact assignment FOR NO KEY UPDATE before credentials. Cover all three findings. Scope includes scripts/db/ synthetic redemption fixtures and coordination on disposable PostgreSQL.
