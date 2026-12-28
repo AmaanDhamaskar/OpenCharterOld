@@ -253,12 +253,76 @@ def verify_case(run_private, cli, content, der, public_certificates, anchor, exp
         require(bad.returncode != 0, "Keyless verification accepted changed content.")
 
 
+def verify_reports(run_private, cli, frames):
+    report_domain = b"opencharter:document-seal:qualification-report:v1\0"
+    set_domain = b"opencharter:document-seal:certificate-set:v1\0"
+    runtime = (
+        b"opencharter:document-seal:runtime:openssl-3.5.10:"
+        b"809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03:native-static-default-v1"
+    )
+    policy = (
+        b"opencharter:document-seal:qualification-policy:pkcs12-t24-v1:"
+        b"x509-t25-v1:cms-t37-v1:lifetime-capacity-t107-v1"
+    )
+    timestamp = int(CHECK_TIME)
+    cases = []
+    for count in (1, 3, 3, 3, 3, 3):
+        report = read_frame(frames, 65_536 + 512)
+        digest = read_frame(frames, 32)
+        bundle = read_frame(frames, 32)
+        bound = read_frame(frames, 4)
+        certificates = [read_frame(frames, 65_536) for _ in range(count)]
+        set_bytes = set_domain + bytes([count]) + b"".join(
+            len(der).to_bytes(4, "big") + der for der in certificates
+        )
+        intervals = [(-1 if count == 1 else timestamp - 86_400, timestamp + 86_400)] * count
+        validity = b"".join(
+            start.to_bytes(8, "big", signed=True) + end.to_bytes(8, "big", signed=True)
+            for start, end in intervals
+        )
+
+        pem = run_private([cli, "x509", "-inform", "DER", "-noout", "-pubkey"], certificates[0])
+        require(pem.returncode == 0, "Fixture leaf public key could not be read.")
+        der = run_private([cli, "pkey", "-pubin", "-outform", "DER"], pem.stdout)
+        require(der.returncode == 0, "Fixture SPKI could not be encoded.")
+        spki = hashlib.sha256(der.stdout).digest()
+        pin = hashlib.sha256(certificates[0]).digest()
+        certificate_set = hashlib.sha256(set_bytes).digest()
+        expected = (
+            report_domain + (timestamp * 1000).to_bytes(8, "big") + b"\1\1" + bound
+            + bundle + pin + spki + hashlib.sha256(runtime).digest() + hashlib.sha256(policy).digest()
+            + certificate_set + set_bytes + validity
+        )
+        require(len(bundle) == 32 and len(bound) == 4 and 0 < int.from_bytes(bound, "big") <= CAPACITY,
+                "Fixture report commitments are outside their bounds.")
+        require(report == expected and digest == hashlib.sha256(expected).digest(),
+                "Qualification report bytes or digest disagree with the public fixture encoding.")
+        cases.append((bundle, pin, spki, certificate_set, digest))
+
+    _, original, reordered, reprotected, changed_chain, reissued = cases
+    for changed in (reordered, reprotected):
+        require(changed[0] != original[0] and changed[1:4] == original[1:4]
+                and changed[4] != original[4],
+                "Reordering or reprotecting changed the public identity or preserved the report.")
+    require(changed_chain[1:3] == original[1:3],
+            "The chain substitution changed the leaf or its public key.")
+    require(changed_chain[3] != original[3],
+            "The certificate-set digest did not bind the substituted chain.")
+    require(changed_chain[4] != original[4],
+            "The report digest did not bind the substituted chain.")
+    require(reissued[1] != original[1] and reissued[2] == original[2]
+            and reissued[3] != original[3] and reissued[4] != original[4],
+            "The report did not preserve canonical key identity across reissuance.")
+    require(not frames.read(1), "Unexpected trailing report fixture data.")
+
+
 def compile_fixture(prefix, scratch, name, *flags):
     fixture = Path(scratch) / name
     compiler = run([
         "/usr/bin/gcc", "-std=c11", "-Wall", "-Wextra", "-Werror",
         "-I", prefix / "include", "-I", NATIVE, NATIVE / "bundle-inspection.c",
         NATIVE / "certificate-policy.c", NATIVE / "cms-qualification.c",
+        NATIVE / "qualification-report.c",
         DIRECTORY / f"{name}.c", prefix / "lib" / "libcrypto.a",
         *flags, "-pthread", "-ldl", "-o", fixture,
     ], env={**OFFLINE, "PATH": "/usr/bin:/bin"})
@@ -280,6 +344,10 @@ def qualify(prefix):
             prefix, scratch, "cms-capacity-fixtures",
             "-Wl,--wrap=time", "-Wl,--wrap=CMS_final_digest", "-Wl,--wrap=CMS_ContentInfo_free",
         )
+        reports = compile_fixture(
+            prefix, scratch, "qualification-report-fixtures",
+            "-Wl,--wrap=oc_inspect_exact_bundle", "-Wl,--wrap=OPENSSL_cleanse", "-Wl,--wrap=EVP_Digest",
+        )
         # NUL, high-bit bytes and mixed line endings exercise binary mode.
         binary_prefix = b"\x00\xff\r\n\n\x80"
         content = binary_prefix + secrets.token_bytes(128 - len(binary_prefix))
@@ -295,7 +363,11 @@ def qualify(prefix):
         require(not measured.stdout and not measured.stderr,
                 "The capacity fixture emitted unexpected output.")
         require(measured.returncode == 0, "Lifetime CMS capacity controls failed.")
+        report_fixtures = run_private([reports], password)
+        require(report_fixtures.returncode == 0 and not report_fixtures.stderr,
+                "Native qualification report controls failed.")
 
+    verify_reports(run_private, prefix / "bin" / "openssl", BytesIO(report_fixtures.stdout))
     # The issuer has exited. Only synthetic content, DER and public certificates
     # reach the independent verifier through stdin or anonymous descriptors.
     frames = BytesIO(generated.stdout)
@@ -324,7 +396,7 @@ def main():
     except (Exception, KeyboardInterrupt):
         print("CMS qualification could not complete.", file=sys.stderr)
         return 1
-    print("Pinned detached CMS qualification, lifetime capacity and keyless verification passed.")
+    print("Pinned detached CMS, lifetime capacity, qualification report and keyless verification passed.")
     return 0
 
 

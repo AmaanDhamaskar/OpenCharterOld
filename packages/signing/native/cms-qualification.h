@@ -41,4 +41,11 @@ int oc_qualify_seal_capacity(const unsigned char *data, size_t length,
                              const unsigned char *pin, size_t pin_length,
                              size_t *upper_bound);
 
+/* Same capacity qualification for one already inspected snapshot. The
+ * optional ordered path is borrowed from that bundle and empty on failure. */
+int oc_qualify_inspected_seal_capacity(const struct oc_certificate_bundle *bundle,
+                                       time_t evaluation_time, enum oc_pdf_seal_profile profile,
+                                       const unsigned char *pin, size_t pin_length,
+                                       size_t *upper_bound, struct oc_seal_path *path);
+
 #endif

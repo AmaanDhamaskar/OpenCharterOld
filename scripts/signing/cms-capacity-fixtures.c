@@ -2,7 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "certificate-test-fixtures.h"
-#include "cms-qualification.h"
+#include "qualification-report.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -174,6 +174,29 @@ static int expect_capacity(const unsigned char *data, size_t length, const char 
            observed_cms == NULL && ERR_peek_error() == 0;
 }
 
+static int report_outcome(const struct fixture *fixture, const char *password, time_t when,
+                          int expected, int signatures)
+{
+    struct oc_qualification_report report;
+    memset(&report, 0xa5, sizeof(report));
+    ERR_raise(ERR_LIB_USER, 1);
+    checking_capacity = 1;
+    capacity_signatures = 0;
+    cleanup_verified = 0;
+    int accepted = oc_build_qualification_report(fixture->data, (size_t)fixture->length,
+                                                 password, OC_BUNDLE_PASSWORD_BYTES, when,
+                                                 OC_PDF_SEAL_V1, fixture->pin, sizeof(fixture->pin),
+                                                 &report);
+    checking_capacity = 0;
+    int ok = accepted == expected && cleanup_verified == (signatures != 0) &&
+             capacity_signatures == signatures &&
+             observed_cms == NULL && ERR_peek_error() == 0 &&
+             (accepted ? report.length > 0
+                       : all_zero((const unsigned char *)&report, sizeof(report)));
+    OPENSSL_cleanse(&report, sizeof(report));
+    return ok;
+}
+
 static int matches_measurement(const struct fixture *fixture, const char *password,
                                time_t when, size_t expected, int signatures)
 {
@@ -206,7 +229,8 @@ static int finalization_failure_control(const struct fixture *fixture, const cha
     fail_after_finalization = 1;
     int ok = issued_size(fixture, LAST_UTC, &size) && size == 0;
     fixture_time = LAST_UTC;
-    ok = ok && matches_measurement(fixture, password, LAST_UTC, 0, 1);
+    ok = ok && matches_measurement(fixture, password, LAST_UTC, 0, 1) &&
+         report_outcome(fixture, password, LAST_UTC, 0, 1);
     fixture_time = 0;
     fail_after_finalization = 0;
     return ok;
@@ -321,10 +345,12 @@ static int replacement_controls(const char *password, EVP_PKEY *key,
         fixture_time = LAST_UTC;
         if (target == OC_PDF_SEAL_DER_CAPACITY)
             ok = ok && utc > 0 && utc < target && generalized == target &&
-                 matches_measurement(&fixture, password, LAST_UTC, target, 1);
+                 matches_measurement(&fixture, password, LAST_UTC, target, 1) &&
+                 report_outcome(&fixture, password, LAST_UTC, 1, 1);
         else
             ok = ok && utc == target - 2 && generalized == 0 &&
-                 matches_measurement(&fixture, password, LAST_UTC, 0, 1);
+                 matches_measurement(&fixture, password, LAST_UTC, 0, 1) &&
+                 report_outcome(&fixture, password, LAST_UTC, 0, 1);
         fixture_time = 0;
     }
     clear_fixture(&fixture);
@@ -347,7 +373,8 @@ static int expired_member_control(const char *password, EVP_PKEY *key, EVP_PKEY 
     int ok = prepare(&fixture, password, key, leaf, chain, 1) &&
              issued_size(&fixture, LAST_UTC, &size) && size > 0;
     fixture_time = LAST_UTC;
-    ok = ok && matches_measurement(&fixture, password, FIRST_GENERALIZED, 0, 0);
+    ok = ok && matches_measurement(&fixture, password, FIRST_GENERALIZED, 0, 0) &&
+         report_outcome(&fixture, password, FIRST_GENERALIZED, 0, 0);
     fixture_time = 0;
     clear_fixture(&fixture);
     X509_free(leaf);

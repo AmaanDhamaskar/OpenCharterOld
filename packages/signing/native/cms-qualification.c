@@ -194,30 +194,32 @@ static int longest_signing_time_size(CMS_ContentInfo *cms)
     return i2d_CMS_ContentInfo(cms, NULL);
 }
 
-int oc_qualify_seal_capacity(const unsigned char *data, size_t length,
-                             const char *password, size_t password_length,
-                             time_t evaluation_time, enum oc_pdf_seal_profile profile,
-                             const unsigned char *pin, size_t pin_length,
-                             size_t *upper_bound)
+int oc_qualify_inspected_seal_capacity(const struct oc_certificate_bundle *bundle,
+                                       time_t evaluation_time, enum oc_pdf_seal_profile profile,
+                                       const unsigned char *pin, size_t pin_length,
+                                       size_t *upper_bound, struct oc_seal_path *path)
 {
     static const char qualification_input[] = "OpenCharter document-seal capacity qualification v1";
-    struct oc_certificate_bundle bundle = {0};
+    struct oc_seal_path ordered;
+    unsigned char fingerprint[OC_SEAL_FINGERPRINT_BYTES];
     unsigned char digest[OC_PDF_SEAL_DIGEST_BYTES];
     unsigned int digest_length;
     CMS_ContentInfo *cms = NULL;
     int ok = 0;
 
+    if (path != NULL)
+        *path = (struct oc_seal_path){0};
     if (upper_bound != NULL)
         *upper_bound = 0;
     if (upper_bound == NULL || profile != OC_PDF_SEAL_V1 ||
         pin == NULL || pin_length != OC_SEAL_FINGERPRINT_BYTES ||
-        !oc_inspect_bundle(data, length, password, password_length, &bundle) ||
-        !eligible(&bundle, evaluation_time, profile, pin, pin_length) ||
+        !oc_check_seal_certificate_path(bundle, evaluation_time, pin, pin_length,
+                                        fingerprint, &ordered) ||
         !EVP_Digest(qualification_input, sizeof(qualification_input) - 1,
                     digest, &digest_length, EVP_sha256(), NULL) || digest_length != sizeof(digest))
         goto done;
 
-    cms = create_detached_seal(&bundle, digest);
+    cms = create_detached_seal(bundle, digest);
     if (cms == NULL)
         goto done;
     int original_size = i2d_CMS_ContentInfo(cms, NULL);
@@ -226,11 +228,32 @@ int oc_qualify_seal_capacity(const unsigned char *data, size_t length,
         goto done;
 
     *upper_bound = (size_t)lifetime_size;
+    if (path != NULL)
+        *path = ordered;
     ok = 1;
 
 done:
     clear_cms(cms);
     OPENSSL_cleanse(digest, sizeof(digest));
+    OPENSSL_cleanse(fingerprint, sizeof(fingerprint));
+    ERR_clear_error();
+    return ok;
+}
+
+int oc_qualify_seal_capacity(const unsigned char *data, size_t length,
+                             const char *password, size_t password_length,
+                             time_t evaluation_time, enum oc_pdf_seal_profile profile,
+                             const unsigned char *pin, size_t pin_length,
+                             size_t *upper_bound)
+{
+    struct oc_certificate_bundle bundle = {0};
+    if (upper_bound != NULL)
+        *upper_bound = 0;
+    int ok = upper_bound != NULL && profile == OC_PDF_SEAL_V1 &&
+             pin != NULL && pin_length == OC_SEAL_FINGERPRINT_BYTES &&
+             oc_inspect_bundle(data, length, password, password_length, &bundle) &&
+             oc_qualify_inspected_seal_capacity(&bundle, evaluation_time, profile, pin,
+                                                pin_length, upper_bound, NULL);
     oc_certificate_bundle_clear(&bundle);
     ERR_clear_error();
     return ok;

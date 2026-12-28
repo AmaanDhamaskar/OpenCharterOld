@@ -20,4 +20,17 @@ int oc_check_seal_certificate(const struct oc_certificate_bundle *bundle,
                               const unsigned char *expected, size_t expected_length,
                               unsigned char output[OC_SEAL_FINGERPRINT_BYTES]);
 
+struct oc_seal_path {
+    size_t count;
+    X509 *certificate[OC_BUNDLE_MAX_CERTIFICATES];
+};
+
+/* On success, also return the checked leaf-to-root path, borrowed from bundle.
+ * The optional path is empty on failure. All outputs must be separate from inputs. */
+int oc_check_seal_certificate_path(const struct oc_certificate_bundle *bundle,
+                                   time_t verification_time,
+                                   const unsigned char *expected, size_t expected_length,
+                                   unsigned char output[OC_SEAL_FINGERPRINT_BYTES],
+                                   struct oc_seal_path *path);
+
 #endif

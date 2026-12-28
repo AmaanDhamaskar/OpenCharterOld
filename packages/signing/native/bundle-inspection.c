@@ -287,26 +287,158 @@ static int inspect_key(struct bytes input, const char *password)
     return ok;
 }
 
-static X509 *read_certificate(struct bytes *bags)
+static int der_primitive(int tag, struct bytes value)
+{
+    size_t length = (size_t)(value.end - value.start);
+    switch (tag) {
+    case V_ASN1_EOC:
+        return 0;
+    case V_ASN1_BOOLEAN:
+        return length == 1 && (*value.start == 0 || *value.start == 0xff);
+    case V_ASN1_INTEGER:
+    case V_ASN1_ENUMERATED:
+        return length > 0 && (length == 1 ||
+               !((value.start[0] == 0 && (value.start[1] & 0x80) == 0) ||
+                 (value.start[0] == 0xff && (value.start[1] & 0x80) != 0)));
+    case V_ASN1_BIT_STRING:
+        return length > 0 && *value.start < 8 &&
+               (length > 1 || *value.start == 0) &&
+               (value.end[-1] & ((1U << *value.start) - 1U)) == 0;
+    case V_ASN1_NULL:
+        return length == 0;
+    default:
+        return 1;
+    }
+}
+
+/* Check the authenticated bytes before decoding. In particular, OpenSSL
+ * preserves the original encoding in a separate cache for each X509_NAME. The X.509
+ * certificate uses SET OF for the entries in a relative distinguished name. */
+static int der_fields(struct bytes fields, unsigned int depth, int sorted)
+{
+    struct bytes previous = {0};
+    if (depth > 12)
+        return 0;
+
+    while (fields.start != fields.end) {
+        const unsigned char *body = fields.start;
+        long length;
+        int tag, tag_class;
+        int flags = ASN1_get_object(&body, &length, &tag, &tag_class, fields.end - body);
+        if ((flags != 0 && flags != V_ASN1_CONSTRUCTED) || length < 0 ||
+            length > fields.end - body || tag < 0)
+            return 0;
+
+        int constructed = flags == V_ASN1_CONSTRUCTED;
+        unsigned char header[3 + 2 * sizeof(int)], *after_header = header;
+        ASN1_put_object(&after_header, constructed, (int)length, tag, tag_class);
+        if (body - fields.start != after_header - header ||
+            memcmp(fields.start, header, (size_t)(after_header - header)) != 0)
+            return 0;
+
+        struct bytes value = {body, body + length};
+        int universal = tag_class == V_ASN1_UNIVERSAL;
+        if (universal && (constructed != (tag == V_ASN1_SEQUENCE || tag == V_ASN1_SET) ||
+                          (tag == V_ASN1_SET && length == 0)))
+            return 0;
+
+        if (constructed) {
+            if (!der_fields(value, depth + 1, universal && tag == V_ASN1_SET))
+                return 0;
+        } else if (universal && !der_primitive(tag, value)) {
+            return 0;
+        }
+
+        if (sorted && previous.start != NULL) {
+            size_t prior = (size_t)(previous.end - previous.start);
+            size_t current = (size_t)(value.end - fields.start);
+            int order = memcmp(previous.start, fields.start, prior < current ? prior : current);
+            if (order > 0 || (order == 0 && prior > current))
+                return 0;
+        }
+        previous = (struct bytes){fields.start, value.end};
+        fields.start = value.end;
+    }
+    return 1;
+}
+
+/* The T25 extension values are themselves DER inside OCTET STRINGs. In DER,
+ * the named bits in keyUsage omit all trailing zero bits. */
+static int exact_extension_values(X509 *cert)
+{
+    int count = X509_get_ext_count(cert);
+    for (int i = 0; i < count; i++) {
+        X509_EXTENSION *extension = X509_get_ext(cert, i);
+        const ASN1_OCTET_STRING *value = X509_EXTENSION_get_data(extension);
+        const unsigned char *start = ASN1_STRING_get0_data(value);
+        int length = ASN1_STRING_length(value);
+        if (start == NULL || length <= 0)
+            return 0;
+        struct bytes fields = {start, start + length};
+        if (!der_fields(fields, 0, 0))
+            return 0;
+        if (OBJ_obj2nid(X509_EXTENSION_get_object(extension)) == NID_key_usage) {
+            struct bytes bits;
+            if (!take(&fields, V_ASN1_BIT_STRING, V_ASN1_UNIVERSAL, 0, &bits) ||
+                bits.end - bits.start <= 1 || (bits.end[-1] & (1U << *bits.start)) == 0)
+                return 0;
+        }
+    }
+    return 1;
+}
+
+/* A fresh provider encoding checks the DER RSAPublicKey inside the SPKI
+ * BIT STRING as well as the algorithm and unused bits in its wrapper. */
+static int exact_public_key(X509 *cert)
+{
+    unsigned char *actual = NULL, *canonical = NULL;
+    int length = i2d_X509_PUBKEY(X509_get_X509_PUBKEY(cert), &actual);
+    int ok = length > 0 && i2d_PUBKEY(X509_get0_pubkey(cert), &canonical) == length &&
+             memcmp(actual, canonical, (size_t)length) == 0;
+    OPENSSL_free(canonical);
+    OPENSSL_free(actual);
+    return ok;
+}
+
+/* Compare a fresh certificate encoding as well as checking the preserved
+ * bytes. The round trip enforces schema defaults such as critical FALSE. */
+static int exact_certificate_encoding(X509 *cert, struct bytes input)
+{
+    const ASN1_BIT_STRING *signature;
+    X509_get0_signature(&signature, NULL, cert);
+    if (signature == NULL || (signature->flags & 7) != 0 ||
+        !exact_public_key(cert) || !exact_extension_values(cert))
+        return 0;
+
+    unsigned char *encoded = NULL;
+    int length = i2d_re_X509_tbs(cert, NULL) > 0 ? i2d_X509(cert, &encoded) : 0;
+    int ok = length > 0 && length == input.end - input.start &&
+             memcmp(input.start, encoded, (size_t)length) == 0;
+    OPENSSL_free(encoded);
+    return ok;
+}
+
+static X509 *read_certificate(struct bytes *bags, int exact)
 {
     struct bytes payload, certificate, wrapper;
     if (!take_bag(bags, NID_certBag, &payload) ||
         !take_sequence(&payload, &certificate) || payload.start != payload.end ||
         read_nid(&certificate) != NID_x509Certificate ||
         !take_explicit(&certificate, &wrapper) || certificate.start != certificate.end ||
-        !octets(wrapper, &certificate))
+        !octets(wrapper, &certificate) || (exact && !der_fields(certificate, 0, 0)))
         return NULL;
 
     const unsigned char *cursor = certificate.start;
     X509 *cert = d2i_X509(NULL, &cursor, certificate.end - cursor);
-    if (cursor == certificate.end)
+    if (cert != NULL && cursor == certificate.end &&
+        (!exact || exact_certificate_encoding(cert, certificate)))
         return cert;
     X509_free(cert);
     return NULL;
 }
 
 static int collect_certificates(struct bytes input, X509 *certificates[OC_BUNDLE_MAX_CERTIFICATES],
-                                int *count)
+                                int *count, int exact)
 {
     struct bytes bags;
     if (!take_sequence(&input, &bags) || input.start != input.end)
@@ -315,7 +447,7 @@ static int collect_certificates(struct bytes input, X509 *certificates[OC_BUNDLE
     while (bags.start != bags.end) {
         if (*count == OC_BUNDLE_MAX_CERTIFICATES)
             return 0;
-        X509 *cert = read_certificate(&bags);
+        X509 *cert = read_certificate(&bags, exact);
         if (cert == NULL)
             return 0;
         for (int i = 0; i < *count; i++) {
@@ -330,7 +462,7 @@ static int collect_certificates(struct bytes input, X509 *certificates[OC_BUNDLE
 }
 
 static int inspect_certificates(struct bytes encoded, const char *password,
-                                X509 *certificates[OC_BUNDLE_MAX_CERTIFICATES], int *count)
+                                X509 *certificates[OC_BUNDLE_MAX_CERTIFICATES], int *count, int exact)
 {
     const unsigned char *cursor = encoded.start;
     PKCS7 *safe = d2i_PKCS7(NULL, &cursor, encoded.end - cursor);
@@ -344,14 +476,14 @@ static int inspect_certificates(struct bytes encoded, const char *password,
     }
 
     int ok = plaintext != NULL &&
-             collect_certificates((struct bytes){plaintext, plaintext + length}, certificates, count);
+             collect_certificates((struct bytes){plaintext, plaintext + length}, certificates, count, exact);
     OPENSSL_clear_free(plaintext, length);
     PKCS7_free(safe);
     return ok;
 }
 
 static int inspect_safes(struct bytes input, const char *password,
-                         X509 *certificates[OC_BUNDLE_MAX_CERTIFICATES], int *count)
+                         X509 *certificates[OC_BUNDLE_MAX_CERTIFICATES], int *count, int exact)
 {
     struct bytes safes, key = {0}, certs = {0};
     if (!take_sequence(&input, &safes) || input.start != input.end)
@@ -374,7 +506,7 @@ static int inspect_safes(struct bytes input, const char *password,
     }
 
     return safes.start == safes.end && key.start != NULL && certs.start != NULL &&
-           inspect_certificates(certs, password, certificates, count) &&
+           inspect_certificates(certs, password, certificates, count, exact) &&
            inspect_key(key, password);
 }
 
@@ -402,9 +534,9 @@ void oc_certificate_bundle_clear(struct oc_certificate_bundle *bundle)
     *bundle = (struct oc_certificate_bundle){0};
 }
 
-int oc_inspect_bundle(const unsigned char *data, size_t length,
-                      const char *password, size_t password_length,
-                      struct oc_certificate_bundle *result)
+static int inspect_bundle(const unsigned char *data, size_t length,
+                          const char *password, size_t password_length,
+                          struct oc_certificate_bundle *result, int exact)
 {
     char pass[OC_BUNDLE_PASSWORD_BYTES + 1] = {0};
     PKCS12 *bundle = NULL;
@@ -433,7 +565,7 @@ int oc_inspect_bundle(const unsigned char *data, size_t length,
     bundle = d2i_PKCS12(NULL, &cursor, (long)length);
     if (bundle == NULL || cursor != input.end || !valid_mac(bundle) ||
         !PKCS12_verify_mac(bundle, pass, OC_BUNDLE_PASSWORD_BYTES) ||
-        !inspect_safes(authsafes, pass, certificates, &count) ||
+        !inspect_safes(authsafes, pass, certificates, &count, exact) ||
         !PKCS12_parse(bundle, pass, &parsed.key, &parsed.leaf, &parsed.chain) ||
         !unique_leaf(&parsed, certificates, count))
         goto done;
@@ -450,4 +582,18 @@ done:
     PKCS12_free(bundle);
     ERR_clear_error();
     return ok;
+}
+
+int oc_inspect_bundle(const unsigned char *data, size_t length,
+                      const char *password, size_t password_length,
+                      struct oc_certificate_bundle *result)
+{
+    return inspect_bundle(data, length, password, password_length, result, 0);
+}
+
+int oc_inspect_exact_bundle(const unsigned char *data, size_t length,
+                            const char *password, size_t password_length,
+                            struct oc_certificate_bundle *result)
+{
+    return inspect_bundle(data, length, password, password_length, result, 1);
 }
