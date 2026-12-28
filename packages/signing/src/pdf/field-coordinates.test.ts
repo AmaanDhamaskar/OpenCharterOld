@@ -140,7 +140,7 @@ describe("bind reviewed fields to normalized PDF coordinates", () => {
         recipientId,
         documentId,
         page,
-      }: EnvelopePlan["fields"][number]) => ({
+      }: Omit<EnvelopePlan["fields"][number], "rect">) => ({
         id,
         kind,
         recipientId,
