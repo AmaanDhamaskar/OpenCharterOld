@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T134-signing-mark-stencils |
 | Base | milestone/M4 |
 | Depends on | T17, T85, T86, T133 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Build the approved appearance grammar before writing any page or transferring any private evidence.
 
 - in_progress — Use T133 and the checked T85 geometry to build exact stencils for all five field kinds. Keep masks private.
+
+- in_review — PR #532 at 284fa35. Hosted run 52317016112 passed. Independent review assigned. Check T86 positioning, exact field mask bytes, private assignment binding and bounded allocation.
