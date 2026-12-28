@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T140-decode-seal-qualification |
 | Base | milestone/M4 |
 | Depends on | T64, T103, T105, T106, T107, T108 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Verify authenticated T108 qualification reports and compare a fresh report to the retained original. Preserve the issuer controls.
 
 - in_review — PR #524 at 49c394b. Hosted run 52277720962 passed. Independent review assigned. Confirm the retained and fresh commitments, time evidence and path checks before T143.
+
+- changes_requested — Round 1 on PR #524. Require T25 canonical distinguished name comparisons, including competing issuers and equivalent self-issued names.
