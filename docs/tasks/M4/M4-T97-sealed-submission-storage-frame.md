@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T97-sealed-submission-storage-frame |
 | Base | milestone/M4 |
 | Depends on | T30, T69, T96 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Keep the service limited to opaque, bounded authenticated ciphertext records.
+
+- in_progress — Encode and verify bounded encrypted T96 records against independently bound receipt facts. Keep service code independent of signer secrets.
