@@ -24,9 +24,7 @@ type Options = Readonly<{
 }>;
 
 type Failure =
-  | "verification_failed"
-  | "processing_limit"
-  | "processing_unavailable";
+  "verification_failed" | "processing_limit" | "processing_unavailable";
 
 class PdfNormalizedReopenError extends Error {
   readonly code: Failure;
@@ -94,6 +92,10 @@ export async function reopenNormalizedPdf(bytes: unknown, options: Options) {
     for (const { geometry, image } of pages) {
       guard(signal);
       await checkPdfFlateLength(reader, image, 3 * geometry.pixels, signal);
+      if (signal) {
+        // Even a small compressed page can consume substantial decoder work.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      }
     }
 
     guard(signal);
