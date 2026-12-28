@@ -1,9 +1,13 @@
 # 0071 Bind seal qualification to the exact inspected credential
 
-- **Status** Proposed
-- **Proposed by** M4-T108 executor
-- **Task** [M4-T108](../tasks/M4/M4-T108-seal-qualification-evidence.md)
-- **Related** [0046 Certificate activation](0046-certificate-activation.md) and [0070 Owner decision encoding](0070-owner-decision-encoding.md)
+| Field | Value |
+| --- | --- |
+| Status | accepted |
+| Date | 2026-12-28 |
+| Decided by | Orchestrator after [M4-T108 review](../reviews/tasks/M4-T108.md) |
+| Proposed by | M4-T108 executor |
+| Task | [M4-T108](../tasks/M4/M4-T108-seal-qualification-evidence.md) |
+| Related | [0046 Certificate activation](0046-certificate-activation.md) and [0070 Owner decision encoding](0070-owner-decision-encoding.md) |
 
 ## Context
 
