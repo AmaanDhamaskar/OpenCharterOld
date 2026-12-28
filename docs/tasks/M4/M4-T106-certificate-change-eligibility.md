@@ -67,3 +67,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 4bafb20. Require exact receipt ancestry to the confirmed tip and bind the verified decision digest to the transition. Preserve bounded work and test both findings.
 
 - in_review — PR #515 at f7ffa33. Hosted run 52255702683 passed. Independent review assigned. Round 3. Linked history checks through the exact confirmed checkpoint, including bounded continuation and signed decision digest.
+
+- in_review — APPROVE. Hosted run 52255702683 passed. Round 3 approved. Rechecked GitHub mergeability and zero base overlap. Exact history links and owner decision digest are required for replay. No issuer activation.
