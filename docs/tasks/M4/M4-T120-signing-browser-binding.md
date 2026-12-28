@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 785aed2. Document exact proof lifetimes and rotation including continuation loss, deny new work on legacy invitations, clarify logout and eliminate retries. Check Origin behavior against Fetch.
 
 - in_review — PR #541 at 842788b. Hosted run 52366805572 passed. Independent review assigned. Round 2 covers retained continuation proofs, legacy work denial, logout, single dispatch and POST Origin protection.
+
+- in_review — APPROVE. Hosted run 52366805572 passed. Round 2 approved. Exact continuation, legacy denial, logout and single dispatch specified. Browser and delivery qualification remain required.
