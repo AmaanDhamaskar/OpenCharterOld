@@ -28,7 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Use an explicit schema-qualified list for the 21 M4 tables through T95 that have enabled RLS without FORCE. Apply FORCE ROW LEVEL SECURITY to each, including all five linked governance_consent tables. Keep the T111, T112, T124 and T129 protections. Preserve tenant keys, policies, triggers, ACLs, ownership, current history and mandatory opt-in service gates. Document DDL lock order and rollout impact, including owner versus BYPASSRLS and migration requirements.
+- [ ] Use an explicit schema-qualified list for the 21 M4 tables through T95 that have enabled RLS without FORCE. Apply FORCE ROW LEVEL SECURITY to each, including all four linked governance_consent tables. Keep the T111, T112, T124 and T129 protections. Preserve tenant keys, policies, triggers, ACLs, ownership, current history and mandatory opt-in service gates. Document DDL lock order and rollout impact, including owner versus BYPASSRLS and migration requirements.
 - [ ] Add a rollback-only inventory assertion over the full protected set. Inspect relrowsecurity and relforcerowsecurity, company_id, per-operation deny policies and effective table privileges including PostgreSQL 17 MAINTAIN and column ACLs for anon, authenticated, service_role and authenticator. Ensure inherited or PUBLIC access fails the test. Retain actual operation tests and the independent T102 non-bypass owner exercise. Use only temporary test privileges and keep them inside an independently rolled back fixture block.
 - [ ] Run all migrations and role, append, guest and consent suites on isolated fixtures. Confirm that the correct privileged setup and race runners still operate and unauthorized callers remain denied. Report any incompatibility without weakening protections or granting new rights.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — The inventory at ff34dcb found 21 tables predating T88 owner enforcement. Apply it after T129 and before private lane access.
+
+- todo — Corrected the consent subtotal. Four consent tables and 17 signing tables through T95 require owner enforcement.
