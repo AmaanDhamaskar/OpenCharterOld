@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 235c3aa. Fix 2. Fixed diagnostic checks localized job 161608505316 to library drift, 161609484984 to extraction isolation, and 161610661549 to the API control. Check shared sandbox execution and require fresh native success.
 
 - in_review — PR #518 at 1c49ad0. Hosted run 52262874141 passed. Independent review assigned. Fix 2. Both architectures passed including three arm64 runs. Independently verify daemon cleanup, isolation and native results.
+
+- in_review — APPROVE. Hosted run 52262874141 passed. Round 3 approved. Synthetic qpdf linkage and sandbox controls passed on both native targets. Release gates remain closed.
