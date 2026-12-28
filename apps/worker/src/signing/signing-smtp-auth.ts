@@ -2,6 +2,7 @@
 
 import { types } from "node:util";
 import type { SMTPConnectionCustomAuthContext } from "nodemailer/lib/smtp-connection";
+import { z } from "zod";
 
 export const signingSmtpAuthMethod = "X-SIGNING-PLAIN";
 
@@ -21,29 +22,42 @@ function ownValue(input: unknown, key: string): unknown {
     : undefined;
 }
 
-function eligibleCredential(value: unknown): value is string {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > credentialLimit ||
-    value.includes("\0")
-  ) {
-    return false;
-  }
-  const bytes = Buffer.from(value, "utf8");
-  return bytes.length <= credentialLimit && bytes.toString("utf8") === value;
+function boundedString(value: unknown, limit: number): string | undefined {
+  return typeof value === "string" && value.length <= limit ? value : undefined;
 }
+
+const credentialSchema = z
+  .string()
+  .min(1)
+  .refine((value) => {
+    if (value.includes("\0")) return false;
+    const bytes = Buffer.from(value, "utf8");
+    return bytes.length <= credentialLimit && bytes.toString("utf8") === value;
+  });
+const credentialsSchema = z
+  .strictObject({ user: credentialSchema, pass: credentialSchema })
+  .refine(({ user, pass }) => {
+    return Buffer.byteLength(user) + Buffer.byteLength(pass) + 2 <= saslLimit;
+  });
+const responseSchema = z.string().refine((value) => {
+  return (
+    value.startsWith("235 ") &&
+    Buffer.byteLength(value) <= smtpLineLimit &&
+    !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value.replaceAll("\t", ""))
+  );
+});
+const completionSchema = z.strictObject({
+  status: z.literal(235),
+  response: responseSchema,
+});
 
 // The transport must check the pair before creating its login settings.
 export function readSigningSmtpCredentials(user: unknown, pass: unknown) {
-  if (
-    !eligibleCredential(user) ||
-    !eligibleCredential(pass) ||
-    Buffer.byteLength(user) + Buffer.byteLength(pass) + 2 > saslLimit
-  ) {
-    return undefined;
-  }
-  return { user, pass };
+  const parsed = credentialsSchema.safeParse({
+    user: boundedString(user, credentialLimit),
+    pass: boundedString(pass, credentialLimit),
+  });
+  return parsed.success ? parsed.data : undefined;
 }
 
 function advertisesPlain(methods: unknown): boolean {
@@ -57,15 +71,11 @@ function advertisesPlain(methods: unknown): boolean {
 }
 
 function exactCompletion(reply: unknown): boolean {
-  const response = ownValue(reply, "response");
-  return (
-    ownValue(reply, "status") === 235 &&
-    typeof response === "string" &&
-    response.length <= smtpLineLimit &&
-    Buffer.byteLength(response) <= smtpLineLimit &&
-    response.startsWith("235 ") &&
-    !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(response.replaceAll("\t", ""))
-  );
+  const status = ownValue(reply, "status");
+  return completionSchema.safeParse({
+    status: typeof status === "number" ? status : undefined,
+    response: boundedString(ownValue(reply, "response"), smtpLineLimit),
+  }).success;
 }
 
 function deny(context: SMTPConnectionCustomAuthContext): void {
@@ -87,10 +97,17 @@ function deny(context: SMTPConnectionCustomAuthContext): void {
   }
 }
 
-// Allocate this handler once per connection. The private caller supplies a
-// live TLS check bound to that connection, independently of the login context.
+interface SigningSmtpAuthConnection {
+  hasVerifiedTls(): boolean;
+  // Arm a fresh observation of this exact command, without CRLF, on the
+  // verified socket. Its check starts false and confirms a reply only if the
+  // complete write preceded all of that reply's bytes on the same socket.
+  observeAuthWrite(command: string): () => boolean;
+}
+
+// Allocate this handler once per connection, independently of the login context.
 export function createSigningSmtpAuth(
-  hasVerifiedTls: () => boolean,
+  connection: SigningSmtpAuthConnection,
   signal: AbortSignal,
 ): (context: SMTPConnectionCustomAuthContext) => void {
   let started = false;
@@ -112,7 +129,7 @@ export function createSigningSmtpAuth(
       signal.removeEventListener("abort", abort);
       let verified = false;
       try {
-        verified = success && hasVerifiedTls() === true;
+        verified = success && connection.hasVerifiedTls() === true;
       } catch {
         // Treat an unavailable TLS check as a refusal.
       }
@@ -131,7 +148,7 @@ export function createSigningSmtpAuth(
     try {
       if (
         signal.aborted ||
-        hasVerifiedTls() !== true ||
+        connection.hasVerifiedTls() !== true ||
         ownValue(context, "method") !== signingSmtpAuthMethod ||
         !advertisesPlain(ownValue(context, "authMethods"))
       ) {
@@ -152,11 +169,29 @@ export function createSigningSmtpAuth(
         "\0" + eligible.user + "\0" + eligible.pass,
         "utf8",
       ).toString("base64");
+      const command = authPrefix + initial;
+      const authWritePrecedesReply = connection.observeAuthWrite(command);
+      if (
+        typeof authWritePrecedesReply !== "function" ||
+        authWritePrecedesReply() !== false
+      ) {
+        return settle(false);
+      }
+      if (settled) return;
+
       let dispatching = true;
       let accepted: boolean | undefined;
-      context.sendCommand(authPrefix + initial, (error, reply) => {
+      context.sendCommand(command, (error, reply) => {
         if (settled || accepted !== undefined) return;
-        accepted = error === null && exactCompletion(reply);
+        accepted = false;
+        try {
+          accepted =
+            error === null &&
+            authWritePrecedesReply() === true &&
+            exactCompletion(reply);
+        } catch {
+          // An unavailable write observation supplies no evidence.
+        }
         if (!dispatching) settle(accepted);
       });
       dispatching = false;

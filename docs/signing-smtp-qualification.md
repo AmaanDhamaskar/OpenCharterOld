@@ -126,17 +126,26 @@ result to report the exact recipient as accepted and no rejections.
    The pin supplies `ctx.method`, `ctx.auth.credentials`, `ctx.authMethods`
    and the callback overload of `ctx.sendCommand`. The handler belongs to
    one connection and requires its verified TLS state and exact `PLAIN`
-   advertisement. It accepts nonempty, well-formed UTF-8 user and password
-   values up to 255 bytes each, excludes NUL inside either field and limits
-   the entire AUTH line to 512 bytes with CRLF. Both settings are required.
-   It sends one initial response at most, with an empty authorization
-   identity. It returns void and resolves only for a single bounded reply
-   line beginning with `235` and an ASCII space and carrying numeric
-   status 235. The reply text supplies no authority. Cancellation and
-   callback failure deny admission. Later callbacks cannot settle again.
-   The denial carries a fixed message. The handler discards the diagnostic
-   fields that the pin tries to populate from its retained server reply.
-   The caller must still contain all transport exceptions and diagnostics.
+   advertisement. It validates descriptor-safe, bounded credential and reply
+   field projections with Zod. Both credentials must be nonempty, well-formed
+   UTF-8 values up to 255 bytes each, with no embedded NUL. The entire AUTH
+   line is limited to 512 bytes with CRLF. The handler sends at most one
+   initial response with an empty authorization identity. It returns void
+   and accepts only a single bounded reply line beginning with `235` and
+   an ASCII space and carrying numeric status 235.
+
+   The pin registers its reply action before scheduling the socket write.
+   Before dispatch, the handler arms a fresh write observation for the exact
+   AUTH command on the verified connection. The check must start false.
+   At the first callback it can confirm success only if the complete command
+   was written to that socket before any bytes of the reply arrived. If
+   buffered input or socket state makes that ordering uncertain, deny the
+   login. Confirmation cannot come from the command callback or from merely
+   scheduling the write. The reply text supplies no authority. Cancellation
+   and callback failure deny admission. Later callbacks cannot settle again.
+   The denial carries a fixed message and discards the pin's reply-derived
+   diagnostic fields. Keep the command and replies in memory only and
+   contain any other transport exceptions and diagnostics.
    [In-memory tests](../apps/worker/src/signing/signing-smtp-auth.test.ts) ·
    [Bundled custom authentication types](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L140-L197) ·
    [Pinned handler dispatch](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L1121-L1248) ·
@@ -146,12 +155,16 @@ result to report the exact recipient as accepted and no rejections.
    [RFC 4954](https://www.rfc-editor.org/rfc/rfc4954.html#section-4)
 3. The frozen-install tests use the pin's shipped declarations and SMTP
    implementation. Synthetic EHLO and AUTH replies exercise STARTTLS
-   dispatch, post-TLS capability selection and the login callback in memory.
-   PLAIN announced before the simulated upgrade does not admit AUTH, and
-   denial does not fall back to LOGIN. The simulated upgrade provides no
-   certificate or same-socket evidence.
+   dispatch, post-TLS capability selection, the command writer and the login
+   callback using an in-memory socket. PLAIN announced before the simulated
+   upgrade does not admit AUTH, and denial does not fall back to LOGIN.
+   A complete reply before the deferred write is denied, as is a reply that
+   begins before the write and completes afterward. The simulated upgrade
+   supplies no certificate evidence. The direct login tests leave socket
+   closure to T126's transport-level checks.
    [Pinned options](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-transport/index.ts#L62-L81) ·
-   [Pinned EHLO and upgrade handling](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L2339-L2519)
+   [Pinned EHLO and upgrade handling](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L2339-L2519) ·
+   [Pinned socket write](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L1978-L2003)
 4. [T126](tasks/M4/M4-T126-signing-smtp-loopback.md) must qualify separate
    TLS and login gates on one fresh, unpooled connection to the isolated
    relay. Explicitly configure the host, port and relay name. Set
@@ -159,8 +172,9 @@ result to report the exact recipient as accepted and no rejections.
    `secure: true` on port 465, or `secure: false`, `requireTLS: true`,
    `ignoreTLS: false` and `opportunisticTLS: false` for required STARTTLS.
    The custom context has no TLS-verification flag. Bind the handler's TLS
-   check to the actual authenticated socket and verify the post-TLS EHLO
-   on that socket. Prove no credentials go out when TLS or PLAIN is missing.
+   check and the write observation to the same verified socket. Qualify
+   post-TLS EHLO, the exact AUTH write and receipt ordering on that socket.
+   Prove no credentials go out when TLS or PLAIN is missing.
    Validate both credentials before transport construction and set
    `forceAuth: true`, `auth.method: "X-SIGNING-PLAIN"` and the matching
    `customAuth` entry. With an absent auth object, the pin can skip login

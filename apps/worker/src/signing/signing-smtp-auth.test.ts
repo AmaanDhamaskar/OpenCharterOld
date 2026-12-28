@@ -43,8 +43,15 @@ function closed(error: Error | string | undefined) {
 
 function fixture(hasVerifiedTls = () => true, login = user, password = pass) {
   const abort = new AbortController();
-  const handler = createSigningSmtpAuth(hasVerifiedTls, abort.signal);
   const commands = { count: 0, matched: false };
+  const connection = {
+    hasVerifiedTls,
+    observeAuthWrite: (expected: string) => {
+      const matches = matchesCommand(expected, login, password);
+      return () => matches && commands.matched;
+    },
+  };
+  const handler = createSigningSmtpAuth(connection, abort.signal);
   const calls = { resolved: 0, denied: 0, closed: false };
   let done: SMTPConnectionCustomAuthCommandCallback | undefined;
 
@@ -83,6 +90,7 @@ function fixture(hasVerifiedTls = () => true, login = user, password = pass) {
     abort,
     calls,
     commands,
+    connection,
     context,
     start() {
       try {
@@ -91,10 +99,10 @@ function fixture(hasVerifiedTls = () => true, login = user, password = pass) {
         throw new Error("The handler did not return void without throwing.");
       }
     },
-    respond(data = reply(), error: Error | null = null) {
+    respond(data: unknown = reply(), error: Error | null = null) {
       if (!done) throw new Error("No pending authentication callback.");
       try {
-        done(error, data);
+        done(error, data as SMTPConnectionCustomAuthResponse);
       } catch {
         throw new Error("Authentication callback threw.");
       }
@@ -196,11 +204,24 @@ describe("private signing SMTP authentication", () => {
     expect(credentials.commands.count).toBe(0);
     expect(credentials.calls.closed).toBe(true);
 
+    for (const candidate of [
+      new Proxy(reply(), { getOwnPropertyDescriptor: getter }),
+      Object.defineProperty(reply(), "response", { get: getter }),
+      Object.setPrototypeOf({}, reply()),
+    ]) {
+      const f = fixture();
+      f.start();
+      f.respond(candidate);
+      expect(f.calls).toEqual({ resolved: 0, denied: 1, closed: true });
+    }
+    expect(invoked).toBe(false);
+  });
+
+  it("accepts the exact reply byte limit", () => {
     const f = fixture();
     f.start();
-    f.respond(new Proxy(reply(), { getOwnPropertyDescriptor: getter }));
-    expect(invoked).toBe(false);
-    expect(f.calls).toEqual({ resolved: 0, denied: 1, closed: true });
+    f.respond(reply("235 " + "é".repeat(253)));
+    expect(f.calls).toEqual({ resolved: 1, denied: 0, closed: false });
   });
 
   it("rejects wrong codes, formats, bounds and callback errors", () => {
@@ -209,6 +230,7 @@ describe("private signing SMTP authentication", () => {
       reply("334 continue", 334),
       reply("535 bad credentials", 535),
       reply("235 mismatched status", 250),
+      { ...reply(), status: "235" },
       reply("250 mismatched response"),
       reply("235"),
       reply("235\tbad separator"),
@@ -234,6 +256,27 @@ describe("private signing SMTP authentication", () => {
     f.respond();
     expect(f.commands.count).toBe(1);
     expect(f.calls).toEqual({ resolved: 0, denied: 1, closed: true });
+  });
+
+  it("denies stale or unavailable write evidence", () => {
+    const stale = fixture();
+    stale.connection.observeAuthWrite = () => () => true;
+    stale.start();
+    expect(stale.commands.count).toBe(0);
+    expect(stale.calls).toEqual({ resolved: 0, denied: 1, closed: true });
+
+    const unavailable = fixture();
+    unavailable.connection.observeAuthWrite = () => () => {
+      if (unavailable.commands.count) {
+        throw new Error("Synthetic private observation error.");
+      }
+      return false;
+    };
+    unavailable.start();
+    unavailable.respond();
+    unavailable.respond();
+    expect(unavailable.commands.count).toBe(1);
+    expect(unavailable.calls).toEqual({ resolved: 0, denied: 1, closed: true });
   });
 
   it("denies cancellation and lost TLS before admitting authentication", () => {
@@ -286,10 +329,28 @@ describe("private signing SMTP authentication", () => {
   });
 });
 
-async function pinnedLogin(postTls: string, replyText: string) {
+async function pinnedLogin(
+  postTls: string,
+  replyText: string,
+  earlyReplyLength = 0,
+) {
   const abort = new AbortController();
   let verified = false;
-  const handler = createSigningSmtpAuth(() => verified, abort.signal);
+  let sawEarlyReply = false;
+  let observeWrite: ((command: string) => void) | undefined;
+  const handler = createSigningSmtpAuth(
+    {
+      hasVerifiedTls: () => verified,
+      observeAuthWrite: (expected) => {
+        let written = false;
+        observeWrite = (command) => {
+          written = command === expected + "\r\n";
+        };
+        return () => written && !sawEarlyReply;
+      },
+    },
+    abort.signal,
+  );
   const options = {
     host: "relay.example",
     servername: "relay.example",
@@ -318,7 +379,6 @@ async function pinnedLogin(postTls: string, replyText: string) {
     _upgradeConnection(
       callback: (error: Error | null, secured?: boolean) => void,
     ): void;
-    _sendCommand(command: string): void;
     _onData(chunk: Buffer): void;
     _actionEHLO(response: string): void;
   };
@@ -327,35 +387,58 @@ async function pinnedLogin(postTls: string, replyText: string) {
   let freshEhlo = 0;
   let authCommands = 0;
   let exactCommand = false;
-  // Drive the installed parser and login in memory.
+  const wireReply = replyText + "\r\n";
+  function receiveAuthReply(chunk: string) {
+    if (!exactCommand) sawEarlyReply = true;
+    connection._onData(Buffer.from(chunk));
+  }
+
+  // Drive the installed parser, login and command writer with an in-memory socket.
   connection._upgradeConnection = (callback) => {
     verified = true;
     connection.secure = true;
     callback(null, true);
   };
-  connection._sendCommand = (command) => {
-    if (command === "STARTTLS") {
-      startTls++;
-    } else if (command.startsWith("EHLO ")) {
-      freshEhlo++;
-    } else {
-      authCommands++;
-      exactCommand = matchesCommand(command);
-      connection._onData(Buffer.from(replyText + "\r\n"));
-    }
-  };
+  Object.defineProperty(connection, "_socket", {
+    value: {
+      destroyed: false,
+      write(bytes: Buffer) {
+        const line = bytes.toString("utf8");
+        if (line === "STARTTLS\r\n") {
+          startTls++;
+        } else if (line.startsWith("EHLO ")) {
+          freshEhlo++;
+        } else {
+          authCommands++;
+          exactCommand =
+            line.endsWith("\r\n") && matchesCommand(line.slice(0, -2));
+          observeWrite?.(line);
+          observeWrite = undefined;
+          const remaining = wireReply.slice(earlyReplyLength);
+          if (remaining) queueMicrotask(() => receiveAuthReply(remaining));
+        }
+        return true;
+      },
+    },
+  });
   connection._actionEHLO("250-relay.example\n250-AUTH PLAIN\n250 STARTTLS");
   connection._onData(Buffer.from("220 ready\r\n"));
   const postTlsReply = "250-relay.example\r\n250 " + postTls + "\r\n";
   connection._onData(Buffer.from(postTlsReply));
   const auth = transport.getAuth();
-  const login = await new Promise<{ error: NodemailerError | null }>(
-    (resolve) => {
-      connection.login(auth || undefined, (error) => resolve({ error }));
-    },
-  );
+  const login = new Promise<{
+    error: NodemailerError | null;
+    writesAtSettlement: number;
+  }>((resolve) => {
+    connection.login(auth || undefined, (error) =>
+      resolve({ error, writesAtSettlement: authCommands }),
+    );
+  });
+  if (earlyReplyLength > 0) {
+    receiveAuthReply(wireReply.slice(0, earlyReplyLength));
+  }
+  const { error, writesAtSettlement } = await login;
   await setImmediate();
-  const error = login.error;
   return {
     pinned:
       connection.version === "11.4.1" &&
@@ -372,6 +455,7 @@ async function pinnedLogin(postTls: string, replyText: string) {
       error.permanent === undefined,
     authCommands,
     exactCommand,
+    writesAtSettlement,
   };
 }
 
@@ -385,6 +469,38 @@ describe("installed Nodemailer SMTP login contract", () => {
       denied: false,
       authCommands: 1,
       exactCommand: true,
+      writesAtSettlement: 1,
+    });
+  });
+
+  it("denies a complete reply delivered before the deferred write", async () => {
+    const response = "235 2.7.0 ready";
+    const result = await pinnedLogin(
+      "AUTH PLAIN LOGIN",
+      response,
+      response.length + 2,
+    );
+    expect(result).toEqual({
+      pinned: true,
+      upgraded: true,
+      authenticated: false,
+      denied: true,
+      authCommands: 1,
+      exactCommand: true,
+      writesAtSettlement: 0,
+    });
+  });
+
+  it("denies a reply whose first bytes preceded the write", async () => {
+    const result = await pinnedLogin("AUTH PLAIN LOGIN", "235 2.7.0 ready", 3);
+    expect(result).toEqual({
+      pinned: true,
+      upgraded: true,
+      authenticated: false,
+      denied: true,
+      authCommands: 1,
+      exactCommand: true,
+      writesAtSettlement: 1,
     });
   });
 
@@ -397,6 +513,7 @@ describe("installed Nodemailer SMTP login contract", () => {
       denied: true,
       authCommands: 0,
       exactCommand: false,
+      writesAtSettlement: 0,
     });
   });
 
@@ -415,6 +532,7 @@ describe("installed Nodemailer SMTP login contract", () => {
         denied: true,
         authCommands: 1,
         exactCommand: true,
+        writesAtSettlement: 1,
       });
     }
   });
