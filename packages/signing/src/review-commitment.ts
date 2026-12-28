@@ -293,6 +293,7 @@ function commitProjection(
     commitment: createHash("sha256").update(canonical, "utf8").digest(),
     assignment,
     consentVersion: terms.electronicConsentVersion,
+    link: input.link,
   };
 }
 
@@ -316,7 +317,7 @@ type VerifiedProjection =
   | { success: true; projection: CheckedProjection }
   | Extract<Verification, { success: false }>;
 
-/** Keep consumers on the same checked assignment snapshot used by the digest. */
+/** Keep private consumers on the same checked snapshot used by the digest. */
 export function readVerifiedReviewProjection(
   input: unknown,
   storedReview: unknown,

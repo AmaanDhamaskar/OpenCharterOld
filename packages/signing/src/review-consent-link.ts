@@ -15,7 +15,7 @@ type Assignments = NonNullable<
   ReturnType<typeof readReviewAssignmentProjection>
 >["assignments"];
 
-function sameApproval(left: ApprovalIdentity, right: ApprovalIdentity) {
+export function sameApproval(left: ApprovalIdentity, right: ApprovalIdentity) {
   return (
     left.companyId === right.companyId &&
     left.approvalId === right.approvalId &&
