@@ -23,29 +23,38 @@ running PDF processing in a different execution context.
 Use a dedicated top-level signing page served by the same-origin broker.
 Load one credentialless HTTPS iframe with a sandboxed opaque origin and an
 immutable frame response whose script policy permits its hashed coordinator.
-The opaque frame starts native parser and renderer workers from its own blobs
-containing checked, bundled local bytes. Require T90's patched
+The opaque frame starts native classic parser and renderer workers from its own
+blobs containing checked, bundled local bytes. Require T90's patched
 PDF.js 6.5.438 adapter and both startup acknowledgements, renderer graphics
 acknowledgement for each page, and an independent validator with T91's
-PKI.js 4.0.1 and ASN1.js 4.1.0 where CMS verification is needed.
-Reuse T61's bounded static admission and the existing artifact and issuance
+PKI.js 4.0.1 and ASN1.js 4.1.0 where CMS verification is needed. Keep CMS
+parsing in the validator and use the secure frame's bounded native verification
+interface. Reuse T61's bounded static admission and the existing artifact and issuance
 profiles. The browser-facing issuer transport and receipt authentication stay
 in the parent.
 
 Use the [closed versioned protocol](../signing-browser-isolation.md#version-1-message-contract)
-and bounded job lifecycle. Only the parent can map an exact review, ordered
-slot set and current approvals to permitted display or release. Pass the
-authorized PDF bytes and approved display material through its per-job port.
+and bounded job lifecycle. Normalize against an authorized draft with a pending
+review identity. Freeze its exact normalized ciphertext as part of the immutable
+review, then reopen the authenticated rendition in a separate preview job for
+individual signing. Bind subsequent jobs to the committed review, live authority
+and ordered slots. Pass authorized PDF bytes and approved display material
+through the per-job port.
 Keep passphrases and keys, session authority, private field values and openings
-in the trusted parent. Keep the synthetic qualification matrix tied to the
-pinned browser, production build and actual ingress/broker topology.
+in the trusted parent. Enable separate candidate confirmation and administrator
+sealing authorization only after the exact set is validated and displayed under
+committed view authorizations in the current attempt. Assemble from the staged
+issuer evidence and measure a new whole-file hash for publication. Verify exports
+against both the issuer evidence and the committed publication hash.
 
 ## Consequences
 
-The initial profile requires packaged support for credentialless iframe
-navigation, opaque-origin blob workers, Web Crypto and worker graphics.
-Unsupported browsers, failed readiness, crossed results and any policy or
-budget failure abort the job. Release remains gated on the
+The [synthetic pinned-Chromium job](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52194969078/job/161403186209) verified the
+credentialless opaque HTTPS frame, native classic blob workers, frame Web
+Crypto and worker graphics together. Both tested native module startup
+variants failed before readiness. Use the checked classic bundle profile for
+every job. Unsupported browsers, failed readiness, crossed results and any
+policy or budget failure abort the job. Release remains gated on the
 [packaged browser matrix](../signing-browser-isolation.md#packaged-qualification-and-implementation-order)
 and operator deployment qualification. T92 adds two design documents.
 The implementation needs a versioned static route, reviewed assets and

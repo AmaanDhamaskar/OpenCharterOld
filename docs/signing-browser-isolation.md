@@ -87,8 +87,9 @@ hints, navigable links, nested frames, form elements, PDF-driven DOM or error/re
 endpoints. Render only complete, checked `ImageBitmap` objects onto a fixed frame
 canvas with `bitmaprenderer`. Top or sibling navigation, popups, downloads, forms and
 nested frames are denied by policy. The trusted coordinator never assigns a location or
-interprets a URL from a job message. All PDF-facing code runs in workers with no navigation
-or DOM interface. Any frame reload, replacement or departure aborts the entire job and
+interprets a URL from a job message. PDF and CMS parsing, writing and page drawing
+run in workers with no navigation or DOM interface. Any frame reload, replacement
+or departure aborts the entire job and
 closes the old channel. CSP and sandbox flags do not prohibit arbitrary script already
 running in a frame from requesting its own navigation. This design relies on the integrity
 and narrow API of the coordinator for that boundary.
@@ -97,13 +98,13 @@ and narrow API of the coordinator for that boundary.
 Use an HTTP navigation with its own policy. Local-document bootstraps such as `srcdoc`
 and parent-created frame blobs inherit the initiating CSP and cannot relax it through a
 second policy. The child creates its own blob URLs from verified JavaScript bytes and
-starts native dedicated module workers with `new Worker(url, { type: "module",
-credentials: "omit" })`. The creator's opaque origin and storage partition apply to
-the blob lookup. The URL's serialized `null` is not an origin allowlist. The worker
-inherits the frame's CSP for the local scheme. Inline coordinator scripts require the
-exact hash and the worker directive allows only frame-minted blobs. Use single-file
-worker bundles with no runtime imports, `importScripts`, child workers, eval, Wasm,
-network loads or URL-based recovery paths. Check the whole build graph for these
+starts native dedicated classic workers with `new Worker(url, { type: "classic" })`.
+Classic startup uses the browser's same-origin credential mode for the local blob.
+The creator's opaque origin and storage partition apply to the lookup. The worker
+inherits the frame's CSP for the local scheme. The hash admits the inline coordinator,
+which creates blobs only from verified release bytes. Bundle the reviewed module
+inputs into single-file classic worker scripts with no runtime imports,
+`importScripts`, child workers, eval, Wasm, network loads or URL-based recovery paths. Check the whole build graph for these
 restrictions as well as the headers. The worker policy's `blob:` source by itself
 does not prohibit nesting if code were to create another blob. Only the coordinator
 constructs workers. No PDF field, document bytes or message can supply a script source.
@@ -111,17 +112,27 @@ constructs workers. No PDF field, document bytes or message can supply a script 
 
 Pin the actual browser binary. The workspace uses Playwright 1.65.1 and upstream lists
 Chromium 159.0.8154.6, revision 1255, for Chrome for Testing and Headless Shell.
-That Chromium tag exposes credentialless on the element and the window and marks an
-opaque sandbox document potentially trustworthy when its underlying URL is trustworthy.
-Its dedicated worker implementation propagates the starter origin and secure-context
-status. Require `isSecureContext` and the needed platform support at runtime in the
-parent, frame and workers, including Web Crypto in the isolated verifier, native
-transferables, worker OffscreenCanvas graphics and frame bitmap presentation. A secure
-URL alone supplies no runtime evidence. These are source checks against the pin. The
-packaged browser test must measure this exact combination with unmodified browser
-security settings and HTTPS certificate validation. Keep other interactive browser
-versions disabled until qualified.
-[Workspace pin](../package.json) · [Playwright binary manifest](https://github.com/microsoft/playwright/blob/v1.65.1/packages/playwright-core/browsers.json) · [Chromium secure origin](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/core/loader/document_loader.cc#L2652-L2656) · [Chromium worker setup](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/core/workers/dedicated_worker.cc#L552-L558) · [Secure contexts](https://html.spec.whatwg.org/multipage/webappapis.html#secure-context)
+Require secure contexts in the parent and the opaque frame. Chromium marks the
+sandboxed document potentially trustworthy for a trusted underlying HTTPS URL. It
+reconstructs the worker origin from the starter origin's serialized origin and
+checks origin trust separately from ancestor security. Require native opaque
+workers, transferable buffers, worker OffscreenCanvas and frame bitmap presentation
+at runtime. Provide the verifier with a narrowly scoped native Web Crypto path in
+the secure frame.
+
+The synthetic HTTPS job exercised credentialless same-origin navigation, sandbox
+opacity, enforced frame and inherited worker CSP, buffer transfers, Web Crypto and
+bitmap presentation together. It used a disposable loopback CA in a private
+Chromium NSS store and profile, with normal TLS validation, CSP and browser
+sandboxing enabled. Module worker startup failed with both explicit `omit` and
+default credentials. The native classic worker pair passed buffer transfer, CSP
+denial and bitmap presentation. The secure frame provided SubtleCrypto for SHA-256
+and public RSA verification of the fixture and rejected altered bytes. The worker
+pair did not provide secure-context SubtleCrypto. The frame request omitted the
+parent sentinel cookie, and the fixture server observed zero denied connections.
+The production package matrix and operator qualification remain activation gates.
+[Chromium NSS trust configuration](https://github.com/chromium/chromium/blob/159.0.8154.6/docs/linux/cert_management.md) · [Research commit](https://github.com/AmaanDhamaskar/OpenCharterOld/commit/c061d0df2e0e0fc0058c566797d8037866464eae) · [Synthetic HTTPS job](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52194969078/job/161403186209)
+[Workspace pin](../package.json) · [Playwright binary manifest](https://github.com/microsoft/playwright/blob/v1.65.1/packages/playwright-core/browsers.json) · [Chromium secure origin](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/core/loader/document_loader.cc#L2652-L2656) · [Chromium worker origin](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/core/workers/worker_global_scope.cc#L154-L167) · [Chromium secure-context check](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/core/execution_context/security_context.cc#L117-L139) · [Secure contexts](https://html.spec.whatwg.org/multipage/webappapis.html#secure-context)
 
 The release manifest pins the exact coordinator, workers, adapter, application build,
 protocol and supported PDF profile. Derive the release URL from that manifest after
@@ -149,9 +160,10 @@ Remove the stock viewer, fake parser, alternate URL worker constructors, frame
 operator paths and all remote or dynamic asset and decoder loaders. Pass only
 `data` to `getDocument` with `stopAtErrors: true` and `enableXfa: false`. Disable
 scripting, annotations, text layers, system fonts, font registration, WebGPU and
-hardware acceleration. The verifier uses the T91 pins `pkijs@4.0.1` and
-`asn1js@4.1.0` and the exact local ESM closure with explicit native Web Crypto.
-The independent validator and writer use explicit browser entry points. Qualify
+hardware acceleration. Bundle the verifier from the T91 pins `pkijs@4.0.1`,
+`asn1js@4.1.0` and the exact local dependency closure. Keep parser and verifier
+library code in the workers and supply native Web Crypto through the frame
+contract below. The independent validator and writer use explicit browser entry points. Qualify
 the pinned Cantoo 2.11.0 browser build separately from its qualified Node fixture
 entry. Include Apache-2.0, BSD-3-Clause, MIT and any embedded third-party notices
 and corresponding source and patches per the existing decisions. No runtime code,
@@ -174,8 +186,9 @@ or already disposed channels.
 ### Connect and prove both workers
 
 1. The parent creates a fresh 128-bit random job ID and a separate 256-bit random
-   challenge with Web Crypto. It selects the operation, current review and artifact set
-   from authenticated state. Install the frame load listener before adding the iframe.
+   challenge with Web Crypto. It selects the operation, authorized draft or immutable
+   review, and artifact set in the trusted parent. Install the frame load listener before
+   adding the iframe.
    On the expected first frame load, capture the exact `iframe.contentWindow` and send
    once to that window a `connect` record with keys `v: 1`, `type`, `jobId`,
    `challenge` and `release`, transferring exactly one new `MessagePort`. Use
@@ -201,8 +214,9 @@ or already disposed channels.
    Stock `PDFWorker.promise` on a supplied port does not perform that proof.
    Provide the one native renderer through `rendererPorts` and omit `rendererSrc`.
    Require its acknowledgement and an actual empty OffscreenCanvas capability probe.
-   Require validator readiness and Web Crypto support before the frame sends
-   `ready` with the original job and challenge, the matched release and the three
+   Require validator readiness and a successful native Web Crypto sentinel check
+   on the secure frame's verification path before the frame sends `ready` with
+   the original job and challenge, the matched release and the three
    compiled worker build IDs. All job content stays in the parent until this step
    succeeds. The patched adapter also gates actual `GetDocRequest` transfer, beyond
    gating the public `getDocument` call. Each page additionally needs a renderer
@@ -217,32 +231,71 @@ protocol. Route their messages only between the exact job-owned endpoints and ga
 document and page operations by the wrapper's active slot. No library message is
 forwarded directly to the parent.
 
+### Native verification inside the frame
+
+Keep PDF and CMS parsing and selection of the verified bytes in the independent
+worker. Supply PKI.js's explicit engine argument for the T91 detached integrity
+check with an adapter that delegates only SHA-256 content digest and RSA
+PKCS#1 v1.5 SHA-256 verification to the secure frame's native `SubtleCrypto`.
+Use the pinned local SHA-256 input from the T91 closure for other worker
+measurements and compare independently measured evidence in the parent.
+
+Accept these records only on the live validator endpoint for a checked issuance
+slot. Each record has exactly `v`, `type`, `jobId`, the worker's `challenge`,
+direction `seq`, `bindingDigest`, `slot` and `requestId`, plus the fields below.
+
+| Record | Additional fields |
+| --- | --- |
+| `cms-digest`, validator to frame | `coveredBytes`, an exact buffer with the concatenated byte ranges. Bound its length by the approved artifact size. |
+| `cms-digested`, frame to validator | `sha256`, the exact lowercase SHA-256 digest. |
+| `cms-verify`, validator to frame | `spki`, `signedAttributes` and `signature`, as exact buffers. The SPKI and attributes fit the T91 DER ceiling and the signature length matches the pinned leaf modulus. |
+| `cms-verified`, frame to validator | `valid`, a boolean native verification result. |
+
+Allow one outstanding request and one call of each kind per active slot, following
+strict profile and historical certificate checks. Charge copies and native calls
+to the job bounds. The frame imports only the bounded public verification key
+with usage `verify` and releases it after use. Require a fixed synthetic startup
+proof and abort on failed native operations.
+[PKI.js detached verification](https://github.com/PeculiarVentures/PKI.js/blob/v4.0.1/src/SignedData.ts#L822-L854) · [Native verification](https://www.w3.org/TR/WebCryptoAPI/#SubtleCrypto-method-verify)
+
 ### Bind, run, complete and release
 
 After `connect`, every record has exactly the common keys `v`, `type`, `jobId`,
 `challenge` and `seq` plus the listed variant fields. Each direction starts at sequence
 1 and increments for every message. `bind` is the only record that establishes a
-binding. Subsequent records carry `bindingDigest`, which the parent derives from the
-versioned, canonical, length-delimited projection it selected. The projection fixes
-operation, profile, exact review revision and commitment, ordered source, artifact and
-ciphertext versions, current grant versions, and, for finalization, the exact attempt,
-manifest, frozen head/count and certificate version. Use the existing review and
-artifact binding rules to construct it. The parent's private table maps the digest to
-company, envelope, live session generation and expected receipt context. Only the
-digest and minimal technical slot records cross into the frame. The terms a frame
-echoes cannot select a different artifact, recipient or approval.
+binding. Use a versioned, canonical, length-delimited projection selected by the
+parent to derive `bindingDigest`, which subsequent records carry. The private
+projection binds the operation, profile, ordered slot and input versions, company,
+envelope, actor, live session generation and applicable authority versions. It uses
+one of two binding variants:
+
+- **Draft normalization.** Pin the authorized draft generation, the pending review's
+  preallocated identity, the ordered source document and version slots, exact source
+  snapshots and their authenticated protected identities where applicable. Include the
+  checked plan, proposed recipient grants and placements, and current source and
+  administrator authority versions. The pending identity is available before the
+  normalized bytes exist.
+- **Committed review.** For `preview-normalized`, `compose`, `confirm`, `assemble`
+  and `verify`, pin the exact immutable review revision and T79 commitment, ordered
+  relevant resource and ciphertext versions, and current grant versions. Include the
+  operation-specific release purpose and sealed finalization attempt, manifest, frozen
+  head/count, certificate version and expected receipt context where applicable.
+
+The parent's job table keeps these bindings under the originating job ID and digest.
+Only the digest and minimal technical slot records cross into the frame. An echoed
+binding cannot select an artifact, recipient or approval.
 
 | Message and direction | Additional payload and rule |
 | --- | --- |
 | `ready`, frame to parent | `release`, `parserBuild`, `rendererBuild`, `validatorBuild`. Exact values from the selected release, once after all startup proofs. |
-| `bind`, parent to frame | `bindingDigest`, `operation` (`normalize`, `compose`, `confirm`, `assemble` or `verify`), `profile`, ordered `slots`. Each slot has exactly `slot` (zero-based), `documentId`, `documentVersion`, `inputs` and `pages`. Input descriptors have exactly `role`, `artifactVersion`, `byteLength` and `sha256`, in role order. Page descriptors are ordered by zero-based page index, with expected physical geometry when pinned and the approved field IDs and rectangles for that page. |
+| `bind`, parent to frame | `bindingDigest`, `operation` (`normalize`, `preview-normalized`, `compose`, `confirm`, `assemble` or `verify`), `profile`, ordered `slots`. Each slot has exactly `slot` (zero-based), `documentId`, `documentVersion`, `inputs` and `pages`. Input descriptors have exactly `role`, `artifactVersion`, `byteLength` and `sha256`, in role order. Page descriptors are ordered by zero-based page index, with expected physical geometry when pinned and the approved field IDs and rectangles for that page. |
 | `bound`, frame to parent | `bindingDigest`. Exact echo after profile, order and declared budgets are checked. |
-| `slot-input`, parent to frame | `bindingDigest`, `slot`, `documentId`, `documentVersion`, `role`, `artifactVersion`, `bytes`. One exact-length fixed `ArrayBuffer` per record, in declared order. Roles are `source` for normalize, `normalized` and `approved-marks` for compose, `normalized`, `candidate` and `own-marks` for confirm, `candidate` and `issued-token` for assemble, and `final` and `verification-input` for verify. A canonical empty mark projection is explicit when there are no applicable fields. Only a pinned bounded public verification projection crosses for verify. Assemble accepts only the exact issued token and the same verification projection as part of that role's bounded schema. |
+| `slot-input`, parent to frame | `bindingDigest`, `slot`, `documentId`, `documentVersion`, `role`, `artifactVersion`, `bytes`. One exact-length fixed `ArrayBuffer` per record, in declared order. Ordered roles are `source` for normalize, `normalized` for preview-normalized, `normalized` and `approved-marks` for compose, `normalized`, `candidate` and `own-marks` for confirm, `candidate`, `issued-token` and `assembly-input` for assemble, and `final` and `verification-input` for verify. Use the distinct issuance input schemas below. A canonical empty mark projection is explicit when there are no applicable fields. |
 | `slot-checked`, frame to parent | `bindingDigest`, `slot`, `documentId`, `documentVersion`, `inputDigests` in role order. This acknowledges finite custody, never a release decision. Return it once after all the declared inputs for that slot pass buffer and digest checks. |
 | `run`, parent to frame | `bindingDigest`. Exactly once after the complete ordered set has reached checked custody and the parent still owns current authority. No parser operation may start on a partial input set. |
 | `slot-result`, frame to parent | `bindingDigest`, `slot`, `documentId`, `documentVersion`, `evidence` and, only for normalize, compose or assemble, `bytes` as one exact-sized transferred artifact buffer. The exact evidence schema depends on the operation below. Results arrive once per slot in order and are staged privately. |
 | `complete`, frame to parent | `bindingDigest`, `resultSetDigest`, the independently measured ordered digest of the result evidence records and, where applicable, artifact byte hashes. Exactly once and only after all slots succeed and worker work for the request has settled. |
-| `present`, parent to frame | `bindingDigest`, `resultSetDigest`, `slot`, `page` and increasing `viewId`. Allowed for normalize, compose and confirm only, when the complete validated set has been accepted and the parent still authorizes that exact view. One request at a time. The frame discards its previous visible bitmap before presenting the next page. |
+| `present`, parent to frame | `bindingDigest`, `resultSetDigest`, `slot`, `page` and increasing `viewId`. Allowed for normalize, preview-normalized, compose and confirm only, when the complete validated set has been accepted and the parent still authorizes that exact view. Confirm requires the committed candidate-view authorization below. One request at a time. The frame discards its previous visible bitmap before presenting the next page. |
 | `presented`, frame to parent | `bindingDigest`, `resultSetDigest`, `slot`, `page`, `viewId`, `pixelDigest`. Exact acknowledgement after the full page bitmap is presented and agrees with the previously checked page evidence. |
 | `cancel` or `finish`, parent to frame | `bindingDigest` if already bound, otherwise only the common fields for `cancel`. These request immediate shutdown and end the parent's acceptance of results. |
 | `failed`, frame to parent | `bindingDigest` if already bound, `code` from `invalid_document`, `unsupported_document`, `processing_limit`, `verification_failed` or `processing_unavailable`. No other diagnostic data. Terminal in any active state. |
@@ -264,15 +317,40 @@ bindings and result digests, then rechecks active session and live authority bef
 display, encrypting the complete set or sending any broker request.
 [HTML message ports](https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports) · [Window postMessage](https://html.spec.whatwg.org/multipage/web-messaging.html#posting-messages) · [Structured data and transfers](https://html.spec.whatwg.org/multipage/structured-data.html#transferable-objects) · [Bitmap consumption](https://html.spec.whatwg.org/multipage/canvas.html#dom-imagebitmaprenderingcontext-transferfromimagebitmap)
 
+## Draft normalization and committed preview
+
+Run `normalize` on an authorized pre-freeze draft. The parent validates the whole
+proposed signing plan and common grant matrix and binds the selected source snapshots.
+After the complete T84 output passes independent structural, raster and byte checks,
+the administrator reviews the normalized bytes directly from those outputs. Recheck
+the draft generation, plan, grants and source bindings before handing off the outputs
+to review creation. Freeze those same bytes under the preallocated review identity,
+using the exact `normalized-pdf` context for each slot. The parent seals them and the
+review transaction stores the T71 original and rendition pairs and computes T79 over
+their exact authenticated ciphertext frames. Supersession, partial output or changed
+bindings require a fresh authorized draft job before a new review can be frozen.
+
+After review freeze, run a fresh `preview-normalized` job for a verified signer
+before individual signing. Resolve and verify the immutable review and its grant
+matrix in the parent. Obtain committed, audited rendition release for the applicable
+ordered slots under the signer's live review-scoped session. Match T71 resource and
+ciphertext versions and frame digests to the authenticated T79 review. Open only
+those exact normalized artifacts with their bound T20 context and transfer their
+plaintext to the frame after startup. Independently reopen the persisted rendition
+and validate the normalized profile, measured pages, geometry and background.
+Present the checked rendition and retain its exact binding for the separate consent
+and individual signature workflow. A preview regenerated from originals, a stale
+rendition or a different preview session cannot satisfy this gate.
+[Normalized review](signing-normalized.md#authenticated-review-and-later-candidate-checks) · [Reviewed artifacts](signing-reviewed-pdfs.md) · [T79 artifact input](signing-review-commitment.md#complete-immutable-review)
+
 ## Independent evidence and private marks
 
 T61's [source admission](../packages/signing/src/pdf/source-admission.ts) checks
-the authenticated review, the complete immutable ordered source snapshots, strict
-layout, geometry, streams, resources and operators before rendering. Validate the
-full grants and approved plan in the parent. In the independent validation worker
-use the same T61 admission logic with a narrowly validated technical projection
-of the checked review and slots. Qualify the browser adapter for equivalence with
-the full-review entry point. It must preserve the complete set check, bounded stream
+ordered source snapshots, strict layout, geometry, streams, resources and operators
+before rendering. In the parent, use the T16 plan and grant projection checked for the authorized
+draft. In the independent validation worker use the same T61 admission
+logic with a narrowly validated technical projection of the checked plan and slots.
+Qualify the browser adapter for equivalence with the existing T61 entry point. It must preserve the complete set check, bounded stream
 processing and the proof that the admitted snapshots belong to this exact job and
 abort signal. No trust in parser recovery or a bare echoed hash substitutes for
 that proof. Keep parsing, byte range checks, PDF writing and CMS work inside the
@@ -288,14 +366,16 @@ Each slot result's `evidence` uses precisely the fields for its bound operation.
 | Operation | Exact evidence fields |
 | --- | --- |
 | `normalize` | `sourceSha256`, `normalizedSha256`, `byteLength`, `pages` with a geometry record and `backgroundSha256` per page. |
+| `preview-normalized` | `normalizedSha256`, `byteLength`, `pages` with a geometry record and `backgroundSha256` per page, measured from the exact opened rendition. |
 | `compose`, `confirm` | `normalizedSha256`, `candidateSha256`, `byteLength`, `coverageSha256`, `reservationOffset`, `reservationLength`, `pages` with a geometry record, `backgroundSha256`, `pageSha256` and ordered `marks` per page. Each mark has `fieldId` and `markSha256`. Compose measures all approved marks. Confirm independently reproduces and measures only the current signer's own marks and checks all approved rectangles for unchanged backgrounds outside them. |
-| `assemble`, `verify` | `finalSha256`, `byteLength`, `pageCount`, `coverageSha256`, `tokenSha256`, `leafSha256`, `cmsIntegrity`, `issuanceBinding`, `wholeFileIntegrity`, `offlineTrust`. The first three verification outcomes are booleans and trust is `trusted`, `untrusted` or `undetermined`. |
+| `assemble` | `finalSha256`, `byteLength`, `pageCount`, `coverageSha256`, `tokenSha256`, `leafSha256`, `cmsIntegrity`, `issuanceBinding`. `finalSha256` is a new measurement. Both verification outcomes must be true. |
+| `verify` | `finalSha256`, `byteLength`, `pageCount`, `coverageSha256`, `tokenSha256`, `leafSha256`, `cmsIntegrity`, `issuanceBinding`, `wholeFileIntegrity`, `offlineTrust`. The first three verification outcomes must be true. Trust is independently `trusted`, `untrusted` or `undetermined`. |
 
 Use the canonical T61 page geometry fields plus exact raster dimensions. Array
 order is reviewed page order and the array length is the measured page count.
 A `presented` pixel digest matches the checked background digest for normalize
-and the checked candidate page digest for compose and confirm. Only a matching
-profile with all required verification outcomes can be exported as verified. Derive geometry from the strict reader and compare it with the renderer
+and preview-normalized, or the checked candidate page digest for compose and
+confirm. Derive geometry from the strict reader and compare it with the renderer
 at the fixed profile resolution. Candidate pages must preserve the reviewed
 normalized backgrounds outside approved rectangles. Reject clipping, unreadable
 marks, wrong geometry, missing fields and indistinguishable placements.
@@ -314,25 +394,67 @@ The frame and native renderers receive only the approved mark representation nee
 to draw or compare. Visible marks and authorized PDF content are intentionally
 readable within that scope. The parent owns WCAG focus and the accessible confirmation interface.
 Build its own-value labels from authenticated browser evidence, and describe other
-marks only with approved public labels. Do not use a PDF text or annotation layer as
-an accessible data source. Keep an explicit human confirmation bound to the complete
-checked candidate set even if the signer changes the page displayed.
-[Private field scope](signing-private-fields.md#browser-use-and-key-custody) · [Completed fields](signing-fields.md#rendering-and-deployment) · [Sealed final confirmations](decisions/0033-sealed-finalization.md)
+marks only with approved public labels. Source accessible values from the parent's
+authenticated field evidence. Clear them with the associated review display.
+[Private field scope](signing-private-fields.md#browser-use-and-key-custody) · [Completed fields](signing-fields.md#rendering-and-deployment)
 
-Only the parent sees the externally authenticated manifest, issuer receipt and
-protected transport. It derives the verification projection for the exact selected
-slot from those sources, including expected covered-byte, full serialized token,
-whole-file and historical leaf digests. Apply T91's bounded T37 detached SignedData
-profile, strict DER and certificate checks and Web Crypto, using the actual covered
-ranges, full token and authenticated historical leaf. Compare those worker measurements
-again to the parent's receipt and artifact binding. A valid CMS signature or trust
-result alone cannot confirm issuance. Trust is offline and may be undetermined.
-In the assemble operation the parent can pass the exact token only after the issuer
-authorizes and releases the complete ordered result set to the designated assembler.
-The parent receives complete validated artifact bytes for sealed encryption or the
-authorized explicit local export. Only the existing approved workflow can authorize a broker command or issuer
-operation. The parser supplies evidence to that workflow.
-[Browser CMS profile](signing-browser-cms.md#preconditions-for-detached-signature-verification) · [Download binding](signing-pdf.md#bind-each-download-to-authorized-issuance)
+### Confirmation requires candidate display
+
+For each candidate, the parent obtains its committed candidate-view authorization
+under the live attempt-scoped session and matches it to the verified actor, review,
+attempt, manifest, ordered slot and candidate resource and ciphertext versions.
+Before `present`, check that authorization, the active frame generation and the
+accepted `resultSetDigest`. With the review pane visible, record display only when
+`presented` matches the outstanding view, slot, page and independently checked
+pixel digest. Bind the entry to the job, actor session, result set, candidate hash
+and the exact committed view authorization for that candidate.
+
+Enable separate human confirmation only after every candidate page has such a
+display entry from the same active job and accepted result set. Keep these entries
+while the signer moves between pages of that set. Clear them on restart, session
+or authority change, review or attempt replacement, or teardown. A validated
+`complete` establishes eligibility to present pages. To commit the signer's
+confirmation, recheck current authority and submit the exact manifest and committed
+view authorization references. The administrator uses the same display gate under
+their own checked session, then records a separate sealing authorization. Commit
+only through the existing service and its live authority and receipt checks.
+[Final review](signing.md#seal-the-exact-browser-prepared-pdf) · [Sealed final confirmations](decisions/0033-sealed-finalization.md)
+
+### Assembly and export use different evidence
+
+The parent authenticates the manifest, issuance receipts and all protected transport.
+For `assemble`, only the authorized designated assembler can obtain the complete
+ordered staged result set. Match every issued token and receipt to the exact frozen
+candidate slot and historical certificate. Pass `issued-token` as the exact fixed
+65,538-byte canonical serialized token, with delimiters and padding. The separate
+`assembly-input` contains exactly `sealProfile`, `coverageSha256`, `tokenSha256`
+and `leafSha256` from the authenticated staged receipt. The assembly worker checks
+the candidate's empty reservation and verifies that inserting the token changes
+only that reservation. It independently validates the resulting PDF and measures
+its new whole-file digest.
+
+For `verify`, open the exact published final ciphertext using the committed receipt
+and artifact context, then transfer `final` and `verification-input`. That projection
+contains exactly `sealProfile`, `coverageSha256`, `tokenSha256`, `leafSha256` and
+`expectedFinalSha256`. Obtain `expectedFinalSha256` from the authenticated completion
+record for that exact published version before starting the job. Encode both input
+projections as bounded canonical UTF-8 arrays of the named values in the listed
+order. Enforce the pinned seal profile and lowercase SHA-256 digests on both ends.
+Evaluate trust separately against an independently authorized offline policy tied
+to the bound verifier release. Without sufficient offline evidence, report
+`undetermined`.
+
+Both operations use T91's bounded T37 detached SignedData profile, strict DER and
+historical certificate checks and the bounded native verification path in the
+frame. Independently measure the
+covered ranges, full token and verified leaf against their exact expected digests.
+The parent matches that evidence again to its authenticated receipt and measures
+the whole-file hash of the actual buffer. For assembly, submit that new hash with
+its freshly encrypted final artifact to the authorized publication path. For
+export, require exact agreement with the authenticated committed hash before
+releasing the same locally verified bytes. The complete set and current-authority
+checks govern either release.
+[Browser CMS profile](signing-browser-cms.md#preconditions-for-detached-signature-verification) · [Staging and publication](signing-pdf.md#sealed-mode) · [Download binding](signing-pdf.md#bind-each-download-to-authorized-issuance)
 
 ## Bounds and teardown
 
@@ -405,13 +527,14 @@ for each case. Disable traces, screenshots, video and request/console dumps.
 
 | Test in the production package | Required assertion |
 | --- | --- |
-| Policy and session boundary | Inspect enforcing headers and the actual navigated frame. Positive control proves opaque origin, credentialless same-origin bootstrap, secure context, module workers with inherited CSP, OffscreenCanvas and bitmap presentation. Resolve an ordinary member or guest request in the parent with its disposable session. Put a sentinel cookie in the parent and prove the bootstrap request omits it and child code cannot read cookies, storage, parent DOM or session APIs. Deny alternate origin/port, nested hostile ancestor, unqualified HTTP and unqualified browser. |
+| Policy and session boundary | Inspect enforcing headers and the actual navigated frame. Positive control proves opaque origin, credentialless same-origin bootstrap, secure frame Web Crypto, classic blob workers with inherited CSP, OffscreenCanvas and bitmap presentation. Resolve an ordinary member or guest request in the parent with its disposable session. Put a sentinel cookie in the parent and prove the bootstrap request omits it and child code cannot read cookies, storage, parent DOM or session APIs. Deny alternate origin/port, nested hostile ancestor, unqualified HTTP and unqualified browser. |
 | No connections or navigation | Verify HTTPS/static asset is the only frame request. Under the same policy use hash-pinned synthetic probe builds to test blocked fetch, XHR, WebSocket, beacon, external script/image/font, remote worker and package asset paths. Ensure no request reaches the sink. Check denial of nested frame, form, popup, download and top navigation. Verify there are no PDF-driven self-navigation targets, and a test-driven frame reload or removal invalidates the job. Deny malformed or redirected bootstrap routes, service worker control, and any attempt to authorize broker calls from opaque origin. |
 | Bootstrap and message binding | Substitute a release, hash, worker, slot, ciphertext version, reviewed geometry or digest. Inject messages from a sibling, untrusted ancestor and a stale frame; send duplicate, skipped or wrong challenge/sequence, wrong sender, wrong port, extra transferable and out-of-order slot replies. Require zero effect and the contract's fail-closed handling. Verify buffer detachment only at the intended handoffs and no transfer of credentials or values. |
 | Native worker and draw gates | In separate runs with the stock fallback input available to the test harness, remove only parser startup; allow native creation but withhold `ready` while renderer is healthy; send a wrong build/challenge or omit the transferred sentinel/probe acknowledgement; then independently fail renderer startup with parser healthy. All startup denials give `processing_unavailable`, zero artifact transfer across the frame port and zero PDF.js document transfers. Separately fail `InitializeGraphics` after startup or kill the renderer while a page is in progress. Assert zero operators drawn on the frame or parent, no fallback worker, bitmap, partial result or candidate acceptance. Instrument bitmap presentation separately from drawing. |
 | Resources and cleanup | Test per-artifact and total bytes, pages, expanded streams, render dimensions, controlled allocation reservations, oversized protocol inputs, stalls and timeouts. Exercise early abort, normal finish, tab hide, user cancellation during transfer, worker crash, port closure, and revocation or navigation during a pending result and during display. Assert workers stopped, object URLs revoked or owner destroyed, ports closed, bitmaps released, frame removed, active memory reservations dropped and no late result or visible values. Repeat at maximum qualified workloads to check memory recovery. |
-| Source, access and finalization | Run an ordered two-document, two-synthetic-signer control with shared preview-and-download grants, all five field types across the set and qualified rotated/cropped pages. Admit before rendering, produce approved normalized backgrounds, compare both candidates and each signer's own marks to the exact review, and exercise keyboard and accessible confirmation. Deny malformed or active PDF structures, excessive decoder work, swapped pages, stale evidence and changed or unreadable marks. Deny disjoint grants, other private openings, narrow or revoked access and assembly before the last slot commits. Release complete assembly only to the exact designated assembler. Prove that protected transit stays ciphertext, and the isolated database plus master key cannot open the sealed content. |
-| Verification and export | With disposable synthetic certificates only, complete an authorized assembly and verify the current file, coverage, exact serialized token, historical leaf and whole-file hash against the authenticated receipt. Compare with keyless PDFBox and OpenSSL. Exercise missing or malformed DER, unavailable crypto, wrong leaf, valid same-leaf token substitution, wrong slot, shifted coverage, tampered padding and appended revision. Check separate trust outcomes and zero lookups. Repeat exact historical retrieval after rotation. |
+| Draft freeze and guest preview | Start with an authorized two-document draft and no committed review. Admit and normalize it, display those outputs for the administrator, then freeze their exact ciphertext and compute T79. Reopen the persisted normalized set for a separately verified accountless signer, prove exact byte identity and display before individual signing. Run the guest control with keyboard and accessible prompts and repeat in a mobile viewport with touch controls. Deny changed draft inputs, a swapped or stale ciphertext slot, a recomputed rendition as a replacement, crossed sessions and narrowed or revoked grants. |
+| Source, access and finalization | Run the ordered two-synthetic-signer control with shared preview-and-download grants, all five field types across the set and qualified rotated/cropped pages. Compare both candidates and each signer's own marks to the exact review. After successful validation of both documents, withhold display of the second candidate and require confirmation to remain disabled even with both committed view authorizations. Also deny a displayed candidate with missing view authorization or a stale attempt, result set or display acknowledgement. Require a fresh exact display for both signer confirmation and separate administrator authorization. Deny malformed or active structures, excessive decoder work, swapped pages, changed or unreadable marks, disjoint grants and other private openings. Prove that protected transit stays ciphertext and the isolated database plus master key cannot open the sealed content. |
+| Assembly and export | With disposable synthetic certificates, deny assembly before the second token and receipt commit and before the exact designated assembler has current authority. Assemble with only staged issuer evidence before any whole-file hash has been published, measure the new hash, publish and export against that committed hash. Deny a missing or mismatched committed hash even with matching coverage, token and leaf. Compare independent verification with keyless PDFBox and OpenSSL. Exercise missing or malformed DER, unavailable frame crypto, unexpected or crossed verification requests, wrong leaf, valid same-leaf token substitution, wrong slot, shifted coverage, tampered padding and appended revision. Check separate trust outcomes and zero lookups. Repeat exact historical retrieval after rotation. |
 
 Implement in this order:
 
@@ -426,8 +549,10 @@ Implement in this order:
    teardown. Run the failure and isolation matrix on the packaged build. Then wire
    PDF admission, normalization, writing, validation and CMS comparison to those
    gated jobs.
-4. Wire exact member and guest authorization, private fields, candidate confirmation,
-   staged issuance, designated assembly and authenticated export. Run the synthetic
+4. Wire authorized draft normalization, atomic review freeze and exact normalized
+   preview for member and verified guest sessions. Then wire private fields and
+   individual signatures, candidate display and confirmation, staged issuance,
+   designated assembly, publication and authenticated export. Run the synthetic
    end-to-end cases against isolated Supabase and qualify the operator's actual
    Compose or hosted ingress. Repeat for each supported interactive browser and
    deployment before enabling sealed signing.
