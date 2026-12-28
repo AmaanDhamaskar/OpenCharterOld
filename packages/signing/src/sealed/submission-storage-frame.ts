@@ -51,7 +51,10 @@ const receiptRecordSchema = z.strictObject({
   resourceId,
   kind: recordKind,
   frameByteLength: z.int(),
-  frameSha256: z.string().length(64).regex(/^[0-9a-f]+$/),
+  frameSha256: z
+    .string()
+    .length(64)
+    .regex(/^[0-9a-f]+$/),
 });
 
 type RecordKind = z.infer<typeof recordKind>;
