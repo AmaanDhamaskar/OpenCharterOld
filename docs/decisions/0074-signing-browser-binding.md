@@ -2,8 +2,9 @@
 
 | Field       | Value                                                                                                                                                                       |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status      | proposed                                                                                                                                                                    |
-| Date        | 2026-12-28                                                                                                                                                                  |
+| Status | accepted |
+| Date | 2026-12-28 |
+| Decided by | Orchestrator after [M4-T120 review](../reviews/tasks/M4-T120.md) |
 | Proposed by | M4-T120 executor                                                                                                                                                            |
 | Task        | [M4-T120](../tasks/M4/M4-T120-signing-browser-binding.md)                                                                                                                   |
 | Related     | [ADR 0034](0034-guest-credentials.md), [ADR 0059](0059-signing-service-authority.md), [ADR 0068](0068-signing-delivery-protocol.md), [ADR 0072](0072-signing-deployment.md) |
