@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T115-signing-builtin-provider |
 | Base | milestone/M4 |
 | Depends on | T12, T88, T98 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Use T98 reconciliation and T12 receipt verification. Keep live transport and authority in their dedicated handlers.
 
 - in_progress — Implement the private T12 provider with T88 scoped handlers and independent committed receipt checks. Keep transport disabled.
+
+- in_review — PR #530 at 642fb5f. Hosted run 52306608566 passed. Independent review assigned. Check all five T12 methods, access binding, independent receipts and recovery after response loss.
