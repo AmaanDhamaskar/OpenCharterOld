@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T105-signing-clock-bounds |
 | Base | milestone/M4 |
 | Depends on | T25, T37, T64 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Evaluate bounded time evidence independently of the approval and the key.
+
+- in_progress — Bound the trusted clock interval, drift and freshness before checking owner and certificate validity windows.
