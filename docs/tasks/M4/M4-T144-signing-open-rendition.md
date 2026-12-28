@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T144-signing-open-rendition |
 | Base | milestone/M4 |
 | Depends on | T16, T20, T28, T29, T69, T70, T71, T79, T130 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check the exact private frame and measure only the resulting authenticated bytes.
 
 - in_progress — Open independently pinned standard and sealed renditions with T70 and T69. Measure actual plaintext with T130 and preserve the exact per-job identity.
+
+- in_review — PR #536 at d87845e. Hosted run 52331700955 passed. Independent review assigned. Verify independent slot authentication and immutable measurements under the original job.
