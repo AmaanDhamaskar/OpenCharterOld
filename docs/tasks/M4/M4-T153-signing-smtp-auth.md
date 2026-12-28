@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T153-signing-smtp-auth |
 | Base | milestone/M4 |
 | Depends on | T98, T119, T125, T152 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Qualify the T98 exact PLAIN completion callback on Nodemailer 11.4.1 with synthetic in-memory tests only.
 
 - in_review — PR #548 at 679d44f. Hosted run 52392464273 passed. Independent review assigned. Round 1 checks the exact T98 callback and cancellation on the supported client. No signing email enabled.
+
+- changes_requested — Round 1 on PR #548. Round 1 requires ordering the login acknowledgment after the actual command on the verified connection and validating the boundaries with Zod.
