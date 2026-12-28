@@ -91,11 +91,16 @@ def stage_headers(tarball, work):
                 or not re.fullmatch(r"[A-Za-z0-9_-]+\.(?:h|hh)", parts[3])
             ):
                 continue
-            require(entry.isfile() and 0 < entry.size <= MIB, "Unexpected qpdf public header type or size.")
+            empty_generated_header = parts[3] == "auto_job_c_limits.hh" and entry.size == 0
+            require(
+                entry.isfile() and (empty_generated_header or 0 < entry.size <= MIB),
+                "Unexpected qpdf public header type or size.",
+            )
             with archive.extractfile(entry) as reader:
                 (directory / parts[3]).write_bytes(reader.read())
     require(
-        directory.joinpath("DLL.h").is_file() and len(list(directory.glob("*"))) <= 128,
+        all((directory / name).is_file() for name in ("DLL.h", "QPDF.hh", "QPDFPageDocumentHelper.hh"))
+        and len(list(directory.glob("*"))) <= 128,
         "Expected the source release's public headers.",
     )
     return directory.parent
