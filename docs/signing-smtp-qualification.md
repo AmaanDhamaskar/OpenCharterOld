@@ -23,9 +23,10 @@ signing profile in T98.
 The existing lockfile records SHA-512 integrity for both web pins.
 Nodemailer's runtime snapshot is empty. The declaration package reuses the
 workspace's `@types/node` dependency chain. The worker importer has no SMTP
-dependency. Record the registry metadata and verify the bytes and notices
-of the published archives against the resolved lock entries when a
-supported replacement is proposed.
+dependency. The available GitHub connection provided the committed
+integrities and upstream source notices. Direct verification of npm registry
+metadata and archive bytes and notices is pending. M4-T152 must verify
+these against the resolved lock entries for its proposed replacement.
 [Workspace lockfile](../pnpm-lock.yaml) ·
 [Nodemailer registry metadata](https://registry.npmjs.org/nodemailer/10.6.6) ·
 [Declaration registry metadata](https://registry.npmjs.org/@types%2fnodemailer/8.0.2)
@@ -89,8 +90,9 @@ package version and end of upstream support still block adoption of
    [Custom authentication API](https://nodemailer.com/smtp/customauth) ·
    [RFC 4616](https://www.rfc-editor.org/rfc/rfc4616.html#section-2) ·
    [RFC 4954](https://www.rfc-editor.org/rfc/rfc4954.html#section-4)
-3. Before any signing activation, qualify the supported pin and adapter
-   against an isolated loopback relay on an actual verified connection.
+3. Before any signing activation, use M4-T126 to qualify the supported
+   pin and adapter against an isolated loopback relay on an actual
+   verified connection.
    Exercise fixed explicit relay options, one unpooled connection,
    mandatory TLS with certificate and relay name verification, paired
    credentials, `forceAuth: true`, and `auth.method: "X-SIGNING-PLAIN"`
