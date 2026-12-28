@@ -1,0 +1,127 @@
+# Signing login privilege gate
+
+The private deployment installer runs this PostgreSQL 17 check on the selected primary for the
+member, guest, effect, issuer and certificate-control lanes. It verifies each login against a
+deployment-controlled manifest and returns one fixed pass or failure message. The checker reads
+catalogs in one repeatable-read, read-only transaction. It supplies no role credentials, changes
+no grants and invokes no command functions.
+[T88 authority design](signing-service.md#database-functions-and-physical-sessions) ·
+[T109 deployment profile](signing-deployment.md)
+
+## Installer input
+
+Keep the manifest in installer custody and review it with the exact deployment revision. Use
+libpq connection configuration for the installer session and supply the manifest file to
+[the checker](../scripts/db/signing/check_login_acl.sh).
+
+~~~bash
+bash scripts/db/signing/check_login_acl.sh /private/install/signing-login-acl.json
+~~~
+
+The installer session needs read access to the relevant catalogs. Use the deployment's approved
+direct primary connection and the configured TLS verification for that connection. The manifest
+must name the current database exactly. Its five keys identify separate, existing LOGIN roles
+with NOINHERIT. Each lane names its one private schema. Lanes may share the schema while the
+login identities and command signatures stay distinct. This is a synthetic example for an
+installation checkpoint before any commands are installed.
+
+~~~json
+{
+  "database": "synthetic_signing",
+  "lanes": {
+    "member": {"login": "synthetic_member", "schema": "synthetic_commands", "commands": []},
+    "guest": {"login": "synthetic_guest", "schema": "synthetic_commands", "commands": []},
+    "effect": {"login": "synthetic_effect", "schema": "synthetic_commands", "commands": []},
+    "issuer": {"login": "synthetic_issuer", "schema": "synthetic_commands", "commands": []},
+    "control": {"login": "synthetic_control", "schema": "synthetic_commands", "commands": []}
+  }
+}
+~~~
+
+After installing a lane's approved commands, enumerate them as objects such as the following.
+
+~~~json
+{"name": "accept", "argumentTypes": ["pg_catalog.bytea"]}
+~~~
+
+Use the exact catalog names for the login, schema and function. In `argumentTypes`, use each
+input type's schema and PostgreSQL catalog type name in declaration order, quoted as SQL
+identifiers where required. For example, an integer is `pg_catalog.int4` and an integer array is
+`pg_catalog._int4`. The catalog lookup matches the entire ordered argument list and requires a
+function without variadic or default arguments. Duplicate JSON keys, lanes sharing a login or
+signature, missing objects and unexpected fields fail the gate. An empty `commands` array
+requires zero callable application routines. Preserve the signed-off input independently of
+the installed ACLs so an unexpected grant cannot redefine the allowed set.
+
+## Effective privilege policy
+
+- Require CONNECT to the selected database, private schema USAGE and EXECUTE on the lane's exact
+  commands. PUBLIC may supply target CONNECT. Require PUBLIC denial on the private schema and
+  allowed functions. Give the logins no role membership in either direction, elevated role flags,
+  owned objects or grant options. Catalog ownership dependencies are checked across the cluster.
+- Disallow effective database CREATE, TEMP and CONNECT grant options across the cluster. Disallow
+  CONNECT to any other database that accepts connections. Check effective CREATE on every schema
+  and deny USAGE outside the private schema and `pg_catalog`. This includes `public`,
+  `information_schema`, other application schemas and private schema exposure inherited
+  from PUBLIC. Schema USAGE alone gives no command authority.
+- Within a reachable schema, check routines, table-like relations, sequences and individual
+  columns. Include PUBLIC ACLs, table MAINTAIN and TRUNCATE, and sequence USAGE, SELECT and
+  UPDATE. Reject grant options on these objects even where schema USAGE is absent. Table
+  and column checks operate independently of row-level security. The absence of schema USAGE
+  makes ordinary routine and relation ACLs in that schema unreachable for this gate.
+- Permit `pg_catalog` access only to PostgreSQL 17 bootstrap or initdb object OIDs below 16384
+  in that schema. The exceptions are routine EXECUTE and relation or column SELECT available
+  to PUBLIC at initialization. Use `pg_init_privs` entries of type `i` and the standard function
+  ACL when an initdb routine has no recorded ACL. Deny executable large-object creation or
+  import routines. Treat application and extension routines, relations and columns under
+  `pg_catalog` as application surfaces even when their names resemble catalog objects. An
+  extension initialization ACL is never a baseline grant.
+- Also deny parameter grants, tablespace CREATE, foreign wrapper and server grants, large-object
+  ACLs, non-bootstrap language USAGE and grant options on types and languages. Standard type
+  and bootstrap language usage is compatible with the gate. These catalog exceptions permit
+  ordinary PostgreSQL metadata queries and operations such as scalar calculations. Qualify
+  SQL protocol use and limit it to the trusted signing workloads under the separate session
+  and network controls.
+
+PUBLIC rights apply to every login. A grant to PUBLIC has to be resolved at its source. T102
+observed PUBLIC TEMP and default PUBLIC EXECUTE. A fresh server may also expose other databases,
+`public` and `information_schema` through PUBLIC. Qualify the exact compatible profile in
+isolation, including replacement rights that platform consumers need, before planning any
+change to a deployment. Keep a lane disabled if its effective rights cannot be constrained.
+[PostgreSQL 17 privilege defaults](https://www.postgresql.org/docs/17/ddl-priv.html) ·
+[Initial ACLs](https://www.postgresql.org/docs/17/catalog-pg-init-privs.html) ·
+[Access inquiries](https://www.postgresql.org/docs/17/functions-info.html#FUNCTIONS-INFO-ACCESS-TABLE)
+
+## Qualification and repeat checks
+
+The installer verifies the zero-command profile after role and schema provisioning, then verifies
+the reviewed command profile before enabling any lane. Keep admission closed while provisioning
+or changing the profile. Repeat the gate before reopening after a change to the manifest,
+grants, role attributes, membership, ownership, schemas, commands, database availability,
+server version or extensions. Repeat it after restore or failover and verify the same frozen
+profile across activation. A result describes one catalog snapshot. Serialize ACL and DDL
+changes with activation and record only the deployment's qualification outcome.
+
+Qualify role provisioning and command owners separately, including owners' helpers, pinned
+search paths, protected transaction context and FORCE RLS. Review each creator's global and
+schema default ACLs and revoke command PUBLIC EXECUTE in the same transaction as creation.
+Confirm existing platform roles' access and denials, PostgREST schema exposure, Auth and primary
+network controls. Complete T87 server, driver and diagnostic-sink qualification independently.
+The fixed client messages do not configure server logging. Apply the deployment logging
+profile to installer sessions and protect manifest inputs and all diagnostic sinks.
+Complete the platform compatibility and end-to-end checks before activation.
+[T102 qualification](signing-role-qualification.md) ·
+[T87 SQL diagnostics](signing-sql-privacy.md) · [Deployment checks](signing-deployment.md)
+
+The T102 network-free disposable runner retains the full original role proof. It then qualifies
+this checker in a separate rollback-only transaction with five synthetic LOGIN roles and no
+credentials. It checks the empty and installed command profiles, introduces one drift per
+savepoint, requires the checker's fixed rejection state, restores the valid profile and checks
+rollback. Run it via the existing verify workflow or the pinned local disposable image.
+
+~~~bash
+bash scripts/db/agent_run_authority_race.sh --signing-role-qualification
+~~~
+
+These scripts use existing Bash, psql and PostgreSQL 17. They add no dependencies and follow
+the repository's [AGPL-3.0 licence](../LICENSE).
