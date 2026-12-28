@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #500 at 79cef40. Hosted run 52193021504 passed. Independent review assigned. Check opaque invitation IDs, legacy history and tenant-qualified joins.
 
 - changes_requested — Round 1 on PR #500. Include PostgreSQL 17 MAINTAIN in the effective privilege assertions.
+
+- changes_requested — Fix 1 assigned at 79cef40. Check all four roles for MAINTAIN as in the T112 suite. Rerun on the exact change.
