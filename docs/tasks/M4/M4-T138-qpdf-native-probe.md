@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T138-qpdf-native-probe |
 | Base | milestone/M4 |
 | Depends on | T73, T74, T75, T82, T114, T131 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #518 at 1c49ad0. Hosted run 52262874141 passed. Independent review assigned. Fix 2. Both architectures passed including three arm64 runs. Independently verify daemon cleanup, isolation and native results.
 
 - in_review — APPROVE. Hosted run 52262874141 passed. Round 3 approved. Synthetic qpdf linkage and sandbox controls passed on both native targets. Release gates remain closed.
+
+- done — PR #518 squash-merged at d6ba49c. Round 3 approved. Synthetic qpdf linkage and sandbox controls passed on both native targets. Release gates remain closed.
