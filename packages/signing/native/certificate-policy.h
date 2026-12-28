@@ -6,6 +6,7 @@
 #include "bundle-inspection.h"
 
 #define OC_SEAL_FINGERPRINT_BYTES 32
+#define OC_SEAL_RSA_MAX_BITS 4096
 
 /*
  * Use only with a bundle returned by oc_inspect_bundle in the same isolated

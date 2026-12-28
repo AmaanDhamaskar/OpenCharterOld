@@ -9,7 +9,6 @@
 
 #define SEAL_RSA_MIN_BITS 3072
 #define ISSUER_RSA_MIN_BITS 2048
-#define RSA_MAX_BITS 4096
 #define KEY_ID_MAX_BYTES 64
 
 static int null_algorithm(const X509_ALGOR *algorithm)
@@ -24,7 +23,7 @@ static int rsa_profile(EVP_PKEY *key, int minimum_bits)
 {
     BIGNUM *exponent = NULL;
     int ok = key != NULL && EVP_PKEY_is_a(key, "RSA") &&
-             EVP_PKEY_get_bits(key) >= minimum_bits && EVP_PKEY_get_bits(key) <= RSA_MAX_BITS &&
+             EVP_PKEY_get_bits(key) >= minimum_bits && EVP_PKEY_get_bits(key) <= OC_SEAL_RSA_MAX_BITS &&
              EVP_PKEY_get_bn_param(key, OSSL_PKEY_PARAM_RSA_E, &exponent) &&
              BN_is_word(exponent, 65537);
     BN_free(exponent);

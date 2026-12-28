@@ -1,7 +1,5 @@
 #include "cms-qualification.h"
 
-#include <string.h>
-
 #include <openssl/cms.h>
 #include <openssl/crypto.h>
 #include <openssl/err.h>
@@ -90,22 +88,28 @@ static int matches_profile(CMS_ContentInfo *cms, const struct oc_certificate_bun
            matches_signing_certificate(signer, bundle->leaf) && includes_certificates(cms, bundle);
 }
 
+static void clear_octets(ASN1_OCTET_STRING *value)
+{
+    static const unsigned char zeros[OC_SEAL_RSA_MAX_BITS / 8] = {0};
+    int length = value == NULL ? 0 : ASN1_STRING_length(value);
+    if (length > 0 && length <= (int)sizeof(zeros)) {
+        /* In pinned OpenSSL 3.5.10, ASN1_STRING_set reuses the allocation
+         * when shrinking and writes a NUL after the copied data. Shrink by
+         * one to clear the whole original buffer without allocating. */
+        ASN1_OCTET_STRING_set(value, zeros, length - 1);
+    }
+}
+
 static void clear_cms(CMS_ContentInfo *cms)
 {
     STACK_OF(CMS_SignerInfo) *signers = cms == NULL ? NULL : CMS_get0_SignerInfos(cms);
     if (sk_CMS_SignerInfo_num(signers) == 1) {
         CMS_SignerInfo *signer = sk_CMS_SignerInfo_value(signers, 0);
-        const ASN1_STRING *values[] = {
-            CMS_SignerInfo_get0_signature(signer),
-            single_attribute(signer, NID_pkcs9_messageDigest, V_ASN1_OCTET_STRING)
-        };
-        for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); i++) {
-            if (values[i] != NULL && ASN1_STRING_length(values[i]) > 0) {
-                /* The backing storage is owned by the CMS object about to be freed. */
-                OPENSSL_cleanse((void *)ASN1_STRING_get0_data(values[i]),
-                                (size_t)ASN1_STRING_length(values[i]));
-            }
-        }
+        int index = CMS_signed_get_attr_by_NID(signer, NID_pkcs9_messageDigest, -1);
+        X509_ATTRIBUTE *attribute = index < 0 ? NULL : CMS_signed_get_attr(signer, index);
+        clear_octets(CMS_SignerInfo_get0_signature(signer));
+        if (attribute != NULL)
+            clear_octets(X509_ATTRIBUTE_get0_data(attribute, 0, V_ASN1_OCTET_STRING, NULL));
     }
     CMS_ContentInfo_free(cms);
 }
@@ -143,12 +147,8 @@ int oc_qualify_detached_seal(const struct oc_certificate_bundle *bundle,
                              struct oc_detached_seal *output)
 {
     CMS_ContentInfo *cms = NULL;
-    BIO *encoded = NULL;
-    char *der = NULL;
     int ok = 0;
 
-    if (output != NULL)
-        OPENSSL_cleanse(output, sizeof(*output));
     if (output == NULL || digest == NULL || digest_length != OC_PDF_SEAL_DIGEST_BYTES ||
         !eligible(bundle, verification_time, profile, pin, pin_length))
         goto done;
@@ -160,22 +160,17 @@ int oc_qualify_detached_seal(const struct oc_certificate_bundle *bundle,
     if (der_length <= 0 || der_length > OC_PDF_SEAL_DER_CAPACITY)
         goto done;
 
-    encoded = BIO_new(BIO_s_mem());
-    if (encoded == NULL || i2d_CMS_bio(encoded, cms) != 1 ||
-        BIO_get_mem_data(encoded, &der) != der_length || der == NULL)
+    OPENSSL_cleanse(output, sizeof(*output));
+    unsigned char *der = output->der;
+    if (i2d_CMS_ContentInfo(cms, &der) != der_length || der != output->der + der_length)
         goto done;
 
-    memcpy(output->der, der, (size_t)der_length);
     output->length = (size_t)der_length;
     ok = 1;
 
 done:
-    if (encoded != NULL) {
-        long length = BIO_get_mem_data(encoded, &der);
-        if (length > 0)
-            OPENSSL_cleanse(der, (size_t)length);
-    }
-    BIO_free(encoded);
+    if (!ok && output != NULL)
+        OPENSSL_cleanse(output, sizeof(*output));
     clear_cms(cms);
     ERR_clear_error();
     return ok;

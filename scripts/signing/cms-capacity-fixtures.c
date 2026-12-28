@@ -20,11 +20,20 @@
 
 static time_t fixture_time;
 static int checking_capacity, capacity_signatures;
+static int fail_after_finalization, cleanup_verified;
 static unsigned char expected_digest[OC_PDF_SEAL_DIGEST_BYTES];
+
+static CMS_ContentInfo *observed_cms;
+static struct {
+    const ASN1_OCTET_STRING *value;
+    const unsigned char *data;
+    int length;
+} observed_values[2];
 
 time_t __real_time(time_t *result);
 int __real_CMS_final_digest(CMS_ContentInfo *cms, const unsigned char *digest,
                             unsigned int length, BIO *content, unsigned int flags);
+void __real_CMS_ContentInfo_free(CMS_ContentInfo *cms);
 
 time_t __wrap_time(time_t *result)
 {
@@ -33,6 +42,14 @@ time_t __wrap_time(time_t *result)
     if (result != NULL)
         *result = fixture_time;
     return fixture_time;
+}
+
+static int all_zero(const unsigned char *data, size_t length)
+{
+    for (size_t i = 0; i < length; i++)
+        if (data[i] != 0)
+            return 0;
+    return 1;
 }
 
 int __wrap_CMS_final_digest(CMS_ContentInfo *cms, const unsigned char *digest,
@@ -44,7 +61,52 @@ int __wrap_CMS_final_digest(CMS_ContentInfo *cms, const unsigned char *digest,
             CRYPTO_memcmp(digest, expected_digest, sizeof(expected_digest)) != 0)
             return 0;
     }
-    return __real_CMS_final_digest(cms, digest, length, content, flags);
+    if (!__real_CMS_final_digest(cms, digest, length, content, flags))
+        return 0;
+
+    CMS_SignerInfo *signer = sk_CMS_SignerInfo_value(CMS_get0_SignerInfos(cms), 0);
+    if (signer == NULL)
+        return 0;
+    const ASN1_OCTET_STRING *values[] = {
+        CMS_SignerInfo_get0_signature(signer),
+        CMS_signed_get0_data_by_OBJ(signer, OBJ_nid2obj(NID_pkcs9_messageDigest),
+                                   -3, V_ASN1_OCTET_STRING)
+    };
+    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); i++) {
+        if (values[i] == NULL || ASN1_STRING_length(values[i]) <= 0)
+            return 0;
+        const unsigned char *data = ASN1_STRING_get0_data(values[i]);
+        if (data == NULL || all_zero(data, (size_t)ASN1_STRING_length(values[i])))
+            return 0;
+        observed_values[i].value = values[i];
+        observed_values[i].data = data;
+        observed_values[i].length = ASN1_STRING_length(values[i]);
+    }
+    observed_cms = cms;
+    if (fail_after_finalization) {
+        ERR_raise(ERR_LIB_USER, 1);
+        return 0;
+    }
+    return 1;
+}
+
+void __wrap_CMS_ContentInfo_free(CMS_ContentInfo *cms)
+{
+    if (cms != NULL && cms == observed_cms) {
+        cleanup_verified = 1;
+        for (size_t i = 0; i < sizeof(observed_values) / sizeof(observed_values[0]); i++) {
+            const ASN1_OCTET_STRING *value = observed_values[i].value;
+            const unsigned char *data = ASN1_STRING_get0_data(value);
+            /* Read the original extent only after confirming the pinned setter
+             * shrank the value in place. The old last byte is its terminator. */
+            cleanup_verified &= ASN1_STRING_length(value) == observed_values[i].length - 1 &&
+                                data == observed_values[i].data &&
+                                all_zero(data, (size_t)observed_values[i].length);
+        }
+        observed_cms = NULL;
+        OPENSSL_cleanse(observed_values, sizeof(observed_values));
+    }
+    __real_CMS_ContentInfo_free(cms);
 }
 
 struct fixture {
@@ -74,18 +136,24 @@ static void clear_fixture(struct fixture *fixture)
     OPENSSL_cleanse(fixture, sizeof(*fixture));
 }
 
-static size_t issued_size(const struct fixture *fixture, time_t when)
+static int issued_size(const struct fixture *fixture, time_t when, size_t *size)
 {
     static const unsigned char document_digest[OC_PDF_SEAL_DIGEST_BYTES] = {0x23};
     struct oc_detached_seal issued;
+    memset(&issued, 0xa5, sizeof(issued));
+    ERR_raise(ERR_LIB_USER, 1);
+    cleanup_verified = 0;
     fixture_time = when;
-    int ok = oc_qualify_detached_seal(&fixture->bundle, when, OC_PDF_SEAL_V1,
-                                      fixture->pin, sizeof(fixture->pin), document_digest,
-                                      sizeof(document_digest), &issued);
+    int accepted = oc_qualify_detached_seal(&fixture->bundle, when, OC_PDF_SEAL_V1,
+                                            fixture->pin, sizeof(fixture->pin), document_digest,
+                                            sizeof(document_digest), &issued);
     fixture_time = 0;
-    size_t size = ok && ERR_peek_error() == 0 ? issued.length : 0;
+    *size = issued.length;
+    int ok = cleanup_verified && observed_cms == NULL && ERR_peek_error() == 0 &&
+             (accepted ? issued.length > 0 && issued.length <= sizeof(issued.der)
+                       : all_zero((const unsigned char *)&issued, sizeof(issued)));
     OPENSSL_cleanse(&issued, sizeof(issued));
-    return size;
+    return ok;
 }
 
 static int expect_capacity(const unsigned char *data, size_t length, const char *password,
@@ -97,11 +165,13 @@ static int expect_capacity(const unsigned char *data, size_t length, const char 
     ERR_raise(ERR_LIB_USER, 1);
     checking_capacity = 1;
     capacity_signatures = 0;
+    cleanup_verified = 0;
     int accepted = oc_qualify_seal_capacity(data, length, password, OC_BUNDLE_PASSWORD_BYTES,
                                            when, profile, pin, pin_length, &upper_bound);
     checking_capacity = 0;
     return accepted == (expected != 0) && upper_bound == expected &&
-           capacity_signatures == signatures && ERR_peek_error() == 0;
+           capacity_signatures == signatures && cleanup_verified == (signatures != 0) &&
+           observed_cms == NULL && ERR_peek_error() == 0;
 }
 
 static int matches_measurement(const struct fixture *fixture, const char *password,
@@ -115,9 +185,10 @@ static int matches_measurement(const struct fixture *fixture, const char *passwo
 static int compare_widths(const struct fixture *fixture, const char *password,
                           size_t *increase)
 {
-    size_t utc_length = issued_size(fixture, LAST_UTC);
-    size_t generalized_length = issued_size(fixture, FIRST_GENERALIZED);
-    if (utc_length == 0 || generalized_length < utc_length + 2)
+    size_t utc_length, generalized_length;
+    if (!issued_size(fixture, LAST_UTC, &utc_length) ||
+        !issued_size(fixture, FIRST_GENERALIZED, &generalized_length) ||
+        utc_length == 0 || generalized_length < utc_length + 2)
         return 0;
     *increase = generalized_length - utc_length;
 
@@ -126,6 +197,18 @@ static int compare_widths(const struct fixture *fixture, const char *password,
     fixture_time = FIRST_GENERALIZED;
     ok = ok && matches_measurement(fixture, password, FIRST_GENERALIZED, generalized_length, 1);
     fixture_time = 0;
+    return ok;
+}
+
+static int finalization_failure_control(const struct fixture *fixture, const char *password)
+{
+    size_t size;
+    fail_after_finalization = 1;
+    int ok = issued_size(fixture, LAST_UTC, &size) && size == 0;
+    fixture_time = LAST_UTC;
+    ok = ok && matches_measurement(fixture, password, LAST_UTC, 0, 1);
+    fixture_time = 0;
+    fail_after_finalization = 0;
     return ok;
 }
 
@@ -150,7 +233,8 @@ static int local_controls(const char *password, EVP_PKEY *key)
             unsigned char wrong_pin[OC_SEAL_FINGERPRINT_BYTES];
             memcpy(wrong_pin, fixture.pin, sizeof(wrong_pin));
             wrong_pin[0] ^= 1;
-            ok = expect_capacity(fixture.data, (size_t)fixture.length, password, LAST_UTC,
+            ok = finalization_failure_control(&fixture, password) &&
+                 expect_capacity(fixture.data, (size_t)fixture.length, password, LAST_UTC,
                                  OC_PDF_SEAL_V1, wrong_pin, sizeof(wrong_pin), 0, 0) &&
                  expect_capacity(fixture.data, (size_t)fixture.length, password, LAST_UTC,
                                  OC_PDF_SEAL_V1, NULL, 0, 0, 0) &&
@@ -227,18 +311,19 @@ static int replacement_controls(const char *password, EVP_PKEY *key,
     int ok = prepare(&fixture, password, key, leaf, chain, 2);
     if (ok && target == 0) {
         size_t increase;
-        ok = compare_widths(&fixture, password, &increase);
-        *baseline = issued_size(&fixture, FIRST_GENERALIZED);
-        ok = ok && *baseline > 0 && *baseline < OC_PDF_SEAL_DER_CAPACITY;
+        ok = compare_widths(&fixture, password, &increase) &&
+             issued_size(&fixture, FIRST_GENERALIZED, baseline) &&
+             *baseline > 0 && *baseline < OC_PDF_SEAL_DER_CAPACITY;
     } else if (ok) {
-        const size_t utc = issued_size(&fixture, LAST_UTC);
-        const size_t generalized = issued_size(&fixture, FIRST_GENERALIZED);
+        size_t utc, generalized;
+        ok = issued_size(&fixture, LAST_UTC, &utc) &&
+             issued_size(&fixture, FIRST_GENERALIZED, &generalized);
         fixture_time = LAST_UTC;
         if (target == OC_PDF_SEAL_DER_CAPACITY)
-            ok = utc > 0 && utc < target && generalized == target &&
+            ok = ok && utc > 0 && utc < target && generalized == target &&
                  matches_measurement(&fixture, password, LAST_UTC, target, 1);
         else
-            ok = utc == target - 2 && generalized == 0 &&
+            ok = ok && utc == target - 2 && generalized == 0 &&
                  matches_measurement(&fixture, password, LAST_UTC, 0, 1);
         fixture_time = 0;
     }
@@ -258,8 +343,9 @@ static int expired_member_control(const char *password, EVP_PKEY *key, EVP_PKEY 
     X509 *chain[] = {root};
     struct fixture fixture = {0};
     fixture_time = LAST_UTC;
+    size_t size;
     int ok = prepare(&fixture, password, key, leaf, chain, 1) &&
-             issued_size(&fixture, LAST_UTC) > 0;
+             issued_size(&fixture, LAST_UTC, &size) && size > 0;
     fixture_time = LAST_UTC;
     ok = ok && matches_measurement(&fixture, password, FIRST_GENERALIZED, 0, 0);
     fixture_time = 0;

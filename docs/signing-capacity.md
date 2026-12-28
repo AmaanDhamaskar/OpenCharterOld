@@ -36,11 +36,16 @@ and path validity intervals, with reference checks at the actual operation time.
 
 A bound through 32,768 bytes fits the T19 reservation. A failure returns zero and clears the
 bound and the OpenSSL error queue. Success returns only the verified upper bound. The call
-clears temporary digest and signature buffers and releases its inspected bundle. Keep the
-call in the private isolated qualification process and clear the borrowed bundle and password
+clears its local digest and releases its inspected bundle. Both capacity and issuance clear
+the private CMS signature and message-digest octet strings through the OpenSSL setter before
+freeing the CMS, including when finalization fails after populating the fields. The pinned setter
+reuses the allocation when shortening the string. Its terminating NUL clears the last byte of
+the original value. Issuance encodes directly into the bounded result buffer and clears the
+whole result on failure. Keep the call in the private isolated qualification process and clear
+the borrowed bundle and password
 buffers there after use. Each later issuance still requires T37's independent exact DER and
 profile checks and the separately authenticated approval and activation evidence.
-[T37 detached CMS](signing-cms.md) · [T19 PDF reservation](signing-reservation.md)
+[T37 detached CMS](signing-cms.md) · [T19 PDF reservation](signing-reservation.md) · [Pinned OpenSSL ASN.1 setter](https://github.com/openssl/openssl/blob/openssl-3.5.10/crypto/asn1/asn1_lib.c#L286-L337)
 
 ## Repeat the native qualification
 
@@ -51,7 +56,9 @@ binary links a controlled clock. It compares T37 sizes before and after the 2050
 transition and exercises a case where the extra time bytes widen an enclosing DER length.
 It also checks an exact 32,768-byte fit, a 32,769-byte worst case that fits with UTCTime,
 the fixed qualification digest, expired path members, unsupported profiles, incorrect leaf pins,
-and malformed input. The capacity fixture emits no bytes on success or denial.
+and malformed input. The fixtures check that both original CMS buffers are zero before
+release on success and denial, including a forced failure immediately after finalization.
+The capacity fixture emits no bytes on success or denial.
 
 There are no new configuration settings or dependencies. The native library and tests use the
 repository's AGPL-3.0-or-later licence. The existing checksum-pinned OpenSSL runtime retains its

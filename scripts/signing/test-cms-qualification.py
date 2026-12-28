@@ -278,7 +278,7 @@ def qualify(prefix):
         fixtures = compile_fixture(prefix, scratch, "cms-qualification-fixtures")
         capacity = compile_fixture(
             prefix, scratch, "cms-capacity-fixtures",
-            "-Wl,--wrap=time", "-Wl,--wrap=CMS_final_digest",
+            "-Wl,--wrap=time", "-Wl,--wrap=CMS_final_digest", "-Wl,--wrap=CMS_ContentInfo_free",
         )
         # NUL, high-bit bytes and mixed line endings exercise binary mode.
         binary_prefix = b"\x00\xff\r\n\n\x80"
