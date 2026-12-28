@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T107-seal-capacity-qualification |
 | Base | milestone/M4 |
 | Depends on | T19, T24, T25, T37, T46, T64, T68, T81 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #517. Remove unsupported mutation of OpenSSL internal buffers.
 
 - changes_requested — Fix 1 assigned at aed2864. Use only supported pinned OpenSSL cleanup APIs and prove the success and failure paths for both issuance and qualification.
+
+- in_review — PR #517 at bea5583. Hosted run 52255017972 passed. Independent review assigned. Round 2. Verify OpenSSL setter semantics and cleanup before release under both native fixture jobs.
