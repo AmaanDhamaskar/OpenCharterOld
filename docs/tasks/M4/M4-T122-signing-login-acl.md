@@ -71,3 +71,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Rewritten task fix 1 assigned at 3d02422. Inspect every non-null relation and column ACL without a relkind filter. Test TOAST permission metadata only on the synthetic table in the disposable rollback fixture.
 
 - in_review — PR #521 at 8fb550d. Hosted run 52296868991 passed. Independent review assigned. Rewritten scope, fix 1. Recheck all relation and column ACLs including TOAST. PDFBox download retry passed.
+
+- in_review — APPROVE. Hosted run 52296868991 passed. Round 5 approved. Verify every login against the trusted command manifest, including all relation kinds. The isolated proof passed all 56 drift cases. No deployed grants.
