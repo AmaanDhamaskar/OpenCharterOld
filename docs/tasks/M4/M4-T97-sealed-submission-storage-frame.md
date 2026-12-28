@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T97-sealed-submission-storage-frame |
 | Base | milestone/M4 |
 | Depends on | T30, T69, T96 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #510. Round 1 requested strict validation of own fields and independent receipt resource ID coverage.
 
 - changes_requested — Fix 1 assigned at 14e3726. Require all exact own data fields and strict Zod schemas, retaining byte checks. Change one receipt resource ID at a time in tests.
+
+- in_review — PR #510 at 9c516d8. Hosted run 52228427874 passed. Independent review assigned. Review strict Zod records and independent resource ID denials. The x86-64 PDFBox downloads passed on retry. See T100.
