@@ -612,7 +612,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T135](M4/M4-T135-signing-auth-generation.md) | Pin the qualified Auth profile for member signing transactions | done | `task/M4-T135-signing-auth-generation` | 1 | PR #516 squash-merged at 8530f8a. Round 1 approved. Shared Auth generation lock and per-company evidence verified. T137 covers independent connections. |
 | [M4-T136](M4/M4-T136-signing-member-bearer.md) | Match the exact Auth bearer to the broker session and issuer | todo | `task/M4-T136-signing-member-bearer` | 0 | Require the verified worker-side lookup before accepting a broker's member request. |
 | [M4-T137](M4/M4-T137-signing-member-lock-races.md) | Race member eligibility against profile changes and sign-out | todo | `task/M4-T137-signing-member-lock-races` | 0 | Verify the composition before later member commands can rely on it. |
-| [M4-T138](M4/M4-T138-qpdf-native-probe.md) | Prove the pinned qpdf public C++ API on both native targets | in_progress | `task/M4-T138-qpdf-native-probe` | 0 | Prove direct qpdf linkage in both native jobs using only bounded synthetic cases. Retain all staging denials. |
+| [M4-T138](M4/M4-T138-qpdf-native-probe.md) | Prove the pinned qpdf public C++ API on both native targets | in_review | `task/M4-T138-qpdf-native-probe` | 0 | PR #518 at 3b9bb7d. Hosted run 52250843375 passed. Independent review assigned. Both native C++ probes passed after an arm64 cleanup retry. Recheck sandbox cleanup. |
 
 ## Local verification environment
 

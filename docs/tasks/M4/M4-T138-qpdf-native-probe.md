@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T138-qpdf-native-probe |
 | Base | milestone/M4 |
 | Depends on | T73, T74, T75, T82, T114, T131 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Confirm linkage and supported public APIs before adding the frame and parser.
 
 - in_progress — Prove direct qpdf linkage in both native jobs using only bounded synthetic cases. Retain all staging denials.
+
+- in_review — PR #518 at 3b9bb7d. Hosted run 52250843375 passed. Independent review assigned. Both native C++ probes passed after an arm64 cleanup retry. Recheck sandbox cleanup.
