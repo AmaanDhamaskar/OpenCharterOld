@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #529 at 1369f8d. Hosted run 52303374848 passed. Independent review assigned. Check T129 claim order, locked eligibility for T142, denials and the isolated expiry race through 05510.
 
 - changes_requested — Round 1 on PR #529. The fixture already holds relation locks. Verify blocking on the exact rows in independent sessions.
+
+- changes_requested — Fix 1 assigned at 1369f8d. Extend the directly related T129 test in scripts/db/signing_invitation_claim_race_cases.sh. Use fresh sessions, a live claim and deterministic blocking evidence. Preserve the existing expiry race.
