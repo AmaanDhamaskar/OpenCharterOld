@@ -44,10 +44,10 @@ function tlv(tag: number, ...fields: Buffer[]) {
   return Buffer.concat([Buffer.from([tag]), size, body]);
 }
 
-function name(commonName: string) {
+function name(commonName: string, tag = 0x0c) {
   return tlv(
     0x30,
-    tlv(0x31, tlv(0x30, hex("0603550403"), tlv(0x0c, Buffer.from(commonName)))),
+    tlv(0x31, tlv(0x30, hex("0603550403"), tlv(tag, Buffer.from(commonName)))),
   );
 }
 
@@ -61,8 +61,8 @@ function keyId(key: KeyObject) {
 
 type IssueCertificate = {
   serial: number;
-  subject: string;
-  issuer: string;
+  subject: string | Buffer;
+  issuer: string | Buffer;
   publicKey: KeyObject;
   issuerKey: KeyObject;
   ca: boolean;
@@ -102,9 +102,9 @@ function issueCertificate({
     hex("a003020102"),
     tlv(0x02, integer(serial, 1)),
     signatureAlgorithm,
-    name(issuer),
+    typeof issuer === "string" ? name(issuer) : issuer,
     tlv(0x30, fixtureTime(start), fixtureTime(end)),
-    name(subject),
+    typeof subject === "string" ? name(subject) : subject,
     publicKey.export({ type: "spki", format: "der" }),
     extensions,
   );
@@ -170,6 +170,29 @@ export function generateCertificates() {
     ca: true,
     years: [1970, 2027],
   });
+  const selfSignedEquivalentNames = issueCertificate({
+    ...leafTemplate,
+    serial: 6,
+    subject: name("  SYNTHETIC  LEAF ", 0x13),
+    issuer: "synthetic leaf",
+    issuerKey: leafKeys.privateKey,
+  });
+  const twinKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const issuerTwin = issueCertificate({
+    serial: 7,
+    subject: "synthetic ROOT",
+    issuer: "Synthetic intermediate",
+    publicKey: twinKeys.publicKey,
+    issuerKey: intermediateKeys.privateKey,
+    ca: true,
+    years: [1970, 2027],
+  });
+  const leafWithCompetingIssuers = issueCertificate({
+    ...leafTemplate,
+    serial: 8,
+    issuer: "Synthetic root",
+    issuerKey: twinKeys.privateKey,
+  });
   const spki = tlv(
     0x30,
     hex("300d06092a864886f70d0101010500"),
@@ -185,6 +208,13 @@ export function generateCertificates() {
     root,
     selfSigned,
     crossed,
+    selfSignedEquivalentNames,
+    competingIssuerPath: [
+      leafWithCompetingIssuers,
+      issuerTwin,
+      intermediate,
+      root,
+    ],
     keySha256: sha256(spki),
   };
 }

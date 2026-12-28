@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Buffer } from "node:buffer";
+import { X509Certificate } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   bundleSha256,
@@ -86,6 +87,28 @@ describe("readSealQualificationReport", () => {
       certificates: [certs.selfSigned, certs.root],
     });
     expect(checked(extraCertificate)).toBeNull();
+  });
+
+  it("accepts a self-signed leaf whose names have equivalent T25 encodings", () => {
+    const fixture = certs.selfSignedEquivalentNames;
+    const leaf = new X509Certificate(fixture.der);
+    expect(leaf.subject).not.toBe(leaf.issuer);
+    expect(leaf.verify(leaf.publicKey)).toBe(true);
+    const result = checked(report({ certificates: [fixture] }));
+    expect(result?.ownerCandidate.leafPinSha256).toBe(sha256(fixture.der));
+  });
+
+  it("rejects competing T25 issuer names even when key identifiers pick one", () => {
+    const certificates = certs.competingIssuerPath;
+    const path = certificates.map(({ der }) => new X509Certificate(der));
+    for (let index = 0; index < path.length - 1; index++) {
+      const child = path[index];
+      const issuer = path[index + 1];
+      expect(child.checkIssued(issuer)).toBe(true);
+      expect(child.verify(issuer.publicKey)).toBe(true);
+    }
+    expect(path[0].checkIssued(path[path.length - 1])).toBe(false);
+    expect(checked(report({ certificates }))).toBeNull();
   });
 
   it("requires the report commitment and the known runtime and policy pins", () => {

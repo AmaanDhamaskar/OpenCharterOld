@@ -106,8 +106,13 @@ profile before returning any fields.
 
 The reader recomputes the exact T103 frame commitment, leaf DER pin and RSA SPKI identity,
 and uses Node 24 X.509 to check the exact certificate bytes, ordered issuer signatures and
-validity intervals. It returns `null` on failure. On success, the immutable
-`ownerCandidate` contains the six T103 candidate fields and keeps
+validity intervals. It checks self-issued names and requires a unique canonical subject
+name match among the supplied CAs for each issuer. The reader follows the OpenSSL 3.5.10
+T25 name comparison by retaining distinguished name attribute OIDs and relative name
+grouping, matching attributes within each group independent of order, and folding ASCII
+case and whitespace in the supported string types. Authority key identifiers still inform
+the platform issuer check for the selected link. The reader returns `null` on failure.
+On success, the immutable `ownerCandidate` contains the six T103 candidate fields and keeps
 `candidateExpiresAtMs` as a decimal string. The result also carries `qualifiedAtMs`
 as a bigint, `keyIdentitySha256`, `runtimeSha256`, `policySha256`, the integer
 `cmsDerUpperBound` and ordered bigint-second `windows` for T106. These fields stay
@@ -175,9 +180,11 @@ failures. Synthetic certificates with nonminimal issuer and subject name encodin
 noncanonical key usage must return an empty result, clear private buffers and clear diagnostics.
 
 The TypeScript tests encode reports independently and exercise synthetic RSA certificate
-paths through Node's X.509 implementation. A remaining interoperation test will pass the
-exact bytes and commitment produced by the pinned native builder directly to the TypeScript
-reader, for a self-signed leaf and a complete chain on both qualified architectures.
+paths through Node's X.509 implementation, including equivalent self-issued names and
+competing canonical issuer names with different key identifiers. A remaining
+interoperation test will pass the exact bytes and commitment produced by the pinned native
+builder directly to the TypeScript reader, for a self-signed leaf and a complete chain on both
+qualified architectures.
 
 The native library and private reader add no configuration or dependencies and use
 AGPL-3.0-or-later. The existing

@@ -7,6 +7,7 @@ import {
   PDF_SEAL_PROFILE_V1,
 } from "../pdf/seal-reservation.ts";
 import { snapshotBytes } from "./bytes.ts";
+import { certificateNames } from "./certificate-names.ts";
 import {
   certificateSetProfile,
   certificateSetSha256,
@@ -70,25 +71,32 @@ function deny(): never {
 }
 
 function checkPath(path: readonly X509Certificate[]) {
+  const names = path.map((certificate) => certificateNames(certificate.raw));
   const root = path[path.length - 1];
-  // A T25 self-signed leaf has digitalSignature usage. OpenSSL's checkIssued
-  // requires keyCertSign even when checking the same certificate.
-  const terminalIsSelfIssued =
-    path.length === 1 ? root.subject === root.issuer : root.checkIssued(root);
-  if (!terminalIsSelfIssued || !root.verify(root.publicKey)) {
+  const rootNames = names[names.length - 1];
+  if (
+    rootNames.issuer !== rootNames.subject ||
+    (path.length > 1 && !root.checkIssued(root)) ||
+    !root.verify(root.publicKey)
+  ) {
     deny();
   }
 
   for (let index = 0; index < path.length - 1; index++) {
     const child = path[index];
     const issuer = path[index + 1];
+    const childNames = names[index];
     if (
-      child.subject === child.issuer ||
+      childNames.issuer === childNames.subject ||
+      childNames.issuer !== names[index + 1].subject ||
+      names.some(
+        (other, candidate) =>
+          candidate > 0 &&
+          candidate !== index + 1 &&
+          childNames.issuer === other.subject,
+      ) ||
       !child.checkIssued(issuer) ||
-      !child.verify(issuer.publicKey) ||
-      path.some(
-        (other) => other !== issuer && other.ca && child.checkIssued(other),
-      )
+      !child.verify(issuer.publicKey)
     ) {
       deny();
     }
