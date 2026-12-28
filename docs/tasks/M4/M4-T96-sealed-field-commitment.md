@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T96-sealed-field-commitment |
 | Base | milestone/M4 |
 | Depends on | T17, T30, T77, T79 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #508. Round 1 requested two-signer serial coverage and a different valid assignment.
 
 - changes_requested — Fix 1 assigned at 0ddc761. Add a serial round trip and demonstrate refusal of reversed eligible routing and the other reviewed signer against unchanged evidence.
+
+- in_review — PR #508 at 9fa9769. Hosted run 52219178886 passed. Independent review assigned. Recheck both serial signers and the unchanged receipt against a reversed valid order or a different reviewed assignment.
