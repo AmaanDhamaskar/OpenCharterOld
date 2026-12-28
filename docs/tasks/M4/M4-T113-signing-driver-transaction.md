@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #506 at 88a42a4. Hosted run 52212200961 passed. Independent review assigned. Check exact PostgreSQL completion and uncertain commit behavior on the synthetic guest command pair.
 
 - changes_requested — Round 1 on PR #506. Round 1 requested changes to transport ownership, the finish dispatch deadline and teardown error containment.
+
+- changes_requested — Fix 1 assigned at 88a42a4. Fix 1 assigned on PR #506. Address all three findings with isolated synthetic regression tests.
