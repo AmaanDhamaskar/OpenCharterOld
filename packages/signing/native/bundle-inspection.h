@@ -23,6 +23,11 @@ int oc_inspect_bundle(const unsigned char *data, size_t length,
                       const char *password, size_t password_length,
                       struct oc_certificate_bundle *result);
 
+/* Report inspection also requires certificate re-encoding to preserve the bag bytes. */
+int oc_inspect_exact_bundle(const unsigned char *data, size_t length,
+                            const char *password, size_t password_length,
+                            struct oc_certificate_bundle *result);
+
 void oc_certificate_bundle_clear(struct oc_certificate_bundle *bundle);
 
 #endif

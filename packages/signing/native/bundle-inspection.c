@@ -287,7 +287,19 @@ static int inspect_key(struct bytes input, const char *password)
     return ok;
 }
 
-static X509 *read_certificate(struct bytes *bags)
+/* The report must commit to the exact authenticated bag bytes. Force a
+ * fresh TBS encoding so X509's cached input cannot mask re-encoding. */
+static int exact_certificate_encoding(X509 *cert, struct bytes input)
+{
+    unsigned char *encoded = NULL;
+    int length = i2d_re_X509_tbs(cert, NULL) > 0 ? i2d_X509(cert, &encoded) : 0;
+    int ok = length > 0 && length == input.end - input.start &&
+             memcmp(input.start, encoded, (size_t)length) == 0;
+    OPENSSL_free(encoded);
+    return ok;
+}
+
+static X509 *read_certificate(struct bytes *bags, int exact)
 {
     struct bytes payload, certificate, wrapper;
     if (!take_bag(bags, NID_certBag, &payload) ||
@@ -299,14 +311,15 @@ static X509 *read_certificate(struct bytes *bags)
 
     const unsigned char *cursor = certificate.start;
     X509 *cert = d2i_X509(NULL, &cursor, certificate.end - cursor);
-    if (cursor == certificate.end)
+    if (cert != NULL && cursor == certificate.end &&
+        (!exact || exact_certificate_encoding(cert, certificate)))
         return cert;
     X509_free(cert);
     return NULL;
 }
 
 static int collect_certificates(struct bytes input, X509 *certificates[OC_BUNDLE_MAX_CERTIFICATES],
-                                int *count)
+                                int *count, int exact)
 {
     struct bytes bags;
     if (!take_sequence(&input, &bags) || input.start != input.end)
@@ -315,7 +328,7 @@ static int collect_certificates(struct bytes input, X509 *certificates[OC_BUNDLE
     while (bags.start != bags.end) {
         if (*count == OC_BUNDLE_MAX_CERTIFICATES)
             return 0;
-        X509 *cert = read_certificate(&bags);
+        X509 *cert = read_certificate(&bags, exact);
         if (cert == NULL)
             return 0;
         for (int i = 0; i < *count; i++) {
@@ -330,7 +343,7 @@ static int collect_certificates(struct bytes input, X509 *certificates[OC_BUNDLE
 }
 
 static int inspect_certificates(struct bytes encoded, const char *password,
-                                X509 *certificates[OC_BUNDLE_MAX_CERTIFICATES], int *count)
+                                X509 *certificates[OC_BUNDLE_MAX_CERTIFICATES], int *count, int exact)
 {
     const unsigned char *cursor = encoded.start;
     PKCS7 *safe = d2i_PKCS7(NULL, &cursor, encoded.end - cursor);
@@ -344,14 +357,14 @@ static int inspect_certificates(struct bytes encoded, const char *password,
     }
 
     int ok = plaintext != NULL &&
-             collect_certificates((struct bytes){plaintext, plaintext + length}, certificates, count);
+             collect_certificates((struct bytes){plaintext, plaintext + length}, certificates, count, exact);
     OPENSSL_clear_free(plaintext, length);
     PKCS7_free(safe);
     return ok;
 }
 
 static int inspect_safes(struct bytes input, const char *password,
-                         X509 *certificates[OC_BUNDLE_MAX_CERTIFICATES], int *count)
+                         X509 *certificates[OC_BUNDLE_MAX_CERTIFICATES], int *count, int exact)
 {
     struct bytes safes, key = {0}, certs = {0};
     if (!take_sequence(&input, &safes) || input.start != input.end)
@@ -374,7 +387,7 @@ static int inspect_safes(struct bytes input, const char *password,
     }
 
     return safes.start == safes.end && key.start != NULL && certs.start != NULL &&
-           inspect_certificates(certs, password, certificates, count) &&
+           inspect_certificates(certs, password, certificates, count, exact) &&
            inspect_key(key, password);
 }
 
@@ -402,9 +415,9 @@ void oc_certificate_bundle_clear(struct oc_certificate_bundle *bundle)
     *bundle = (struct oc_certificate_bundle){0};
 }
 
-int oc_inspect_bundle(const unsigned char *data, size_t length,
-                      const char *password, size_t password_length,
-                      struct oc_certificate_bundle *result)
+static int inspect_bundle(const unsigned char *data, size_t length,
+                          const char *password, size_t password_length,
+                          struct oc_certificate_bundle *result, int exact)
 {
     char pass[OC_BUNDLE_PASSWORD_BYTES + 1] = {0};
     PKCS12 *bundle = NULL;
@@ -433,7 +446,7 @@ int oc_inspect_bundle(const unsigned char *data, size_t length,
     bundle = d2i_PKCS12(NULL, &cursor, (long)length);
     if (bundle == NULL || cursor != input.end || !valid_mac(bundle) ||
         !PKCS12_verify_mac(bundle, pass, OC_BUNDLE_PASSWORD_BYTES) ||
-        !inspect_safes(authsafes, pass, certificates, &count) ||
+        !inspect_safes(authsafes, pass, certificates, &count, exact) ||
         !PKCS12_parse(bundle, pass, &parsed.key, &parsed.leaf, &parsed.chain) ||
         !unique_leaf(&parsed, certificates, count))
         goto done;
@@ -450,4 +463,18 @@ done:
     PKCS12_free(bundle);
     ERR_clear_error();
     return ok;
+}
+
+int oc_inspect_bundle(const unsigned char *data, size_t length,
+                      const char *password, size_t password_length,
+                      struct oc_certificate_bundle *result)
+{
+    return inspect_bundle(data, length, password, password_length, result, 0);
+}
+
+int oc_inspect_exact_bundle(const unsigned char *data, size_t length,
+                            const char *password, size_t password_length,
+                            struct oc_certificate_bundle *result)
+{
+    return inspect_bundle(data, length, password, password_length, result, 1);
 }

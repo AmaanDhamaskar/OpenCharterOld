@@ -247,15 +247,18 @@ done:
     return ok;
 }
 
-int oc_check_seal_certificate(const struct oc_certificate_bundle *bundle,
+int oc_check_seal_certificate_path(const struct oc_certificate_bundle *bundle,
                               time_t verification_time,
                               const unsigned char *expected, size_t expected_length,
-                              unsigned char output[OC_SEAL_FINGERPRINT_BYTES])
+                              unsigned char output[OC_SEAL_FINGERPRINT_BYTES],
+                                   struct oc_seal_path *path)
 {
     unsigned char digest[OC_SEAL_FINGERPRINT_BYTES];
     unsigned int digest_length;
     X509 *ordered[OC_BUNDLE_MAX_CERTIFICATES - 1];
     int ok = 0;
+    if (path != NULL)
+        *path = (struct oc_seal_path){0};
     if (output == NULL || bundle == NULL ||
         (expected == NULL ? expected_length != 0 : expected_length != sizeof(digest)) ||
         !valid_certificate(bundle->leaf, 0, verification_time))
@@ -278,6 +281,12 @@ int oc_check_seal_certificate(const struct oc_certificate_bundle *bundle,
         !valid_private_key(bundle))
         goto done;
 
+    if (path != NULL) {
+        path->certificate[0] = bundle->leaf;
+        for (int i = 0; i < count; i++)
+            path->certificate[i + 1] = ordered[i];
+        path->count = (size_t)count + 1;
+    }
     ok = 1;
 
 done:
@@ -289,4 +298,13 @@ done:
     }
     ERR_clear_error();
     return ok;
+}
+
+int oc_check_seal_certificate(const struct oc_certificate_bundle *bundle,
+                              time_t verification_time,
+                              const unsigned char *expected, size_t expected_length,
+                              unsigned char output[OC_SEAL_FINGERPRINT_BYTES])
+{
+    return oc_check_seal_certificate_path(bundle, verification_time, expected, expected_length,
+                                          output, NULL);
 }
