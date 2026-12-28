@@ -4,8 +4,8 @@
 inspection with **qpdf 12.4.4** for standard signing and secure send. The
 T61 admission, T94/T99 private frame, T75 independent agreement and T114
 renderer evidence remain mandatory. The current T73/T74 toolchain is for
-private synthetic fixtures only. This plan adds no settings or executable
-behavior and grants no release or activation authority.
+private synthetic fixtures only. Native layout qualification runs on fixed
+synthetic fixtures. Release and activation remain disabled.
 
 ## Pillow remediation and provenance
 
@@ -131,7 +131,7 @@ Deny Pillow/PIL, the affected artifact digests and the synthetic stages and
 dependencies in both release images. Apply this to every layer and the final
 filesystem. Preserve T82's existing negative preflight independently.
 
-## Native C++ API smoke test
+## Native C++ API and layout qualification
 
 [T138](tasks/M4/M4-T138-qpdf-native-probe.md) qualifies direct public API
 linkage in both existing native inspector jobs. Run the same check outside
@@ -210,9 +210,50 @@ pinned toolchain and runtime closure, verify the upstream source tarball GPG
 signature and checksum manifest Sigstore bundle, match all binaries to their
 corresponding sources and patches, and satisfy all notice, source,
 redistribution and applicable LGPL replacement obligations. The probe
-produces evidence for a fixed synthetic case. Deployment still requires the
-adapter, frame and renderer agreement, and the release and sandbox checks
+produces evidence on fixed synthetic inputs. Deployment requires the
+complete frame and renderer agreement and the release and sandbox checks
 below.
+
+### Native layout comparison
+
+[T146](tasks/M4/M4-T146-signing-qpdf-native-layout.md) compiles the private
+AGPL-3.0-or-later C++17 adapter against the same qualified qpdf headers and
+runtime in both native lanes. The probe verifies the loaded library version
+and mappings before feeding the adapter synthetic bytes and facts generated
+by the T99 frame reader and T139 preflight. There is no change to the
+dependency or licence inventory, setup command or staging rules.
+
+The adapter checks the trusted slot ordinal, document count and remaining
+source budget. It verifies the header, classic xref marker and footer, exact
+object identity and bounds, physical ranges and declared stream extents before
+open. It compares the complete native xref, closed trailer, root and optional
+references with preflight. An optional ID requires a direct array of two
+direct strings. T139 supplies their shape. Comparing direct string bytes and
+metadata entries belongs with later direct-value checks.
+
+The adapter retains its immutable source, private logger and original qpdf
+tree together. It resolves each declared object once at the top level without
+traversing references. A native null requires a matching in-use xref entry and
+proof of the literal value in its serialized object range. The adapter checks
+for private diagnostic output and retained warnings after open and lazy access
+and checks cancellation throughout. The native sandbox bounds synchronous
+parser work. The qpdf 12.4.4 open-time warning cap would populate the page cache
+during open, so the adapter checks the warning status without enabling that
+cap. This keeps page helpers out of the layout stage.
+
+The synthetic tests cover sequential and non-physical object order, optional
+trailer entries, detached nulls and other top-level kinds, stream and
+dictionary disagreement, mismatched scope and offsets, missing and extra
+objects, native generation and free-entry disagreement, root and trailer
+mismatches, open-time and lazy warnings, cancellation and source limits. The
+separate T138 drift, isolation and cleanup controls and T82 staging denials
+still run in both lanes.
+
+The private handoff must still bind the preflight to the same authenticated
+slot and immutable source for each document. Direct values, bounded tree and
+resource traversal, geometry, raw and decoded stream agreement, content syntax
+and warning equivalence, and the T114 renderer checks still need
+qualification. A layout result grants no PDF acceptance or release authority.
 
 ## Agreement on the exact input
 

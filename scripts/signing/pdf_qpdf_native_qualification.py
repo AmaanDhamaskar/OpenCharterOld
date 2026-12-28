@@ -1,4 +1,4 @@
-"""Qualify direct linkage to qpdf using pinned inputs and a fixed synthetic PDF."""
+"""Qualify qpdf linkage and native layout agreement using fixed synthetic PDFs."""
 
 import argparse
 import hashlib
@@ -20,6 +20,7 @@ from pdf_inspector_pins import ARCHITECTURES, QPDF
 from pdf_inspector_qualification import (
     CURL, MIB, READELF, QualificationFailure, check_host, interrupted, require_bounded_curl, run,
 )
+from pdf_qpdf_native_fixtures import stage_fixtures
 from pdf_qpdf_native_sandbox import SIGNALS, bind_readonly, disposable_sandbox
 from pdf_renderer_inputs import DEBIAN, QPDF_APPIMAGE, QPDF_CLI, fetch, stage_ubuntu_notices
 from pdf_renderer_qpdf import (
@@ -28,6 +29,7 @@ from pdf_renderer_qpdf import (
 )
 
 SOURCE = Path(__file__).resolve().parent
+ADAPTER = SOURCE.parents[1] / "apps/worker/src/signing"
 RELEASE = "https://github.com/qpdf/qpdf/releases/download/v12.4.4"
 RECORD = "https://api.github.com/repos/qpdf/qpdf/releases/tags/v12.4.4"
 TARBALL = (19774164, "a01a144904e591f075ffb9e9e559efb52996279badd88ac46d662d3bbc5e36ef")
@@ -326,20 +328,31 @@ def stage_runtime(work, architecture, libraries, headers):
         "constexpr char const* native_objects[] = {\n" +
         "".join(f'    "/runtime/{name}",\n' for name in sorted(resolved)) + "};\n", encoding="ascii",
     )
-    deps = work / "headers.d"
+    stage_fixtures(work / "native_layout_fixtures.hh")
+    objects = []
+    for source in (
+        SOURCE / "pdf_qpdf_native_probe.cc", SOURCE / "pdf_qpdf_native_layout_tests.cc",
+        ADAPTER / "pdf_qpdf_native_layout.cc",
+    ):
+        deps = work / (source.stem + ".d")
+        obj = work / (source.stem + ".o")
+        run([
+            COMPILER, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wformat=2",
+            "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2", "-fPIE", "-I", headers, "-I", work,
+            "-I", ADAPTER, "-MD", "-MF", deps, "-c", source, "-o", obj,
+        ], work, "Native qpdf C++17 compilation failed.")
+        used_headers = [Path(word) for word in deps.read_text(encoding="ascii").split() if "/qpdf/" in word]
+        require(
+            used_headers and all(header.parent == headers / "qpdf" and header.is_file() for header in used_headers)
+            and headers / "qpdf/DLL.h" in used_headers,
+            "Unexpected qpdf header dependency.",
+        )
+        objects.append(obj)
     run([
-        COMPILER, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wformat=2",
-        "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2", "-fPIE", "-pie", "-I", headers, "-I", work,
-        "-MD", "-MF", deps, SOURCE / "pdf_qpdf_native_probe.cc", runtime / qpdf,
+        COMPILER, "-pie", *objects, runtime / qpdf,
         f"-Wl,-rpath-link,{runtime}", f"-Wl,--dynamic-linker=/runtime/{loader}",
         "-Wl,-z,relro,-z,now", "-o", executable,
-    ], work, "Native qpdf C++17 compilation failed.")
-    used_headers = [Path(word) for word in deps.read_text(encoding="ascii").split() if "/qpdf/" in word]
-    require(
-        used_headers and all(header.parent == headers / "qpdf" and header.is_file() for header in used_headers)
-        and headers / "qpdf/DLL.h" in used_headers,
-        "Unexpected qpdf header dependency.",
-    )
+    ], work, "Native qpdf probe linking failed.")
     needed, _, metadata = elf(executable, architecture, work)
     require(
         qpdf in needed and f"[Requesting program interpreter: /runtime/{loader}]".encode() in metadata,
@@ -388,7 +401,7 @@ def docker_check(sandbox, role, expected, *, control=None, mount=None, library_p
     elif (code, output) != expected:
         if role == "API" and code == 1 and re.fullmatch(
             rb"Native qpdf probe failed \((?:identity|loaded objects|xref comparison|structure|"
-                rb"stream comparison|syntax|warning control|recovery control|unexpected error)\)\.\n", output,
+                rb"stream comparison|syntax|warning control|recovery control|layout agreement|unexpected error)\)\.\n", output,
         ):
             raise QualificationFailure(output.decode("ascii").strip())
         raise QualificationFailure(failure)
@@ -400,7 +413,7 @@ def exercise(work, runtime, executable):
     with tarfile.open(archive, "w") as image_files:
         image_files.add(runtime, arcname="runtime")
         image_files.add(executable, arcname="probe")
-    success = b"Native qpdf 12.4.4 public API controls passed.\n"
+    success = b"Native qpdf 12.4.4 public API and layout agreement controls passed.\n"
     with disposable_sandbox(work, archive) as sandbox:
         docker_check(sandbox, "API", (0, success))
         docker_check(sandbox, "version", (1, b"Native qpdf probe failed (identity).\n"), control="wrong-version")
@@ -442,7 +455,7 @@ def main():
             libraries = stage_bundle(archive, appimage, work, architecture)
             runtime, executable = stage_runtime(work, architecture, libraries, headers)
             exercise(work, runtime, executable)
-        print(f"Qualified the qpdf public C++ API on native Linux {architecture}, {libc}.")
+        print(f"Qualified the qpdf public C++ API and layout agreement on native Linux {architecture}, {libc}.")
     except QualificationFailure as error:
         print(error, file=sys.stderr)
         return 1
