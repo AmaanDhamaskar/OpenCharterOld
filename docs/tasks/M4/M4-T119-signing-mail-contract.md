@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T119-signing-mail-contract |
 | Base | milestone/M4 |
 | Depends on | T12, T13, T88, T98 |
@@ -63,3 +63,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 3 on PR #538. Unchecked scalar values may invoke getters in validation and prevent the fixed unknown result.
 
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I read the full PR and both fixes. Only the response scalar is guarded explicitly at 607c28d. A thrown exception after handoff would leave the result ambiguous. Reassign PR #538 for a complete primitive input check and preserve both SMTP fixes.
+
+- in_review — PR #538 at f717f68. Hosted run 52359346782 passed. Independent review assigned. Verify rewritten criteria on every scalar and earlier callback evidence fixes.
