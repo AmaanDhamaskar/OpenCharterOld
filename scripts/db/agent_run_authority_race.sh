@@ -124,7 +124,7 @@ SQL
   result="$work/signing-login-acl.out"
   if ! {
     cat scripts/db/signing/login_acl_qualification.sql || exit 1
-    printf '\n\\echo Signing login ACL empty baseline\n'
+    printf '\n\\set VERBOSITY verbose\n\\echo Signing login ACL empty baseline\n'
     cat scripts/db/signing/login_acl.sql || exit 1
     cat <<'SQL'
 \echo Signing login ACL scoped commands
@@ -175,6 +175,8 @@ SQL
   } | sql signing-login-acl >"$result" 2>&1; then
     sed -nE '/^Signing login ACL (empty baseline|scoped commands|drift case [0-9]{1,2}|restored baseline)$/p' "$result" |
       tail -n 1 >&2
+    sed -nE 's/^ERROR:  ([0-9A-Z]{5}): .*$/Signing login ACL SQLSTATE \1/p; s/^DETAIL:  (Signing login ACL phase [a-z-]+( SQLSTATE [0-9A-Z]{5})?)$/\1/p' "$result" |
+      tail -n 2 >&2
     fail 'Signing login ACL fixture failed.'
   fi
   grep -Fxq 'Signing login ACL qualification passed and rolled back.' "$result" ||

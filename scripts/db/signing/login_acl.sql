@@ -16,6 +16,7 @@ declare
   lane_commands oid[];
   -- PostgreSQL 17 reserves the OIDs below this range for bootstrap and initdb.
   first_normal_oid constant oid := 16384;
+  phase text := 'manifest';
 begin
   if current_setting('server_version_num')::integer / 10000 <> 17
     or pg_is_in_recovery()
@@ -37,6 +38,7 @@ begin
   end if;
 
   foreach lane_name in array lanes loop
+    phase := 'lane-shape';
     lane := manifest->'lanes'->lane_name;
     if jsonb_typeof(lane) is distinct from 'object'
       or lane - array['login', 'schema', 'commands'] <> '{}'::jsonb
@@ -47,6 +49,7 @@ begin
       raise exception 'Signing login ACL check rejected' using errcode = 'OC122';
     end if;
 
+    phase := 'identity';
     -- Compare catalog names as text so a long name cannot silently truncate.
     select r.oid into login_role
     from pg_roles r
@@ -69,6 +72,7 @@ begin
     end if;
     checked_roles := array_append(checked_roles, login_role);
 
+    phase := 'database';
     if exists (
       select 1 from pg_database d
       where d.datdba = login_role
@@ -81,6 +85,7 @@ begin
       raise exception 'Signing login ACL check rejected' using errcode = 'OC122';
     end if;
 
+    phase := 'schema';
     select n.oid into private_schema
     from pg_namespace n
     where n.nspname::text = lane->>'schema'
@@ -101,6 +106,7 @@ begin
       raise exception 'Signing login ACL check rejected' using errcode = 'OC122';
     end if;
 
+    phase := 'command';
     lane_commands := '{}';
     for command in select value from jsonb_array_elements(lane->'commands') loop
       if jsonb_typeof(command) is distinct from 'object'
@@ -139,6 +145,7 @@ begin
       lane_commands := array_append(lane_commands, command_oid);
     end loop;
 
+    phase := 'object-access';
     -- With ownership and memberships excluded, the only effective routine,
     -- relation or column ACL entries are the login's own entries and PUBLIC.
     -- Compare pg_catalog grants to the initdb PUBLIC baseline object by object.
@@ -200,6 +207,7 @@ begin
       raise exception 'Signing login ACL check rejected' using errcode = 'OC122';
     end if;
 
+    phase := 'independent-access';
     -- These ACL-bearing objects can confer access or server powers without
     -- resolving a relation or function name through its schema.
     if exists (
@@ -224,8 +232,10 @@ begin
   end loop;
 exception
   when sqlstate 'OC122' then
-    raise;
+    raise exception 'Signing login ACL check rejected'
+      using errcode = 'OC122', detail = 'Signing login ACL phase ' || phase;
   when others then
-    raise exception 'Signing login ACL check could not complete' using errcode = 'OC123';
+    raise exception 'Signing login ACL check could not complete'
+      using errcode = 'OC123', detail = 'Signing login ACL phase ' || phase || ' SQLSTATE ' || SQLSTATE;
 end;
 $signing_login_acl$;
