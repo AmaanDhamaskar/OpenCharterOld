@@ -69,9 +69,11 @@ the installed ACLs so an unexpected grant cannot redefine the allowed set.
   UPDATE. Reject grant options on these objects even where schema USAGE is absent. Table
   and column checks operate independently of row-level security. The T102 inventory counts
   only reachable relation privileges. This gate also rejects direct application relation,
-  sequence and column grants to any signing login in a schema it cannot reach. Ordinary
-  PUBLIC relation and routine grants require schema USAGE to confer access.
-- Permit `pg_catalog` access only to PostgreSQL 17 bootstrap or initdb object OIDs below 16384
+  sequence and column grants to any signing login in a schema it cannot reach. For schemas
+  other than `pg_catalog`, ordinary PUBLIC relation and routine grants require schema USAGE
+  to confer access.
+- Check `pg_catalog` ACLs regardless of schema USAGE because PostgreSQL searches that schema
+  implicitly. Permit access only to PostgreSQL 17 bootstrap or initdb object OIDs below 16384
   in that schema. The exceptions are routine EXECUTE and relation or column SELECT available
   to PUBLIC at initialization. Use `pg_init_privs` entries of type `i` and the standard function
   ACL when an initdb routine has no recorded ACL. Deny executable large-object creation or
@@ -91,6 +93,7 @@ observed PUBLIC TEMP and default PUBLIC EXECUTE. A fresh server may also expose 
 isolation, including replacement rights that platform consumers need, before planning any
 change to a deployment. Keep a lane disabled if its effective rights cannot be constrained.
 [PostgreSQL 17 privilege defaults](https://www.postgresql.org/docs/17/ddl-priv.html) ·
+[System catalog schema](https://www.postgresql.org/docs/17/ddl-schemas.html#DDL-SCHEMAS-CATALOG) ·
 [Initial ACLs](https://www.postgresql.org/docs/17/catalog-pg-init-privs.html) ·
 [Access inquiries](https://www.postgresql.org/docs/17/functions-info.html#FUNCTIONS-INFO-ACCESS-TABLE)
 
@@ -120,7 +123,11 @@ this checker in a separate rollback-only transaction with five synthetic LOGIN r
 credentials. It uses a minimal compatible catalog ACL profile in that transaction, including
 a standard PUBLIC routine and catalog metadata reads. It checks the empty and installed
 command profiles, introduces one drift per savepoint, requires the checker's fixed rejection
-state, restores the valid profile and checks rollback. Run it via the existing verify workflow or the pinned local disposable image.
+state, restores the valid profile and checks rollback. The catalog regressions revoke PUBLIC
+schema USAGE before introducing unexpected routine, relation or column grants. A separate
+client smoke test uses a stub `psql` to check manifest transport, invalid file rejection
+and the fixed messages for success and failure. Run both through the existing verify workflow
+or the pinned local disposable image.
 
 ~~~bash
 bash scripts/db/agent_run_authority_race.sh --signing-role-qualification

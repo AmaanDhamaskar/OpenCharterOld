@@ -85,6 +85,13 @@ $commands$;
 create function oc_t122_test.apply_drift(scenario integer) returns void
 language plpgsql set search_path = pg_catalog as $drift$
 begin
+  if scenario between 41 and 43 then
+    revoke usage on schema pg_catalog from public;
+    if has_schema_privilege('oc_t122_member', 'pg_catalog', 'USAGE') then
+      raise exception 'Signing login ACL catalog USAGE revocation failed';
+    end if;
+  end if;
+
   case scenario
     when 1 then
       grant execute on function oc_t122_commands.member(bytea) to oc_t122_guest;
@@ -188,6 +195,12 @@ begin
     when 40 then
       alter table oc_t122_commands.private_rows set schema oc_t122_test;
       grant select (ctid) on oc_t122_test.private_rows to oc_t122_member;
+    when 41 then
+      create function pg_catalog.oc_t122_hidden() returns integer language sql return 1;
+    when 42 then
+      grant select on pg_catalog.pg_authid to public;
+    when 43 then
+      grant select (rolname) on pg_catalog.pg_authid to public;
     else
       raise exception 'Invalid signing login ACL fixture case';
   end case;

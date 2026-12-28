@@ -133,7 +133,7 @@ select set_config('opencharter.signing_login_acl_manifest',
   oc_t122_test.manifest(true)::text, true) is not null as manifest_loaded \gset
 SQL
     cat scripts/db/signing/login_acl.sql || exit 1
-    for scenario in {1..40}; do
+    for scenario in {1..43}; do
       printf '\n\\echo Signing login ACL drift case %s\nsavepoint acl_drift;\n' "$scenario"
       printf 'select oc_t122_test.apply_drift(%s) is null as drift_installed \\gset\n' "$scenario"
       printf '\\set ON_ERROR_STOP off\n'
@@ -164,6 +164,7 @@ begin
     or not has_database_privilege('public', 'template1', 'CONNECT')
     or not has_schema_privilege('public', 'public', 'USAGE')
     or not has_schema_privilege('public', 'information_schema', 'USAGE')
+    or not has_schema_privilege('public', 'pg_catalog', 'USAGE')
     or not has_function_privilege('public', 'pg_catalog.lo_create(oid)', 'EXECUTE')
     or not has_table_privilege('public', 'pg_catalog.pg_database', 'SELECT')
   then
@@ -183,6 +184,7 @@ SQL
   grep -Fxq 'Signing login ACL qualification passed and rolled back.' "$result" ||
     fail 'Disposable PostgreSQL did not report the complete signing login ACL proof and rollback.'
   echo 'Signing login ACL qualification passed and rolled back on the network-free disposable PostgreSQL runner.'
+  bash scripts/db/signing/login_acl_wrapper_smoke.sh
   exit
 fi
 
