@@ -2,8 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
-| Date | 2026-12-27 |
+| Status | accepted |
+| Date | 2026-12-28 |
+| Decided by | Orchestrator after [M4-T92 review](../reviews/tasks/M4-T92.md) |
 | Proposed by | M4-T92 executor |
 | Task | [M4-T92](../tasks/M4/M4-T92-sealed-browser-isolation.md) |
 
