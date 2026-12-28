@@ -2,8 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
 | Date | 2026-12-28 |
+| Decided by | Orchestrator after [M4-T152 review](../reviews/tasks/M4-T152.md) |
 | Milestone | M4 |
 | Task | [M4-T152](../tasks/M4/M4-T152-signing-smtp-upgrade.md) |
 
