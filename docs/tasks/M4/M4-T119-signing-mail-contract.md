@@ -28,6 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Validate every scalar by type and bound before invoking schema checks on the snapshot, nested scope, custody, callback and envelope. Keep arrays and records closed and free of invoked getters, coercion and proxies. Never let a malformed input or exception escape either boundary. Preparation returns undefined and classification returns unknown on failure.
+- [ ] Add synthetic table-driven coverage across scalar positions for throwing length getters, accessors, proxies and wrong primitive types. Assert no caller code ran and keep diagnostics fixed. Rerun the complete T119 suite including both earlier rounds.
 - [ ] Construct a single plain-text message and exact envelope only from a trusted, currently authorized dispatch snapshot. Validate closed inputs, origin, sender, reviewed recipient, generation, purpose and deadline, conservative available time and exact dispatch Message-ID. Separate viewer and signer invitation fragments and code-only mail. Exclude custom headers, query parameters, attachments, document metadata and control characters. Return transient data only to the private delivery boundary.
 - [ ] Classify the actual pinned unpooled Nodemailer result shape per T98. Match the final reply, one exact accepted recipient and envelope, expected Message-ID and absence of contradictory evidence. Treat unqualified errors, partial or malformed results, timeouts and uncertain handoff as unknown. Never return sensitive fields, claim mailbox control, infer local commit, or authorize any retry. Document all independent caller and relay checks still needed.
 - [ ] Test exact synthetic messages, both signing purposes, secure send, code separation, short windows and equality, malformed addresses and origins, mixed recipient replies, transport exceptions and mutation. Prove closed diagnostics without printing the message or bearer, including on test failure.
@@ -59,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #538 at 607c28d. Hosted run 52352164209 passed. Independent review assigned. Review consistent enhanced responses, the advertised extension and preservation of callback checks.
 
 - changes_requested — Round 3 on PR #538. Unchecked scalar values may invoke getters in validation and prevent the fixed unknown result.
+
+- changes_requested — Task rewritten after round 3 under protocol §4.5. I read the full PR and both fixes. Only the response scalar is guarded explicitly at 607c28d. A thrown exception after handoff would leave the result ambiguous. Reassign PR #538 for a complete primitive input check and preserve both SMTP fixes.
