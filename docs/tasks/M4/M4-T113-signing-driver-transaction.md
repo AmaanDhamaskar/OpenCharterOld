@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T113-signing-driver-transaction |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T101 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #506 at 28404c2. Hosted run 52221089624 passed. Independent review assigned. Review the 500 ms window from data row arrival and parser error containment before and after possible commit.
 
 - in_review — APPROVE. Hosted run 52221089624 passed. Round 3 approved. Exact commit and idle readiness required. Late readiness and parser failures covered. Real transport and session gates remain.
+
+- done — PR #506 squash-merged at 027a4d0. Round 3 approved. Exact commit and idle readiness required. Late readiness and parser failures covered. Real transport and session gates remain.
