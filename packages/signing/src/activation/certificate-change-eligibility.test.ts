@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
+import { advanceReceiptAncestry } from "./certificate-change-ancestry.ts";
 import {
   certificateChangeCommitment,
   type CertificateChangeReceipt,
@@ -76,6 +77,16 @@ function receiptFor(
   };
 }
 
+function historyLink(
+  input: ReturnType<typeof fixture>,
+  change: ReturnType<typeof proposal>,
+) {
+  return {
+    decision: input.record.decision,
+    receipt: receiptFor(input, change),
+  };
+}
+
 function replayEvidence(
   tip: CertificateCheckpoint,
   receipt: CertificateChangeReceipt,
@@ -137,6 +148,7 @@ describe("scoped certificate changes", () => {
     expect(Object.isFrozen(change.successor.active)).toBe(true);
     expect(Object.keys(change).sort()).toEqual([
       "bindingSha256",
+      "decisionSha256",
       "historical",
       "kind",
       "operation",
@@ -365,15 +377,22 @@ describe("certificate change evidence", () => {
   it("returns the authenticated receipt for a historical replay", () => {
     const pending = fixture(setup, genesis);
     const committed = proposal(pending);
-    const retired = proposal(
-      fixture({ ...retire, targetLeafPinSha256: pin }, committed.successor),
+    const retiring = fixture(
+      { ...retire, targetLeafPinSha256: pin },
+      committed.successor,
     );
+    const retired = proposal(retiring);
     const receipt = receiptFor(pending, committed);
     const evidence = replayEvidence(retired.successor, receipt);
-    expect(proposeCertificateChange(pending.record, evidence)).toEqual({
-      kind: "receipt",
-      receipt,
-    });
+    const ancestry = requireFixture(
+      advanceReceiptAncestry(committed.successor, [
+        historyLink(retiring, retired),
+      ]),
+    );
+    denied(preflightCertificateChange(pending.record, evidence));
+    expect(
+      proposeCertificateChange(pending.record, evidence, undefined, ancestry),
+    ).toEqual({ kind: "receipt", receipt });
     const conflict = verified(
       {
         ...setup,
@@ -382,15 +401,170 @@ describe("certificate change evidence", () => {
       },
       genesis,
     );
-    denied(preflightCertificateChange(conflict, evidence));
+    denied(preflightCertificateChange(conflict, evidence, ancestry));
     evidence.priorOperation.checkpointSha256 = pending.checkpointSha256;
-    denied(preflightCertificateChange(pending.record, evidence));
+    denied(preflightCertificateChange(pending.record, evidence, ancestry));
     evidence.priorOperation.checkpointSha256 = certificateChangeCommitment(
       "checkpoint",
       retired.successor,
     );
     evidence.priorOperation.independentReceiptSha256 = "0".repeat(64);
-    denied(preflightCertificateChange(pending.record, evidence));
+    denied(preflightCertificateChange(pending.record, evidence, ancestry));
+  });
+
+  it("denies replay across a different history with reachable endpoints", () => {
+    const retiringFirst = fixture(retire, first);
+    const retirement = proposal(retiringFirst);
+
+    const replacement = proposal(fixture(replace, first));
+    const thirdMaterial = {
+      ...material,
+      leafPinSha256: "4".repeat(64),
+      keyIdentitySha256: "5".repeat(64),
+    };
+    const replacingSecond = fixture(
+      {
+        ...replace,
+        replacedVersion: "2",
+        leafPinSha256: thirdMaterial.leafPinSha256,
+      },
+      replacement.successor,
+      thirdMaterial,
+    );
+    const third = proposal(replacingSecond);
+    const retiringThird = fixture(
+      {
+        ...retire,
+        targetVersion: "3",
+        targetLeafPinSha256: thirdMaterial.leafPinSha256,
+      },
+      third.successor,
+    );
+    const fourth = proposal(retiringThird);
+    const revokingSecond = fixture(
+      { ...revoke, targetVersion: "2", targetLeafPinSha256: pin },
+      fourth.successor,
+    );
+    const target = requireFixture(revokingSecond.evidence.target);
+    target.certificate.keyIdentitySha256 = material.keyIdentitySha256;
+    target.certificate.leafPinSha256 = pin;
+    target.independentTargetSha256 = certificateChangeCommitment(
+      "historical-target",
+      {
+        scope,
+        predecessorSha256: revokingSecond.checkpointSha256,
+        certificate: target.certificate,
+      },
+    );
+    const fifth = proposal(revokingSecond);
+
+    const evidence = replayEvidence(
+      fifth.successor,
+      receiptFor(retiringFirst, retirement),
+    );
+    const links = [
+      historyLink(replacingSecond, third),
+      historyLink(retiringThird, fourth),
+      historyLink(revokingSecond, fifth),
+    ];
+    const otherAncestry = requireFixture(
+      advanceReceiptAncestry(replacement.successor, links),
+    );
+    denied(advanceReceiptAncestry(retirement.successor, links));
+    denied(preflightCertificateChange(retiringFirst.record, evidence));
+    denied(
+      preflightCertificateChange(retiringFirst.record, evidence, otherAncestry),
+    );
+  });
+
+  it("binds the original bundle and report approval to history", () => {
+    const input = fixture(setup, genesis);
+    const committed = proposal(input);
+    const receipt = receiptFor(input, committed);
+    expect(committed.decisionSha256).toBe(receipt.decisionSha256);
+
+    for (const changed of [
+      { bundleSha256: "0".repeat(64) },
+      { qualificationReportSha256: "0".repeat(64) },
+    ]) {
+      const conflicting = fixture(
+        { ...setup, operationId: receipt.operationId, ...changed },
+        genesis,
+      );
+      const changedReceipt = {
+        ...receipt,
+        decisionSha256: conflicting.decisionSha256,
+      };
+      denied(
+        preflightCertificateChange(
+          conflicting.record,
+          replayEvidence(committed.successor, changedReceipt),
+        ),
+      );
+    }
+  });
+
+  it("checks long receipt ancestry in fixed-size batches", () => {
+    const input = fixture(setup, genesis);
+    const initial = proposal(input);
+    const receipt = receiptFor(input, initial);
+    let tip = initial.successor;
+    const links: ReturnType<typeof historyLink>[] = [];
+    for (let i = 0; i < 10; i++) {
+      const leafPinSha256 = (100 + i).toString(16).padStart(64, "0");
+      const keyIdentitySha256 = (200 + i).toString(16).padStart(64, "0");
+      const next = tip.active
+        ? fixture(
+            {
+              ...retire,
+              targetVersion: tip.active.version,
+              targetLeafPinSha256: tip.active.leafPinSha256,
+            },
+            tip,
+          )
+        : fixture(
+            { ...reactivate, leafPinSha256 },
+            tip,
+            { ...material, leafPinSha256, keyIdentitySha256 },
+          );
+      const change = proposal(next);
+      links.push(historyLink(next, change));
+      tip = change.successor;
+    }
+
+    const evidence = replayEvidence(tip, receipt);
+    const firstBatch = links.slice(0, 8);
+    const lastBatch = links.slice(8);
+    denied(advanceReceiptAncestry(initial.successor, []));
+    denied(advanceReceiptAncestry(initial.successor, links));
+    denied(advanceReceiptAncestry(initial.successor, links.slice(1, 8)));
+    const continuation = requireFixture(
+      advanceReceiptAncestry(initial.successor, firstBatch),
+    );
+    denied(preflightCertificateChange(input.record, evidence, continuation));
+    denied(advanceReceiptAncestry({ ...continuation }, lastBatch));
+    denied(advanceReceiptAncestry(continuation, [...lastBatch].reverse()));
+    const corrupted = structuredClone(lastBatch);
+    const last = requireFixture(corrupted.at(-1));
+    last.receipt.transitionSha256 = "0".repeat(64);
+    last.receipt.successor.recordSha256 = last.receipt.transitionSha256;
+    denied(advanceReceiptAncestry(continuation, corrupted));
+    const complete = requireFixture(
+      advanceReceiptAncestry(continuation, lastBatch),
+    );
+    denied(preflightCertificateChange(input.record, evidence, { ...complete }));
+    denied(
+      preflightCertificateChange(
+        input.record,
+        replayEvidence({ ...tip, recordSha256: "0".repeat(64) }, receipt),
+        complete,
+      ),
+    );
+    const replay = preflightCertificateChange(input.record, evidence, complete);
+    expect(replay).toEqual({
+      kind: "receipt",
+      receipt,
+    });
   });
 
   it("validates replayed transitions against the exact signed operation", () => {
@@ -516,6 +690,7 @@ describe("certificate change evidence", () => {
     const forged = rehashTransition({
       ...committed,
       operationId: duplicate.record.decision.operationId,
+      decisionSha256: duplicate.decisionSha256,
       historical: { ...certificate, status: "revoked" },
       successor: {
         ...committed.successor,

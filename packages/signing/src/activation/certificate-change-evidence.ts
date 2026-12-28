@@ -39,7 +39,7 @@ const historicalCertificate = z.strictObject({
   ...certificateFields,
   status: z.enum(["active", "retired", "revoked"]),
 });
-const checkpoint = z.strictObject({
+export const certificateCheckpoint = z.strictObject({
   scope,
   generation,
   recordSha256: sha256,
@@ -58,15 +58,15 @@ const checkpoint = z.strictObject({
     })
     .nullable(),
 });
-const receipt = z.strictObject({
+export const certificateChangeReceipt = z.strictObject({
   operationId: uuid,
   decisionSha256: sha256,
   transitionSha256: sha256,
   bindingSha256: sha256,
   requalificationSha256: sha256.nullable(),
   historical: historicalCertificate.nullable(),
-  predecessor: checkpoint,
-  successor: checkpoint,
+  predecessor: certificateCheckpoint,
+  successor: certificateCheckpoint,
 });
 const candidateMaterial = z.strictObject({
   leafPinSha256: sha256,
@@ -115,8 +115,8 @@ const candidate = z.strictObject({
 const clock = z.strictObject({ policy: z.unknown(), evidence: z.unknown() });
 
 export const changeEvidence = z.strictObject({
-  primary: checkpoint,
-  checkpoint,
+  primary: certificateCheckpoint,
+  checkpoint: certificateCheckpoint,
   journal: z.discriminatedUnion("phase", [
     z.strictObject({ phase: z.literal("idle") }),
     z.strictObject({
@@ -135,7 +135,7 @@ export const changeEvidence = z.strictObject({
     z.strictObject({ state: z.literal("absent") }),
     z.strictObject({
       state: z.literal("committed"),
-      primaryReceipt: receipt,
+      primaryReceipt: certificateChangeReceipt,
       independentReceiptSha256: sha256,
       checkpointSha256: sha256,
     }),
@@ -169,8 +169,8 @@ export const stagedRequalification = z.strictObject({
   clocks: z.unknown(),
 });
 
-export type CertificateCheckpoint = z.infer<typeof checkpoint>;
-export type CertificateChangeReceipt = z.infer<typeof receipt>;
+export type CertificateCheckpoint = z.infer<typeof certificateCheckpoint>;
+export type CertificateChangeReceipt = z.infer<typeof certificateChangeReceipt>;
 export type CertificateChangeEvidence = z.infer<typeof changeEvidence>;
 export type StagedRequalification = z.infer<typeof stagedRequalification>;
 
@@ -195,15 +195,18 @@ export function snapshotChangeEvidence(input: unknown): unknown {
     if (typeof value !== "object" || types.isProxy(value)) {
       deny();
     }
-    const keys = Reflect.ownKeys(value);
     if (Array.isArray(value)) {
-      if (value.length > 8 || keys.length !== value.length + 1) {
+      if (
+        value.length > 8 ||
+        Reflect.ownKeys(value).length !== value.length + 1
+      ) {
         deny();
       }
       return Array.from({ length: value.length }, (_, index) =>
         read(value, String(index), depth),
       );
     }
+    const keys = Reflect.ownKeys(value);
     const prototype: unknown = Object.getPrototypeOf(value);
     if (
       (prototype !== Object.prototype && prototype !== null) ||
@@ -256,4 +259,9 @@ export function certificateChangeCommitment(domain: string, value: unknown) {
     .update(`opencharter:document-seal:${domain}:v1\0`, "ascii")
     .update(encoded, "ascii")
     .digest("hex");
+}
+
+/** Hash the exact canonical ASCII bytes of the owner approval. */
+export function ownerDecisionDigest(canonicalText: string) {
+  return createHash("sha256").update(canonicalText, "ascii").digest("hex");
 }

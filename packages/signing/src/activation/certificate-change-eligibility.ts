@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { createHash } from "node:crypto";
+import { matchesReceiptAncestry } from "./certificate-change-ancestry.ts";
 import {
   certificateChangeCommitment,
   changeEvidence,
+  ownerDecisionDigest,
   snapshotChangeEvidence,
   stagedRequalification,
   type CertificateChangeEvidence,
@@ -104,12 +105,10 @@ function checkTarget(
   return certificate;
 }
 
-function prepare(record: unknown, input: unknown) {
+function prepare(record: unknown, input: unknown, receiptAncestry: unknown) {
   requireChange(isVerifiedOwnerDecision(record));
   const { decision, canonicalText } = record;
-  const decisionSha256 = createHash("sha256")
-    .update(canonicalText, "ascii")
-    .digest("hex");
+  const decisionSha256 = ownerDecisionDigest(canonicalText);
   const evidence = changeEvidence.parse(snapshotChangeEvidence(input));
   const {
     primary: predecessor,
@@ -134,13 +133,19 @@ function prepare(record: unknown, input: unknown) {
         priorOperation.checkpointSha256 === predecessorSha256 &&
         certificateChangeCommitment("receipt", primaryReceipt) ===
           priorOperation.independentReceiptSha256 &&
-        matchesReceipt(decision, decisionSha256, predecessor, primaryReceipt),
+        matchesReceipt(decision, decisionSha256, primaryReceipt) &&
+        matchesReceiptAncestry(
+          receiptAncestry,
+          primaryReceipt.successor,
+          predecessor,
+        ),
     );
     return freeze({ kind: "receipt" as const, receipt: primaryReceipt });
   }
 
   requireChange(
-    journal.phase === "pending" &&
+    receiptAncestry === undefined &&
+      journal.phase === "pending" &&
       predecessor.generation === decision.expectedGeneration &&
       liveTransition !== null &&
       sameScope(liveTransition.scope, decision) &&
@@ -213,6 +218,7 @@ function prepare(record: unknown, input: unknown) {
     bindingSha256,
     predecessor,
     decision,
+    decisionSha256,
     target,
     candidate: evidence.candidate,
     window,
@@ -221,9 +227,13 @@ function prepare(record: unknown, input: unknown) {
 }
 
 /** An internal comparison result. The issuer requires separate live authority. */
-export function preflightCertificateChange(record: unknown, evidence: unknown) {
+export function preflightCertificateChange(
+  record: unknown,
+  evidence: unknown,
+  receiptAncestry?: unknown,
+) {
   try {
-    const prepared = prepare(record, evidence);
+    const prepared = prepare(record, evidence, receiptAncestry);
     return prepared.kind === "receipt"
       ? prepared
       : freeze({
@@ -286,6 +296,7 @@ function propose(
     : null;
   const transition = certificateTransition(
     decision,
+    prepared.decisionSha256,
     predecessor,
     target,
     selected,
@@ -301,9 +312,10 @@ export function proposeCertificateChange(
   record: unknown,
   evidence: unknown,
   stagedResult?: unknown,
+  receiptAncestry?: unknown,
 ) {
   try {
-    const prepared = prepare(record, evidence);
+    const prepared = prepare(record, evidence, receiptAncestry);
     return prepared.kind === "receipt"
       ? prepared
       : propose(prepared, checkRequalification(prepared, stagedResult));

@@ -72,21 +72,33 @@ identity from the current selection and the latest revoked certificate. The look
 still authenticates the target's full history, including earlier revocations.
 
 The proposal binds the entire predecessor and successor checkpoints, the bounded
-selection and status changes, the pending transition and any staged requalification.
-The internal commitments use domain-separated SHA-256 of JSON with sorted object keys
+selection and status changes, the exact signed owner decision digest, the pending
+transition and any staged requalification. The internal commitments use domain-separated SHA-256 of JSON with sorted object keys
 and canonical decimal strings for integer time evidence. The decision commitment hashes
 the exact signed ASCII bytes. These digests identify evidence for comparison and require
 authentication by the adapters that supply it.
 
 For replay, compare the exact protected primary receipt with its independently retained
 commitment. The independent lookup binds the receipt to the exact confirmed current
-checkpoint. Reconstruct the history commitment from the stored predecessor,
-transition binding, requalification commitment, selected certificate and historical
-status change. Check those facts against the signed operation, candidate leaf or
-exact target, and generation. Compare the successor to the current checkpoint or
-its compatible later selection and history markers. Historical receipts can be
-recovered after the original approval window or a later change once the journal
-is reconciled. Conflict on the operation ID fails.
+checkpoint. Reconstruct the history commitment from the stored predecessor, exact
+decision digest, transition binding, requalification commitment, selected certificate
+and historical status change. Check those facts against the verified signed operation,
+candidate leaf or exact target, and generation.
+
+If the receipt successor differs from the current checkpoint, supply every intervening
+history record in generation order. Each record's predecessor must equal the preceding
+checkpoint, including its history digest. Check the transition and recompute its
+successor commitment using the retained canonical decision fields and receipt. Use
+`advanceReceiptAncestry` in batches of one to eight records, starting at the receipt
+successor and continuing from the returned in-process handle. Pass the finished handle
+as the third argument to `preflightCertificateChange` or the fourth argument to
+`proposeCertificateChange` for replay. The handle retains only the start and end
+checkpoint commitments. They must match the receipt successor and the freshly confirmed
+tip exactly. If the tip advances, check the additional records before retrying. Retained
+canonical fields reconstruct the exact decision bytes committed by each link. The replayed owner
+decision still requires T104 verification. Historical receipts can be recovered after
+the original approval window once the journal is reconciled. Conflict on the operation
+ID fails.
 An armed commit with an unknown outcome blocks even when a restored primary matches the
 preceding checkpoint or has no operation row. Reconcile the original commit or obtain
 durable definitive abort evidence before proceeding. The helper never releases a
@@ -98,7 +110,8 @@ The helpers receive authenticated evidence from future private adapters. Product
 integration must verify the actual primary, source authenticity, exact report and
 artifact bytes, revocation and incident evidence, historical journal membership,
 supervisor ownership, clock freshness and immutable custody versions before constructing
-the projection. The primary and independent confirmations must come from their
+the projection. Retain and load the intervening history records from protected custody
+in bounded batches. The primary and independent confirmations must come from their
 respective sources. Acquire exclusive scoped transition ownership, close and drain
 admission, and acquire the documented primary locks in order. Revalidate under the
 locks. Before dispatch, durably arm the exact commit in independent custody. Atomically

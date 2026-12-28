@@ -105,6 +105,7 @@ export function targetAllowed(
 
 export function certificateTransition(
   decision: OwnerDecision,
+  decisionSha256: string,
   predecessor: CertificateCheckpoint,
   target: Target | null,
   selected: Selection | null,
@@ -148,6 +149,7 @@ export function certificateTransition(
   const change = {
     operationId: decision.operationId,
     operation: decision.operation,
+    decisionSha256,
     bindingSha256,
     requalificationSha256,
     predecessor,
@@ -164,67 +166,9 @@ export function certificateTransition(
   return { ...change, successor };
 }
 
-function sameRevocation(
-  earlier: CertificateCheckpoint["lastRevocation"],
-  latest: CertificateCheckpoint["lastRevocation"],
-) {
-  return (
-    earlier?.generation === latest?.generation &&
-    earlier?.certificate.version === latest?.certificate.version &&
-    earlier?.certificate.leafPinSha256 === latest?.certificate.leafPinSha256 &&
-    earlier?.certificate.keyIdentitySha256 ===
-      latest?.certificate.keyIdentitySha256
-  );
-}
-
-function followsCheckpoint(
-  earlier: CertificateCheckpoint,
-  tip: CertificateCheckpoint,
-) {
-  if (earlier.generation === tip.generation) {
-    return checkpointHash(earlier) === checkpointHash(tip);
-  }
-  const earlierGeneration = BigInt(earlier.generation);
-  const tipRevocation = BigInt(tip.lastRevocation?.generation ?? "0");
-  const tipDeactivation = BigInt(tip.lastDeactivation?.generation ?? "0");
-  const previous = earlier.lastDeactivation;
-  const latest = tip.lastDeactivation;
-  const priorRevoked = earlier.lastRevocation?.certificate;
-  const latestRevoked = tip.lastRevocation?.certificate ?? null;
-  if (
-    earlierGeneration > BigInt(tip.generation) ||
-    (tipRevocation <= earlierGeneration &&
-      !sameRevocation(earlier.lastRevocation, tip.lastRevocation)) ||
-    (tipRevocation > earlierGeneration &&
-      priorRevoked !== undefined &&
-      (priorRevoked.version === latestRevoked?.version ||
-        sharesIdentity(priorRevoked, latestRevoked))) ||
-    (tipDeactivation <= earlierGeneration &&
-      (previous?.generation !== latest?.generation ||
-        previous?.certificateVersion !== latest?.certificateVersion ||
-        previous?.cause !== latest?.cause))
-  ) {
-    return false;
-  }
-  if (tip.active && BigInt(tip.active.version) <= earlierGeneration) {
-    return (
-      tip.active.version === earlier.active?.version &&
-      tip.active.leafPinSha256 === earlier.active.leafPinSha256 &&
-      tip.active.keyIdentitySha256 === earlier.active.keyIdentitySha256
-    );
-  }
-  return (
-    !tip.lastDeactivation ||
-    tipDeactivation <= earlierGeneration ||
-    BigInt(tip.lastDeactivation.certificateVersion) > earlierGeneration ||
-    tip.lastDeactivation.certificateVersion === earlier.active?.version
-  );
-}
-
 export function matchesReceipt(
   decision: OwnerDecision,
   decisionSha256: string,
-  tip: CertificateCheckpoint,
   receipt: CertificateChangeReceipt,
 ) {
   const { predecessor, successor, historical, requalificationSha256 } = receipt;
@@ -237,8 +181,7 @@ export function matchesReceipt(
     !coherentCheckpoint(predecessor) ||
     !coherentCheckpoint(successor) ||
     predecessor.generation !== decision.expectedGeneration ||
-    successor.generation !== decision.nextGeneration ||
-    !followsCheckpoint(successor, tip)
+    successor.generation !== decision.nextGeneration
   ) {
     return false;
   }
@@ -269,6 +212,7 @@ export function matchesReceipt(
 
   const expected = certificateTransition(
     decision,
+    decisionSha256,
     predecessor,
     target,
     selected,
