@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T106-certificate-change-eligibility |
 | Base | milestone/M4 |
 | Depends on | T64, T103, T104, T105 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Apply T103–T105 to scoped certificate history and verified decisions. Keep transition proposals inert.
 
 - in_review — PR #515 at 92f0f82. Hosted run 52239910028 passed. Independent review assigned. Both CMS jobs passed in run 52239910046. Proposal and receipt checks only, no issuer authority.
+
+- changes_requested — Round 1 on PR #515. Reject incoherent checkpoints, overlapping identities, contradictory receipt transitions and inconsistent time between exchanges.
