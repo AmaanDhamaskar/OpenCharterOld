@@ -62,7 +62,7 @@ function fits(field: MappedField, width: number) {
   );
 }
 
-function checkedLayout(
+export function checkSigningMarkLayout(
   normalized: unknown,
   review: unknown,
   signal: AbortSignal | undefined,
@@ -88,7 +88,7 @@ function preflightLayout(
   signal: AbortSignal | undefined,
   lane: Lane,
 ) {
-  const layout = checkedLayout(normalized, review, signal, lane);
+  const layout = checkSigningMarkLayout(normalized, review, signal, lane);
   return layout.success ? Object.freeze({ success: true as const }) : layout;
 }
 
@@ -223,7 +223,7 @@ function buildStencils(
   const stencils: Stencil[] = [];
   let released = false;
   try {
-    const layout = checkedLayout(normalized, review, signal, lane);
+    const layout = checkSigningMarkLayout(normalized, review, signal, lane);
     if (!layout.success) return layout;
     const checked = readPdfFieldSetForReview(normalized, review, lane);
     if (!checked?.reviewScope) return failure("review_mismatch");

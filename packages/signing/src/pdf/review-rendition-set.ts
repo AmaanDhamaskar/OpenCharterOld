@@ -32,6 +32,7 @@ type SetBinding = Readonly<{
   signal: AbortSignal;
   review: unknown;
   reviewState: string;
+  backgrounds: readonly Readonly<{ pdf: Blob; images: readonly Blob[] }>[];
   reviewScope: Readonly<{
     companyId: string;
     envelopeId: string;
@@ -215,6 +216,24 @@ export function readReopenedPdfSetForReview(
   }
 }
 
+/** Keep the authenticated PDF and its closed image spans in private custody. */
+export function readReopenedPdfBackgroundsForReview(
+  input: unknown,
+  review: unknown,
+  mode: Slot["mode"],
+  signal: AbortSignal,
+) {
+  if (
+    input === null ||
+    typeof input !== "object" ||
+    !readReopenedPdfSetForReview(input, review, mode)
+  ) {
+    return undefined;
+  }
+  const binding = reopenedSets.get(input);
+  return binding && binding.signal === signal ? binding.backgrounds : undefined;
+}
+
 /** Open in review order and register only after every exact slot succeeds. */
 async function openSet(
   mode: Slot["mode"],
@@ -282,6 +301,7 @@ async function openSet(
     }
 
     const documents = [];
+    const backgrounds = [];
     for (const slot of slots) {
       requireReview(review, reviewState);
       requireActiveRendition(signal);
@@ -335,6 +355,12 @@ async function openSet(
       remaining.remainingSetPages -= measured.pageCount;
       remaining.remainingSetPixels -= measured.pixels;
       documents.push(snapshotMeasurement(slot, measured));
+      backgrounds.push(
+        Object.freeze({
+          pdf: Object.freeze(measured.pdf),
+          images: Object.freeze(measured.pages.map(({ image }) => image.bytes)),
+        }),
+      );
     }
 
     const { companyId, envelopeId, reviewRevisionId } = scope;
@@ -345,6 +371,7 @@ async function openSet(
         signal,
         review,
         reviewState,
+        backgrounds: Object.freeze(backgrounds),
         reviewScope: Object.freeze({
           companyId,
           envelopeId,
