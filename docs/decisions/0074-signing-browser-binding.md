@@ -26,7 +26,10 @@ the flow to its exact immutable invitation and verified purpose, reviewed recipi
 decision, grant, approved contact, applicable attempt and current challenge. Keep
 this state behind the qualified worker role and enforce its stage transition under
 the signing transaction locks. A resend replaces the challenge and rotates its
-proofs. A verified flow retires the pre-verification binding and uses the separate
+proofs. Issue a separate continuation proof before redemption or resend so the
+original tab can resolve the same committed issuance after a lost reply. Recheck
+the current challenge before issuing fresh one-way-verified next-stage proofs.
+A verified flow retires the pre-verification binding and uses the separate
 T36 session cookie with session-scoped proofs. Exact resources, authorities and current
 state govern every protected operation and audited release.
 [Browser contract](../signing-browser-requests.md)

@@ -26,8 +26,9 @@ Enable the guest lane only after the controls and tests below are qualified.
    first same-origin operation, `POST /signing/guest/start`. Send the short-lived shell
    proof and a closed landing-family command. This request carries no invitation or code.
    Validate the shell proof, route, Origin, Host and ingress limits. Establish a fresh
-   server-verified browser binding and return a tab proof and a redemption CSRF proof. The
-   start operation cannot access an invitation or any mailbox or document.
+   server-verified browser binding. Return a tab proof, a `redeem` CSRF proof and a
+   separate `continue` CSRF proof scoped to that pending redemption stage. The start
+   operation cannot access an invitation or any mailbox or document.
 4. As part of that same explicit action, after a successful start response, use
    `POST /signing/guest/redeem` with the fragment value, binding and redemption proof.
    Clear the fragment from application memory once the bounded request is dispatched, even
@@ -186,18 +187,41 @@ and its delivery record in one transaction. Any losing or stale submission retai
 old target and fails closed. Expired or superseded unredeemed links and replay by another
 binding return the same generic unavailable response.
 
-An exact repeat of redeem or resend in the original, still-admissible binding can resolve
-only the same committed issuance. Require the original stage and command proof (and for
-redemption, the original authenticated capability context and unexpired invitation window),
-an unchanged scope and a check that the replacement challenge is still the current one.
-An in-memory broker retry can use the original request while it is pending. After a lost
-browser reply the same flow can explicitly continue with its original stage proof. Resolve
-its pinned issuance internally and return the current code-entry step only when that
-issuance and all bound parents are still eligible. A stale stage cannot silently adopt
-a later issuance. If there is no trustworthy correlation, require a freshly admissible
-invitation. A duplicate can neither send another message nor recover a raw code. Keep
-SMTP handoff uncertainty separate from database commit uncertainty and use the T98
-reconciliation rules before any new delivery effect.
+An exact duplicate of redeem or resend can resolve only the same committed issuance.
+Require the original binding, stage, command proof and pinned authority, and confirm that
+the resulting challenge is still current. A broker retry within the original request can
+use its exact input while pending. A duplicate can neither send another message nor
+recover the raw code. Keep SMTP handoff uncertainty separate from database commit
+uncertainty and apply T98 reconciliation before any new delivery effect.
+
+For a lost browser reply, offer an explicit continue action in the same document. The start
+response supplies the independently random `continue` proof before redeem can dispatch.
+Each code-entry response likewise supplies distinct `verify`, `resend` and `continue`
+proofs before either code action can dispatch. Here the `continue` proof covers only
+the potential resend from that exact challenge and stage. The verifier binds the fixed
+`continue` route, source stage and its sole eligible issuance command. A redeemed stage's
+`redeem` proof or a challenge's `resend` proof cannot authenticate `continue`. Keep
+the originating `continue` proof in memory through the potentially lost reply.
+
+With that proof, the original pre-verification cookie and tab proof, resolve only the
+already-pinned issuance under lock. Require its confirmed committed outcome, the same live
+scope and parents, the exact resulting current challenge and no admitted successor command.
+For redemption, recheck the original authenticated capability context and its exclusive
+expiry using pinned private state. A pending, absent or crossed issuance supplies no next
+step. Never use continuation for code verification receipts. Losing the original cookie,
+document proofs or trustworthy correlation leaves only a fresh admissible invitation.
+
+When these checks pass, issue a fresh code-entry bundle with newly generated `verify`,
+`resend` and `continue` proofs for the resulting challenge. Atomically retire any earlier
+bundle's proof generation. Store only keyed verifiers. The worker never retrieves or
+reconstructs an earlier proof. If the continuation response is itself lost, a later explicit
+continue can rotate the bundle again while the exact issuance is still current and unused
+by a successor command. The initiating tab supplies an increasing, bounded continue
+sequence to order responses for that source stage. It provides no lookup or authority.
+Under the flow lock, reject a sequence at or below the last accepted one. When a continue
+request is sent, ignore delayed redeem, resend or earlier continue replies for that stage.
+Every subsequent POST must match the latest server proof generation under lock. No
+continuation can reinstall a stale challenge, roll back a stage or change the cookie.
 
 Count ingress independently for all traffic, including invalid operations and landings.
 Use short-lived privacy-preserving source and browser quotas, global limits, body and
@@ -364,7 +388,11 @@ until these checks pass.
   retry, no code exposure in captures, and no document, consent or signature release
   to the wrong purpose or before the correct audit.
 - **Database and races.** Prove exact-flow redeem and resend duplicates commit one meter
-  event, challenge and outbox record. Race two browsers redeeming the same link, code
+  event, challenge and outbox record. Lose each issuance response and continue in the
+  original binding. Reject the wrong command proof, delayed original and out-of-order
+  continuation replies, and continuing after successor admission or supersession. Confirm
+  that a lost continue response can yield a new proof generation without repeating
+  issuance. Race two browsers redeeming the same link, code
   verification against resend or logout, and concurrent requests in independent tenants.
   Inject rollback and disconnect before and after commit, including a COMMIT tag without
   ReadyForQuery. Recover exact denials on both sides of the fifth failure and after aging
