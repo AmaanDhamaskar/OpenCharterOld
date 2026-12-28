@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T145-signing-rendition-fields |
 | Base | milestone/M4 |
 | Depends on | T16, T29, T71, T79, T84, T85, T130, T134, T144 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #539. Close all mapping and stencil entry points, bind the full plan and grants to the pinned revision and drain pending slot work.
 
 - changes_requested — Fix 1 assigned at 42ec3b4. Keep the shared implementation private. Compare the T16 review to the trusted T79 scope and assignment together. Test substitutions and early exits including pending rejection.
+
+- in_review — PR #539 at 4520dbf. Hosted run 52357973694 passed. Independent review assigned. Check live registrations, T79 assignment comparison, browser module resolution and safe completion of pending slot jobs.
