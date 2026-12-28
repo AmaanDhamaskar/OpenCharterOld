@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #498 at 1384b76. Hosted run 52189444639 passed. Independent review assigned. Check browser isolation, port and worker identity, review and slot binding, cancellation and deployment qualification.
 
 - changes_requested — Round 1 on PR #498. Separate draft, review, assembly and export. Require actual display for confirmation and prove the browser primitives together.
+
+- changes_requested — Fix 1 assigned at 1384b76. Correct both documents and verify the combined browser profile in isolation.
