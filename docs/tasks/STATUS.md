@@ -28,6 +28,8 @@ M4 requires an independent security audit of the entire milestone and an Owner: 
 
 The [M4-T82 advisory check](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52172281150/job/161329947745) on 2026-12-27 found no fixed upstream Pillow release for GHSA-rr9w-vmjp-9cg9. Debian lists both trixie builds as affected and Canonical lists no fixed package. Both pinned Linux architectures reject release staging. Keep this toolchain on synthetic fixtures. Recheck for an official patched build before service integration. If still unavailable, qualify an independent inspector that omits this dependency and preserves T75 checks before enabling user input. [M4-T114](M4/M4-T114-poppler-page-evidence.md) separately tracks full-precision page evidence.
 
+[The 2026-12-28 recheck](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52209705456/job/161450509080) still found no official fix. [M4-T131](M4/M4-T131-pdf-inspector-release-path.md) will check for new releases and evaluate a supported inspector without Pillow.
+
 ### Signing implementation order
 
 1. Set the boundaries and PDF tooling. Build plan validation, encrypted storage, browser-only sealed keys and the signing journal. Serialize all migrations.
@@ -601,6 +603,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T128](M4/M4-T128-renderer-coordinate-replay.md) | Replay Poppler box selection from the exact admitted decimal tokens | todo | `task/M4-T128-renderer-coordinate-replay` | 0 | Close same-millionth coordinate ambiguity before comparing actual drawing transforms. |
 | [M4-T129](M4/M4-T129-signing-invitation-claims.md) | Serialize bounded preparation leases for initial invitations | todo | `task/M4-T129-signing-invitation-claims` | 0 | Add the T98 pre-issuance fence under the T124 intent. Keep the outbox inaccessible. |
 | [M4-T130](M4/M4-T130-pdf-reopen-background.md) | Reopen a persisted normalized PDF under the closed background profile | todo | `task/M4-T130-pdf-reopen-background` | 0 | Reopen persisted renditions before implementing later preview and candidate verification. |
+| [M4-T131](M4/M4-T131-pdf-inspector-release-path.md) | Choose a supported PDF inspection path for standard signing | todo | `task/M4-T131-pdf-inspector-release-path` | 0 | The 2026-12-28 advisory check in run 52209705456 still lists no fixed Pillow version. Establish a supported route to standard PDF release. |
 
 ## Local verification environment
 
