@@ -32,15 +32,15 @@ elif [[ $# -eq 1 && "$suite" == --signing-role-qualification ]]; then
   migration=''
 elif [[ $# -eq 1 && ( "$suite" == --signing-journal || "$suite" == --signing-journal-cleanup ) ]]; then
   diagnostic_prefix='Signing journal race diagnostic: '
-  migration=supabase/migrations/20261201005300_signing_event_storage.sql
+  migration=supabase/migrations/20261201005490_signing_owner_rls.sql
   race_labels=(--label "opencharter.signing-journal-race=${TMPDIR:-/tmp}")
 elif [[ $# -eq 1 && ( "$suite" == --signing-guest-limits || "$suite" == --signing-guest-limits-cleanup ) ]]; then
   diagnostic_prefix='Signing guest limit race diagnostic: '
-  migration=supabase/migrations/20261201005340_signing_guest_limits.sql
+  migration=supabase/migrations/20261201005490_signing_owner_rls.sql
   race_labels=(--label "opencharter.signing-guest-limit-race=${TMPDIR:-/tmp}")
 elif [[ $# -eq 1 && "$suite" == --signing-invitation-claims ]]; then
   diagnostic_prefix='Signing invitation claim race: '
-  migration=supabase/migrations/20261201005480_signing_invitation_claims.sql
+  migration=supabase/migrations/20261201005490_signing_owner_rls.sql
 else
   fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering|--signing-journal|--signing-journal-cleanup|--signing-guest-limits|--signing-guest-limits-cleanup|--signing-role-qualification|--signing-invitation-claims]'
 fi

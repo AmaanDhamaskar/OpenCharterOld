@@ -1,17 +1,4 @@
-# Sourced after the T33 cases in the same disposable database.
-{
-  for file in \
-    supabase/migrations/20261201005310_signing_guest_invitation_storage.sql \
-    supabase/migrations/20261201005320_signing_guest_challenge_storage.sql \
-    supabase/migrations/20261201005330_signing_guest_session_storage.sql \
-    supabase/migrations/20261201005340_signing_guest_limits.sql \
-    supabase/migrations/20261201005350_signing_address_evidence.sql
-  do
-    cat "$file" || exit 1
-    printf '\n'
-  done
-} 2>/dev/null | sql evidence_setup >/dev/null 2>&1 ||
-  fail 'Could not apply the signing address evidence race migrations.'
+# Sourced after the journal cases in the same fully migrated disposable database.
 
 sql evidence_setup >/dev/null 2>&1 <<'SQL' || fail 'Could not seed the signing address evidence race.'
 do $$

@@ -69,3 +69,38 @@ separate tasks.
 This migration requires no configuration, dependencies or licence changes.
 The rollback-only suite uses synthetic rows in isolated Supabase and exercises
 the schema as an owner, browser roles and the shared worker role.
+
+## Owner row security rollout
+
+Migration `20261201005490` forces RLS on 17 earlier Signing tables and
+all four linked Governance consent tables. Four later Signing tables
+already enforce owner RLS. An ordinary table owner now encounters the
+same deny policies as other roles subject to RLS. PostgreSQL superusers
+and roles with `BYPASSRLS` still bypass row policies. They need the
+applicable object privileges unless they are superusers. In particular,
+`service_role` still has no effective table or column access to these
+tables. A migration connection needs ownership authority for all 21
+tables. Qualify any later migration that needs to read or backfill their
+data with the deployment's dedicated privileged migration identity.
+Setting `row_security = off` with an ordinary owner raises an error when
+RLS would filter the query.
+
+Apply this migration after `20261201005480` and before provisioning
+private Signing lanes. Use a single migration transaction and serialize
+it with other schema changes. Each `ALTER TABLE` takes an
+`ACCESS EXCLUSIVE` lock through commit. The migration lists tables in
+creation order, starting with envelopes and reviews, then recipients,
+documents, document grants and fields, the journal, guest state, address
+evidence, director contacts, the four consent tables, reviewed PDFs,
+review policy versions and terms, and delivery decisions. Pause Signing and linked consent database
+traffic during rollout and let existing transactions finish before
+starting. The DDL changes a catalog flag without rewriting table data.
+The [private Signing service qualification](signing-service.md) and
+opt-in gates still apply.
+
+The isolated database suite inventories all 25 tables, including their
+non-null tenant keys, deny policies and effective privileges for the
+browser, worker and API roles. It rolls back its privilege probes before
+the other suites run. The T102 role exercise uses a separate non-bypass
+owner, and the Signing race suites run through this migration using
+disposable PostgreSQL. No settings, dependencies or licences change.
