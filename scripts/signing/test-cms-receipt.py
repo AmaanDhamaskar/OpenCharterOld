@@ -207,24 +207,42 @@ def test_private_runner(cms, work):
 
 
 def test_writer_pipe(work):
-    sentinel = b"fictional-writer-diagnostic-control"
-    for size, seconds in ((0, 0.5), (4097, 5)):
+    stalled_seconds = 0.5
+    overflow_seconds = 10
+    limit = 4096
+    setup = "import os, signal, time; os.write(2, b'fictional-writer-diagnostic-control'); "
+    stalled = [sys.executable, "-I", "-c", setup + "signal.pause()"]
+    oversized = [
+        sys.executable, "-I", "-c",
+        setup + "os.write(1, b'x' * 4097); time.sleep(2)",
+    ]
+    # The oversized writer can finish on its own inside the reader deadline.
+    # A reader that only waits for a timeout would accept this response.
+    try:
+        natural_exit = subprocess.run(
+            oversized, cwd=work, env=runtime.tool_environment(work),
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=overflow_seconds,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise isolation.ControlFailure("Oversized writer control did not exit cleanly.") from None
+    require(natural_exit.returncode == 0, "Oversized writer control did not exit cleanly.")
+
+    spawn = subprocess.Popen
+    for command, seconds, overflow in (
+        (stalled, stalled_seconds, False),
+        (oversized, overflow_seconds, True),
+    ):
         children = []
-        spawn = subprocess.Popen
 
         def capture(*args, **kwargs):
             child = spawn(*args, **kwargs)
             children.append(child)
             return child
 
-        command = [
-            sys.executable, "-I", "-c",
-            "import os, signal, sys; os.write(2, b'" + sentinel.decode("ascii") + "'); "
-            "os.write(1, b'x' * int(sys.argv[1])); signal.pause()",
-            str(size),
-        ]
+        started = time.monotonic()
         with patch.object(writer, "WRITER_SECONDS", seconds), \
-             patch.object(writer, "MAX_RESPONSE", 4096), \
+             patch.object(writer, "MAX_RESPONSE", limit), \
              patch.object(writer.subprocess, "Popen", side_effect=capture):
             try:
                 writer._read_private_response(command, work)
@@ -232,9 +250,15 @@ def test_writer_pipe(work):
                 require(str(error) == writer.WRITER_FAILURE, "Unsafe writer failure diagnostic.")
             else:
                 raise isolation.ControlFailure("Writer pipe accepted a stalled or oversized response.")
+        elapsed = time.monotonic() - started
+        if overflow:
+            require(elapsed < seconds, "Writer pipe did not reject overflow before its deadline.")
+        else:
+            require(elapsed >= seconds, "Writer pipe did not wait for the stalled writer deadline.")
         require(
-            len(children) == 1 and children[0].returncode == -signal.SIGKILL,
-            "Writer pipe did not terminate and reap its child.",
+            len(children) == 1 and children[0].returncode == -signal.SIGKILL
+            and children[0].stdout.closed,
+            "Writer pipe did not terminate and reap its child or close its pipe.",
         )
 
 

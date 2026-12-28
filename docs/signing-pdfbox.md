@@ -97,8 +97,35 @@ The coverage command runs the runtime smoke, the PDF seal coverage fixtures
 and exact writer/reader agreement. For the runtime smoke alone, use
 `python3 -I scripts/signing/pdfbox_runtime.py --javac "$javac_path"`.
 
-The installer bounds HTTPS transfers and subprocess wall time. It stages in a
-private, disposable directory under `/tmp` by default. To use another directory
+The installer uses the pinned release URLs above and follows up to three HTTPS
+redirects with certificate verification. Each attempt gets a fresh private
+file and a ten-second connection limit, a 45-second curl transfer limit and
+a 50-second subprocess watchdog. A shared 120-second monotonic deadline
+can shorten either wall-clock limit and includes the retry backoff across all
+five downloads. The installer allows up to three attempts per artifact, with
+one and two seconds of backoff.
+
+Only connection failures before a response, incomplete HTTP 200 transfers,
+curl-reported timeouts before a response or during an HTTP 200 transfer, and
+HTTP 408, 429, 500, 502, 503 or 504 are eligible for retry. The Python watchdog,
+TLS errors, other transport or HTTP failures, local I/O failure and invalid
+transfer metadata all stop qualification. The transfer cap is 80 MiB per JRE
+attempt and 8 MiB per JAR attempt. A shared 224 MiB budget across the five
+downloads counts both successful and partial artifact payloads. curl's
+numeric HTTP status and body byte count are checked against the private
+file, and each attempt's cap is reduced to the remaining budget when needed.
+The body streams to disk and SHA-256 is computed from the file. Only a
+nonempty HTTP 200 result with a matching digest is moved into the runtime
+directory. Pin, archive, identity and smoke failures end qualification
+after the first completed transfer for that artifact.
+
+The compiler and Temurin JVM use 128 MiB and 96 MiB maximum Java heaps,
+respectively. The compiler has a 25-second subprocess deadline, and each
+JVM smoke invocation has a 15-second deadline. These settings, download
+limits and licence notices need no extra configuration. For the native CMS
+receipt check, use the [CMS receipt commands](signing-cms.md#qualify-the-exact-receipt-for-an-authored-pdf).
+
+The installer stages in a private, disposable directory under `/tmp` by default. To use another directory
 outside the repository, supply the existing parent with `--work-parent`. The
 compiler and smoke run with an allowlisted environment and use private working,
 user home and temporary directories. JVM performance data files are disabled.
@@ -106,7 +133,9 @@ Subprocess output stays suppressed. An unsuccessful step or failed cleanup
 returns failure. Negative controls cover unsupported hosts, absent tools,
 unsupported curl and libcurl versions, tampered downloads, manifest classpath
 entries with LF, CRLF or CR line endings, wrong JVM identity or JAR origin,
-child environment and timeout handling, and scratch cleanup.
+child environment and timeout handling, and scratch cleanup. Offline download
+controls also cover transient recovery, exhaustion of each budget, removal of
+partial files, permanent failures and a failed digest after recovery.
 
 The separate read-only `pdfbox` and `pdfbox (arm64)` checks run on GitHub's native
 `ubuntu-24.04` and `ubuntu-24.04-arm` hosted images on pull requests. The existing
