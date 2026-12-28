@@ -17,6 +17,10 @@ Debian reported trixie `11.1.0-5+deb13u4` and trixie-security
 `11.1.0-5+deb13u3` as vulnerable. Canonical reported no fixed package.
 Rechecking the upstream stable release, reviewed advisory and Canonical OSV
 record for this decision gave the same release and remediation results.
+The [first PR record check](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52238590175/job/161542603332)
+confirmed the advisory, distribution statuses and both wheel identities.
+Its final upstream release lookup was unavailable. The upstream release
+API checked separately still identifies 13.0.0 as the latest stable release.
 The public check runs on x86-64 and covers the metadata for both architectures.
 The [native inspector run](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52209705456)
 passed on both architectures, including denial of release staging with the
@@ -62,20 +66,25 @@ The pikepdf wheel's private qpdf library belongs to the synthetic runtime.
 | Upstream v12.4.4 artifact | SHA-256 |
 | --- | --- |
 | `qpdf-12.4.4.tar.gz` | `a01a144904e591f075ffb9e9e559efb52996279badd88ac46d662d3bbc5e36ef` |
+| `qpdf-12.4.4.sha256` | `96e75ecd6fbba83727de87a19138163a5247d3f9ad83d13f6003644890278e52` |
+| `qpdf-12.4.4.sha256.sigstore` | `23fcfccccfe8cca234233bb34ca19d22a1c082a11c910fcf927bb137279b4855` |
 | `qpdf-12.4.4-bin-linux-x86_64.zip` | `97a6a97d983827e9e89694b02936c41bd832af0646a7dd0058825cb4f6da4f04` |
 | `qpdf-12.4.4-bin-linux-aarch64.zip` | `4c727247c38776f1ba154322542e6c5f6b083a3dbfcbf61863d7fd3b570e328c` |
 | `qpdf-12.4.4-x86_64.AppImage` | `5f86501504079ce9dd3b63bbb8ad95a24a51e6b4bbb5760a98accd32811d3ab3` |
 | `qpdf-12.4.4-aarch64.AppImage` | `bd7a2db661f3c5f03b9eb2828bdfd44cfbb885ca87cc642d1091eb33c2ee8b12` |
 
 The upstream latest stable release record identifies v12.4.4 and publishes
-these digests. Verify its source signature and signed checksum manifest
-against the upstream release identities when qualifying release inputs.
+these digests. Verify the source tarball's GPG signature and the checksum
+manifest's Sigstore bundle when qualifying release inputs. The release
+notes identify `ejb@ql.org` as signer. Upstream documents its GitHub OAuth
+issuer and the release GPG key fingerprint.
 The T74 lock also verifies ZIP members against the pinned companion AppImage
 and matches the bundled libraries' ELF build IDs against native packages in
 the signed Ubuntu Jammy 20261220T230000Z snapshot.
 [Release artifact records](https://api.github.com/repos/qpdf/qpdf/releases/tags/v12.4.4) ·
 [Release files and signatures](https://github.com/qpdf/qpdf/releases/tag/v12.4.4) ·
-[Upstream C++ requirements and linkage](https://github.com/qpdf/qpdf/blob/v12.4.4/README.md#building-qpdf) ·
+[Upstream signature verification](https://github.com/qpdf/qpdf/blob/v12.4.4/README.md#verifying-distributions) ·
+[Upstream C++ requirements and linkage](https://github.com/qpdf/qpdf/blob/v12.4.4/README.md#prerequisites) ·
 [T74 input and package lock](../scripts/signing/pdf_renderer_inputs.py) ·
 [Native library and source package inventory](signing-renderer-runtime.md#qpdf-native-bundle)
 
@@ -128,7 +137,7 @@ and release its memory before requesting the next.
 | 2. T94/T99 frame | Preserve exact header, version, reserved field, lengths, source digest, root, ordered object IDs, byte-name table, stream roles and facts, page and resource records. Bound sections and counts before allocating, enforce canonical encodings, every reference, enum, length and geometry constraint, exact EOF, and trusted ordinal and count. Reject duplicate or unused names, incomplete records and trailing bytes. Debit independent remaining set budgets. |
 | 3. Serialized T75 preflight | Independently scan the same bytes with bounded values, nesting, token, work and object counts. Require the single classic xref and closed trailer profile, exact `startxref`, in-use offsets, object headers, spans and stream payload extents and exact end of file. Check `/Size`, `/Root`, the allowed `/Info` and `/ID` forms and all declared references. Reject extra revisions, xref or object streams, hybrid and linearized layouts, encryption, duplicate decoded keys and unresolved or conflicting references before native parsing. Identify serialized null values and direct versus indirect forms before APIs can collapse them. |
 | 4. Native open and xref | Set `setAttemptRecovery(false)`, `setIgnoreXRefStreams(true)`, `setSuppressWarnings(true)` and a private logger before `processMemoryFile`. Hold the immutable bytes for the lifetime of the parser. Use `getXRefTable()` and `QPDFXRefEntry::getType()`/`getOffset()` to compare every in-use generation-zero entry with the exact scanned offset and the frame's object set. Permit only the expected free sentinel if reported. Require type 1, exact identity and no extra or missing entry. Check encryption and linearization state, trailer and root, then resolve every object with `getObject()`. Compare native types, identity, role and structure with serialized facts, including the allowed detached scalars, arrays, empty dictionaries and literal nulls. A null requires its proven serialized position and kind. Missing objects and references resolving to null fail. |
-| 5. Page tree and precision | Walk the native dictionary and array objects before using page helpers that may normalize the tree. Check catalog, parents, types, count, visited identities, depth and order. Validate the shape of every declared box and rotation, including shadowed ancestors. Independently derive inherited MediaBox, CropBox fallback, their visible intersection, rotation and the exact 144-DPI rounded dimensions. Convert `getIntValue()` and `getRealValue()` to checked integer millionths under the T48 bounds. Use exact decimal parsing and reject unrepresentable values. Compare effective boxes and origins, page ID/order, rotation and dimensions with the frame. Compare `QPDFPageDocumentHelper::getAllPages()` and public page-helper results where their fallback semantics apply. Check warnings and any changed facts after helper use. |
+| 5. Page tree and precision | Walk the native dictionary and array objects before using page helpers that may normalize the tree. Check catalog, parents, types, count, visited identities, depth and order. Validate the shape of every declared box and rotation, including shadowed ancestors. Independently derive inherited MediaBox, CropBox fallback, their visible intersection, rotation and the exact 144-DPI rounded dimensions. Require the native integer or real type, then convert `getIntValue()` and `getRealValue()` to checked integer millionths under the T48 bounds. Compare with the serialized representation and reject unrepresentable or coerced values. Compare effective boxes and origins, page ID/order, rotation and dimensions with the frame. Compare `QPDFPageDocumentHelper::getAllPages()` and public page-helper results where their fallback semantics apply. Check warnings and any changed facts after helper use. |
 | 6. Resources and aliases | Inspect every native declaration, including overridden dictionaries and unused bindings. Inherit the nearest complete resource dictionary. Use `getDictAsMap()` after bounding it to retain explicit null entries. Compare decoded name octets as unsigned bytes through the canonical byte-string keys and `getName()`. Strip the leading slash and preserve escaped octets without Unicode conversion. Check all font IDs or the inline sentinel, base font and encoding, ProcSet values, typed image mappings and raw image properties. Cache validated shared definitions by object identity and role. Charge every reference, aliases per distinct resource dictionary, each effective page binding and every mapped image's pixels, including reuse. |
 | 7. Contents and streams | Resolve the original `/Contents` shape and ordered occurrence list, including repeats and empty forms. Check native `getPageContents()` against that order and the frame. Compare every unique classified stream, including shadowed images, to its frame identity, role, lengths, image dimensions and full decoded SHA-256. Verify its native raw payload against the serialized byte span. Charge every occurrence separately to page content and operator budgets. |
 | 8. Syntax and warnings | After the static graph, stream framing and repeated-work bounds pass, parse the original ordered page contents through the native `parseContents()` API, with bounded callback work. Check syntax and collect warning status after open, lazy object access, decoding, page enumeration and content parsing. Reject every warning, error, normalization that changes facts or recovery. Prove coverage against the existing pikepdf syntax check and `qpdf --suppress-recovery --check` in differential tests. |
@@ -159,7 +168,10 @@ hashes and counts on any failed pipe or warning. Restrict dispatch to the
 approved decoder and require decoded output for Flate. Verify exact RGB sample size with checked arithmetic
 before image decoding. Retain the T50 limits of 16 MiB decoded per stream,
 32 MiB per document and the lower remaining set cap, and all separate source,
-resource, image and drawing limits.
+resource, image and drawing limits. Preserve T75's page tree depth of 32,
+1,024 node ceiling and its separate 100,000-unit serialized-value and native
+structure budgets. Apply equivalent bounds before allocation or resolving
+another object.
 [Pipeline API](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/Pipeline.hh) ·
 [Filter return semantics](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFObjectHandle.hh#L1015-L1040) ·
 [T50 stream framing](signing-pdf-streams.md)
