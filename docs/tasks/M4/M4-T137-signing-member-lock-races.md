@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T137-signing-member-lock-races |
 | Base | milestone/M4 |
 | Depends on | T88, T93, T111, T135 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Verify the composition before later member commands can rely on it.
 
 - in_progress — Race locked eligibility against sign-out and qualified profile changes in isolated PostgreSQL.
+
+- in_review — PR #519 at 99458d5. Hosted run 52262005128 passed. Independent review assigned. The new isolated race suite passed. Verify the T135 and T111 lock composition and timing evidence.
