@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 058733b. Bind the guest's current marks and draft version to the exact normalized rendition. Invalidate display on edit and test unreadable marks.
 
 - in_review — PR #498 at 0e4d741. Hosted run 52199766633 passed. Independent review assigned. Round 3 checks the current guest draft preview and edit invalidation before individual signature.
+
+- in_review — APPROVE. Hosted run 52199766633 passed. Round 3 approved. Isolated HTTPS probe passed with native classic workers and secure frame Web Crypto. Require fresh display on every edit. Keep packaged release disabled pending qualification.
