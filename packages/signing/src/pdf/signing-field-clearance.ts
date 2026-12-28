@@ -187,13 +187,14 @@ function takeRender(input: unknown, request: RenderRequest, length: number) {
     if (
       data.request !== request ||
       data.observed === request.page ||
-      expected.some(([key, value]) => observed[key] !== value)
+      expected.some(([key, value]) => observed[key] !== value) ||
+      rgba.byteLength !== length
     ) {
       throw new ClearanceError("render_mismatch");
     }
     return rgba;
   } catch {
-    rgba?.fill(0);
+    if (rgba?.byteLength) rgba.fill(0);
     throw new ClearanceError("render_mismatch");
   }
 }
@@ -281,12 +282,15 @@ async function checkClearance(
       const rgba = takeRender(observation, request, pixels * 4);
       try {
         requireCurrent();
+        if (rgba.byteLength !== pixels * 4) {
+          throw new ClearanceError("render_mismatch");
+        }
         for (let offset = 3; offset < rgba.length; offset += 4) {
           if (rgba[offset] !== 255) throw new ClearanceError("render_mismatch");
         }
         requireWhite(rgba, 4, width, fields);
       } finally {
-        rgba.fill(0);
+        if (rgba.byteLength) rgba.fill(0);
       }
     }
     requireCurrent();

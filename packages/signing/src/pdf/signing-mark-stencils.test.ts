@@ -701,6 +701,7 @@ describe("exact private signing field clearance", () => {
     "wrong dimensions",
     "extra",
     "duplicate",
+    "detached",
     "alpha",
   ] as const)(
     "rejects a %s render observation after a valid page",
@@ -728,6 +729,16 @@ describe("exact private signing field clearance", () => {
             return [rendered, rendered];
           case "duplicate":
             rendered.request = earlier;
+            break;
+          case "detached":
+            rendered.observed = new Proxy(rendered.observed, {
+              ownKeys(page) {
+                const { buffer } = rendered.rgba;
+                const moved = structuredClone(buffer, { transfer: [buffer] });
+                new Uint8Array(moved).fill(0);
+                return Reflect.ownKeys(page);
+              },
+            });
             break;
           case "alpha":
             rendered.rgba[rendered.rgba.length - 1] = 254;
