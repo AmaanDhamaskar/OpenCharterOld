@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T122-signing-login-acl |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T102, T109 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #521. Require the explicit signing routine allowlist regardless of schema USAGE, including indirect cast implementations.
 
 - changes_requested — Fix 2 assigned at 903e820. Fix 2. Check routine EXECUTE independently across all schemas, with explicit documented baseline exceptions. Use inert rollback-only ACL fixtures. Document platform implications without changing production rights.
+
+- in_review — PR #521 at 49e74d7. Hosted run 52284929317 passed. Independent review assigned. Fix 2. All-schema EXECUTE inventory with 45 isolated regression cases. Verify installer constraints.
