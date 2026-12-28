@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T113-signing-driver-transaction |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T101 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Exercise commit handling before connecting any deployed lane.
+
+- in_progress — Implement a bounded private transaction on the pinned driver. Require a confirmed commit before returning any tentative result.
