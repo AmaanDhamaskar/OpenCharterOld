@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind ADR 0073 renderer facts to T48 geometry and exact source selection. Keep native draw and release gated.
 
 - in_review — PR #523 at 06f1ce3. Hosted run 52275478741 passed. Independent review assigned. Check the full frame, binary64 geometry comparison and residual budgets before T128.
+
+- in_review — APPROVE. Hosted run 52275478741 passed. Round 1 approved. Complete bounded frame and millionths checked. T128 must match the actual binary64 endpoints.
