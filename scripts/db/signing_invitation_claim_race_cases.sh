@@ -171,3 +171,4 @@ done
 echo 'Invitation eligibility held the exact membership, Auth account and assignment rows until rollback.'
 
 source scripts/db/signing_invitation_closure_race_cases.sh
+source scripts/db/signing_invitation_dispatch_race_cases.sh
