@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T133-signing-glyph-table |
 | Base | milestone/M4 |
 | Depends on | T17, T85, T86 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Acquire only the exact T86 release and notice, then prove the offline derivation.
 
 - in_progress — Implement the T86 glyph table with the pinned upstream BDF and BSD-2-Clause notice. Verify offline reproducibility.
+
+- in_review — PR #528 at dc6a7ba. Hosted run 52303146716 passed. Independent review assigned. Both upstream Git blobs and all 189 permitted glyphs matched. Review the offline generator and distribution notice.
