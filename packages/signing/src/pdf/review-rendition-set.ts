@@ -188,7 +188,9 @@ export async function openReviewRenditionSet(
   try {
     const checked = requireReview(review);
     const reviewState = JSON.stringify(checked);
-    const scope = reviewRenditionScopeSchema.parse(recordData(expectedScope, 6));
+    const scope = reviewRenditionScopeSchema.parse(
+      recordData(expectedScope, 6),
+    );
     const slots = readSlots(expectedSlots, checked.plan.documents.length);
     if (scope.mode !== mode || scope.purpose !== checked.plan.purpose) {
       throw new ReviewRenditionError("verification_failed");

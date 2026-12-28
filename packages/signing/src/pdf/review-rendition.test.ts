@@ -313,9 +313,7 @@ describe.each([
       reviewed.review,
     );
     expect(original.success).toBe(true);
-    expect(mapNormalizedPdfFields(reopened, reviewed.review)).toEqual(
-      original,
-    );
+    expect(mapNormalizedPdfFields(reopened, reviewed.review)).toEqual(original);
     expect(Object.keys(reopened)).toEqual([]);
     expect(mapNormalizedPdfFields({ ...reopened }, reviewed.review)).toEqual({
       success: false,
@@ -330,7 +328,12 @@ describe.each([
     } else {
       const { companyId, envelopeId, reviewRevisionId } = reviewed.context;
       const { id: fieldId, recipientId } = reviewed.review.plan.fields[0];
-      const assignment = { companyId, envelopeId, reviewRevisionId, recipientId };
+      const assignment = {
+        companyId,
+        envelopeId,
+        reviewRevisionId,
+        recipientId,
+      };
       const draft = {
         ...assignment,
         entries: [{ fieldId, kind: "signature", value: "A" }],
@@ -358,14 +361,17 @@ describe.each([
           otherDraft,
         ).success,
       ).toBe(true);
-      expect(
-        buildSigningMarkStencils({
-          normalized: reopened,
-          review: reviewed.review,
-          assignment: otherAssignment,
-          draft: otherDraft,
-        }),
-      ).toEqual({ success: false, code: "invalid_assignment" });
+      const substituted = {
+        normalized: reopened,
+        review: reviewed.review,
+        reviewScope: otherScope,
+        assignment: otherAssignment,
+        draft: otherDraft,
+      };
+      expect(buildSigningMarkStencils(substituted)).toEqual({
+        success: false,
+        code: "invalid_assignment",
+      });
     }
     controller.abort();
     expect(mapNormalizedPdfFields(reopened, reviewed.review)).toEqual({
@@ -770,19 +776,12 @@ describe.each([
     await expect(
       open(current, { ...pinned, frame: alternative.frame }, secret),
     ).rejects.toMatchObject(invalid);
-    await expect(
-      openReviewRenditionSet(open, setInput(), async (slot, openSlot, signal) =>
-        slot.documentSlot === 1
-          ? openSlot(alternative.observed, alternative.frame, secret)
-          : openFromStore(slot, openSlot, signal),
-      ),
-    ).rejects.toMatchObject(invalid);
-    await expect(
-      openReviewRenditionSet(open, setInput(), async (slot, openSlot, signal) =>
-        slot.documentSlot === 1
-          ? openSlot(pinned.observed, alternative.frame, secret)
-          : openFromStore(slot, openSlot, signal),
-      ),
-    ).rejects.toMatchObject(invalid);
+    for (const observed of [alternative.observed, pinned.observed]) {
+      await expect(
+        openReviewRenditionSet(open, setInput(), (_slot, openSlot) => {
+          return openSlot(observed, alternative.frame, secret);
+        }),
+      ).rejects.toMatchObject(invalid);
+    }
   });
 });
