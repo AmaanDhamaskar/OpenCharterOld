@@ -38,8 +38,11 @@ elif [[ $# -eq 1 && ( "$suite" == --signing-guest-limits || "$suite" == --signin
   diagnostic_prefix='Signing guest limit race diagnostic: '
   migration=supabase/migrations/20261201005340_signing_guest_limits.sql
   race_labels=(--label "opencharter.signing-guest-limit-race=${TMPDIR:-/tmp}")
+elif [[ $# -eq 1 && "$suite" == --signing-invitation-claims ]]; then
+  diagnostic_prefix='Signing invitation claim race: '
+  migration=supabase/migrations/20261201005480_signing_invitation_claims.sql
 else
-  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering|--signing-journal|--signing-journal-cleanup|--signing-guest-limits|--signing-guest-limits-cleanup|--signing-role-qualification]'
+  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering|--signing-journal|--signing-journal-cleanup|--signing-guest-limits|--signing-guest-limits-cleanup|--signing-role-qualification|--signing-invitation-claims]'
 fi
 [[ "$suite" == --signing-role-qualification || -f "$migration" ]] ||
   fail 'The final migration for this race suite is missing.'
@@ -133,7 +136,8 @@ create function auth.jwt() returns jsonb language sql stable as $$
 $$;
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid; $$;
 SQL
-  if [[ "$suite" == --signing-journal* || "$suite" == --signing-guest-limits* ]]; then
+  if [[ "$suite" == --signing-journal* || "$suite" == --signing-guest-limits* ||
+    "$suite" == --signing-invitation-claims ]]; then
     # The signing ACL migrations reference the Supabase API role in this disposable cluster.
     printf '%s\n' 'create role authenticator nologin;'
   fi
@@ -142,7 +146,8 @@ SQL
     printf '\n'
     if [[ "$file" == "$migration" ]]; then break; fi
   done
-  cat <<'SQL'
+  if [[ "$suite" != --signing-invitation-claims ]]; then
+    cat <<'SQL'
 insert into auth.users (id, email_confirmed_at)
 select md5(who)::uuid, now() from unnest(array['admin', 'member']) as users(who);
 insert into auth.sessions (id, user_id)
@@ -153,6 +158,7 @@ values
   (md5('admin-grant')::uuid, md5('tenant')::uuid, md5('admin')::uuid, 'admin', '{}', '2026-01-01T00:00:00Z'),
   (md5('member-grant')::uuid, md5('tenant')::uuid, md5('member')::uuid, 'member', '{compliance}', '2026-01-01T00:00:00Z');
 SQL
+  fi
 } 2>/dev/null | sql setup >/dev/null 2>&1 || fail 'Could not migrate or seed the disposable agent run database.'
 
 start_writer() {
@@ -219,6 +225,9 @@ elif [[ "$suite" == --signing-journal* ]]; then
   exit
 elif [[ "$suite" == --signing-guest-limits* ]]; then
   source scripts/db/signing_guest_limit_race_cases.sh
+  exit
+elif [[ "$suite" == --signing-invitation-claims ]]; then
+  source scripts/db/signing_invitation_claim_race_cases.sh
   exit
 fi
 

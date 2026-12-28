@@ -24,7 +24,9 @@ The T77 lookup checks the selected review and expiry and reuses T56's
 pinned consent, appointment, contact and source checks when applicable.
 An initial claim requires the current `reviewed` selection, the matching
 positive decision and journal evidence, and the exact T124 assignment,
-role and reviewed contact version. An approved signing review admits its
+role and reviewed contact version. After the envelope and review locks,
+lock the exact recipient assignment and recheck its binding before reading
+lease history. An approved signing review admits its
 parallel signer assignments or the first serial signer slot. An approved
 secure-send review admits its parallel viewer assignments. Later serial
 slots require a future stage check against the committed signature
@@ -33,7 +35,11 @@ receipts of every earlier required slot.
 After the locks and the history lookup, trusted database wall time sets
 `claimed_at` and a deadline no later than five seconds later or the
 authorization expiry, whichever comes first. A claim requires strictly
-positive remaining time. The first fence is one. A successor needs the
+positive remaining time. The insert rechecks the deadline after its
+blocking checks, including the global command uniqueness check. If the
+lease has expired, the insert fails with the fixed invalid-claim error
+and leaves no history row or command reservation. The first fence is one.
+A successor needs the
 exact next fence and a fresh command, and may start at or after the current
 lease's expiry. A lease is live only while database time is strictly before
 its deadline. Each claim uses an immutable worker instance and fence.
@@ -75,6 +81,11 @@ expiry or loss of custody. A subsequent generation requires its own
 authorized operation. The active path must also qualify T87 diagnostic
 controls and commit recovery across the driver and deployment before
 serving requests.
+
+The pinned, network-free PostgreSQL race test observes one tenant waiting
+on another tenant's uncommitted command. It holds that transaction through
+the full lease window, rolls it back and verifies that the waiter rejects
+the expired claim and can retry the same command with a fresh lease.
 
 This change adds no settings or dependencies and uses the repository's
 AGPL-3.0-or-later licence.

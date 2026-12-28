@@ -295,7 +295,9 @@ begin
       'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
       and not has_any_column_privilege(db_role, table_name, 'SELECT, INSERT, UPDATE, REFERENCES')
       and not has_function_privilege(db_role, append_signature, 'EXECUTE')
-      and not has_function_privilege(db_role, 'opencharter_private.prepare_signing_invitation_claim()', 'EXECUTE'),
+      and not has_function_privilege(db_role, 'opencharter_private.prepare_signing_invitation_claim()', 'EXECUTE')
+      and not has_function_privilege(db_role,
+        'opencharter_private.check_inserted_signing_invitation_claims()', 'EXECUTE'),
       db_role || ' has no effective table, column or function privileges');
     perform set_config('request.jwt.claims', jsonb_build_object('role', db_role, 'sub', authorizer.user_id)::text, true);
     execute format('set local role %I', db_role);

@@ -158,8 +158,18 @@ begin
     raise check_violation;
   end if;
 
-  -- T77 holds the envelope and exact review locks. Read again because the
-  -- allowed state for initial preparation is narrower than the terms lookup.
+  -- T77 holds the envelope and exact review locks. Lock the recipient next
+  -- and then recheck the complete binding in a fresh statement.
+  perform 1 from opencharter_private.signing_envelope_recipients as a
+  where (a.company_id, a.envelope_id, a.review_revision_id, a.review_revision_number, a.assignment_id) =
+    (intent.company_id, intent.envelope_id, intent.review_revision_id, intent.review_revision_number,
+      intent.assignment_id)
+  for share of a;
+  if not found then
+    raise check_violation;
+  end if;
+
+  -- Initial preparation requires a narrower lifecycle state than T77.
   if not exists (
     select 1 from opencharter_private.signing_envelopes as e
     join opencharter_private.signing_envelope_reviews as r
@@ -222,8 +232,33 @@ create trigger signing_invitation_claims_prepare
 alter table opencharter_private.signing_invitation_claims
   enable always trigger signing_invitation_claims_prepare;
 
--- Owner-only storage write. Enclose the INSERT and its native constraints in
--- the T87 boundary, including a command collision against another tenant.
+-- A native insert check can block after the BEFORE trigger stamps the
+-- lease. Check every inserted row after those waits and any immediate FK
+-- checks, while the statement can still roll back the command reservation.
+create function opencharter_private.check_inserted_signing_invitation_claims()
+returns trigger
+language plpgsql
+volatile
+security invoker
+set search_path = pg_catalog, pg_temp
+as $
+begin
+  if exists (select 1 from inserted_claims as c where clock_timestamp() >= c.lease_expires_at) then
+    raise check_violation;
+  end if;
+  return null;
+end;
+$;
+
+create trigger signing_invitation_claims_check_deadline
+  after insert on opencharter_private.signing_invitation_claims
+  referencing new table as inserted_claims
+  for each statement execute function opencharter_private.check_inserted_signing_invitation_claims();
+alter table opencharter_private.signing_invitation_claims
+  enable always trigger signing_invitation_claims_check_deadline;
+
+-- Owner-only storage write. Enclose the INSERT, its native constraints and
+-- the final deadline check in the T87 boundary.
 create function opencharter_private.append_signing_invitation_claim(
   p_company_id uuid, p_intent_operation_id uuid, p_claim_command_id uuid,
   p_worker_instance_id uuid, p_fence bigint
@@ -251,5 +286,6 @@ end;
 $$;
 
 revoke all on function opencharter_private.prepare_signing_invitation_claim(),
+  opencharter_private.check_inserted_signing_invitation_claims(),
   opencharter_private.append_signing_invitation_claim(uuid, uuid, uuid, uuid, bigint)
 from public, anon, authenticated, service_role, authenticator;
