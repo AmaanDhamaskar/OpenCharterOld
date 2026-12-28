@@ -634,7 +634,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T157](M4/M4-T157-signing-qpdf-projection.md) | Read the bounded preflight projection in the native inspector | done | `task/M4-T157-signing-qpdf-projection` | 2 | PR #546 squash-merged at c8e6119. Round 2 approved. The native reader verifies projected header and payload spans before opening qpdf. Both inspector targets and the workspace passed after retries. |
 | [M4-T158](M4/M4-T158-signing-qpdf-values.md) | Compare the original qpdf tree with every serialized value | in_review | `task/M4-T158-signing-qpdf-values` | 0 | PR #550 at 52adf83. Hosted run 52401276172 passed. Independent review assigned. Round 1 checks original tree values, reference identity and null targets on both native inspector platforms. |
 | [M4-T159](M4/M4-T159-signing-guest-start-race.md) | Verify concurrent guest starts at the company limits | todo | `task/M4-T159-signing-guest-start-race` | 0 | Use real T155 worker proofs with T156 contention tests. The SQL-only race moved into T156 round 2. |
-| [M4-T160](M4/M4-T160-signing-guest-redemption-lock.md) | Match a live initial invitation to its pending guest flow | todo | `task/M4-T160-signing-guest-redemption-lock` | 0 | Match initial authority and exact locked invitation and start before first code issuance. |
+| [M4-T160](M4/M4-T160-signing-guest-redemption-lock.md) | Match a live initial invitation to its pending guest flow | in_progress | `task/M4-T160-signing-guest-redemption-lock` | 0 | Lock and verify the exact issued invitation and pending guest start before any challenge or delivery effects. |
 
 ## Local verification environment
 

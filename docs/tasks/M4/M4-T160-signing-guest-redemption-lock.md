@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T160-signing-guest-redemption-lock |
 | Base | milestone/M4 |
 | Depends on | T34, T42, T51, T77, T87, T88, T95, T98, T118, T120, T124, T141, T142, T147, T148, T155, T156 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Match initial authority and exact locked invitation and start before first code issuance.
+
+- in_progress — Lock and verify the exact issued invitation and pending guest start before any challenge or delivery effects.
