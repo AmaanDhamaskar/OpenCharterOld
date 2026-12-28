@@ -140,15 +140,18 @@ start_writer terms_locker 'lock table opencharter_private.signing_review_terms i
   'Could not lock the review terms relation.'
 start_closure_contender terminal_lease "$(expect_denial "$(close_terminal relation-wait "$relation_command")" "$invalid_closure")"
 wait_for_blocker terminal_lease terms_locker 'PostgreSQL did not report terminal closure waiting on review terms.'
-terms_wait=$(sql closure_observer 3>&- 2>/dev/null <<'SQL'
+terms_wait=$(sql closure_observer 3>&- 2>/dev/null <<SQL
 select exists (
   select 1 from pg_locks as l join pg_stat_activity as a using (pid)
   where a.application_name = 'terminal_lease' and not l.granted and l.locktype = 'relation'
     and l.relation = 'opencharter_private.signing_review_terms'::regclass and l.mode = 'AccessShareLock'
+) and exists (
+  select 1 from opencharter_private.signing_invitation_claims
+  where company_id = $(race_company relation-wait) and fence = 1 and lease_expires_at > clock_timestamp()
 );
 SQL
 ) || fail 'Could not identify the waiting review terms lock.'
-[[ "$terms_wait" == t ]] || fail 'Terminal closure did not wait for read access to review terms.'
+[[ "$terms_wait" == t ]] || fail 'Terminal closure did not wait for review terms during a live lease.'
 wait_through_lease relation-wait
 finish_closure_race terminal_lease rollback
 
@@ -181,14 +184,17 @@ issue_call="select opencharter_private.close_initial_signing_invitation_claim(
 from opencharter_private.signing_invitation_intents as i where i.company_id = $(race_company command-waiter);"
 start_closure_contender command_lease "$(expect_denial "$issue_call" "$invalid_closure")"
 wait_for_blocker command_lease command_locker 'PostgreSQL did not report the cross-company closure command wait.'
-command_wait=$(sql closure_observer 3>&- 2>/dev/null <<'SQL'
+command_wait=$(sql closure_observer 3>&- 2>/dev/null <<SQL
 select exists (
   select 1 from pg_stat_activity
   where application_name = 'command_lease' and wait_event_type = 'Lock' and wait_event = 'transactionid'
+) and exists (
+  select 1 from opencharter_private.signing_invitation_claims
+  where company_id = $(race_company command-waiter) and fence = 1 and lease_expires_at > clock_timestamp()
 );
 SQL
 ) || fail 'Could not identify the waiting closure command lock.'
-[[ "$command_wait" == t ]] || fail 'The closure command contender did not wait for the in-flight transaction.'
+[[ "$command_wait" == t ]] || fail 'The closure command contender did not wait during a live lease.'
 wait_through_lease command-waiter
 finish_closure_race command_lease rollback
 
