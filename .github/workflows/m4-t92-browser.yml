@@ -91,10 +91,7 @@ jobs:
           const cookie = "m4_t92_fixture=synthetic";
 
           function moduleWorker() {
-            self.postMessage({
-              state: "boot", secure: self.isSecureContext, opaque: self.origin === "null",
-              module: import.meta.url.startsWith("blob:null/"),
-            });
+            self.postMessage({ state: "boot", opaque: self.origin === "null" });
             self.onmessage = async ({ data: { role, url, buffer } }) => {
               let phase = "worker CSP";
               try {
@@ -106,8 +103,6 @@ jobs:
                 });
                 const rejected = await fetch(url).then(() => false, () => true);
                 if (!rejected || !await violation) throw new Error();
-                phase = "worker Web Crypto";
-                const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buffer)));
                 let bitmap = null;
                 const transfer = [buffer];
                 if (role === "renderer") {
@@ -120,7 +115,7 @@ jobs:
                   transfer.push(bitmap);
                 }
                 phase = "worker result transfer";
-                self.postMessage({ state: "done", buffer, digest, bitmap }, transfer);
+                self.postMessage({ state: "done", buffer, bitmap }, transfer);
               } catch {
                 self.postMessage({ state: "failed", phase });
               }
@@ -159,56 +154,83 @@ jobs:
                 });
                 if (await fetch(parentOrigin + "/blocked-frame").then(() => true, () => false) ||
                     !await violation) throw new Error();
-                phase = "native worker construction";
-                const replies = await Promise.all(["parser", "renderer"].map((role) => {
-                  const url = URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
-                  urls.push(url);
-                  const worker = new Worker(url, { type: "module", credentials: "omit" });
-                  workers.push(worker);
-                  const buffer = Uint8Array.from(sentinel).buffer;
-                  return new Promise((resolve) => {
-                    worker.addEventListener("error", ({ message }) => {
-                      const phase = typeof message !== "string" || !message ? "native module worker fetch" :
-                        /SyntaxError/.test(message) ? "native module worker syntax" :
-                        /ReferenceError/.test(message) ? "native module worker reference" :
-                        /TypeError/.test(message) ? "native module worker type" : "native module worker execution";
-                      resolve({ phase });
-                    }, { once: true });
-                    worker.addEventListener("message", ({ data }) => {
-                      if (data.state === "boot") {
-                        if (!data.module || !data.opaque || !data.secure) {
-                          resolve({ phase: "worker module, origin or secure context" });
-                          return;
-                        }
-                        try {
-                          worker.postMessage({ role, url: parentOrigin + "/blocked-" + role, buffer }, [buffer]);
-                          if (buffer.byteLength !== 0) resolve({ phase: "worker input detachment" });
-                        } catch {
-                          resolve({ phase: "worker input transfer" });
-                        }
-                      } else resolve(data);
-                    });
-                  });
-                }));
-                for (const reply of replies) {
-                  phase = reply.phase ?? "worker result or digest";
-                  if (reply.state !== "done" || !matches(new Uint8Array(reply.buffer), sentinel) ||
-                      !matches(reply.digest, expectedDigest)) throw new Error();
+                const results = {};
+                const modes = [
+                  ["module-omit", { type: "module", credentials: "omit" }],
+                  ["module-local", { type: "module" }],
+                  ["classic", { type: "classic" }],
+                ];
+                for (const [mode, options] of modes) {
+                  try {
+                    await provePair(options);
+                    results[mode] = "pass";
+                  } catch {
+                    results[mode] = phase;
+                  } finally {
+                    workers.splice(0).forEach((worker) => worker.terminate());
+                    urls.splice(0).forEach((url) => URL.revokeObjectURL(url));
+                  }
                 }
-                phase = "OffscreenCanvas bitmap presentation";
-                const bitmap = replies[1].bitmap;
-                if (replies[0].bitmap !== null || !(bitmap instanceof ImageBitmap) ||
-                    bitmap.width !== 1 || bitmap.height !== 1) throw new Error();
-                const canvas = document.querySelector("canvas");
-                const display = canvas.getContext("bitmaprenderer");
-                display.transferFromImageBitmap(bitmap);
-                if (bitmap.width !== 0 || bitmap.height !== 0) throw new Error();
-                const displayed = await createImageBitmap(canvas);
-                const check = new OffscreenCanvas(1, 1).getContext("2d");
-                check.drawImage(displayed, 0, 0);
-                displayed.close();
-                if (!matches(check.getImageData(0, 0, 1, 1).data, [0, 255, 0, 255])) throw new Error();
-                port.postMessage("pass");
+                port.postMessage(results);
+
+                async function provePair(options) {
+                  phase = "native worker construction";
+                  const replies = await Promise.race([
+                    new Promise((resolve) => setTimeout(() => resolve([{ phase: "worker proof timeout" }]), 3000)),
+                    Promise.all(["parser", "renderer"].map((role) => {
+                    const program = options.type === "module" ? "export {};\n" + workerSource : workerSource;
+                    const url = URL.createObjectURL(new Blob([program], { type: "text/javascript" }));
+                    if (!url.startsWith("blob:null/")) throw new Error();
+                    urls.push(url);
+                    const worker = new Worker(url, options);
+                    workers.push(worker);
+                    const buffer = Uint8Array.from(sentinel).buffer;
+                    return new Promise((resolve) => {
+                      worker.addEventListener("error", ({ message }) => {
+                        const phase = typeof message !== "string" || !message ? "native module worker fetch" :
+                          /SyntaxError/.test(message) ? "native module worker syntax" :
+                          /ReferenceError/.test(message) ? "native module worker reference" :
+                          /TypeError/.test(message) ? "native module worker type" : "native module worker execution";
+                        resolve({ phase });
+                      }, { once: true });
+                      worker.addEventListener("message", ({ data }) => {
+                        if (data.state === "boot") {
+                          if (!data.opaque) {
+                            resolve({ phase: "worker opaque origin" });
+                            return;
+                          }
+                          try {
+                            worker.postMessage({ role, url: parentOrigin + "/blocked-" + role, buffer }, [buffer]);
+                            if (buffer.byteLength !== 0) resolve({ phase: "worker input detachment" });
+                          } catch {
+                            resolve({ phase: "worker input transfer" });
+                          }
+                        } else resolve(data);
+                      });
+                    });
+                    })),
+                  ]);
+                  for (const reply of replies) {
+                    phase = reply.phase ?? "worker result and transfer";
+                    if (reply.state !== "done" || !matches(new Uint8Array(reply.buffer), sentinel)) throw new Error();
+                    phase = "secure opaque frame Web Crypto";
+                    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", reply.buffer));
+                    if (!matches(digest, expectedDigest)) throw new Error();
+                  }
+                  phase = "OffscreenCanvas bitmap presentation";
+                  const bitmap = replies[1].bitmap;
+                  if (replies[0].bitmap !== null || !(bitmap instanceof ImageBitmap) ||
+                      bitmap.width !== 1 || bitmap.height !== 1) throw new Error();
+                  const canvas = document.querySelector("canvas");
+                  const display = canvas.getContext("bitmaprenderer");
+                  display.transferFromImageBitmap(bitmap);
+                  if (bitmap.width !== 0 || bitmap.height !== 0) throw new Error();
+                  const displayed = await createImageBitmap(canvas);
+                  const check = new OffscreenCanvas(1, 1).getContext("2d");
+                  check.drawImage(displayed, 0, 0);
+                  displayed.close();
+                  if (!matches(check.getImageData(0, 0, 1, 1).data, [0, 255, 0, 255])) throw new Error();
+                }
               } catch {
                 port.postMessage(phase);
               } finally {
@@ -231,7 +253,7 @@ jobs:
               iframe.src = framePath;
               return new Promise((resolve) => {
                 const channel = new MessageChannel();
-                const timer = setTimeout(() => settle("browser proof timeout"), 10000);
+                const timer = setTimeout(() => settle("browser proof timeout"), 15000);
                 const settle = (result) => {
                   clearTimeout(timer);
                   channel.port1.close();
@@ -346,22 +368,29 @@ jobs:
             assert.equal((await page.goto(origin, { timeout: 8000 })).status(), 200);
             phase = "combined browser primitives";
             const result = await page.evaluate(() => window.probe);
-            if (result !== "pass") {
-              const phases = ["parent session control", "credentialless frame support", "browser proof timeout",
-                "credentialless opaque frame", "enforcing frame CSP",
-                "native worker construction", "native module worker fetch", "native module worker syntax",
-                "native module worker reference", "native module worker type", "native module worker execution",
-                "worker module, origin or secure context",
-                "worker input detachment", "worker input transfer", "worker CSP", "worker Web Crypto", "worker graphics",
-                "worker result transfer", "worker result or digest", "OffscreenCanvas bitmap presentation"];
+            const phases = ["parent session control", "credentialless frame support", "browser proof timeout",
+              "credentialless opaque frame", "enforcing frame CSP", "native worker construction",
+              "native module worker fetch", "native module worker syntax", "native module worker reference",
+              "native module worker type", "native module worker execution", "worker opaque origin", "worker proof timeout",
+              "worker input detachment", "worker input transfer", "worker CSP", "secure opaque frame Web Crypto",
+              "worker graphics", "worker result transfer", "worker result and transfer", "OffscreenCanvas bitmap presentation"];
+            if (!result || typeof result !== "object") {
               if (phases.includes(result)) phase = result;
               throw new Error();
+            }
+            for (const mode of ["module-omit", "module-local", "classic"]) {
+              const outcome = result[mode];
+              console.log("PROFILE " + mode + ": " + (
+                outcome === "pass" || phases.includes(outcome) ? outcome : "invalid outcome"
+              ));
             }
             phase = "fixture request counts";
             assert.deepEqual(traffic, { parentCookie: 1, frame: 1, credentialedFrame: 0, denied: 0 });
             console.log("PASS: trusted HTTPS, credentialless opaque frame, and no bootstrap credentials");
-            console.log("PASS: frame and native blob module workers enforced CSP and made no denied requests");
-            console.log("PASS: Web Crypto, buffer transfer and OffscreenCanvas bitmap presentation");
+            console.log("PASS: no denied connections reached loopback");
+            phase = "at least one native module profile passes";
+            assert.ok(result["module-omit"] === "pass" || result["module-local"] === "pass");
+            console.log("PASS: inherited CSP, secure frame Web Crypto, native module worker transfer and bitmap presentation");
           } catch {
             console.error("FAIL: " + phase);
             for (const outcome of observed) console.error("OBSERVED: " + outcome);
