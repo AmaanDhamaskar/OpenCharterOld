@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T153-signing-smtp-auth |
 | Base | milestone/M4 |
 | Depends on | T98, T119, T125, T152 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #548 at 60504dd. Hosted run 52399805046 passed. Independent review assigned. Round 2 checks the same-connection AUTH write ordering contract and closed Zod projections.
 
 - in_review — APPROVE. Hosted run 52399805046 passed. Round 2 approved. The private callback requires verified TLS, post-TLS PLAIN and a complete write before the exact 235 reply. T126 must qualify the socket.
+
+- done — PR #548 squash-merged at 9b641e0. Round 2 approved. The private callback requires verified TLS, post-TLS PLAIN and a complete write before the exact 235 reply. T126 must qualify the socket.
