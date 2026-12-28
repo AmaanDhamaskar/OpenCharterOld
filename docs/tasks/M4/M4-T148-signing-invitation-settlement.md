@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T148-signing-invitation-settlement |
 | Base | milestone/M4 |
 | Depends on | T10, T12, T87, T88, T95, T98, T115, T124, T142, T147 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Settle only a previously committed dispatch. Preserve uncertainty history, journal each fact once and bind the exact relay acceptance receipt.
 
 - in_progress — PR #540. Ensure skipped duplicate observations cannot leave journal events behind, including through ON CONFLICT DO NOTHING.
+
+- in_review — PR #540 at 814c26b. Hosted run 52351055552 passed. Independent review assigned. Check prior committed dispatch, recovery and journal atomicity through duplicate commands, competing evidence and late observations.
