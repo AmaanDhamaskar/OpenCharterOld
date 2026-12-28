@@ -65,6 +65,29 @@ handling. The role permitted to activate this lane still needs independent
 qualification. Keep selectors, proof metadata and database diagnostics out of
 browser errors and operational logs.
 
+## Independent database sessions
+
+The workspace CI step runs `bash scripts/db/signing_guest_start_races.sh` on the
+content-pinned T93 PostgreSQL image with networking disabled. It applies the
+real migrations through T156 and admits synthetic T155-shaped projections.
+The harness waits for PostgreSQL to report the writer in the contender's
+`pg_blocking_pids` result before releasing it. The expiry case verifies that
+the candidate is still live after that wait is observed, then waits for the
+candidate's actual database-clock deadline with the blocker still in place.
+
+The tests verify the final live slot after commit and rollback and commit a
+separate company's start during the wait. They check that expiry during the
+wait produces the exact denial and leaves no row. At the retained limit they
+verify admission after committed retirement and the fixed capacity denial
+after rolled-back retirement. Two queued retirements check the batch size,
+expiry and flow ordering, preservation of live starts and company scope. The
+runner verifies teardown both after success and after a controlled failure
+with a writer and waiter still active.
+
+These privileged connections exercise the storage commands, clock and
+transaction visibility. The authenticated broker, T155 worker proofs, and
+non-bypass database role still require qualification before activation.
+
 ## Future conversion and activation
 
 The worker must first enforce the independent
@@ -90,12 +113,12 @@ migration installs neither conversion nor credential or delivery effects.
 Before activation, use disposable fixtures on both supported hosting paths to
 check same-origin admission, duplicate and crossed headers, cookie attributes
 and tab isolation, scanner and prefetch behavior, worker restart and lost
-responses. Race two connections at the final live slot, after retirement, on
-expiry while waiting for the company lock, and across tenants. During conversion
-qualification, race retirement against assignment and check that the winner
-preserves its authority and metering outcome. Verify fresh snapshots after
-commit and rollback. Confirm fixed pre-entry, SQL and commit diagnostics and
-effective privilege denials on the physical worker session. Exercise all of
+responses. Repeat the database races through the authenticated broker with
+worker-issued T155 proofs and the qualified non-bypass database role. During
+conversion qualification, race retirement against assignment and check that
+the winner preserves its authority and metering outcome. Verify fresh snapshots
+after commit and rollback. Confirm fixed pre-entry, SQL and commit diagnostics
+and effective privilege denials on the physical worker session. Exercise all of
 these checks through the broker and real isolated browser before enabling the
 guest lane.
 
