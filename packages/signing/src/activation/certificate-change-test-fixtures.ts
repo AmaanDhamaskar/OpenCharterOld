@@ -1,0 +1,369 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Buffer } from "node:buffer";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import {
+  certificateChangeCommitment,
+  type CertificateChangeEvidence,
+  type CertificateCheckpoint,
+  type StagedRequalification,
+} from "./certificate-change-evidence.ts";
+import type {
+  IssuerClockPolicy,
+  SigningClockPolicy,
+  SigningClockSample,
+} from "./clock-bounds.ts";
+import { createOwnerDecision, type OwnerDecision } from "./owner-decision.ts";
+import { createOwnerDecisionVerifier } from "./owner-verification.ts";
+
+export const scope = {
+  deploymentId: "10000000-0000-0000-0000-000000000001",
+  companyId: "20000000-0000-0000-0000-000000000002",
+  purpose: "document-seal",
+} as const;
+let operationSequence = 0;
+const attemptId = "40000000-0000-0000-0000-000000000004";
+export const supervisorEpoch = "50000000-0000-0000-0000-000000000005";
+export const startSeconds = 1_800_000_000n;
+export const second = 1_000_000_000n;
+export const start = startSeconds * second;
+export const end = start + 60n * second;
+export const now = start + 10n * second;
+export const pin = "a".repeat(64);
+export const previousPin = "9".repeat(64);
+export const previousKey = "8".repeat(64);
+type CandidateEvidence = NonNullable<CertificateChangeEvidence["candidate"]>;
+type Material = CandidateEvidence["approved"]["material"];
+const material: Material = {
+  leafPinSha256: pin,
+  bundleSha256: "b".repeat(64),
+  certificateSetSha256: "c".repeat(64),
+  qualificationReportSha256: "d".repeat(64),
+  keyIdentitySha256: "e".repeat(64),
+  runtimeSha256: "f".repeat(64),
+  policySha256: "1".repeat(64),
+  sealProfile: "pdf-seal-v1",
+  revocationStatus: "clear",
+  windows: [
+    { notBeforeSeconds: startSeconds, notAfterSeconds: startSeconds + 100n },
+    {
+      notBeforeSeconds: startSeconds - 1n,
+      notAfterSeconds: startSeconds + 150n,
+    },
+  ],
+};
+const activationFields = {
+  leafPinSha256: pin,
+  bundleSha256: material.bundleSha256,
+  certificateSetSha256: material.certificateSetSha256,
+  qualificationReportSha256: material.qualificationReportSha256,
+  sealProfile: material.sealProfile,
+  candidateExpiresAtMs: "1800000100000",
+};
+const genesis: CertificateCheckpoint = {
+  scope,
+  generation: "0",
+  recordSha256: "2".repeat(64),
+  active: null,
+  lastDeactivation: null,
+  lastRevocationGeneration: null,
+};
+const first: CertificateCheckpoint = {
+  ...genesis,
+  generation: "1",
+  recordSha256: "3".repeat(64),
+  active: {
+    version: "1",
+    leafPinSha256: previousPin,
+    keyIdentitySha256: previousKey,
+    status: "active",
+  },
+};
+const service: SigningClockPolicy = {
+  clockId: "service",
+  continuityId: "service-boot",
+  referenceId: "reference",
+  maxReferenceAgeNs: second,
+  maxUncertaintyNs: 10n,
+  maxCounterSkewNs: 0n,
+  maxDriftPpb: 0n,
+};
+const issuer: SigningClockPolicy = {
+  ...service,
+  clockId: "issuer",
+  continuityId: "issuer-boot",
+};
+const pairPolicy: IssuerClockPolicy = {
+  service,
+  issuer,
+  observerId: "observer",
+  observerContinuityId: "observer-boot",
+  maxObservationAgeNs: 100n,
+  observerMaxDriftPpb: 0n,
+  relation: "service-then-issuer",
+};
+
+export function sample(
+  policy: SigningClockPolicy,
+  utcNs: bigint,
+  progress = 0n,
+): SigningClockSample {
+  const qualified = {
+    clockId: policy.clockId,
+    continuityId: policy.continuityId,
+    utcNs: utcNs - 100n,
+    elapsedNs: 100n + progress,
+    elapsedErrorNs: 0n,
+    monotonicNs: 100n + progress,
+    captureErrorNs: 0n,
+  };
+  return {
+    referenceId: "reference",
+    referenceObservedAtNs: 90n + progress,
+    referenceErrorNs: 0n,
+    qualified,
+    current: {
+      ...qualified,
+      utcNs,
+      elapsedNs: 200n + progress,
+      monotonicNs: 200n + progress,
+    },
+  };
+}
+
+export function paired(
+  utcNs: bigint,
+  observerProgress = 1_000n,
+  serviceProgress = observerProgress,
+  issuerProgress = observerProgress,
+) {
+  function capture(offset: bigint) {
+    const elapsed = observerProgress + offset;
+    return { earliestElapsedNs: elapsed, latestElapsedNs: elapsed };
+  }
+  return {
+    observerId: "observer",
+    observerContinuityId: "observer-boot",
+    serviceCapture: capture(10n),
+    issuerCapture: capture(20n),
+    comparisonCapture: capture(30n),
+    service: sample(service, utcNs, serviceProgress),
+    issuer: sample(issuer, utcNs + 10n, issuerProgress),
+  };
+}
+
+export function requireFixture<T>(result: T | null | undefined): T {
+  if (result == null) {
+    throw new Error("Fixture was denied.");
+  }
+  return result;
+}
+
+function createSyntheticOwner() {
+  try {
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    const ownerPublicKeySpkiDer = publicKey.export({
+      format: "der",
+      type: "spki",
+    });
+    const ownerKeySha256 = createHash("sha256")
+      .update(ownerPublicKeySpkiDer)
+      .digest("hex");
+    const identity = {
+      ...scope,
+      ownerId: "fixture_owner",
+      approvalProfile: "ed25519-software-v1",
+    };
+    const verifier = requireFixture(
+      createOwnerDecisionVerifier({ ...identity, ownerPublicKeySpkiDer }),
+    );
+    return { identity, privateKey, ownerKeySha256, verifier };
+  } catch {
+    throw new Error("Synthetic owner fixture failed.");
+  }
+}
+
+const owner = createSyntheticOwner();
+
+export function verified(
+  fields: Record<string, string>,
+  state: CertificateCheckpoint,
+) {
+  try {
+    const { identity, privateKey, ownerKeySha256, verifier } = owner;
+    const suffix = (++operationSequence).toString(16).padStart(12, "0");
+    const record = createOwnerDecision({
+      ...identity,
+      domain: "opencharter:document-seal:owner-decision",
+      formatVersion: "1",
+      ownerKeySha256,
+      operationId: `30000000-0000-4000-8000-${suffix}`,
+      expectedGeneration: state.generation,
+      nextGeneration: (BigInt(state.generation) + 1n).toString(),
+      decidedAtMs: "1800000001000",
+      notBeforeMs: "1800000000000",
+      notAfterMs: "1800000060000",
+      ...fields,
+    });
+    const bytes = Buffer.from(record.canonicalText, "ascii");
+    return requireFixture(verifier(bytes, sign(null, bytes, privateKey)));
+  } catch {
+    throw new Error("Synthetic owner fixture failed.");
+  }
+}
+
+function historicalTarget(
+  decision: OwnerDecision,
+  predecessor: CertificateCheckpoint,
+  predecessorSha256: string,
+): CertificateChangeEvidence["target"] {
+  if (!("targetVersion" in decision)) {
+    return null;
+  }
+  const certificate =
+    predecessor.active?.version === decision.targetVersion
+      ? predecessor.active
+      : {
+          version: decision.targetVersion,
+          leafPinSha256: previousPin,
+          keyIdentitySha256: previousKey,
+          status: "retired" as const,
+        };
+  return {
+    scope,
+    certificate,
+    independentTargetSha256: certificateChangeCommitment("historical-target", {
+      scope,
+      predecessorSha256,
+      certificate,
+    }),
+  };
+}
+
+export function fixture(
+  fields: Record<string, string>,
+  predecessor: CertificateCheckpoint,
+  qualifiedMaterial = material,
+) {
+  const record = verified(fields, predecessor);
+  const decisionSha256 = createHash("sha256")
+    .update(record.canonicalText)
+    .digest("hex");
+  const checkpointSha256 = certificateChangeCommitment(
+    "checkpoint",
+    predecessor,
+  );
+  const liveTransition = { scope, attemptId, supervisorEpoch };
+  const selecting = "leafPinSha256" in record.decision;
+  const bundleVersion = "60000000-0000-0000-0000-000000000006";
+  const secretVersion = "70000000-0000-0000-0000-000000000007";
+  const boundCandidate = selecting
+    ? {
+        materialSha256: certificateChangeCommitment(
+          "material",
+          qualifiedMaterial,
+        ),
+        keyIdentitySha256: qualifiedMaterial.keyIdentitySha256,
+        bundleVersion,
+        secretVersion,
+      }
+    : null;
+  const bindingSha256 = certificateChangeCommitment("transition-binding", {
+    ...liveTransition,
+    operationId: record.decision.operationId,
+    decisionSha256,
+    predecessorSha256: checkpointSha256,
+    nextGeneration: record.decision.nextGeneration,
+    candidate: boundCandidate,
+  });
+  const evidence: CertificateChangeEvidence = {
+    primary: structuredClone(predecessor),
+    checkpoint: structuredClone(predecessor),
+    journal: {
+      phase: "pending",
+      bindingSha256,
+      reservation: boundCandidate
+        ? {
+            deploymentId: scope.deploymentId,
+            keyIdentitySha256: qualifiedMaterial.keyIdentitySha256,
+            bindingSha256,
+          }
+        : null,
+    },
+    priorOperation: { state: "absent" },
+    liveTransition,
+    incident: {
+      scope,
+      checkpointSha256,
+      resolvedRevocationGeneration: predecessor.lastRevocationGeneration,
+      latchedDecisionSha256: null,
+    },
+    target: historicalTarget(record.decision, predecessor, checkpointSha256),
+    candidate: selecting
+      ? {
+          approved: {
+            scope,
+            material: structuredClone(qualifiedMaterial),
+            qualifiedAtMs: 1_800_000_000_000n,
+          },
+          staged: {
+            scope,
+            material: structuredClone(qualifiedMaterial),
+            bundleVersion,
+            secretVersion,
+          },
+          policy: {
+            runtimeSha256: qualifiedMaterial.runtimeSha256,
+            policySha256: qualifiedMaterial.policySha256,
+            maxQualificationAgeNs: second,
+          },
+          registration: {
+            deploymentId: scope.deploymentId,
+            keyIdentitySha256: qualifiedMaterial.keyIdentitySha256,
+            primary: "unassigned",
+            independent: "unassigned",
+          },
+        }
+      : null,
+    clock: selecting
+      ? { policy: pairPolicy, evidence: paired(now) }
+      : { policy: service, evidence: sample(service, now) },
+  };
+  const staged: StagedRequalification | undefined = selecting
+    ? {
+        bindingSha256,
+        material: structuredClone(qualifiedMaterial),
+        outcome: "qualified",
+        clocks: paired(now - 1_000n, 0n),
+      }
+    : undefined;
+  return { record, evidence, staged, decisionSha256, checkpointSha256 };
+}
+
+export const setup = {
+  ...activationFields,
+  operation: "setup",
+  reason: "initial-setup",
+};
+export const replace = {
+  ...activationFields,
+  operation: "replace",
+  reason: "planned-rotation",
+  replacedVersion: "1",
+};
+export const reactivate = {
+  ...activationFields,
+  operation: "reactivate",
+  reason: "resume-issuance",
+};
+const target = { targetVersion: "1", targetLeafPinSha256: previousPin };
+export const retire = {
+  ...target,
+  operation: "retire",
+  reason: "service-closure",
+};
+export const revoke = {
+  ...target,
+  operation: "revoke",
+  reason: "suspected-compromise",
+};

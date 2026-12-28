@@ -7,62 +7,33 @@ import {
   snapshotChangeEvidence,
   stagedRequalification,
   type CertificateChangeEvidence,
-  type CertificateChangeReceipt,
   type CertificateCheckpoint,
 } from "./certificate-change-evidence.ts";
-import { checkControlClock, checkIssuerClocks } from "./clock-bounds.ts";
+import {
+  certificateTransition,
+  checkpointHash,
+  coherentCheckpoint,
+  matchesReceipt,
+  sameScope,
+  selectionAllowed,
+  targetAllowed,
+  type Target,
+} from "./certificate-change-history.ts";
+import {
+  checkControlClock,
+  checkIssuerClockSequence,
+  checkIssuerClocks,
+} from "./clock-bounds.ts";
 import type { OwnerDecision } from "./owner-decision.ts";
 import { isVerifiedOwnerDecision } from "./owner-verification.ts";
 
 type Candidate = NonNullable<CertificateChangeEvidence["candidate"]>;
 type CandidateDecision = Extract<OwnerDecision, { leafPinSha256: string }>;
-type Target = NonNullable<CertificateChangeEvidence["target"]>["certificate"];
 
 function requireChange(condition: boolean): asserts condition {
   if (!condition) {
     throw new Error("Certificate change denied.");
   }
-}
-
-function sameScope(
-  left: CertificateCheckpoint["scope"],
-  right: CertificateCheckpoint["scope"],
-) {
-  return (
-    left.deploymentId === right.deploymentId &&
-    left.companyId === right.companyId &&
-    left.purpose === right.purpose
-  );
-}
-
-function coherentCheckpoint(state: CertificateCheckpoint) {
-  const generation = BigInt(state.generation);
-  const { active, lastDeactivation, lastRevocationGeneration } = state;
-  const revocation = BigInt(lastRevocationGeneration ?? "0");
-  if (generation === 0n) {
-    return !active && !lastDeactivation && !lastRevocationGeneration;
-  }
-  if (
-    revocation > generation ||
-    (active && BigInt(active.version) > generation) ||
-    (!active && !lastDeactivation)
-  ) {
-    return false;
-  }
-  if (!lastDeactivation) {
-    return true;
-  }
-  const deactivation = BigInt(lastDeactivation.generation);
-  return (
-    BigInt(lastDeactivation.certificateVersion) < deactivation &&
-    deactivation <= generation &&
-    (!active || BigInt(active.version) > deactivation) &&
-    (lastDeactivation.cause !== "revocation" || revocation >= deactivation)
-  );
-}
-
-function checkpointHash(state: CertificateCheckpoint) {
-  return certificateChangeCommitment("checkpoint", state);
 }
 
 function freeze<T>(value: T): Readonly<T> {
@@ -73,33 +44,6 @@ function freeze<T>(value: T): Readonly<T> {
     Object.freeze(value);
   }
   return value;
-}
-
-function replay(
-  decision: OwnerDecision,
-  decisionSha256: string,
-  tip: CertificateCheckpoint,
-  receipt: CertificateChangeReceipt,
-  independentReceiptSha256: string,
-) {
-  const { predecessor, successor } = receipt;
-  requireChange(
-    receipt.operationId === decision.operationId &&
-      receipt.decisionSha256 === decisionSha256 &&
-      receipt.transitionSha256 === successor.recordSha256 &&
-      sameScope(predecessor.scope, decision) &&
-      sameScope(successor.scope, decision) &&
-      coherentCheckpoint(predecessor) &&
-      coherentCheckpoint(successor) &&
-      predecessor.generation === decision.expectedGeneration &&
-      successor.generation === decision.nextGeneration &&
-      BigInt(successor.generation) <= BigInt(tip.generation) &&
-      (successor.generation !== tip.generation ||
-        checkpointHash(successor) === checkpointHash(tip)) &&
-      certificateChangeCommitment("receipt", receipt) ===
-        independentReceiptSha256,
-  );
-  return freeze({ kind: "receipt" as const, receipt });
 }
 
 function checkCandidate(decision: CandidateDecision, evidence: Candidate) {
@@ -148,7 +92,6 @@ function checkTarget(
 ): Target {
   requireChange(evidence !== null && sameScope(evidence.scope, decision));
   const { certificate } = evidence;
-  const { active } = predecessor;
   requireChange(
     evidence.independentTargetSha256 ===
       certificateChangeCommitment("historical-target", {
@@ -156,15 +99,7 @@ function checkTarget(
         predecessorSha256,
         certificate,
       }) &&
-      certificate.version === decision.targetVersion &&
-      certificate.leafPinSha256 === decision.targetLeafPinSha256 &&
-      certificate.status !== "revoked" &&
-      (certificate.status === "active"
-        ? active?.version === certificate.version &&
-          active.leafPinSha256 === certificate.leafPinSha256 &&
-          active.keyIdentitySha256 === certificate.keyIdentitySha256
-        : active?.version !== certificate.version) &&
-      (decision.operation === "revoke" || certificate.status === "active"),
+      targetAllowed(decision, predecessor, certificate),
   );
   return certificate;
 }
@@ -193,14 +128,15 @@ function prepare(record: unknown, input: unknown) {
   );
 
   if (priorOperation.state === "committed") {
-    requireChange(journal.phase === "idle");
-    return replay(
-      decision,
-      decisionSha256,
-      predecessor,
-      priorOperation.primaryReceipt,
-      priorOperation.independentReceiptSha256,
+    const { primaryReceipt } = priorOperation;
+    requireChange(
+      journal.phase === "idle" &&
+        priorOperation.checkpointSha256 === predecessorSha256 &&
+        certificateChangeCommitment("receipt", primaryReceipt) ===
+          priorOperation.independentReceiptSha256 &&
+        matchesReceipt(decision, decisionSha256, predecessor, primaryReceipt),
     );
+    return freeze({ kind: "receipt" as const, receipt: primaryReceipt });
   }
 
   requireChange(
@@ -223,21 +159,18 @@ function prepare(record: unknown, input: unknown) {
     notBeforeMs: decision.notBeforeMs,
     notAfterMs: decision.notAfterMs,
   };
-  const { active, lastDeactivation } = predecessor;
   let target: Target | null = null;
   let candidateBinding: ReturnType<typeof checkCandidate> | null = null;
   if ("leafPinSha256" in decision) {
     requireChange(evidence.candidate !== null && evidence.target === null);
     requireChange(
-      decision.operation === "setup" ||
-        (decision.operation === "replace"
-          ? active?.version === decision.replacedVersion
-          : active === null && lastDeactivation !== null),
+      selectionAllowed(
+        decision,
+        predecessor,
+        evidence.candidate.approved.material,
+      ),
     );
     candidateBinding = checkCandidate(decision, evidence.candidate);
-    requireChange(
-      candidateBinding.keyIdentitySha256 !== active?.keyIdentitySha256,
-    );
   } else {
     requireChange(evidence.candidate === null);
     target = checkTarget(
@@ -257,7 +190,6 @@ function prepare(record: unknown, input: unknown) {
     candidate: candidateBinding,
   });
   requireChange(journal.bindingSha256 === bindingSha256);
-  let current: ReturnType<typeof checkIssuerClocks> | null = null;
   if (candidateBinding !== null && evidence.candidate !== null) {
     requireChange(
       journal.reservation?.deploymentId === decision.deploymentId &&
@@ -265,7 +197,7 @@ function prepare(record: unknown, input: unknown) {
           candidateBinding.keyIdentitySha256 &&
         journal.reservation.bindingSha256 === bindingSha256,
     );
-    current = checkIssuerClocks(
+    checkIssuerClocks(
       clock.policy,
       clock.evidence,
       window,
@@ -283,7 +215,6 @@ function prepare(record: unknown, input: unknown) {
     decision,
     target,
     candidate: evidence.candidate,
-    current,
     window,
     clock,
   };
@@ -313,17 +244,17 @@ function checkRequalification(
     return null;
   }
 
-  const { candidate, current, window, clock } = prepared;
-  requireChange(current !== null);
+  const { candidate, window, clock } = prepared;
   const result = stagedRequalification.parse(snapshotChangeEvidence(input));
   requireChange(
     result.bindingSha256 === prepared.bindingSha256 &&
       certificateChangeCommitment("material", result.material) ===
         certificateChangeCommitment("material", candidate.approved.material),
   );
-  const qualified = checkIssuerClocks(
+  const { earlier: qualified, later: current } = checkIssuerClockSequence(
     clock.policy,
     result.clocks,
+    clock.evidence,
     window,
     result.material.windows,
   );
@@ -353,48 +284,17 @@ function propose(
         status: "active" as const,
       }
     : null;
-  const previous =
-    decision.operation === "replace" ? predecessor.active : target;
-  const revoked = decision.operation === "revoke";
-  const historical = previous
-    ? {
-        ...previous,
-        status: revoked ? ("revoked" as const) : ("retired" as const),
-      }
-    : null;
-  const deactivate = target?.status === "active";
-  const successorState = {
-    scope: predecessor.scope,
-    generation,
-    active: selected ?? (deactivate ? null : predecessor.active),
-    lastDeactivation: deactivate
-      ? {
-          generation,
-          certificateVersion: target.version,
-          cause: revoked ? ("revocation" as const) : ("retirement" as const),
-        }
-      : predecessor.lastDeactivation,
-    lastRevocationGeneration: revoked
-      ? generation
-      : predecessor.lastRevocationGeneration,
-  };
-  const change = {
-    operationId: decision.operationId,
-    operation: decision.operation,
-    bindingSha256: prepared.bindingSha256,
-    requalificationSha256,
-    predecessor,
-    historical,
-    selected,
-  };
-  const successor = {
-    ...successorState,
-    recordSha256: certificateChangeCommitment("history", {
-      ...change,
-      successor: successorState,
-    }),
-  };
-  return freeze({ kind: "proposal" as const, ...change, successor });
+  return freeze({
+    kind: "proposal" as const,
+    ...certificateTransition(
+      decision,
+      predecessor,
+      target,
+      selected,
+      prepared.bindingSha256,
+      requalificationSha256,
+    ),
+  });
 }
 
 /** Recompute preflight from fresh evidence and propose an inert locked change. */

@@ -57,6 +57,9 @@ const receipt = z.strictObject({
   operationId: uuid,
   decisionSha256: sha256,
   transitionSha256: sha256,
+  bindingSha256: sha256,
+  requalificationSha256: sha256.nullable(),
+  historical: historicalCertificate.nullable(),
   predecessor: checkpoint,
   successor: checkpoint,
 });
@@ -129,6 +132,7 @@ export const changeEvidence = z.strictObject({
       state: z.literal("committed"),
       primaryReceipt: receipt,
       independentReceiptSha256: sha256,
+      checkpointSha256: sha256,
     }),
   ]),
   liveTransition: z

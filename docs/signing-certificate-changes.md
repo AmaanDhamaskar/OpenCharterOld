@@ -44,8 +44,11 @@ contract and discard the CMS bytes. Associate the authenticated result with the 
 binding and independently observed time of requalification. At locked acceptance compare
 the exact result, repeat the preflight checks with fresh measurements and require the
 entire requalification interval to precede acceptance and remain within the configured
-age bound. Treat disagreement, missing evidence, expiry and uncertain outcomes as
-denials.
+age bound. Check the elapsed progress between captures in one service, issuer and
+observer continuity epoch. The local counters, observer brackets and UTC readings must
+agree within their qualified drift and measurement bounds. Keep each full uncertainty
+interval for the time-window and age checks. Treat disagreement, missing evidence,
+expiry and uncertain outcomes as denials.
 
 ## State proposals and replay
 
@@ -58,7 +61,12 @@ revoked, clears the selection when it targets the active version and preserves a
 different active selection. The latest revocation remains recorded until later state
 and incident evidence can establish its resolution. Every accepted change consumes one
 generation. Historical certificate versions and material remain available for protected
-verification of previous exports.
+verification of previous exports. Without a new selection or deactivation, a newer
+generation must record an inactive-target revocation at that generation. Deactivation
+and revocation markers must agree with the selected certificate and history generations.
+A version recorded as deactivated by revocation cannot be presented as retired.
+A candidate or inactive target must have a different leaf pin and key identity from
+the current selection.
 
 The proposal binds the entire predecessor and successor checkpoints, the bounded
 selection and status changes, the pending transition and any staged requalification.
@@ -68,10 +76,14 @@ the exact signed ASCII bytes. These digests identify evidence for comparison and
 authentication by the adapters that supply it.
 
 For replay, compare the exact protected primary receipt with its independently retained
-commitment. Bind the operation ID, canonical decision digest, both scoped checkpoints and
-the committed transition. Require a confirmed current checkpoint and a reconciled
-journal. Historical receipts can be recovered after the original approval window or a
-later change, and return only that same receipt. Conflict on the operation ID fails.
+commitment. The independent lookup binds the receipt to the exact confirmed current
+checkpoint. Reconstruct the history commitment from the stored predecessor,
+transition binding, requalification commitment, selected certificate and historical
+status change. Check those facts against the signed operation, candidate leaf or
+exact target, and generation. Compare the successor to the current checkpoint or
+its compatible later selection and history markers. Historical receipts can be
+recovered after the original approval window or a later change once the journal
+is reconciled. Conflict on the operation ID fails.
 An armed commit with an unknown outcome blocks even when a restored primary matches the
 preceding checkpoint or has no operation row. Reconcile the original commit or obtain
 durable definitive abort evidence before proceeding. The helper never releases a
