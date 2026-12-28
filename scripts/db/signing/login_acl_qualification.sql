@@ -31,7 +31,7 @@ begin
     select c.oid::regclass as relation_name, a.attname
     from pg_attribute a
     join pg_class c on c.oid = a.attrelid
-    where c.relnamespace = 'pg_catalog'::regnamespace and a.attnum > 0 and not a.attisdropped
+    where c.relnamespace = 'pg_catalog'::regnamespace and a.attnum <> 0 and not a.attisdropped
       and exists (select 1 from aclexplode(a.attacl) acl where acl.grantee = 0)
   loop
     execute format('revoke all (%I) on table %s from public',
@@ -185,6 +185,9 @@ begin
     when 39 then
       alter table oc_t122_commands.private_rows set schema oc_t122_test;
       grant update (marker) on oc_t122_test.private_rows to oc_t122_effect;
+    when 40 then
+      alter table oc_t122_commands.private_rows set schema oc_t122_test;
+      grant select (ctid) on oc_t122_test.private_rows to oc_t122_member;
     else
       raise exception 'Invalid signing login ACL fixture case';
   end case;

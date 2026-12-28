@@ -170,7 +170,7 @@ begin
         from pg_attribute a
         join pg_class c on c.oid = a.attrelid
         where c.relkind in ('r', 'p', 'v', 'm', 'f')
-          and a.attnum > 0 and not a.attisdropped and a.attacl is not null
+          and a.attnum <> 0 and not a.attisdropped and a.attacl is not null
       )
       select 1
       from object_acls o
