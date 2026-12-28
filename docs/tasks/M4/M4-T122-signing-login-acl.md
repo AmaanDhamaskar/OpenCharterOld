@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T122-signing-login-acl |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T102, T109 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 75a7041. Fix 1. Require unconditional pg_catalog ACL checks and verify client manifest handling with synthetic inputs and fixed messages.
 
 - in_review — PR #521 at 903e820. Hosted run 52279146136 passed. Independent review assigned. Fix 1. Check the three new catalog controls and wrapper smoke test.
+
+- changes_requested — Round 2 on PR #521. Require the explicit signing routine allowlist regardless of schema USAGE, including indirect cast implementations.
