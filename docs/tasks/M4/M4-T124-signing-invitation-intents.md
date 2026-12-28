@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Commit every new initial invitation operation with the positive decision and journal evidence in migration 05470. No dispatch or runtime grants.
 
 - in_review — PR #502 at fac1708. Hosted run 52202383134 passed. Independent review assigned. Review atomic intent creation, history, tenant isolation and shared lock order under T95 and T98.
+
+- in_review — APPROVE. Hosted run 52202383134 passed. Round 1 approved. Initial intents commit atomically with positive decisions. No dispatch authority. The consent link has a redundant unique index.
