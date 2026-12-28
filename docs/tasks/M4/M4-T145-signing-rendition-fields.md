@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T145-signing-rendition-fields |
 | Base | milestone/M4 |
 | Depends on | T16, T29, T71, T79, T84, T85, T130, T134, T144 |
@@ -63,3 +63,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #539 at 8d29518. Hosted run 52366515146 passed. Independent review assigned. Round 3 checks keyed collection equivalence, ordered slots and original T16 freshness.
 
 - in_review — APPROVE. Hosted run 52366515146 passed. Round 3 approved. Checked complete reopened sets match T79 keyed contents and preserve ordered slots and the exact T16 review.
+
+- done — PR #539 squash-merged at 12dcff1. Round 3 approved. Checked complete reopened sets match T79 keyed contents and preserve ordered slots and the exact T16 review.
