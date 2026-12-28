@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T97-sealed-submission-storage-frame |
 | Base | milestone/M4 |
 | Depends on | T30, T69, T96 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Keep the service limited to opaque, bounded authenticated ciphertext records.
 
 - in_progress — Encode and verify bounded encrypted T96 records against independently bound receipt facts. Keep service code independent of signer secrets.
+
+- in_review — PR #510 at 14e3726. Hosted run 52223903420 passed. Independent review assigned. Review exact pair verification, fixed lengths and digests before browser authentication.
