@@ -15,12 +15,11 @@ import {
 } from "./certificate-change-history.ts";
 import { createOwnerDecision } from "./owner-decision.ts";
 
-const historyBatch = z
-  .array(
-    z.strictObject({ decision: z.unknown(), receipt: certificateChangeReceipt }),
-  )
-  .min(1)
-  .max(8);
+const historyLink = z.strictObject({
+  decision: z.unknown(),
+  receipt: certificateChangeReceipt,
+});
+const historyBatch = z.array(historyLink).min(1).max(8);
 
 declare const receiptAncestry: unique symbol;
 type ReceiptAncestry = { readonly [receiptAncestry]: true };

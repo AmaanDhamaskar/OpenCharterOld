@@ -384,10 +384,9 @@ describe("certificate change evidence", () => {
     const retired = proposal(retiring);
     const receipt = receiptFor(pending, committed);
     const evidence = replayEvidence(retired.successor, receipt);
+    const links = [historyLink(retiring, retired)];
     const ancestry = requireFixture(
-      advanceReceiptAncestry(committed.successor, [
-        historyLink(retiring, retired),
-      ]),
+      advanceReceiptAncestry(committed.successor, links),
     );
     denied(preflightCertificateChange(pending.record, evidence));
     expect(
