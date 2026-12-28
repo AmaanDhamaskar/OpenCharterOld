@@ -1,0 +1,298 @@
+# Standard PDF inspector release qualification
+
+[ADR 0075](decisions/0075-pdf-inspector-release-path.md) proposes direct
+inspection with **qpdf 12.4.4** for standard signing and secure send. The
+T61 admission, T94/T99 private frame, T75 independent agreement and T114
+renderer evidence remain mandatory. The current T73/T74 toolchain is for
+private synthetic fixtures only. This plan adds no settings or executable
+behavior and grants no release or activation authority.
+
+## Pillow remediation and provenance
+
+The 2026-12-28 [hosted T82 record check](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52209705456/job/161450509080)
+reported stable Pillow **13.0.0**, GHSA-rr9w-vmjp-9cg9/CVE-2026-137940 with
+13.0.0 as the last affected version and no published fixed version, and
+matching PyPI filename, size, URL and SHA-256 for both native locks.
+Debian reported trixie `11.1.0-5+deb13u4` and trixie-security
+`11.1.0-5+deb13u3` as vulnerable. Canonical reported no fixed package.
+The [first PR record check](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52238590175/job/161542603332)
+confirmed the advisory, distribution statuses and both wheel identities.
+Its final upstream release lookup was unavailable. The upstream release
+API checked separately still identifies 13.0.0 as the latest stable release.
+
+The same-head record check for PR #514 and its December 28 rerun were the
+latest hosted checks when this plan was updated. The PR reports that the
+same-head check still found Pillow 13.0.0 affected, confirmed both wheel
+identities and found no published fixed version. That job could not reach
+Canonical's OSV record. The hosted advisory step is best effort and can
+succeed with an unavailable source.
+[Same-head record check](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52238925205/job/161543667225) ·
+[December 28 rerun](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52238925205/job/161550085782) ·
+[PR #514](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/514)
+
+A separate check of Canonical's official OSV record confirmed that its
+Pillow entries have no fixed package version.
+[Canonical OSV record](https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/osv/cve/2026/UBUNTU-CVE-2026-137940.json)
+
+The public check runs on x86-64 and covers the metadata for both architectures.
+The [native inspector run](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52209705456)
+passed on both architectures, including denial of release staging with the
+locked wheels. The metadata check is advisory and cannot grant staging approval.
+
+[Pillow latest release](https://api.github.com/repos/python-pillow/Pillow/releases/latest) ·
+[Reviewed advisory JSON](https://raw.githubusercontent.com/github/advisory-database/main/advisories/github-reviewed/2026/12/GHSA-rr9w-vmjp-9cg9/GHSA-rr9w-vmjp-9cg9.json) ·
+[PyPI 13.0.0 files](https://pypi.org/pypi/pillow/13.0.0/json) ·
+[Debian CVE record](https://security-tracker.debian.org/tracker/CVE-2026-137940) ·
+[T82 check implementation](../scripts/signing/pdf_inspector_release_records.py)
+
+The affected wheels use the standard `cp314-cp314` ABI with the common
+`manylinux_2_28` glibc baseline. The target interpreter is CPython 3.14.11.
+These are the exact synthetic pins and mandatory release denial inputs.
+
+| Native target | Pillow 13.0.0 wheel | SHA-256 |
+| --- | --- | --- |
+| x86-64 | `pillow-13.0.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl` | `e91c2b1cbeae768c98752e67e717e283d68dae45717b41f2d91eaee648e37b7d` |
+| arm64 | `pillow-13.0.0-cp314-cp314-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl` | `5933fcea5a5ba64c686f55c886a115cbfd92f2900460784a1e79909fdbafd7b6` |
+
+If support changes, a separate upgrade would need explicit upstream or
+distribution remediation tied to both exact native binaries, including their
+source revisions and patches, artifact digests or signed provenance, standard
+CPython ABI, minimum glibc and complete loaded library sets. A free-threaded,
+musl or distribution package for a different interpreter needs a separate
+runtime lock and qualification. Re-run both native lanes, verify installed
+origins and bundled inventories, and deny the previous affected builds.
+[Wheel lock](../scripts/signing/pdf_inspector_pins.py) ·
+[T82 deployment decision](decisions/0055-signing-inspector-dependency-update.md)
+
+## Native inputs and licences
+
+Use the T74 `libqpdf.so.30.4.4` and `libqpdf.so.30` link from the native
+upstream ZIP/AppImage pairing, with headers from the matching qpdf 12.4.4
+release source. Link the AGPL-3.0-or-later adapter against the public C++17
+interface, and qualify the exact compiler, C++ runtime, symbols and loaded
+objects on each native target. Pin the adapter build, its signed distribution
+inputs and final binary or image digests during implementation. Require the
+actual SONAME, runtime version and mapping to agree with these artifacts.
+The pikepdf wheel's private qpdf library belongs to the synthetic runtime.
+
+| Upstream v12.4.4 artifact | SHA-256 |
+| --- | --- |
+| `qpdf-12.4.4.tar.gz` | `a01a144904e591f075ffb9e9e559efb52996279badd88ac46d662d3bbc5e36ef` |
+| `qpdf-12.4.4.sha256` | `96e75ecd6fbba83727de87a19138163a5247d3f9ad83d13f6003644890278e52` |
+| `qpdf-12.4.4.sha256.sigstore` | `23fcfccccfe8cca234233bb34ca19d22a1c082a11c910fcf927bb137279b4855` |
+| `qpdf-12.4.4-bin-linux-x86_64.zip` | `97a6a97d983827e9e89694b02936c41bd832af0646a7dd0058825cb4f6da4f04` |
+| `qpdf-12.4.4-bin-linux-aarch64.zip` | `4c727247c38776f1ba154322542e6c5f6b083a3dbfcbf61863d7fd3b570e328c` |
+| `qpdf-12.4.4-x86_64.AppImage` | `5f86501504079ce9dd3b63bbb8ad95a24a51e6b4bbb5760a98accd32811d3ab3` |
+| `qpdf-12.4.4-aarch64.AppImage` | `bd7a2db661f3c5f03b9eb2828bdfd44cfbb885ca87cc642d1091eb33c2ee8b12` |
+
+The upstream latest stable release record identifies v12.4.4 and publishes
+these digests. Verify the source tarball's GPG signature and the checksum
+manifest's Sigstore bundle when qualifying release inputs. The release
+notes identify `ejb@ql.org` as signer. Upstream documents its GitHub OAuth
+issuer and the release GPG key fingerprint.
+The T74 lock also verifies ZIP members against the pinned companion AppImage
+and matches the bundled libraries' ELF build IDs against native packages in
+the signed Ubuntu Jammy 20261220T230000Z snapshot.
+[Release artifact records](https://api.github.com/repos/qpdf/qpdf/releases/tags/v12.4.4) ·
+[Release files and signatures](https://github.com/qpdf/qpdf/releases/tag/v12.4.4) ·
+[Upstream signature verification](https://github.com/qpdf/qpdf/blob/v12.4.4/README.md#verifying-distributions) ·
+[Upstream C++ requirements and linkage](https://github.com/qpdf/qpdf/blob/v12.4.4/README.md#prerequisites) ·
+[T74 input and package lock](../scripts/signing/pdf_renderer_inputs.py) ·
+[Native library and source package inventory](signing-renderer-runtime.md#qpdf-native-bundle)
+
+Retain qpdf's Apache-2.0 licence, NOTICE and bundled attributions. The signed
+Jammy package inventory maps libffi, GnuTLS, Nettle/Hogweed, libidn2,
+libjpeg-turbo, p11-kit, libtasn1 and libunistring to exact source revisions and
+per-file terms. Obtain those sources and patches, retain copyright and licence
+texts, and meet the applicable LGPL corresponding-source, replacement and
+debugging/reverse-engineering conditions. Verify the actual native closure,
+including base glibc, zlib, libgcc and libstdc++ and the applicable GCC Runtime
+Library Exception. Treat an unmatched component, source, licence or unsupported
+build as a release denial.
+
+Build the candidate renderer from the signed T74 Debian trixie snapshot and
+the pinned native base. Preserve Poppler `25.03.0-5+deb13u4`, Fontconfig
+`2.15.0-2.3`, URW `20200910-8` and poppler-data `0.4.12-1` as the T114
+comparison baseline. Check current security support for every package at
+qualification. Preserve the Poppler utility's GPL terms, corresponding source
+and build material, Fontconfig and mapping data notices and URW's font
+embedding exception. If newer inputs are needed, bind the complete signed
+builds and rerun the T74 and T114 evidence for those builds.
+[Renderer input provenance](signing-renderer-runtime.md#inputs-and-notices) ·
+[T114 licence and distribution review](signing-renderer-facts.md#licences-and-distribution)
+
+Keep the T73 Python, pikepdf, Pillow, lxml and packaging wheelhouse and T74
+synthetic images out of release build contexts, intermediate distributed
+layers, caches and artifacts. The candidate uses none of those third-party
+Python wheels. A standard-library renderer supervisor, if retained, still
+needs independently pinned interpreter and system library provenance. Require
+a complete positive manifest for each image and for all loaded components.
+Deny Pillow/PIL, the affected artifact digests and the synthetic stages and
+dependencies in both release images. Apply this to every layer and the final
+filesystem. Preserve T82's existing negative preflight independently.
+
+## Agreement on the exact input
+
+The trusted isolated job owns the authenticated reviewed slot, document
+version, immutable T61 snapshot, ordinal, document count and budgets. Bind
+T94/T99 and every subsequent stage to that same slot and same bytes on private
+descriptors. The source digest is a comparison inside the authenticated
+handoff. An untrusted request cannot supply or select the expected facts,
+renderer profile, input path, command or evidence. Read one frame at a time
+and release its memory before requesting the next.
+[T61 admission](signing-source-admission.md) ·
+[T94/T99 version 1 and limits](signing-inspector-handoff.md)
+
+| Step | Independent evidence and required decision |
+| --- | --- |
+| 1. T61 admission | Keep admission of the complete ordered source set, including the T29 identity and size projection, static structures, geometry, resource, decoded stream and drawing limits. Retain only complete success on the same immutable snapshots. T94's bounded replay uses those snapshots and the original slot order. |
+| 2. T94/T99 frame | Preserve exact header, version, reserved field, lengths, source digest, root, ordered object IDs, byte-name table, stream roles and facts, page and resource records. Bound sections and counts before allocating, enforce canonical encodings, every reference, enum, length and geometry constraint, exact EOF, and trusted ordinal and count. Reject duplicate or unused names, incomplete records and trailing bytes. Debit independent remaining set budgets. |
+| 3. Serialized T75 preflight | Independently scan the same bytes with bounded values, nesting, token, work and object counts. Require the single classic xref and closed trailer profile, exact `startxref`, in-use offsets, object headers, spans and stream payload extents and exact end of file. Check `/Size`, `/Root`, the allowed `/Info` and `/ID` forms and all declared references. Reject extra revisions, xref or object streams, hybrid and linearized layouts, encryption, duplicate decoded keys and unresolved or conflicting references before native parsing. Identify serialized null values and direct versus indirect forms before APIs can collapse them. |
+| 4. Native open and xref | Set `setAttemptRecovery(false)`, `setIgnoreXRefStreams(true)`, `setSuppressWarnings(true)` and a private logger before `processMemoryFile`. Hold the immutable bytes for the lifetime of the parser. Use `getXRefTable()` and `QPDFXRefEntry::getType()`/`getOffset()` to compare every in-use generation-zero entry with the exact scanned offset and the frame's object set. Permit only the expected free sentinel if reported. Require type 1, exact identity and no extra or missing entry. Check encryption and linearization state, trailer and root, then resolve every object with `getObject()`. Compare native types, identity, role and structure with serialized facts, including the allowed detached scalars, arrays, empty dictionaries and literal nulls. A null requires its proven serialized position and kind. Missing objects and references resolving to null fail. |
+| 5. Page tree and precision | Walk the native dictionary and array objects before using page helpers that may normalize the tree. Check catalog, parents, types, count, visited identities, depth and order. Validate the shape of every declared box and rotation, including shadowed ancestors. Independently derive inherited MediaBox, CropBox fallback, their visible intersection, rotation and the exact 144-DPI rounded dimensions. Require the native integer or real type, then convert `getIntValue()` and `getRealValue()` to checked integer millionths under the T48 bounds. Compare with the serialized representation and reject unrepresentable or coerced values. Compare effective boxes and origins, page ID/order, rotation and dimensions with the frame. Compare `QPDFPageDocumentHelper::getAllPages()` and public page-helper results where their fallback semantics apply. Check warnings and any changed facts after helper use. |
+| 6. Resources and aliases | Inspect every native declaration, including overridden dictionaries and unused bindings. Inherit the nearest complete resource dictionary. Use `getDictAsMap()` after bounding it to retain explicit null entries. Compare decoded name octets as unsigned bytes through the canonical byte-string keys and `getName()`. Strip the leading slash and preserve escaped octets without Unicode conversion. Check all font IDs or the inline sentinel, base font and encoding, ProcSet values, typed image mappings and raw image properties. Cache validated shared definitions by object identity and role. Charge every reference, aliases per distinct resource dictionary, each effective page binding and every mapped image's pixels, including reuse. |
+| 7. Contents and streams | Resolve the original `/Contents` shape and ordered occurrence list, including repeats and empty forms. Check native `getPageContents()` against that order and the frame. Compare every unique classified stream, including shadowed images, to its frame identity, role, lengths, image dimensions and full decoded SHA-256. Verify its native raw payload against the serialized byte span. Charge every occurrence separately to page content and operator budgets. |
+| 8. Syntax and warnings | After the static graph, stream framing and repeated-work bounds pass, parse the original ordered page contents through the native `parseContents()` API, with bounded callback work. Check syntax and collect warning status after open, lazy object access, decoding, page enumeration and content parsing. Reject every warning, error, normalization that changes facts or recovery. Prove coverage against the existing pikepdf syntax check and `qpdf --suppress-recovery --check` in differential tests. |
+
+Use the public qpdf headers and exported methods from the tagged release. The xref
+stream setting ignores hybrid xref streams and is used alongside the
+serialized preflight. The recovery setting governs the library's recovery
+paths, with independent layout and fact checks guarding the full profile.
+Native box rectangle and numeric convenience APIs can lose exact precision.
+The page helpers may apply defaults or normalize attributes, so their
+results supplement a bounded walk of the original dictionaries.
+[Input, warnings and xref API](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDF.hh) ·
+[Xref entry API](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFXRefEntry.hh) ·
+[Native object and stream API](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFObjectHandle.hh) ·
+[Page helpers](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFPageObjectHelper.hh) ·
+[Page-order API](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFPageDocumentHelper.hh)
+
+For raw comparison use `pipeStreamData` in raw mode into a capped comparator.
+For Flate validate the one allowed filter and exact RFC 1950 framing under the
+expected length cap first. Require the T50 header, complete checksum and EOF,
+and reject dictionaries, extra members and trailing bytes. Compare the qpdf
+decoded stream using the public overload with separate **success** and
+**filtering attempted** results, zero encode flags, `qpdf_dl_generalized`
+and retry disabled. Require a successful decode and attempted filtering for
+Flate. Charge and cap every pipeline write before accepting or hashing it.
+For plain data the bounded raw bytes are the decoded bytes. Discard provisional
+hashes and counts on any failed pipe or warning. Restrict dispatch to the
+approved decoder and require decoded output for Flate. Verify exact RGB sample size with checked arithmetic
+before image decoding. Retain the T50 limits of 16 MiB decoded per stream,
+32 MiB per document and the lower remaining set cap, and all separate source,
+resource, image and drawing limits. Preserve T75's page tree depth of 32,
+1,024 node ceiling and its separate 100,000-unit serialized-value and native
+structure budgets. Apply equivalent bounds before allocation or resolving
+another object.
+[Pipeline API](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/Pipeline.hh) ·
+[Filter return semantics](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFObjectHandle.hh#L1015-L1040) ·
+[T50 stream framing](signing-pdf-streams.md)
+
+The native page-content parser buffers joined content before its callbacks.
+Sum each independently verified decoded occurrence and possible separators
+before invoking it. Set a per-page and cumulative work ceiling and budget the
+second decode and native heap. Preserve T61's page-local T60 operator and
+stream-boundary checks. The stock CLI check also traverses document helpers
+and runs a discard writer with all available decoders. Keep that path in
+synthetic qualification. Establish equivalent warning coverage for the
+bounded admitted subset before release, including warnings discovered only
+during lazy parsing or decoding. If the public APIs miss a required check or
+cannot bound it, keep release denied pending review.
+[Native content parser](https://github.com/qpdf/qpdf/blob/v12.4.4/libqpdf/QPDFObjectHandle.cc#L1698-L1780) ·
+[CLI check implementation](https://github.com/qpdf/qpdf/blob/v12.4.4/libqpdf/QPDFJob.cc#L740-L808) ·
+[T75 syntax check baseline](https://github.com/pikepdf/pikepdf/blob/v10.19.0/src/pikepdf/_methods.py#L389-L436) ·
+[T60 operator limits](signing-pdf-operators.md)
+
+Route qpdf info, warning and error streams to private discard sinks and check
+warning status internally. Only fixed outcomes cross the boundary. Suppress
+exception text, PDF data, names, paths, digests and identifiers in diagnostics.
+Run keyless and offline in the dedicated unprivileged service sandbox, with a
+read-only runtime, a single scoped read-only input, and private scratch.
+Keep namespace, mount, seccomp and network isolation, process-tree CPU,
+memory, output and wall limits, and process-tree cleanup. Check cancellation
+before reads, traversal, decode and handoff, and terminate the full job at
+the external deadline to bound synchronous native work. Discard the entire
+ordered result on disagreement, cancellation or any later slot failure.
+[Logger API](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFLogger.hh) ·
+[Deployed sandbox requirements](converter-sandbox.md)
+
+## Independent alternative
+
+Apache PDFBox is a separate Java parser. The repository currently qualifies
+PDFBox **3.0.7**, PDFBox IO and FontBox **3.0.7**, Commons Logging **1.3.5**
+and Temurin HotSpot **21.0.13.1+2**, with exact JAR and native JRE digests.
+The strict API is `PDFParser.parse(false)`. The `COSDocument` xref map
+provides object keys and offsets and `COSStream` exposes raw and decoded
+inputs. The 3.0.8 source has these APIs too. The 3.0.7 qualified role is
+export coverage verification. A future source-inspector evaluation must
+pin a supported release and its complete JRE and library set.
+
+PDFBox would require an equivalent serialized preflight, strict and warning
+controls, exact byte-name proof, bounded decoding and independent traversal
+of the COS page tree and resource maps. Stock `PDPage` geometry uses
+floating-point boxes. A viable adapter would need to prove exact lexical
+decimal recovery from the low-level objects against the input, verify
+normalized page traversal and diagnostics, and account for intermediate
+decoder buffers before exposing a decoded stream. Applying a byte cap only
+to the returned input is insufficient. The Apache and JVM licence and
+corresponding-source requirements are documented for the existing runtime.
+Direct qpdf exposes exact real strings and an output pipeline in the
+already pinned native family. Keep PDFBox independent in the export
+path and use a synthetic differential comparison for the source facts
+its APIs can represent exactly.
+[Qualified PDFBox inputs and licences](signing-pdfbox.md) ·
+[Strict parser](https://github.com/apache/pdfbox/blob/3.0.7/pdfbox/src/main/java/org/apache/pdfbox/pdfparser/PDFParser.java) ·
+[Native xref evidence](https://github.com/apache/pdfbox/blob/3.0.7/pdfbox/src/main/java/org/apache/pdfbox/cos/COSDocument.java) ·
+[Page geometry](https://github.com/apache/pdfbox/blob/3.0.7/pdfbox/src/main/java/org/apache/pdfbox/pdmodel/PDPage.java) ·
+[COS real values](https://github.com/apache/pdfbox/blob/3.0.7/pdfbox/src/main/java/org/apache/pdfbox/cos/COSFloat.java) ·
+[COS stream decode](https://github.com/apache/pdfbox/blob/3.0.7/pdfbox/src/main/java/org/apache/pdfbox/cos/COSStream.java) ·
+[PDFBox 3.0.8 release source](https://github.com/apache/pdfbox/blob/3.0.8/RELEASE-NOTES.txt)
+
+## Native qualification and release gates
+
+1. Implement the adapter against the recorded headers and verify runtime
+   mappings, symbols, signed package provenance and exact dependency and
+   licence inventories on both native architectures. Review warnings and
+   current support of every component and the actual build toolchain. Repeat
+   these checks whenever the pins or service isolation change.
+2. Feed both architectures real synthetic T61→T94 frames. Require identical
+   agreement outcomes and exact private fact comparisons across the new
+   adapter and the T75 pikepdf baseline, with a separate PDFBox comparison
+   where it has exact evidence. Cover ordered documents and pages, exact
+   inherited fractional geometry and crop origins, rotated crops, direct
+   and indirect declarations, fully overridden boxes and resources, shared
+   map/font/ProcSet reuse and high alias counts, non-ASCII byte names, repeated
+   and empty content, detached and nested direct nulls, and every stream's
+   full decoded digest including shadowed images.
+3. Exercise inert synthetic denials at each boundary. Include wrong slot,
+   modified bytes and claims, malformed or oversized frame and EOF, offset
+   or generation disagreement, invalid references and roles, reversed
+   contents, resource and budget mismatches, disallowed profiles before
+   native open, Flate framing and length disagreement, native warnings
+   after a successful serialized preflight, incomplete native decoding
+   and diagnostic suppression. Verify complete-set failure, bounded memory
+   and work, and deadline and cancellation of blocked reads and children.
+   Preserve the native T73/T74 synthetic checks and all existing denials.
+4. Build the separate Pillow-free inspector and renderer from the approved
+   manifests. On both architectures require the current T82 preflight to
+   deny the existing synthetic lock before staging. Also require the
+   candidate's release checks to deny each affected wheel digest and
+   Pillow/PIL in a candidate staging inventory, including a renamed
+   artifact. Verify layer and runtime inventories and their loaded
+   identities. Keep affected artifacts out of the candidate build context.
+5. Require [T114](signing-renderer-facts.md) on the same bytes and the exact
+   qualified Poppler/Splash build. Before any bitmap allocation compare
+   the complete ordered set's actual page references, order, full-precision
+   effective boxes, origins, normalized rotation and post-clamp crop and
+   draw plan. Bind every bitmap to that plan and verify the resulting size,
+   144-DPI scale, glyph assets and masks, clipped rotated RGB pixels and
+   no hidden fit or rescale. Retain T76's bounded offline rendering and
+   denial controls. Repeat the service sandbox tests on both target
+   deployments.
+
+Release remains denied until the exact native adapter and T114 renderer
+implementation pass review, every required agreement and negative test passes
+on both native targets, exact inputs and bundled source and notices are
+approved, and the actual deployed isolation policy passes. Keep the existing
+release approval map empty for the affected lock. This decision adds no
+dependency, runtime configuration or rollout action.

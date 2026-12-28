@@ -135,7 +135,9 @@ patched wheel set and the redistribution and deployment checks in
 track distribution and upstream security advisories, update the base, signed
 package snapshot and native artifact pins together, and rerun both
 architectures. Preserve the corresponding sources, patches and notices for any
-distributed image.
+distributed image. [M4-T131's qualification plan](signing-inspector-release.md)
+sets the requirements for a separate Pillow-free inspector and renderer build,
+in conjunction with the [T114 renderer evidence](signing-renderer-facts.md).
 
 Qualification covers this Docker sandbox on hosted native runners. Test the
 actual service policy under a dedicated unprivileged worker account, using
