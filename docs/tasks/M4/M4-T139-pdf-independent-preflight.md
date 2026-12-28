@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T139-pdf-independent-preflight |
 | Base | milestone/M4 |
 | Depends on | T61, T73, T74, T75, T82, T94, T99, T131, T138 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #522 at 19c03a4. Hosted run 52268940438 passed. Independent review assigned. Inspector runs passed on both native targets with a separate interpreter without site packages. Verify no lost controls.
 
 - in_review — APPROVE. Hosted run 52268940438 passed. Round 1 approved. Serialized preflight passed independently of site packages on x86-64 and arm64. Native agreement and release gates remain required.
+
+- done — PR #522 squash-merged at c2811a1. Round 1 approved. Serialized preflight passed independently of site packages on x86-64 and arm64. Native agreement and release gates remain required.
