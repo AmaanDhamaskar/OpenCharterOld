@@ -16,7 +16,7 @@ Test the private transport on the pinned library with synthetic messages and a c
 
 ## Scope
 
-Internal test-only transport and tests under apps/worker/src/signing/ and docs/signing-smtp-qualification.md. Use only isolated disposable loopback listeners, synthetic in-memory messages and ephemeral test certificates. No deployed service, new dependencies, permanent credentials, internet call, production relay, persistent mail, SQL or user data.
+Internal test-only transport and tests under apps/worker/src/signing/ and docs/signing-smtp-qualification.md. Use only isolated disposable loopback listeners, synthetic in-memory messages and ephemeral test certificates. Keep private key material in memory only. No deployed service, new dependencies, permanent credentials, internet call, production relay, persistent mail, SQL or user data.
 
 ## May touch
 
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Verify T153 write ordering and TLS evidence on the actual isolated socket before envelope admission.
 
 - in_progress — Qualify the private mailer with an isolated loopback TLS peer, including the T153 socket write observation. No live delivery.
+
+- in_progress — PR #552 in progress. Keep synthetic key generation and the relay strictly in memory.
