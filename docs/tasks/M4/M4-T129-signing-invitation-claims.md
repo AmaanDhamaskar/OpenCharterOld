@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #511. Check expiry after a conflicting insert resolves, lock the assignment and cover linked consent grants.
 
 - changes_requested — Allow the isolated T45-style two-session proof and linked consent controls from round 1.
+
+- changes_requested — Fix 1 assigned at afe57e3. Address all three findings, including a two-session check in the isolated disposable database and the linked approval fixture.
