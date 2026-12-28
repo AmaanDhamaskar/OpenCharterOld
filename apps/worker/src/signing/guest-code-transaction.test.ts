@@ -153,9 +153,7 @@ function startFlow(
         expectedBind(prepare, { ...expected, operationId }),
       );
     },
-    async finishing(
-      verdict: Verdict = { verdict: "unequal" },
-    ) {
+    async finishing(verdict: Verdict = { verdict: "unequal" }) {
       await this.preparing();
       await replyThen(
         selected(project(projection)),
@@ -219,8 +217,7 @@ describe("private guest code transaction", () => {
     };
     const verdict = { verdict: "equal", session } as const;
     let sameLockedContext = false;
-    let flow: Flow;
-    flow = startFlow({
+    const flow: Flow = startFlow({
       compare: (locked) => {
         sameLockedContext =
           locked.challengeId === challengeId &&

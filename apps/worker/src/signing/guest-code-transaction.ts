@@ -277,7 +277,11 @@ export function createGuestCodeTransaction(
             commitDispatched = true;
           },
         );
-        if (tag === "COMMIT") {
+        if (
+          tag === "COMMIT" &&
+          !signal?.aborted &&
+          performance.now() < credentialDeadline
+        ) {
           return { status: "committed", outcome: expectedOutcome };
         }
         if (tag === "ROLLBACK") return { status: "rolled_back" };
@@ -286,6 +290,9 @@ export function createGuestCodeTransaction(
       try {
         try {
           const result = await execute();
+          if (result?.status === "committed" && signal?.aborted) {
+            return { status: "commit_unknown" };
+          }
           if (result) return result;
         } catch {
           // Includes malformed frames, driver failures and local comparison
