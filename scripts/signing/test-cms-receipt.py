@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Qualify real detached CMS and exact receipt binding on one synthetic PDF."""
+"""Qualify detached CMS, exact receipts, and native report reader interoperability."""
 
 import base64
 from contextlib import contextmanager
@@ -36,6 +36,8 @@ DIRECTORY = runtime.DIRECTORY
 PRIVATE_FAILURE = "Private CMS receipt fixture process failed."
 MAX_DIAGNOSTICS = 64 * 1024
 PRIVATE_SECONDS = 25
+MAX_REPORT_REQUEST = 768 * 1024
+REPORT_READER_FAILURE = b"Qualification report reader fixture failed.\n"
 
 
 def require(ok, diagnostic):
@@ -300,6 +302,47 @@ def issue(cms, prefix, work, digest, run):
     return leaf, first, second
 
 
+def qualify_report_reader(cms, prefix, work, node, run):
+    build_env = {**isolation.BUILD_ENV, **runtime.tool_environment(work)}
+
+    def compile_command(args, *, env=None):
+        return pipe_result(args, None, (), work, {**build_env, **(env or {})}, MAX_DIAGNOSTICS)
+
+    fixture = cms.compile_report_fixture(prefix, work, invoke=compile_command)
+    password = secrets.token_hex(32).encode("ascii")
+    passwords = (password, password.upper())
+    native = partial(run, passwords=passwords)
+    failed = native([fixture], password[:-1])
+    require(
+        (failed.returncode, failed.stdout, failed.stderr) == (1, b"", b""),
+        "Native report fixture released output after failure.",
+    )
+    generated = native([fixture], password)
+    require(generated.returncode == 0 and not generated.stderr, "Native report fixtures failed.")
+
+    # The managed native process has exited and its pipes are closed. Independently
+    # verify the bounded frames before passing only reports and public evidence to Node.
+    sentinels = set()
+    cases = cms.verify_reports(
+        native, prefix / "bin" / "openssl", BytesIO(generated.stdout), sentinels=sentinels,
+    )
+    request = json.dumps(cases).encode("ascii")
+    require(len(request) <= MAX_REPORT_REQUEST, "Qualification report request exceeded its limit.")
+    command = [node, "--max-old-space-size=128", DIRECTORY / "qualification-report-reader-fixture.mjs"]
+    read = partial(run, passwords=passwords, digests=tuple(sentinels), node=True)
+    result = read(command, request)
+    require(
+        (result.returncode, result.stdout, result.stderr) == (0, b"passed", b""),
+        "Qualification report reader interoperability failed.",
+    )
+    for invalid in (b"{}", b" " * (MAX_REPORT_REQUEST + 1)):
+        result = read(command, invalid)
+        require(
+            (result.returncode, result.stdout, result.stderr) == (1, b"", REPORT_READER_FAILURE),
+            "Qualification report reader emitted an unexpected failure result.",
+        )
+
+
 def pdf_bytes(value):
     pdf = base64.b64decode(value, validate=True)
     require(TOKEN_BYTES < len(pdf) <= writer.MAX_FIXTURE, "Invalid synthetic PDF size.")
@@ -481,6 +524,8 @@ def qualify(cms, prefix, javac, jre, jars, work):
             "covered": digest.hex(),
         }, invoke=protected)
         require(result == b"passed", "Exact sealed receipt checks did not complete.")
+    with fixture_phase("qualification report reader interoperability"):
+        qualify_report_reader(cms, prefix, work, node, run)
 
 
 def main():
@@ -504,7 +549,7 @@ def main():
 
     return isolation.run_suite(
         exercise,
-        passed="Real detached CMS, independent PDF coverage and exact sealed receipts passed.",
+        passed="Real detached CMS, independent PDF coverage, exact sealed receipts and report reader interoperability passed.",
         failed="CMS receipt qualification could not complete.",
     )
 

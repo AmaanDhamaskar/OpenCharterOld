@@ -217,8 +217,22 @@ static int evaluation_time_control(const unsigned char *data, size_t length, con
     return ok;
 }
 
+static int emit_case(const struct oc_qualification_report *report, const unsigned char *bundle_hash,
+                     size_t bound, X509 *leaf, X509 *const *ordered, int count)
+{
+    /* Only exact report bytes and independent public observations leave the fixture. */
+    unsigned char bound_bytes[4] = {bound >> 24, bound >> 16, bound >> 8, bound};
+    int ok = frame(report->bytes, report->length) &&
+             frame(report->sha256, sizeof(report->sha256)) &&
+             frame(bundle_hash, OC_SEAL_FINGERPRINT_BYTES) &&
+             frame(bound_bytes, sizeof(bound_bytes)) && certificate_frame(leaf);
+    for (int i = 0; ok && i < count; i++)
+        ok = certificate_frame(ordered[i]);
+    return ok;
+}
+
 static int observe_case(const char *password, EVP_PKEY *key, X509 *leaf, X509 *const *supplied,
-                        X509 *const *ordered, int count, time_t when, int negative)
+                        X509 *const *ordered, int count, int negative, int requalify)
 {
     unsigned char *data = NULL;
     struct oc_qualification_report report;
@@ -231,23 +245,39 @@ static int observe_case(const char *password, EVP_PKEY *key, X509 *leaf, X509 *c
              EVP_Q_digest(NULL, "SHA256", NULL, data, (size_t)length, bundle_hash, &hash_length) &&
              hash_length == sizeof(bundle_hash) &&
              oc_qualify_seal_capacity(data, (size_t)length, password, OC_BUNDLE_PASSWORD_BYTES,
-                                      when, OC_PDF_SEAL_V1, pin, sizeof(pin), &bound) &&
+                                      CHECK_TIME, OC_PDF_SEAL_V1, pin, sizeof(pin), &bound) &&
              (!negative || negative_controls(data, (size_t)length, password, pin, &report)) &&
-             build(data, (size_t)length, password, when, pin, &report, 1) &&
-             (!negative || evaluation_time_control(data, (size_t)length, password, pin, &report));
-
-    /* These anonymous fixture frames contain only the report and independent public
-     * observations. The temporary PKCS#12 and its passphrase stay in this process. */
-    unsigned char bound_bytes[4] = {bound >> 24, bound >> 16, bound >> 8, bound};
-    if (ok)
-        ok = frame(report.bytes, report.length) && frame(report.sha256, sizeof(report.sha256)) &&
-             frame(bundle_hash, sizeof(bundle_hash)) && frame(bound_bytes, sizeof(bound_bytes)) &&
-             certificate_frame(leaf);
-    for (int i = 0; ok && i < count; i++)
-        ok = certificate_frame(ordered[i]);
+             build(data, (size_t)length, password, CHECK_TIME, pin, &report, 1) &&
+             (!negative || evaluation_time_control(data, (size_t)length, password, pin, &report)) &&
+             emit_case(&report, bundle_hash, bound, leaf, ordered, count);
+    /* Evaluate the same protected bytes again before releasing the bundle. */
+    if (ok && requalify)
+        ok = oc_qualify_seal_capacity(data, (size_t)length, password, OC_BUNDLE_PASSWORD_BYTES,
+                                     CHECK_TIME + 1, OC_PDF_SEAL_V1, pin, sizeof(pin), &bound) &&
+             build(data, (size_t)length, password, CHECK_TIME + 1, pin, &report, 1) &&
+             emit_case(&report, bundle_hash, bound, leaf, ordered, count);
     OPENSSL_clear_free(data, length > 0 ? (size_t)length : 0);
     OPENSSL_cleanse(&report, sizeof(report));
     return ok;
+}
+
+static X509 *equivalent_self_signed(EVP_PKEY *key)
+{
+    static const unsigned char rendered_issuer[] = " SYNTHETIC  REPORT EQUIVALENT ";
+    X509 *leaf = certificate(key, "Synthetic report equivalent", 10, NULL, key, LEAF,
+                             -1, CERT_AFTER);
+    X509_NAME *issuer = X509_NAME_new();
+    int ok = leaf != NULL && issuer != NULL &&
+             X509_NAME_add_entry_by_txt(issuer, "CN", V_ASN1_PRINTABLESTRING,
+                                        rendered_issuer, -1, -1, 0) &&
+             X509_NAME_cmp(issuer, X509_get_subject_name(leaf)) == 0 &&
+             X509_set_issuer_name(leaf, issuer) &&
+             X509_sign(leaf, key, EVP_sha256()) > 0;
+    X509_NAME_free(issuer);
+    if (ok)
+        return leaf;
+    X509_free(leaf);
+    return NULL;
 }
 
 int main(void)
@@ -255,7 +285,8 @@ int main(void)
     char password[OC_BUNDLE_PASSWORD_BYTES + 1] = {0};
     struct stat endpoint;
     EVP_PKEY *key = NULL, *issuer_key = NULL, *root_key = NULL;
-    X509 *local = NULL, *root = NULL, *alt_root = NULL, *issuer = NULL, *leaf = NULL, *reissued = NULL;
+    X509 *local = NULL, *equivalent = NULL, *root = NULL, *alt_root = NULL;
+    X509 *issuer = NULL, *leaf = NULL, *reissued = NULL;
     int ok = 0;
     if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0 ||
         fstat(STDIN_FILENO, &endpoint) != 0 || !S_ISFIFO(endpoint.st_mode) ||
@@ -272,11 +303,15 @@ int main(void)
     if (key == NULL || issuer_key == NULL || root_key == NULL)
         goto done;
     local = certificate(key, "Synthetic report self-signed", 1, NULL, key, LEAF, -1, CERT_AFTER);
-    root = certificate(root_key, "Synthetic report root", 2, NULL, root_key, CA, CERT_BEFORE, CERT_AFTER);
-    alt_root = certificate(root_key, "Synthetic report root", 3, NULL, root_key, CA, CERT_BEFORE, CERT_AFTER);
-    if (root == NULL || alt_root == NULL)
+    equivalent = equivalent_self_signed(key);
+    root = certificate(root_key, "Synthetic report root", 2, NULL, root_key, CA,
+                       CERT_BEFORE - 86400, CERT_AFTER + 86400);
+    alt_root = certificate(root_key, "Synthetic report root", 3, NULL, root_key, CA,
+                           CERT_BEFORE - 86400, CERT_AFTER + 86400);
+    if (root == NULL || alt_root == NULL || equivalent == NULL)
         goto done;
-    issuer = certificate(issuer_key, "Synthetic report issuer", 4, root, root_key, CA, CERT_BEFORE, CERT_AFTER);
+    issuer = certificate(issuer_key, "Synthetic report issuer", 4, root, root_key, CA,
+                         CERT_BEFORE - 43200, CERT_AFTER + 43200);
     if (issuer == NULL)
         goto done;
     leaf = certificate(key, "Synthetic report leaf", 5, issuer, issuer_key, LEAF, CERT_BEFORE, CERT_AFTER);
@@ -285,12 +320,13 @@ int main(void)
     X509 *reordered[] = {root, issuer};
     X509 *altered[] = {issuer, alt_root};
     ok = exact_der_controls(password, key) &&
-         observe_case(password, key, local, NULL, NULL, 0, CHECK_TIME, 1) &&
-         observe_case(password, key, leaf, ordered, ordered, 2, CHECK_TIME, 0) &&
-         observe_case(password, key, leaf, reordered, ordered, 2, CHECK_TIME, 0) &&
-         observe_case(password, key, leaf, ordered, ordered, 2, CHECK_TIME, 0) &&
-         observe_case(password, key, leaf, altered, altered, 2, CHECK_TIME, 0) &&
-         observe_case(password, key, reissued, ordered, ordered, 2, CHECK_TIME, 0);
+         observe_case(password, key, local, NULL, NULL, 0, 1, 0) &&
+         observe_case(password, key, equivalent, NULL, NULL, 0, 0, 0) &&
+         observe_case(password, key, leaf, ordered, ordered, 2, 0, 1) &&
+         observe_case(password, key, leaf, reordered, ordered, 2, 0, 0) &&
+         observe_case(password, key, leaf, ordered, ordered, 2, 0, 0) &&
+         observe_case(password, key, leaf, altered, altered, 2, 0, 0) &&
+         observe_case(password, key, reissued, ordered, ordered, 2, 0, 0);
 
 done:
     X509_free(reissued);
@@ -298,6 +334,7 @@ done:
     X509_free(issuer);
     X509_free(alt_root);
     X509_free(root);
+    X509_free(equivalent);
     X509_free(local);
     EVP_PKEY_free(root_key);
     EVP_PKEY_free(issuer_key);
