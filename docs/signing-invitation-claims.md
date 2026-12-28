@@ -146,14 +146,17 @@ Its sole meaning is that the database committed an attempt marker.
 The private invoker operation matches the caller's complete tuple after
 locking the company in a separate Read Committed statement. T141 holds the
 exact authority rows, Auth accounts, review and assignment through commit.
-After verifying the newest claim and matching issued closure, the insert
-takes a conflicting lock on the exact T34 invitation. A separate read
-checks the current scope and requires an unconsumed, unsuperseded and
-unrevoked invitation. Trusted database time must be strictly before the
-finite deadline, which is bounded by the credential, review and lease
-deadlines and at most 30 seconds from issuance. The statement checks the
-deadline again after blocking uniqueness and foreign-key checks. A late
-insert rolls back with fixed T87 diagnostics.
+The insert requires a matching issued closure from an earlier committed
+transaction. At issuance, the database stamps the immutable closure with the
+full top-level transaction ID. The insert rejects evidence from its own
+transaction, including any released savepoint, and older closures that lack
+a stamp. The insert also verifies the newest claim and takes a conflicting
+lock on the exact T34 invitation. A separate read checks the current scope and
+requires an unconsumed, unsuperseded and unrevoked invitation. Trusted
+database time must be strictly before the finite deadline, which is bounded
+by the credential, review and lease deadlines and at most 30 seconds from
+issuance. The statement checks the deadline again after blocking uniqueness
+and foreign-key checks. A late insert rolls back with fixed T87 diagnostics.
 
 Every replay of the insert is rejected. Following an uncertain commit, a
 separately authorized lookup on a fresh qualified T88 primary session locks
@@ -186,10 +189,13 @@ acceptance attests relay acceptance only. Any current-state transition
 requires fresh live authority, and a successful provider result requires
 independent recovery of the committed acceptance receipt.
 
-The isolated PostgreSQL races confirm the contender's actual wait before
-releasing the blocker. One outlasts the dispatch deadline on a
-cross-company dispatch ID conflict. The other observes committed
-revocation after the invitation row lock releases.
+The disposable PostgreSQL fixture exercises dispatch before and after
+issuance commits for signing and secure send, including nested
+subtransactions and role checks against populated tenants. The races
+confirm the contender's actual wait before releasing the blocker. One
+outlasts the dispatch deadline on a cross-company dispatch ID conflict.
+The other observes committed revocation after the invitation row lock
+releases.
 
 Both dispatch operations and the forced-RLS table remain private.
 This change adds no settings or dependencies and uses the repository's

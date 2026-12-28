@@ -1,4 +1,18 @@
 # Sourced by the invitation races on the same disposable database.
+# The main tests roll back their own fixture blocks. Reuse the session-local
+# helpers here, then run the separate fixture that commits synthetic rows.
+if ! {
+  printf '%s\n' '\set VERBOSITY verbose'
+  cat supabase/tests/signing_invitation_claims.sql || exit 1
+  cat supabase/tests/isolated/signing_invitation_dispatch.sql || exit 1
+} | sql dispatch_commit_fixture >"$work/dispatch_commit_fixture.out" 2>&1; then
+  sed -nE 's/^ERROR:  ([0-9A-Z]{5}): .*$/Invitation dispatch fixture SQLSTATE \1/p;
+    s/^ERROR:  P0001: (Signing invitation claim assertion failed: [A-Za-z0-9 ,_-]+)$/\1/p' \
+    "$work/dispatch_commit_fixture.out" >&2
+  fail 'The disposable invitation dispatch commit fixture failed.'
+fi
+echo 'Invitation dispatch required committed issuance and retained exact history under the populated role checks.'
+
 stage_dispatch_issuance() {
   local scenario=$1 verifier=$2 company
   company=$(race_company "$scenario")

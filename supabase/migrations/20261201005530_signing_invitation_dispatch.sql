@@ -1,3 +1,31 @@
+-- The visible T142 closure and credential share one transaction. Stamp the
+-- full top-level ID on every new issuance, including inserts in subtransactions.
+-- Older closures keep NULL evidence and cannot authorize an attempt.
+alter table opencharter_private.signing_invitation_closures
+  add column issuance_transaction_id xid8;
+
+create function opencharter_private.stamp_signing_invitation_issuance_transaction()
+returns trigger
+language plpgsql
+volatile
+security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+begin
+  new.issuance_transaction_id := case when new.outcome = 'issued' then pg_current_xact_id() end;
+  return new;
+end;
+$$;
+
+revoke all on function opencharter_private.stamp_signing_invitation_issuance_transaction()
+  from public, anon, authenticated, service_role, authenticator;
+
+create trigger signing_invitation_closures_stamp_transaction
+  before insert on opencharter_private.signing_invitation_closures
+  for each row execute function opencharter_private.stamp_signing_invitation_issuance_transaction();
+alter table opencharter_private.signing_invitation_closures
+  enable always trigger signing_invitation_closures_stamp_transaction;
+
 -- A single historical T98 attempt for the exact T142 issuance. The closure
 -- already pins the claim command, worker instance, fence and dispatch deadline.
 create table opencharter_private.signing_invitation_dispatch_attempts (
@@ -73,6 +101,14 @@ begin
   where (c.company_id, c.intent_operation_id, c.closure_command_id, c.issuance_id) =
     (new.company_id, new.intent_operation_id, new.closure_command_id, new.issuance_id)
     and c.outcome = 'issued' and isfinite(c.dispatch_deadline);
+
+  -- Read Committed also sees this transaction's own writes. A different
+  -- top-level ID on the visible, immutable closure proves prior commit.
+  if closure.issuance_transaction_id is null
+    or closure.issuance_transaction_id = pg_current_xact_id()
+  then
+    raise check_violation;
+  end if;
 
   select a.* into strict claim
   from opencharter_private.signing_invitation_claims as a
