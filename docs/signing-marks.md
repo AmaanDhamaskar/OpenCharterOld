@@ -1,0 +1,252 @@
+# Static signing field marks
+
+[ADR 0057](decisions/0057-pdf-mark-profile.md) proposes `static-mark-v1` for standard
+and sealed signing. It applies to marks drawn on an authenticated
+[normalized rendition](signing-normalized.md#authenticated-review-and-later-candidate-checks).
+Use the [T17 completed draft](signing-fields.md) for values and
+[T85 mapped fields](signing-field-geometry.md) for identity, geometry and order.
+Viewer-only secure send has an empty mark set.
+
+## Font, encoding and layout
+
+Use **Spleen 12×24 2.3.0** from the upstream `spleen-12x24.bdf`.
+The stable release tag resolves to `b2d04a6180d44f47396dc530f3b2ca46b87e618b`.
+The BDF has Git blob ID `d5ab9db62435b323b252c10d0b7e6fffc4168219`.
+Pin that exact source and verify the build's derived glyph table before packaging.
+Select by ISO 10646 `ENCODING`. For the allowed glyphs require `DWIDTH 12 0`,
+`BBX 12 24 0 -5` and exactly 24 rows of two bytes each. Take the high 12 bits
+of each row, most significant bit first, and require zero low padding bits.
+The rows are in visual top-to-bottom order. The baseline is 19 pixels below
+the top of the cell. Validate that the space glyph is empty and every other
+allowed glyph has a distinct, nonempty bitmap.
+[Upstream release](https://github.com/fcambus/spleen/releases/tag/2.3.0) ·
+[Pinned BDF](https://github.com/fcambus/spleen/blob/b2d04a6180d44f47396dc530f3b2ca46b87e618b/spleen-12x24.bdf)
+
+Apply the following rules after T17 accepts the full draft. Keep the validated
+UTF-16 sequence exact and select one glyph per Unicode scalar. The repertoire
+is U+0020–U+007E, U+00A1–U+00AC and U+00AE–U+00FF. Reject unsupported
+scalars, including combining marks, U+00A0, curly quotes, wider dashes and
+emoji, before enabling confirmation. Precomposed `É` is supported and `E` plus
+U+0301 fails. Keep literal spaces, case, punctuation and date spelling. Do
+not normalize, transliterate, substitute, trim, wrap, resize or truncate.
+
+- **Signature and initials.** Draw the typed value left to right as supplied.
+- **Date.** Draw the ten input characters of the exact Gregorian `YYYY-MM-DD`
+  value. Locale, time zone and the independently recorded signing instant do
+  not change these characters.
+- **Text.** Draw the exact single line, with one cell for every space including
+  leading and trailing spaces.
+- **Checkbox.** Both Booleans draw the same 24×24-pixel square outline, two pixels
+  thick. With zero-based local pixel coordinates, paint all pixels where `x`
+  or `y` is less than 2 or at least 22. For `true`, also paint the 3×3 blocks
+  centered at `(5+i, 10+i)` for `i = 0…4` and `(9+i, 14-i)` for `i = 0…9`.
+  For `false`, the interior stays white and the outline is the required mark.
+
+Use the fixed 144 DPI page grid, two pixels per PDF point. The 12×24-pixel
+glyph cell measures 6×12 points, with at least 15 ink rows (7.5 points) in
+each uppercase ASCII letter and digit. Use a 13-pixel horizontal advance.
+There is one entirely blank separator column between cells. For `n` scalars
+the mask is `(13 × n − 1)` pixels wide and 24 pixels high. The checkbox mask
+is 12×12 points. Measure the whole mask, including empty glyph cells and
+internal spacing. Keep the nominal size for punctuation and lowercase.
+Require all expected pixels of each glyph and outline or tick. This is the
+minimum approved size. A smaller rendering fails even if it can be read.
+
+Use T85's top-left `pixelBounds = [L, T, R, B]` with exclusive right and
+bottom. Put the mask's top left at `(L+4, T+4)`. Require its right and bottom
+edges to be at most `R−4` and `B−4`. These four whole pixels on every side
+provide 2 points of padding and leave the whole footprint strictly within
+T85's inward PDF clip. For example, a 32×32-pixel `pixelBounds` fits either
+checkbox and a 20×32-pixel region fits a one-character string. At plan review,
+require at least 32×32 pixels for a checkbox, 137×32 for a date and 20×32
+for each other field. Actual longer values must fit before confirmation.
+Use measured
+physical page height to convert the mask's position to PDF points at exactly
+two pixels per point. T84 already applied source cropping and rotation.
+
+## Canonical drawing and evidence
+
+Pack the mark as a top-down one-bit stencil. Each row uses `ceil(width / 8)`
+bytes, most significant bit first, with one for ink and zero for transparent
+and padding bits. Author each stencil as one unfiltered page-local PDF image
+XObject with direct length, `/Type /XObject`, `/Subtype /Image`, `/ImageMask true`,
+`/BitsPerComponent 1`, `/Decode [1 0]` and `/Interpolate false`. Allow only
+those keys and the exact width and height. It takes its black fill from the
+content stream. Its transparent pixels preserve the underlying image. The
+per-page resource name is `/M` followed by the field's zero-based reviewed
+ordinal in decimal. Resolve it only from that page's resources.
+
+Paint the unchanged T83 background first. For each field in reviewed order
+on that page, emit `q`, the exact T85 `re W n` clip, `0 g`, the mask's
+matrix, `Do` for the mask and `Q`. The matrix for top-left `(x, y)` and mask
+size `(w, h)` in pixels is `w/2 0 0 h/2 x/2 H−(y+h)/2 cm`, where `H` is
+T85's measured physical page height in points. Write these six numbers as
+exact PDF decimal operands, preserving the page's fractional remainder.
+Keep the single-revision T53 writer profile and T54 reservation. Permit only
+the background, these marks and the seal profile's explicitly allowed
+structures. Deny text operators and font resources, visible widgets, extra
+paint, transforms, blends, and optional or alternate appearances.
+[Static writer profile](signing-writer.md#apis-and-serialized-output) ·
+[PDF stencil masks, ISO 32000-1 §8.9.6.2](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf) ·
+[PDF.js mask decoding](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/core/image.js#L444-L476)
+
+1. **Prove the reference.** Independently open the exact authorized T84 blob
+   for each reviewed slot. Check artifact identity, the closed background
+   profile, page order, boxes and raster dimensions. For the marked PDF,
+   compare the page geometry, background resource descriptors, exact encoded
+   RGB image bytes and background drawing stream to that blob. Resolve
+   through each PDF's actual reachable page objects. Every other object
+   and operation must fit the closed mark or reservation profile.
+2. **Protect the terms.** At plan review, require the full T85 whole-pixel
+   region of every planned field to be opaque white (RGB `255,255,255`) in
+   both the exact normalized RGB reference and its checked 144 DPI render.
+   Match the background again in every marked job. A term, faint line, shaded
+   blank or one nonwhite pixel inside the region denies placement. This
+   conservative rule permits black ink only over clear space, at 21:1
+   contrast. Fractional slivers outside those whole pixels never receive ink.
+   Apply this check to all fields before approval, even when only one signer
+   later supplies the marks in a preview.
+3. **Prove each appearance and clip.** Recompute T85 geometry from the exact
+   binding. Verify the stream grammar, graphics state, clip and matrix
+   operands, fixed dimensions, mask bytes and zero pad bits. Compare each
+   expected mask to the actual mask in the marked PDF, generated from the
+   trusted projection wherever the job has the signer evidence. Require
+   precisely one stencil per applicable field, an explicit empty projection
+   for slots with no applicable fields, and no unplanned mark. Check all
+   stencils against the fixed layout and allowed glyph masks or exact checkbox
+   masks. Require at least one ink pixel in every required stencil.
+4. **Check actual pixels.** For each page, obtain complete top-down opaque
+   8-bit RGBA from the qualified renderer for the exact normalized bytes
+   and the exact written marked bytes. Compare all four channels for every
+   pixel. At the ink positions derived independently from the checked stencil
+   the marked pixel must be `(0,0,0,255)`. At all other positions it must
+   equal the corresponding unmarked pixel, including inside fields and at
+   abutting edges. Accept zero missing or additional ink, colored or translucent
+   ink, and zero background differences. Require the correct renderer and
+   unchanged settings for both passes. Compare a rendition only to its own
+   background in the same runtime. Qualification also compares the stencil
+   pixels to the common expected grid in both runtimes. Use tightly packed
+   RGBA with no row padding for T92's rendered page digests. Measure each
+   `markSha256` over its checked rectangular mask footprint in that same row
+   order, with field identity, placement, dimensions and job already bound
+   by the checked projection and slot evidence. Keep the evidence local.
+
+A field that fails stays ineligible. Move a placement to clear space and obtain
+a new reviewed plan. For a value that cannot be drawn, the signer must supply
+an acceptable exact value or the signing flow stops. Expose only scoped fixed
+failure codes under the existing protocols. Keep the page, stencil, field
+and digest evidence in the private job and authorized scope.
+
+## Preview, finalization and export
+
+- **Individual preview.** In standard mode use the isolated qualified authoring
+  and renderer path for the exact authorized rendition and current T17 draft.
+  In sealed mode follow T92's `preview-fields` contract for the exact committed
+  release, assignment, draft version and slot projections. Derive `draft-marks`
+  in the trusted parent and send only the field identity, binding, dimensions
+  and canonical stencil. Use the same drawing rules as the final candidate.
+  Require an exact checked and actually displayed marked page for every
+  authorized page and show the same draft's own accessible values. Match every
+  displayed page digest to its checked pixels, including after rerender.
+  An edit, even an edit back to the old value, invalidates display and
+  confirmation eligibility. Require the current draft's new checked display
+  before separate signature confirmation. Consent, authority and routing retain
+  their own gates.
+- **Complete candidate.** Use the complete authenticated set of individual
+  receipts and their assigned fields. Standard finalization resolves the
+  protected values inside the authorized job. In sealed mode the designated
+  assembler's trusted parent opens the signer-private records and supplies
+  `approved-marks` to T92 `compose`. Verify every planned field and slot.
+  Keep raw values, openings, separate keys and authenticated transport in the
+  authorized parent. The job sees only the scoped projections and PDF bytes.
+- **Independent sealed confirmation.** Each signer opens the pinned rendition
+  and candidate in the live attempt-scoped session. Independently check the
+  structure, backgrounds, clipping and actual pixels of all pages. Reproduce
+  and compare their exact `own-marks` from their own authenticated prior
+  submission and opening. For other signers' fields, verify the layout,
+  permitted stencil and visible pixels from the candidate without opening
+  those signers' records or treating readable output as proof of their chosen
+  values. The proof of exact choice comes from each signer's verification
+  and separate confirmation of the same frozen candidate set. Use T92's
+  actual display gate for each signer and the administrator before their
+  separate approvals.
+- **Issuance and authenticated export.** Give T92 `assemble` only the complete
+  authorized staged results for the exact accepted candidate set. In both
+  modes, the seal token is the only edited byte interval. The covered bytes
+  include all page backgrounds, geometry, appearances and masks. In the
+  authenticated export flow validate profile, full current-file coverage,
+  CMS integrity, exact slot, covered-byte digest, token digest, historical
+  leaf and whole-file digest before releasing the same verified bytes.
+  T92 `verify` uses the final artifact and the authenticated issuance
+  evidence. It obtains the prior mark check through exact coverage binding,
+  without reopening private submissions or silently replacing the
+  reviewed background. An offline integrity result alone establishes neither
+  the reviewed reference nor the authority for a release.
+
+[Current sealed draft display](signing-browser-isolation.md#individual-signature-requires-current-field-display) ·
+[Independent evidence](signing-browser-isolation.md#independent-evidence-and-private-marks) ·
+[Candidate display](signing-browser-isolation.md#confirmation-requires-candidate-display) ·
+[Authenticated export evidence](signing-pdf.md#bind-each-download-to-authorized-issuance)
+
+## Ordering, retries and limits
+
+Use immutable document slot order, measured page order and reviewed field
+order, regardless of the sequence of signer arrivals or retries. Bind the
+profile to the authorized review and display job and the exact mark bytes
+to the appropriate draft, approved set or own evidence. Retries reuse only
+the exact eligible frozen inputs and accepted issuance records. A recomputed
+preview must recheck live authority and current display. An approved value,
+layout, background, profile or candidate change requires new applicable
+review, signature or attempt authorization. Never append a second set of
+marks onto a previously marked PDF.
+
+Preflight lengths and counters before making copies or serializing. Preserve
+the lowest applicable [T29 ceilings](signing-limits.md),
+[T61 bounds](signing-source-admission.md) and
+[T92 bounds](signing-browser-isolation.md#bounds-and-teardown). Count all
+fields, mask row padding, mask objects, streams and operators, metadata,
+draft/approved/own projections, reservation and final overhead. Account for
+all normalize, unmarked, marked and repeated display render passes against
+the applicable job's cumulative pixel and time budgets, even on an unchanged
+page. Count bytes per role and the total in-flight copies, including decoded
+RGB, both RGBA surfaces, stencil rows and display bitmaps. Process one slot
+and page at a time and release buffers as their evidence settles. A failure,
+cancellation or exceeded cap discards the full job's pending evidence and
+artifacts. A retry starts a new bounded job under current authority and cannot
+use partial state to evade ceilings.
+
+## Qualification matrix
+
+Run the same synthetic normalized fixture bytes and literal expected stencil
+and geometry vectors on the actual isolated Poppler 25.03.0-5+deb13u4 runtime
+on native Linux x86-64 and arm64, and the packaged restricted PDF.js 6.5.438
+native workers in pinned Chromium and each supported browser. Include the
+Node 24 standard writer and the intended browser writer entry. Verify generated
+artifacts with the strict reader, keyless PDFBox 3.0.7 and the independent
+browser validator as applicable. Run the same fixtures in the deployed sandbox
+and offline packaged browser configuration before activation.
+[Pinned standard renderer](signing-renderer-runtime.md#inputs-and-notices) ·
+[PDF.js build inputs](signing-pdfjs.md) · [Packaged isolation checks](signing-browser-isolation.md#packaged-qualification-and-implementation-order)
+
+| Fixture                 | Pass and denial                                                                                                                                                                                                                                             |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Five field kinds        | Render `Éva Example`, `EE`, `2032-02-29`, `  A-01  ` and both checkbox values. Check expected pixels and exact mask dimensions. Deny missing outline, an incorrect tick or a different valid glyph in an own mark.                                          |
+| Geometry                | Render asymmetric corner markers on cropped, offset pages at 0°, 90°, 180° and 270°, including fractional physical edges and abutting fields. Deny a second rotation, shifted clip, one-pixel spill or a lost descender or tick pixel.                      |
+| Background and contrast | Allow pure-white placements. Deny black text, a faint gray pixel and a uniform light gray patch in the field. Deny altered or substituted background bytes, including a one-pixel change outside every clip.                                                |
+| Actual renderer output  | Deny omitted, invisible, gray, inverted, fully or partly clipped marks, colored ink and unexpected changes inside a box. A valid structure with a defective rendered bitmap fails.                                                                          |
+| Input and exact fit     | Allow precomposed `É` and a value that exactly reaches the padding limit. Deny `E` plus U+0301, emoji, curly quotes and long values that T17 accepts but that exceed the mask bounds. Deny one extra space beyond the fit limit.                            |
+| Display and isolation   | Show the checked draft or candidate in each authorized view. Deny confirmation before display, after an edit or with stale or substituted bitmap evidence. Fail on missing native startup or graphics acknowledgement with zero fallback paint.             |
+| Ordering and retries    | Exercise two documents with ordered and parallel signers. Deny incomplete or reordered masks or slots, changed pinned mark after retry, exhausted raster or allocation budget, cancellation after an earlier slot, and staged partial results.              |
+| Independent release     | Have each signer rederive their own marks, then confirm the same full candidate set. Deny another signer's raw records, a changed own mask, any changed covered byte, missing or mismatched issuance evidence and a substituted otherwise valid final file. |
+
+Implement the pinned table, placement preflight, closed writer and independent
+raster checks in focused follow-up tasks before connecting preview or final
+release. Integrate standard rendering after
+[T114](tasks/M4/M4-T114-poppler-page-evidence.md) and the
+[T82 deployment gate](tasks/M4/M4-T82-inspector-dependency-update.md).
+Integrate sealed previews and checks through the packaged T92 jobs with
+[T96](tasks/M4/M4-T96-sealed-field-commitment.md) for the private evidence.
+Follow with isolated browser and database tests of signature, confirmation
+and exact export release. This specification adds no runtime, package or
+deployment setting. The font notice obligations are in
+[ADR 0057](decisions/0057-pdf-mark-profile.md#licence-and-distribution).

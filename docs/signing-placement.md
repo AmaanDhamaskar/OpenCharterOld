@@ -20,10 +20,11 @@ input untouched.
 
 ## Renderer and authority checks
 
-Verify actual PDF page identity and physical page dimensions against the reviewed document. Use
-the actual renderer to check mark fit, fonts, clipping and pixel-level visibility at review and
-finalization. Approval, consent, source verification and current authority each require their
-own checks.
+Verify actual PDF page identity and physical page dimensions against the reviewed document.
+Use [T85 geometry](signing-field-geometry.md) for the precise clip and whole pixel bounds.
+The proposed [static mark profile](signing-marks.md) checks clear background space at plan
+review, then exact fit, clipping and visible pixels for the actual preview and filled pages.
+Approval, consent, source verification and current authority each require their own checks.
 
 The internal module works in the browser, including within the sealed-mode boundary. It imports
 the existing draft parser and uses the same fixed limits. No deployment configuration, dependency

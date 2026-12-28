@@ -53,12 +53,14 @@ the recipient operation. [Signing authority](signing.md#review-through-export)
 
 ## Rendering and deployment
 
-Before confirmation and finalization, use the actual PDFs and renderer to
-check page identity and physical geometry, font and glyph support, clipping,
-fit and readable pixel-level visibility. Show the actual rendered pages and
-accessible field values before the signer confirms. Apply the applicable
-PDF and serialized payload limits downstream. Keep sealed plaintext in the
-authorized browser and keep field values out of logs.
+Before confirmation, apply the proposed [static mark profile](signing-marks.md)
+to the current T17 draft and the exact reviewed rendition. Its repertoire and
+fit checks determine what can be rendered. Show the checked marked pages and
+the same draft's accessible values. Invalidate that display on an edit and
+require a fresh checked display before enabling individual confirmation.
+Recheck the committed marks at finalization. Apply the PDF and serialized
+payload limits. Keep sealed plaintext in the authorized browser and keep
+field values out of logs.
 [PDF preparation](signing-pdf.md#prepare-the-document-that-people-will-review)
 
 The limits are fixed. The helper uses the existing MIT-licensed Zod
