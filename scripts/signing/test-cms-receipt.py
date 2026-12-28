@@ -330,12 +330,13 @@ def qualify_report_reader(cms, prefix, work, node, run):
     require(len(request) <= MAX_REPORT_REQUEST, "Qualification report request exceeded its limit.")
     command = [node, "--max-old-space-size=128", DIRECTORY / "qualification-report-reader-fixture.mjs"]
     read = partial(run, passwords=passwords, digests=tuple(sentinels), node=True)
-    result = read(command, request)
+    padded_request = request.ljust(MAX_REPORT_REQUEST, b" ")
+    result = read(command, padded_request)
     require(
         (result.returncode, result.stdout, result.stderr) == (0, b"passed", b""),
         "Qualification report reader interoperability failed.",
     )
-    for invalid in (b"{}", b" " * (MAX_REPORT_REQUEST + 1)):
+    for invalid in (b"{}", padded_request + b" "):
         result = read(command, invalid)
         require(
             (result.returncode, result.stdout, result.stderr) == (1, b"", REPORT_READER_FAILURE),
