@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Qualify the supported mail client for web invitations and private worker tests. Record ADR 0076 and keep signing mail disabled.
 
 - in_review — PR #545 at c3c5dc9. Hosted run 52382333616 passed. Independent review assigned. Round 1 checks the supported pin, existing web profile, private callback and scoped resolution evidence.
+
+- in_review — APPROVE. Hosted run 52382333616 passed. Round 1 approved. Nodemailer 11.4.1 qualified for web invitations and worker tests. Keep signing delivery disabled pending T153 and T126.
