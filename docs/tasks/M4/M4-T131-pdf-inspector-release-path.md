@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T131-pdf-inspector-release-path |
 | Base | milestone/M4 |
 | Depends on | T03, T61, T73, T74, T75, T76, T82, T94, T99, T114 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — The 2026-12-28 advisory check in run 52209705456 still lists no fixed Pillow version. Establish a supported route to standard PDF release.
+
+- in_progress — Check official remediation and identify the supported, independently verifiable inspector release path. Retain synthetic-only staging.
