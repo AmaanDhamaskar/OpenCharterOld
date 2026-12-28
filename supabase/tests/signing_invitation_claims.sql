@@ -441,3 +441,396 @@ exception when sqlstate 'OC129' then
     'fixture data and temporary grants were rolled back independently');
 end;
 $fixture$;
+
+
+-- Exercise closure independently of the claim fixtures above.
+create function pg_temp.issue_signing_claim_sql(
+  p_intent opencharter_private.signing_invitation_intents, p_claim uuid, p_worker uuid, p_command uuid,
+  p_verifier text, p_expires_at timestamptz, p_dispatch_deadline timestamptz default null, p_fence bigint default 1
+)
+returns text language sql as $$
+  select format(
+    'select opencharter_private.close_initial_signing_invitation_claim(
+      %L, %L, %L, %L, %L, %L, ''issued'', %L, %L, %L, %L, %L, %L, %L, 1, %L, %L)',
+    p_intent.company_id, p_intent.operation_id, p_claim, p_worker, p_fence, p_command,
+    p_intent.envelope_id, p_intent.review_revision_id, p_intent.assignment_id, p_intent.credential_purpose,
+    p_intent.mode, p_intent.recipient_role, p_verifier, p_expires_at, p_dispatch_deadline
+  )
+$$;
+
+-- A rolled-back statement trigger holds the write through the lease deadline.
+-- The normal closure statement check must still unwind the two inserts.
+create function pg_temp.delay_signing_invitation_closure()
+returns trigger language plpgsql as $$
+begin
+  perform pg_sleep(5);
+  return null;
+end;
+$$;
+
+do $closure_fixture$
+declare
+  home constant uuid := 'c1420000-0000-4000-8000-000000000001';
+  away constant uuid := 'c1420000-0000-4000-8000-000000000002';
+  home_user uuid := gen_random_uuid();
+  away_user uuid := gen_random_uuid();
+  browser uuid := gen_random_uuid();
+  home_admin public.memberships;
+  away_admin public.memberships;
+  work uuid[];
+  serial_work uuid[];
+  initial opencharter_private.signing_invitation_intents;
+  viewer opencharter_private.signing_invitation_intents;
+  terminal opencharter_private.signing_invitation_intents;
+  later_slot opencharter_private.signing_invitation_intents;
+  wrong_context opencharter_private.signing_invitation_intents;
+  worker uuid := gen_random_uuid();
+  other_worker uuid := gen_random_uuid();
+  initial_claim uuid := gen_random_uuid();
+  viewer_claim uuid := gen_random_uuid();
+  terminal_claim uuid := gen_random_uuid();
+  next_claim uuid := gen_random_uuid();
+  initial_command uuid := gen_random_uuid();
+  viewer_command uuid := gen_random_uuid();
+  terminal_command uuid := gen_random_uuid();
+  legacy_issuance uuid;
+  initial_issuance uuid;
+  viewer_issuance uuid;
+  terminal_issuance uuid;
+  verifier constant text := repeat('P', 42) || 'A';
+  view_verifier constant text := repeat('Q', 43);
+  existing_verifier constant text := repeat('R', 42) || 'A';
+  legacy_verifier constant text := repeat('T', 42) || 'A';
+  review_deadline timestamptz := clock_timestamp() + interval '2 days';
+  view_deadline timestamptz := clock_timestamp() + interval '30 minutes';
+  invitation_deadline timestamptz := date_trunc('milliseconds', clock_timestamp() + interval '20 minutes');
+  dispatch_deadline timestamptz;
+  lease_deadline timestamptz;
+  invalid constant text := 'Invalid signing invitation closure';
+  duplicate_command constant text := 'Signing invitation closure identity already used';
+  table_name constant text := 'opencharter_private.signing_invitation_closures';
+  close_signature constant text := 'opencharter_private.close_initial_signing_invitation_claim(
+    uuid, uuid, uuid, uuid, bigint, uuid, text, uuid, uuid, uuid, text, text, text, text, bigint, timestamptz, timestamptz
+  )';
+  close_sql constant text := 'select opencharter_private.close_initial_signing_invitation_claim(%L, %L, %L, %L, %L, %L, %L)';
+  raw_insert constant text := 'insert into opencharter_private.signing_invitation_closures
+    (company_id, intent_operation_id, claim_command_id, worker_instance_id, fence, closure_command_id, outcome, issuance_id)
+    values (%L, %L, %L, %L, 1, %L, %L, %L)';
+  claim_sql constant text := 'select opencharter_private.append_signing_invitation_claim(%L, %L, %L, %L, %L)';
+  rls_denial constant text := 'new row violates row-level security policy for table "signing_invitation_closures"';
+  same_tenant_insert text;
+  other_tenant_insert text;
+  db_role text;
+  app_role text;
+  affected integer;
+begin
+  set local row_security = on;
+  insert into public.companies (id, name) values (home, 'Fictional closure home'), (away, 'Fictional closure away');
+  insert into auth.users (id, email, email_confirmed_at, is_anonymous)
+  select id, id::text || '@example.test', clock_timestamp(), false
+  from unnest(array[home_user, away_user, browser]) as users(id);
+  insert into public.memberships (company_id, user_id, role) values (home, home_user, 'admin')
+    returning * into home_admin;
+  insert into public.memberships (company_id, user_id, role) values (away, away_user, 'admin')
+    returning * into away_admin;
+  insert into public.company_keys (company_id, wrapped_key, created_by)
+  select tenant, jsonb_build_object('formatVersion', 1, 'masterKeyVersion', 1, 'nonce', repeat('A', 16),
+    'ciphertext', repeat('A', 43), 'tag', repeat('A', 22)), actor
+  from (values (home, home_user), (away, away_user)) as keys(tenant, actor);
+
+  work := pg_temp.signing_claim_fixture(home_admin, home_admin, null, 'signing', 'parallel',
+    review_deadline, 'approve_send');
+  select * into strict initial from opencharter_private.signing_invitation_intents
+  where (company_id, operation_id) = (home, work[1]);
+  select * into strict terminal from opencharter_private.signing_invitation_intents
+  where (company_id, operation_id) = (home, work[2]);
+  work := pg_temp.signing_claim_fixture(away_admin, away_admin, null, 'secure-send', 'parallel',
+    view_deadline, 'approve_share');
+  select * into strict viewer from opencharter_private.signing_invitation_intents
+  where (company_id, operation_id) = (away, work[1]);
+  serial_work := pg_temp.signing_claim_fixture(home_admin, home_admin, null, 'signing', 'serial',
+    review_deadline, 'approve_send');
+  select * into strict later_slot from opencharter_private.signing_invitation_intents
+  where (company_id, operation_id) = (home, serial_work[2]);
+
+  perform pg_temp.deny_signing_claim(format(claim_sql, home, later_slot.operation_id, gen_random_uuid(), worker, 1),
+    '23514', 'later serial slot cannot acquire an initial lease', 'Invalid signing invitation claim');
+  perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(
+    later_slot, gen_random_uuid(), worker, initial_command, verifier, invitation_deadline
+  ), '23514', 'later serial slot cannot issue', invalid);
+
+  perform opencharter_private.append_signing_invitation_claim(home, initial.operation_id, initial_claim, worker, 1);
+  perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(
+    initial, initial_claim, other_worker, initial_command, verifier, invitation_deadline
+  ), '23514', 'wrong worker cannot bind the exact claim', invalid);
+  perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(
+    initial, gen_random_uuid(), worker, initial_command, verifier, invitation_deadline
+  ), '23514', 'wrong claim command cannot bind the lease', invalid);
+
+  wrong_context := initial;
+  wrong_context.company_id := away;
+  perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(
+    wrong_context, initial_claim, worker, initial_command, verifier, invitation_deadline
+  ), '23514', 'cannot close an intent from another company', invalid);
+  wrong_context := initial;
+  wrong_context.assignment_id := terminal.assignment_id;
+  perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(
+    wrong_context, initial_claim, worker, initial_command, verifier, invitation_deadline
+  ), '23514', 'other reviewed assignment cannot inherit the lease', invalid);
+  wrong_context := initial;
+  wrong_context.credential_purpose := 'view';
+  perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(
+    wrong_context, initial_claim, worker, initial_command, verifier, invitation_deadline
+  ), '23514', 'signing lease cannot issue a view credential', invalid);
+  wrong_context := initial;
+  wrong_context.review_revision_id := viewer.review_revision_id;
+  wrong_context.mode := 'sealed';
+  perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(
+    wrong_context, initial_claim, worker, initial_command, verifier, invitation_deadline
+  ), '23514', 'another review and mode cannot inherit the lease', invalid);
+
+  begin
+    update public.memberships set workspace_scopes = workspace_scopes where id = home_admin.id;
+    perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(
+      initial, initial_claim, worker, initial_command, verifier, invitation_deadline
+    ), '23514', 'same-role grant edit invalidates issuance', invalid);
+    raise exception 'Restore the grant fixture' using errcode = 'OC942';
+  exception when sqlstate 'OC942' then null;
+  end;
+  begin
+    update auth.users set banned_until = clock_timestamp() + interval '1 hour' where id = home_user;
+    perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(
+      initial, initial_claim, worker, initial_command, verifier, invitation_deadline
+    ), '23514', 'inactive account invalidates issuance', invalid);
+    raise exception 'Restore the account fixture' using errcode = 'OC942';
+  exception when sqlstate 'OC942' then null;
+  end;
+
+  perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(initial, initial_claim, worker, initial_command,
+    verifier, date_trunc('milliseconds', clock_timestamp() + interval '25 hours')
+  ), '23514', 'invitation expiry cannot exceed 24 hours', invalid);
+  perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(initial, initial_claim, worker, initial_command,
+    verifier, date_trunc('milliseconds', clock_timestamp())
+  ), '23514', 'past invitation expiry cannot issue', invalid);
+  perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(initial, initial_claim, worker, initial_command,
+    verifier, invitation_deadline, clock_timestamp() + interval '10 seconds'
+  ), '23514', 'dispatch deadline cannot exceed the lease', invalid);
+
+  insert into opencharter_private.signing_guest_invitations (
+    company_id, envelope_id, review_revision_id, assignment_id, envelope_purpose, mode, recipient_role,
+    purpose, verifier, key_version, expires_at
+  ) values (home, initial.envelope_id, initial.review_revision_id, initial.assignment_id,
+    'signing', 'standard', 'signer', 'sign', existing_verifier, 1, invitation_deadline)
+  returning issuance_id into legacy_issuance;
+  perform pg_temp.deny_signing_claim(format(raw_insert,
+    home, initial.operation_id, initial_claim, worker, initial_command, 'issued', legacy_issuance
+  ), '23503', 'a pre-existing credential in the exact scope cannot be attached');
+  perform pg_temp.deny_signing_claim(format(
+    'update opencharter_private.signing_guest_invitations
+     set initial_intent_operation_id = %L, initial_closure_command_id = %L where company_id = %L and issuance_id = %L',
+     initial.operation_id, initial_command, home, legacy_issuance
+  ), '23514', 'an existing credential cannot acquire an initial closure marker', invalid);
+  perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(
+    initial, initial_claim, worker, initial_command, existing_verifier, invitation_deadline
+  ), '23505', 'a verifier conflict cannot reuse the existing row', duplicate_command);
+
+  alter table opencharter_private.signing_guest_invitations disable trigger signing_guest_invitations_issuance_guard;
+  insert into opencharter_private.signing_guest_invitations (
+    company_id, envelope_id, review_revision_id, assignment_id, envelope_purpose, mode, recipient_role,
+    purpose, verifier, key_version, expires_at
+  ) values (home, initial.envelope_id, initial.review_revision_id, initial.assignment_id,
+    'signing', 'standard', 'signer', 'sign', legacy_verifier, 1, invitation_deadline);
+  alter table opencharter_private.signing_guest_invitations enable always trigger signing_guest_invitations_issuance_guard;
+  perform pg_temp.deny_signing_claim(format(raw_insert,
+    home, initial.operation_id, initial_claim, worker, initial_command, 'issued', null
+  ), '23514', 'a legacy null-ID invitation cannot be attached');
+  perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(
+    initial, initial_claim, worker, initial_command, legacy_verifier, invitation_deadline
+  ), '23505', 'a legacy verifier conflict cannot reuse the existing row', duplicate_command);
+
+  select lease_expires_at into strict lease_deadline from opencharter_private.signing_invitation_claims
+  where (company_id, intent_operation_id, fence) = (home, initial.operation_id, 1);
+  dispatch_deadline := lease_deadline;
+  execute pg_temp.issue_signing_claim_sql(initial, initial_claim, worker, initial_command,
+    verifier, invitation_deadline, dispatch_deadline) into strict initial_issuance;
+  perform pg_temp.assert_signing_claim(initial_issuance is not null and exists (
+    select 1 from opencharter_private.signing_invitation_closures as c
+    join opencharter_private.signing_guest_invitations as v on (v.company_id, v.issuance_id) = (c.company_id, c.issuance_id)
+    where (c.company_id, c.intent_operation_id, c.claim_command_id, c.worker_instance_id, c.fence, c.closure_command_id) =
+      (home, initial.operation_id, initial_claim, worker, 1, initial_command)
+      and (c.outcome, c.issuance_id, c.dispatch_deadline) = ('issued', initial_issuance, dispatch_deadline)
+      and (v.envelope_id, v.review_revision_id, v.assignment_id, v.purpose, v.mode, v.recipient_role) =
+        (initial.envelope_id, initial.review_revision_id, initial.assignment_id, 'sign', 'standard', 'signer')
+      and (v.initial_intent_operation_id, v.initial_closure_command_id, v.expires_at) =
+        (initial.operation_id, initial_command, invitation_deadline)
+      and v.issued_at <= c.closed_at and c.closed_at < c.dispatch_deadline
+  ), 'exact receipt recovers the issued signing invitation without reading its verifier');
+  perform pg_temp.assert_signing_claim(not exists (
+    select 1 from opencharter_private.signing_invitation_closures
+    where (company_id, intent_operation_id, closure_command_id, claim_command_id, worker_instance_id, fence) in (
+      (away, initial.operation_id, initial_command, initial_claim, worker, 1),
+      (home, initial.operation_id, initial_command, initial_claim, other_worker, 1),
+      (home, initial.operation_id, initial_command, initial_claim, worker, 2)
+    )
+  ), 'receipt cannot be recovered using a crossed tenant, worker or fence');
+
+  perform opencharter_private.append_signing_invitation_claim(away, viewer.operation_id, viewer_claim, worker, 1);
+  perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(
+    viewer, viewer_claim, worker, viewer_command, view_verifier, date_trunc('milliseconds', view_deadline + interval '1 second')
+  ), '23514', 'secure-send credential cannot outlive the exclusive review window', invalid);
+  perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(
+    viewer, viewer_claim, worker, initial_command, view_verifier, invitation_deadline
+  ), '23505', 'a command used by another tenant cannot be reused', duplicate_command);
+  perform pg_temp.assert_signing_claim(not exists (
+    select 1 from opencharter_private.signing_guest_invitations where company_id = away
+  ), 'a closure insert collision rolls the fresh credential back');
+  execute pg_temp.issue_signing_claim_sql(viewer, viewer_claim, worker, viewer_command,
+    view_verifier, invitation_deadline) into strict viewer_issuance;
+  perform pg_temp.assert_signing_claim(viewer_issuance is not null and viewer_issuance <> initial_issuance and exists (
+    select 1 from opencharter_private.signing_invitation_closures as c
+    join opencharter_private.signing_guest_invitations as v on (v.company_id, v.issuance_id) = (c.company_id, c.issuance_id)
+    where (c.company_id, c.intent_operation_id, c.claim_command_id, c.worker_instance_id, c.fence, c.closure_command_id) =
+      (away, viewer.operation_id, viewer_claim, worker, 1, viewer_command)
+      and (v.assignment_id, v.purpose, v.mode, v.recipient_role) = (viewer.assignment_id, 'view', 'standard', 'viewer')
+      and c.issuance_id = viewer_issuance and c.outcome = 'issued' and c.dispatch_deadline is null
+  ), 'secure-send issues and recovers its exact viewer credential without a dispatch deadline');
+
+  perform opencharter_private.append_signing_invitation_claim(home, terminal.operation_id, terminal_claim, worker, 1);
+  create trigger signing_invitation_closures_00_fixture_delay after insert
+    on opencharter_private.signing_invitation_closures for each statement
+    execute function pg_temp.delay_signing_invitation_closure();
+  perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(
+    terminal, terminal_claim, worker, terminal_command, verifier || 'A', invitation_deadline
+  ), '23514', 'invalid verifier cannot issue', invalid);
+  perform pg_temp.deny_signing_claim(pg_temp.issue_signing_claim_sql(
+    terminal, terminal_claim, worker, terminal_command, repeat('V', 42) || 'A', invitation_deadline
+  ), '23514', 'lease expiry after the inserts rolls back both writes', invalid);
+  perform pg_temp.assert_signing_claim(not exists (
+    select 1 from opencharter_private.signing_invitation_closures
+    where (company_id, intent_operation_id) = (home, terminal.operation_id)
+  ) and not exists (
+    select 1 from opencharter_private.signing_guest_invitations
+    where (company_id, assignment_id) = (home, terminal.assignment_id)
+  ), 'statement-end lease failure reserves neither the command nor the credential');
+
+  -- Disable only the synthetic wait. The fixture rollback removes the trigger.
+  alter table opencharter_private.signing_invitation_closures disable trigger signing_invitation_closures_00_fixture_delay;
+  perform pg_temp.deny_signing_claim(format(close_sql, home, terminal.operation_id, terminal_claim, worker, 1,
+    terminal_command, 'cancelled'), '23514', 'elapsed lease cannot close even without issuance', invalid);
+  perform opencharter_private.append_signing_invitation_claim(home, terminal.operation_id, next_claim, other_worker, 2);
+  perform pg_temp.deny_signing_claim(format(close_sql, home, terminal.operation_id, terminal_claim, worker, 1,
+    terminal_command, 'cancelled'), '23514', 'old fence cannot close after takeover', invalid);
+  perform pg_temp.deny_signing_claim(format(close_sql, home, terminal.operation_id, next_claim, other_worker, 2,
+    terminal_command, 'unknown'), '23514', 'terminal outcome accepts only a fixed vocabulary', invalid);
+  terminal_issuance := opencharter_private.close_initial_signing_invitation_claim(
+    home, terminal.operation_id, next_claim, other_worker, 2, terminal_command, 'cancelled'
+  );
+  perform pg_temp.assert_signing_claim(terminal_issuance is null and exists (
+    select 1 from opencharter_private.signing_invitation_closures as c
+    where (c.company_id, c.intent_operation_id, c.closure_command_id, c.claim_command_id, c.worker_instance_id, c.fence) =
+      (home, terminal.operation_id, terminal_command, next_claim, other_worker, 2)
+      and c.outcome = 'cancelled' and c.issuance_id is null and c.dispatch_deadline is null
+  ), 'terminal receipt closes exactly the current takeover without issuance');
+
+  select lease_expires_at into strict lease_deadline from opencharter_private.signing_invitation_claims
+  where (company_id, intent_operation_id, fence) = (home, terminal.operation_id, 2);
+  perform pg_sleep(greatest(0, extract(epoch from lease_deadline - clock_timestamp())));
+  perform pg_temp.deny_signing_claim(format(claim_sql, home, initial.operation_id, gen_random_uuid(), other_worker, 2),
+    '23514', 'issued intent cannot be taken over after the lease expires', 'Invalid signing invitation claim');
+  perform pg_temp.deny_signing_claim(format(claim_sql, home, terminal.operation_id, gen_random_uuid(), worker, 3),
+    '23514', 'terminal intent cannot be taken over after the lease expires', 'Invalid signing invitation claim');
+  perform pg_temp.deny_signing_claim(format(close_sql, home, initial.operation_id, initial_claim, worker, 1,
+    gen_random_uuid(), 'ineligible'), '23514', 'closed intent cannot get a replacement outcome', invalid);
+
+  perform pg_temp.assert_signing_claim((select relrowsecurity and relforcerowsecurity from pg_catalog.pg_class
+    where oid = table_name::regclass), 'closure RLS is enabled and forced');
+  perform pg_temp.assert_signing_claim((select count(*) = 2 from pg_catalog.pg_trigger
+    where tgrelid = table_name::regclass and tgenabled = 'A' and not tgisinternal and tgqual is null and tgnargs = 0
+      and tgfoid = 'opencharter_private.reject_history_mutation()'::regprocedure
+      and ((tgname = 'signing_invitation_closures_keep_history' and tgtype = 1 + 2 + 8 + 16)
+        or (tgname = 'signing_invitation_closures_keep_history_on_truncate' and tgtype = 2 + 32))),
+    'closure history guards cover row changes and whole-table removal');
+  perform pg_temp.deny_signing_claim(format('update %s set fence = 1', table_name), '55000', 'owner cannot update history');
+  perform pg_temp.deny_signing_claim(format('delete from %s', table_name), '55000', 'owner cannot delete history');
+  perform pg_temp.assert_signing_claim((select count(*) = 3 and count(*) filter (where company_id = away) = 1
+    from opencharter_private.signing_invitation_closures where company_id in (home, away)),
+    'owner sees the populated history of both tenants');
+
+  same_tenant_insert := format(raw_insert, home, initial.operation_id, initial_claim, worker, gen_random_uuid(), 'cancelled', null);
+  other_tenant_insert := format(raw_insert, away, viewer.operation_id, viewer_claim, worker, gen_random_uuid(), 'cancelled', null);
+  grant usage on schema opencharter_private to anon, authenticated, service_role, authenticator;
+  foreach db_role in array array['anon', 'authenticated', 'service_role', 'authenticator'] loop
+    perform pg_temp.assert_signing_claim(not has_table_privilege(db_role, table_name,
+      'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
+      and not has_any_column_privilege(db_role, table_name, 'SELECT, INSERT, UPDATE, REFERENCES')
+      and not has_function_privilege(db_role, close_signature, 'EXECUTE')
+      and not has_function_privilege(db_role, 'opencharter_private.guard_initial_signing_invitation_issuance()', 'EXECUTE')
+      and not has_function_privilege(db_role, 'opencharter_private.prepare_signing_invitation_closure()', 'EXECUTE')
+      and not has_function_privilege(db_role, 'opencharter_private.check_inserted_signing_invitation_closures()', 'EXECUTE'),
+      db_role || ' has no effective closure table, column or function privileges');
+    perform set_config('request.jwt.claims', jsonb_build_object('role', db_role, 'sub', home_user)::text, true);
+    execute format('set local role %I', db_role);
+    perform pg_temp.deny_signing_claim(format('select * from %s where company_id = %L', table_name, home),
+      '42501', db_role || ' closure same-tenant ACL read');
+    perform pg_temp.deny_signing_claim(format('select * from %s where company_id = %L', table_name, away),
+      '42501', db_role || ' closure other-tenant ACL read');
+    perform pg_temp.deny_signing_claim(same_tenant_insert, '42501', db_role || ' closure ACL insert');
+    perform pg_temp.deny_signing_claim(format('update %s set fence = 1', table_name), '42501', db_role || ' closure ACL update');
+    perform pg_temp.deny_signing_claim(format('delete from %s', table_name), '42501', db_role || ' closure ACL delete');
+    perform pg_temp.deny_signing_claim(format(close_sql, home, initial.operation_id, initial_claim, worker, 1,
+      gen_random_uuid(), 'cancelled'), '42501', db_role || ' closure private helper ACL');
+    set local role none;
+  end loop;
+
+  grant insert on opencharter_private.signing_invitation_closures to service_role;
+  set local role service_role;
+  perform pg_temp.deny_signing_claim(same_tenant_insert, '23502', 'worker table grant cannot stamp a closure');
+  set local role none;
+
+  grant select, insert, update, delete on opencharter_private.signing_invitation_closures to anon, authenticated, authenticator;
+  foreach db_role in array array['anon', 'authenticated', 'authenticator'] loop
+    for app_role in select unnest(case when db_role = 'authenticated'
+      then array['admin', 'member', 'counsel', 'finance', 'advisor', 'nonmember'] else array[db_role] end)
+    loop
+      if db_role = 'authenticated' and app_role <> 'nonmember' then
+        insert into public.memberships (company_id, user_id, role) values (home, browser, app_role)
+        on conflict (company_id, user_id) do update set role = excluded.role;
+      elsif app_role = 'nonmember' then
+        delete from public.memberships where company_id = home and user_id = browser;
+      end if;
+      perform set_config('request.jwt.claims', jsonb_build_object('role', db_role, 'sub', browser)::text, true);
+      execute format('set local role %I', db_role);
+      perform pg_temp.assert_signing_claim(row_security_active(table_name::regclass)
+        and has_table_privilege(table_name, 'SELECT') and has_table_privilege(table_name, 'INSERT')
+        and has_table_privilege(table_name, 'UPDATE') and has_table_privilege(table_name, 'DELETE'),
+        app_role || ' has temporary closure grants under active RLS');
+      if db_role = 'authenticated' then
+        perform pg_temp.assert_signing_claim(opencharter_private.has_role(home, array[app_role]) = (app_role <> 'nonmember')
+          and not exists (select 1 from public.companies where id = away), app_role || ' closure membership control');
+      end if;
+      execute format('select count(*) from %s where company_id in (%L, %L)', table_name, home, away) into affected;
+      perform pg_temp.assert_signing_claim(affected = 0, app_role || ' closure RLS hides both tenants');
+      perform pg_temp.deny_signing_claim(same_tenant_insert, '42501', app_role || ' closure RLS insert same tenant', rls_denial);
+      perform pg_temp.deny_signing_claim(other_tenant_insert, '42501', app_role || ' closure RLS insert other tenant', rls_denial);
+      execute format('update %s set fence = 1', table_name);
+      get diagnostics affected = row_count;
+      perform pg_temp.assert_signing_claim(affected = 0, app_role || ' unconditional closure RLS update');
+      execute format('delete from %s', table_name);
+      get diagnostics affected = row_count;
+      perform pg_temp.assert_signing_claim(affected = 0, app_role || ' unconditional closure RLS delete');
+      set local role none;
+    end loop;
+  end loop;
+
+  raise exception 'Roll back invitation closure fixtures' using errcode = 'OC142';
+exception when sqlstate 'OC142' then
+  perform pg_temp.assert_signing_claim(not exists (select 1 from public.companies where id in (home, away))
+    and not exists (select 1 from opencharter_private.signing_invitation_closures where company_id in (home, away))
+    and not exists (select 1 from opencharter_private.signing_guest_invitations where company_id in (home, away))
+    and not has_table_privilege('anon', table_name, 'SELECT, INSERT, UPDATE, DELETE')
+    and not has_table_privilege('authenticated', table_name, 'SELECT, INSERT, UPDATE, DELETE')
+    and not has_table_privilege('authenticator', table_name, 'SELECT, INSERT, UPDATE, DELETE')
+    and not has_table_privilege('service_role', table_name, 'INSERT'),
+    'closure fixtures, credentials, probe trigger and temporary grants rolled back independently');
+end;
+$closure_fixture$;

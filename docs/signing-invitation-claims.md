@@ -77,26 +77,56 @@ T16 access grants, deployment state, current stage and any required
 protected mailbox binding. A lease row by itself conveys no right to
 prepare, issue, dispatch or release anything.
 
-A future T142 caller supplies only the locked tenant and intent IDs. It
-receives the exact envelope, review revision and number, assignment,
-purpose, mode, recipient role, database check time and exclusive review
-expiry. The result is valid within the transaction holding the locks.
-The helper uses fixed T87 errors and exposes no protected content or
-authority records. It has no application execution grants.
+## Closing the initial claim
 
-T142 must verify the exact current worker, fence and lease under the
-company lock. It must recheck eligibility and the exclusive time bounds
-at the last authorization boundary after blocking operations. Issuance
-must bind immutable operation evidence to the new credential in the same
-transaction. It must enforce the review expiry and 24-hour invitation
-ceiling and bound any dispatch deadline by the current lease and T98.
-Claim admission and T142 must each check committed closure under the
-same company and assignment locks. A committed issuance or terminal
-disposition permanently closes that intent to takeover, even after lease
-expiry, credential expiry or loss of custody. A subsequent generation
-requires its own authorized operation. The active path must also qualify
-diagnostic controls and commit recovery across the driver and deployment
-before serving requests.
+T142 records one immutable result per generation-one intent. The result
+binds the exact tenant, intent, claim command, worker instance and fence.
+A separate closure command UUID is globally unique. Trusted database
+time stamps the receipt. Only the current worker with the latest live
+lease can record either an issued result or a terminal pre-issuance
+outcome. The terminal outcomes are `cancelled`, `ineligible` and
+`preparation_failed`. They carry no credential or dispatch deadline.
+
+The private invoker issuer receives the prepared credential scope and
+verifier from the future qualified issuer. T141 takes the T88 locks and
+rechecks the positive decision, exact grant versions, active accounts,
+current review terms and eligible assignment. The expiry must be within
+24 hours of issuance and no later than the exclusive review deadline.
+PostgreSQL inserts a fresh T34 invitation and the closure in one
+statement. The closure identifies the credential only by its opaque T118
+issuance UUID. Reciprocal tenant-qualified references require the
+credential to carry the same initial intent and closure command from its
+creation. Existing invitations keep their original shape.
+
+The company lock serializes closure and claim admission. Each write
+checks closure after obtaining the lock. Statement-end validation checks
+the latest fence, worker and lease after the inserts and blocking
+constraints. Issuance and the optional dispatch deadline must still be
+live at that check. The deadline is at most 30 seconds from issuance and
+is also bounded by the credential, review and current lease deadlines.
+A late or conflicting write rolls back both inserts and returns fixed
+T87 diagnostics. A committed closure permanently prevents new claims,
+including after loss of credential custody, lease expiry or credential
+expiry. Any replacement requires a separately authorized operation.
+
+After an uncertain commit, use a fresh qualified T88 session and
+reauthorize outcome recovery. Serialize on the same company and compare
+the original tenant, intent, claim command, worker, fence, closure
+command and intended result. Match the recorded issuance reference and
+deadline for the issued outcome. Return only the exact confirmed receipt
+under that authority. An absent or mismatched receipt stops the effect
+until the original transaction outcome is known. A confirmed rollback
+permits a retry only with fresh eligibility and the live exact claim.
+
+The new storage uses forced deny RLS and all application identities lack
+execution access. Activation still requires the qualified T88 workload
+and per-operation authorization, independently reconstructed T79 review
+commitment, current source and T16 document access checks, deployment
+state and protected mailbox provenance. The live transaction must also
+commit required audit and custody evidence. T98 dispatch requires fresh
+locked authority, stage, recipient, credential and lease checks, exact
+confirmed outcome, original live custody and a separately authorized
+single-use dispatch marker before any network effect.
 
 The pinned, network-free PostgreSQL race test observes one tenant waiting
 on another tenant's uncommitted command. It holds that transaction through
