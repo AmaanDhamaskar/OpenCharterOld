@@ -131,6 +131,89 @@ Deny Pillow/PIL, the affected artifact digests and the synthetic stages and
 dependencies in both release images. Apply this to every layer and the final
 filesystem. Preserve T82's existing negative preflight independently.
 
+## Native C++ API smoke test
+
+[T138](tasks/M4/M4-T138-qpdf-native-probe.md) qualifies direct public API
+linkage in both existing native inspector jobs. Run the same check outside
+the repository scratch tree on an unprivileged Ubuntu 24.04 glibc runner with
+the pinned T73 CPython, GCC 13, Docker, curl/libcurl 8.4 or newer, binutils,
+unzip and dpkg-deb. Select `x86_64` or `aarch64` for the actual host.
+
+~~~sh
+env -i PATH=/usr/bin:/bin /absolute/path/to/python3.14 -IB \
+  scripts/signing/pdf_qpdf_native_qualification.py \
+  --work-parent /tmp --expected-architecture x86_64
+~~~
+
+The 19,774,164-byte v12.4.4 release tarball supplies the C++ headers. The
+pinned T74 native ZIPs are 4,050,369 bytes for x86-64 and 3,881,532 bytes for
+arm64. The companion AppImages are 9,988,600 and 9,701,896 bytes respectively.
+Staging checks the official release record and the artifact sizes and digests
+above, verifies the ZIP inventory and AppImage member equality, and matches
+the nine bundled native libraries to the signed-snapshot Ubuntu package ELF
+build IDs used in T74. The unpacker runs in the T74 architecture-specific,
+digest-checked Debian trixie-slim base. The extraction tools are dash (BSD
+terms), GNU tar and GNU Coreutils (GPL-3.0-or-later), with file-level terms
+in the base's Debian package notices. The offline, read-only container
+receives the verified AppImage as its sole host mount and extracts into a
+private 64 MiB tmpfs limited to 4,096 inodes. The supervisor accepts a bounded
+export of the fixed ZIP comparison members and notice files. It validates
+member types, sizes, archive termination and the SONAME link before running
+the T74 comparisons. The control and the unpacker read the kernel's mount
+table and require read-only effective mounts for the root and AppImage and a
+writable tmpfs with noexec, nosuid and nodev. The synthetic control also
+checks scratch writes, host path isolation and write denials.
+
+The build checks the target, compiler version and
+compiler-selected C++ runtime. It records the compiler and library SHA-256
+identities and installed system package versions. It verifies the ELF
+architecture, the `libqpdf.so.30` SONAME, the complete dependency closure, the
+resolved source headers, and the header and loaded qpdf versions.
+
+The qualification filesystem contains the probe executable and that verified
+library closure. Docker runs it without credentials or networking, as UID
+and GID 65532, on a read-only root with the default seccomp profile, dropped
+capabilities and bounded process, CPU, memory, output and wall time. The
+supervisor checks loaded object paths before PDF work and compares private
+diagnostics to fixed strings. It starts the container independently, matches
+the daemon's wait result against its inspected terminal state and reads the
+bounded local output into task-private scratch. The Docker host client has a
+separate bounded virtual address space for the Go runtime's reservations.
+The container and its local output are removed together.
+
+Each sandbox uses a unique image tag, an ownership label and fixed container
+names scoped to the run. The supervisor defers catchable runner signals
+during bounded resource creation and cleanup. A failed client import or
+create requires a matching terminal daemon event before absence can verify
+cleanup. The supervisor attempts removal of the owned resources within the
+deadline and reports a fixed failure if the event or absence remains
+unconfirmed. CI covers interrupted import, delayed publication after client
+failure, missing terminal evidence, operational removal failures and invalid
+mounts and exports.
+The C++ probe constructs one small PDF in memory and checks classic xref
+offsets, an exact real string, byte names, page order, raw and Flate pipeline
+status and bytes, and parser callback bounds. A wrong-type access checks the
+private warning counter and suppression. The same fixture with a zero
+`startxref` checks recovery refusal. CI also rejects a version or offset
+mismatch, loading the same qpdf from an alternate directory, and a missing
+qpdf library. The existing T82 staging refusal and Python and renderer
+qualification run independently in both lanes.
+
+The native probe uses qpdf's Apache-2.0 licence and notice inventory and the
+nine [T74 bundled library terms](signing-renderer-runtime.md#qpdf-native-bundle).
+Its system closure uses the runner's glibc and loader (LGPL-2.1-or-later),
+zlib (Zlib licence), GMP (LGPL-3.0-or-later or GPL-2.0-or-later), and
+libstdc++ and libgcc (GPL-3.0 with the GCC Runtime Library Exception). The package notices govern file-specific terms and the
+check records the exact system package versions and runtime object digests.
+GCC is the synthetic build tool. Before any release, qualify the separately
+pinned toolchain and runtime closure, verify the upstream source tarball GPG
+signature and checksum manifest Sigstore bundle, match all binaries to their
+corresponding sources and patches, and satisfy all notice, source,
+redistribution and applicable LGPL replacement obligations. The probe
+produces evidence for a fixed synthetic case. Deployment still requires the
+adapter, frame and renderer agreement, and the release and sandbox checks
+below.
+
 ## Agreement on the exact input
 
 The trusted isolated job owns the authenticated reviewed slot, document

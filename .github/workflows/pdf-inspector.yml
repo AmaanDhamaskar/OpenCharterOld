@@ -12,6 +12,8 @@ on:
       - 'packages/signing/src/pdf/inspector-*.ts'
       - 'docs/signing-inspector-handoff.md'
       - 'scripts/signing/pdf_renderer*'
+      - 'scripts/signing/pdf_qpdf_native_*'
+      - 'docs/signing-inspector-release.md'
       - 'docs/signing-renderer-runtime.md'
       - 'docs/signing-renderer.md'
       - 'docs/decisions/0051-signing-renderer-runtime.md'
@@ -31,6 +33,8 @@ on:
       - 'packages/signing/src/pdf/inspector-*.ts'
       - 'docs/signing-inspector-handoff.md'
       - 'scripts/signing/pdf_renderer*'
+      - 'scripts/signing/pdf_qpdf_native_*'
+      - 'docs/signing-inspector-release.md'
       - 'docs/signing-renderer-runtime.md'
       - 'docs/signing-renderer.md'
       - 'docs/decisions/0051-signing-renderer-runtime.md'
@@ -54,7 +58,7 @@ jobs:
             architecture: aarch64
     name: Inspector (${{ matrix.architecture }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,3 +99,13 @@ jobs:
         run: |
           env -i PATH=/usr/bin:/bin bash scripts/signing/pdf_renderer_qualification.sh \
             "$CPYTHON" "$ARCHITECTURE" "$RUNNER_TEMP" "$(command -v node)"
+      - name: Qualify the qpdf public C++ API in a private native sandbox
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        timeout-minutes: 8
+        env:
+          CPYTHON: ${{ steps.python.outputs.python-path }}
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          env -i PATH=/usr/bin:/bin "$CPYTHON" -IB scripts/signing/pdf_qpdf_native_tests.py
+          exec env -i PATH=/usr/bin:/bin "$CPYTHON" -IB scripts/signing/pdf_qpdf_native_qualification.py \
+            --work-parent "$RUNNER_TEMP" --expected-architecture "$ARCHITECTURE"
