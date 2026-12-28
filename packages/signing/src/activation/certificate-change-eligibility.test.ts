@@ -512,6 +512,7 @@ describe("certificate change evidence", () => {
     for (let i = 0; i < 10; i++) {
       const leafPinSha256 = (100 + i).toString(16).padStart(64, "0");
       const keyIdentitySha256 = (200 + i).toString(16).padStart(64, "0");
+      const nextMaterial = { ...material, leafPinSha256, keyIdentitySha256 };
       const next = tip.active
         ? fixture(
             {
@@ -521,11 +522,7 @@ describe("certificate change evidence", () => {
             },
             tip,
           )
-        : fixture(
-            { ...reactivate, leafPinSha256 },
-            tip,
-            { ...material, leafPinSha256, keyIdentitySha256 },
-          );
+        : fixture({ ...reactivate, leafPinSha256 }, tip, nextMaterial);
       const change = proposal(next);
       links.push(historyLink(next, change));
       tip = change.successor;
