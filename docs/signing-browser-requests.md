@@ -26,9 +26,9 @@ Enable the guest lane only after the controls and tests below are qualified.
    first same-origin operation, `POST /signing/guest/start`. Send the short-lived shell
    proof and a closed landing-family command. This request carries no invitation or code.
    Validate the shell proof, route, Origin, Host and ingress limits. Establish a fresh
-   server-verified browser binding. Return a tab proof, a `redeem` CSRF proof and a
-   separate `continue` CSRF proof scoped to that pending redemption stage. The start
-   operation cannot access an invitation or any mailbox or document.
+   server-verified browser binding. Return a tab proof and separate `redeem`, `continue`
+   and `logout` CSRF proofs scoped to that pending redemption stage. The start operation
+   cannot access an invitation or any mailbox or document.
 4. As part of that same explicit action, after a successful start response, use
    `POST /signing/guest/redeem` with the fragment value, binding and redemption proof.
    Clear the fragment from application memory once the bounded request is dispatched, even
@@ -65,8 +65,9 @@ client forwarding, identity and internal authorization headers, substitutes its 
 authority and bounded address provenance on the authenticated hop, and rejects ambiguous
 framing, encoded route aliases, redirects and direct upstream access. Broker checks the
 configured origin and authority again and authenticates the guest worker using T109 mTLS.
-Disable CORS and automatic redirect and retry behavior on all hops. A request without a
-trusted ingress observation can record only the prescribed unavailable IP evidence.
+Reject CORS preflights and omit cross-origin access headers. Suppress redirects and automatic
+retries on all hops. A request without a trusted ingress observation can record only the
+prescribed unavailable IP evidence.
 
 Require a closed POST schema per command. Cap metadata-only requests at T109's
 64 KiB ceiling and reject fields beyond their tighter per-field bounds. Send `gl1` on start and
@@ -77,9 +78,11 @@ the command in its private body. Reserve fixed `/signing/guest/verify`,
 paths. Continue resolves only a bound redemption or resend, and has no code- or
 session-receipt mode. The worker derives the expected purpose and stage of later
 commands from the authenticated flow and the route's closed operation allowlist.
-Use same-origin fetch with `credentials: "same-origin"`, `redirect: "error"` and
-`cache: "no-store"`. Reject duplicate fields, unexpected content types, malformed proofs
-or oversized bodies before private work. Use T109's distinct framed artifact route and
+Fetch only fixed same-origin command URLs. Set `mode: "cors"`, `credentials: "same-origin"`,
+`redirect: "error"`, `cache: "no-store"` and `referrerPolicy: "no-referrer"`. With these
+settings a POST from the landing document carries its serialized Origin and omits the Referer
+header. Reject duplicate fields, unexpected content types, malformed proofs or oversized
+bodies before private work. Use T109's distinct framed artifact route and
 budgets when a guest operation carries document bytes. Protected reads, including preview
 and download, use POST and pass the same checks before the exact release audit. The shell and
 static assets are the only guest GET/HEAD surface.
@@ -119,18 +122,26 @@ resume a flow without its original proof set. A different device can start with 
 The absolute pre-verification window is at most 15 minutes from start and is further bounded
 by live review, assignment, decision, envelope and attempt deadlines once known. The server
 checks time after locks and rejects expiry equality. Redemption also requires the invitation
-to be unexpired. After consumption, the challenge's own at-most-ten-minute window applies,
-bounded by the remaining binding and live deadlines. A resend rotates the challenge and
-its command proofs and does not extend the binding window. Keep the original pre-verification
-cookie through a resend so a delayed response cannot overwrite it. Rotate the verifier and
-proof context on a new flow. Success atomically retires pre-verification authority, installs
-a fresh session locator and secret, and permits new session-bound proofs. The T36 session
-has no sliding refresh and expires within 15 minutes of issuance and by the live deadlines.
-It can outlive the pre-verification window and the original redemption deadlines. Key
-generation changes close admission, drain operations and invalidate the affected proofs,
-bindings or T13 credentials. A securely authorized replacement uses fresh verification.
+to be unexpired. After consumption, the challenge has its own at-most-ten-minute verification
+window, bounded by the remaining binding and live deadlines. A `verify` proof ends at that
+window's deadline. Pending redemption proofs, `resend` and pending `logout` proofs end at
+the applicable flow deadline and are valid only in their own command generation. A `resend`
+or `logout` proof can address an expired or exhausted current challenge while the bound flow
+and its parents remain live. Continuation has the narrower deadline specified below.
 
-[Fetch Origin handling](https://fetch.spec.whatwg.org/#origin-header) ·
+A resend rotates the challenge and its ordinary command proofs within the original binding
+window. Keep the original pre-verification cookie through a resend so a delayed response
+cannot overwrite it. Rotate the verifier and proof context on a new flow. Verification
+success atomically retires all pre-verification authority and installs a fresh session locator
+and secret. The original successful response issues fresh session-stage command proofs,
+including a separate `logout` proof. Each expires at the T36 session deadline or an earlier
+live authority deadline. The session has no sliding refresh and expires within 15 minutes of
+issuance and by the live deadlines. It can outlive the pre-verification window and the
+original redemption deadlines. Key generation changes close admission, drain operations and
+invalidate the affected proofs, bindings or T13 credentials. A securely authorized
+replacement uses fresh verification.
+
+[Fetch Origin handling](https://fetch.spec.whatwg.org/#append-a-request-origin-header) ·
 [Fetch Metadata](https://www.w3.org/TR/fetch-metadata/) ·
 [HTTP cookie scope and attributes](https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html)
 
@@ -153,9 +164,13 @@ the live [T95 decision](signing-decisions.md) and exact grant version, approved 
 generation. Bind the active challenge and required parent states for each later command.
 For sealed final confirmation also pin the attempt delivery authorization, candidate
 manifest, frozen signing prefix and certificate assignment. Use only trusted rows to
-populate those bindings. T118 legacy rows keep their existing qualified redemption rules.
-A missing issuance ID cannot identify new invitation delivery work. The issuance
-reference is an internal exact join and never replaces the invitation verifier.
+populate those bindings. The issuance reference is an internal exact join and never
+replaces the invitation verifier. T118 preserves null issuance IDs and the storage
+lifecycle for legacy invitations. Under the invitation lock, reject a null issuance ID
+before admitting any redemption or resend that would write new code delivery work.
+Return the generic unavailable response with no invitation consumption, T42 issuance
+charge, challenge, outbox row or mail. A fresh invitation needs the applicable T98 human
+authorization. Preserve existing historical records and their retirement rules.
 
 Require an independently reviewed private state transition and fixed least-privilege
 functions for this flow state. Use company-scoped rows, forced RLS, scoped fixed functions
@@ -187,41 +202,60 @@ and its delivery record in one transaction. Any losing or stale submission retai
 old target and fails closed. Expired or superseded unredeemed links and replay by another
 binding return the same generic unavailable response.
 
-An exact duplicate of redeem or resend can resolve only the same committed issuance.
-Require the original binding, stage, command proof and pinned authority, and confirm that
-the resulting challenge is still current. A broker retry within the original request can
-use its exact input while pending. A duplicate can neither send another message nor
-recover the raw code. Keep SMTP handoff uncertainty separate from database commit
-uncertainty and apply T98 reconciliation before any new delivery effect.
+The broker dispatches an admitted browser request to the guest lane at most once. For a
+duplicate redemption or resend, the original binding, stage, command proof and pinned
+authority can identify only its one issuance in the original admitted slot. Retire the
+ordinary source command proofs on success. The browser uses explicit continuation after
+a lost issuance reply. On uncertain database commit, only the original worker can resolve
+the exact issuance receipt on a fresh qualified primary session under T98 and T88. Use
+the fixed T112 and T113 procedure below for code verification. Resolve SMTP handoff
+uncertainty through T98 before any new delivery effect.
 
-For a lost browser reply, offer an explicit continue action in the same document. The start
-response supplies the independently random `continue` proof before redeem can dispatch.
-Each code-entry response likewise supplies distinct `verify`, `resend` and `continue`
-proofs before either code action can dispatch. Here the `continue` proof covers only
-the potential resend from that exact challenge and stage. The verifier binds the fixed
-`continue` route, source stage and its sole eligible issuance command. A redeemed stage's
-`redeem` proof or a challenge's `resend` proof cannot authenticate `continue`. Keep
-the originating `continue` proof in memory through the potentially lost reply.
+### Explicit continuation of code issuance
 
-With that proof, the original pre-verification cookie and tab proof, resolve only the
-already-pinned issuance under lock. Require its confirmed committed outcome, the same live
-scope and parents, the exact resulting current challenge and no admitted successor command.
-For redemption, recheck the original authenticated capability context and its exclusive
-expiry using pinned private state. A pending, absent or crossed issuance supplies no next
-step. Never use continuation for code verification receipts. Losing the original cookie,
-document proofs or trustworthy correlation leaves only a fresh admissible invitation.
+Issue an independent `continue` proof in the start response for the potential redemption.
+Each code-entry bundle contains independent `verify`, `resend`, `logout` and `continue`
+proofs for its exact current challenge and generation. The code-entry `continue` proof
+covers only a potential resend from that stage. Bind its keyed verifier to the fixed
+`continue` route, pre-verification binding generation, tab, source stage and sole source
+command. Pin it to the exact authenticated scope and issuance slot on admission of that
+redeem or resend. Store only the keyed verifier and the private correlation to the source
+operation and resulting challenge. The issuing document keeps the source proof in memory
+until it installs the resulting bundle or ends the flow.
 
-When these checks pass, issue a fresh code-entry bundle with newly generated `verify`,
-`resend` and `continue` proofs for the resulting challenge. Atomically retire any earlier
-bundle's proof generation. Store only keyed verifiers. The worker never retrieves or
-reconstructs an earlier proof. If the continuation response is itself lost, a later explicit
-continue can rotate the bundle again while the exact issuance is still current and unused
-by a successor command. The initiating tab supplies an increasing, bounded continue
-sequence to order responses for that source stage. It provides no lookup or authority.
-Under the flow lock, reject a sequence at or below the last accepted one. When a continue
-request is sent, ignore delayed redeem, resend or earlier continue replies for that stage.
-Every subsequent POST must match the latest server proof generation under lock. No
-continuation can reinstall a stale challenge, roll back a stage or change the cookie.
+After a confirmed issuance commit, retain that source verifier separately from the
+resulting challenge's ordinary command proofs and next `continue` proof. Allow at most
+one retained source verifier per flow. Verify it under lock with the original cookie and
+tab proof. Match the pinned issuance, its confirmed commit, exact current resulting
+challenge and all live scope and parent checks. Its exclusive deadline is the earliest
+applicable binding, live authority or resulting challenge expiry, also capped for redemption
+by the original invitation expiry. For redemption recheck the original authenticated
+capability from pinned state. For resend preserve the exact source challenge binding.
+A pending, absent or mismatched issuance supplies no next step. A `redeem`, `resend` or
+`verify` proof grants no continuation, and continuation has no verification-receipt mode.
+
+Each accepted continuation rotates the resulting challenge's code-entry bundle, including
+`logout` and the next unbound `continue` proof. Retain the source verifier and its original
+deadline through those rotations, including when a continuation response is lost.
+Retire it under the flow lock on admission of a valid successor `verify`, `resend` or
+`logout` for that result, or on flow or bound authority invalidation or expiry. Retire an
+unbound source proof when its own generation closes without admitting its issuance. Remove
+retired verifiers from admission even if an admitted successor subsequently fails. A new
+bundle's `continue` proof can become a retained source verifier only through admission and
+commit of its own exact issuance.
+
+The tab sends a strictly increasing unsigned 32-bit sequence for explicit continuation
+attempts on that source stage, starting at one and never wrapping. Under lock reject a
+sequence at or below the last accepted one. Record the accepted sequence and new bundle
+generation together. Return the bundle only after confirmed commit. The sequence orders
+responses and provides no authority. Once the tab requests continuation it ignores delayed
+original replies and applies a reply only if it matches the newest sent sequence and its
+still-pending source. Every command other than the retained-source continuation verifies
+the current generation under lock. Continue can only return fresh proofs for the committed
+current result.
+It sends no mail, charges no meter, sets no cookie and returns no prior proof, code or
+session. Loss of the cookie, tab proof or trustworthy correlation requires a fresh
+admissible invitation.
 
 Count ingress independently for all traffic, including invalid operations and landings.
 Use short-lived privacy-preserving source and browser quotas, global limits, body and
@@ -260,9 +294,11 @@ one challenge. T42 charge and credential transitions commit atomically. Agent, b
    comparison or consume another failure. Coalesce in-flight copies only when the
    worker can match the entire admitted command without persisting a code or any
    code-derived value. Reject conflicting copies. A finished slot remains closed.
-   If the confirmed denial leaves an eligible challenge, the original response can issue
-   a fresh code-entry proof for the next explicit attempt. A confirmed rollback can
-   admit a fresh operation only with fresh eligibility and a new server-issued slot.
+   If a confirmed denial leaves the flow and challenge current, the original response can
+   issue a fresh code-entry bundle, including a fresh `logout` proof and `resend` authority
+   subject to the issuance checks. Enable another explicit verification attempt only while
+   eligible. A confirmed rollback can admit a fresh operation only with fresh eligibility
+   and a new server-issued slot.
 4. T113 requires a real `COMMIT` command tag and idle ReadyForQuery before releasing
    a result. When commit is uncertain, close the connection and use only T88/T112's
    fixed recovery command on a fresh qualified primary session. The credential worker
@@ -319,14 +355,20 @@ one challenge. T42 charge and credential transitions commit atomically. Agent, b
   before displaying protected state after visibility changes. On `pagehide`, tear down
   sensitive state before any history snapshot. On history restoration, reset the page
   to the neutral state and require admissible fresh entry.
-- **End the flow.** A purpose-bound guest logout POST revokes the bound flow and
-  applicable guest session or pending challenge under lock, fences pending code mail
-  and clears the guest cookies and proofs. Close in-flight browser jobs immediately.
-  If the response is lost or revocation is unconfirmed, discard local state and show
-  a generic local exit, with no claim of confirmed remote revocation. The server's
-  expiry still applies. The guest never uses Supabase Auth, room credentials or a
-  workspace logout route. Existing member sign-out paths must wire T88 signing
-  revocation to the exact verified Auth session before clearing the member cookie.
+- **End the flow.** Use the current command-specific `logout` proof with the tab proof
+  and the pending or session cookie. Start issues it for the unredeemed binding. Code-entry
+  responses issue it for the exact pending challenge and replace it on each proof rotation.
+  Verification retires all pending proofs and issues a new `logout` proof for the exact
+  verified session. Session invalidation, key retirement and expiry end its authority.
+  Under lock, match the current stage and exact flow, the authenticated purpose or initial
+  landing family, the challenge or session if established, and live parents. Revoke that
+  flow and its applicable pending challenge or session, fence pending code mail and retire
+  all flow proofs, including any retained continuation. Expire the flow cookies in the
+  confirmed response. Close in-flight browser jobs on exit. If the response is lost or
+  revocation is unconfirmed, discard local state and show a generic local exit. Server
+  expiry still applies. The guest never uses Supabase Auth, room credentials or a workspace
+  logout route. Existing member sign-out paths must wire T88 signing revocation to the exact
+  verified Auth session before clearing the member cookie.
 - **Keep sensitive data off browser and operational storage.** Use
   `Cache-Control: private, no-store`, `Referrer-Policy: no-referrer` and enforcing
   broker CSP on shell, private responses and errors. Use a per-response script nonce
@@ -377,26 +419,40 @@ until these checks pass.
   precedes every private request. Test duplicate or missing Host and Origin, sibling and
   opaque origins, forged forwarding, wrong proof and operation, blocked redirects, cookie
   scope and rotation, pending and keyboard/mobile states, new tabs, copied selectors,
-  shared cookie jar, changed device, logout and upstream or frame cookie stripping.
-  Probe service worker control, caches, history, storage, referrer and capture sinks with
-  synthetic markers. Assert no marker disclosure and no byte release before commit.
+  shared cookie jar, changed device and upstream or frame cookie stripping. On each
+  supported browser and hosting profile, inspect the shipped POST settings at ingress.
+  Check the exact configured Origin, absent Referer, same-origin credentials and refusal
+  of preflight and cross-origin requests. Probe service worker control, caches, history,
+  storage, referrer and capture sinks with synthetic markers. Assert no marker disclosure
+  and no byte release before commit.
 - **Mailbox and journeys.** Complete independent ordered and parallel signing, preview-only
   viewing and final confirmation. Confirm one dispatch to each approved synthetic mailbox
   and a distinct code for each authorized resend. Exercise stale and expired challenge,
   expired unused link, consumed link, replacement after a lost reply, superseded
-  candidate, mailbox or grant change and unknown SMTP handoff. Verify no implicit mail
-  retry, no code exposure in captures, and no document, consent or signature release
-  to the wrong purpose or before the correct audit.
+  candidate, mailbox or grant change and unknown SMTP handoff. Redeem an otherwise
+  eligible legacy invitation with a null issuance ID. Assert generic denial and verify
+  that the invitation remains unconsumed and there is no challenge, issuance charge,
+  outbox row or mail. Drop a worker reply and count one broker dispatch for the original
+  request. Verify no implicit mail retry, no code exposure in captures, and no document,
+  consent or signature release to the wrong purpose or before the correct audit.
 - **Database and races.** Prove exact-flow redeem and resend duplicates commit one meter
-  event, challenge and outbox record. Lose each issuance response and continue in the
-  original binding. Reject the wrong command proof, delayed original and out-of-order
-  continuation replies, and continuing after successor admission or supersession. Confirm
-  that a lost continue response can yield a new proof generation without repeating
-  issuance. Race two browsers redeeming the same link, code
-  verification against resend or logout, and concurrent requests in independent tenants.
+  event, challenge and outbox record. Lose redemption and resend responses independently,
+  then lose the first continuation response in each case. Reuse the exact retained source
+  proof with a higher sequence. Check fresh proofs, unchanged cookie and zero added
+  charges, challenges, outbox rows or mail. Reject crossed bindings, proofs for other
+  commands, repeated sequences, expired source authority and continuations after successor
+  admission or supersession. Discard delayed original and out-of-order replies.
+  Exercise logout before redemption, after redemption and resend, after continuation
+  rotates the bundle, at an exhausted or expired challenge in a live binding, and in the
+  verified session. Reject earlier proof generations and crossed command or stage proofs.
+  Verify revocation and the mail fence under lock, including races with verification,
+  resend and continuation. Lose the logout response and verify local exit and safe
+  handling of an unconfirmed remote revocation.
+  Race two browsers redeeming the same link and concurrent requests in independent tenants.
   Inject rollback and disconnect before and after commit, including a COMMIT tag without
-  ReadyForQuery. Recover exact denials on both sides of the fifth failure and after aging
-  and supersession, and recover a lost session response without issuing another cookie.
+  ReadyForQuery. Recover the exact issuance receipt privately and exact verification denials
+  on both sides of the fifth failure and after aging and supersession. Recover a lost
+  session response without issuing another cookie.
   Cross the browser, tab, grant, decision, review, invitation, attempt, challenge,
   command and principal parameters one at a time. Test absent or conflicting receipts
   and worker restart. Assert that each transition commits once, with no second charge,
