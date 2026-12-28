@@ -36,10 +36,14 @@ in the parent.
 Use the [closed versioned protocol](../signing-browser-isolation.md#version-1-message-contract)
 and bounded job lifecycle. Normalize against an authorized draft with a pending
 review identity. Freeze its exact normalized ciphertext as part of the immutable
-review, then reopen the authenticated rendition in a separate preview job for
-individual signing. Bind subsequent jobs to the committed review, live authority
-and ordered slots. Pass authorized PDF bytes and approved display material
-through the per-job port.
+review, then reopen that authenticated rendition for the verified guest. Require
+a separate preview job for the guest's completed fields on those exact PDFs.
+Bind the job to the committed review, live session, verified assignment, ordered
+rendition versions and current draft version. Use the native renderer to check
+glyphs, fit, clipping and readable pixels. Enable the separate individual signature
+confirmation only after the checked pages and accessible draft values are shown.
+Any field edit clears the display and requires a fresh checked preview. Pass
+authorized PDF bytes and approved display material through the per-job port.
 Keep passphrases and keys, session authority, private field values and openings
 in the trusted parent. Enable separate candidate confirmation and administrator
 sealing authorization only after the exact set is validated and displayed under
@@ -51,9 +55,10 @@ against both the issuer evidence and the committed publication hash.
 
 The [synthetic pinned-Chromium job](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52194969078/job/161403186209) verified the
 credentialless opaque HTTPS frame, native classic blob workers, frame Web
-Crypto and worker graphics together. Both tested native module startup
-variants failed before readiness. Use the checked classic bundle profile for
-every job. Unsupported browsers, failed readiness, crossed results and any
+Crypto and worker graphics together. Separate diagnostics recorded failed module
+startup in both variants and unavailable SubtleCrypto in the worker pair. The
+pass conditions use classic workers and frame Web Crypto. Use the checked
+classic bundle profile for every job. Unsupported browsers, failed readiness, crossed results and any
 policy or budget failure abort the job. Release remains gated on the
 [packaged browser matrix](../signing-browser-isolation.md#packaged-qualification-and-implementation-order)
 and operator deployment qualification. T92 adds two design documents.

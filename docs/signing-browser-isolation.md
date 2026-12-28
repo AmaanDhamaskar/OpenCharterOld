@@ -124,13 +124,15 @@ The synthetic HTTPS job exercised credentialless same-origin navigation, sandbox
 opacity, enforced frame and inherited worker CSP, buffer transfers, Web Crypto and
 bitmap presentation together. It used a disposable loopback CA in a private
 Chromium NSS store and profile, with normal TLS validation, CSP and browser
-sandboxing enabled. Module worker startup failed with both explicit `omit` and
-default credentials. The native classic worker pair passed buffer transfer, CSP
+sandboxing enabled. The native classic worker pair passed buffer transfer, CSP
 denial and bitmap presentation. The secure frame provided SubtleCrypto for SHA-256
-and public RSA verification of the fixture and rejected altered bytes. The worker
-pair did not provide secure-context SubtleCrypto. The frame request omitted the
-parent sentinel cookie, and the fixture server observed zero denied connections.
-The production package matrix and operator qualification remain activation gates.
+and public RSA verification of the fixture and rejected altered bytes. The frame
+request omitted the parent sentinel cookie, and the fixture server observed zero
+denied connections. Separate diagnostics recorded failed module startup with both
+explicit `omit` and default credentials and unavailable SubtleCrypto in the
+classic worker pair. The pass conditions exercised the classic workers and
+frame Web Crypto. The production package matrix and operator qualification remain
+activation gates.
 [Chromium NSS trust configuration](https://github.com/chromium/chromium/blob/159.0.8154.6/docs/linux/cert_management.md) · [Research commit](https://github.com/AmaanDhamaskar/OpenCharterOld/commit/c061d0df2e0e0fc0058c566797d8037866464eae) · [Synthetic HTTPS job](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52194969078/job/161403186209)
 [Workspace pin](../package.json) · [Playwright binary manifest](https://github.com/microsoft/playwright/blob/v1.65.1/packages/playwright-core/browsers.json) · [Chromium secure origin](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/core/loader/document_loader.cc#L2652-L2656) · [Chromium worker origin](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/core/workers/worker_global_scope.cc#L154-L167) · [Chromium secure-context check](https://github.com/chromium/chromium/blob/159.0.8154.6/third_party/blink/renderer/core/execution_context/security_context.cc#L117-L139) · [Secure contexts](https://html.spec.whatwg.org/multipage/webappapis.html#secure-context)
 
@@ -275,11 +277,14 @@ one of two binding variants:
   checked plan, proposed recipient grants and placements, and current source and
   administrator authority versions. The pending identity is available before the
   normalized bytes exist.
-- **Committed review.** For `preview-normalized`, `compose`, `confirm`, `assemble`
-  and `verify`, pin the exact immutable review revision and T79 commitment, ordered
-  relevant resource and ciphertext versions, and current grant versions. Include the
-  operation-specific release purpose and sealed finalization attempt, manifest, frozen
-  head/count, certificate version and expected receipt context where applicable.
+- **Committed review.** For `preview-normalized`, `preview-fields`, `compose`,
+  `confirm`, `assemble` and `verify`, pin the exact immutable review revision and
+  T79 commitment, ordered relevant resource and ciphertext versions, and current
+  grant versions. For `preview-fields`, also pin the verified recipient assignment,
+  committed rendition release for each slot, fresh completed-field draft version
+  and ordered digest of each slot's draft mark projection. Include the
+  operation-specific release purpose and sealed finalization attempt, manifest,
+  frozen head/count, certificate version and expected receipt context where applicable.
 
 The parent's job table keeps these bindings under the originating job ID and digest.
 Only the digest and minimal technical slot records cross into the frame. An echoed
@@ -288,14 +293,14 @@ binding cannot select an artifact, recipient or approval.
 | Message and direction | Additional payload and rule |
 | --- | --- |
 | `ready`, frame to parent | `release`, `parserBuild`, `rendererBuild`, `validatorBuild`. Exact values from the selected release, once after all startup proofs. |
-| `bind`, parent to frame | `bindingDigest`, `operation` (`normalize`, `preview-normalized`, `compose`, `confirm`, `assemble` or `verify`), `profile`, ordered `slots`. Each slot has exactly `slot` (zero-based), `documentId`, `documentVersion`, `inputs` and `pages`. Input descriptors have exactly `role`, `artifactVersion`, `byteLength` and `sha256`, in role order. Page descriptors are ordered by zero-based page index, with expected physical geometry when pinned and the approved field IDs and rectangles for that page. |
+| `bind`, parent to frame | `bindingDigest`, `operation` (`normalize`, `preview-normalized`, `preview-fields`, `compose`, `confirm`, `assemble` or `verify`), `profile`, ordered `slots`. Each slot has exactly `slot` (zero-based), `documentId`, `documentVersion`, `inputs` and `pages`. Input descriptors have exactly `role`, `artifactVersion`, `byteLength` and `sha256`, in role order. Page descriptors are ordered by zero-based page index, with expected physical geometry when pinned and the approved field IDs and rectangles for that page. |
 | `bound`, frame to parent | `bindingDigest`. Exact echo after profile, order and declared budgets are checked. |
-| `slot-input`, parent to frame | `bindingDigest`, `slot`, `documentId`, `documentVersion`, `role`, `artifactVersion`, `bytes`. One exact-length fixed `ArrayBuffer` per record, in declared order. Ordered roles are `source` for normalize, `normalized` for preview-normalized, `normalized` and `approved-marks` for compose, `normalized`, `candidate` and `own-marks` for confirm, `candidate`, `issued-token` and `assembly-input` for assemble, and `final` and `verification-input` for verify. Use the distinct issuance input schemas below. A canonical empty mark projection is explicit when there are no applicable fields. |
+| `slot-input`, parent to frame | `bindingDigest`, `slot`, `documentId`, `documentVersion`, `role`, `artifactVersion`, `bytes`. One exact-length fixed `ArrayBuffer` per record, in declared order. Ordered roles are `source` for normalize, `normalized` for preview-normalized, `normalized` and `draft-marks` for preview-fields, `normalized` and `approved-marks` for compose, `normalized`, `candidate` and `own-marks` for confirm, `candidate`, `issued-token` and `assembly-input` for assemble, and `final` and `verification-input` for verify. For each `draft-marks` input, use the same opaque draft version as its `artifactVersion`. Use the distinct issuance input schemas below. A canonical empty mark projection is explicit when a slot has no applicable fields. |
 | `slot-checked`, frame to parent | `bindingDigest`, `slot`, `documentId`, `documentVersion`, `inputDigests` in role order. This acknowledges finite custody, never a release decision. Return it once after all the declared inputs for that slot pass buffer and digest checks. |
 | `run`, parent to frame | `bindingDigest`. Exactly once after the complete ordered set has reached checked custody and the parent still owns current authority. No parser operation may start on a partial input set. |
 | `slot-result`, frame to parent | `bindingDigest`, `slot`, `documentId`, `documentVersion`, `evidence` and, only for normalize, compose or assemble, `bytes` as one exact-sized transferred artifact buffer. The exact evidence schema depends on the operation below. Results arrive once per slot in order and are staged privately. |
 | `complete`, frame to parent | `bindingDigest`, `resultSetDigest`, the independently measured ordered digest of the result evidence records and, where applicable, artifact byte hashes. Exactly once and only after all slots succeed and worker work for the request has settled. |
-| `present`, parent to frame | `bindingDigest`, `resultSetDigest`, `slot`, `page` and increasing `viewId`. Allowed for normalize, preview-normalized, compose and confirm only, when the complete validated set has been accepted and the parent still authorizes that exact view. Confirm requires the committed candidate-view authorization below. One request at a time. The frame discards its previous visible bitmap before presenting the next page. |
+| `present`, parent to frame | `bindingDigest`, `resultSetDigest`, `slot`, `page` and increasing `viewId`. Allowed for normalize, preview-normalized, preview-fields, compose and confirm only, when the complete validated set has been accepted and the parent still authorizes that exact view. Preview-fields requires the current draft and committed rendition release. Confirm requires the committed candidate-view authorization below. One request at a time. The frame discards its previous visible bitmap before presenting the next page. |
 | `presented`, frame to parent | `bindingDigest`, `resultSetDigest`, `slot`, `page`, `viewId`, `pixelDigest`. Exact acknowledgement after the full page bitmap is presented and agrees with the previously checked page evidence. |
 | `cancel` or `finish`, parent to frame | `bindingDigest` if already bound, otherwise only the common fields for `cancel`. These request immediate shutdown and end the parent's acceptance of results. |
 | `failed`, frame to parent | `bindingDigest` if already bound, `code` from `invalid_document`, `unsupported_document`, `processing_limit`, `verification_failed` or `processing_unavailable`. No other diagnostic data. Terminal in any active state. |
@@ -330,18 +335,68 @@ review transaction stores the T71 original and rendition pairs and computes T79 
 their exact authenticated ciphertext frames. Supersession, partial output or changed
 bindings require a fresh authorized draft job before a new review can be frozen.
 
-After review freeze, run a fresh `preview-normalized` job for a verified signer
-before individual signing. Resolve and verify the immutable review and its grant
-matrix in the parent. Obtain committed, audited rendition release for the applicable
-ordered slots under the signer's live review-scoped session. Match T71 resource and
+After review freeze, the verified signer can open the unmarked PDF with
+`preview-normalized` while reading or filling fields. For this job and
+`preview-fields`, resolve and verify the immutable review and its grant matrix in
+the parent. Obtain committed, audited rendition release for the applicable ordered
+slots under the signer's live review-scoped session. Match T71 resource and
 ciphertext versions and frame digests to the authenticated T79 review. Open only
 those exact normalized artifacts with their bound T20 context and transfer their
-plaintext to the frame after startup. Independently reopen the persisted rendition
-and validate the normalized profile, measured pages, geometry and background.
-Present the checked rendition and retain its exact binding for the separate consent
-and individual signature workflow. A preview regenerated from originals, a stale
-rendition or a different preview session cannot satisfy this gate.
+plaintext to the frame after startup. Validate the exact opened rendition's
+normalized profile, measured pages, geometry and background independently of
+PDF.js. A preview regenerated from originals or opened under a stale grant or
+different session fails the rendition check.
 [Normalized review](signing-normalized.md#authenticated-review-and-later-candidate-checks) · [Reviewed artifacts](signing-reviewed-pdfs.md) · [T79 artifact input](signing-review-commitment.md#complete-immutable-review)
+
+### Individual signature requires current field display
+
+Validate the guest's completed draft with T17 against the immutable plan and the
+independently verified recipient assignment. Keep the detached draft and a fresh
+opaque version in the trusted parent. Derive `draft-marks` for only those assigned
+fields, using the pinned mark profile and exact reviewed rectangles. Start a fresh
+`preview-fields` job with those projections and the exact committed normalized
+bytes for the authorized slots. It uses the current draft before any individual
+signature receipt exists.
+
+Use the same pinned placement, writer and native renderer path planned for
+`compose` to draw the marks on a temporary copy of the exact opened normalized
+PDF. Keep the preview artifact in the workers within the sealed artifact and job
+bounds. The validator checks the rendered page identity, physical geometry,
+mark fit and clipping against the reviewed plan, and verifies the actual rendered
+glyphs and readable pixels against the expected mark projection and unmarked
+background. Require the pinned font and shaping profile to resolve every glyph
+without substitution and check that the final raster preserves the background
+outside the assigned rectangles. Reject missing marks, unsupported glyphs,
+overflow and fully or partially clipped or unreadable marks. Check an explicit
+unchecked checkbox against its approved appearance. For each active page,
+validate bounded RGBA pixels read from the renderer's completed surface. The
+validator independently measures those pixels and the background and mark
+comparisons. At presentation, match the actual bitmap's source pixels to the
+checked page digest before transferring the bitmap to the frame. Recheck the
+digest if a page is rendered again for display. Charge pixel buffers and bitmap
+copies to the page and job budgets. Return only the checked evidence to the parent.
+
+Before `present`, require the current draft version, active job, accepted result
+set and committed rendition release for that slot. Record display only with the
+review pane visible and an exact `presented` acknowledgement matching the
+outstanding slot, page, view and independently checked pixel digest. Scope each
+display entry to that job, actor session, assignment, review, normalized artifact
+version, rendition release, draft version and result set. Show the same draft's
+own accessible field values in the parent. Require checked display for every
+page of the authorized set under this one job before enabling the separate
+individual signature confirmation. An unmarked preview or a completed check
+awaiting display leaves confirmation disabled.
+
+On any field edit, invalidate the previous draft version, disable confirmation,
+clear its page display and accessible review values, and dispose of its job before
+starting another. A late result or display acknowledgement cannot restore eligibility,
+even if the edit restores the prior value. Also invalidate on a changed review,
+assignment, authority or session, or on teardown. At the separate human confirmation,
+recheck the exact current draft version, display evidence, review and live assignment.
+Seal and commit the same checked draft through the existing signature transaction
+with its own consent, stage and authority checks. The derived preview artifact and
+its display evidence stay local to the job.
+[Completed draft and renderer checks](signing-fields.md#rendering-and-deployment) · [Consent and signature](signing.md#review-through-export) · [Private submission custody](signing-private-fields.md#browser-use-and-key-custody)
 
 ## Independent evidence and private marks
 
@@ -367,6 +422,7 @@ Each slot result's `evidence` uses precisely the fields for its bound operation.
 | --- | --- |
 | `normalize` | `sourceSha256`, `normalizedSha256`, `byteLength`, `pages` with a geometry record and `backgroundSha256` per page. |
 | `preview-normalized` | `normalizedSha256`, `byteLength`, `pages` with a geometry record and `backgroundSha256` per page, measured from the exact opened rendition. |
+| `preview-fields` | `normalizedSha256`, `byteLength` of the opened rendition, `draftMarksSha256` of the checked `draft-marks` input and `pages` with the geometry record, `backgroundSha256`, marked `pageSha256` and ordered `marks` per page. Each mark has `fieldId` and `markSha256` measured from the checked rendered mark. The parent checks exact field coverage and matches the rendition and projection digests to the bound inputs. |
 | `compose`, `confirm` | `normalizedSha256`, `candidateSha256`, `byteLength`, `coverageSha256`, `reservationOffset`, `reservationLength`, `pages` with a geometry record, `backgroundSha256`, `pageSha256` and ordered `marks` per page. Each mark has `fieldId` and `markSha256`. Compose measures all approved marks. Confirm independently reproduces and measures only the current signer's own marks and checks all approved rectangles for unchanged backgrounds outside them. |
 | `assemble` | `finalSha256`, `byteLength`, `pageCount`, `coverageSha256`, `tokenSha256`, `leafSha256`, `cmsIntegrity`, `issuanceBinding`. `finalSha256` is a new measurement. Both verification outcomes must be true. |
 | `verify` | `finalSha256`, `byteLength`, `pageCount`, `coverageSha256`, `tokenSha256`, `leafSha256`, `cmsIntegrity`, `issuanceBinding`, `wholeFileIntegrity`, `offlineTrust`. The first three verification outcomes must be true. Trust is independently `trusted`, `untrusted` or `undetermined`. |
@@ -374,28 +430,28 @@ Each slot result's `evidence` uses precisely the fields for its bound operation.
 Use the canonical T61 page geometry fields plus exact raster dimensions. Array
 order is reviewed page order and the array length is the measured page count.
 A `presented` pixel digest matches the checked background digest for normalize
-and preview-normalized, or the checked candidate page digest for compose and
-confirm. Derive geometry from the strict reader and compare it with the renderer
-at the fixed profile resolution. Candidate pages must preserve the reviewed
+and preview-normalized and the checked `pageSha256` for preview-fields, compose
+and confirm. Derive geometry from the strict reader and compare it with the
+renderer at the fixed profile resolution. Candidate pages must preserve the reviewed
 normalized backgrounds outside approved rectangles. Reject clipping, unreadable
 marks, wrong geometry, missing fields and indistinguishable placements.
 [Normalized review](signing-normalized.md#authenticated-review-and-later-candidate-checks) · [Field placement and rendering](signing-placement.md#renderer-and-authority-checks)
 
-In the trusted parent, authenticate the current signer's prior field receipt and private
-submission against its independently held opening. Turn permitted values into a
-bounded canonical mark projection for the approved rectangles using the reviewed mark
-profile. The projection has only field ID, rectangle binding, dimensions and a
-canonical raster mask or fixed approved mark codes. It contains no raw submissions,
-openings, field text or contact details. A designated assembler can open other
-submissions only in the parent under the separate assembler grant and key scope, then
-produce only the approved visible marks. Each other signer sees the marks already in
-the common candidate PDFs, and can reproduce and compare only their own fields.
-The frame and native renderers receive only the approved mark representation needed
-to draw or compare. Visible marks and authorized PDF content are intentionally
-readable within that scope. The parent owns WCAG focus and the accessible confirmation interface.
-Build its own-value labels from authenticated browser evidence, and describe other
-marks only with approved public labels. Source accessible values from the parent's
-authenticated field evidence. Clear them with the associated review display.
+The trusted parent derives `draft-marks` from the current validated draft.
+For candidate confirmation it derives `own-marks` after authenticating the
+signer's prior field receipt and private submission against its independently held
+opening. A designated assembler derives `approved-marks` after opening submissions
+in the parent under the separate assembler grant and key scope. All three
+projections use the reviewed mark profile and contain only field ID, rectangle
+binding, dimensions and a canonical raster mask or fixed approved mark code.
+Keep raw submissions, openings, field text and contact details in the parent.
+Other signers see the marks already in the common candidate PDFs and can
+reproduce and compare only their own fields. The frame and native renderers
+receive the scoped mark representation and authorized PDF content needed to
+draw or compare. The parent owns WCAG focus and the accessible confirmation
+interface. For individual signing take own-value labels from the exact checked
+draft. At candidate review use authenticated own-field evidence and describe
+other marks with approved public labels. Clear the labels with their display.
 [Private field scope](signing-private-fields.md#browser-use-and-key-custody) · [Completed fields](signing-fields.md#rendering-and-deployment)
 
 ### Confirmation requires candidate display
@@ -532,7 +588,8 @@ for each case. Disable traces, screenshots, video and request/console dumps.
 | Bootstrap and message binding | Substitute a release, hash, worker, slot, ciphertext version, reviewed geometry or digest. Inject messages from a sibling, untrusted ancestor and a stale frame; send duplicate, skipped or wrong challenge/sequence, wrong sender, wrong port, extra transferable and out-of-order slot replies. Require zero effect and the contract's fail-closed handling. Verify buffer detachment only at the intended handoffs and no transfer of credentials or values. |
 | Native worker and draw gates | In separate runs with the stock fallback input available to the test harness, remove only parser startup; allow native creation but withhold `ready` while renderer is healthy; send a wrong build/challenge or omit the transferred sentinel/probe acknowledgement; then independently fail renderer startup with parser healthy. All startup denials give `processing_unavailable`, zero artifact transfer across the frame port and zero PDF.js document transfers. Separately fail `InitializeGraphics` after startup or kill the renderer while a page is in progress. Assert zero operators drawn on the frame or parent, no fallback worker, bitmap, partial result or candidate acceptance. Instrument bitmap presentation separately from drawing. |
 | Resources and cleanup | Test per-artifact and total bytes, pages, expanded streams, render dimensions, controlled allocation reservations, oversized protocol inputs, stalls and timeouts. Exercise early abort, normal finish, tab hide, user cancellation during transfer, worker crash, port closure, and revocation or navigation during a pending result and during display. Assert workers stopped, object URLs revoked or owner destroyed, ports closed, bitmaps released, frame removed, active memory reservations dropped and no late result or visible values. Repeat at maximum qualified workloads to check memory recovery. |
-| Draft freeze and guest preview | Start with an authorized two-document draft and no committed review. Admit and normalize it, display those outputs for the administrator, then freeze their exact ciphertext and compute T79. Reopen the persisted normalized set for a separately verified accountless signer, prove exact byte identity and display before individual signing. Run the guest control with keyboard and accessible prompts and repeat in a mobile viewport with touch controls. Deny changed draft inputs, a swapped or stale ciphertext slot, a recomputed rendition as a replacement, crossed sessions and narrowed or revoked grants. |
+| Draft freeze and guest preview | Start with an authorized two-document draft and no committed review. Admit and normalize it, display those outputs for the administrator, then freeze their exact ciphertext and compute T79. Reopen the persisted normalized set for a separately verified accountless signer and prove exact byte identity. Deny changed pre-freeze inputs, a swapped or stale ciphertext slot, a recomputed rendition as a replacement, crossed sessions and narrowed or revoked grants. |
+| Current guest fields and individual signature | On that exact persisted set, enter all five field types across the signer's assigned slots, render their draft marks and display the checked pages and matching accessible values. Require a separate consent and human signature confirmation of the checked draft. Run with keyboard and accessible prompts and repeat in a mobile viewport with touch controls. Disable confirmation for unmarked preview, a checked page awaiting display, a missing, late or crossed display acknowledgement, another assignment, or a field edit after display or during rendering. Confirm that editing and restoring a value still requires a fresh check and display. Inject a clipped mark, an unsupported glyph and a renderer that omits a mark in separate runs. Require no confirmation or signature receipt in each failure case. |
 | Source, access and finalization | Run the ordered two-synthetic-signer control with shared preview-and-download grants, all five field types across the set and qualified rotated/cropped pages. Compare both candidates and each signer's own marks to the exact review. After successful validation of both documents, withhold display of the second candidate and require confirmation to remain disabled even with both committed view authorizations. Also deny a displayed candidate with missing view authorization or a stale attempt, result set or display acknowledgement. Require a fresh exact display for both signer confirmation and separate administrator authorization. Deny malformed or active structures, excessive decoder work, swapped pages, changed or unreadable marks, disjoint grants and other private openings. Prove that protected transit stays ciphertext and the isolated database plus master key cannot open the sealed content. |
 | Assembly and export | With disposable synthetic certificates, deny assembly before the second token and receipt commit and before the exact designated assembler has current authority. Assemble with only staged issuer evidence before any whole-file hash has been published, measure the new hash, publish and export against that committed hash. Deny a missing or mismatched committed hash even with matching coverage, token and leaf. Compare independent verification with keyless PDFBox and OpenSSL. Exercise missing or malformed DER, unavailable frame crypto, unexpected or crossed verification requests, wrong leaf, valid same-leaf token substitution, wrong slot, shifted coverage, tampered padding and appended revision. Check separate trust outcomes and zero lookups. Repeat exact historical retrieval after rotation. |
 
@@ -550,8 +607,9 @@ Implement in this order:
    PDF admission, normalization, writing, validation and CMS comparison to those
    gated jobs.
 4. Wire authorized draft normalization, atomic review freeze and exact normalized
-   preview for member and verified guest sessions. Then wire private fields and
-   individual signatures, candidate display and confirmation, staged issuance,
+   preview for member and verified guest sessions. Wire checked guest draft mark
+   display and private field custody before enabling individual signatures. Then
+   wire candidate display and confirmation, staged issuance,
    designated assembly, publication and authenticated export. Run the synthetic
    end-to-end cases against isolated Supabase and qualify the operator's actual
    Compose or hosted ingress. Repeat for each supported interactive browser and
