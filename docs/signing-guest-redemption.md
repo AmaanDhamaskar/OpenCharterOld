@@ -43,6 +43,8 @@ carry no guest authority. The claim lease and dispatch deadline governed
 permission to dispatch. The review terms, invitation and pending proof window
 govern the live redemption check.
 
+Upgrade the exact assignment lock to `FOR NO KEY UPDATE` before any
+credential lock so the later T42 metering step can retain the same order.
 Lock the exact invitation by the authenticated verifier, then re-read its
 scope, purpose, issuance, key version and unused state. Lock the selected
 unassigned flow last and re-read its configured origin, family, selector
@@ -84,7 +86,10 @@ The T147 network-free harness checks both credential families with prior
 dispatch commits and uses rollback-only probes for crossed context,
 credential state, expiry, conflicting authority, observations and privileges.
 The checks compare credential, flow, journal and metering state before and
-after successful and denied lookups.
+after successful and denied lookups. Separate sessions confirm the
+assignment lock mode while redemption waits on the invitation, then check
+that the wait rejects a committed revocation. A second race holds a live
+flow until its deadline and verifies rejection after the lock releases.
 
 Deployment reuses the existing signing worker keys and configuration. This
 migration adds no dependencies and uses the repository's AGPL-3.0-or-later

@@ -61,6 +61,17 @@ begin
   select * into strict eligible
   from opencharter_private.lock_initial_signing_invitation_eligibility(p_company_id, intent_id);
 
+  -- T141 already holds this exact assignment FOR SHARE. Upgrade it before
+  -- credentials so later T42 metering can use the same lock order.
+  perform 1 from opencharter_private.signing_envelope_recipients as a
+  where (a.company_id, a.envelope_id, a.review_revision_id, a.review_revision_number, a.assignment_id) =
+    (p_company_id, eligible.envelope_id, eligible.review_revision_id, eligible.review_revision_number,
+      eligible.assignment_id)
+  for no key update of a;
+  if not found then
+    raise check_violation;
+  end if;
+
   -- The immutable dispatch ties the original issued closure to this intent.
   -- A visible marker from this top-level transaction is still uncommitted.
   select c.issuance_id, c.closure_command_id, a.attempted_at into strict dispatched

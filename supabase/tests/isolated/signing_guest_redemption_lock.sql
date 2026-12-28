@@ -80,6 +80,7 @@ declare
   short_deadline timestamptz;
   signing_flow uuid;
   viewer_flow uuid;
+  wrong_family_flow uuid;
   started_ms bigint;
   invalid constant text := 'Invalid signing guest redemption';
 begin
@@ -108,6 +109,7 @@ begin
   started_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
   signing_flow := pg_temp.redemption_start(home, 'signer', 1, started_ms);
   viewer_flow := pg_temp.redemption_start(away, 'viewer', 2, started_ms);
+  wrong_family_flow := pg_temp.redemption_start(home, 'viewer', 4, started_ms);
   commit;
 
   signing := pg_temp.signing_dispatch_fixture(home, home_work[1], repeat('a', 42) || 'A');
@@ -135,6 +137,7 @@ begin
   from (values
     ('signing', home, home_work[1], signing_flow),
     ('viewer', away, away_work[1], viewer_flow),
+    ('wrong-family', home, home_work[1], wrong_family_flow),
     ('expiring', home, short_work[1], signing_flow)
   ) as f(name, company, operation, flow)
   join opencharter_private.signing_invitation_intents as i
@@ -232,6 +235,10 @@ begin
     ('origin', jsonb_build_object('origin', 'https://other.example.test')),
     ('flow', jsonb_build_object('flow', viewer->'flow')),
     ('family', jsonb_build_object('family', 'viewer')),
+    ('same-company stored family', (
+      select jsonb_build_object('flow', i.args->'flow')
+      from pg_temp.redemption_inputs as i where i.name = 'wrong-family'
+    )),
     ('purpose and family', jsonb_build_object('purpose', 'view', 'family', 'viewer')),
     ('final attempt', jsonb_build_object('purpose', 'final-confirmation', 'attempt', gen_random_uuid())),
     ('invitation generation', jsonb_build_object('keyVersion', 2)),
@@ -283,18 +290,18 @@ begin
       company_id, envelope_id, review_revision_id, assignment_id, envelope_purpose, mode,
       recipient_role, purpose, verifier, key_version, expires_at
     )
-    select i.company_id, i.envelope_id, i.review_revision_id, i.assignment_id, i.purpose, i.mode, i.recipient_role,
-      i.credential_purpose, repeat('d', 42) || 'A', 1, date_trunc('milliseconds', clock_timestamp() + interval '5 minutes')
-    from opencharter_private.signing_invitation_intents as i
-    where (i.company_id, i.envelope_id) = (home, observed_envelope)
-      and i.assignment_id <> (signing->>'assignment')::uuid
+    select v.company_id, v.envelope_id, v.review_revision_id, v.assignment_id, v.envelope_purpose, v.mode,
+      v.recipient_role, v.purpose, repeat('d', 42) || 'A', v.key_version, v.expires_at
+    from opencharter_private.signing_guest_invitations as v
+    where (v.company_id, v.verifier) = (home, signing->>'verifier')
     returning * into strict exact_invitation;
     alter table opencharter_private.signing_guest_invitations enable always trigger signing_guest_invitations_issuance_guard;
     perform pg_temp.assert_signing_claim(exact_invitation.issuance_id is null, 'legacy fixture has no issuance ID');
-    perform pg_temp.deny_signing_claim(pg_temp.redemption_call('signing', jsonb_build_object(
-      'assignment', exact_invitation.assignment_id, 'verifier', exact_invitation.verifier,
-      'expiry', floor(extract(epoch from exact_invitation.expires_at) * 1000)::bigint
-    )), '23514', 'redemption rejects missing issuance', invalid);
+    execute pg_temp.redemption_call('signing') into strict result;
+    perform pg_temp.assert_signing_claim(result.invitation_id is not null, 'legacy fixture shares live issued authority');
+    perform pg_temp.deny_signing_claim(pg_temp.redemption_call('signing',
+      jsonb_build_object('verifier', exact_invitation.verifier)),
+      '23514', 'redemption rejects missing issuance on live dispatched assignment', invalid);
     raise exception 'Roll back legacy fixture' using errcode = 'OC160';
   exception when sqlstate 'OC160' then null;
   end;

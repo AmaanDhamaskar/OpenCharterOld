@@ -318,6 +318,7 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     fail 'The disposable guest redemption fixture failed.'
   fi
   echo 'Guest redemption matched both live invitation families after dispatch commit, without durable effects.'
+  source scripts/db/signing_guest_redemption_race_cases.sh
   exit
 elif [[ "$suite" == --signing-member-locks* ]]; then
   source scripts/db/signing_member_lock_race_cases.sh
