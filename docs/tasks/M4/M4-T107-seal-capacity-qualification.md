@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T107-seal-capacity-qualification |
 | Base | milestone/M4 |
 | Depends on | T19, T24, T25, T37, T46, T64, T68, T81 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Measure the lifetime CMS reservation for the exact eligible certificate set on both native targets using only the fixed internal input.
 
 - in_review — PR #517 at aed2864. Hosted run 52249167735 passed. Independent review assigned. Lifetime reservation qualified with the fixed input. CMS receipt run 52249167730 passed.
+
+- changes_requested — Round 1 on PR #517. Remove unsupported mutation of OpenSSL internal buffers.
