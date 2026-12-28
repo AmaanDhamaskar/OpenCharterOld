@@ -67,7 +67,12 @@ async function fixture(
   plan.fields.push(add("initials", one, 0, 0, 0, 2));
   plan.fields.push(add("text", one, 3_000, 0));
   edit?.(plan.fields);
-  const sourceSet = await admitPdfSourceSet(projection, review, sources, signal);
+  const sourceSet = await admitPdfSourceSet(
+    projection,
+    review,
+    sources,
+    signal,
+  );
   assert(sourceSet.success);
   return { review, sourceSet, signal };
 }
