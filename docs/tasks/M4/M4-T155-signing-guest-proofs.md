@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind the pending worker proof set to its exact tab, stage and command, including the retained continuation verifier.
 
 - in_review — PR #547 at ce94d16. Hosted run 52384649629 passed. Independent review assigned. Round 1 verifies the worker proof checks, command rotations and retained issuance continuation against T120.
+
+- in_review — APPROVE. Hosted run 52384649629 passed. Round 1 approved. Pending cookie, tab and command proofs use separate verifiers. The worker must still check live committed state under lock.
