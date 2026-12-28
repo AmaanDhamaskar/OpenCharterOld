@@ -65,3 +65,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I read the full PR and both fixes. Only the response scalar is guarded explicitly at 607c28d. A thrown exception after handoff would leave the result ambiguous. Reassign PR #538 for a complete primitive input check and preserve both SMTP fixes.
 
 - in_review — PR #538 at f717f68. Hosted run 52359346782 passed. Independent review assigned. Verify rewritten criteria on every scalar and earlier callback evidence fixes.
+
+- in_review — APPROVE. Hosted run 52359346782 passed. Round 4 approved. One exact message per prepared dispatch. Unknown SMTP results stay unresolved. All three earlier findings have regression coverage.
