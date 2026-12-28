@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T106-certificate-change-eligibility |
 | Base | milestone/M4 |
 | Depends on | T64, T103, T104, T105 |
@@ -69,3 +69,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #515 at f7ffa33. Hosted run 52255702683 passed. Independent review assigned. Round 3. Linked history checks through the exact confirmed checkpoint, including bounded continuation and signed decision digest.
 
 - in_review — APPROVE. Hosted run 52255702683 passed. Round 3 approved. Rechecked GitHub mergeability and zero base overlap. Exact history links and owner decision digest are required for replay. No issuer activation.
+
+- done — PR #515 squash-merged at 06cf646. Round 3 approved. Rechecked GitHub mergeability and zero base overlap. Exact history links and owner decision digest are required for replay. No issuer activation.
