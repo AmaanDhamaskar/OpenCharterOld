@@ -58,7 +58,7 @@ function fixture(hasVerifiedTls = () => true, login = user, password = pass) {
   function sendCommand(
     command: string,
     callback?: SMTPConnectionCustomAuthCommandCallback,
-  ) {
+  ): Promise<SMTPConnectionCustomAuthResponse> | void {
     if (!callback) throw new Error("Unexpected promise-based command.");
     commands.count++;
     commands.matched = matchesCommand(command, login, password);
@@ -313,7 +313,15 @@ async function pinnedLogin(postTls: string, replyText: string) {
     disableUrlAccess: true,
   } satisfies SMTPTransportOptions;
   const transport = new SMTPTransport(options);
-  const connection = new SMTPConnection(options);
+  // The published declarations omit these internal parser and I/O methods.
+  const connection = new SMTPConnection(options) as SMTPConnection & {
+    _upgradeConnection(
+      callback: (error: Error | null, secured?: boolean) => void,
+    ): void;
+    _sendCommand(command: string): void;
+    _onData(chunk: Buffer): void;
+    _actionEHLO(response: string): void;
+  };
 
   let startTls = 0;
   let freshEhlo = 0;
