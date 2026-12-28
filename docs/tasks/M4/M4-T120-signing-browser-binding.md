@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T120-signing-browser-binding |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T35, T36, T42, T88, T98, T109, T112, T113, T118 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #541 at 842788b. Hosted run 52366805572 passed. Independent review assigned. Round 2 covers retained continuation proofs, legacy work denial, logout, single dispatch and POST Origin protection.
 
 - in_review — APPROVE. Hosted run 52366805572 passed. Round 2 approved. Exact continuation, legacy denial, logout and single dispatch specified. Browser and delivery qualification remain required.
+
+- done — PR #541 squash-merged at 0f342e6. Round 2 approved. Exact continuation, legacy denial, logout and single dispatch specified. Browser and delivery qualification remain required.
