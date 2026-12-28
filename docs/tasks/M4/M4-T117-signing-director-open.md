@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T117-signing-director-open |
 | Base | milestone/M4 |
 | Depends on | T15, T26, T27, T51, T56, T78, T79, T88 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Compose T15, T26, T27 and T79 before delivery and closure. Do not rely solely on matching record IDs.
+
+- in_progress — Recheck both protected contacts and delivery bindings under the exact verified Governance review. Keep plaintext private.
