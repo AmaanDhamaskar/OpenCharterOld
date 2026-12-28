@@ -10,10 +10,12 @@ import re
 import resource
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import zipfile
 
 
@@ -23,6 +25,12 @@ JRE_VERSION = "21.0.13.1+2"
 MAVEN_CENTRAL = "https://repo.maven.apache.org/maven2"
 TEMURIN = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2"
 MIB = 1024**2
+JRE_DOWNLOAD_LIMIT = 80 * MIB
+JAR_DOWNLOAD_LIMIT = 8 * MIB
+DOWNLOAD_BYTE_BUDGET = 2 * (JRE_DOWNLOAD_LIMIT + 4 * JAR_DOWNLOAD_LIMIT)
+DOWNLOAD_SECONDS = 120
+DOWNLOAD_BACKOFF = (0, 1, 2)
+TRANSIENT_HTTP_CODES = {408, 429, 500, 502, 503, 504}
 
 
 @dataclass(frozen=True)
@@ -69,6 +77,12 @@ ARCHITECTURES = {
 }
 
 
+@dataclass
+class DownloadBudget:
+    deadline: float
+    bytes_left: int
+
+
 class QualificationFailure(Exception):
     """Fixed diagnostic safe for CI output."""
 
@@ -97,15 +111,19 @@ def tool_environment(work):
     return {"HOME": str(work), "TMPDIR": str(work), "LC_ALL": "C", "TZ": "UTC"}
 
 
-def run_tool(command, work, seconds, failure, expected=0, *, capture_stdout=False):
+def call_tool(command, work, seconds, failure, *, capture_stdout=False):
     try:
-        result = subprocess.run(
+        return subprocess.run(
             command, cwd=work, env=tool_environment(work), timeout=seconds,
             stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             stdout=subprocess.PIPE if capture_stdout else subprocess.DEVNULL,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise QualificationFailure(failure) from error
+
+
+def run_tool(command, work, seconds, failure, expected=0, *, capture_stdout=False):
+    result = call_tool(command, work, seconds, failure, capture_stdout=capture_stdout)
     if result.returncode != expected:
         raise QualificationFailure(failure)
     return result.stdout
@@ -135,18 +153,75 @@ def check_sha256(file, expected, label):
         raise QualificationFailure(f"{label} SHA-256 mismatch.")
 
 
-def download(curl, work, filename, url, expected, limit):
+def transfer_metadata(result, output, limit, failure):
+    fields = re.fullmatch(rb"([0-9]{3}) ([0-9]{1,9})\n", result.stdout)
+    if fields is None:
+        raise QualificationFailure(failure)
+    status, received = map(int, fields.groups())
+    try:
+        info = output.lstat()
+    except FileNotFoundError:
+        written = 0
+    else:
+        if not stat.S_ISREG(info.st_mode):
+            raise QualificationFailure(failure)
+        written = info.st_size
+    if received != written or received > limit:
+        raise QualificationFailure(failure)
+    return status, received
+
+
+def transient_download(code, status, received):
+    # Require a compatible HTTP outcome as well as an allowlisted curl exit.
+    # Generic send/receive errors can cover TLS and are not retried.
+    if code == 22:  # HTTP error under --fail
+        return status in TRANSIENT_HTTP_CODES and received == 0
+    if code in (7, 28) and status == 0:  # connection failure or timeout before a response
+        return received == 0
+    return code in (18, 28) and status == 200  # incomplete or timed-out artifact
+
+
+def download(curl, work, filename, url, expected, limit, budget):
     destination = work / filename
-    run_tool(
-        [
-            curl, "-q", "--fail", "--silent", "--location", "--max-redirs", "3",
-            "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "10",
-            "--max-time", "45", "--max-filesize", str(limit), "--output", destination, url,
-        ],
-        work, 50, f"{filename} download failed.",
-    )
-    check_sha256(destination, expected, filename)
-    return destination
+    failure = f"{filename} download failed."
+    try:
+        for delay in DOWNLOAD_BACKOFF:
+            if budget.bytes_left <= 0 or budget.deadline - time.monotonic() <= delay:
+                break
+            if delay:
+                time.sleep(delay)
+            with tempfile.TemporaryDirectory(dir=work, prefix="pdfbox-download-") as attempt:
+                output = Path(attempt) / filename
+                remaining = budget.deadline - time.monotonic()
+                curl_ms = min(45_000, int(remaining * 1000))
+                if curl_ms <= 0:
+                    break
+                attempt_limit = min(limit, budget.bytes_left)
+                result = call_tool(
+                    [
+                        curl, "-q", "--fail", "--silent", "--location", "--max-redirs", "3",
+                        "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "10",
+                        "--max-time", f"{curl_ms // 1000}.{curl_ms % 1000:03d}",
+                        "--max-filesize", str(attempt_limit), "--write-out",
+                        "%{response_code} %{size_download}\n", "--output", output, url,
+                    ],
+                    work, min(50, remaining), failure, capture_stdout=True,
+                )
+                status, received = transfer_metadata(result, output, attempt_limit, failure)
+                budget.bytes_left -= received
+                if time.monotonic() >= budget.deadline:
+                    break
+                if result.returncode == 0:
+                    if status != 200 or received == 0:
+                        raise QualificationFailure(failure)
+                    check_sha256(output, expected, filename)
+                    output.replace(destination)
+                    return destination
+                if not transient_download(result.returncode, status, received):
+                    break
+    except OSError as error:
+        raise QualificationFailure(failure) from error
+    raise QualificationFailure(failure)
 
 
 def check_jar_identity(path, pin):
@@ -254,10 +329,13 @@ def install_and_smoke(curl, javac, work, architecture):
     require_curl_version(curl, work)
     release_arch, java_arch, jre_hash = architecture
     archive = f"OpenJDK21U-jre_{release_arch}_linux_hotspot_{JRE_VERSION.replace('+', '_')}.tar.gz"
-    jre_archive = download(curl, work, archive, f"{TEMURIN}/{archive}", jre_hash, 80 * MIB)
+    budget = DownloadBudget(time.monotonic() + DOWNLOAD_SECONDS, DOWNLOAD_BYTE_BUDGET)
+    jre_archive = download(
+        curl, work, archive, f"{TEMURIN}/{archive}", jre_hash, JRE_DOWNLOAD_LIMIT, budget,
+    )
     jars = []
     for pin in JARS:
-        path = download(curl, work, pin.filename, pin.url, pin.sha256, 8 * MIB)
+        path = download(curl, work, pin.filename, pin.url, pin.sha256, JAR_DOWNLOAD_LIMIT, budget)
         check_jar_identity(path, pin)
         jars.append(path)
     jre = extract_jre(jre_archive, work)

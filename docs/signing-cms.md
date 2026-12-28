@@ -102,8 +102,16 @@ Both PDF readers also reject a reservation containing a space between DER byte p
 even though it decodes to the same verified CMS and leaves the covered bytes intact.
 
 The runner applies the T46 Linux core collector and process cleanup protections before
-creating fixtures. Synthetic stalled and oversized responses exercise the T63 private
-writer pipe, child termination and fixed failure message. Direct probes of the launcher
+creating fixtures. The T63 private writer pipe has a 20-second deadline, a 2 MiB
+response limit in memory and a 160 KiB limit per decoded PDF. The stalled control
+waits indefinitely in the child and must reach the reader deadline. The oversized
+control writes past its test limit and can exit cleanly within the test deadline.
+The reader must instead return the fixed failure, kill and reap the child and close
+its pipe before that deadline. The receipt launcher allows 25 seconds per process,
+64 KiB of stderr, and up to 2 MiB of stdout for Node or 320 KiB for the native fixture.
+See the [PDFBox download limits](signing-pdfbox.md#repeat-the-qualification) for
+the qualification's shared transfer budget, deadlines and retry policy.
+Direct probes of the launcher
 used for issuance and verification check clean results, private diagnostic sentinels,
 timeouts, and stdout and stderr limits. The failure probes check fixed diagnostics and
 confirm that the child is terminated and reaped and its pipes are closed on timeout
