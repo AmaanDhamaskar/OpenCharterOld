@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T108-seal-qualification-evidence |
 | Base | milestone/M4 |
 | Depends on | T24, T25, T37, T64, T103, T107 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind the ordered public path and T107 qualification under T103 commitments. Propose ADR 0071.
 
 - in_review — PR #520 at d9ba912. Hosted run 52262251631 passed. Independent review assigned. Review ADR 0071 against the canonical T103 scope and T106 staged checks. Native qualification and CMS receipts passed.
+
+- changes_requested — Round 1 on PR #520. Check strict DER including nested names. State the mandatory imported material match before any private issuer use and distinguish original and staged times.
