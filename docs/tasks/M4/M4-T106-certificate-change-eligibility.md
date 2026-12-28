@@ -63,3 +63,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — Round 2 interrupted by an automated safety check before a verdict. The reviewer started workspace rerun 161583892297. Continue with the published diff and existing CI only. No approval or merge.
 
 - changes_requested — Round 2 on PR #515. Review completed on the published diff and existing rerun. Verify the actual ancestry of historical receipts and bind the exact owner decision in each history record.
+
+- changes_requested — Fix 2 assigned at 4bafb20. Require exact receipt ancestry to the confirmed tip and bind the verified decision digest to the transition. Preserve bounded work and test both findings.
