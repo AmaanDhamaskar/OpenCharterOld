@@ -103,6 +103,46 @@ notice with the materials accompanying any exported PDF containing derived
 stencils. Deliver these materials outside the covered PDF content. Apply
 the distribution rules in [ADR 0057](decisions/0057-pdf-mark-profile.md#licence-and-distribution).
 
+## Private stencil preflight and construction
+
+[M4-T134](tasks/M4/M4-T134-signing-mark-stencils.md) adds
+`preflightSigningMarkLayout` and `buildSigningMarkStencils` for the private
+standard worker and sealed browser. Both take the original checked review
+object and its complete measured T84 set. T85 rechecks their binding,
+document grants, placement rules and measured page and byte counts. Preflight
+checks the minimum footprint of every planned field, including fields assigned
+to other signers. Use it during plan review.
+
+When creating the T84 job, supply the independently authenticated company,
+envelope and review revision. The job snapshots those IDs before asynchronous
+raster work and keeps them with the original checked review and measured set in
+private job state. Jobs created without a scope can preflight field geometry.
+Stencil construction requires that binding and an independently verified
+current signer assignment. It reruns T17 with the bound scope and plan to check
+the full draft before packing the canonical stencils for this assignment in
+reviewed field order. Reuse the same construction for preview and assembly.
+Each stencil carries its zero-based ordinal in the full reviewed plan, exact
+slot and page identity, inward clip, top-left pixel position, dimensions and
+PDF matrix operands derived from the measured physical height. Each packed
+byte buffer is owned by the caller.
+Keep the stencils in private job custody and clear them on teardown.
+
+The preflight charges T14's field count, T17's value lengths, the exact fit on
+the T85 pixel grid and the padded byte length of every applicable mask before
+allocating mask buffers. Packed masks have a 16 MiB slot ceiling and a 32 MiB
+set ceiling. A private job can supply a smaller remaining `maxMaskBytes`
+budget. Later jobs account for serialized descriptors, streams, simultaneous
+copies and the full artifact sizes. A failure or cancellation during construction
+discards the projection and clears any staged mask bytes. Failures contain
+only fixed codes. The caller invalidates the result on a later input edit,
+authorization change or cancellation.
+
+The separate background clearance check still applies to every field at plan
+review. The qualified renderer and actual displayed-page checks are mandatory
+before the applicable confirmation. This helper adds no dependencies or
+deployment settings. Its code and tests are AGPL-3.0-or-later. Hold the Spleen
+2.3.0 BSD-2-Clause notice with the distributions described above.
+
 ## Canonical drawing and evidence
 
 Pack the mark as a top-down one-bit stencil. Each row uses `ceil(width / 8)`

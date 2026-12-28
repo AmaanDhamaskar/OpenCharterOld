@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { validateFieldSubmission } from "../field-submissions.ts";
+import { mapNormalizedPdfFields } from "./field-coordinates.ts";
+import { pdfProcessingLimits } from "./limits.ts";
+import { readNormalizedPdfSetForReview } from "./normalized-freeze.ts";
+import { hasSigningGlyph, lookupSigningGlyph } from "./signing-glyphs.ts";
+
+const glyphWidth = 12;
+const advance = 13;
+const height = 24;
+const margin = 4;
+const maximumSlotBytes = pdfProcessingLimits.sealedBytesPerArtifact;
+
+type MappedField = Extract<
+  ReturnType<typeof mapNormalizedPdfFields>,
+  { success: true }
+>["fields"][number];
+type FailureCode =
+  | Extract<
+      ReturnType<typeof mapNormalizedPdfFields>,
+      { success: false }
+    >["code"]
+  | Extract<
+      ReturnType<typeof validateFieldSubmission>,
+      { success: false }
+    >["code"]
+  | "mark_does_not_fit"
+  | "unsupported_glyph"
+  | "processing_unavailable";
+
+type MarkRequest = Readonly<{
+  normalized: unknown;
+  review: unknown;
+  assignment: Parameters<typeof validateFieldSubmission>[1];
+  draft: unknown;
+  maxMaskBytes?: number;
+  signal?: AbortSignal;
+}>;
+
+const minimumWidths: Record<MappedField["kind"], number> = {
+  signature: glyphWidth,
+  initials: glyphWidth,
+  date: advance * 10 - 1,
+  text: glyphWidth,
+  checkbox: height,
+};
+
+function failure(code: FailureCode) {
+  return Object.freeze({ success: false as const, code });
+}
+
+function fits(field: MappedField, width: number) {
+  const { left, top, right, bottom } = field.pixelBounds;
+  return (
+    right - left >= width + 2 * margin && bottom - top >= height + 2 * margin
+  );
+}
+
+function checkedLayout(
+  normalized: unknown,
+  review: unknown,
+  signal?: AbortSignal,
+) {
+  if (signal?.aborted) return failure("processing_unavailable");
+  const layout = mapNormalizedPdfFields(normalized, review);
+  if (!layout.success) return layout;
+  for (const field of layout.fields) {
+    if (!fits(field, minimumWidths[field.kind])) {
+      return failure("mark_does_not_fit");
+    }
+  }
+  return signal?.aborted ? failure("processing_unavailable") : layout;
+}
+
+/** Check minimum T86 dimensions for every planned field before plan approval. */
+export function preflightSigningMarkLayout(
+  normalized: unknown,
+  review: unknown,
+  signal?: AbortSignal,
+) {
+  const layout = checkedLayout(normalized, review, signal);
+  return layout.success ? Object.freeze({ success: true as const }) : layout;
+}
+
+function pointsToken(millionths: number) {
+  const whole = Math.floor(millionths / 1_000_000);
+  const fraction = (millionths % 1_000_000)
+    .toString()
+    .padStart(6, "0")
+    .replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction}` : String(whole);
+}
+
+function createStencil(
+  field: MappedField,
+  reviewedOrdinal: number,
+  width: number,
+  rowBytes: number,
+  pageHeightMillionths: number,
+) {
+  const x = field.pixelBounds.left + margin;
+  const y = field.pixelBounds.top + margin;
+  return Object.freeze({
+    fieldId: field.id,
+    kind: field.kind,
+    documentId: field.documentId,
+    documentVersionId: field.documentVersionId,
+    documentIndex: field.documentIndex,
+    page: field.page,
+    pageObjectNumber: field.pageObjectNumber,
+    reviewedOrdinal,
+    x,
+    y,
+    width,
+    height,
+    rowBytes,
+    pdfClip: field.pdfClip,
+    pdfMatrix: Object.freeze([
+      pointsToken(width * 500_000),
+      "0",
+      "0",
+      pointsToken(height * 500_000),
+      pointsToken(x * 500_000),
+      pointsToken(pageHeightMillionths - (y + height) * 500_000),
+    ] as const),
+    bytes: new Uint8Array(rowBytes * height),
+  });
+}
+
+type Stencil = ReturnType<typeof createStencil>;
+
+function paintCheckbox({ bytes, rowBytes }: Stencil, checked: boolean) {
+  // The first and last two pixels of each interior row are the vertical edges.
+  for (let y = 0; y < height; y++) {
+    const index = y * rowBytes;
+    bytes[index] = 0xc0;
+    bytes[index + 2] = 0x03;
+  }
+  bytes.fill(0xff, 0, 2 * rowBytes);
+  bytes.fill(0xff, (height - 2) * rowBytes);
+  if (!checked) return;
+
+  function block(cx: number, cy: number) {
+    for (let y = cy - 1; y <= cy + 1; y++) {
+      for (let x = cx - 1; x <= cx + 1; x++) {
+        bytes[y * rowBytes + (x >>> 3)] |= 0x80 >>> (x % 8);
+      }
+    }
+  }
+
+  for (let i = 0; i <= 4; i++) block(5 + i, 10 + i);
+  for (let i = 0; i <= 9; i++) block(9 + i, 14 - i);
+}
+
+function paintText({ bytes, rowBytes }: Stencil, value: string) {
+  let x = 0;
+  for (const scalar of value) {
+    const glyph = lookupSigningGlyph(scalar);
+    if (!glyph) throw new Error("unsupported_glyph");
+    const column = x >>> 3;
+    const offset = x % 8;
+    for (let y = 0; y < height; y++) {
+      // Align the 12 bits in a 24-bit window at the glyph's starting byte.
+      // Every glyph spans two bytes, or three when it starts after bit four.
+      const bits = glyph[y] << (12 - offset);
+      const index = y * rowBytes + column;
+      bytes[index] |= bits >>> 16;
+      bytes[index + 1] |= (bits >>> 8) & 0xff;
+      if (offset > 4) bytes[index + 2] |= bits & 0xff;
+    }
+    glyph.fill(0);
+    x += advance;
+  }
+}
+
+/** Build one exact private projection for a trusted current signer assignment. */
+export function buildSigningMarkStencils({
+  normalized,
+  review,
+  assignment,
+  draft,
+  maxMaskBytes = pdfProcessingLimits.bytesPerSet,
+  signal,
+}: MarkRequest) {
+  const stencils: Stencil[] = [];
+  let released = false;
+  try {
+    const layout = checkedLayout(normalized, review, signal);
+    if (!layout.success) return layout;
+    const checked = readNormalizedPdfSetForReview(normalized, review);
+    if (!checked?.reviewScope) return failure("review_mismatch");
+    const validated = validateFieldSubmission(
+      { ...checked.reviewScope, plan: checked.review.plan },
+      assignment,
+      draft,
+    );
+    if (signal?.aborted) return failure("processing_unavailable");
+    if (!validated.success) return failure(validated.code);
+    // Snapshotting decoded entries may run caller code on a non-plain input.
+    if (!readNormalizedPdfSetForReview(normalized, review)) {
+      return failure("review_mismatch");
+    }
+    if (!Number.isSafeInteger(maxMaskBytes) || maxMaskBytes < 0) {
+      return failure("processing_limit");
+    }
+
+    const entries = new Map(
+      validated.draft.entries.map((entry) => [entry.fieldId, entry]),
+    );
+    const slotBytes = checked.normalized.documents.map(() => 0);
+    const byteLimit = Math.min(maxMaskBytes, pdfProcessingLimits.bytesPerSet);
+    const pending = [];
+    let totalBytes = 0;
+    for (const [reviewedOrdinal, field] of layout.fields.entries()) {
+      const entry = entries.get(field.id);
+      if (!entry) continue;
+      if (
+        field.recipientId !== validated.draft.recipientId ||
+        field.kind !== entry.kind
+      ) {
+        return failure("review_mismatch");
+      }
+      const { value } = entry;
+      let width = height;
+      if (typeof value === "string") {
+        let columns = 0;
+        for (const scalar of value) {
+          if (!hasSigningGlyph(scalar)) return failure("unsupported_glyph");
+          columns += advance;
+        }
+        width = columns - 1;
+      }
+      if (!fits(field, width)) return failure("mark_does_not_fit");
+
+      const rowBytes = Math.ceil(width / 8);
+      const byteLength = rowBytes * height;
+      totalBytes += byteLength;
+      slotBytes[field.documentIndex] += byteLength;
+      if (
+        totalBytes > byteLimit ||
+        slotBytes[field.documentIndex] > maximumSlotBytes
+      ) {
+        return failure("processing_limit");
+      }
+      pending.push({ field, reviewedOrdinal, width, rowBytes, value });
+    }
+    if (pending.length !== entries.size) return failure("review_mismatch");
+
+    // Field count and text lengths were bounded by T14 and T17. Fit bounds
+    // dimensions, and the complete padded byte count bounds raster work.
+    for (const { field, reviewedOrdinal, width, rowBytes, value } of pending) {
+      if (signal?.aborted) return failure("processing_unavailable");
+      const page =
+        checked.normalized.documents[field.documentIndex].pages[field.page - 1];
+      const stencil = createStencil(
+        field,
+        reviewedOrdinal,
+        width,
+        rowBytes,
+        page.heightMillionths,
+      );
+      stencils.push(stencil);
+      if (typeof value === "boolean") paintCheckbox(stencil, value);
+      else paintText(stencil, value);
+    }
+    if (signal?.aborted) return failure("processing_unavailable");
+
+    const result = Object.freeze({
+      success: true as const,
+      profile: "static-mark-v1" as const,
+      stencils: Object.freeze(stencils),
+    });
+    released = true;
+    return result;
+  } catch {
+    return failure("processing_unavailable");
+  } finally {
+    if (!released) {
+      for (const { bytes } of stencils) bytes.fill(0);
+    }
+  }
+}

@@ -2,6 +2,7 @@
 
 import type * as CantooPdfLib from "@cantoo/pdf-lib";
 import { checkDocumentGrants } from "../document-grants.ts";
+import type { validateFieldSubmission } from "../field-submissions.ts";
 import { PDF_LAYOUT_MAX_XREF_ENTRIES } from "./layout.ts";
 import { PdfLayoutError } from "./layout-syntax.ts";
 import { matchReviewedPdfSet, pdfProcessingLimits } from "./limits.ts";
@@ -28,9 +29,13 @@ import { PdfValueError, PdfValueReader } from "./values.ts";
 type Writer = Parameters<typeof buildPdfBackground>[0] &
   Pick<typeof CantooPdfLib, "PDFWriter" | "defaultDocumentSnapshot">;
 type Background = Awaited<ReturnType<typeof buildPdfBackground>>;
+type ReviewScope = Readonly<
+  Omit<Parameters<typeof validateFieldSubmission>[0], "plan">
+>;
 type Input = Readonly<{
   sourceSet: unknown;
   review: Parameters<typeof isAdmittedPdfSourceSet>[1];
+  reviewScope?: ReviewScope;
   signal?: AbortSignal;
 }>;
 
@@ -48,7 +53,12 @@ const consumedContexts = new WeakSet<CantooPdfLib.PDFContext>();
 
 const frozenJobs = new WeakMap<
   object,
-  { review: Input["review"]; reviewState: string; signal?: AbortSignal }
+  {
+    review: Input["review"];
+    reviewState: string;
+    reviewScope: Input["reviewScope"];
+    signal?: AbortSignal;
+  }
 >();
 
 /** Bind field mapping to the exact measured set and original checked review. */
@@ -59,6 +69,7 @@ export function readNormalizedPdfSetForReview(
   | {
       normalized: Awaited<ReturnType<typeof freezeNormalizedPdfSet>>;
       review: Input["review"];
+      reviewScope: Input["reviewScope"];
     }
   | undefined {
   const job =
@@ -79,6 +90,7 @@ export function readNormalizedPdfSetForReview(
   return {
     normalized: input as Awaited<ReturnType<typeof freezeNormalizedPdfSet>>,
     review: checked.review,
+    reviewScope: job.reviewScope,
   };
 }
 
@@ -222,10 +234,13 @@ async function freezeBackground(
   }
 }
 
-/** Freeze only a complete normalized set inside the private PDF job. */
+/**
+ * Freeze only a complete normalized set inside the private PDF job.
+ * The private caller supplies the independently authenticated review scope.
+ */
 export async function freezeNormalizedPdfSet(
   writer: Writer,
-  { sourceSet, review, signal }: Input,
+  { sourceSet, review, reviewScope, signal }: Input,
   openRaster: OpenPdfRaster,
 ) {
   try {
@@ -233,6 +248,15 @@ export async function freezeNormalizedPdfSet(
     if (!isAdmittedPdfSourceSet(sourceSet, review, signal)) {
       throw new PdfNormalizedSetError("invalid_document");
     }
+    // Capture the scope as private scalar data before raster work can yield.
+    const boundReviewScope =
+      reviewScope === undefined
+        ? undefined
+        : Object.freeze({
+            companyId: reviewScope.companyId,
+            envelopeId: reviewScope.envelopeId,
+            reviewRevisionId: reviewScope.reviewRevisionId,
+          });
     const { mode } = sourceSet;
     const artifactLimit =
       mode === "sealed"
@@ -324,6 +348,7 @@ export async function freezeNormalizedPdfSet(
     frozenJobs.set(normalized, {
       review,
       reviewState: JSON.stringify(checkedReview),
+      reviewScope: boundReviewScope,
       signal,
     });
     return normalized;
