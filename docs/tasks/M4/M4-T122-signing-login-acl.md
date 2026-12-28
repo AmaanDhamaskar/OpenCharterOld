@@ -67,3 +67,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #521 at 3d02422. Hosted run 52290957670 passed. Independent review assigned. Rewritten installer. All 52 isolated cases passed. Verify a consistent allowlist across schemas.
 
 - changes_requested — Round 4 on PR #521. The relation-kind filters omit TOAST ACLs from the universal inventory.
+
+- changes_requested — Rewritten task fix 1 assigned at 3d02422. Inspect every non-null relation and column ACL without a relkind filter. Test TOAST permission metadata only on the synthetic table in the disposable rollback fixture.
