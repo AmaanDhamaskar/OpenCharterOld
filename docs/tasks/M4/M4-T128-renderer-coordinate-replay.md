@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #525 at ea1ff9f. Hosted run 52281710449 passed. Independent review assigned. Confirm replay of the selected binary64 endpoints. Keep T61 admission unchanged.
 
 - changes_requested — Round 1 on PR #525. Verify the exact patched Debian Page.cc clamp source including lines 69–192 before citing the range.
+
+- changes_requested — Fix 1 assigned at ea1ff9f. Fix 1. Temporarily allow .github/workflows/m4-t128-source.yml on PR #525 only, following T114 at 6da4a7b with read-only permissions, no secrets, exact branch and repository guards and signed package checks. Cite evidence and remove the temporary workflow before final verification.
