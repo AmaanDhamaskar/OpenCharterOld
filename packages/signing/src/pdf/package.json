@@ -2,12 +2,7 @@
   "private": true,
   "license": "AGPL-3.0-or-later",
   "type": "module",
-  "imports": {
-    "#standard-review-rendition.ts": {
-      "types": "./standard-review-rendition.ts",
-      "browser": "./standard-review-rendition-unavailable.ts",
-      "node": "./standard-review-rendition.ts",
-      "default": "./standard-review-rendition-unavailable.ts"
-    }
+  "browser": {
+    "./standard-review-rendition.ts": "./standard-review-rendition-unavailable.ts"
   }
 }

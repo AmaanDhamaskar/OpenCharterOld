@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {
-  openStandardReviewRendition,
-  readStandardReviewRendition,
-} from "#standard-review-rendition.ts";
 import { checkDocumentGrants } from "../document-grants.ts";
 import { recordData } from "../sealed/browser-data.ts";
 import {
@@ -23,6 +19,10 @@ import {
   reviewRenditionScopeSchema,
   type OpenReviewRendition,
 } from "./review-rendition.ts";
+import {
+  openStandardReviewRendition,
+  readStandardReviewRendition,
+} from "./standard-review-rendition.ts";
 
 type Slot = ReturnType<typeof readReviewRenditionSlot>;
 type Opened = Awaited<ReturnType<OpenReviewRendition>>;

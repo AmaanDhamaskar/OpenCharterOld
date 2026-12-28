@@ -3,8 +3,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import type * as CantooPdfLib from "@cantoo/pdf-lib";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { createViteServer } from "vitest/node";
 import { checkDocumentGrants } from "../document-grants.ts";
 import { sealEnvelopePayload } from "../envelope-payloads.ts";
 import { validateFieldSubmission } from "../field-submissions.ts";
@@ -315,10 +317,28 @@ async function reviewedRenditions(
   };
 }
 
-it("loads sealed stencils with browser conditions and no Node imports", () => {
-  const url = new URL("./signing-mark-stencils.ts", import.meta.url).href;
+it("resolves sealed stencils without Node dependencies", async () => {
+  const importer = new URL("./review-rendition-set.ts", import.meta.url);
+  const stub = new URL("./standard-review-rendition-unavailable.ts", importer);
+  const standardOpener = "./standard-review-rendition.ts";
+  const vite = await createViteServer({
+    configFile: false,
+    logLevel: "silent",
+    optimizeDeps: { noDiscovery: true, include: [] },
+    server: { middlewareMode: true, watch: null, ws: false },
+  });
+  try {
+    const resolved = await vite.environments.client.pluginContainer.resolveId(
+      standardOpener,
+      fileURLToPath(importer),
+    );
+    expect(resolved?.id).toBe(fileURLToPath(stub));
+  } finally {
+    await vite.close();
+  }
+
+  const url = new URL("./signing-mark-stencils.ts", importer).href;
   execFileSync(process.execPath, [
-    "--conditions=browser",
     "--input-type=module",
     "--eval",
     `
@@ -327,6 +347,9 @@ it("loads sealed stencils with browser conditions and no Node imports", () => {
         resolve(specifier, context, nextResolve) {
           if (specifier.startsWith("node:")) {
             throw new Error("Node-only dependency in the sealed lane");
+          }
+          if (specifier === ${JSON.stringify(standardOpener)}) {
+            return nextResolve(${JSON.stringify(stub.href)}, context);
           }
           return nextResolve(specifier, context);
         },
