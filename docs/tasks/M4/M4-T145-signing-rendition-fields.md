@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T145-signing-rendition-fields |
 | Base | milestone/M4 |
 | Depends on | T16, T29, T71, T79, T84, T85, T130, T134, T144 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Reuse T85 only after the T144 set passes independent slot and budget checks.
 
 - todo — Preserve the T134 review binding after reopening. Include the cross-revision regression on the T144 path.
+
+- in_progress — Open the full authenticated set and preserve the exact review scope through T85 field mapping and T134 stencils.
