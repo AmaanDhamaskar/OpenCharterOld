@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T85-pdf-field-coordinates |
 | Base | milestone/M4 |
 | Depends on | T14, T17, T29, T48, T84 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Bind the reviewed plan to actual page coordinates before drawing marks.
+
+- in_progress — Map reviewed fields to measured normalized pages using exact integer or rational coordinates. Exercise the T84 output.
