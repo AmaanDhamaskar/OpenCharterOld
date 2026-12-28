@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T140-decode-seal-qualification |
 | Base | milestone/M4 |
 | Depends on | T64, T103, T105, T106, T107, T108 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #524 at 8b1d1e7. Hosted run 52283593002 passed. Independent review assigned. Fix 1. Verify equivalent and competing issuer names under the pinned profile.
 
 - in_review — APPROVE. Hosted run 52283593002 passed. Round 2 approved. Canonical certificate name and issuer comparisons verified. T143 covers native interoperation.
+
+- done — PR #524 squash-merged at 24ec656. Round 2 approved. Canonical certificate name and issuer comparisons verified. T143 covers native interoperation.
