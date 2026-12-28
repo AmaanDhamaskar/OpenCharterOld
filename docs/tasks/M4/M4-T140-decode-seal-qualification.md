@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 49c394b. Fix 1. Use the pinned platform behavior to align name comparison with T25. Keep X.509 signature and chain checks and add the two regression cases.
 
 - in_review — PR #524 at 8b1d1e7. Hosted run 52283593002 passed. Independent review assigned. Fix 1. Verify equivalent and competing issuer names under the pinned profile.
+
+- in_review — APPROVE. Hosted run 52283593002 passed. Round 2 approved. Canonical certificate name and issuer comparisons verified. T143 covers native interoperation.
