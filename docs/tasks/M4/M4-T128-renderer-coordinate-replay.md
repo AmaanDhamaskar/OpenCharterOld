@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T128-renderer-coordinate-replay |
 | Base | milestone/M4 |
 | Depends on | T38, T39, T47, T48, T61, T94, T114, T127 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Close same-millionth coordinate ambiguity before comparing actual drawing transforms.
+
+- in_progress — Check selected binary64 coordinates against exact admitted tokens, T48 and T127. No drawing authority.
