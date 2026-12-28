@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Check normalized and rendered white pixels under every field on fresh and reopened sets.
 
 - in_review — PR #543 at 54f77f2. Hosted run 52376709564 passed. Independent review assigned. Round 1 checks page and job identity, RGB and opaque rendered clearance and aggregate accounting.
+
+- in_review — APPROVE. Hosted run 52376709564 passed. Round 1 approved. Every field must have white pixels in both the reviewed background and the checked unmarked render. Production rendering remains gated.
