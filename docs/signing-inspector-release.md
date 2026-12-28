@@ -15,12 +15,25 @@ reported stable Pillow **13.0.0**, GHSA-rr9w-vmjp-9cg9/CVE-2026-137940 with
 matching PyPI filename, size, URL and SHA-256 for both native locks.
 Debian reported trixie `11.1.0-5+deb13u4` and trixie-security
 `11.1.0-5+deb13u3` as vulnerable. Canonical reported no fixed package.
-Rechecking the upstream stable release, reviewed advisory and Canonical OSV
-record for this decision gave the same release and remediation results.
 The [first PR record check](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52238590175/job/161542603332)
 confirmed the advisory, distribution statuses and both wheel identities.
 Its final upstream release lookup was unavailable. The upstream release
 API checked separately still identifies 13.0.0 as the latest stable release.
+
+The same-head record check for PR #514 and its December 28 rerun were the
+latest hosted checks when this plan was updated. The PR reports that the
+same-head check still found Pillow 13.0.0 affected, confirmed both wheel
+identities and found no published fixed version. That job could not reach
+Canonical's OSV record. The hosted advisory step is best effort and can
+succeed with an unavailable source.
+[Same-head record check](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52238925205/job/161543667225) ·
+[December 28 rerun](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52238925205/job/161550085782) ·
+[PR #514](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/514)
+
+A separate check of Canonical's official OSV record confirmed that its
+Pillow entries have no fixed package version.
+[Canonical OSV record](https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/osv/cve/2026/UBUNTU-CVE-2026-137940.json)
+
 The public check runs on x86-64 and covers the metadata for both architectures.
 The [native inspector run](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52209705456)
 passed on both architectures, including denial of release staging with the
@@ -30,7 +43,6 @@ locked wheels. The metadata check is advisory and cannot grant staging approval.
 [Reviewed advisory JSON](https://raw.githubusercontent.com/github/advisory-database/main/advisories/github-reviewed/2026/12/GHSA-rr9w-vmjp-9cg9/GHSA-rr9w-vmjp-9cg9.json) ·
 [PyPI 13.0.0 files](https://pypi.org/pypi/pillow/13.0.0/json) ·
 [Debian CVE record](https://security-tracker.debian.org/tracker/CVE-2026-137940) ·
-[Canonical OSV record](https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/osv/cve/2026/UBUNTU-CVE-2026-137940.json) ·
 [T82 check implementation](../scripts/signing/pdf_inspector_release_records.py)
 
 The affected wheels use the standard `cp314-cp314` ABI with the common
