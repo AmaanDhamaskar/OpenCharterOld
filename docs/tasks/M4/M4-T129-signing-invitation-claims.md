@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T129-signing-invitation-claims |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T95, T98, T118, T124 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Add the T98 pre-issuance fence under the T124 intent. Keep the outbox inaccessible.
+
+- in_progress — Implement bounded invitation claim history with the next serialized migration at 05480 and rollback-only tests. No activation.
