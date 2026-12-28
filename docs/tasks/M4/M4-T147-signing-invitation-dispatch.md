@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T147-signing-invitation-dispatch |
 | Base | milestone/M4 |
 | Depends on | T34, T87, T88, T95, T98, T115, T118, T124, T129, T141, T142 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #537. Dispatch must require an already committed issuance, even with subtransactions.
 
 - changes_requested — Fix 1 assigned at c7993b8. Guard the issuance transaction boundary in 05530, including nested saves. Use the isolated disposable PostgreSQL race harness for committed positive fixtures, preserving populated role checks. Keep the main suite rollback-only.
+
+- in_review — PR #537 at 346d8df. Hosted run 52341015929 passed. Independent review assigned. Verify issuance in a separate committed transaction and rejection after nested savepoints.
