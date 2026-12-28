@@ -4,7 +4,7 @@
 advisory issues in the original web pin. [T152](tasks/M4/M4-T152-signing-smtp-upgrade.md)
 qualifies the replacement dependency and preserves the existing enrollment
 profile. Keep signing email delivery disabled pending private authentication
-and relay qualification.
+and relay qualification on a verified connection.
 
 ## Current pin and distribution
 
@@ -68,6 +68,11 @@ delivery because its major is out of support.
 [Vendor advisory](https://github.com/nodemailer/nodemailer/security/advisories/GHSA-66j7-cqp9-q65m) ·
 [GitHub advisory](https://github.com/advisories/GHSA-cg7g-g8c5-mgf5)
 
+Nodemailer 11.3.1 fixed SMTP connection URL handling advisories. Both
+profiles require explicit host and port options. The current pin includes
+the fixes.
+[11.3.1 release and advisories](https://github.com/nodemailer/nodemailer/releases/tag/v11.3.1)
+
 The CRAM-MD5 denial-of-service advisory GHSA-6jq5-7362-344c affects
 Nodemailer versions `>=3.0.0 <11.2.0`, including 10.6.6.
 With both SMTP credentials configured, the web mailer leaves the mechanism
@@ -115,33 +120,72 @@ result to report the exact recipient as accepted and no rejections.
    after any possible handoff.
    [Mailer cancellation](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/mailer/index.ts#L448-L505) ·
    [Unpooled send cancellation](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-transport/index.ts#L225-L265)
-2. T153 must build the exact private handler using
+2. [T153](tasks/M4/M4-T153-signing-smtp-auth.md) implements the
+   [private handler](../apps/worker/src/signing/signing-smtp-auth.ts) using
    `SMTPConnectionCustomAuthContext` from `nodemailer/lib/smtp-connection`.
    The pin supplies `ctx.method`, `ctx.auth.credentials`, `ctx.authMethods`
-   and the callback overload of `ctx.sendCommand`. The registered custom
-   method runs before the built-in mechanisms. Returning a promise can
-   settle authentication automatically. The handler must return no promise
-   and resolve only for the exact one-line reply beginning with `235` and
-   an ASCII space and carrying numeric status 235. Use bounded RFC 4616
-   credentials with an empty authorization identity, one command at most
-   and fixed diagnostics. The context exposes no TLS-verification flag.
-   The transport and its isolated qualification establish verified TLS
-   and post-TLS PLAIN advertisement on that same connection.
+   and the callback overload of `ctx.sendCommand`. The handler belongs to
+   one connection and requires its verified TLS state and exact `PLAIN`
+   advertisement. It validates descriptor-safe, bounded credential and reply
+   field projections with Zod. Both credentials must be nonempty, well-formed
+   UTF-8 values up to 255 bytes each, with no embedded NUL. The entire AUTH
+   line is limited to 512 bytes with CRLF. The handler sends at most one
+   initial response with an empty authorization identity. It returns void
+   and accepts only a single bounded reply line beginning with `235` and
+   an ASCII space and carrying numeric status 235.
+
+   The pin registers its reply action before scheduling the socket write.
+   Before dispatch, the handler arms a fresh write observation for the exact
+   AUTH command on the verified connection. The check must start false.
+   At the first callback it can confirm success only if the complete command
+   was written to that socket before any bytes of the reply arrived. If
+   buffered input or socket state makes that ordering uncertain, deny the
+   login. Confirmation cannot come from the command callback or from merely
+   scheduling the write. The reply text supplies no authority. Cancellation
+   and callback failure deny admission. Later callbacks cannot settle again.
+   The denial carries a fixed message and discards the pin's reply-derived
+   diagnostic fields. Keep the command and replies in memory only and
+   contain any other transport exceptions and diagnostics.
+   [In-memory tests](../apps/worker/src/signing/signing-smtp-auth.test.ts) ·
    [Bundled custom authentication types](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L140-L197) ·
    [Pinned handler dispatch](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L1121-L1248) ·
+   [Pinned error decoration](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L1643-L1677) ·
    [Custom authentication API](https://nodemailer.com/smtp/customauth) ·
    [RFC 4616](https://www.rfc-editor.org/rfc/rfc4616.html#section-2) ·
    [RFC 4954](https://www.rfc-editor.org/rfc/rfc4954.html#section-4)
-3. T126 must qualify one fresh unpooled connection against the isolated TLS
-   relay. Use explicit relay settings, mandatory TLS with certificate and
-   relay name verification, paired credentials, `forceAuth: true` and the
-   matching `auth.method: "X-SIGNING-PLAIN"` and `customAuth` entry.
-   The transport can skip login when its authentication object is absent,
-   even with `forceAuth`. Validate the profile and credentials before
-   invoking it. Exercise implicit TLS and required STARTTLS and require
-   the qualified 235 before `MAIL FROM`. Include missing PLAIN,
-   rejected AUTH, TLS failure, cancellation, socket closure and uncertainty
-   after DATA. Apply the [T98 deployment rules](signing-delivery.md#configured-transport)
-   for logging, resource restrictions, authorization, expiry and settlement.
+3. The frozen-install tests use the pin's shipped declarations and SMTP
+   implementation. Synthetic EHLO and AUTH replies exercise STARTTLS
+   dispatch, post-TLS capability selection, the command writer and the login
+   callback using an in-memory socket. PLAIN announced before the simulated
+   upgrade does not admit AUTH, and denial does not fall back to LOGIN.
+   A complete reply before the deferred write is denied, as is a reply that
+   begins before the write and completes afterward. The simulated upgrade
+   supplies no certificate evidence. The direct login tests leave socket
+   closure to T126's transport-level checks.
+   [Pinned options](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-transport/index.ts#L62-L81) ·
+   [Pinned EHLO and upgrade handling](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L2339-L2519) ·
+   [Pinned socket write](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L1978-L2003)
+4. [T126](tasks/M4/M4-T126-signing-smtp-loopback.md) must qualify separate
+   TLS and login gates on one fresh, unpooled connection to the isolated
+   relay. Explicitly configure the host, port and relay name. Set
+   `tls.rejectUnauthorized: true` with the qualified trust store. Use
+   `secure: true` on port 465, or `secure: false`, `requireTLS: true`,
+   `ignoreTLS: false` and `opportunisticTLS: false` for required STARTTLS.
+   The custom context has no TLS-verification flag. Bind the handler's TLS
+   check and the write observation to the same verified socket. Qualify
+   post-TLS EHLO, the exact AUTH write and receipt ordering on that socket.
+   Prove no credentials go out when TLS or PLAIN is missing.
+   Validate both credentials before transport construction and set
+   `forceAuth: true`, `auth.method: "X-SIGNING-PLAIN"` and the matching
+   `customAuth` entry. With an absent auth object, the pin can skip login
+   even when `forceAuth` is set. Require the qualified 235 on the very same
+   connection before allowing `MAIL FROM`. Supply the same abort signal to
+   the handler and transport. Exercise both TLS modes, rejected AUTH,
+   cancellation, socket closure and uncertainty after DATA. Disable
+   `logger`, `debug` and `transactionLog`. Enable `disableFileAccess`
+   and `disableUrlAccess`. Apply the remaining
+   [T98 deployment rules](signing-delivery.md#configured-transport)
+   for authorization, expiry and settlement. Keep signing delivery disabled
+   until the real loopback checks and deployment gates pass.
    [Pinned login gate](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-transport/index.ts#L360-L387) ·
    [Signing deployment qualification](signing-deployment.md)
