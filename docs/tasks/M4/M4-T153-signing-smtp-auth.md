@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T153-signing-smtp-auth |
 | Base | milestone/M4 |
 | Depends on | T98, T119, T125, T152 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #548. Round 1 requires ordering the login acknowledgment after the actual command on the verified connection and validating the boundaries with Zod.
 
 - changes_requested — Fix 1 assigned at 679d44f. Require a per-connection write observation before accepting completion and parse bounded safe projections with Zod. No live transport.
+
+- in_review — PR #548 at 60504dd. Hosted run 52399805046 passed. Independent review assigned. Round 2 checks the same-connection AUTH write ordering contract and closed Zod projections.
