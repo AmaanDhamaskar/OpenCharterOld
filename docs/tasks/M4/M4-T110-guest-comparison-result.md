@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T110-guest-comparison-result |
 | Base | milestone/M4 |
 | Depends on | T13, T42, T88 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Preserve the T13 boolean contract and expose a private typed result under the T88 locks.
 
 - in_progress — Return closed comparison outcomes to the private verifier while preserving the existing boolean API and guest-facing denial.
+
+- in_review — PR #504 at 4e56da4. Hosted run 52206595785 passed. Independent review assigned. Verify comparison outcomes, fixed denials and preservation of the existing API. Both CMS jobs passed in 52206595781.
