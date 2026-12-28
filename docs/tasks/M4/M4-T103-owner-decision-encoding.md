@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T103-owner-decision-encoding |
 | Base | milestone/M4 |
 | Depends on | T23, T25, T37, T64 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Pin the offline decision bytes before adding authenticated import.
 
 - todo — Include a cross-runtime certificate set vector for the console and qualification producer.
+
+- in_progress — Encode each exact owner authorization with reproducible canonical bytes and an independent certificate set vector. No private key operations.
