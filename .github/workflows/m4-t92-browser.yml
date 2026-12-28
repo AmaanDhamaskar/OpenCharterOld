@@ -91,32 +91,39 @@ jobs:
           const cookie = "m4_t92_fixture=synthetic";
 
           function moduleWorker() {
+            self.postMessage({
+              state: "boot", secure: self.isSecureContext, opaque: self.origin === "null",
+              module: import.meta.url.startsWith("blob:null/"),
+            });
             self.onmessage = async ({ data: { role, url, buffer } }) => {
-              const violation = new Promise((resolve) => {
-                self.addEventListener("securitypolicyviolation", (event) => {
-                  if (event.effectiveDirective === "connect-src" && event.disposition === "enforce")
-                    resolve(true);
-                }, { once: true });
-              });
-              const rejected = await fetch(url).then(() => false, () => true);
-              const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buffer)));
-              let bitmap = null;
-              const transfer = [buffer];
-              if (role === "renderer") {
-                const canvas = new OffscreenCanvas(1, 1);
-                const ctx = canvas.getContext("2d");
-                ctx.fillStyle = "#00ff00";
-                ctx.fillRect(0, 0, 1, 1);
-                bitmap = canvas.transferToImageBitmap();
-                transfer.push(bitmap);
+              let phase = "worker CSP";
+              try {
+                const violation = new Promise((resolve) => {
+                  self.addEventListener("securitypolicyviolation", (event) => {
+                    if (event.effectiveDirective === "connect-src" && event.disposition === "enforce")
+                      resolve(true);
+                  }, { once: true });
+                });
+                const rejected = await fetch(url).then(() => false, () => true);
+                if (!rejected || !await violation) throw new Error();
+                phase = "worker Web Crypto";
+                const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buffer)));
+                let bitmap = null;
+                const transfer = [buffer];
+                if (role === "renderer") {
+                  phase = "worker graphics";
+                  const canvas = new OffscreenCanvas(1, 1);
+                  const ctx = canvas.getContext("2d");
+                  ctx.fillStyle = "#00ff00";
+                  ctx.fillRect(0, 0, 1, 1);
+                  bitmap = canvas.transferToImageBitmap();
+                  transfer.push(bitmap);
+                }
+                phase = "worker result transfer";
+                self.postMessage({ state: "done", buffer, digest, bitmap }, transfer);
+              } catch {
+                self.postMessage({ state: "failed", phase });
               }
-              self.postMessage({
-                secure: self.isSecureContext,
-                opaque: self.origin === "null",
-                module: import.meta.url.startsWith("blob:null/"),
-                enforced: rejected && await violation,
-                buffer, digest, bitmap,
-              }, transfer);
             };
           }
 
@@ -152,23 +159,34 @@ jobs:
                 });
                 if (await fetch(parentOrigin + "/blocked-frame").then(() => true, () => false) ||
                     !await violation) throw new Error();
-                phase = "native module workers, inherited CSP, Web Crypto and transfer";
+                phase = "native worker construction";
                 const replies = await Promise.all(["parser", "renderer"].map((role) => {
                   const url = URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
                   urls.push(url);
                   const worker = new Worker(url, { type: "module", credentials: "omit" });
                   workers.push(worker);
                   const buffer = Uint8Array.from(sentinel).buffer;
-                  return new Promise((resolve, reject) => {
-                    worker.addEventListener("message", ({ data }) => resolve(data), { once: true });
-                    worker.addEventListener("error", () => reject(new Error()), { once: true });
-                    worker.postMessage({ role, url: parentOrigin + "/blocked-" + role, buffer }, [buffer]);
-                    if (buffer.byteLength !== 0) reject(new Error());
+                  return new Promise((resolve) => {
+                    worker.addEventListener("error", () => resolve({ phase: "native module worker load" }), { once: true });
+                    worker.addEventListener("message", ({ data }) => {
+                      if (data.state === "boot") {
+                        if (!data.module || !data.opaque || !data.secure) {
+                          resolve({ phase: "worker module, origin or secure context" });
+                          return;
+                        }
+                        try {
+                          worker.postMessage({ role, url: parentOrigin + "/blocked-" + role, buffer }, [buffer]);
+                          if (buffer.byteLength !== 0) resolve({ phase: "worker input detachment" });
+                        } catch {
+                          resolve({ phase: "worker input transfer" });
+                        }
+                      } else resolve(data);
+                    });
                   });
                 }));
                 for (const reply of replies) {
-                  if (!reply.secure || !reply.opaque || !reply.module || !reply.enforced ||
-                      !matches(new Uint8Array(reply.buffer), sentinel) ||
+                  phase = reply.phase ?? "worker result or digest";
+                  if (reply.state !== "done" || !matches(new Uint8Array(reply.buffer), sentinel) ||
                       !matches(reply.digest, expectedDigest)) throw new Error();
                 }
                 phase = "OffscreenCanvas bitmap presentation";
@@ -310,8 +328,9 @@ jobs:
             if (result !== "pass") {
               const phases = ["parent session control", "credentialless frame support", "browser proof timeout",
                 "credentialless opaque frame", "enforcing frame CSP",
-                "native module workers, inherited CSP, Web Crypto and transfer",
-                "OffscreenCanvas bitmap presentation"];
+                "native worker construction", "native module worker load", "worker module, origin or secure context",
+                "worker input detachment", "worker input transfer", "worker CSP", "worker Web Crypto", "worker graphics",
+                "worker result transfer", "worker result or digest", "OffscreenCanvas bitmap presentation"];
               if (phases.includes(result)) phase = result;
               throw new Error();
             }
