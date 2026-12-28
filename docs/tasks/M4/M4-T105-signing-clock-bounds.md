@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T105-signing-clock-bounds |
 | Base | milestone/M4 |
 | Depends on | T25, T37, T64 |
@@ -67,3 +67,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #509 at 84cba69. Hosted run 52233592649 passed. Independent review assigned. Review the revised certificate validity range against T25 and the unchanged bounds on authorization times.
 
 - in_review — APPROVE. Hosted run 52233592649 passed. Round 4 approved. Certificate start bounds track T25 including pre-epoch dates. Clock readings and owner decisions remain nonnegative. Workspace rerun 161533524485, dual-architecture signing, PDFBox and CMS passed.
+
+- done — PR #509 squash-merged at afbaaea. Round 4 approved. Certificate start bounds track T25 including pre-epoch dates. Clock readings and owner decisions remain nonnegative. Workspace rerun 161533524485, dual-architecture signing, PDFBox and CMS passed.
