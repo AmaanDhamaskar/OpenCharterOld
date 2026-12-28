@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T143-seal-report-interoperability |
 | Base | milestone/M4 |
 | Depends on | T46, T64, T67, T68, T81, T103, T106, T107, T108, T140 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use the existing CMS receipt jobs for the exact T108 to T140 interoperation checks. Include equivalent distinguished names.
 
 - in_review — PR #526 at 028a21e. Hosted run 52289960448 passed. Independent review assigned. Verify native to Node report interoperability on both targets alongside existing signing and CMS controls.
+
+- changes_requested — Round 1 on PR #526. The over-limit fixture also fails JSON parsing, so it does not establish that the size limit works.
