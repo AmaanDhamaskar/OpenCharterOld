@@ -16,7 +16,7 @@ Retain an unambiguous history of which worker can prepare each approved initial 
 
 ## Scope
 
-One additive migration at 20261201005480 under supabase/migrations/, isolated tests under supabase/tests/ and docs/signing-invitation-claims.md. Private, inert storage only. No credential issuance, custody, dispatch, network, release of any protected material, activation, runtime access or changes to earlier migrations.
+One additive migration at 20261201005480 under supabase/migrations/, isolated tests under supabase/tests/ and docs/signing-invitation-claims.md. Private, inert storage only. Include the linked consent fixture and a focused two-session test under scripts/db/ using the pinned T45 network-free disposable race runner. Allow a single additional verification step in .github/workflows/verify.yml if necessary. No credential issuance, custody, dispatch, network, release of any protected material, activation, runtime access or changes to earlier migrations.
 
 ## May touch
 
@@ -33,7 +33,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 - [ ] Exercise multiple assignments and tenants, missing or changed bindings, live lease conflict, expiry boundary, invalid predecessor, terminal or stale review, command collision, failed transaction rollback, fixed T87 errors and retained history. Include a deterministic proof of the expired-lease transition without adding a caller-controlled production clock.
 - [ ] Follow the T51 Read Committed lock order. Take the company row lock and then lock and recheck all applicable exact membership rows in stable order through commit, including versions even if roles and scopes look unchanged. Use separate statements for checks that must see a concurrent commit.
 - [ ] Every new table carries company_id, tenant-qualified foreign keys, forced RLS with relforcerowsecurity checked and policies covering all four operations and explicit ACL revokes including service_role. Check effective table privileges including PostgreSQL 17 MAINTAIN and all column privileges for anon, authenticated, service_role and authenticator. Test same and other tenants, populated owner controls and browser and worker denials. Isolate RLS with temporary table grants for non-bypass roles, constant updates and unconditional deletes. Check history trigger metadata without destructive commands. Roll back the fixture block independently as in T35.
-- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Lock the exact recipient assignment after the review and before lease history. Recheck the time window after all blocking insert checks under the same rollback boundary. Prove with two isolated sessions that a cross-company command conflict resolved by a late rollback cannot commit an expired lease. Check both linked consent grants and accounts independently.\n- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
 
 ## Notes for the executor
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #511 at afe57e3. Hosted run 52226394122 passed. Independent review assigned. Check exact grant and account locks, the lease cap, RLS and takeover after expiry.
 
 - changes_requested — Round 1 on PR #511. Check expiry after a conflicting insert resolves, lock the assignment and cover linked consent grants.
+
+- changes_requested — Allow the isolated T45-style two-session proof and linked consent controls from round 1.
