@@ -1,4 +1,4 @@
-"""Qualify qpdf linkage and native layout agreement using fixed synthetic PDFs."""
+"""Qualify qpdf linkage, projection reading and layout agreement with synthetic PDFs."""
 
 import argparse
 import hashlib
@@ -332,7 +332,7 @@ def stage_runtime(work, architecture, libraries, headers):
     objects = []
     for source in (
         SOURCE / "pdf_qpdf_native_probe.cc", SOURCE / "pdf_qpdf_native_layout_tests.cc",
-        ADAPTER / "pdf_qpdf_native_layout.cc",
+        ADAPTER / "pdf_qpdf_native_layout.cc", ADAPTER / "pdf_qpdf_native_projection.cc",
     ):
         deps = work / (source.stem + ".d")
         obj = work / (source.stem + ".o")
