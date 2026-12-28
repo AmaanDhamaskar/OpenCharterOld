@@ -196,7 +196,9 @@ describe("freeze the normalized PDF set", () => {
           }),
         ),
       );
-      expect(result.documents[0].pages[0]).toEqual({
+      expect(result.documents[0].pages[0]).toMatchObject({
+        widthMillionths: 249_999_999,
+        heightMillionths: 300_500_001,
         widthPoints: 249.999999,
         heightPoints: 300.500001,
         pixelWidth: 500,

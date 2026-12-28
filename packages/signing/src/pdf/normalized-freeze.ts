@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type * as CantooPdfLib from "@cantoo/pdf-lib";
+import { checkDocumentGrants } from "../document-grants.ts";
 import { PDF_LAYOUT_MAX_XREF_ENTRIES } from "./layout.ts";
 import { PdfLayoutError } from "./layout-syntax.ts";
 import { matchReviewedPdfSet, pdfProcessingLimits } from "./limits.ts";
@@ -18,7 +19,10 @@ import {
   pdfGeometryPixelsPerSet,
 } from "./page-geometry.ts";
 import { PdfPageTreeError } from "./page-tree.ts";
-import { isAdmittedPdfSourceSet } from "./source-admission.ts";
+import {
+  isAdmittedPdfSourceSet,
+  readAdmittedPdfReview,
+} from "./source-admission.ts";
 import { PdfValueError, PdfValueReader } from "./values.ts";
 
 type Writer = Parameters<typeof buildPdfBackground>[0] &
@@ -41,6 +45,42 @@ export class PdfNormalizedSetError extends Error {
 }
 
 const consumedContexts = new WeakSet<CantooPdfLib.PDFContext>();
+
+const frozenJobs = new WeakMap<
+  object,
+  { review: Input["review"]; reviewState: string; signal?: AbortSignal }
+>();
+
+/** Bind field mapping to the exact measured set and original checked review. */
+export function readNormalizedPdfSetForReview(
+  input: unknown,
+  review: unknown,
+):
+  | {
+      normalized: Awaited<ReturnType<typeof freezeNormalizedPdfSet>>;
+      review: Input["review"];
+    }
+  | undefined {
+  const job =
+    input !== null && typeof input === "object"
+      ? frozenJobs.get(input)
+      : undefined;
+  if (!job || job.review !== review || job.signal?.aborted) {
+    return undefined;
+  }
+  const checked = checkDocumentGrants(review);
+  if (
+    !checked.success ||
+    job.signal?.aborted ||
+    job.reviewState !== JSON.stringify(checked.review)
+  ) {
+    return undefined;
+  }
+  return {
+    normalized: input as Awaited<ReturnType<typeof freezeNormalizedPdfSet>>,
+    review: checked.review,
+  };
+}
 
 function active(signal?: AbortSignal) {
   if (signal?.aborted) {
@@ -158,9 +198,19 @@ async function freezeBackground(
       pdf,
       pixels,
       pages: Object.freeze(
-        pages.map(({ widthPoints, heightPoints, pixelWidth, pixelHeight }) =>
-          Object.freeze({ widthPoints, heightPoints, pixelWidth, pixelHeight }),
-        ),
+        pages.map((page) => {
+          const [, , widthMillionths, heightMillionths] =
+            page.boxesInMillionths.view;
+          return Object.freeze({
+            objectNumber: page.objectNumber,
+            widthMillionths,
+            heightMillionths,
+            widthPoints: page.widthPoints,
+            heightPoints: page.heightPoints,
+            pixelWidth: page.pixelWidth,
+            pixelHeight: page.pixelHeight,
+          });
+        }),
       ),
     };
   } finally {
@@ -237,9 +287,11 @@ export async function freezeNormalizedPdfSet(
     }
 
     active(signal);
-    if (!isAdmittedPdfSourceSet(sourceSet, review, signal)) {
+    const checkedReview = readAdmittedPdfReview(sourceSet, review, signal);
+    if (!checkedReview) {
       throw new PdfNormalizedSetError("invalid_document");
     }
+    active(signal);
     const checked = matchReviewedPdfSet(
       {
         mode,
@@ -253,7 +305,7 @@ export async function freezeNormalizedPdfSet(
           }),
         ),
       },
-      review,
+      checkedReview,
     );
     if (!checked.success) {
       throw new PdfNormalizedSetError(
@@ -262,13 +314,19 @@ export async function freezeNormalizedPdfSet(
           : "verification_failed",
       );
     }
-    return Object.freeze({
+    const normalized = Object.freeze({
       mode,
       stage: "normalized" as const,
       documents: Object.freeze(documents),
       totalBytes: checked.totalBytes,
       totalPages: checked.totalPages,
     });
+    frozenJobs.set(normalized, {
+      review,
+      reviewState: JSON.stringify(checkedReview),
+      signal,
+    });
+    return normalized;
   } catch (error) {
     active(signal);
     if (error instanceof PdfNormalizedSetError) {
