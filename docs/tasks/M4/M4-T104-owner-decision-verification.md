@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T104-owner-decision-verification |
 | Base | milestone/M4 |
 | Depends on | T64, T103 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Verify the exact record before evaluating its eligibility.
+
+- in_progress — Verify T103 against independent owner provisioning. Keep activation and signer credentials outside this task.
