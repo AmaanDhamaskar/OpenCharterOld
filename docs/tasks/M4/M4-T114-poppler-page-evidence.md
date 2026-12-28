@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T114-poppler-page-evidence |
 | Base | milestone/M4 |
 | Depends on | T48, T74, T75 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #499. Verify the exact Debian matrix handoff. Specify the post-clamp crop comparison.
 
 - changes_requested — Fix 1 assigned at aae5fa5. Repeat the temporary signed-source probe with enforced range checks and fix the crop example and citations.
+
+- in_review — PR #499 at cac9b40. Hosted run 52194517185 passed. Independent review assigned. Round 2 checks the 34 signed source matches and the visible intersection comparison.
