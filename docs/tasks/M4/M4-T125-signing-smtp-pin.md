@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T125-signing-smtp-pin |
 | Base | milestone/M4 |
 | Depends on | T98, T101, T109 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Qualify the T98 callback behavior before introducing any network path.
+
+- in_progress — Pin the reviewed client for private worker tests and qualify the T98 callback with synthetic inputs. Keep deployment disabled.
