@@ -20,7 +20,6 @@ jobs:
     env:
       CI: "true"
       DO_NOT_TRACK: "1"
-      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/m4-t92-browsers
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,6 +32,7 @@ jobs:
       - name: Install the frozen Playwright version and pinned Chrome for Testing
         timeout-minutes: 8
         run: |
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/m4-t92-browsers"
           if ! pnpm install --frozen-lockfile >/dev/null 2>&1 ||
             ! pnpm exec playwright install --with-deps --no-shell chromium >/dev/null 2>&1 ||
             ! sudo apt-get install -y libnss3-tools >/dev/null 2>&1; then
@@ -44,6 +44,7 @@ jobs:
         timeout-minutes: 2
         run: |
           set -eu
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/m4-t92-browsers"
           umask 077
           probe_dir=$(mktemp -d "$RUNNER_TEMP/m4-t92.XXXXXXXX")
           trap 'rm -rf -- "$probe_dir" "$PLAYWRIGHT_BROWSERS_PATH"' EXIT
