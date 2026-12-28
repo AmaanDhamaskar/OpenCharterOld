@@ -348,6 +348,45 @@ describe("clock comparison before private use", () => {
     ).toThrow(denied);
   });
 
+  it("checks capture differences independently of the comparison bracket", () => {
+    const reading = {
+      ...evidence(),
+      comparisonCapture: { earliestElapsedNs: 25n, latestElapsedNs: 26n },
+    };
+    const expected = {
+      earliestUtcNs: start + 1_015n,
+      latestUtcNs: start + 1_016n,
+    };
+    expect(
+      checkIssuerClocks(comparisonPolicy, reading, decision, chain),
+    ).toEqual({ service: expected, issuer: expected });
+
+    for (const issuerUtcNs of [start + 1_009n, start + 1_011n]) {
+      expect(() =>
+        checkIssuerClocks(
+          comparisonPolicy,
+          { ...reading, issuer: sample(issuerPolicy, issuerUtcNs) },
+          decision,
+          chain,
+        ),
+      ).toThrow(new Error(denied));
+    }
+  });
+
+  it("includes both capture brackets and UTC intervals in the difference", () => {
+    const reading = {
+      ...evidence(start + 1_008n),
+      serviceCapture: { earliestElapsedNs: 10n, latestElapsedNs: 11n },
+      service: sample(servicePolicy, start + 1_000n, 100n, 1n),
+    };
+    expect(
+      checkIssuerClocks(comparisonPolicy, reading, decision, chain),
+    ).toEqual({
+      service: { earliestUtcNs: start + 1_013n, latestUtcNs: start + 1_016n },
+      issuer: { earliestUtcNs: start + 1_013n, latestUtcNs: start + 1_013n },
+    });
+  });
+
   it("handles interleaving under the overlap policy", () => {
     const reading = {
       ...evidence(),

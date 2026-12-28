@@ -318,13 +318,31 @@ export function checkIssuerClocks(
   const service = qualify(policy.service, evidence.service);
   const issuer = qualify(policy.issuer, evidence.issuer);
   const { serviceCapture, issuerCapture, comparisonCapture } = evidence;
-  requireClock(
-    policy.relation === "service-then-issuer"
-      ? serviceCapture.latestElapsedNs <= issuerCapture.earliestElapsedNs
-      : serviceCapture.earliestElapsedNs <= issuerCapture.latestElapsedNs &&
-          issuerCapture.earliestElapsedNs <= serviceCapture.latestElapsedNs &&
-          overlaps(service.interval, issuer.interval),
-  );
+  if (policy.relation === "service-then-issuer") {
+    requireClock(
+      serviceCapture.latestElapsedNs <= issuerCapture.earliestElapsedNs,
+    );
+    const { minimumNs, maximumNs } = elapsedBetween(
+      serviceCapture,
+      issuerCapture,
+      policy.observerMaxDriftPpb,
+    );
+    // The shared comparison instant cancels in the difference between captures.
+    const minimumUtcDifferenceNs =
+      issuer.interval.earliestUtcNs - service.interval.latestUtcNs;
+    const maximumUtcDifferenceNs =
+      issuer.interval.latestUtcNs - service.interval.earliestUtcNs;
+    requireClock(
+      minimumUtcDifferenceNs <= maximumNs &&
+        minimumNs <= maximumUtcDifferenceNs,
+    );
+  } else {
+    requireClock(
+      serviceCapture.earliestElapsedNs <= issuerCapture.latestElapsedNs &&
+        issuerCapture.earliestElapsedNs <= serviceCapture.latestElapsedNs &&
+        overlaps(service.interval, issuer.interval),
+    );
+  }
 
   const serviceNow = projectToComparison(
     service,

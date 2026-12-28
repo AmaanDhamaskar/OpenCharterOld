@@ -66,8 +66,13 @@ identity, continuity, drift and maximum observation age. Any observer discontinu
 all three brackets.
 
 Select the relation for the operation independently of responses. For a sequential exchange,
-the service bracket must end by the issuer bracket's start. For expected overlap, require both
-bracket overlap and overlapping UTC readings, including when one bracket encloses the other.
+the service bracket must end by the issuer bracket's start. The possible issuer-minus-service
+UTC difference must overlap the elapsed-time bounds between the two captures. Compute those elapsed
+bounds from the capture brackets and the observer's drift bound. Checking the difference directly
+prevents uncertainty in the shared comparison instant from masking contradictory evidence. For
+expected overlap, require both bracket overlap and overlapping UTC readings, including when one
+bracket encloses the other.
+
 Advance each UTC interval to the comparison instant using both its capture bracket and the
 comparison bracket, with the observer's reference-relative drift bound. Add the largest
 possible advance to the local upper reference age. Reject stale observations, reference
