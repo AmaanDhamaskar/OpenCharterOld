@@ -1,0 +1,43 @@
+# M4-T145 Map fields on the complete reopened review set
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T145-signing-rendition-fields |
+| Base | milestone/M4 |
+| Depends on | T16, T29, T71, T79, T84, T85, T130, T144 |
+| Requirements | SIG-1, SIG-4, SIG-5, SIG-6, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Allow T85 geometry to be reused after persistence only for the exact complete set of reopened backgrounds, with mode, order and review identity preserved.
+
+## Scope
+
+Internal helpers and tests under packages/signing/src/pdf/ and docs/signing-field-geometry.md. Preserve the existing T84 and T85 checks. No new package exports, persistence, network, mark creation, recipient release, UI or role changes.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the original checked T16 review and independently supplied immutable T71 slot expectations from the same verified review. Match exact envelope, tenant, mode, revision, source, page count, document order, resource, upload and ciphertext version identities and complete frame digests. Enforce T29 uniqueness and cumulative byte, page and pixel budgets before and during the sequential opens. Use T144 checks for every slot. Reject a copy, unbound callback result or item from another job. Retain only immutable snapshots and fail the entire operation on any mismatch or cancellation.
+- [ ] Keep a separate registration from the T84 writer path. Support T85 exact coordinate and clip computation on the authenticated set with no arithmetic drift. Preserve the original review binding, enforce freshness after asynchronous work and on every subsequent use, and reject changed plans, grants and measured facts. Do not allow a single T130 result, geometry-only correspondence or any caller-created set to grant mapping. Keep private worker documents and ungranted fields out of recipient responses. Document the trusted caller and remaining authority, audit and release checks.
+- [ ] Test full standard, sealed and secure-send sets made from real T84 outputs including nonintegral sizes, multiple documents and restricted standard grants. Compare all mapped results with pre-persistence T85. Test swaps of equally sized backgrounds, missing, duplicate and extra slots, a changed plan during opening, cancellation after one success, exhausted aggregate limits and no observable partial result.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Reuse T85 only after the T144 set passes independent slot and budget checks.

@@ -618,6 +618,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T141](M4/M4-T141-signing-invitation-eligibility.md) | Share the locked initial invitation eligibility check | todo | `task/M4-T141-signing-invitation-eligibility` | 0 | Share the checks across T129 and T142. Keep the race coverage current. |
 | [M4-T142](M4/M4-T142-signing-invitation-closure.md) | Close an initial invitation claim when its credential commits | todo | `task/M4-T142-signing-invitation-closure` | 0 | Close the T129 preparation path atomically. Activation still requires the private service and audit transaction. |
 | [M4-T143](M4/M4-T143-seal-report-interoperability.md) | Read native qualification evidence in the private TypeScript checker | in_review | `task/M4-T143-seal-report-interoperability` | 1 | PR #526 at df00e98. Hosted run 52296554820 passed. Independent review assigned. Fix 1. Recheck the exact size boundary with a valid report and both native targets. |
+| [M4-T144](M4/M4-T144-signing-open-rendition.md) | Open one pinned review PDF and measure the authenticated background | todo | `task/M4-T144-signing-open-rendition` | 0 | Check the exact private frame and measure only the resulting authenticated bytes. |
+| [M4-T145](M4/M4-T145-signing-rendition-fields.md) | Map fields on the complete reopened review set | todo | `task/M4-T145-signing-rendition-fields` | 0 | Reuse T85 only after the T144 set passes independent slot and budget checks. |
 
 ## Local verification environment
 
