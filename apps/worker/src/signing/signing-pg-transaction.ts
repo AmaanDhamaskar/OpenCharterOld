@@ -83,10 +83,10 @@ export function openSyntheticGuestConnection(
   let owned: PgFixture | undefined;
   try {
     const handle = supplied.transport;
-    const transport = availableTransports.get(handle);
-    if (!transport) return undefined;
+    owned = availableTransports.get(handle);
+    if (!owned) return undefined;
+    const transport = owned;
     availableTransports.delete(handle);
-    owned = transport;
 
     if (
       supplied.startup !== "qualified-synthetic" ||
