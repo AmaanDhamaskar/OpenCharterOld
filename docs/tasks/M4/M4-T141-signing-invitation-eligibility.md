@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T141-signing-invitation-eligibility |
 | Base | milestone/M4 |
 | Depends on | T51, T56, T77, T87, T88, T95, T98, T124, T129, T132, T137 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Share the checks across T129 and T142. Keep the race coverage current.
 
 - in_progress — Extract the common T129 authority check at 05510. Exercise the updated lease race under the same locks.
+
+- in_review — PR #529 at 1369f8d. Hosted run 52303374848 passed. Independent review assigned. Check T129 claim order, locked eligibility for T142, denials and the isolated expiry race through 05510.
