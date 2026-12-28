@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T132-signing-owner-rls |
 | Base | milestone/M4 |
 | Depends on | T04, T09, T10, T21, T22, T34, T35, T36, T42, T43, T51, T52, T55, T56, T65, T71, T77, T87, T88, T95, T102, T111, T112, T124, T129 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — The inventory at ff34dcb found 21 tables predating T88 owner enforcement. Apply it after T129 and before private lane access.
 
 - todo — Corrected the consent subtotal. Four consent tables and 17 signing tables through T95 require owner enforcement.
+
+- in_progress — Enforce owner RLS on all 21 earlier tables in migration 05490 and test the full 25-table inventory through T129.
