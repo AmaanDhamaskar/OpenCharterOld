@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T103-owner-decision-encoding |
 | Base | milestone/M4 |
 | Depends on | T23, T25, T37, T64 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Include a cross-runtime certificate set vector for the console and qualification producer.
 
 - in_progress — Encode each exact owner authorization with reproducible canonical bytes and an independent certificate set vector. No private key operations.
+
+- in_review — PR #503 at e7d4689. Hosted run 52204873245 passed. Independent review assigned. Check scope and commitments for each owner action and the independent byte vectors. CMS qualification passed in 52204873242.
