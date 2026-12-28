@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T114-poppler-page-evidence |
 | Base | milestone/M4 |
 | Depends on | T48, T74, T75 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #499 at cac9b40. Hosted run 52194517185 passed. Independent review assigned. Round 2 checks the 34 signed source matches and the visible intersection comparison.
 
 - in_review — APPROVE. Hosted run 52194517185 passed. Round 2 approved. Signed Debian sources matched all 34 ranges. Actual renderer integration, licensing and T82 clearance remain open.
+
+- done — PR #499 squash-merged at 896d91f. Round 2 approved. Signed Debian sources matched all 34 ranges. Actual renderer integration, licensing and T82 clearance remain open.
