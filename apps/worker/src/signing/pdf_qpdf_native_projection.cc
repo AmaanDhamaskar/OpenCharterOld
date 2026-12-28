@@ -4,6 +4,7 @@
 #include <qpdf/QPDFCryptoProvider.hh>
 
 #include <algorithm>
+#include <charconv>
 #include <set>
 #include <utility>
 
@@ -310,6 +311,149 @@ void check_source_digest(
         reinterpret_cast<char const*>(scope.source_digest.data()), scope.source_digest.size()));
 }
 
+long long exact_integer(std::string_view token)
+{
+    // The reader has checked the grammar. from_chars handles the full signed
+    // range and leading zeroes, but does not accept a leading plus.
+    if (token.front() == '+') {
+        token.remove_prefix(1);
+    }
+    long long value = 0;
+    auto end = token.data() + token.size();
+    auto parsed = std::from_chars(token.data(), end, value);
+    require(parsed.ec == std::errc{} && parsed.ptr == end);
+    return value;
+}
+
+class ValueAgreement
+{
+  public:
+    ValueAgreement(
+        QPDF& pdf, std::vector<ObjectLayout> const& objects,
+        std::size_t work, std::function<void()> const& checkpoint):
+        pdf_(pdf), objects_(objects), work_(std::min(max_work, work)), checkpoint_(checkpoint)
+    {
+    }
+
+    void compare(ProjectedValue const& trailer, std::vector<ProjectedValue> const& values)
+    {
+        require(objects_.size() == values.size());
+        charge(values.size() + 1); // Top-level values and the trailer.
+        checkpoint_();
+        value(pdf_.getTrailer(), trailer, {}, 0);
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            checkpoint_();
+            auto const& fact = objects_[i];
+            QPDFObjGen identity(fact.number, fact.generation);
+            auto object = pdf_.getObject(identity);
+            require(object.getObjGen() == identity && object.getOwningQPDF() == &pdf_);
+            if (fact.payload) {
+                require(object.isStream());
+                value(object.getDict(), values[i], {}, 0);
+            } else {
+                value(object, values[i], identity, 0);
+            }
+        }
+        checkpoint_();
+    }
+
+  private:
+    void charge(std::size_t amount)
+    {
+        require(amount <= work_);
+        work_ -= amount;
+    }
+
+    void value(
+        QPDFObjectHandle const& native, ProjectedValue const& expected,
+        QPDFObjGen boundary, std::size_t depth)
+    {
+        checkpoint_();
+        if (expected.tag != ProjectionTag::reference) {
+            require(native.getObjGen() == boundary);
+        }
+        switch (expected.tag) {
+        case ProjectionTag::null_value:
+            require(native.isNull());
+            break;
+        case ProjectionTag::false_value:
+        case ProjectionTag::true_value:
+            require(native.isBool() && native.getBoolValue() == (expected.tag == ProjectionTag::true_value));
+            break;
+        case ProjectionTag::integer:
+            require(native.isInteger() && native.getIntValue() == exact_integer(expected.octets));
+            break;
+        case ProjectionTag::real:
+            // The pinned parser retains the decimal spelling. This also
+            // distinguishes digits below binary floating-point precision.
+            require(native.isReal() && native.getRealValue() == expected.octets);
+            break;
+        case ProjectionTag::name:
+            require(native.isName() && native.getName() == "/" + expected.octets);
+            break;
+        case ProjectionTag::literal:
+        case ProjectionTag::hex:
+            require(native.isString() && native.getStringValue() == expected.octets);
+            break;
+        case ProjectionTag::array:
+            require(native.isArray());
+            array(native, expected, depth);
+            break;
+        case ProjectionTag::dictionary:
+            require(native.isDictionary());
+            dictionary(native, expected, depth);
+            break;
+        case ProjectionTag::reference: {
+            // Check the already qualified target record without resolving the
+            // handle. A literal null is allowed only as a value, never as a target.
+            auto target = number(expected.identity, objects_.size());
+            auto const& fact = objects_[target - 1];
+            QPDFObjGen identity(target, expected.identity & 0xffff);
+            require(boundary == QPDFObjGen() && native.getObjGen() == identity &&
+                native.getOwningQPDF() == &pdf_ && fact.kind != ObjectKind::null_value);
+            break;
+        }
+        }
+        checkpoint_();
+    }
+
+    void array(QPDFObjectHandle const& native, ProjectedValue const& expected, std::size_t depth)
+    {
+        auto count = expected.children.size();
+        require(depth < max_depth && count <= max_entries);
+        charge(count);
+        require(native.getArrayNItems() == static_cast<int>(count));
+        for (std::size_t i = 0; i < count; ++i) {
+            // qpdf can synthesize a direct null for an in-range sparse entry.
+            // The independent projection supplies the exact serialized position.
+            checkpoint_();
+            value(native.getArrayItem(static_cast<int>(i)), expected.children[i], {}, depth + 1);
+        }
+    }
+
+    void dictionary(QPDFObjectHandle const& native, ProjectedValue const& expected, std::size_t depth)
+    {
+        auto count = expected.children.size();
+        require(depth < max_depth && count <= max_entries && expected.keys.size() == count);
+        charge(2 * count);
+        // The snapshot of this preflight-bounded dictionary retains null keys
+        // and raw handles. getKeys() and dictionary iteration omit nulls.
+        auto fields = native.getDictAsMap();
+        require(fields.size() == count);
+        for (std::size_t i = 0; i < count; ++i) {
+            checkpoint_();
+            auto found = fields.find("/" + expected.keys[i]);
+            require(found != fields.end());
+            value(found->second, expected.children[i], {}, depth + 1);
+        }
+    }
+
+    QPDF& pdf_;
+    std::vector<ObjectLayout> const& objects_;
+    std::size_t work_;
+    std::function<void()> const& checkpoint_;
+};
+
 } // namespace
 
 std::unique_ptr<NativeProjection> NativeProjection::open(
@@ -357,7 +501,12 @@ std::unique_ptr<NativeProjection> NativeProjection::open(
             source, layout,
             {scope.ordinal, scope.document_count, scope.remaining.source_bytes, scope.remaining.value_work},
             cancelled);
-        return result->native_ ? std::move(result) : nullptr;
+        require(static_cast<bool>(result->native_));
+        auto& native = *result->native_;
+        std::function<void()> checkpoint = [&] { native.check_clean(cancelled); };
+        ValueAgreement(native.pdf_, layout.objects, scope.remaining.value_work, checkpoint).compare(
+            result->trailer_, result->values_);
+        return result;
     } catch (...) {
         return nullptr;
     }

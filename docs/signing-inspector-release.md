@@ -233,8 +233,8 @@ delimiter at the end of the dictionary. The declared length and exact
 payload start must agree with the expected span. It compares the complete
 native xref, closed trailer, root and optional
 references with preflight. An optional ID requires a direct array of two
-direct strings. T146 checks their shape. Comparing their exact bytes and
-metadata entries belongs with later direct-value checks.
+direct strings. T146 checks their shape before T158 compares the exact bytes
+and metadata values.
 
 The adapter retains its immutable source, private logger and original qpdf
 tree together. It resolves each declared object once at the top level without
@@ -344,9 +344,49 @@ configuration setting or command line.
 
 The authenticated descriptor handoff must still bind each reviewed slot,
 its immutable source, and the expected projection across the isolated
-process boundary. Native direct-value comparison, subsequent agreement
-checks and all release gates still apply. Synthetic qualification retains
-the T82 staging denial.
+process boundary. Synthetic qualification retains the T82 staging denial.
+
+### Native value agreement
+
+[T158](tasks/M4/M4-T158-signing-qpdf-values.md) compares the full T157
+projection against the original T146 parser on the same immutable slot.
+After layout agreement it compares the trailer and each declared object in
+object number order. An indirect object boundary and a reference each require
+the exact object number and generation on the original parser. The comparison
+stops at reference handles and checks their targets in the bounded layout
+table. A reference to a literal null fails. Each object's value is visited
+through its own record, so shared edges and cycles consume work for the
+reference occurrence alone. Stream objects contribute their original direct
+dictionaries at this stage.
+
+The comparison uses the pinned API representations and T149 evidence below.
+
+| Native representation | Independent evidence and comparison |
+| --- | --- |
+| Integers as signed 64-bit values | Compare with a checked base-10 conversion of the complete T149 token. Signs and leading zeroes may denote the same integer. Overflow, underflow and type coercion fail. |
+| Reals as decimal strings | The pinned parser's `getRealValue()` retains the token spelling. Require the exact T149 token, including its sign, decimal point and every digit. |
+| Literal and hex strings as byte strings | T149 checks the serialized form and independently decodes it. Compare `getStringValue()` byte for byte, including NULs, high octets and each of the two ordered trailer IDs. |
+| Names as decoded strings with a leading slash | Compare the leading slash and every projected name or key octet. Compare the complete dictionary key set with `getDictAsMap()`, including explicit null keys, independent of dictionary order. |
+| In-range sparse array entries as direct nulls | Compare the array length, each serialized index and direct versus indirect form. The T149 null tag at that exact index supplies explicit-null evidence. At dictionary positions the key must exist in the full map. At indirect object boundaries T146 also proves the literal null at the exact source offset. |
+
+The adapter charges a separate value and key budget at the lower of 100,000
+visits and the remaining job budget. It checks the depth-32 and 4,096-entry
+bounds before traversal. The complete dictionary snapshot uses the
+preflight-bounded source and the existing native sandbox memory limit. The
+comparison checks cancellation, retained warnings and both private discard
+sinks throughout. The original source and sinks remain alive through qpdf
+destruction, including on late failure. Every failed check returns the same
+data-free result.
+
+Both native qualification lanes use actual T149 projections and exact T146
+opens on synthetic fixtures. Controls include binary strings and names,
+integer endpoints, precise reals, detached and sparse nulls, stream
+dictionaries, shared and cyclic references, a refused reference to a literal
+null, altered trailer IDs and nested values, and a final-object disagreement. The C++17 comparison is
+AGPL-3.0-or-later and uses the existing configuration, command and dependency
+licence inventory. Authenticated descriptor handoff, page and resource
+agreement, raw and decoded stream checks, content syntax, renderer evidence
+and release qualification still apply.
 
 ## Agreement on the exact input
 
@@ -365,7 +405,7 @@ and release its memory before requesting the next.
 | 1. T61 admission | Keep admission of the complete ordered source set, including the T29 identity and size projection, static structures, geometry, resource, decoded stream and drawing limits. Retain only complete success on the same immutable snapshots. T94's bounded replay uses those snapshots and the original slot order. |
 | 2. T94/T99 frame | Preserve exact header, version, reserved field, lengths, source digest, root, ordered object IDs, byte-name table, stream roles and facts, page and resource records. Bound sections and counts before allocating, enforce canonical encodings, every reference, enum, length and geometry constraint, exact EOF, and trusted ordinal and count. Reject duplicate or unused names, incomplete records and trailing bytes. Debit independent remaining set budgets. |
 | 3. Serialized T75 preflight | Independently scan the same bytes with bounded values, nesting, token, work and object counts. Require the single classic xref and closed trailer profile, exact `startxref`, in-use offsets, object headers, spans and stream payload extents and exact end of file. Check `/Size`, `/Root`, the allowed `/Info` and `/ID` forms and all declared references. Reject extra revisions, xref or object streams, hybrid and linearized layouts, encryption, duplicate decoded keys and unresolved or conflicting references before native parsing. Identify serialized null values and direct versus indirect forms before APIs can collapse them. |
-| 4. Native open and xref | Set `setAttemptRecovery(false)`, `setIgnoreXRefStreams(true)`, `setSuppressWarnings(true)` and a private logger before `processMemoryFile`. Hold the immutable bytes for the lifetime of the parser. Use `getXRefTable()` and `QPDFXRefEntry::getType()`/`getOffset()` to compare every in-use generation-zero entry with the exact scanned offset and the frame's object set. Permit only the expected free sentinel if reported. Require type 1, exact identity and no extra or missing entry. Check encryption and linearization state, trailer and root, then resolve every object with `getObject()`. Compare native types, identity, role and structure with serialized facts, including the allowed detached scalars, arrays, empty dictionaries and literal nulls. A null requires its proven serialized position and kind. Missing objects and references resolving to null fail. |
+| 4. Native open and xref | Set `setAttemptRecovery(false)`, `setIgnoreXRefStreams(true)`, `setSuppressWarnings(true)` and a private logger before `processMemoryFile`. Hold the immutable bytes for the lifetime of the parser. Use `getXRefTable()` and `QPDFXRefEntry::getType()`/`getOffset()` to compare every in-use generation-zero entry with the exact scanned offset and the frame's object set. Permit only the expected free sentinel if reported. Require type 1, exact identity and no extra or missing entry. Check encryption and linearization state, trailer and root, then resolve every object with `getObject()`. Compare every original value and the full trailer to the bounded projection, including exact reference identities, stream dictionaries, direct forms and explicit null positions. Missing objects, references that lose their identity and references resolving to null fail. The subsequent page and resource checks enforce the allowed roles. |
 | 5. Page tree and precision | Walk the native dictionary and array objects before using page helpers that may normalize the tree. Check catalog, parents, types, count, visited identities, depth and order. Validate the shape of every declared box and rotation, including shadowed ancestors. Independently derive inherited MediaBox, CropBox fallback, their visible intersection, rotation and the exact 144-DPI rounded dimensions. Require the native integer or real type, then convert `getIntValue()` and `getRealValue()` to checked integer millionths under the T48 bounds. Compare with the serialized representation and reject unrepresentable or coerced values. Compare effective boxes and origins, page ID/order, rotation and dimensions with the frame. Compare `QPDFPageDocumentHelper::getAllPages()` and public page-helper results where their fallback semantics apply. Check warnings and any changed facts after helper use. |
 | 6. Resources and aliases | Inspect every native declaration, including overridden dictionaries and unused bindings. Inherit the nearest complete resource dictionary. Use `getDictAsMap()` after bounding it to retain explicit null entries. Compare decoded name octets as unsigned bytes through the canonical byte-string keys and `getName()`. Strip the leading slash and preserve escaped octets without Unicode conversion. Check all font IDs or the inline sentinel, base font and encoding, ProcSet values, typed image mappings and raw image properties. Cache validated shared definitions by object identity and role. Charge every reference, aliases per distinct resource dictionary, each effective page binding and every mapped image's pixels, including reuse. |
 | 7. Contents and streams | Resolve the original `/Contents` shape and ordered occurrence list, including repeats and empty forms. Check native `getPageContents()` against that order and the frame. Compare every unique classified stream, including shadowed images, to its frame identity, role, lengths, image dimensions and full decoded SHA-256. Verify its native raw payload against the serialized byte span. Charge every occurrence separately to page content and operator budgets. |

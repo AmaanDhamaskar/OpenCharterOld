@@ -17,7 +17,10 @@ PLAIN = b"q\nQ\n"
 BOX = (0, 0, 72_000_000, 72_000_000)
 
 
-def make_preflight(*, full=False, warning=False, projected=False, header_eol=b"\n", stream_markers=False):
+def make_preflight(
+    *, full=False, warning=False, projected=False, header_eol=b"\n", stream_markers=False,
+    value_agreement=False, reference_to_null=False,
+):
     # Construct the PDF and frame separately. The serialized layout facts below
     # come from T139's scan, including the offsets and top-level value tokens.
     bodies = {
@@ -59,6 +62,21 @@ def make_preflight(*, full=False, warning=False, projected=False, header_eol=b"\
             13: b"<< /A#ff [false null] /B#2f null >>",
             14: b"<< /Length 0 >>\nstream\n\nendstream",
         })
+    if value_agreement:
+        bodies[4] = (
+            b"<< /Length 4 /StreamCheck [true << /Inner#ff null >>] >>\n"
+            b"stream\n" + payload + b"\nendstream"
+        )
+        bodies[15] = (
+            b"<< /Cycle 16 0 R /Self 15 0 R /Limits ["
+            b"+0009223372036854775807 -9223372036854775808 -000 "
+            b"+000.123456789012345678901234567890 1.] "
+            b"/Box << /Only null >> /Pair [301 302] /Name /#2f#23#ff "
+            b"/Bytes (a\r\nb\\\r\nc\\777) /Empty <> >>"
+        )
+        # qpdf stores arrays containing over 100 direct nulls sparsely.
+        middle = b"6 0 R" if reference_to_null else b"null"
+        bodies[16] = b"[" + b"null " * 101 + b"15 0 R " + middle + b" 15 0 R 998]"
     if warning:
         # T139 admits the lexical integer. The pinned native parser reports
         # integer overflow when it lazily opens this detached array.
@@ -178,6 +196,8 @@ def stage_fixtures(destination):
         ("complete", make_preflight(full=True)),
         ("lazy_warning", make_preflight(warning=True)),
         ("projected", make_preflight(full=True, projected=True)),
+        ("agreement", make_preflight(full=True, projected=True, value_agreement=True)),
+        ("referenced_null", make_preflight(full=True, projected=True, value_agreement=True, reference_to_null=True)),
         ("crlf_header", make_preflight(header_eol=b"\r\n")),
         ("crlf_binary_header", make_preflight(full=True, header_eol=b"\r\n")),
         ("marked_stream", make_preflight(full=True, stream_markers=True)),
