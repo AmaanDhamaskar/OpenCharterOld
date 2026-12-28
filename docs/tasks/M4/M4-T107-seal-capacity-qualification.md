@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #517 at aed2864. Hosted run 52249167735 passed. Independent review assigned. Lifetime reservation qualified with the fixed input. CMS receipt run 52249167730 passed.
 
 - changes_requested — Round 1 on PR #517. Remove unsupported mutation of OpenSSL internal buffers.
+
+- changes_requested — Fix 1 assigned at aed2864. Use only supported pinned OpenSSL cleanup APIs and prove the success and failure paths for both issuance and qualification.
