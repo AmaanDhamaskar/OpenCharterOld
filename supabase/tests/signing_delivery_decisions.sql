@@ -41,7 +41,8 @@ $$;
 
 create function pg_temp.delivery_decision_fixture(
   p_reviewer public.memberships, p_administrator public.memberships, p_purpose text, p_mode text,
-  p_assembler public.memberships default null, p_expires_at timestamptz default clock_timestamp() + interval '1 day'
+  p_assembler public.memberships default null, p_expires_at timestamptz default clock_timestamp() + interval '1 day',
+  p_recipient_count integer default 1, p_serial_slots smallint[] default null, p_shared_assignment uuid default null
 )
 returns opencharter_private.signing_delivery_decisions language plpgsql as $$
 declare
@@ -49,7 +50,7 @@ declare
   company uuid := p_reviewer.company_id;
   envelope uuid := gen_random_uuid();
   revision uuid := gen_random_uuid();
-  recipient uuid := gen_random_uuid();
+  routing text := case when p_serial_slots is null then 'parallel' else 'serial' end;
   document uuid := gen_random_uuid();
   source_version uuid := gen_random_uuid();
   commitment bytea := decode(repeat('da', 32), 'hex');
@@ -74,12 +75,15 @@ begin
     (company_id, envelope_id, id, revision_number, mode, review_commitment, sealed_key_parameters, recipient_routing)
   values (company, envelope, revision, 1, p_mode, commitment,
     case when p_mode = 'sealed' then jsonb_build_object('version', 1, 'iterations', 600000, 'salt', repeat('0', 32)) end,
-    'parallel');
+    routing);
   insert into opencharter_private.signing_envelope_recipients
     (company_id, envelope_id, review_revision_id, review_revision_number, assignment_id, principal_id,
-      contact_version_id, purpose, mode, role, routing, wrapped_delivery_contact)
-  values (company, envelope, revision, 1, recipient, gen_random_uuid(), gen_random_uuid(), p_purpose, p_mode,
-    case when p_purpose = 'signing' then 'signer' else 'viewer' end, 'parallel', wrapper);
+      contact_version_id, purpose, mode, role, routing, serial_slot, wrapped_delivery_contact)
+  select company, envelope, revision, 1,
+    case when n = 1 then coalesce(p_shared_assignment, gen_random_uuid()) else gen_random_uuid() end,
+    gen_random_uuid(), gen_random_uuid(), p_purpose, p_mode,
+    case when p_purpose = 'signing' then 'signer' else 'viewer' end, routing, p_serial_slots[n], wrapper
+  from generate_series(1, p_recipient_count) as series(n);
   insert into opencharter_private.signing_envelope_documents
     (company_id, envelope_id, review_revision_id, review_revision_number, document_id, document_version_id,
       document_slot, page_count, purpose, mode)
@@ -87,8 +91,10 @@ begin
   insert into opencharter_private.signing_envelope_document_grants
     (company_id, envelope_id, review_revision_id, review_revision_number, assignment_id, document_id,
       document_version_id, mode, access)
-  values (company, envelope, revision, 1, recipient, document, source_version, p_mode,
-    case when p_mode = 'sealed' then 'preview-and-download' else 'preview-only' end);
+  select company, envelope, revision, 1, r.assignment_id, document, source_version, p_mode,
+    case when p_mode = 'sealed' then 'preview-and-download' else 'preview-only' end
+  from opencharter_private.signing_envelope_recipients as r
+  where (r.company_id, r.envelope_id, r.review_revision_id) = (company, envelope, revision);
 
   update opencharter_private.signing_envelopes
   set state = 'reviewed', current_review_revision_id = revision, current_review_revision_number = 1
@@ -401,5 +407,279 @@ begin
 exception when sqlstate 'OC200' then
   perform pg_temp.assert_delivery_decision(not exists (select 1 from opencharter_private.signing_delivery_decisions
     where company_id in (home, away)), 'fixture rollback removes tenant history');
+end;
+$$;
+
+create function pg_temp.invitation_intent_insert(p_row opencharter_private.signing_invitation_intents)
+returns text language sql as $$
+  select format('insert into opencharter_private.signing_invitation_intents (
+    company_id, operation_id, envelope_id, review_revision_id, review_revision_number,
+    decision_operation_id, authorizing_action, authorizing_membership_id,
+    assignment_id, principal_id, contact_version_id, purpose, mode, recipient_role, consent_approval_revision_id
+  ) values (%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L)',
+    p_row.company_id, p_row.operation_id, p_row.envelope_id, p_row.review_revision_id,
+    p_row.review_revision_number, p_row.decision_operation_id, p_row.authorizing_action,
+    p_row.authorizing_membership_id, p_row.assignment_id, p_row.principal_id, p_row.contact_version_id,
+    p_row.purpose, p_row.mode, p_row.recipient_role, p_row.consent_approval_revision_id);
+$$;
+
+create function pg_temp.control_invitation_intent()
+returns trigger language plpgsql as $$
+declare
+  fault text := current_setting('opencharter_test.invitation_fault', true);
+begin
+  if new.assignment_id::text = current_setting('opencharter_test.shared_assignment', true) then
+    new.operation_id := current_setting('opencharter_test.shared_invitation', true)::uuid;
+  end if;
+  if new.assignment_id::text = current_setting('opencharter_test.fault_assignment', true) then
+    if fault = 'skip' then
+      return null;
+    end if;
+    if fault = 'wrong-role' then
+      new.recipient_role := 'viewer';
+    elsif fault = 'late-failure' then
+      -- A distinct error if the first intent has not already been inserted.
+      if not exists (
+        select 1 from opencharter_private.signing_invitation_intents as i
+        where (i.company_id, i.decision_operation_id) = (new.company_id, new.decision_operation_id)
+      ) then
+        raise unique_violation;
+      end if;
+      raise exception 'Synthetic later insert failure' using errcode = '23514';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+do $$
+declare
+  home uuid := gen_random_uuid();
+  away uuid := gen_random_uuid();
+  home_user uuid := gen_random_uuid();
+  away_user uuid := gen_random_uuid();
+  home_grant public.memberships;
+  away_grant public.memberships;
+  standard_send opencharter_private.signing_delivery_decisions;
+  sealed_send opencharter_private.signing_delivery_decisions;
+  viewer_share opencharter_private.signing_delivery_decisions;
+  failing_send opencharter_private.signing_delivery_decisions;
+  rejected_send opencharter_private.signing_delivery_decisions;
+  probe opencharter_private.signing_delivery_decisions;
+  intent opencharter_private.signing_invitation_intents;
+  recipient opencharter_private.signing_envelope_recipients;
+  shared_assignment uuid := gen_random_uuid();
+  shared_operation uuid := gen_random_uuid();
+  fault_assignment uuid;
+  saved_operations uuid[];
+  insert_sql text;
+  late_recipient_sql text;
+  row_total integer;
+  db_role text;
+  fault text;
+  quantity integer;
+  invalid constant text := 'Invalid signing delivery decision';
+  table_name constant text := 'opencharter_private.signing_invitation_intents';
+  duplicate constant text := 'Signing delivery decision identity already used';
+begin
+  set local row_security = on;
+  insert into auth.users (id, email, email_confirmed_at, is_anonymous)
+  select id, id::text || '@example.test', clock_timestamp(), false
+  from unnest(array[home_user, away_user]) as users(id);
+  insert into public.companies (id, name) values (home, 'Fictional Intent Home'), (away, 'Fictional Intent Away');
+  insert into public.memberships (company_id, user_id, role) values (home, home_user, 'admin')
+    returning * into home_grant;
+  insert into public.memberships (company_id, user_id, role) values (away, away_user, 'admin')
+    returning * into away_grant;
+  insert into public.company_keys (company_id, wrapped_key, created_by)
+  select company, jsonb_build_object('formatVersion', 1, 'masterKeyVersion', 1, 'nonce', repeat('A', 16),
+    'ciphertext', repeat('A', 43), 'tag', repeat('A', 22)), actor
+  from (values (home, home_user), (away, away_user)) as tenants(company, actor);
+
+  create trigger signing_test_control_intent before insert on opencharter_private.signing_invitation_intents
+    for each row execute function pg_temp.control_invitation_intent();
+  perform set_config('opencharter_test.shared_assignment', shared_assignment::text, true);
+  perform set_config('opencharter_test.shared_invitation', shared_operation::text, true);
+
+  standard_send := pg_temp.delivery_decision_fixture(home_grant, home_grant, 'signing', 'standard',
+    p_recipient_count => 2, p_shared_assignment => shared_assignment);
+  sealed_send := pg_temp.delivery_decision_fixture(home_grant, home_grant, 'signing', 'sealed', home_grant,
+    p_recipient_count => 3, p_serial_slots => array[3,1,2]::smallint[]);
+  viewer_share := pg_temp.delivery_decision_fixture(away_grant, away_grant, 'secure-send', 'standard',
+    p_recipient_count => 2, p_shared_assignment => shared_assignment);
+  execute pg_temp.delivery_decision_insert(standard_send);
+  execute pg_temp.delivery_decision_insert(sealed_send);
+  execute pg_temp.delivery_decision_insert(viewer_share);
+
+  perform pg_temp.assert_delivery_decision((select count(*) = 7
+    and count(*) filter (where i.mode = 'sealed' and r.serial_slot = any(array[1,2,3])) = 3
+    and count(*) filter (where i.mode = 'standard' and i.purpose = 'signing' and r.routing = 'parallel') = 2
+    and count(*) filter (where i.credential_purpose = 'view' and r.role = 'viewer' and r.routing = 'parallel') = 2
+    and bool_and(i.kind = 'invitation' and i.generation = 1 and i.predecessor_operation_id is null
+      and i.attempt_id is null and i.attempt_authorization_id is null and i.consent_approval_revision_id is null
+      and i.credential_purpose = case when r.role = 'signer' then 'sign' else 'view' end)
+    from opencharter_private.signing_invitation_intents as i
+    join opencharter_private.signing_delivery_decisions as d
+      on (i.company_id, i.envelope_id, i.review_revision_id, i.review_revision_number, i.decision_operation_id,
+        i.authorizing_action, i.authorizing_membership_id, i.purpose, i.mode, i.decision_invitation_set_version) =
+      (d.company_id, d.envelope_id, d.review_revision_id, d.review_revision_number, d.operation_id,
+        d.action, d.administrator_membership_id, d.purpose, d.mode, d.initial_invitation_set_version)
+    join opencharter_private.signing_envelope_recipients as r
+      on (i.company_id, i.envelope_id, i.review_revision_id, i.review_revision_number, i.assignment_id,
+        i.principal_id, i.contact_version_id, i.purpose, i.mode, i.recipient_role) =
+      (r.company_id, r.envelope_id, r.review_revision_id, r.review_revision_number, r.assignment_id,
+        r.principal_id, r.contact_version_id, r.purpose, r.mode, r.role)
+    join opencharter_private.signing_events as e
+      on (d.company_id, d.envelope_id, d.event_sequence, d.event_digest, d.review_revision_id) =
+        (e.company_id, e.envelope_id, e.sequence, e.event_digest, e.review_revision_id)
+    where i.company_id in (home, away) and e.event_type = 'send_authorized'),
+    'exact generation-one intent per standard, sealed serial and secure-send assignment');
+  perform pg_temp.assert_delivery_decision((select count(*) = 2 and count(distinct company_id) = 2
+    from opencharter_private.signing_invitation_intents
+    where operation_id = shared_operation and assignment_id = shared_assignment and company_id in (home, away)),
+    'same delivery and assignment identifiers remain separate in two tenants');
+  perform pg_temp.assert_delivery_decision(not exists (select 1 from opencharter_private.signing_guest_invitations
+    where company_id in (home, away)), 'the committed set issues no credential');
+
+  select array_agg(operation_id order by operation_id) into saved_operations
+  from opencharter_private.signing_invitation_intents where company_id in (home, away);
+  perform pg_temp.exact_delivery_denial(pg_temp.delivery_decision_insert(standard_send), '23505', 'repeat decision', duplicate);
+  perform pg_temp.assert_delivery_decision((select array_agg(operation_id order by operation_id) = saved_operations
+    from opencharter_private.signing_invitation_intents where company_id in (home, away)), 'replay leaves exact operations');
+
+  probe := pg_temp.delivery_decision_fixture(home_grant, home_grant, 'signing', 'standard',
+    p_shared_assignment => shared_assignment);
+  perform pg_temp.exact_delivery_denial(pg_temp.delivery_decision_insert(probe), '23505', 'same-tenant delivery collision', duplicate);
+  perform set_config('opencharter_test.shared_assignment', '', true);
+  perform pg_temp.exact_delivery_denial(replace(replace(pg_temp.delivery_decision_insert(probe),
+      '(company_id,', '(initial_invitation_set_version, company_id,'), 'values (', 'values (1,'),
+    '23514', 'caller cannot set the invitation set version', invalid);
+  perform pg_temp.assert_delivery_decision((select not atthasdef from pg_catalog.pg_attribute
+    where attrelid = 'opencharter_private.signing_delivery_decisions'::regclass
+      and attname = 'initial_invitation_set_version'), 'legacy decisions need no backfilled marker');
+  foreach quantity in array array[0,65] loop
+    probe := pg_temp.delivery_decision_fixture(home_grant, home_grant, 'signing', 'standard', p_recipient_count => quantity);
+    perform pg_temp.exact_delivery_denial(pg_temp.delivery_decision_insert(probe), '23514', 'empty or too large', invalid);
+  end loop;
+  probe := pg_temp.delivery_decision_fixture(home_grant, home_grant, 'signing', 'standard',
+    p_recipient_count => 2, p_serial_slots => array[1,3]::smallint[]);
+  perform pg_temp.exact_delivery_denial(pg_temp.delivery_decision_insert(probe), '23514', 'serial gap', invalid);
+
+  failing_send := pg_temp.delivery_decision_fixture(home_grant, home_grant, 'signing', 'standard',
+    p_recipient_count => 2, p_serial_slots => array[1,2]::smallint[]);
+  select assignment_id into strict fault_assignment from opencharter_private.signing_envelope_recipients
+  where (company_id, envelope_id, review_revision_id, serial_slot) =
+    (home, failing_send.envelope_id, failing_send.review_revision_id, 2);
+  perform set_config('opencharter_test.fault_assignment', fault_assignment::text, true);
+  foreach fault in array array['late-failure', 'skip', 'wrong-role'] loop
+    perform set_config('opencharter_test.invitation_fault', fault, true);
+    perform pg_temp.exact_delivery_denial(pg_temp.delivery_decision_insert(failing_send), '23514', fault, invalid);
+    perform pg_temp.assert_delivery_decision(
+      not exists (select 1 from opencharter_private.signing_delivery_decisions
+        where (company_id, operation_id) = (home, failing_send.operation_id))
+      and not exists (select 1 from opencharter_private.signing_invitation_intents
+        where (company_id, decision_operation_id) = (home, failing_send.operation_id))
+      and not exists (select 1 from opencharter_private.signing_events
+        where (company_id, envelope_id) = (home, failing_send.envelope_id))
+      and exists (select 1 from opencharter_private.signing_envelopes
+        where (company_id, id) = (home, failing_send.envelope_id)
+          and journal_head_sequence is null and journal_head_digest is null),
+      'later error rolls back the decision, both intents, event and head');
+  end loop;
+
+  rejected_send := pg_temp.delivery_decision_fixture(home_grant, home_grant, 'signing', 'standard', p_recipient_count => 2);
+  rejected_send.action := 'reject';
+  execute pg_temp.delivery_decision_insert(rejected_send);
+  perform pg_temp.assert_delivery_decision(exists (select 1 from opencharter_private.signing_delivery_decisions
+    where (company_id, operation_id) = (home, rejected_send.operation_id) and initial_invitation_set_version is null)
+    and not exists (select 1 from opencharter_private.signing_invitation_intents
+      where (company_id, decision_operation_id) = (home, rejected_send.operation_id)), 'rejection creates no work');
+
+  select * into strict recipient from opencharter_private.signing_envelope_recipients
+  where (company_id, envelope_id, review_revision_id, assignment_id) =
+    (home, standard_send.envelope_id, standard_send.review_revision_id, shared_assignment);
+  late_recipient_sql := format('insert into opencharter_private.signing_envelope_recipients (
+    company_id, envelope_id, review_revision_id, review_revision_number, assignment_id, principal_id,
+    contact_version_id, purpose, mode, role, routing, wrapped_delivery_contact
+  ) values (%L,%L,%L,%L,gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),%L,%L,%L,%L,%L)',
+    recipient.company_id, recipient.envelope_id, recipient.review_revision_id, recipient.review_revision_number,
+    recipient.purpose, recipient.mode, recipient.role, recipient.routing, recipient.wrapped_delivery_contact);
+  perform pg_temp.exact_delivery_denial(late_recipient_sql, '23514', 'positive set is closed to late additions',
+    'Invalid signing review recipient addition');
+
+  select * into strict intent from opencharter_private.signing_invitation_intents
+  where (company_id, operation_id) = (home, shared_operation);
+  intent.operation_id := gen_random_uuid();
+  insert_sql := pg_temp.invitation_intent_insert(intent);
+  perform pg_temp.exact_delivery_denial(insert_sql, '23505', 'duplicate assignment');
+  intent.assignment_id := gen_random_uuid();
+  perform pg_temp.exact_delivery_denial(pg_temp.invitation_intent_insert(intent), '23503', 'unreviewed assignment');
+  intent.company_id := away;
+  perform pg_temp.exact_delivery_denial(pg_temp.invitation_intent_insert(intent), '23503', 'cross-tenant parents');
+
+  perform pg_temp.assert_delivery_decision((select relrowsecurity from pg_catalog.pg_class
+    where oid = table_name::regclass), 'intent RLS enabled');
+  perform pg_temp.assert_delivery_decision((select count(*) = 2 from pg_catalog.pg_trigger
+    where tgrelid = table_name::regclass and tgenabled = 'A' and not tgisinternal and tgqual is null and tgnargs = 0
+      and tgfoid = 'opencharter_private.reject_history_mutation()'::regprocedure
+      and ((tgname = 'signing_invitation_intents_keep_history' and tgtype = 1 + 2 + 8 + 16)
+        or (tgname = 'signing_invitation_intents_keep_history_on_truncate' and tgtype = 2 + 32))),
+    'intent history guards cover row changes and whole-table removal');
+  perform pg_temp.exact_delivery_denial(format('update %s set purpose = %L', table_name, 'signing'),
+    '55000', 'owner cannot update intent history');
+  perform pg_temp.exact_delivery_denial(format('delete from %s', table_name), '55000', 'owner cannot delete intent history');
+
+  grant usage on schema opencharter_private to anon, authenticated, service_role, authenticator;
+  foreach db_role in array array['anon', 'authenticated', 'service_role', 'authenticator'] loop
+    perform pg_temp.assert_delivery_decision(not has_table_privilege(db_role, table_name,
+      'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
+      and not has_any_column_privilege(db_role, table_name, 'SELECT, INSERT, UPDATE, REFERENCES')
+      and not has_function_privilege(db_role, 'opencharter_private.mark_initial_signing_invitation_set()', 'EXECUTE')
+      and not has_function_privilege(db_role, 'opencharter_private.commit_initial_signing_invitation_set()', 'EXECUTE')
+      and not has_function_privilege(db_role, 'opencharter_private.guard_signing_invitation_recipient_set()', 'EXECUTE'),
+      db_role || ' has no effective intent privileges');
+    perform set_config('request.jwt.claims', jsonb_build_object('role', db_role, 'sub', home_user)::text, true);
+    execute format('set local role %I', db_role);
+    perform pg_temp.exact_delivery_denial(format('select * from %s where company_id = %L', table_name, home),
+      '42501', db_role || ' same-tenant ACL denial');
+    perform pg_temp.exact_delivery_denial(format('select * from %s where company_id = %L', table_name, away),
+      '42501', db_role || ' other-tenant ACL denial');
+    perform pg_temp.exact_delivery_denial(insert_sql, '42501', db_role || ' insert ACL denial');
+    perform pg_temp.exact_delivery_denial(format('update %s set purpose = %L', table_name, 'signing'),
+      '42501', db_role || ' update ACL denial');
+    perform pg_temp.exact_delivery_denial(format('delete from %s', table_name), '42501', db_role || ' delete ACL denial');
+    set local role none;
+  end loop;
+
+  grant select, insert, update, delete on opencharter_private.signing_invitation_intents to anon, authenticated;
+  foreach db_role in array array['anon', 'authenticated'] loop
+    perform set_config('request.jwt.claims', jsonb_build_object('role', db_role, 'sub', home_user)::text, true);
+    execute format('set local role %I', db_role);
+    perform pg_temp.assert_delivery_decision(row_security_active(table_name::regclass), db_role || ' activates RLS');
+    execute format('select count(*) from %s where company_id in (%L, %L)', table_name, home, away) into row_total;
+    perform pg_temp.assert_delivery_decision(row_total = 0, db_role || ' RLS read denial in both tenants');
+    perform pg_temp.exact_delivery_denial(insert_sql, '42501', db_role || ' RLS insert denial',
+      'new row violates row-level security policy for table "signing_invitation_intents"');
+    execute format('update %s set purpose = %L', table_name, 'signing');
+    get diagnostics row_total = row_count;
+    perform pg_temp.assert_delivery_decision(row_total = 0, db_role || ' RLS update denial');
+    execute format('delete from %s', table_name);
+    get diagnostics row_total = row_count;
+    perform pg_temp.assert_delivery_decision(row_total = 0, db_role || ' RLS delete denial');
+    set local role none;
+  end loop;
+
+  update public.memberships set workspace_scopes = workspace_scopes where id = home_grant.id;
+  perform pg_temp.exact_delivery_denial(pg_temp.delivery_decision_insert(failing_send), '23514', 'stale exact grant', invalid);
+  delete from public.memberships where id = home_grant.id;
+  perform pg_temp.assert_delivery_decision((select array_agg(operation_id order by operation_id) = saved_operations
+    from opencharter_private.signing_invitation_intents where company_id in (home, away)),
+    'owner reads unchanged intent history across grant version change and withdrawal');
+
+  raise exception 'Roll back initial invitation fixtures' using errcode = 'OC200';
+exception when sqlstate 'OC200' then
+  perform pg_temp.assert_delivery_decision(not exists (select 1 from opencharter_private.signing_invitation_intents
+    where company_id in (home, away)) and not exists (select 1 from opencharter_private.signing_delivery_decisions
+    where company_id in (home, away)), 'initial invitation fixture rollback');
 end;
 $$;
