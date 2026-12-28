@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T156-signing-guest-start |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T109, T120, T132, T155 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Serialize and cap unassigned T155 guest starts in migration 05550. No credential or delivery effects.
 
 - in_review — PR #549 at 985f056. Hosted run 52392199523 passed. Independent review assigned. Round 1 checks company serialization, exact start state, caps, bounded expiry and forced RLS.
+
+- changes_requested — Round 1 on PR #549. Require the T159 SQL race checks before merging T156. Move the independent-session regressions into this PR.
