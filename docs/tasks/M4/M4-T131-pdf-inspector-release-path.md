@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T131-pdf-inspector-release-path |
 | Base | milestone/M4 |
 | Depends on | T03, T61, T73, T74, T75, T76, T82, T94, T99, T114 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Check official remediation and identify the supported, independently verifiable inspector release path. Retain synthetic-only staging.
 
 - in_review — PR #514 at c2e9f9b. Hosted run 52238925204 passed. Independent review assigned. ADR 0075 proposes native qpdf. Both inspector jobs passed in run 52238925205. Production inspection stays disabled.
+
+- changes_requested — Round 1 on PR #514. Cite both PR advisory checks and account for the temporary Canonical lookup failure.
