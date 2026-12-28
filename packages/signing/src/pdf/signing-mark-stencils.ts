@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { validateFieldSubmission } from "../field-submissions.ts";
-import { mapNormalizedPdfFields } from "./field-coordinates.ts";
+import {
+  mapNormalizedPdfFields,
+  readPdfFieldSetForReview,
+} from "./field-coordinates.ts";
 import { pdfProcessingLimits } from "./limits.ts";
-import { readNormalizedPdfSetForReview } from "./normalized-freeze.ts";
 import { hasSigningGlyph, lookupSigningGlyph } from "./signing-glyphs.ts";
 
 const glyphWidth = 12;
@@ -188,7 +190,7 @@ export function buildSigningMarkStencils({
   try {
     const layout = checkedLayout(normalized, review, signal);
     if (!layout.success) return layout;
-    const checked = readNormalizedPdfSetForReview(normalized, review);
+    const checked = readPdfFieldSetForReview(normalized, review);
     if (!checked?.reviewScope) return failure("review_mismatch");
     const validated = validateFieldSubmission(
       { ...checked.reviewScope, plan: checked.review.plan },
@@ -198,7 +200,7 @@ export function buildSigningMarkStencils({
     if (signal?.aborted) return failure("processing_unavailable");
     if (!validated.success) return failure(validated.code);
     // Snapshotting decoded entries may run caller code on a non-plain input.
-    if (!readNormalizedPdfSetForReview(normalized, review)) {
+    if (!readPdfFieldSetForReview(normalized, review)) {
       return failure("review_mismatch");
     }
     if (!Number.isSafeInteger(maxMaskBytes) || maxMaskBytes < 0) {
@@ -266,6 +268,9 @@ export function buildSigningMarkStencils({
     }
     if (signal?.aborted) return failure("processing_unavailable");
 
+    if (!readPdfFieldSetForReview(normalized, review)) {
+      return failure("review_mismatch");
+    }
     const result = Object.freeze({
       success: true as const,
       profile: "static-mark-v1" as const,

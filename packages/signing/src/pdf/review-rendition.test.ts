@@ -6,6 +6,7 @@ import type * as CantooPdfLib from "@cantoo/pdf-lib";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { checkDocumentGrants } from "../document-grants.ts";
 import { sealEnvelopePayload } from "../envelope-payloads.ts";
+import { validateFieldSubmission } from "../field-submissions.ts";
 import {
   digest,
   fixture,
@@ -21,13 +22,16 @@ import {
 } from "../sealed/review-rendition.ts";
 import { encodeSealedPdfFrame } from "../sealed/shared-pdf-frame.ts";
 import { encodeStandardPdfFrame } from "../standard-pdf-frame.ts";
+import { mapNormalizedPdfFields } from "./field-coordinates.ts";
+import { pdfProcessingLimits } from "./limits.ts";
 import {
   freezeNormalizedPdfSet,
   readNormalizedPdfSetForReview,
 } from "./normalized-freeze.ts";
-import { pdfProcessingLimits } from "./limits.ts";
 import { pdfGeometryPixelsPerSet } from "./page-geometry.ts";
+import { openReviewRenditionSet } from "./review-rendition-set.ts";
 import { createReviewRenditionJob } from "./review-rendition.ts";
+import { buildSigningMarkStencils } from "./signing-mark-stencils.ts";
 import { admitPdfSourceSet } from "./source-admission.ts";
 import {
   openStandardReviewRendition,
@@ -104,6 +108,35 @@ async function encrypt(
 
 async function reviewedRenditions(mode: Mode, purpose: Purpose, ink = 15) {
   const reviewFixture = fixture(mode, purpose);
+  const { assignment } = reviewFixture;
+  for (const [index, field] of assignment.fields.entries()) {
+    field.width = 4_000;
+    field.height = 3_000;
+    Object.assign(assignment.review.plan.fields[index].rect, {
+      width: field.width,
+      height: field.height,
+    });
+  }
+  if (mode === "standard" && purpose === "signing") {
+    assignment.grants = assignment.grants.filter(
+      ({ assignmentId, documentId }) =>
+        assignment.fields.some(
+          (field) =>
+            field.assignmentId === assignmentId &&
+            field.documentId === documentId,
+        ),
+    );
+    assignment.grants[0].access = "preview-only";
+    assignment.review.grants = assignment.grants.map(
+      ({ assignmentId, documentId, documentVersionId, access }) => ({
+        recipientId: assignmentId,
+        documentId,
+        documentVersionId,
+        access,
+      }),
+    );
+  }
+
   const checked = checkDocumentGrants(reviewFixture.assignment.review);
   assert(checked.success);
   const { review } = checked;
@@ -112,7 +145,7 @@ async function reviewedRenditions(mode: Mode, purpose: Purpose, ink = 15) {
       async ({ documentId, documentVersionId, pageCount }) => {
         const pdf = await writer.PDFDocument.create({ updateMetadata: false });
         for (let index = 0; index < pageCount; index += 1) {
-          pdf.addPage([10.25, 12.75]);
+          pdf.addPage([160.25, 162.75]);
         }
         const bytes = Uint8Array.from(
           await pdf.save({ useObjectStreams: false }),
@@ -204,7 +237,8 @@ async function reviewedRenditions(mode: Mode, purpose: Purpose, ink = 15) {
   const loaded = structuredClone(reviewFixture);
   const verified = readVerifiedReviewProjection(loaded, pinned);
   assert(verified.success);
-  const { documents } = verified.projection.assignment;
+  const { documents, context, grantReview } = verified.projection.assignment;
+  assert.deepEqual(review, grantReview);
 
   function slot({ frame, frameSha256, ...identity }: Artifact) {
     return {
@@ -219,6 +253,8 @@ async function reviewedRenditions(mode: Mode, purpose: Purpose, ink = 15) {
   return {
     plaintexts,
     review,
+    normalized,
+    context,
     inputs: [1, 3].map((index) => ({
       expected: slot(reviewFixture.artifacts[index]),
       observed: slot(loaded.artifacts[index]),
@@ -250,6 +286,245 @@ describe.each([
   beforeAll(async () => {
     reviewed = await reviewedRenditions(mode, purpose);
   }, 20_000);
+
+  const setInput = (signal = new AbortController().signal) => ({
+    review: reviewed.review,
+    scope: reviewed.context,
+    expectedSlots: reviewed.inputs.map(({ expected }) => expected),
+    signal,
+  });
+  const openFromStore: Parameters<typeof openReviewRenditionSet>[2] = (
+    { documentSlot },
+    openSlot,
+  ) => {
+    const { observed, frame } = reviewed.inputs[documentSlot - 1];
+    return openSlot(observed, frame, secret);
+  };
+
+  it("maps the complete set and builds the same private stencils", async () => {
+    const controller = new AbortController();
+    const reopened = await openReviewRenditionSet(
+      open,
+      setInput(controller.signal),
+      openFromStore,
+    );
+    const original = mapNormalizedPdfFields(
+      reviewed.normalized,
+      reviewed.review,
+    );
+    expect(original.success).toBe(true);
+    expect(mapNormalizedPdfFields(reopened, reviewed.review)).toEqual(
+      original,
+    );
+    expect(Object.keys(reopened)).toEqual([]);
+    expect(mapNormalizedPdfFields({ ...reopened }, reviewed.review)).toEqual({
+      success: false,
+      code: "review_mismatch",
+    });
+    expect(
+      mapNormalizedPdfFields(reopened, structuredClone(reviewed.review)),
+    ).toEqual({ success: false, code: "review_mismatch" });
+
+    if (purpose === "secure-send") {
+      expect(original).toEqual({ success: true, fields: [] });
+    } else {
+      const { companyId, envelopeId, reviewRevisionId } = reviewed.context;
+      const { id: fieldId, recipientId } = reviewed.review.plan.fields[0];
+      const assignment = { companyId, envelopeId, reviewRevisionId, recipientId };
+      const draft = {
+        ...assignment,
+        entries: [{ fieldId, kind: "signature", value: "A" }],
+      };
+      const request = { review: reviewed.review, assignment, draft };
+      const stencils = buildSigningMarkStencils({
+        ...request,
+        normalized: reviewed.normalized,
+      });
+      expect(stencils).toMatchObject({
+        success: true,
+        stencils: [{ fieldId, documentIndex: 0 }],
+      });
+      expect(
+        buildSigningMarkStencils({ ...request, normalized: reopened }),
+      ).toEqual(stencils);
+
+      const otherScope = { companyId, envelopeId, reviewRevisionId: id(450) };
+      const otherAssignment = { ...otherScope, recipientId };
+      const otherDraft = { ...draft, ...otherAssignment };
+      expect(
+        validateFieldSubmission(
+          { ...otherScope, plan: reviewed.review.plan },
+          otherAssignment,
+          otherDraft,
+        ).success,
+      ).toBe(true);
+      expect(
+        buildSigningMarkStencils({
+          normalized: reopened,
+          review: reviewed.review,
+          assignment: otherAssignment,
+          draft: otherDraft,
+        }),
+      ).toEqual({ success: false, code: "invalid_assignment" });
+    }
+    controller.abort();
+    expect(mapNormalizedPdfFields(reopened, reviewed.review)).toEqual({
+      success: false,
+      code: "review_mismatch",
+    });
+  });
+
+  it("forbids malformed or incomplete pins before opening a slot", async () => {
+    const input = setInput();
+    const [first, second] = input.expectedSlots;
+    const load = vi.fn(openFromStore);
+    for (const expectedSlots of [
+      [first],
+      [first, second, second],
+      [first, first],
+      [second, first],
+      [first, { ...second, documentVersionId: first.documentVersionId }],
+      [first, { ...second, resourceId: first.resourceId }],
+      [first, { ...second, ciphertextVersionId: first.ciphertextVersionId }],
+      [first, { ...second, sealedUploadId: id(451) }],
+      [first, { ...second, pageCount: second.pageCount - 1 }],
+    ]) {
+      await expect(
+        openReviewRenditionSet(open, { ...input, expectedSlots }, load),
+      ).rejects.toMatchObject(invalid);
+    }
+    for (const changed of [
+      { companyId: id(452) },
+      { envelopeId: id(453) },
+      { reviewRevisionId: id(454) },
+      { reviewRevisionNumber: input.scope.reviewRevisionNumber + 1 },
+    ]) {
+      await expect(
+        openReviewRenditionSet(
+          open,
+          { ...input, scope: { ...input.scope, ...changed } },
+          load,
+        ),
+      ).rejects.toMatchObject(invalid);
+    }
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("requires each live one-shot receipt and keeps partial results private", async () => {
+    let firstReceipt: object | undefined;
+    const foreign = await open(job(), input(), secret);
+    const rejected = openReviewRenditionSet(
+      open,
+      setInput(),
+      async (slot, openSlot, signal) => {
+        if (slot.documentSlot === 2) return foreign;
+        const receipt = await openFromStore(slot, openSlot, signal);
+        assert(receipt && typeof receipt === "object");
+        firstReceipt = receipt;
+        expect(Object.keys(receipt)).toEqual([]);
+        return receipt;
+      },
+    );
+    await expect(rejected).rejects.toMatchObject(invalid);
+    expect(firstReceipt).toBeDefined();
+    expect(mapNormalizedPdfFields(firstReceipt, reviewed.review)).toEqual({
+      success: false,
+      code: "review_mismatch",
+    });
+    await expect(
+      openReviewRenditionSet(open, setInput(), async (...args) => {
+        const receipt = await openFromStore(...args);
+        assert(receipt && typeof receipt === "object");
+        return { ...receipt };
+      }),
+    ).rejects.toMatchObject(invalid);
+    await expect(
+      openReviewRenditionSet(open, setInput(), async (...args) => {
+        await openFromStore(...args);
+        return openFromStore(...args);
+      }),
+    ).rejects.toMatchObject(invalid);
+  });
+
+  it("rechecks the original plan during opening and grants on every use", async () => {
+    const load = vi.fn(async (...args: Parameters<typeof openFromStore>) => {
+      const receipt = await openFromStore(...args);
+      reviewed.review.plan.documents.reverse();
+      return receipt;
+    });
+    try {
+      await expect(
+        openReviewRenditionSet(open, setInput(), load),
+      ).rejects.toMatchObject(invalid);
+      expect(load).toHaveBeenCalledTimes(1);
+    } finally {
+      reviewed.review.plan.documents.reverse();
+    }
+
+    const reopened = await openReviewRenditionSet(
+      open,
+      setInput(),
+      openFromStore,
+    );
+    const originalGrants = reviewed.review.grants;
+    try {
+      reviewed.review.grants = [...originalGrants].reverse();
+      expect(mapNormalizedPdfFields(reopened, reviewed.review)).toEqual({
+        success: false,
+        code: "review_mismatch",
+      });
+    } finally {
+      reviewed.review.grants = originalGrants;
+    }
+  });
+
+  it("cancels the whole set after its first successful open", async () => {
+    const controller = new AbortController();
+    const load = vi.fn(async (...args: Parameters<typeof openFromStore>) => {
+      const receipt = await openFromStore(...args);
+      controller.abort();
+      return receipt;
+    });
+    await expect(
+      openReviewRenditionSet(open, setInput(controller.signal), load),
+    ).rejects.toHaveProperty("code", "processing_unavailable");
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("enforces the aggregate projections and measures remaining pixels", async () => {
+    const input = setInput();
+    const bytes = input.expectedSlots.reduce(
+      (total, slot) => total + slot.frameByteLength - 33,
+      0,
+    );
+    const load = vi.fn(openFromStore);
+    for (const limits of [
+      { remainingSetBytes: bytes - 1 },
+      { remainingSetPages: 2 },
+      { remainingSetPixels: 2 },
+    ]) {
+      await expect(
+        openReviewRenditionSet(
+          open,
+          { ...input, budget: { ...budget, ...limits } },
+          load,
+        ),
+      ).rejects.toHaveProperty("code", "processing_limit");
+    }
+    expect(load).not.toHaveBeenCalled();
+    const pixels = 321 * 326;
+    await expect(
+      openReviewRenditionSet(
+        open,
+        {
+          ...input,
+          budget: { ...budget, remainingSetPixels: pixels * 3 - 1 },
+        },
+        load,
+      ),
+    ).rejects.toHaveProperty("code", "processing_limit");
+    expect(load).toHaveBeenCalledTimes(2);
+  });
 
   it("binds the exact immutable measurement to the original job and slot", async () => {
     const controller = new AbortController();
@@ -494,6 +769,20 @@ describe.each([
     expect(Buffer.from(firstImage)).not.toEqual(Buffer.from(otherImage));
     await expect(
       open(current, { ...pinned, frame: alternative.frame }, secret),
+    ).rejects.toMatchObject(invalid);
+    await expect(
+      openReviewRenditionSet(open, setInput(), async (slot, openSlot, signal) =>
+        slot.documentSlot === 1
+          ? openSlot(alternative.observed, alternative.frame, secret)
+          : openFromStore(slot, openSlot, signal),
+      ),
+    ).rejects.toMatchObject(invalid);
+    await expect(
+      openReviewRenditionSet(open, setInput(), async (slot, openSlot, signal) =>
+        slot.documentSlot === 1
+          ? openSlot(pinned.observed, alternative.frame, secret)
+          : openFromStore(slot, openSlot, signal),
+      ),
     ).rejects.toMatchObject(invalid);
   });
 });

@@ -6,7 +6,9 @@ complete [T84 normalized set](signing-normalized.md) and the original checked
 review. T84 supplies the actual generation-zero page object and exact upright
 box edges in millionths of a point after reopening the serialized PDF.
 Normalization binds the set to the original review and its validated
-contents. A changed review, copied set or cancelled job fails the binding.
+contents. The same mapper also accepts the complete authenticated set
+reopened from persistence by [T145](tasks/M4/M4-T145-signing-rendition-fields.md).
+A changed review, copied set or cancelled job fails the binding.
 
 The mapper rechecks the document grants and [T14 placement rules](signing-placement.md).
 It reruns the [T29 set matcher](signing-limits.md) with the measured byte and
@@ -14,6 +16,44 @@ page counts, in document and version order. Each field keeps its ID, kind,
 recipient, document version, one-based page and normalized page object
 number. Results follow reviewed field order in both routing modes. A complete
 standard secure-send set returns an empty field list.
+
+## Reopen the complete reviewed set
+
+Call the internal `openReviewRenditionSet` with the fixed
+[T144 lane opener](signing-normalized.md#open-one-pinned-rendition),
+the original checked T16 review, its independently resolved scope and the
+ordered T71 rendition expectations. The private service verifies the
+complete original and rendition pairs with [T71](signing-reviewed-pdfs.md#required-check-before-use)
+and verifies [T79](signing-review-commitment.md#complete-immutable-review)
+against the stored commitment. Use the plan and grants from that check
+and the company, envelope, mode, purpose, revision GUID and revision
+number from the same verified review. Resolve pins independently of the
+callback, including each source version, page count, resource, ciphertext
+version, frame length and full SHA-256. T71 binds sealed upload identity on the
+original and requires null on its rendition. Keep passphrases and
+authenticated sealed PDFs in the isolated, authorized browser. Supply
+standard envelope keys only inside the authorized private worker.
+
+The helper snapshots the pins and projects aggregate bytes and pages
+before opening. It invokes one slot at a time under the same private job
+and cancellation signal, with the remaining byte, page and pixel budgets.
+The callback resolves the observed storage projection and frame
+independently and calls the supplied one-shot opener with the lane secret.
+It returns an opaque receipt for that slot. T144 authenticates and measures
+the exact expected artifact. A substituted receipt, copied result, wrong
+order, budget failure or cancellation discards the operation.
+
+Only a completed set receives a mapping handle. Its separate private
+registration retains frozen measured geometry and the original review
+binding. It keeps the company, envelope and revision GUID for T134 so a
+draft and assignment from another revision fail even when field IDs match.
+Every use revalidates the plan and grants against the captured snapshot
+and checks the job's cancellation signal. The complete mapping is private
+to the processing lane. Apply the current recipient's grants before any
+recipient response. Never return worker documents or fields outside that
+recipient's assignment. Current human approval, source and role authority,
+revocation, expiry, custody, audit, and exact-artifact release checks still
+apply. A mapping handle supplies geometry for those operations.
 
 ## Coordinate frames
 

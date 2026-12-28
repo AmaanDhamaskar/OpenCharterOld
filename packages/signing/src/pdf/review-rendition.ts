@@ -12,17 +12,24 @@ import {
 import { pdfGeometryPixelsPerSet } from "./page-geometry.ts";
 
 // T69 and T70 both add a marker, version, nonce and tag to the PDF length.
-const frameOverhead = 33;
+export const reviewRenditionFrameOverhead = 33;
 const id = z
   .string()
   .length(36)
   .regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
-const slotFields = {
+const scopeFields = {
   companyId: id,
   envelopeId: id,
   reviewRevisionId: id,
   reviewRevisionNumber: z.int().min(1).max(2_147_483_647),
   purpose: z.enum(["signing", "secure-send"]),
+};
+export const reviewRenditionScopeSchema = z.strictObject({
+  ...scopeFields,
+  mode: z.enum(["standard", "sealed"]),
+});
+const slotFields = {
+  ...scopeFields,
   artifactPurpose: z.literal("normalized-pdf"),
   documentId: id,
   documentVersionId: id,
@@ -30,7 +37,7 @@ const slotFields = {
   resourceId: id,
   ciphertextVersionId: id,
   sealedUploadId: z.null(),
-  frameByteLength: z.int().min(frameOverhead + 1),
+  frameByteLength: z.int().min(reviewRenditionFrameOverhead + 1),
   frameSha256: z
     .string()
     .length(64)
@@ -79,7 +86,18 @@ type Input = Readonly<{
   budget: unknown;
 }>;
 
-class ReviewRenditionError extends Error {
+export type OpenReviewRendition = (
+  job: Job,
+  input: Input,
+  secret: unknown,
+) => Promise<Opened>;
+
+type Lane = Readonly<{
+  mode: Mode;
+  read: (job: Job, result: unknown) => Slot<Mode> | undefined;
+}>;
+
+export class ReviewRenditionError extends Error {
   readonly code: PdfNormalizedReopenError["code"];
 
   constructor(code: ReviewRenditionError["code"]) {
@@ -89,6 +107,15 @@ class ReviewRenditionError extends Error {
   }
 }
 const jobs = new WeakSet<Job>();
+const lanes = new WeakMap<OpenReviewRendition, Lane>();
+
+export function readReviewRenditionLane(open: OpenReviewRendition) {
+  return lanes.get(open);
+}
+
+export function parseReviewRenditionBudget(input: unknown) {
+  return budgetSchema.safeParse(recordData(input, 3));
+}
 
 export function requireActiveRendition(signal: AbortSignal) {
   if (signal.aborted) {
@@ -110,7 +137,7 @@ export function createReviewRenditionJob(mode: Mode, signal: AbortSignal): Job {
   return job;
 }
 
-function readSlot(input: unknown) {
+export function readReviewRenditionSlot(input: unknown) {
   const fields = recordData(input, slotFieldCount);
   if (fields.sealedKeyParameters !== null) {
     fields.sealedKeyParameters = recordData(fields.sealedKeyParameters, 3);
@@ -145,8 +172,8 @@ export function createReviewRenditionOpener<M extends Mode>(
       requireActiveRendition(signal);
 
       const fields = recordData(input, 4);
-      const expected = readSlot(fields.expected);
-      const observed = readSlot(fields.observed);
+      const expected = readReviewRenditionSlot(fields.expected);
+      const observed = readReviewRenditionSlot(fields.observed);
       if (
         fields.expected === fields.observed ||
         expected.mode !== mode ||
@@ -154,8 +181,8 @@ export function createReviewRenditionOpener<M extends Mode>(
       ) {
         throw new ReviewRenditionError("verification_failed");
       }
-      const budget = budgetSchema.safeParse(recordData(fields.budget, 3));
-      const pdfLength = expected.frameByteLength - frameOverhead;
+      const budget = parseReviewRenditionBudget(fields.budget);
+      const pdfLength = expected.frameByteLength - reviewRenditionFrameOverhead;
       const artifactLimit =
         mode === "sealed"
           ? pdfProcessingLimits.sealedBytesPerArtifact
@@ -232,5 +259,6 @@ export function createReviewRenditionOpener<M extends Mode>(
       : undefined;
   }
 
+  lanes.set(open, Object.freeze({ mode, read }));
   return { open, read };
 }
