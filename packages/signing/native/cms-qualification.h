@@ -29,4 +29,16 @@ int oc_qualify_detached_seal(const struct oc_certificate_bundle *bundle,
                              const unsigned char *digest, size_t digest_length,
                              struct oc_detached_seal *output);
 
+/*
+ * Authenticate the exact protected bundle and qualify it at the independent
+ * evaluation time and leaf pin. All inputs are borrowed and must not alias the
+ * output. Return 1 with only the lifetime DER bound, or 0 and zero the bound.
+ * Use inside the same isolated qualification boundary as oc_inspect_bundle.
+ */
+int oc_qualify_seal_capacity(const unsigned char *data, size_t length,
+                             const char *password, size_t password_length,
+                             time_t evaluation_time, enum oc_pdf_seal_profile profile,
+                             const unsigned char *pin, size_t pin_length,
+                             size_t *upper_bound);
+
 #endif

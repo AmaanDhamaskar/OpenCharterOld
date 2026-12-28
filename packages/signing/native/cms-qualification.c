@@ -1,7 +1,5 @@
 #include "cms-qualification.h"
 
-#include <string.h>
-
 #include <openssl/cms.h>
 #include <openssl/crypto.h>
 #include <openssl/err.h>
@@ -90,57 +88,150 @@ static int matches_profile(CMS_ContentInfo *cms, const struct oc_certificate_bun
            matches_signing_certificate(signer, bundle->leaf) && includes_certificates(cms, bundle);
 }
 
+static void clear_octets(ASN1_OCTET_STRING *value)
+{
+    static const unsigned char zeros[OC_SEAL_RSA_MAX_BITS / 8] = {0};
+    int length = value == NULL ? 0 : ASN1_STRING_length(value);
+    if (length > 0 && length <= (int)sizeof(zeros)) {
+        /* In pinned OpenSSL 3.5.10, ASN1_STRING_set reuses the allocation
+         * when shrinking and writes a NUL after the copied data. Shrink by
+         * one to clear the whole original buffer without allocating. */
+        ASN1_OCTET_STRING_set(value, zeros, length - 1);
+    }
+}
+
+static void clear_cms(CMS_ContentInfo *cms)
+{
+    STACK_OF(CMS_SignerInfo) *signers = cms == NULL ? NULL : CMS_get0_SignerInfos(cms);
+    if (sk_CMS_SignerInfo_num(signers) == 1) {
+        CMS_SignerInfo *signer = sk_CMS_SignerInfo_value(signers, 0);
+        int index = CMS_signed_get_attr_by_NID(signer, NID_pkcs9_messageDigest, -1);
+        X509_ATTRIBUTE *attribute = index < 0 ? NULL : CMS_signed_get_attr(signer, index);
+        clear_octets(CMS_SignerInfo_get0_signature(signer));
+        if (attribute != NULL)
+            clear_octets(X509_ATTRIBUTE_get0_data(attribute, 0, V_ASN1_OCTET_STRING, NULL));
+    }
+    CMS_ContentInfo_free(cms);
+}
+
+static int eligible(const struct oc_certificate_bundle *bundle, time_t when,
+                    enum oc_pdf_seal_profile profile, const unsigned char *pin, size_t pin_length)
+{
+    unsigned char fingerprint[OC_SEAL_FINGERPRINT_BYTES];
+    int ok = profile == OC_PDF_SEAL_V1 && pin != NULL && pin_length == sizeof(fingerprint) &&
+             oc_check_seal_certificate(bundle, when, pin, pin_length, fingerprint);
+    OPENSSL_cleanse(fingerprint, sizeof(fingerprint));
+    return ok;
+}
+
+static CMS_ContentInfo *create_detached_seal(const struct oc_certificate_bundle *bundle,
+                                             const unsigned char *digest)
+{
+    const unsigned int flags = CMS_PARTIAL | CMS_DETACHED | CMS_BINARY;
+    CMS_ContentInfo *cms = CMS_sign_ex(NULL, NULL, bundle->chain, NULL, flags, NULL, NULL);
+    if (cms != NULL &&
+        CMS_add1_signer(cms, bundle->leaf, bundle->key, EVP_sha256(),
+                       CMS_CADES | CMS_NOSMIMECAP) != NULL &&
+        CMS_final_digest(cms, digest, OC_PDF_SEAL_DIGEST_BYTES, NULL, flags) &&
+        matches_profile(cms, bundle, digest))
+        return cms;
+
+    clear_cms(cms);
+    return NULL;
+}
+
 int oc_qualify_detached_seal(const struct oc_certificate_bundle *bundle,
                              time_t verification_time, enum oc_pdf_seal_profile profile,
                              const unsigned char *pin, size_t pin_length,
                              const unsigned char *digest, size_t digest_length,
                              struct oc_detached_seal *output)
 {
-    const unsigned int flags = CMS_PARTIAL | CMS_DETACHED | CMS_BINARY;
-    unsigned char fingerprint[OC_SEAL_FINGERPRINT_BYTES];
     CMS_ContentInfo *cms = NULL;
-    BIO *encoded = NULL;
-    char *der = NULL;
     int ok = 0;
 
-    if (output != NULL)
-        OPENSSL_cleanse(output, sizeof(*output));
-    if (output == NULL || profile != OC_PDF_SEAL_V1 ||
-        pin == NULL || pin_length != sizeof(fingerprint) ||
-        digest == NULL || digest_length != OC_PDF_SEAL_DIGEST_BYTES ||
-        !oc_check_seal_certificate(bundle, verification_time, pin, pin_length, fingerprint))
+    if (output == NULL || digest == NULL || digest_length != OC_PDF_SEAL_DIGEST_BYTES ||
+        !eligible(bundle, verification_time, profile, pin, pin_length))
         goto done;
 
-    cms = CMS_sign_ex(NULL, NULL, bundle->chain, NULL, flags, NULL, NULL);
-    if (cms == NULL ||
-        CMS_add1_signer(cms, bundle->leaf, bundle->key, EVP_sha256(),
-                        CMS_CADES | CMS_NOSMIMECAP) == NULL ||
-        !CMS_final_digest(cms, digest, OC_PDF_SEAL_DIGEST_BYTES, NULL, flags))
+    cms = create_detached_seal(bundle, digest);
+    if (cms == NULL)
         goto done;
-
     int der_length = i2d_CMS_ContentInfo(cms, NULL);
-    if (der_length <= 0 || der_length > OC_PDF_SEAL_DER_CAPACITY ||
-        !matches_profile(cms, bundle, digest))
+    if (der_length <= 0 || der_length > OC_PDF_SEAL_DER_CAPACITY)
         goto done;
 
-    encoded = BIO_new(BIO_s_mem());
-    if (encoded == NULL || i2d_CMS_bio(encoded, cms) != 1 ||
-        BIO_get_mem_data(encoded, &der) != der_length || der == NULL)
+    OPENSSL_cleanse(output, sizeof(*output));
+    unsigned char *der = output->der;
+    if (i2d_CMS_ContentInfo(cms, &der) != der_length || der != output->der + der_length)
         goto done;
 
-    memcpy(output->der, der, (size_t)der_length);
     output->length = (size_t)der_length;
     ok = 1;
 
 done:
-    if (encoded != NULL) {
-        long length = BIO_get_mem_data(encoded, &der);
-        if (length > 0)
-            OPENSSL_cleanse(der, (size_t)length);
-    }
-    BIO_free(encoded);
-    CMS_ContentInfo_free(cms);
-    OPENSSL_cleanse(fingerprint, sizeof(fingerprint));
+    if (!ok && output != NULL)
+        OPENSSL_cleanse(output, sizeof(*output));
+    clear_cms(cms);
+    ERR_clear_error();
+    return ok;
+}
+
+static int longest_signing_time_size(CMS_ContentInfo *cms)
+{
+    /* Use the widest canonical signingTime as a sizing specimen after finalization.
+     * This changes the private object's attributes without issuing another signature. */
+    static const char generalized_time[] = "20500101000000Z";
+    CMS_SignerInfo *signer = sk_CMS_SignerInfo_value(CMS_get0_SignerInfos(cms), 0);
+    int index = CMS_signed_get_attr_by_NID(signer, NID_pkcs9_signingTime, -1);
+    X509_ATTRIBUTE *time = CMS_signed_delete_attr(signer, index);
+    if (time == NULL)
+        return 0;
+    X509_ATTRIBUTE_free(time);
+
+    if (!CMS_signed_add1_attr_by_NID(signer, NID_pkcs9_signingTime, V_ASN1_GENERALIZEDTIME,
+                                     generalized_time, sizeof(generalized_time) - 1))
+        return 0;
+    return i2d_CMS_ContentInfo(cms, NULL);
+}
+
+int oc_qualify_seal_capacity(const unsigned char *data, size_t length,
+                             const char *password, size_t password_length,
+                             time_t evaluation_time, enum oc_pdf_seal_profile profile,
+                             const unsigned char *pin, size_t pin_length,
+                             size_t *upper_bound)
+{
+    static const char qualification_input[] = "OpenCharter document-seal capacity qualification v1";
+    struct oc_certificate_bundle bundle = {0};
+    unsigned char digest[OC_PDF_SEAL_DIGEST_BYTES];
+    unsigned int digest_length;
+    CMS_ContentInfo *cms = NULL;
+    int ok = 0;
+
+    if (upper_bound != NULL)
+        *upper_bound = 0;
+    if (upper_bound == NULL || profile != OC_PDF_SEAL_V1 ||
+        pin == NULL || pin_length != OC_SEAL_FINGERPRINT_BYTES ||
+        !oc_inspect_bundle(data, length, password, password_length, &bundle) ||
+        !eligible(&bundle, evaluation_time, profile, pin, pin_length) ||
+        !EVP_Digest(qualification_input, sizeof(qualification_input) - 1,
+                    digest, &digest_length, EVP_sha256(), NULL) || digest_length != sizeof(digest))
+        goto done;
+
+    cms = create_detached_seal(&bundle, digest);
+    if (cms == NULL)
+        goto done;
+    int original_size = i2d_CMS_ContentInfo(cms, NULL);
+    int lifetime_size = longest_signing_time_size(cms);
+    if (original_size <= 0 || lifetime_size < original_size || lifetime_size > OC_PDF_SEAL_DER_CAPACITY)
+        goto done;
+
+    *upper_bound = (size_t)lifetime_size;
+    ok = 1;
+
+done:
+    clear_cms(cms);
+    OPENSSL_cleanse(digest, sizeof(digest));
+    oc_certificate_bundle_clear(&bundle);
     ERR_clear_error();
     return ok;
 }

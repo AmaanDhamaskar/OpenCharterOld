@@ -78,14 +78,12 @@ static X509 *certificate(EVP_PKEY *key, const char *name, int serial, X509 *issu
     return NULL;
 }
 
-static int bundle_from_fixture(const char *password, EVP_PKEY *key, X509 *leaf,
-                               X509 *const *issuers, int count,
-                               struct oc_certificate_bundle *result)
+static int protected_fixture(const char *password, EVP_PKEY *key, X509 *leaf,
+                             X509 *const *issuers, int count, unsigned char **data)
 {
     STACK_OF(X509) *chain = sk_X509_new_null();
     PKCS12 *encrypted = NULL;
-    unsigned char *data = NULL;
-    int length = 0, ok = 0;
+    int length = 0;
     if (leaf == NULL || chain == NULL)
         goto done;
     for (int i = 0; i < count; i++) {
@@ -96,14 +94,23 @@ static int bundle_from_fixture(const char *password, EVP_PKEY *key, X509 *leaf,
     encrypted = PKCS12_create(password, NULL, key, leaf, chain, NID_aes_256_cbc,
                               NID_aes_256_cbc, 100000, 100000, 0);
     if (encrypted != NULL)
-        length = i2d_PKCS12(encrypted, &data);
-    ok = length > 0 && oc_inspect_bundle(data, (size_t)length, password,
-                                         OC_BUNDLE_PASSWORD_BYTES, result);
+        length = i2d_PKCS12(encrypted, data);
 
 done:
-    OPENSSL_clear_free(data, length > 0 ? (size_t)length : 0);
     PKCS12_free(encrypted);
     sk_X509_free(chain);
+    return length;
+}
+
+static inline int bundle_from_fixture(const char *password, EVP_PKEY *key, X509 *leaf,
+                                      X509 *const *issuers, int count,
+                                      struct oc_certificate_bundle *result)
+{
+    unsigned char *data = NULL;
+    int length = protected_fixture(password, key, leaf, issuers, count, &data);
+    int ok = length > 0 && oc_inspect_bundle(data, (size_t)length, password,
+                                             OC_BUNDLE_PASSWORD_BYTES, result);
+    OPENSSL_clear_free(data, length > 0 ? (size_t)length : 0);
     return ok;
 }
 
