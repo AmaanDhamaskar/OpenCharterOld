@@ -215,8 +215,10 @@ function createClassifier(
   return (error: unknown, info: unknown): MailOutcome => {
     if (error !== null) return "unknown";
     const result = readRecord(info, resultFields);
-    const envelope = readRecord(result?.envelope, envelopeFields);
-    if (!result || !envelope) return "unknown";
+    // Keep non-string values out of Zod's checked response field.
+    if (!result || typeof result.response !== "string") return "unknown";
+    const envelope = readRecord(result.envelope, envelopeFields);
+    if (!envelope) return "unknown";
 
     // An accepted single recipient cannot produce rejectedErrors.
     // Keep malformed EHLO evidence distinct from an absent field.
