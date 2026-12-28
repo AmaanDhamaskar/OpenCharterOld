@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T128-renderer-coordinate-replay |
 | Base | milestone/M4 |
 | Depends on | T38, T39, T47, T48, T61, T94, T114, T127 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #525 at cf558a7. Hosted run 52288060804 passed. Independent review assigned. Fix 1. Signed-source run 52287901011 matched both patched ranges. Temporary workflow removed.
 
 - in_review — APPROVE. Hosted run 52288060804 passed. Round 2 approved. Authenticated patched source matched both cited ranges. Native interoperability and live drawing remain gated.
+
+- done — PR #525 squash-merged at c07538f. Round 2 approved. Authenticated patched source matched both cited ranges. Native interoperability and live drawing remain gated.
