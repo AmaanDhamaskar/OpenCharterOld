@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Return closed comparison outcomes to the private verifier while preserving the existing boolean API and guest-facing denial.
 
 - in_review — PR #504 at 4e56da4. Hosted run 52206595785 passed. Independent review assigned. Verify comparison outcomes, fixed denials and preservation of the existing API. Both CMS jobs passed in 52206595781.
+
+- in_review — APPROVE. Hosted run 52206595785 passed. Round 1 approved. Only a completed unequal comparison can request a charge under the T88 locks. Boolean verification preserved.
