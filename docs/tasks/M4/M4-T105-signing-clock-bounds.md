@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #509 at c44d01f. Hosted run 52224458020 passed. Independent review assigned. Recheck fast and slow clock conversion, reference age, measurement uncertainty and preflight denial.
 
 - changes_requested — Round 2 on PR #509. Round 2 found inconsistent clock readings can appear to overlap when projected to an uncertain shared comparison instant.
+
+- changes_requested — Fix 2 assigned at c44d01f. Check the capture-to-capture bounds independently of the final comparison bracket. Retain conservative expiry checks and add regression tests.
