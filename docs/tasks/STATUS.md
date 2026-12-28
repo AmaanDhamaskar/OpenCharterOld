@@ -621,7 +621,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T144](M4/M4-T144-signing-open-rendition.md) | Open one pinned review PDF and measure the authenticated background | in_progress | `task/M4-T144-signing-open-rendition` | 0 | Open independently pinned standard and sealed renditions with T70 and T69. Measure actual plaintext with T130 and preserve the exact per-job identity. |
 | [M4-T145](M4/M4-T145-signing-rendition-fields.md) | Map fields on the complete reopened review set | todo | `task/M4-T145-signing-rendition-fields` | 0 | Preserve the T134 review binding after reopening. Include the cross-revision regression on the T144 path. |
 | [M4-T146](M4/M4-T146-signing-qpdf-native-layout.md) | Compare native qpdf object offsets and identities with preflight | in_progress | `task/M4-T146-signing-qpdf-native-layout` | 0 | Implement the native layout comparison inside the pinned T138 sandbox. Keep the T82 staging denial and native checks on both targets. |
-| [M4-T147](M4/M4-T147-signing-invitation-dispatch.md) | Fence the first invitation dispatch with immutable attempt evidence | todo | `task/M4-T147-signing-invitation-dispatch` | 0 | Use only a live issued T142 closure. Keep the original attempt for reconciliation even after a later revocation. |
+| [M4-T147](M4/M4-T147-signing-invitation-dispatch.md) | Fence the first invitation dispatch with immutable attempt evidence | in_progress | `task/M4-T147-signing-invitation-dispatch` | 0 | Create one durable attempted dispatch record with a live deadline under T141 and T142. No transport effect. |
 
 ## Local verification environment
 
