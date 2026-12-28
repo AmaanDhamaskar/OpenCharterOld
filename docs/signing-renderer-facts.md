@@ -284,6 +284,10 @@ match bit for bit.
 [Verified lexer arithmetic](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/poppler/Lexer.cc#L206-L292) ·
 [Verified box selection and clamp](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/poppler/Page.cc#L69-L192)
 
+The signed Debian source check for `25.03.0-5+deb13u4` authenticated the source archives
+and verified a byte-for-byte match for both cited ranges after applying Debian's patches.
+[Signed source verification](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52287901011)
+
 The synthetic endpoint words were calculated independently by rounding exact integer
 ratios at each documented binary64 operation. For example, `+.3` gives
 `3fd3333333333334`, `-.000001` gives `beb0c6f7a0b5ed8f` and `-0.` gives
