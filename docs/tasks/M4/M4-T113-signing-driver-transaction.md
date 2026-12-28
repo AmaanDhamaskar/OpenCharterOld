@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #506 at e6edc9f. Hosted run 52216995147 passed. Independent review assigned. Recheck module-owned transports, deadlines and fixed transaction outcomes after teardown failures.
 
 - changes_requested — Round 2 on PR #506. Round 2 requires starting the 500 ms timer at projection arrival and containing parser exceptions.
+
+- changes_requested — Fix 2 assigned at e6edc9f. Fix both timing and redaction issues. Prove late readiness cannot restart the comparison window and parser errors preserve fixed outcomes.
