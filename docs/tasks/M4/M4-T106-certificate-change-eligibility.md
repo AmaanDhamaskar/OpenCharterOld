@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T106-certificate-change-eligibility |
 | Base | milestone/M4 |
 | Depends on | T64, T103, T104, T105 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 in progress. At 99bb8e6, checkpoint markers matched enumerated histories through generation 9, but an already revoked inactive version could be presented again after replacement. Sent the executor the v1, v2, revoke v1, v4 regression for finding 2.
 
 - changes_requested — Fix 1 continues on PR #515. At 434351a the new markers reject reuse after replacement. Enumeration found an impossible generation 5 checkpoint after retirement that identifies a second revocation of the only earlier certificate. Requested a bounded history comparison before round 2.
+
+- in_review — PR #515 at 4bafb20. Hosted run 52249061633 passed. Independent review assigned. Round 2. Test comparison covers all checkpoint markers and available targets through generation 8.
