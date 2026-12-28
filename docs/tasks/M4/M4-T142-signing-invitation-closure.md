@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T142-signing-invitation-closure |
 | Base | milestone/M4 |
 | Depends on | T34, T77, T87, T88, T95, T98, T118, T124, T129, T132, T141 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Close the T129 preparation path atomically. Activation still requires the private service and audit transaction.
 
 - in_progress — Close the exact generation-one intent on issuance or terminal disposition. Check latest fence, current worker and time after waits in 05520.
+
+- in_review — PR #533 at 7213109. Hosted run 52317841429 passed. Independent review assigned. Check the reciprocal T34 link, closure under concurrent claims, expiry after waits and denial of application access. T147 requires a dispatch deadline.
