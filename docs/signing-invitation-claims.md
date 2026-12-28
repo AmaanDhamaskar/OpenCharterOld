@@ -10,27 +10,33 @@ opaque references and lease metadata. It carries no protected inputs.
 
 ## Lease admission
 
-The owner-only insert boundary requires Read Committed and takes the
-company row lock before reading any protected state. It locks the union
-of the decision authorizer, reviewer, assembler and applicable consent
-grants in membership ID order through commit. Fresh statements recheck
-the exact identities, administrator roles and full grant versions.
-Same-role and same-scope membership updates invalidate old evidence.
-The referenced Auth accounts are locked in user ID order and must remain
-present, active and non-anonymous. This asynchronous check derives its
-authority from the recorded decision and live accounts and grants.
+The owner-only insert boundary calls T141's private invoker function
+`opencharter_private.lock_initial_signing_invitation_eligibility`. The
+function requires Read Committed and locks the company in a separate
+statement before reading protected state. It locks the union of the
+decision authorizer, reviewer, assembler and applicable consent grants in
+membership ID order through commit. Fresh reads recheck the exact
+identities, administrator roles and full grant versions. Same-role and
+same-scope membership updates invalidate the stored evidence. The function
+also locks the applicable Auth accounts in user ID order. Every required
+account must remain present, active and non-anonymous.
 
-The T77 lookup checks the selected review and expiry and reuses T56's
-pinned consent, appointment, contact and source checks when applicable.
-An initial claim requires the current `reviewed` selection, the matching
-positive decision and journal evidence, and the exact T124 assignment,
-role and reviewed contact version. After the envelope and review locks,
-lock the exact recipient assignment and recheck its binding before reading
-lease history. An approved signing review admits its
-parallel signer assignments or the first serial signer slot. An approved
-secure-send review admits its parallel viewer assignments. Later serial
-slots require a future stage check against the committed signature
-receipts of every earlier required slot.
+The function binds the exact generation-one intent to the T95 positive
+decision and corresponding authorization journal event. The T77 lookup
+checks the selected review and expiry and reuses T56's pinned consent,
+appointment, contact and source checks when applicable. After the envelope
+and review locks, the function locks the exact recipient assignment and
+rechecks the assignment, role and reviewed contact version against the
+current `reviewed` selection. An approved signing review admits parallel
+signer assignments or the first serial signer slot. An approved secure-send
+review admits parallel viewer assignments. A later serial slot requires
+committed signature receipts for every earlier required slot.
+
+Claim admission supplies the claim command and fence so the shared
+function checks command reuse and reads the newest lease before sampling
+wall time and rechecking the live accounts. The existing statement-end
+trigger still checks the resulting deadline after all blocking insert
+checks.
 
 After the locks and the history lookup, trusted database wall time sets
 `claimed_at` and a deadline no later than five seconds later or the
@@ -71,16 +77,26 @@ T16 access grants, deployment state, current stage and any required
 protected mailbox binding. A lease row by itself conveys no right to
 prepare, issue, dispatch or release anything.
 
-Before activating issuance or disposition, add immutable operation-bound
-evidence for both transitions and check it during claim admission under
-the same company and assignment locks. Issuance must verify the current
-worker and fence and commit its evidence in the same transaction as the
-credential. A committed issuance or terminal disposition permanently
-closes that intent to takeover, even after lease expiry, credential
-expiry or loss of custody. A subsequent generation requires its own
-authorized operation. The active path must also qualify T87 diagnostic
-controls and commit recovery across the driver and deployment before
-serving requests.
+A future T142 caller supplies only the locked tenant and intent IDs. It
+receives the exact envelope, review revision and number, assignment,
+purpose, mode, recipient role, database check time and exclusive review
+expiry. The result is valid within the transaction holding the locks.
+The helper uses fixed T87 errors and exposes no protected content or
+authority records. It has no application execution grants.
+
+T142 must verify the exact current worker, fence and lease under the
+company lock. It must recheck eligibility and the exclusive time bounds
+at the last authorization boundary after blocking operations. Issuance
+must bind immutable operation evidence to the new credential in the same
+transaction. It must enforce the review expiry and 24-hour invitation
+ceiling and bound any dispatch deadline by the current lease and T98.
+Claim admission and T142 must each check committed closure under the
+same company and assignment locks. A committed issuance or terminal
+disposition permanently closes that intent to takeover, even after lease
+expiry, credential expiry or loss of custody. A subsequent generation
+requires its own authorized operation. The active path must also qualify
+diagnostic controls and commit recovery across the driver and deployment
+before serving requests.
 
 The pinned, network-free PostgreSQL race test observes one tenant waiting
 on another tenant's uncommitted command. It holds that transaction through

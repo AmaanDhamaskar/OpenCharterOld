@@ -699,6 +699,10 @@ begin
   from opencharter_private.signing_invitation_intents as i
   where (i.company_id, i.envelope_id, i.review_revision_id, i.decision_operation_id) =
     (home, linked_review.envelope_id, linked_review.id, decision_operation);
+  perform pg_temp.assert_consent_review((select count(*) = 1
+    from opencharter_private.lock_initial_signing_invitation_eligibility(home, claim_intents[1]) as e
+    where e.envelope_id = linked_review.envelope_id and e.review_revision_id = linked_review.id),
+    'the private eligibility lookup keeps the exact linked review');
   perform opencharter_private.append_signing_invitation_claim(home, claim_intents[1], first_claim_command, claim_worker, 1);
   perform pg_temp.assert_consent_review(exists (
     select 1 from opencharter_private.signing_invitation_claims as c
@@ -720,6 +724,11 @@ begin
         else
           update auth.users set banned_until = clock_timestamp() + interval '1 hour' where id = stale_account_id;
         end if;
+        perform pg_temp.deny_consent_review(
+          format('select * from opencharter_private.lock_initial_signing_invitation_eligibility(%L, %L)',
+            home, claim_intents[2]), '23514',
+          'direct eligibility requires the current ' || grant_label || ' ' || changed_binding,
+          p_exact_message => 'Invalid signing invitation claim');
         perform pg_temp.deny_consent_review(second_claim_sql, '23514',
           'linked claim requires the current ' || grant_label || ' ' || changed_binding,
           p_exact_message => 'Invalid signing invitation claim');
