@@ -74,9 +74,24 @@ const admittedSets = new WeakMap<
   { review: ReviewedPlan; reviewState: string; signal?: AbortSignal }
 >();
 
-function checkedReviewState(review: ReviewedPlan): string | undefined {
+/** Read the checked review of the original admission and job. */
+export function readAdmittedPdfReview(
+  input: unknown,
+  review: ReviewedPlan,
+  signal?: AbortSignal,
+): ReviewedPlan | undefined {
+  const job =
+    input !== null && typeof input === "object"
+      ? admittedSets.get(input)
+      : undefined;
+  if (!job || job.review !== review || job.signal !== signal) {
+    return undefined;
+  }
   const checked = checkDocumentGrants(review);
-  return checked.success ? JSON.stringify(checked.review) : undefined;
+  if (checked.success && job.reviewState === JSON.stringify(checked.review)) {
+    return checked.review;
+  }
+  return undefined;
 }
 
 /** Only the completed result, unchanged checked review and original job qualify. */
@@ -85,16 +100,7 @@ export function isAdmittedPdfSourceSet(
   review: ReviewedPlan,
   signal?: AbortSignal,
 ): input is AdmittedSourceSet {
-  const job =
-    input !== null && typeof input === "object"
-      ? admittedSets.get(input)
-      : undefined;
-  return (
-    job !== undefined &&
-    job.review === review &&
-    job.signal === signal &&
-    job.reviewState === checkedReviewState(review)
-  );
+  return readAdmittedPdfReview(input, review, signal) !== undefined;
 }
 
 function fail(code: FailureCode): SourceAdmission {
