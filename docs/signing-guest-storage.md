@@ -193,20 +193,43 @@ incomplete. Obtaining another session after a successful verification requires
 fresh authorization and new verification credentials. Count each request against
 the separate deployment ingress limits.
 
-For code verification, take the same scope locks and lock the exact invitation
-and challenge in that order before reading trusted time. Recheck current
-authority and the assignment and mailbox version, eligible stage and deadline,
-and the invitation's consumption and invalidation state. Require the exact
-challenge scope, an unexpired and unconsumed challenge with no revocation, and
-remaining capacity under the five-failure challenge limit. Require an `allowed`
-result from `check_verification` before comparing the submitted code with the
-worker helper. On an eligible failed check, call `record_failure`. On `allowed`,
-commit the shared charge and one increment to the challenge in the same
-transaction before returning the generic failure. Roll back the meter charge
-if the credential transition fails.
-On success, consume the challenge and create one fresh session bound to that
-exact successful challenge and scope in the same transaction. A failed session
-write rolls back consumption. Concurrent verification and resend requests must
+Follow the [locked guest verification protocol](signing-service.md#locked-guest-verification)
+for code verification. Under the ordered locks, recheck live authority, the
+exact reviewed assignment and mailbox version, stage, and applicable deadlines.
+Match the pending operation to the exact locked scope and active credential
+versions. Require a consumed invitation free of supersession and revocation,
+and an unconsumed, unrevoked challenge with fewer than five failures. Require
+`check_verification` to return `allowed`. Read trusted database time after the
+lock waits, including the budget lock, and confirm the challenge and every
+applicable deadline remain current. Keep the same transaction, physical
+connection, locks and active key generation through finish.
+
+The private credential worker calls `compareCode` with the exact locked scope,
+challenge UUID, invitation verifier, expiry, stored code verifier and trusted
+time. The helper validates the T13 context once and uses that snapshot for
+one `timingSafeEqual` call over two 32-byte values. It returns `equal` or
+`unequal` when the comparison completes, and `rejected` for missing,
+malformed or expired inputs or an internal verification error. The raw code,
+verifiers, key and derived MAC stay in the credential worker. The T13
+`verifyCode` wrapper returns true only on `equal`. Configure
+`APP_SIGNING_GUEST_KEY` and the active key version according to ADR 0034. The
+AGPL-3.0-or-later helper uses Node's built-in cryptography and the existing
+Zod dependency.
+
+The result alone grants no authority to meter, consume a challenge or issue a
+session. A well-formed verifier for a different row can compare unequal, so
+bind the verifier and context to the exact locked row before comparing. Roll
+back on `rejected` and return the generic failure. Only `unequal` can request
+`record_failure` through the paired T88 finish. Recheck the exact pending
+operation, live rows, key generation, budget and deadlines in that transaction.
+On `allowed`, commit the shared charge and one increment to the challenge before
+returning the generic failure. Roll back the meter charge if the credential
+transition fails.
+
+On `equal`, consume the challenge and create one fresh session bound to that
+exact successful challenge and scope through the same paired finish protocol.
+A failed session write rolls back consumption. Concurrent verification and
+resend requests must
 observe the committed prior result under the same locks. At stronger isolation,
 retry the entire transaction on a serialization failure using the same operation
 UUID and fresh eligibility checks. A duplicate result never permits a second

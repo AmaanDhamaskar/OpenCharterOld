@@ -65,11 +65,12 @@ export type GuestChallengeContext = Readonly<z.output<typeof challengeSchema>>;
 
 type MacPurpose = "invite-sign" | "invite-store" | "email-code" | "session";
 type SessionToken = { id: string; nonce: string };
+type GuestCodeComparison = "equal" | "unequal" | "rejected";
 
 function isCanonicalCredentialEncoding(value: string): boolean {
   if (value.length !== 43) return false;
   const bytes = Buffer.from(value, "base64url");
-  return bytes.toString("base64url") === value;
+  return bytes.length === secretBytes && bytes.toString("base64url") === value;
 }
 
 function readFields(input: unknown, fields: readonly string[]) {
@@ -168,9 +169,7 @@ export function loadGuestCredentials(keyVersion = 1) {
   }
 
   function matches(expected: Buffer, verifier: unknown) {
-    const parsed = encoded32.safeParse(verifier);
-    if (!parsed.success) return false;
-    const actual = Buffer.from(parsed.data, "base64url");
+    const actual = Buffer.from(encoded32.parse(verifier), "base64url");
     return timingSafeEqual(expected, actual);
   }
 
@@ -183,6 +182,24 @@ export function loadGuestCredentials(keyVersion = 1) {
       String(context.expiresAt),
       code,
     );
+  }
+
+  /** Use the trusted context and verifier of the same locked challenge. */
+  function compareCode(
+    code: unknown,
+    context: GuestChallengeContext,
+    verifier: unknown,
+    now: number,
+  ): GuestCodeComparison {
+    try {
+      const fields = readFields(context, challengeFields);
+      const parsed = challengeSchema.parse(fields);
+      if (!active(parsed.expiresAt, now)) return "rejected";
+      const expected = codeMac(parsed, codeSchema.parse(code));
+      return matches(expected, verifier) ? "equal" : "unequal";
+    } catch {
+      return "rejected";
+    }
   }
 
   function sessionMac(context: GuestSessionContext, token: SessionToken) {
@@ -268,21 +285,15 @@ export function loadGuestCredentials(keyVersion = 1) {
       }
     },
 
+    compareCode,
+
     verifyCode(
       code: unknown,
       context: GuestChallengeContext,
       verifier: unknown,
       now: number,
     ) {
-      try {
-        const fields = readFields(context, challengeFields);
-        const parsed = challengeSchema.parse(fields);
-        if (!active(parsed.expiresAt, now)) return false;
-        const expected = codeMac(parsed, codeSchema.parse(code));
-        return matches(expected, verifier);
-      } catch {
-        return false;
-      }
+      return compareCode(code, context, verifier, now) === "equal";
     },
 
     issueSession(context: GuestSessionContext, now: number) {
