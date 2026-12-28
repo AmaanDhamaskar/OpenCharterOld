@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #546 at d90cd2f. Hosted run 52383117080 passed. Independent review assigned. Round 1 checks the native projection reader against T149, trusted source identity and T146 on both platforms.
 
 - changes_requested — Round 1 on PR #546. Round 1 requires checking the full header line ending and exact stream spans against the serialized source before opening qpdf.
+
+- changes_requested — Fix 1 assigned at d90cd2f. Match T139 line endings and derive the stream start and length from the original dictionary with bounded pre-open checks. Exercise both native targets.
