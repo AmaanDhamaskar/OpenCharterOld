@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T137-signing-member-lock-races |
 | Base | milestone/M4 |
 | Depends on | T88, T93, T111, T135 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Verify the composition before later member commands can rely on it.
+
+- in_progress — Race locked eligibility against sign-out and qualified profile changes in isolated PostgreSQL.
