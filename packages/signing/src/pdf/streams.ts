@@ -239,15 +239,14 @@ function streamChunks(reader: PdfValueReader, signal?: AbortSignal) {
 }
 
 async function inflatePdfFlate(
-  reader: PdfValueReader,
-  start: number,
-  end: number,
+  firstByte: number,
+  rawLength: number,
   readChunk: ReadChunk,
   writeChunk: WriteChunk,
   signal?: AbortSignal,
 ) {
   // RFC 1950 CMF 0x78 selects DEFLATE with a 32 KiB history window.
-  if (end - start < 2 || reader.byteAt(start) !== 0x78) {
+  if (rawLength < 2 || firstByte !== 0x78) {
     throw new PdfStreamError("invalid_pdf_stream");
   }
   const decoder = await exactDecoder(signal);
@@ -283,9 +282,8 @@ export async function checkPdfFlateLength(
 ) {
   let decoded = 0;
   await inflatePdfFlate(
-    reader,
-    start,
-    end,
+    reader.byteAt(start),
+    end - start,
     streamChunks(reader, signal)(start, end),
     (chunk) => {
       decoded += chunk.length;
@@ -298,6 +296,61 @@ export async function checkPdfFlateLength(
   requireActive(signal);
   if (decoded !== expectedLength) {
     throw new PdfStreamError("invalid_pdf_stream");
+  }
+}
+
+/** Decode one exact image span from a checked normalized PDF. */
+export async function decodeNormalizedRgb(
+  image: Blob,
+  pixels: number,
+  signal: AbortSignal,
+): Promise<Uint8Array<ArrayBuffer>> {
+  requireActive(signal);
+  if (
+    !Number.isSafeInteger(pixels) ||
+    pixels < 1 ||
+    pixels > pdfProcessingLimits.renderPixels ||
+    image.size > pdfProcessingLimits.standardBytesPerArtifact
+  ) {
+    throw new PdfStreamError("pdf_stream_limit");
+  }
+
+  const encoded = new Uint8Array(await image.arrayBuffer());
+  const expected = 3 * pixels;
+  let rgb: Uint8Array<ArrayBuffer> | undefined;
+  let decoded = 0;
+  let offset = 0;
+  try {
+    requireActive(signal);
+    const output = new Uint8Array(expected);
+    rgb = output;
+    await inflatePdfFlate(
+      encoded[0],
+      encoded.length,
+      () => {
+        if (offset >= encoded.length) return undefined;
+        const chunk = encoded.subarray(offset, offset + PDF_STREAM_CHUNK_BYTES);
+        offset += chunk.length;
+        return chunk;
+      },
+      (chunk) => {
+        if (chunk.length > expected - decoded) {
+          throw new PdfStreamError("invalid_pdf_stream");
+        }
+        output.set(chunk, decoded);
+        decoded += chunk.length;
+      },
+      signal,
+    );
+    requireActive(signal);
+    if (decoded !== expected) {
+      throw new PdfStreamError("invalid_pdf_stream");
+    }
+    rgb = undefined;
+    return output;
+  } finally {
+    encoded.fill(0);
+    rgb?.fill(0);
   }
 }
 
@@ -394,9 +447,8 @@ export async function admitPdfStreams(
       const parts: Uint8Array[] = [];
       if (flate) {
         await inflatePdfFlate(
-          reader,
-          start,
-          end,
+          reader.byteAt(start),
+          end - start,
           readChunk,
           (chunk) => {
             account(chunk.length);

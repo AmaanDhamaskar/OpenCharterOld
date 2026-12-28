@@ -58,6 +58,7 @@ const frozenJobs = new WeakMap<
     reviewState: string;
     reviewScope: Input["reviewScope"];
     signal?: AbortSignal;
+    backgrounds: readonly Readonly<{ pdf: Blob; images: readonly Blob[] }>[];
   }
 >();
 
@@ -92,6 +93,18 @@ export function readNormalizedPdfSetForReview(
     review: checked.review,
     reviewScope: job.reviewScope,
   };
+}
+
+/** Resolve exact background bytes only inside their originating private job. */
+export function readNormalizedPdfBackgroundsForReview(
+  input: unknown,
+  review: unknown,
+  signal: AbortSignal,
+) {
+  const checked = readNormalizedPdfSetForReview(input, review);
+  if (!checked?.reviewScope) return undefined;
+  const binding = frozenJobs.get(checked.normalized);
+  return binding && binding.signal === signal ? binding.backgrounds : undefined;
 }
 
 function active(signal?: AbortSignal) {
@@ -194,7 +207,7 @@ async function freezeBackground(
       );
     }
     const reader = new PdfValueReader(bytes);
-    const { pages, pixels } = readNormalizedPdfProfile(
+    const { pages, imageSpans, pixels } = readNormalizedPdfProfile(
       reader,
       sourcePages,
       expected,
@@ -209,6 +222,9 @@ async function freezeBackground(
     return {
       pdf,
       pixels,
+      images: Object.freeze(
+        imageSpans.map(({ start, end }) => Object.freeze(pdf.slice(start, end))),
+      ),
       pages: Object.freeze(
         pages.map((page) => {
           const [, , widthMillionths, heightMillionths] =
@@ -266,6 +282,7 @@ export async function freezeNormalizedPdfSet(
     let remainingPages = pdfProcessingLimits.pagesPerSet;
     let remainingPixels = pdfGeometryPixelsPerSet;
     const documents = [];
+    const backgrounds = [];
     for (const [documentIndex, source] of sourceSet.documents.entries()) {
       active(signal);
       const budget = {
@@ -287,7 +304,7 @@ export async function freezeNormalizedPdfSet(
         openRaster,
       );
       active(signal);
-      const { pdf, pages, pixels } = await freezeBackground(
+      const { pdf, pages, pixels, images } = await freezeBackground(
         writer,
         background,
         source.geometry.pages,
@@ -305,6 +322,7 @@ export async function freezeNormalizedPdfSet(
           pdf,
         }),
       );
+      backgrounds.push(Object.freeze({ pdf, images }));
       remainingBytes -= pdf.size;
       remainingPages -= pages.length;
       remainingPixels -= pixels;
@@ -350,6 +368,7 @@ export async function freezeNormalizedPdfSet(
       reviewState: JSON.stringify(checkedReview),
       reviewScope: boundReviewScope,
       signal,
+      backgrounds: Object.freeze(backgrounds),
     });
     return normalized;
   } catch (error) {

@@ -254,6 +254,7 @@ export function readNormalizedPdfProfile(
   }
   return {
     pages: Object.freeze(pages.map(({ geometry }) => geometry)),
+    imageSpans: pages.map(({ image: { start, end } }) => ({ start, end })),
     pixels,
   };
 }

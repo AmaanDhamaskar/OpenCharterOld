@@ -46,6 +46,11 @@ import {
   buildSigningMarkStencils,
   preflightSigningMarkLayout,
 } from "./signing-mark-stencils.ts";
+import {
+  checkSigningFieldClearance,
+  checkStandardReopenedSigningFieldClearance,
+  type RenderUnmarkedSigningPage,
+} from "./signing-field-clearance.ts";
 import { admitPdfSourceSet } from "./source-admission.ts";
 import {
   openStandardReviewRendition,
@@ -135,6 +140,7 @@ async function reviewedRenditions(
     laterRevision = false,
     serialRouting = false,
     reorderProjection = false,
+    allFieldKinds = false,
   } = {},
 ) {
   const reviewFixture = fixture(mode, purpose);
@@ -177,6 +183,28 @@ async function reviewedRenditions(
       width: field.width,
       height: field.height,
     });
+  }
+  if (allFieldKinds && purpose === "signing") {
+    const [first, second] = assignment.fields;
+    const extra = [
+      { ...first, kind: "date", x: 4_500, width: 5_000 },
+      { ...first, kind: "checkbox", y: 3_500 },
+      { ...second, kind: "initials", pageNumber: 2 },
+      { ...second, kind: "text", pageNumber: 2, y: 3_500 },
+    ];
+    for (const [index, field] of extra.entries()) {
+      field.fieldId = id(460 + index);
+      field.fieldSlot = assignment.fields.length + 1;
+      assignment.fields.push(field);
+      assignment.review.plan.fields.push({
+        id: field.fieldId,
+        recipientId: field.assignmentId,
+        documentId: field.documentId,
+        page: field.pageNumber,
+        kind: field.kind,
+        rect: { x: field.x, y: field.y, width: field.width, height: field.height },
+      });
+    }
   }
   if (mode === "standard" && purpose === "signing") {
     assignment.grants = assignment.grants.filter(
@@ -337,7 +365,7 @@ async function reviewedRenditions(
   };
 }
 
-it("resolves sealed stencils without Node dependencies", async () => {
+it("resolves sealed stencils and clearance without Node dependencies", async () => {
   const importer = new URL("./review-rendition-set.ts", import.meta.url);
   const stub = new URL("./standard-review-rendition-unavailable.ts", importer);
   const standardOpener = "./standard-review-rendition.ts";
@@ -357,7 +385,9 @@ it("resolves sealed stencils without Node dependencies", async () => {
     await vite.close();
   }
 
-  const url = new URL("./signing-mark-stencils.ts", importer).href;
+  const urls = ["./signing-mark-stencils.ts", "./signing-field-clearance.ts"].map(
+    (path) => new URL(path, importer).href,
+  );
   execFileSync(process.execPath, [
     "--input-type=module",
     "--eval",
@@ -375,7 +405,7 @@ it("resolves sealed stencils without Node dependencies", async () => {
         },
       });
       try {
-        await import(${JSON.stringify(url)});
+        for (const url of ${JSON.stringify(urls)}) await import(url);
       } finally {
         hooks.deregister();
       }
@@ -430,6 +460,66 @@ describe.each([
     const { observed, frame } = reviewed.inputs[documentSlot - 1];
     return openSlot(observed, frame, secret);
   };
+
+  it("checks exact authenticated background bytes without releasing field data", async () => {
+    const white = await reviewedRenditions(mode, purpose, {
+      ink: 255,
+      allFieldKinds: true,
+    });
+    const { signal } = new AbortController();
+    const reopened = await openSet(
+      {
+        review: white.review,
+        verifiedAssignment: white.verifiedAssignment,
+        expectedSlots: white.inputs.map(({ expected }) => expected),
+        signal,
+      },
+      ({ documentSlot }, openSlot) => {
+        const { observed, frame } = white.inputs[documentSlot - 1];
+        return openSlot(observed, frame, secret);
+      },
+    );
+    const clearance =
+      mode === "sealed"
+        ? checkSigningFieldClearance
+        : checkStandardReopenedSigningFieldClearance;
+    const seen: number[][] = [];
+    const renderer: RenderUnmarkedSigningPage = async (request) => {
+      const { documentSlot, pageNumber, width, height } = request.page;
+      expect(new Uint8Array(await request.pdf.arrayBuffer())).toEqual(
+        white.plaintexts[documentSlot - 1],
+      );
+      seen.push([documentSlot, pageNumber]);
+      return {
+        request,
+        observed: { ...request.page },
+        rgba: new Uint8Array(4 * width * height).fill(255),
+      };
+    };
+    expect(
+      await clearance(
+        { normalized: reopened, budget, review: white.review, signal },
+        renderer,
+      ),
+    ).toEqual({ success: true });
+    expect(seen).toEqual([
+      [1, 1],
+      [2, 1],
+      [2, 2],
+    ]);
+
+    if (purpose === "signing") {
+      const { signal } = new AbortController();
+      const inked = await openSet(setInput(signal), openFromStore);
+      expect(
+        await clearance(
+          { normalized: inked, budget, review: reviewed.review, signal },
+          renderer,
+        ),
+      ).toEqual({ success: false, code: "background_not_white" });
+      expect(seen).toHaveLength(3);
+    }
+  }, 20_000);
 
   it("maps the complete set and builds the same private stencils", async () => {
     const controller = new AbortController();

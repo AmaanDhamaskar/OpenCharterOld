@@ -7,8 +7,14 @@ import { describe, expect, it } from "vitest";
 import type { EnvelopePlan } from "../envelope-plan.ts";
 import { validateFieldSubmission } from "../field-submissions.ts";
 import { inspectorControlSet } from "./inspector-handoff-fixtures.ts";
+import { pdfProcessingLimits } from "./limits.ts";
 import type { OpenPdfRaster } from "./normalized-background.ts";
 import { freezeNormalizedPdfSet } from "./normalized-freeze.ts";
+import { pdfGeometryPixelsPerSet } from "./page-geometry.ts";
+import {
+  checkSigningFieldClearance,
+  type RenderUnmarkedSigningPage,
+} from "./signing-field-clearance.ts";
 import {
   buildSigningMarkStencils,
   preflightSigningMarkLayout,
@@ -18,27 +24,33 @@ import { admitPdfSourceSet } from "./source-admission.ts";
 const require = createRequire(import.meta.url);
 const writer: typeof CantooPdfLib = require("@cantoo/pdf-lib");
 
-const raster: OpenPdfRaster = async (source) => {
-  let index = 0;
-  return async () => {
-    const page = source.geometry.pages[index++];
-    if (!page) return undefined;
-    const observed = {
-      ...page,
-      documentId: source.documentId,
-      documentVersionId: source.documentVersionId,
-      pageNumber: index,
-      format: "rgb8" as const,
-      byteLength: page.pixels * 3,
-    };
-    return {
-      observed,
-      async rasterize(length) {
-        return { observed, rgb: new Uint8Array(length).fill(255) };
-      },
+type PixelEdit = (bytes: Uint8Array, page: number, width: number) => void;
+
+function makeRaster(edit?: PixelEdit): OpenPdfRaster {
+  return async (source) => {
+    let index = 0;
+    return async () => {
+      const page = source.geometry.pages[index++];
+      if (!page) return undefined;
+      const observed = {
+        ...page,
+        documentId: source.documentId,
+        documentVersionId: source.documentVersionId,
+        pageNumber: index,
+        format: "rgb8" as const,
+        byteLength: page.pixels * 3,
+      };
+      return {
+        observed,
+        async rasterize(length) {
+          const rgb = new Uint8Array(length).fill(255);
+          edit?.(rgb, observed.pageNumber, page.pixelWidth);
+          return { observed, rgb };
+        },
+      };
     };
   };
-};
+}
 
 function id(index: number) {
   return `ad940000-0000-4000-8000-${String(index).padStart(12, "0")}`;
@@ -48,6 +60,7 @@ async function fixture(
   routing: "serial" | "parallel",
   edit?: (fields: EnvelopePlan["fields"]) => void,
   signal?: AbortSignal,
+  raster = makeRaster(),
 ) {
   const { projection, review, sources } = inspectorControlSet({
     mode: "sealed",
@@ -519,4 +532,234 @@ describe("exact private signing mark stencils", () => {
       code: "review_mismatch",
     });
   });
+});
+
+const clearanceBudget = {
+  remainingSetBytes: pdfProcessingLimits.bytesPerSet,
+  remainingSetPages: pdfProcessingLimits.pagesPerSet,
+  remainingSetPixels: pdfGeometryPixelsPerSet,
+};
+
+type RenderRequest = Parameters<RenderUnmarkedSigningPage>[0];
+
+function whiteRender(request: RenderRequest) {
+  const { width, height } = request.page;
+  return {
+    request,
+    observed: { ...request.page },
+    rgba: new Uint8Array(4 * width * height).fill(255),
+  };
+}
+
+async function clearanceFixture(edit?: PixelEdit) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const { normalized, review } = await fixture(
+    "parallel",
+    undefined,
+    signal,
+    makeRaster(edit),
+  );
+  return { normalized, review, signal, budget: clearanceBudget, controller };
+}
+
+describe("exact private signing field clearance", () => {
+  it("checks all assignments in page order with an exact remaining budget", async () => {
+    const input = await clearanceFixture((rgb, page, width) => {
+      // The normalized page's first two fields abut in PDF points. Their
+      // fractional join leaves column 46 outside both whole-pixel rectangles.
+      if (page === 1 && width === 500) rgb[3 * (12 * width + 46)] = 254;
+    });
+    const { normalized } = input;
+    const pages = normalized.documents.flatMap(({ pages }) => pages);
+    const seen: RenderRequest[] = [];
+    const surfaces: Uint8Array[] = [];
+    const result = await checkSigningFieldClearance(
+      {
+        ...input,
+        budget: {
+          remainingSetBytes: normalized.totalBytes,
+          remainingSetPages: pages.length,
+          remainingSetPixels: pages.reduce(
+            (sum, page) => sum + 2 * page.pixelWidth * page.pixelHeight,
+            0,
+          ),
+        },
+      },
+      async (request, signal) => {
+        expect(signal).toBe(input.signal);
+        const { page } = request;
+        expect(page.dpi).toBe(144);
+        expect(request.pdf).toBe(
+          normalized.documents[page.documentSlot - 1].pdf,
+        );
+        const render = whiteRender(request);
+        if (page.documentSlot === 1 && page.pageNumber === 1) {
+          expect(page.heightMillionths).toBe(300_500_001);
+          render.rgba[4 * (12 * page.width + 46)] = 254;
+          // The raster has a partial last row and column outside the fields.
+          render.rgba[render.rgba.length - 4] = 254;
+        }
+        seen.push(request);
+        surfaces.push(render.rgba);
+        return render;
+      },
+    );
+    expect(result).toEqual({ success: true });
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(seen.map(({ page }) => [page.documentSlot, page.pageNumber])).toEqual([
+      [1, 1],
+      [1, 2],
+      [2, 1],
+    ]);
+    expect(new Set(seen.map(({ job }) => job)).size).toBe(1);
+    expect(surfaces.every((surface) => !surface.some(Boolean))).toBe(true);
+    expect(await checkSigningFieldClearance(input, async () => undefined))
+      .toEqual({ success: false, code: "review_mismatch" });
+  });
+
+  const edges = [
+    ["left", [161, 322], [160, 322]],
+    ["right", [239, 322], [240, 322]],
+    ["top", [190, 305], [190, 304]],
+    ["bottom", [190, 340], [190, 341]],
+  ] as const;
+
+  it.each(edges)(
+    "checks the exact %s boundary in both RGB and RGBA",
+    async (_side, inside, outside) => {
+      // Independent T85 vector for the initials on page 2: [161, 305, 240, 341).
+      for (const [x, y] of [inside, outside]) {
+        const reference = await clearanceFixture((bytes, page, width) => {
+          if (page === 2) bytes[3 * (y * width + x)] = 254;
+        });
+        const render = await clearanceFixture();
+        const expected =
+          x === inside[0] && y === inside[1]
+            ? { success: false, code: "background_not_white" }
+            : { success: true };
+
+        let calls = 0;
+        expect(
+          await checkSigningFieldClearance(reference, async (request) => {
+            calls++;
+            return whiteRender(request);
+          }),
+        ).toEqual(expected);
+        expect(calls).toBe(expected.success ? 3 : 1);
+
+        expect(
+          await checkSigningFieldClearance(render, async (request) => {
+            const result = whiteRender(request);
+            if (request.page.pageNumber === 2) {
+              result.rgba[4 * (y * request.page.width + x) + 2] = 254;
+            }
+            return result;
+          }),
+        ).toEqual(expected);
+      }
+    },
+  );
+
+  it.each([
+    ["another signer's signature", 50, 10],
+    ["optional text away from nominal ink", 48, 70],
+  ] as const)("rejects a colored pixel under %s", async (_field, x, y) => {
+    const input = await clearanceFixture();
+    expect(
+      await checkSigningFieldClearance(input, async (request) => {
+        const result = whiteRender(request);
+        result.rgba[4 * (y * request.page.width + x) + 1] = 190;
+        return result;
+      }),
+    ).toEqual({ success: false, code: "background_not_white" });
+  });
+
+  it.each(["missing", "changed page", "wrong dimensions", "extra", "duplicate", "alpha"] as const)(
+    "rejects a %s render observation after a valid page",
+    async (fault) => {
+      const input = await clearanceFixture();
+      let earlier: RenderRequest | undefined;
+      let calls = 0;
+      const result = await checkSigningFieldClearance(input, async (request) => {
+        calls++;
+        const rendered = whiteRender(request);
+        if (!earlier) {
+          earlier = request;
+          return rendered;
+        }
+        switch (fault) {
+          case "missing":
+            return undefined;
+          case "changed page":
+            rendered.observed.pageObjectNumber = 3;
+            break;
+          case "wrong dimensions":
+            rendered.observed.width += 1;
+            break;
+          case "extra":
+            return [rendered, rendered];
+          case "duplicate":
+            rendered.request = earlier;
+            break;
+          case "alpha":
+            rendered.rgba[rendered.rgba.length - 1] = 254;
+            break;
+        }
+        return rendered;
+      });
+      expect(result).toEqual({ success: false, code: "render_mismatch" });
+      expect(calls).toBe(2);
+    },
+  );
+
+  it("rejects a different job, unbound input, and exhausted budgets before render", async () => {
+    const input = await clearanceFixture();
+    let calls = 0;
+    const render: RenderUnmarkedSigningPage = async (request) => {
+      calls++;
+      return whiteRender(request);
+    };
+    for (const invalid of [
+      { ...input, signal: new AbortController().signal },
+      { ...input, normalized: { ...input.normalized } },
+      { ...input, review: structuredClone(input.review) },
+    ]) {
+      expect(await checkSigningFieldClearance(invalid, render)).toEqual({
+        success: false,
+        code: "review_mismatch",
+      });
+    }
+    for (const key of Object.keys(clearanceBudget)) {
+      expect(
+        await checkSigningFieldClearance(
+          { ...input, budget: { ...input.budget, [key]: 0 } },
+          render,
+        ),
+      ).toEqual({ success: false, code: "processing_limit" });
+    }
+    expect(calls).toBe(0);
+  });
+
+  it.each(["abort", "edit"] as const)(
+    "discards all evidence when the job receives an %s during render",
+    async (fault) => {
+      const input = await clearanceFixture();
+      let calls = 0;
+      const result = await checkSigningFieldClearance(input, async (request) => {
+        calls++;
+        await Promise.resolve();
+        if (calls === 3) {
+          if (fault === "abort") input.controller.abort();
+          else input.review.plan.fields[0].rect.width -= 1;
+        }
+        return whiteRender(request);
+      });
+      expect(calls).toBe(3);
+      expect(result).toEqual({
+        success: false,
+        code: fault === "abort" ? "processing_unavailable" : "review_mismatch",
+      });
+    },
+  );
 });

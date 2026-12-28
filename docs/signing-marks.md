@@ -137,11 +137,58 @@ discards the projection and clears any staged mask bytes. Failures contain
 only fixed codes. The caller invalidates the result on a later input edit,
 authorization change or cancellation.
 
-The separate background clearance check still applies to every field at plan
-review. The qualified renderer and actual displayed-page checks are mandatory
-before the applicable confirmation. This helper adds no dependencies or
-deployment settings. Its code and tests are AGPL-3.0-or-later. Hold the Spleen
-2.3.0 BSD-2-Clause notice with the distributions described above.
+The separate background clearance check applies to every field at plan review.
+The qualified renderer and actual displayed-page checks are mandatory before
+the applicable confirmation. Hold the Spleen 2.3.0 BSD-2-Clause notice with the
+distributions described above.
+
+### Private field clearance before plan approval
+
+[M4-T150](tasks/M4/M4-T150-signing-field-clearance.md) checks every planned
+field in both the exact normalized RGB background and the corresponding
+checked unmarked render. It uses T85's half-open whole-pixel rectangles and
+the T134 minimum layout. Optional fields and all signers' assignments receive
+the same check. Every RGB channel within a rectangle must be 255 in both
+sources, including in the padding and every corner. All render alpha samples
+must be 255 over the full page. Fractional slivers and pixels between abutting
+rectangles remain outside the clearance region. Clearance establishes that the
+planned regions can receive transparent black stencils without covering terms.
+
+The private standard worker or authorized sealed browser supplies the original
+checked review, an independently scoped T84 set or authenticated complete T145
+set and the same live job signal. The set holds the exact normalized PDF blobs
+and checked image stream spans in memory. The caller enforces current authority
+and invalidates the job on any edit, revocation, cancellation or deadline. Use
+a fresh authorized job for a retry. Keep all sealed inputs and rendering inside
+the authorized browser.
+
+The checked renderer adapter receives one immutable request for the exact
+unmarked PDF and page at 144 DPI. It independently verifies the artifact, mode,
+document slot and version, page number and object, physical box and raster
+dimensions in the qualified runtime. It attests that request with its measured
+page identity and transfers one tightly packed, top-down, opaque RGBA8 buffer
+owned by the job. Bind observations to the exact request and discard stale,
+missing, duplicate or extra observations. Release or clear all other adapter
+buffers, including untransferred output on abort. Use the qualification matrix
+below before integrating the pinned Poppler worker or restricted PDF.js browser
+lane. The renderer and isolation state must remain current for the full job.
+
+Supply the remaining byte, page and cumulative pixel budget from the same
+bounded job. Clearance preflights the set, charges both the RGB decode and
+render, and processes one page at a time. The bounded exact Flate decoder
+checks the normalized stream and clears its input and output buffers. RGBA
+custody ends after comparison on each page. The caller accounts for all other
+passes and renderer allocations under the job's memory and time ceilings.
+Success is a closed result after the complete set. Failures are fixed codes.
+Keep the result local to its current review and discard the job's retained
+blobs on teardown. This adds no dependencies, deployment settings or persisted
+evidence. The code and tests are AGPL-3.0-or-later.
+
+Marked render comparison, displayed-page verification, explicit consent,
+separate human decisions and current authority checks are required at their
+respective gates. Clearance applies to the plan's unmarked pages. Marked jobs
+must independently match the exact background and enforce the complete
+marked-pixel comparison below.
 
 ## Canonical drawing and evidence
 
