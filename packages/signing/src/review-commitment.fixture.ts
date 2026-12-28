@@ -2,6 +2,7 @@
 
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
+import { computeConsentCommitment } from "./consent-commitment.ts";
 import type { EnvelopePlan } from "./envelope-plan.ts";
 import { computeReviewCommitment } from "./review-commitment.ts";
 
@@ -193,6 +194,96 @@ export function fixture(
           access: row.access,
         })),
       },
+    },
+  };
+}
+
+export function linkedFixture(mode: "standard" | "sealed") {
+  const input = fixture(mode);
+  const { context, assignments } = input.assignment;
+  const approvalIdentity = {
+    companyId: context.companyId,
+    approvalId: id(120),
+    subjectId: id(121),
+    approvalRevisionId: id(122),
+    approvalRevisionNumber: 2,
+  };
+  const contacts = assignments.map((_, index) => ({
+    companyId: context.companyId,
+    personId: id(130 + index),
+    contactRecordId: id(140 + index),
+    contactRevisionId: id(150 + index),
+    evidenceVersionId: id(160 + index),
+    state: "active",
+  }));
+  const directors = contacts.map(
+    (
+      { personId, contactRecordId, contactRevisionId, evidenceVersionId },
+      index,
+    ) => ({
+      personId,
+      contactRecordId,
+      contactRevisionId,
+      evidenceVersionId,
+      assignmentId: assignments[index].assignmentId,
+      deliveryContactVersionId: assignments[index].contactVersionId,
+    }),
+  );
+  const requirements = {
+    ...approvalIdentity,
+    sourceMode: mode,
+    sourceCount: 2,
+    requiredDirectors: directors.map(({ personId }, index) => ({
+      personId,
+      appointmentId: id(170 + index),
+      appointmentUpdatedAt: instant,
+    })),
+  };
+  const sourceBindings = input.artifacts
+    .filter((row) => row.artifactPurpose !== "normalized-pdf")
+    .map((row) => ({
+      documentId: row.documentId,
+      documentVersionId: row.documentVersionId,
+      sourceMode: mode,
+      ...(mode === "sealed"
+        ? {
+            sealedUploadId: row.sealedUploadId,
+            sealedArtifactVersionId: row.ciphertextVersionId,
+            sealedContentBinding: row.frameSha256,
+          }
+        : {}),
+    }));
+  const computed = computeConsentCommitment({
+    ...requirements,
+    sources: sourceBindings,
+  });
+  if (!computed.success) {
+    throw new Error("Expected a valid synthetic consent fixture.");
+  }
+  input.terms.consentApprovalRevisionId = approvalIdentity.approvalRevisionId;
+  return {
+    ...input,
+    link: {
+      kind: "governance-consent",
+      binding: {
+        ...context,
+        ...approvalIdentity,
+        reviewer: authority(180),
+        directors,
+      },
+      approval: {
+        ...approvalIdentity,
+        state: "pending",
+        author: authority(190),
+        contentCommitment: computed.commitment,
+      },
+      requirements,
+      sources: sourceBindings.map((source) => ({
+        ...source,
+        companyId: context.companyId,
+        approvalRevisionId: approvalIdentity.approvalRevisionId,
+      })),
+      contacts,
     },
   };
 }

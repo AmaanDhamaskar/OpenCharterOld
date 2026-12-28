@@ -44,6 +44,39 @@ Every planned signer must be one of the two reviewed director assignments.
 Both modes retain their existing grant rules.
 [Document grants](signing-grants.md)
 
+## Protected roster check
+
+The private Node helper `checkProtectedDirectorRoster` composes T79, T15,
+T26 and T27 before an eligible operation. Pass the complete immutable review
+input, the separately loaded T04 review row and the following live projections
+from authorized reads under the same locks.
+
+| Projection | Content |
+| --- | --- |
+| `asOf` | The trusted civil date for the operation in the applicable time zone. |
+| `approval` | The current pending T52 approval in the T79 approval shape, including its exact revision ID and number, author grant and content commitment. |
+| `directors` | Each current appointment, independently resolved latest T51 contact and independently resolved eligible evidence version. The active contact includes its T26 key version and `wrappedContact`. The evidence projection carries its company and version IDs with `state: "eligible"` after the live evidence checks. |
+| `sources` | The complete eligible set, with each exact T65 source in the T79 source shape and `state: "eligible"` after current source checks. Sealed sources include the exact upload, artifact version and ciphertext binding. |
+| `delivery` | The independently resolved proposed delivery scope. Supply the company, envelope, review GUID and revision number, purpose, mode and both actual assignments. Each supplies `assignmentId`, `principalId`, `contactVersionId`, `serialSlot` and `wrappedDeliveryContact`. |
+
+Use the existing trusted key resolver for the exact T26 company and version
+and the scoped T15 delivery binding. The resolver retains ownership of the
+borrowed keys and clears caller-owned copies after the check. Resolve keys
+from trusted custody state. The T15 delivery port uses the key applicable to
+the exact immutable delivery wrapper, including after rotation. A permitted
+T26 re-encryption of the same authoritative revision can use a newer key
+version when identity, evidence and exact mailbox spelling still agree.
+
+The helper compares the live approval and sources with the verified
+Governance link. T79 verifies the historical contact identities and retains
+the exact reviewed delivery wrappers. T26 opens the current active records.
+T15 opens the actual proposed copies after an exact wrapper and assignment
+comparison, including the opaque principal, contact version and serial slot.
+T27 uses only the mailbox strings from those authenticated opens. The
+adapter canonicalizes UTC appointment versions to six fractional digits while
+preserving their full microsecond precision. The result is a private boolean
+verdict with a fixed rejection code and carries no reusable authority.
+
 ## Private service responsibilities
 
 - Derive the tenant and operation target from verified authority. Load the
@@ -70,15 +103,18 @@ Both modes retain their existing grant rules.
   also requires the two exact signature receipts and the applicable
   finalization evidence. [Signing lifecycle](signing.md#linked-governance-and-equity-records)
 
-The synthetic test fixture pairs two distinct directors with versioned
-contacts and two approved document versions. It exercises parallel and
+The synthetic tests open both protected contacts and delivery copies against
+a complete T79 review with two approved document versions. It exercises parallel and
 serial ordering in both modes, including an inclusive one-day term. Negative
 controls include a changed appointment, an officer, an unchanged address on
 a replacement contact, a changed source, substituted assignments and swapped
 mailboxes.
 
-The helper adds a comparison inside the signing package. Persistence,
-locking, auditing, delivery, signatures and closure belong to the private
-service. Use the existing company key configuration and the existing
+For each dispatch, the private service rechecks this two-director roster and
+independently authorizes the exact eligible assignment at the [delivery
+boundary](signing-delivery.md). Apply the current stage, send decision, expiry,
+revocation and dispatch checks. Only the one authorized address reaches mail
+transport. The service owns the scoped sensitive-access audits and the
+transaction that commits the effect. Use the existing company key configuration and the existing
 MIT-licensed Zod dependency. The helper and tests are AGPL-3.0-or-later.
 No dependencies or settings were added.

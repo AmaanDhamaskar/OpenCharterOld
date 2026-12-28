@@ -16,7 +16,7 @@ const idSchema = z
   .guid()
   .length(36)
   .refine((id) => id === id.toLowerCase());
-const civilDateSchema = z.iso
+export const directorCivilDateSchema = z.iso
   .date()
   .refine((date) => !date.startsWith("0000-"));
 const appointmentVersionSchema = z.iso
@@ -58,16 +58,17 @@ const reviewedDirectorSchema = requiredDirectorSchema.extend({
   contactRevisionId: idSchema,
   evidenceVersionId: idSchema,
 });
+export const directorAppointmentSchema = z.strictObject({
+  company_id: idSchema,
+  id: idSchema,
+  person_id: idSchema,
+  kind: z.literal("director"),
+  updated_at: appointmentVersionSchema,
+  starts_on: directorCivilDateSchema,
+  ends_on: directorCivilDateSchema.nullable(),
+});
 const authoritySchema = z.strictObject({
-  appointment: z.strictObject({
-    company_id: idSchema,
-    id: idSchema,
-    person_id: idSchema,
-    kind: z.literal("director"),
-    updated_at: appointmentVersionSchema,
-    starts_on: civilDateSchema,
-    ends_on: civilDateSchema.nullable(),
-  }),
+  appointment: directorAppointmentSchema,
   // T26 checks the runtime brand before any use of this object.
   contact: z.custom<AuthenticatedDirectorContact>(
     (value) => value !== null && typeof value === "object",
@@ -78,7 +79,7 @@ const approvedDocumentSchema = z.strictObject({
   documentVersionId: idSchema,
 });
 const inputSchema = z.strictObject({
-  asOf: civilDateSchema,
+  asOf: directorCivilDateSchema,
   approval: z.strictObject({
     ...approvalIdentity,
     status: z.literal("pending"),

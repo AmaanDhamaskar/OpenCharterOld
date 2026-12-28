@@ -17,7 +17,7 @@ const purpose = z.enum(["signing", "secure-send"]);
 const keyVersion = z.int().positive();
 const utc =
   /^(?!0000)(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(?:Z|\+00:00)$/u;
-const instant = z
+export const reviewInstantSchema = z
   .string()
   .max(32)
   .regex(utc)
@@ -48,13 +48,13 @@ const approvalIdentity = {
 const authority = z.strictObject({
   userId: id,
   membershipId: id,
-  membershipUpdatedAt: instant,
+  membershipUpdatedAt: reviewInstantSchema,
 });
 const digest = fixedByteViewSchema.refine((view) => view.byteLength === 32);
 const directors = {
   personId: id,
   appointmentId: id,
-  appointmentUpdatedAt: instant,
+  appointmentUpdatedAt: reviewInstantSchema,
 };
 const contact = {
   personId: id,
@@ -101,7 +101,7 @@ const retentionPolicy = z.strictObject({
 const termsSchema = z.strictObject({
   ...reviewScope,
   reviewer: authority,
-  expiresAt: instant,
+  expiresAt: reviewInstantSchema,
   disclosureVersion: z.literal(1),
   accessLoggingVersion: z.literal(1),
   electronicConsentVersion: z.literal(1).nullable(),
@@ -116,13 +116,13 @@ const linkedDirector = z.strictObject({
   deliveryContactVersionId: id,
 });
 const requiredDirector = z.strictObject(directors);
-const historicalContact = z.strictObject({
+export const historicalContactSchema = z.strictObject({
   companyId: id,
   ...contact,
   state: z.literal("active"),
 });
 
-const consentLink = z.strictObject({
+export const governanceConsentLinkSchema = z.strictObject({
   kind: z.literal("governance-consent"),
   binding: z.strictObject({
     ...reviewScope,
@@ -161,7 +161,7 @@ const consentLink = z.strictObject({
     )
     .min(1)
     .max(pdfProcessingLimits.documents),
-  contacts: z.tuple([historicalContact, historicalContact]),
+  contacts: z.tuple([historicalContactSchema, historicalContactSchema]),
 });
 
 export const projectionSchema = z.strictObject({
@@ -187,7 +187,7 @@ export const projectionSchema = z.strictObject({
     .max(2 * pdfProcessingLimits.documents),
   link: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("none") }),
-    consentLink,
+    governanceConsentLinkSchema,
   ]),
 });
 
@@ -206,7 +206,7 @@ export type ReviewScope = ReviewIdentity & {
   purpose: "signing" | "secure-send";
 };
 export type ApprovalIdentity = Pick<
-  z.output<typeof consentLink>["approval"],
+  z.output<typeof governanceConsentLinkSchema>["approval"],
   keyof typeof approvalIdentity
 >;
 
@@ -231,14 +231,19 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 export function snapshot(
   value: unknown,
   depth = 0,
-  budget = { remainingVisits: maxProjectionVisits },
+  budget: { remainingVisits: number; maxStringLength?: number } = {
+    remainingVisits: maxProjectionVisits,
+  },
 ): unknown {
   // Charge repeated visits as well as distinct values to bound aliased trees.
   budget.remainingVisits -= 1;
   if (depth > 8 || budget.remainingVisits < 0) {
     throw new Error("Invalid review projection.");
   }
-  if (typeof value === "string" && value.length <= 128) {
+  if (
+    typeof value === "string" &&
+    value.length <= (budget.maxStringLength ?? 128)
+  ) {
     return value;
   }
   if (
