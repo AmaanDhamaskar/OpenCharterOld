@@ -551,12 +551,15 @@ function whiteRender(request: RenderRequest) {
   };
 }
 
-async function clearanceFixture(edit?: PixelEdit) {
+async function clearanceFixture(
+  edit?: PixelEdit,
+  editFields?: (fields: EnvelopePlan["fields"]) => void,
+) {
   const controller = new AbortController();
   const { signal } = controller;
   const { normalized, review } = await fixture(
     "parallel",
-    undefined,
+    editFields,
     signal,
     makeRaster(edit),
   );
@@ -607,15 +610,19 @@ describe("exact private signing field clearance", () => {
     );
     expect(result).toEqual({ success: true });
     expect(Object.isFrozen(result)).toBe(true);
-    expect(seen.map(({ page }) => [page.documentSlot, page.pageNumber])).toEqual([
+    const order = seen.map(({ page }) => [page.documentSlot, page.pageNumber]);
+    expect(order).toEqual([
       [1, 1],
       [1, 2],
       [2, 1],
     ]);
     expect(new Set(seen.map(({ job }) => job)).size).toBe(1);
     expect(surfaces.every((surface) => !surface.some(Boolean))).toBe(true);
-    expect(await checkSigningFieldClearance(input, async () => undefined))
-      .toEqual({ success: false, code: "review_mismatch" });
+    const repeated = await checkSigningFieldClearance(
+      input,
+      async () => undefined,
+    );
+    expect(repeated).toEqual({ success: false, code: "review_mismatch" });
   });
 
   const edges = [
@@ -675,7 +682,27 @@ describe("exact private signing field clearance", () => {
     ).toEqual({ success: false, code: "background_not_white" });
   });
 
-  it.each(["missing", "changed page", "wrong dimensions", "extra", "duplicate", "alpha"] as const)(
+  it("checks overlapping assignments through the far edge of their union", async () => {
+    const input = await clearanceFixture(undefined, (fields) => {
+      fields[1].rect.x = 700;
+    });
+    expect(
+      await checkSigningFieldClearance(input, async (request) => {
+        const result = whiteRender(request);
+        result.rgba[4 * (10 * request.page.width + 75)] = 254;
+        return result;
+      }),
+    ).toEqual({ success: false, code: "background_not_white" });
+  });
+
+  it.each([
+    "missing",
+    "changed page",
+    "wrong dimensions",
+    "extra",
+    "duplicate",
+    "alpha",
+  ] as const)(
     "rejects a %s render observation after a valid page",
     async (fault) => {
       const input = await clearanceFixture();

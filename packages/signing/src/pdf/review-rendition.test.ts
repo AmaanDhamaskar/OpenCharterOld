@@ -202,7 +202,12 @@ async function reviewedRenditions(
         documentId: field.documentId,
         page: field.pageNumber,
         kind: field.kind,
-        rect: { x: field.x, y: field.y, width: field.width, height: field.height },
+        rect: {
+          x: field.x,
+          y: field.y,
+          width: field.width,
+          height: field.height,
+        },
       });
     }
   }
@@ -385,9 +390,10 @@ it("resolves sealed stencils and clearance without Node dependencies", async () 
     await vite.close();
   }
 
-  const urls = ["./signing-mark-stencils.ts", "./signing-field-clearance.ts"].map(
-    (path) => new URL(path, importer).href,
-  );
+  const urls = [
+    new URL("./signing-mark-stencils.ts", importer).href,
+    new URL("./signing-field-clearance.ts", importer).href,
+  ];
   execFileSync(process.execPath, [
     "--input-type=module",
     "--eval",

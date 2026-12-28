@@ -219,12 +219,13 @@ async function freezeBackground(
       throw new PdfNormalizedSetError("verification_failed");
     }
     active(signal);
+    const images = imageSpans.map(({ start, end }) =>
+      Object.freeze(pdf.slice(start, end)),
+    );
     return {
       pdf,
       pixels,
-      images: Object.freeze(
-        imageSpans.map(({ start, end }) => Object.freeze(pdf.slice(start, end))),
-      ),
+      images: Object.freeze(images),
       pages: Object.freeze(
         pages.map((page) => {
           const [, , widthMillionths, heightMillionths] =
