@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T142-signing-invitation-closure |
 | Base | milestone/M4 |
 | Depends on | T34, T77, T87, T88, T95, T98, T118, T124, T129, T132, T141 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Close the T129 preparation path atomically. Activation still requires the private service and audit transaction.
+
+- in_progress — Close the exact generation-one intent on issuance or terminal disposition. Check latest fence, current worker and time after waits in 05520.
