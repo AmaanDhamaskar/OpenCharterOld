@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T124-signing-invitation-intents |
 | Base | milestone/M4 |
 | Depends on | T09, T10, T34, T56, T77, T87, T88, T95, T98, T118 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #502 at fac1708. Hosted run 52202383134 passed. Independent review assigned. Review atomic intent creation, history, tenant isolation and shared lock order under T95 and T98.
 
 - in_review — APPROVE. Hosted run 52202383134 passed. Round 1 approved. Initial intents commit atomically with positive decisions. No dispatch authority. The consent link has a redundant unique index.
+
+- done — PR #502 squash-merged at b9f341b. Round 1 approved. Initial intents commit atomically with positive decisions. No dispatch authority. The consent link has a redundant unique index.
