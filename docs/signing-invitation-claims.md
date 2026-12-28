@@ -133,6 +133,71 @@ on another tenant's uncommitted command. It holds that transaction through
 the full lease window, rolls it back and verifies that the waiter rejects
 the expired claim and can retry the same command with a fresh lease.
 
+## Recording the first dispatch attempt
+
+T147 records one immutable T98 `attempted` marker per tenant and initial
+invitation intent. The globally unique dispatch UUID identifies one
+prospective invocation. The tenant-qualified T142 reference pins the exact
+closure command and T118 issuance ID. That immutable chain carries the
+generation-one intent, custody worker, claim command, fence and dispatch
+deadline. The marker stores opaque identifiers and a database timestamp.
+Its sole meaning is that the database committed an attempt marker.
+
+The private invoker operation matches the caller's complete tuple after
+locking the company in a separate Read Committed statement. T141 holds the
+exact authority rows, Auth accounts, review and assignment through commit.
+The insert requires a matching issued closure from an earlier committed
+transaction. At issuance, the database stamps the immutable closure with the
+full top-level transaction ID. The insert rejects evidence from its own
+transaction, including any released savepoint, and older closures that lack
+a stamp. The insert also verifies the newest claim and takes a conflicting
+lock on the exact T34 invitation. A separate read checks the current scope and
+requires an unconsumed, unsuperseded and unrevoked invitation. Trusted
+database time must be strictly before the finite deadline, which is bounded
+by the credential, review and lease deadlines and at most 30 seconds from
+issuance. The statement checks the deadline again after blocking uniqueness
+and foreign-key checks. A late insert rolls back with fixed T87 diagnostics.
+
+Every replay of the insert is rejected. Following an uncertain commit, a
+separately authorized lookup on a fresh qualified T88 primary session locks
+the same company and matches the original tuple, including generation and
+deadline. It returns the timestamp of the exact committed marker even after
+later invalidation. An absent or mismatched result stops the effect until
+the original outcome is resolved. A confirmed rollback permits an insert
+retry only after fresh authorization and eligibility checks.
+
+Before the first SMTP call, the service must independently authorize the
+workload and the exact operation under T88, qualify its T87 connection
+and diagnostic profile, and verify that the deployment and pinned T98 SMTP
+profile permit the effect. It must confirm the exact T142 issuance and T147
+commit, reconstruct the T79 review commitment, recheck current source
+versions and T16 document grants, and verify required T117 director mailbox
+provenance. Check the live assignment, stage, credential, claim, fence and
+authority again under the appropriate locks after uncertain-commit recovery.
+Only the original live worker with the exact in-memory custody and its
+unused one-time invocation slot can continue. Derive a conservative
+remaining window from trusted database time and the worker's monotonic
+clock, abort on expiry or loss of eligibility and release all database
+locks before invoking SMTP.
+
+The original invocation can provide a fixed T98 transport observation
+bound to its dispatch ID, generation and originating fence. Commit the
+observation, any substantiated relay acceptance receipt and the applicable
+journal event atomically in a separate authorized transaction. Unknown
+handoffs require reconciliation without another invocation. A verified SMTP
+acceptance attests relay acceptance only. Any current-state transition
+requires fresh live authority, and a successful provider result requires
+independent recovery of the committed acceptance receipt.
+
+The disposable PostgreSQL fixture exercises dispatch before and after
+issuance commits for signing and secure send, including nested
+subtransactions and role checks against populated tenants. The races
+confirm the contender's actual wait before releasing the blocker. One
+outlasts the dispatch deadline on a cross-company dispatch ID conflict.
+The other observes committed revocation after the invitation row lock
+releases.
+
+Both dispatch operations and the forced-RLS table remain private.
 This change adds no settings or dependencies and uses the repository's
 AGPL-3.0-or-later licence.
 

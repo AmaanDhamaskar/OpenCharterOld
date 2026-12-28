@@ -846,3 +846,83 @@ exception when sqlstate 'OC142' then
     'closure fixtures, credentials, probe trigger and temporary grants rolled back independently');
 end;
 $closure_fixture$;
+
+-- The disposable dispatch harness reuses these reviewed intent helpers.
+create function pg_temp.signing_dispatch_fixture(
+  p_company uuid, p_intent uuid, p_verifier text, p_outcome text default 'issued', p_with_deadline boolean default true
+)
+returns opencharter_private.signing_invitation_closures language plpgsql as $$
+declare
+  intent opencharter_private.signing_invitation_intents;
+  claim_command uuid := gen_random_uuid();
+  worker uuid := gen_random_uuid();
+  closure_command uuid := gen_random_uuid();
+  deadline timestamptz;
+  closure opencharter_private.signing_invitation_closures;
+begin
+  select * into strict intent from opencharter_private.signing_invitation_intents
+  where (company_id, operation_id) = (p_company, p_intent);
+  perform opencharter_private.append_signing_invitation_claim(p_company, p_intent, claim_command, worker, 1);
+  if p_outcome = 'issued' then
+    if p_with_deadline then
+      select lease_expires_at into strict deadline from opencharter_private.signing_invitation_claims
+      where (company_id, intent_operation_id, fence) = (p_company, p_intent, 1);
+    end if;
+    execute pg_temp.issue_signing_claim_sql(intent, claim_command, worker, closure_command, p_verifier,
+      date_trunc('milliseconds', clock_timestamp() + interval '20 minutes'), deadline);
+  else
+    perform opencharter_private.close_initial_signing_invitation_claim(
+      p_company, p_intent, claim_command, worker, 1, closure_command, p_outcome);
+  end if;
+  select * into strict closure from opencharter_private.signing_invitation_closures
+  where (company_id, intent_operation_id) = (p_company, p_intent);
+  return closure;
+end;
+$$;
+
+create function pg_temp.signing_dispatch_args(
+  p_closure opencharter_private.signing_invitation_closures, p_dispatch_id uuid, p_generation integer default 1
+)
+returns text language sql as $$
+  select format('%L, %L, %L, %L, %L, %L, %L, %L, %L, %L', p_closure.company_id, p_closure.intent_operation_id,
+    p_closure.closure_command_id, p_closure.issuance_id, p_closure.claim_command_id, p_closure.worker_instance_id,
+    p_closure.fence, p_generation, p_closure.dispatch_deadline, p_dispatch_id)
+$$;
+
+do $dispatch_metadata$
+declare
+  table_name constant text := 'opencharter_private.signing_invitation_dispatch_attempts';
+  stamp_signature constant text := 'opencharter_private.stamp_signing_invitation_issuance_transaction()';
+  db_role text;
+begin
+  perform pg_temp.assert_signing_claim((select relrowsecurity and relforcerowsecurity from pg_catalog.pg_class
+    where oid = table_name::regclass), 'dispatch RLS is enabled and forced');
+  perform pg_temp.assert_signing_claim((select count(*) = 4
+    and array_agg(p.polcmd::text order by p.polcmd) filter (
+      where p.polpermissive and p.polroles = array[0::oid]
+        and pg_get_expr(p.polqual, p.polrelid) is not distinct from
+          case when p.polcmd in ('d', 'r', 'w') then 'false' end
+        and pg_get_expr(p.polwithcheck, p.polrelid) is not distinct from
+          case when p.polcmd in ('a', 'w') then 'false' end
+    ) = array['a', 'd', 'r', 'w']
+    from pg_catalog.pg_policy as p where p.polrelid = table_name::regclass),
+    'dispatch policies explicitly deny all four operations');
+  perform pg_temp.assert_signing_claim((select count(*) = 2 from pg_catalog.pg_trigger
+    where tgrelid = table_name::regclass and tgenabled = 'A' and not tgisinternal and tgqual is null and tgnargs = 0
+      and tgfoid = 'opencharter_private.reject_history_mutation()'::regprocedure
+      and ((tgname = 'signing_invitation_dispatch_keep_history' and tgtype = 1 + 2 + 8 + 16)
+        or (tgname = 'signing_invitation_dispatch_keep_history_on_truncate' and tgtype = 2 + 32))),
+    'dispatch history guards cover row changes and whole-table removal');
+
+  perform pg_temp.assert_signing_claim((select count(*) = 1 from pg_catalog.pg_trigger
+    where tgrelid = 'opencharter_private.signing_invitation_closures'::regclass
+      and tgname = 'signing_invitation_closures_stamp_transaction'
+      and tgenabled = 'A' and not tgisinternal and tgqual is null and tgnargs = 0
+      and tgfoid = stamp_signature::regprocedure and tgtype = 1 + 2 + 4),
+    'every closure insert records trusted issuance transaction evidence');
+  foreach db_role in array array['anon', 'authenticated', 'service_role', 'authenticator'] loop
+    perform pg_temp.assert_signing_claim(not has_function_privilege(db_role, stamp_signature, 'EXECUTE'),
+      db_role || ' has no effective issuance stamp privilege');
+  end loop;
+end;
+$dispatch_metadata$;
