@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { types } from "node:util";
 import { z } from "zod";
 import { envelopePlanLimits } from "./envelope-plan.ts";
 import {
+  isRecord,
+  readData,
   sameScope,
   snapshot,
   storedReviewSchema,
@@ -15,7 +18,10 @@ const id = storedReviewSchema.shape.companyId;
 const receiptScope = {
   ...storedReviewSchema.shape,
   purpose: z.literal("signing"),
-  reviewCommitment: z.string().length(64).regex(/^[0-9a-f]{64}$/),
+  reviewCommitment: z
+    .string()
+    .length(64)
+    .regex(/^[0-9a-f]{64}$/),
   assignmentId: id,
   signerPrincipalId: id,
   contactVersionId: id,
@@ -42,12 +48,10 @@ const historySchema = z.strictObject({
   journalCount: z.int().min(0).max(maxJournalSequence),
   signatures: z.array(factSchema).max(envelopePlanLimits.recipients),
 });
-const historyVisits =
+const factVisits =
   3 +
-  envelopePlanLimits.recipients *
-    (3 +
-      Object.keys(signatureSchema.shape).length +
-      Object.keys(consentSchema.shape).length);
+  Object.keys(signatureSchema.shape).length +
+  Object.keys(consentSchema.shape).length;
 
 type History = z.output<typeof historySchema>;
 type Receipt = History["signatures"][number]["signature" | "consent"];
@@ -83,9 +87,28 @@ const invalidHistory = Object.freeze({
 
 function readHistory(input: unknown): History | undefined {
   try {
-    return historySchema.parse(
-      snapshot(input, 0, { remainingVisits: historyVisits }),
-    );
+    if (!isRecord(input) || Reflect.ownKeys(input).length !== 2) {
+      return undefined;
+    }
+    const signatures = readData(input, "signatures");
+    if (
+      types.isProxy(signatures) ||
+      !Array.isArray(signatures) ||
+      Object.getPrototypeOf(signatures) !== Array.prototype ||
+      signatures.length > envelopePlanLimits.recipients ||
+      Reflect.ownKeys(signatures).length !== signatures.length + 1
+    ) {
+      return undefined;
+    }
+    // The shared review snapshotter bounds arrays by the PDF limit.
+    return historySchema.parse({
+      journalCount: snapshot(readData(input, "journalCount")),
+      signatures: Array.from({ length: signatures.length }, (_, index) =>
+        snapshot(readData(signatures, String(index)), 0, {
+          remainingVisits: factVisits,
+        }),
+      ),
+    });
   } catch {
     return undefined;
   }
