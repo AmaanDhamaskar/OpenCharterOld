@@ -84,6 +84,13 @@ so agreement cannot trim an uncertain edge into an authorization window.
 A decision window is the two canonical UTC millisecond strings from the independently verified
 owner record. Convert them exactly to nanoseconds. For private use, supply the exact qualified
 leaf-to-root certificate path as one to eight validity windows in integer UTC epoch seconds.
+Certificate starts can range from `0000-01-01T00:00:00Z` (`-62167219200` seconds) through
+`9999-12-31T23:59:59Z` (`253402300799` seconds), the four-digit year range supported by the
+[pinned OpenSSL ASN.1 time parser](https://github.com/openssl/openssl/blob/openssl-3.5.10/doc/man3/ASN1_TIME_set.pod).
+In the proleptic Gregorian calendar, the lower bound is 719,528 days before the Unix epoch
+and the upper bound is one second before the start of year 10000. Certificate expiries,
+clock readings and owner decision times remain nonnegative.
+
 The integration must bind the windows to the verified certificate set and supply every path
 member. Require each closed uncertainty interval, both at capture and at comparison, to fit
 inside the decision window and all certificate windows. Starts are inclusive and expiry is

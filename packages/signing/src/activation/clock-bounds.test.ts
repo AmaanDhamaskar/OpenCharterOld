@@ -537,6 +537,35 @@ describe("clock comparison before private use", () => {
     }
   });
 
+  it("accepts qualified chain members with pre-epoch validity starts", () => {
+    const certificateChain = (notBeforeSeconds: bigint) => [
+      chain[0],
+      { ...chain[1], notBeforeSeconds },
+      chain[2],
+    ];
+    const compared = start + 1_015n;
+    const expected = { earliestUtcNs: compared, latestUtcNs: compared };
+
+    for (const notBeforeSeconds of [-1n, -62_167_219_200n]) {
+      expect(
+        checkIssuerClocks(
+          comparisonPolicy,
+          evidence(),
+          decision,
+          certificateChain(notBeforeSeconds),
+        ),
+      ).toEqual({ service: expected, issuer: expected });
+    }
+    expect(() =>
+      checkIssuerClocks(
+        comparisonPolicy,
+        evidence(),
+        decision,
+        certificateChain(-62_167_219_201n),
+      ),
+    ).toThrow(new Error(denied));
+  });
+
   it("checks every certificate through comparison", () => {
     const broadDecision = { ...decision, notAfterMs: "1800000030000" };
     const chainExpiry = (startSeconds + 20n) * second;

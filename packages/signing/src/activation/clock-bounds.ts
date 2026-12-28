@@ -8,6 +8,7 @@ const nsPerMillisecond = 1_000_000n;
 const maxUtcNs = 253_402_300_800n * nsPerSecond - 1n;
 const maxElapsedNs = (1n << 64n) - 1n;
 const maxUtcSeconds = maxUtcNs / nsPerSecond;
+const minCertificateStartSeconds = -62_167_219_200n; // 0000-01-01T00:00:00Z
 const maxDriftPpb = rateDenominator - 1n;
 const maxCertificateWindows = 8;
 
@@ -82,7 +83,10 @@ const utcSeconds = z.bigint().min(0n).max(maxUtcSeconds);
 const certificateWindowsSchema = z
   .array(
     z.strictObject({
-      notBeforeSeconds: utcSeconds,
+      notBeforeSeconds: z
+        .bigint()
+        .min(minCertificateStartSeconds)
+        .max(maxUtcSeconds),
       notAfterSeconds: utcSeconds,
     }),
   )
