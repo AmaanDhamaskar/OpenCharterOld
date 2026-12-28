@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #548 at 679d44f. Hosted run 52392464273 passed. Independent review assigned. Round 1 checks the exact T98 callback and cancellation on the supported client. No signing email enabled.
 
 - changes_requested — Round 1 on PR #548. Round 1 requires ordering the login acknowledgment after the actual command on the verified connection and validating the boundaries with Zod.
+
+- changes_requested — Fix 1 assigned at 679d44f. Require a per-connection write observation before accepting completion and parse bounded safe projections with Zod. No live transport.
