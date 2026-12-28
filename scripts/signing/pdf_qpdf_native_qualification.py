@@ -86,13 +86,12 @@ def stage_headers(tarball, work):
                 "Unexpected qpdf source archive inventory.",
             )
             seen.add(parts)
-            if len(parts) != 4 or parts[1:3] != ("include", "qpdf"):
+            if (
+                len(parts) != 4 or parts[1:3] != ("include", "qpdf")
+                or not re.fullmatch(r"[A-Za-z0-9_-]+\.(?:h|hh)", parts[3])
+            ):
                 continue
-            require(
-                re.fullmatch(r"[A-Za-z0-9_-]+\.(?:h|hh)", parts[3]) and entry.isfile()
-                and 0 < entry.size <= MIB,
-                "Unexpected qpdf public header member.",
-            )
+            require(entry.isfile() and 0 < entry.size <= MIB, "Unexpected qpdf public header type or size.")
             with archive.extractfile(entry) as reader:
                 (directory / parts[3]).write_bytes(reader.read())
     require(
