@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T89-signing-grant-contract |
 | Base | milestone/M4 |
-| Depends on | T11, T16, T27, T52, T66 |
+| Depends on | T11, T16, T27, T52, T66, T79, T88, T95 |
 | Requirements | SIG-1, SIG-4, SIG-5, SIG-7, SIG-8 |
 | Security-sensitive | yes |
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Define exact grant evidence and proposal links before extending the review digest.
+
+- todo — Trace T79 and the approved delivery decision through both handoffs.

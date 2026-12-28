@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T44-address-provenance |
 | Base | milestone/M4 |
-| Depends on | T15 |
+| Depends on | T15, T43, T109 |
 | Requirements | SIG-3, SIG-5, SIG-7, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -28,7 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Document and implement a narrow contract for independently authenticated transport observations. A direct connection uses only the actual peer. A configured trusted ingress must be authenticated independently and replace inbound forwarding values with one observed bare address. Ignore untrusted forwarded claims. Represent absent, ambiguous, unauthenticated or unsupported observations as unavailable with a null address. Document how deployments without verified peer information, including platform requests without a trusted ingress, use the unavailable path.
+- [ ] Apply the first-ingress, authenticated broker and private worker boundaries from docs/signing-deployment.md. Document and implement a narrow contract for independently authenticated transport observations. A direct connection uses only the actual peer. A configured trusted ingress must be authenticated independently and replace inbound forwarding values with one observed bare address. Ignore untrusted forwarded claims. Represent absent, ambiguous, unauthenticated or unsupported observations as unavailable with a null address. Document how deployments without verified peer information, including platform requests without a trusted ingress, use the unavailable path.
 - [ ] Use strict bounded validation. Emit only the T15 signing-evidence projection with exact provenance. Keep headers, IPs and metadata out of diagnostics. No guest, model or analytics fields can establish proxy authority. Respect both signing modes, the pre-consent notice, restricted access audits and retention requirements.
 - [ ] Exercise direct and trusted proxy controls with IPv4 and IPv6, forged claims, duplicate or combined headers, invalid and oversize values, port or zone suffixes and missing information. Show round trips through the existing protected metadata helper with synthetic values.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Choose signing evidence independently from optional viewer tracking.
+
+- todo — Bind evidence to the first trusted ingress under T109 and preserve T43 unavailability.
