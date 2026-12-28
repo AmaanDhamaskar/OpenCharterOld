@@ -605,6 +605,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T130](M4/M4-T130-pdf-reopen-background.md) | Reopen a persisted normalized PDF under the closed background profile | todo | `task/M4-T130-pdf-reopen-background` | 0 | Reopen persisted renditions before implementing later preview and candidate verification. |
 | [M4-T131](M4/M4-T131-pdf-inspector-release-path.md) | Choose a supported PDF inspection path for standard signing | todo | `task/M4-T131-pdf-inspector-release-path` | 0 | The 2026-12-28 advisory check in run 52209705456 still lists no fixed Pillow version. Establish a supported route to standard PDF release. |
 | [M4-T132](M4/M4-T132-signing-owner-rls.md) | Enforce row security for owners of existing signing tables | todo | `task/M4-T132-signing-owner-rls` | 0 | The inventory at ff34dcb found 21 tables predating T88 owner enforcement. Apply it after T129 and before private lane access. |
+| [M4-T133](M4/M4-T133-signing-glyph-table.md) | Generate and check the fixed signing glyph table | todo | `task/M4-T133-signing-glyph-table` | 0 | Acquire only the exact T86 release and notice, then prove the offline derivation. |
+| [M4-T134](M4/M4-T134-signing-mark-stencils.md) | Build exact mark stencils from the reviewed draft | todo | `task/M4-T134-signing-mark-stencils` | 0 | Build the approved appearance grammar before writing any page or transferring any private evidence. |
 
 ## Local verification environment
 
