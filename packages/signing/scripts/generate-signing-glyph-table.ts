@@ -2,10 +2,15 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const sourceDirectory = new URL("../third-party/spleen/", import.meta.url);
-const output = new URL("../src/pdf/signing-glyph-table.generated.ts", import.meta.url);
+const output = new URL(
+  "../src/pdf/signing-glyph-table.generated.ts",
+  import.meta.url,
+);
 const bdfName = "spleen-12x24.bdf";
-const bdfSha256 = "79277299aef20f21d440aa34b989610d6500212f5690abe55dbc692416676a6f";
-const noticeSha256 = "f33fe8679d5b2abecc4f1313ce6c6bfa58262964de5f7bca146596a7318047af";
+const sha256 = {
+  bdf: "79277299aef20f21d440aa34b989610d6500212f5690abe55dbc692416676a6f",
+  notice: "f33fe8679d5b2abecc4f1313ce6c6bfa58262964de5f7bca146596a7318047af",
+};
 const glyphCount = 189;
 const rowCount = 24;
 
@@ -21,29 +26,32 @@ function readGlyphs(bdf: string): Map<number, string> {
   const lines = bdf.split("\n");
   let cursor = 0;
 
-  function expectLine(expected: string): void {
-    if (lines[cursor++] !== expected) throw new Error(`Expected BDF ${expected}.`);
+  function expect(expected: string): void {
+    if (lines[cursor++] !== expected) {
+      throw new Error(`Expected BDF ${expected}.`);
+    }
   }
 
   function readCount(keyword: string): number {
     const line = lines[cursor++];
     const count = Number(line?.slice(keyword.length + 1));
-    if (!Number.isSafeInteger(count) || count < 0 || line !== `${keyword} ${count}`) {
+    const canonical = line === `${keyword} ${count}`;
+    if (!canonical || !Number.isSafeInteger(count) || count < 0) {
       throw new Error(`Invalid BDF ${keyword} count.`);
     }
     return count;
   }
 
-  expectLine("STARTFONT 2.1");
+  expect("STARTFONT 2.1");
   while (lines[cursor]?.startsWith("COMMENT ")) cursor++;
-  expectLine("FONT -misc-spleen-medium-r-normal--24-240-72-72-C-120-ISO10646-1");
-  expectLine("SIZE 24 72 72");
-  expectLine("FONTBOUNDINGBOX 12 24 0 -5");
+  expect("FONT -misc-spleen-medium-r-normal--24-240-72-72-C-120-ISO10646-1");
+  expect("SIZE 24 72 72");
+  expect("FONTBOUNDINGBOX 12 24 0 -5");
 
   const propertyCount = readCount("STARTPROPERTIES");
   const properties = lines.slice(cursor, cursor + propertyCount);
   cursor += propertyCount;
-  expectLine("ENDPROPERTIES");
+  expect("ENDPROPERTIES");
   for (const [name, value] of [
     ["FONT_VERSION", '"2.3.0"'],
     ["CHARSET_REGISTRY", '"ISO10646"'],
@@ -79,20 +87,21 @@ function readGlyphs(bdf: string): Map<number, string> {
     }
     if (encodings.has(codePoint)) throw new Error("Duplicate BDF ENCODING.");
     encodings.add(codePoint);
-    expectLine("SWIDTH 500 0");
-    expectLine("DWIDTH 12 0");
-    expectLine("BBX 12 24 0 -5");
-    expectLine("BITMAP");
+    expect("SWIDTH 500 0");
+    expect("DWIDTH 12 0");
+    expect("BBX 12 24 0 -5");
+    expect("BITMAP");
 
     const rows = lines.slice(cursor, cursor + rowCount);
     cursor += rowCount;
-    if (rows.length !== rowCount || rows.some((row) => !/^[0-9A-F]{4}$/.test(row))) {
+    const invalidRows = rows.some((row) => !/^[0-9A-F]{4}$/.test(row));
+    if (rows.length !== rowCount || invalidRows) {
       throw new Error("Invalid BDF bitmap row.");
     }
     if (rows.some((row) => !row.endsWith("0"))) {
       throw new Error("Nonzero BDF bitmap padding.");
     }
-    expectLine("ENDCHAR");
+    expect("ENDCHAR");
     if (!isSupported(codePoint)) continue;
 
     const inkRows = rows.filter((row) => row !== "0000").length;
@@ -110,7 +119,7 @@ function readGlyphs(bdf: string): Map<number, string> {
     bitmaps.add(bitmap);
     glyphs.set(codePoint, bitmap);
   }
-  expectLine("ENDFONT");
+  expect("ENDFONT");
   if (lines[cursor] !== "" || cursor + 1 !== lines.length) {
     throw new Error("Unexpected data after BDF ENDFONT.");
   }
@@ -137,27 +146,30 @@ export function renderSigningGlyphTable(bdf: string, notice: string): string {
     ...entries,
     "};",
     "",
-    "export function getPackedSigningGlyphRows(codePoint: number): string | undefined {",
+    "export function packedGlyphRows(codePoint: number): string | undefined {",
     "  return Object.hasOwn(glyphRows, codePoint) ? glyphRows[codePoint] : undefined;",
     "}",
     "",
   ].join("\n");
 }
 
-function checkInput(bytes: Buffer, sha256: string, name: string): void {
-  if (createHash("sha256").update(bytes).digest("hex") !== sha256) {
+function checkInput(bytes: Buffer, expectedDigest: string, name: string): void {
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  if (digest !== expectedDigest) {
     throw new Error(`Unexpected SHA-256 for Spleen ${name}.`);
   }
 }
 
 export function generateSigningGlyphTable(bdf: Buffer, notice: Buffer): string {
-  checkInput(bdf, bdfSha256, bdfName);
-  checkInput(notice, noticeSha256, "LICENSE");
+  checkInput(bdf, sha256.bdf, bdfName);
+  checkInput(notice, sha256.notice, "LICENSE");
   return renderSigningGlyphTable(bdf.toString("utf8"), notice.toString("utf8"));
 }
 
 export function checkSigningGlyphTable(actual: string, expected: string): void {
-  if (actual !== expected) throw new Error("Generated signing glyph table is out of date.");
+  if (actual !== expected) {
+    throw new Error("Generated signing glyph table is out of date.");
+  }
 }
 
 if (import.meta.main) {

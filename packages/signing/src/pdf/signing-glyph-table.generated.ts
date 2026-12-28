@@ -222,6 +222,6 @@ const glyphRows: Readonly<Partial<Record<number, string>>> = {
   255: "AAAAAAAAMMAwwAAAAAAAAGBgYGBgYGBgYGBgYGBgYGBgYDBgH+AAYABgAGAAwH+A",
 };
 
-export function getPackedSigningGlyphRows(codePoint) | undefined {
+export function packedGlyphRows(codePoint: number): string | undefined {
   return Object.hasOwn(glyphRows, codePoint) ? glyphRows[codePoint] : undefined;
 }

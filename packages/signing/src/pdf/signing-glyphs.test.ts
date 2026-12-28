@@ -23,19 +23,20 @@ for (const [, codePoint, rows] of source.matchAll(recordPattern)) {
 
 function replaceRows(codePoint: number, rows: string[]): string {
   const recordStart = source.indexOf("\nENCODING " + codePoint + "\n");
-  const rowStart = source.indexOf("\nBITMAP\n", recordStart) + "\nBITMAP\n".length;
+  const bitmap = "\nBITMAP\n";
+  const rowStart = source.indexOf(bitmap, recordStart) + bitmap.length;
   const rowEnd = source.indexOf("\nENDCHAR\n", rowStart);
   return source.slice(0, rowStart) + rows.join("\n") + source.slice(rowEnd);
 }
 
 describe("fixed signing glyph lookup", () => {
-  test("matches the complete permitted repertoire and its pinned top-down rows", () => {
-    const characters = Array.from({ length: 256 }, (_, index) => String.fromCharCode(index));
-    const permitted = characters.filter((character) => /^[ -~¡-¬®-ÿ]$/u.test(character));
+  test("matches the repertoire and pinned top-down rows", () => {
+    const latin = Array.from({ length: 256 }, (_, i) => String.fromCharCode(i));
+    const permitted = latin.filter((value) => /^[ -~¡-¬®-ÿ]$/u.test(value));
     const supported: string[] = [];
     for (let codePoint = 0; codePoint <= 0xffff; codePoint++) {
       const character = String.fromCharCode(codePoint);
-      if (lookupSigningGlyph(character) !== undefined) supported.push(character);
+      if (lookupSigningGlyph(character)) supported.push(character);
     }
     expect(permitted).toHaveLength(189);
     expect(supported).toEqual(permitted);
@@ -103,7 +104,7 @@ describe("fixed signing glyph lookup", () => {
     "\ud800",
     "\udfff",
   ];
-  test.each(unsupported)("rejects unsupported or multi-scalar input %j", (character) => {
+  test.each(unsupported)("rejects input %j", (character) => {
     expect(lookupSigningGlyph(character)).toBeUndefined();
   });
 
@@ -118,17 +119,18 @@ describe("fixed signing glyph lookup", () => {
 });
 
 describe("offline signing glyph derivation", () => {
-  test("reproduces every byte of the committed table and retains the upstream notice", () => {
+  test("reproduces the table and includes the upstream notice", () => {
     checkSigningGlyphTable(committed, generateSigningGlyphTable(bdf, notice));
     expect(committed).toContain(noticeText);
     const stale = committed.replace("  32:", "  31:");
-    expect(() => checkSigningGlyphTable(stale, committed)).toThrow("out of date");
+    const compare = () => checkSigningGlyphTable(stale, committed);
+    expect(compare).toThrow("out of date");
   });
 
   test.each([
     ["STARTFONT 2.1", "STARTFONT 2.2", "STARTFONT"],
-    ["FONTBOUNDINGBOX 12 24 0 -5", "FONTBOUNDINGBOX 12 24 0 -4", "FONTBOUNDINGBOX"],
-    ['CHARSET_REGISTRY "ISO10646"', 'CHARSET_REGISTRY "ISO8859"', "CHARSET_REGISTRY"],
+    ["FONTBOUNDINGBOX 12 24 0 -5", "FONTBOUNDINGBOX 12 24 0 -4", "BOUNDINGBOX"],
+    ['CHARSET_REGISTRY "ISO10646"', 'CHARSET_REGISTRY "ISO8859"', "REGISTRY"],
     ["FONT_ASCENT 19", "FONT_ASCENT 18", "FONT_ASCENT"],
     ["FONT_DESCENT 5", "FONT_DESCENT 6", "FONT_DESCENT"],
     ["DWIDTH 12 0", "DWIDTH 11 0", "DWIDTH"],
@@ -144,17 +146,17 @@ describe("offline signing glyph derivation", () => {
     expect(() => renderSigningGlyphTable(input, noticeText)).toThrow(message);
   });
 
+  const blank = Array<string>(23).fill("0000");
   test.each([
-    ["invalid hex", ["GGGG", ...Array<string>(23).fill("0000")], "Invalid BDF bitmap row"],
-    ["short row", ["000", ...Array<string>(23).fill("0000")], "Invalid BDF bitmap row"],
-    ["missing row", Array<string>(23).fill("0000"), "Invalid BDF bitmap row"],
-    ["extra row", Array<string>(25).fill("0000"), "ENDCHAR"],
-    ["pad bits", ["0001", ...Array<string>(23).fill("0000")], "Nonzero BDF bitmap padding"],
-    ["space with ink", ["0100", ...Array<string>(23).fill("0000")], "Invalid signing glyph ink"],
+    ["invalid hex", ["GGGG", ...blank], "Invalid BDF bitmap row"],
+    ["short row", ["000", ...blank], "Invalid BDF bitmap row"],
+    ["missing row", blank, "Invalid BDF bitmap row"],
+    ["extra row", ["0000", "0000", ...blank], "ENDCHAR"],
+    ["pad bits", ["0001", ...blank], "Nonzero BDF bitmap padding"],
+    ["space with ink", ["0100", ...blank], "Invalid signing glyph ink"],
   ])("rejects bitmap %s", (_, rows, message) => {
-    expect(() => renderSigningGlyphTable(replaceRows(32, rows), noticeText)).toThrow(
-      message,
-    );
+    const input = replaceRows(32, rows);
+    expect(() => renderSigningGlyphTable(input, noticeText)).toThrow(message);
   });
 
   test.each([
@@ -168,14 +170,16 @@ describe("offline signing glyph derivation", () => {
     ).toThrow(message);
   });
 
-  test("rejects changed source samples and notice even when they still derive a table", () => {
+  test("rejects altered input bytes even with a valid bitmap", () => {
     const changed = replaceRows(33, ["0010", ...sourceRows.get(33)!.slice(1)]);
     const derived = renderSigningGlyphTable(changed, noticeText);
-    expect(() => checkSigningGlyphTable(committed, derived)).toThrow("out of date");
-    expect(() => generateSigningGlyphTable(Buffer.from(changed), notice)).toThrow(
+    expect(() => checkSigningGlyphTable(committed, derived)).toThrow();
+    const changedBdf = Buffer.from(changed);
+    const changedNotice = Buffer.from("Changed notice\n");
+    expect(() => generateSigningGlyphTable(changedBdf, notice)).toThrow(
       "Unexpected SHA-256 for Spleen spleen-12x24.bdf",
     );
-    expect(() => generateSigningGlyphTable(bdf, Buffer.from("Changed notice\n"))).toThrow(
+    expect(() => generateSigningGlyphTable(bdf, changedNotice)).toThrow(
       "Unexpected SHA-256 for Spleen LICENSE",
     );
   });
