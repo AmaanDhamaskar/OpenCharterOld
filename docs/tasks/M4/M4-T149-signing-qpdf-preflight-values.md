@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T149-signing-qpdf-preflight-values |
 | Base | milestone/M4 |
 | Depends on | T61, T75, T94, T99, T131, T139, T146 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #544 at 71a970c. Hosted run 52375285633 passed. Independent review assigned. Round 1 checks exact string bytes, ordered layout evidence, bounds and both native inspector lanes.
 
 - in_review — APPROVE. Hosted run 52375285633 passed. Round 1 approved. The private projection preserves exact strings and slot evidence. Both inspector jobs passed independent reruns with the staging denial intact.
+
+- done — PR #544 squash-merged at 8e58055. Round 1 approved. The private projection preserves exact strings and slot evidence. Both inspector jobs passed independent reruns with the staging denial intact.
