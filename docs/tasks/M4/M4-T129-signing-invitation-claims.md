@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at afe57e3. Address all three findings, including a two-session check in the isolated disposable database and the linked approval fixture.
 
 - in_review — PR #511 at d95865f. Hosted run 52231767958 passed. Independent review assigned. Review the assignment lock, linked grant and account checks, statement deadline and two-session rollback proof.
+
+- in_review — APPROVE. Hosted run 52231767958 passed. Round 2 approved. The two-session test proved expiry after a blocking wait. Linked consent, assignment locking and command reuse passed.
