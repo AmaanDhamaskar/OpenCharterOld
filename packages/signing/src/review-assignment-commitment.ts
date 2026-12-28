@@ -429,10 +429,12 @@ export function readReviewAssignmentProjection(input: unknown) {
       ) {
         return {
           context,
+          routing: checked.review.plan.routing,
           documents: projection.documents,
           assignments: projection.assignments.map(
-            ({ assignmentId, contactVersionId, role }) => ({
+            ({ assignmentId, principalId, contactVersionId, role }) => ({
               assignmentId,
+              principalId,
               contactVersionId,
               role,
             }),

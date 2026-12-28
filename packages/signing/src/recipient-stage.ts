@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { z } from "zod";
+import { envelopePlanLimits } from "./envelope-plan.ts";
+import {
+  sameScope,
+  snapshot,
+  storedReviewSchema,
+  type ReviewScope,
+} from "./review-commitment-projections.ts";
+import { readVerifiedReviewProjection } from "./review-commitment.ts";
+
+const maxJournalSequence = 2_147_483_647;
+const id = storedReviewSchema.shape.companyId;
+const receiptScope = {
+  ...storedReviewSchema.shape,
+  purpose: z.literal("signing"),
+  reviewCommitment: z.string().length(64).regex(/^[0-9a-f]{64}$/),
+  assignmentId: id,
+  signerPrincipalId: id,
+  contactVersionId: id,
+  receiptId: id,
+  evidenceId: id,
+  sequence: z.int().min(1).max(maxJournalSequence),
+};
+const signatureSchema = z.strictObject({
+  ...receiptScope,
+  type: z.literal("signed"),
+  consentReceiptId: id,
+  consentEvidenceId: id,
+});
+const consentSchema = z.strictObject({
+  ...receiptScope,
+  type: z.literal("consented"),
+  consentVersion: z.literal(1),
+});
+const factSchema = z.strictObject({
+  signature: signatureSchema,
+  consent: consentSchema,
+});
+const historySchema = z.strictObject({
+  journalCount: z.int().min(0).max(maxJournalSequence),
+  signatures: z.array(factSchema).max(envelopePlanLimits.recipients),
+});
+const historyVisits =
+  3 +
+  envelopePlanLimits.recipients *
+    (3 +
+      Object.keys(signatureSchema.shape).length +
+      Object.keys(consentSchema.shape).length);
+
+type History = z.output<typeof historySchema>;
+type Receipt = History["signatures"][number]["signature" | "consent"];
+type VerifiedReview = Extract<
+  ReturnType<typeof readVerifiedReviewProjection>,
+  { success: true }
+>["projection"];
+
+type StageResult = Readonly<
+  | {
+      success: true;
+      stage: "individual-signing";
+      eligibleAssignmentIds: readonly string[];
+    }
+  | {
+      success: true;
+      stage:
+        | "viewer-only"
+        | "standard-signatures-committed"
+        | "sealed-signatures-committed";
+    }
+  | { success: false; code: "invalid_review" | "invalid_history" }
+>;
+
+const invalidReview = Object.freeze({
+  success: false,
+  code: "invalid_review",
+} as const);
+const invalidHistory = Object.freeze({
+  success: false,
+  code: "invalid_history",
+} as const);
+
+function readHistory(input: unknown): History | undefined {
+  try {
+    return historySchema.parse(
+      snapshot(input, 0, { remainingVisits: historyVisits }),
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+function matchesReceipt(
+  receipt: Receipt,
+  scope: ReviewScope,
+  commitment: string,
+  signer: VerifiedReview["assignment"]["assignments"][number],
+) {
+  return (
+    sameScope(receipt, scope) &&
+    receipt.reviewCommitment === commitment &&
+    receipt.assignmentId === signer.assignmentId &&
+    receipt.signerPrincipalId === signer.principalId &&
+    receipt.contactVersionId === signer.contactVersionId
+  );
+}
+
+function readSignedAssignments(
+  review: VerifiedReview,
+  history: History,
+): Set<string> | undefined {
+  const { assignments, context, routing } = review.assignment;
+  const signers = new Map(assignments.map((row) => [row.assignmentId, row]));
+  const commitment = review.commitment.toString("hex");
+  const signed = new Set<string>();
+  const receipts = new Set<string>();
+  const evidence = new Set<string>();
+  const sequences = new Set<number>();
+  let previousSignature = 0;
+
+  for (const { signature, consent } of history.signatures) {
+    const signer = signers.get(signature.assignmentId);
+    if (
+      signer?.role !== "signer" ||
+      signed.has(signature.assignmentId) ||
+      !matchesReceipt(signature, context, commitment, signer) ||
+      !matchesReceipt(consent, context, commitment, signer) ||
+      consent.consentVersion !== review.consentVersion ||
+      signature.consentReceiptId !== consent.receiptId ||
+      signature.consentEvidenceId !== consent.evidenceId ||
+      consent.receiptId === signature.receiptId ||
+      consent.evidenceId === signature.evidenceId ||
+      consent.sequence >= signature.sequence ||
+      signature.sequence <= previousSignature ||
+      signature.sequence > history.journalCount ||
+      (routing.kind === "serial" &&
+        (signer.assignmentId !== routing.recipientIds[signed.size] ||
+          consent.sequence <= previousSignature)) ||
+      receipts.has(signature.receiptId) ||
+      receipts.has(consent.receiptId) ||
+      evidence.has(signature.evidenceId) ||
+      evidence.has(consent.evidenceId) ||
+      sequences.has(signature.sequence) ||
+      sequences.has(consent.sequence)
+    ) {
+      return undefined;
+    }
+    signed.add(signature.assignmentId);
+    receipts.add(signature.receiptId);
+    receipts.add(consent.receiptId);
+    evidence.add(signature.evidenceId);
+    evidence.add(consent.evidenceId);
+    sequences.add(signature.sequence);
+    sequences.add(consent.sequence);
+    previousSignature = signature.sequence;
+  }
+  return signed;
+}
+
+/** Derive progress from the immutable review and one verified journal snapshot. */
+export function deriveRecipientStage(
+  reviewInput: unknown,
+  storedReview: unknown,
+  historyInput: unknown,
+): StageResult {
+  const verified = readVerifiedReviewProjection(reviewInput, storedReview);
+  if (!verified.success) {
+    return invalidReview;
+  }
+  const history = readHistory(historyInput);
+  if (!history) {
+    return invalidHistory;
+  }
+  const review = verified.projection;
+  const { context, assignments, routing } = review.assignment;
+  if (context.purpose === "secure-send") {
+    return history.signatures.length === 0
+      ? Object.freeze({ success: true, stage: "viewer-only" })
+      : invalidHistory;
+  }
+
+  const signed = readSignedAssignments(review, history);
+  if (!signed) {
+    return invalidHistory;
+  }
+  if (signed.size === assignments.length) {
+    return Object.freeze({
+      success: true,
+      stage:
+        context.mode === "sealed"
+          ? "sealed-signatures-committed"
+          : "standard-signatures-committed",
+    });
+  }
+  const eligibleAssignmentIds =
+    routing.kind === "serial"
+      ? [routing.recipientIds[signed.size]]
+      : assignments
+          .map(({ assignmentId }) => assignmentId)
+          .filter((assignmentId) => !signed.has(assignmentId))
+          .sort();
+  return Object.freeze({
+    success: true,
+    stage: "individual-signing",
+    eligibleAssignmentIds: Object.freeze(eligibleAssignmentIds),
+  });
+}

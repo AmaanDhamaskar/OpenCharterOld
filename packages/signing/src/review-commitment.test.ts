@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Buffer } from "node:buffer";
-import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { computeConsentCommitment } from "./consent-commitment.ts";
+import {
+  authority,
+  digest,
+  expiry,
+  fixture,
+  id,
+  instant,
+  storedReview,
+  type Fixture,
+} from "./review-commitment.fixture.ts";
 import { frameOverhead, snapshot } from "./review-commitment-projections.ts";
 import {
   computeReviewCommitment,
@@ -14,193 +23,6 @@ const invalid = { success: false, code: "invalid_input" };
 const mismatch = { success: false, code: "commitment_mismatch" };
 const success = { success: true };
 const mebibyte = 1024 * 1024;
-const instant = "2027-01-01T01:02:03.123456Z";
-const expiry = "2027-01-02T01:02:03.123456Z";
-
-function id(value: number) {
-  return "00000000-0000-4000-8000-" + String(value).padStart(12, "0");
-}
-
-function digest(value: Uint8Array) {
-  return createHash("sha256").update(value).digest();
-}
-
-function authority(index: number) {
-  return {
-    userId: id(index),
-    membershipId: id(index + 1),
-    membershipUpdatedAt: instant,
-  };
-}
-
-function fixture(
-  mode: "standard" | "sealed" = "standard",
-  purpose: "signing" | "secure-send" = "signing",
-  documentCount = 2,
-) {
-  const sealed = mode === "sealed";
-  const signing = purpose === "signing";
-  const role = signing ? "signer" : "viewer";
-  const keyVersion = sealed ? null : 9;
-  const reviewIdentity = {
-    companyId: id(1),
-    envelopeId: id(2),
-    mode,
-    reviewRevisionId: id(3),
-    reviewRevisionNumber: 4,
-  };
-  const context = { ...reviewIdentity, purpose };
-  const { companyId, envelopeId } = context;
-  const wrappedDeliveryContact = {
-    formatVersion: 1,
-    nonce: "AAAAAAAAAAAAAAAA",
-    ciphertext: "AA",
-    tag: "AAAAAAAAAAAAAAAAAAAAAA",
-  };
-  const assignments = [0, 1].map((index) => ({
-    ...context,
-    assignmentId: id(10 + index),
-    principalId: id(20 + index),
-    contactVersionId: id(30 + index),
-    role,
-    routing: "parallel",
-    serialSlot: null,
-    wrappedDeliveryContact: { ...wrappedDeliveryContact },
-  }));
-  const documents = Array.from({ length: documentCount }, (_, index) => ({
-    ...context,
-    documentId: id(40 + index),
-    documentVersionId: id(50 + index),
-    documentSlot: index + 1,
-    pageCount: index + 1,
-  }));
-  const grants = assignments.flatMap(({ assignmentId }) =>
-    documents.map(({ documentId, documentVersionId }) => ({
-      ...reviewIdentity,
-      assignmentId,
-      documentId,
-      documentVersionId,
-      access: "preview-and-download",
-    })),
-  );
-  const fields = signing
-    ? documents.slice(0, assignments.length).map((document, index) => ({
-        ...reviewIdentity,
-        fieldId: id(60 + index),
-        fieldSlot: index + 1,
-        assignmentId: assignments[index].assignmentId,
-        documentId: document.documentId,
-        documentVersionId: document.documentVersionId,
-        recipientRole: "signer",
-        pageCount: document.pageCount,
-        kind: "signature",
-        pageNumber: 1,
-        x: 0,
-        y: 0,
-        width: 70,
-        height: 70,
-      }))
-    : [];
-  const artifacts = documents.flatMap((document, index) =>
-    [false, true].map((rendition) => {
-      const position = 2 * index + Number(rendition);
-      const frame = Buffer.alloc(34, position);
-      frame.write(sealed ? "4f43534c02" : "4f43535001", "hex");
-      return {
-        ...context,
-        documentId: document.documentId,
-        documentVersionId: document.documentVersionId,
-        documentSlot: document.documentSlot,
-        artifactPurpose: rendition
-          ? "normalized-pdf"
-          : sealed
-            ? "document"
-            : "input-pdf",
-        resourceId: id(70 + position),
-        ciphertextVersionId: id(80 + position),
-        keyVersion,
-        sealedUploadId: sealed && !rendition ? id(90 + index) : null,
-        frame,
-        frameSha256: digest(frame),
-      };
-    }),
-  );
-  return {
-    envelope: {
-      companyId,
-      envelopeId,
-      purpose,
-      mode,
-      keyVersion,
-      wrappedEnvelopeKey: sealed
-        ? null
-        : { ...wrappedDeliveryContact, ciphertext: "A".repeat(43) },
-    },
-    review: {
-      ...reviewIdentity,
-      sealedKeyParameters: sealed
-        ? { version: 1, iterations: 600_000, salt: "0".repeat(32) }
-        : null,
-    },
-    terms: {
-      ...context,
-      reviewer: authority(100),
-      expiresAt: expiry,
-      disclosureVersion: 1,
-      accessLoggingVersion: 1,
-      electronicConsentVersion: signing ? 1 : null,
-      privateEvidenceRetentionVersion: signing ? 3 : null,
-      assembler: sealed ? authority(110) : null,
-      consentApprovalRevisionId: null as string | null,
-    },
-    retentionPolicy: signing
-      ? { companyId, purpose, mode, version: 3, retentionDays: 30 }
-      : null,
-    artifacts,
-    link: { kind: "none" },
-    assignment: {
-      context,
-      assignments,
-      documents,
-      grants,
-      fields,
-      review: {
-        mode,
-        plan: {
-          purpose,
-          routing: { kind: "parallel" },
-          recipients: assignments.map((row) => ({
-            id: row.assignmentId,
-            role,
-          })),
-          documents: documents.map((row) => ({
-            id: row.documentId,
-            pageCount: row.pageCount,
-          })),
-          fields: fields.map((row) => ({
-            id: row.fieldId,
-            kind: row.kind,
-            recipientId: row.assignmentId,
-            documentId: row.documentId,
-            page: row.pageNumber,
-            rect: { x: row.x, y: row.y, width: row.width, height: row.height },
-          })),
-        },
-        reviewedDocuments: documents.map((row) => ({
-          documentId: row.documentId,
-          documentVersionId: row.documentVersionId,
-          privileged: false,
-        })),
-        grants: grants.map((row) => ({
-          recipientId: row.assignmentId,
-          documentId: row.documentId,
-          documentVersionId: row.documentVersionId,
-          access: row.access,
-        })),
-      },
-    },
-  };
-}
 
 function linkedFixture(mode: "standard" | "sealed") {
   const input = fixture(mode);
@@ -292,36 +114,11 @@ function linkedFixture(mode: "standard" | "sealed") {
   };
 }
 
-type Fixture = ReturnType<typeof fixture>;
-
 function resizeFrame(row: Fixture["artifacts"][number], pdfBytes: number) {
   const frame = Buffer.alloc(pdfBytes + frameOverhead);
   row.frame.copy(frame, 0, 0, 5);
   row.frame = frame;
   row.frameSha256 = digest(frame);
-}
-
-function storedReview(input: Fixture) {
-  const computed = computeReviewCommitment(input);
-  expect(computed.success).toBe(true);
-  if (!computed.success) {
-    throw new Error("Expected a valid synthetic review fixture.");
-  }
-  const {
-    companyId,
-    envelopeId,
-    mode,
-    reviewRevisionId,
-    reviewRevisionNumber,
-  } = input.review;
-  return {
-    companyId,
-    envelopeId,
-    mode,
-    reviewRevisionId,
-    reviewRevisionNumber,
-    reviewCommitment: computed.commitment,
-  };
 }
 
 describe("complete signing review commitment", () => {
