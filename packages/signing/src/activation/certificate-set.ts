@@ -5,9 +5,11 @@ import { createHash } from "node:crypto";
 import { types } from "node:util";
 import { snapshotBytes } from "./bytes.ts";
 
-const domain = "opencharter:document-seal:certificate-set:v1\0";
-const maxCertificates = 8;
-const maxDerBytes = 64 * 1024;
+export const certificateSetProfile = Object.freeze({
+  domain: "opencharter:document-seal:certificate-set:v1\0",
+  maxCertificates: 8,
+  maxDerBytes: 64 * 1024,
+});
 
 /** Commit to the exact DER bytes of the complete, already ordered public path. */
 export function certificateSetSha256(input: unknown): string {
@@ -15,6 +17,7 @@ export function certificateSetSha256(input: unknown): string {
     if (!Array.isArray(input) || types.isProxy(input)) {
       throw new TypeError();
     }
+    const { domain, maxCertificates, maxDerBytes } = certificateSetProfile;
     const count = input.length;
     if (
       count < 1 ||

@@ -93,6 +93,37 @@ the named inspection, certificate, detached CMS and lifetime-capacity policies. 
 profile requires a fresh qualification and the exact corresponding policy pins.
 [Runtime qualification](signing-runtime.md)
 
+## Private TypeScript interfaces
+
+Call `readSealQualificationReport(bytes, expectedReportSha256, expectedRuntimeSha256,
+expectedPolicySha256)` in the private control process. Provide the exact byte count as a
+non-shared `Uint8Array` view. For the original report, supply the independently retained
+digest from authenticated owner custody. For requalification, supply the digest from the
+authenticated issuer response for the exact attempt. Provision the runtime and policy pins
+through independent deployment policy. All three pins use 64 lowercase hexadecimal
+characters. The reader checks the pins against the exact snapshot and the known version 1
+profile before returning any fields.
+
+The reader recomputes the exact T103 frame commitment, leaf DER pin and RSA SPKI identity,
+and uses Node 24 X.509 to check the exact certificate bytes, ordered issuer signatures and
+validity intervals. It returns `null` on failure. On success, the immutable
+`ownerCandidate` contains the six T103 candidate fields and keeps
+`candidateExpiresAtMs` as a decimal string. The result also carries `qualifiedAtMs`
+as a bigint, `keyIdentitySha256`, `runtimeSha256`, `policySha256`, the integer
+`cmsDerUpperBound` and ordered bigint-second `windows` for T106. These fields stay
+inside the authenticated control process.
+
+Call `compareSealQualificationReports(retained, fresh)` with two checked results from the
+same process. Copies and unvalidated objects fail. A match returns the original immutable
+`retained` result and the separate `freshQualifiedAtMs` and
+`freshQualificationReportSha256` observations. Both times and both report commitments
+remain available. T103 and the approved T106 evidence use the original report commitment
+and qualification time. The caller must match the fresh time and digest to the authenticated
+issuer response and its exact reservation and attempt. Separately compare the exact staged
+bundle hash from immutable custody and retain the full clock evidence for T106. Matching
+candidate facts alone establishes neither source authenticity nor freshness, revocation
+status, policy qualification, owner approval or authority.
+
 ## Compare retained and staged evidence
 
 1. Transfer the original report bytes and digest over an authenticated handoff into
@@ -143,7 +174,13 @@ reprotection, altered chain, invalid pin, expiry, wrong passphrase, overflow and
 failures. Synthetic certificates with nonminimal issuer and subject name encodings and
 noncanonical key usage must return an empty result, clear private buffers and clear diagnostics.
 
-The library adds no configuration or dependencies and uses AGPL-3.0-or-later. The existing
+The TypeScript tests encode reports independently and exercise synthetic RSA certificate
+paths through Node's X.509 implementation. A remaining interoperation test will pass the
+exact bytes and commitment produced by the pinned native builder directly to the TypeScript
+reader, for a self-signed leaf and a complete chain on both qualified architectures.
+
+The native library and private reader add no configuration or dependencies and use
+AGPL-3.0-or-later. The existing
 OpenSSL Apache-2.0 notices still apply.
 [Runtime notices](signing-runtime.md#update-and-redistribution) ·
 [Proposed decision 0071](decisions/0071-signing-qualification-report.md)
