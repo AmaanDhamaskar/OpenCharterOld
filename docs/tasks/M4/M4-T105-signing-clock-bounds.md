@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T105-signing-clock-bounds |
 | Base | milestone/M4 |
 | Depends on | T25, T37, T64 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 8dc5b29. Fix the rate conversion and measurement bounds across all clock comparisons. Contain input probing errors. Test strict expiry and exact denial.
 
 - in_review — PR #509 at c44d01f. Hosted run 52224458020 passed. Independent review assigned. Recheck fast and slow clock conversion, reference age, measurement uncertainty and preflight denial.
+
+- changes_requested — Round 2 on PR #509. Round 2 found inconsistent clock readings can appear to overlap when projected to an uncertain shared comparison instant.
