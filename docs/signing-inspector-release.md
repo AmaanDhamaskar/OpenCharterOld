@@ -158,9 +158,11 @@ in the base's Debian package notices. The offline, read-only container
 receives the verified AppImage as its sole host mount and extracts into a
 private 64 MiB tmpfs limited to 4,096 inodes. The supervisor accepts a bounded
 export of the fixed ZIP comparison members and notice files. It validates
-member types, sizes and the SONAME link before running the T74 comparisons.
-A synthetic control checks that the container can write to scratch and cannot
-see the host copy of its input or write to the input mount or root.
+member types, sizes, archive termination and the SONAME link before running
+the T74 comparisons. The control and the unpacker read the kernel's mount
+table and require read-only effective mounts for the root and AppImage and a
+writable tmpfs with noexec, nosuid and nodev. The synthetic control also
+checks scratch writes, host path isolation and write denials.
 
 The build checks the target, compiler version and
 compiler-selected C++ runtime. It records the compiler and library SHA-256
@@ -173,13 +175,20 @@ library closure. Docker runs it without credentials or networking, as UID
 and GID 65532, on a read-only root with the default seccomp profile, dropped
 capabilities and bounded process, CPU, memory, output and wall time. The
 supervisor checks loaded object paths before PDF work and compares private
-diagnostics to fixed strings. Each sandbox uses a unique image tag, an
-ownership label and fixed container names scoped to the run. The supervisor
-defers catchable runner signals during bounded resource creation and cleanup.
-It retries removals and checks the daemon for absence of the exact names and
-the owned image before success, including when import fails or is interrupted.
-CI exercises interrupted import, transient and persistent operational
-removal failures, and rejection of an invalid extraction export.
+diagnostics to fixed strings. It starts the container independently, matches
+the daemon's wait result against its inspected terminal state and reads the
+bounded local output into task-private scratch. The container and its local
+output are removed together.
+
+Each sandbox uses a unique image tag, an ownership label and fixed container
+names scoped to the run. The supervisor defers catchable runner signals
+during bounded resource creation and cleanup. A failed client import or
+create requires a matching terminal daemon event before absence can verify
+cleanup. The supervisor attempts removal of the owned resources within the
+deadline and reports a fixed failure if the event or absence remains
+unconfirmed. CI covers interrupted import, delayed publication after client
+failure, missing terminal evidence, operational removal failures and invalid
+mounts and exports.
 The C++ probe constructs one small PDF in memory and checks classic xref
 offsets, an exact real string, byte names, page order, raw and Flate pipeline
 status and bytes, and parser callback bounds. A wrong-type access checks the

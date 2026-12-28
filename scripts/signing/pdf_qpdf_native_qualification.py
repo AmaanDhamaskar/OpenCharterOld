@@ -115,9 +115,39 @@ BUNDLE_MEMBERS = (
 )
 APPIMAGE_MEMBERS = BUNDLE_MEMBERS | {Path("share/doc") / notice for notice in RELEASE_NOTICES}
 APPIMAGE_FAILURE = "Verified qpdf AppImage extraction failed."
+APPIMAGE_EXPORT_LIMIT = 68 * MIB
 APPIMAGE_SCRATCH = "/tmp:rw,noexec,nosuid,nodev,size=64m,nr_inodes=4096,uid=65532,gid=65532,mode=0700"
-APPIMAGE_EXPORT = """
-/qpdf.AppImage --appimage-extract >/dev/null
+APPIMAGE_MOUNTS = """
+has_mount_option() {
+    case ",$2," in *,"$1",*) return 0 ;; *) return 1 ;; esac
+}
+check_mounts() {
+    root=0 input=0 scratch=0
+    while read -r _ _ _ _ mount options _; do
+        case "$mount" in
+            /)
+                has_mount_option ro "$options" || return 1
+                root=$((root + 1))
+                ;;
+            /qpdf.AppImage)
+                has_mount_option ro "$options" || return 1
+                input=$((input + 1))
+                ;;
+            /tmp)
+                for flag in rw noexec nosuid nodev; do
+                    has_mount_option "$flag" "$options" || return 1
+                done
+                scratch=$((scratch + 1))
+                ;;
+        esac
+    done < "$1"
+    test "$root/$input/$scratch" = 1/1/1
+}
+"""
+APPIMAGE_EXPORT = APPIMAGE_MOUNTS + """
+check_mounts /proc/self/mountinfo
+test "$(stat -f -c %T .)" = tmpfs
+/qpdf.AppImage --appimage-extract >/dev/null 2>&1
 for directory in squashfs-root squashfs-root/usr squashfs-root/usr/bin squashfs-root/usr/lib \\
     squashfs-root/usr/share squashfs-root/usr/share/doc squashfs-root/usr/share/doc/qpdf; do
     test -d "$directory" && test ! -L "$directory" || exit 1
@@ -140,7 +170,8 @@ def check_appimage_sandbox(sandbox, work):
     fixture.chmod(0o444)
     log = work / "appimage-control.log"
     command = [
-        "/bin/sh", "-ec", """
+        "/bin/sh", "-ec", APPIMAGE_MOUNTS + """
+            check_mounts /proc/self/mountinfo
             test "$(cat /qpdf.AppImage)" = synthetic
             test ! -e "$1"
             test "$(stat -f -c %T .)" = tmpfs
@@ -158,7 +189,7 @@ def read_appimage_members(export, upstream):
     failure = "Unexpected qpdf AppImage export inventory."
     seen = set()
     upstream.mkdir()
-    with tarfile.open(export, "r:") as archive:
+    with export.open("rb") as data, tarfile.open(fileobj=data, mode="r:") as archive:
         for entry in archive:
             member = Path(entry.name)
             require(entry.name == member.as_posix() and member in APPIMAGE_MEMBERS and member not in seen, failure)
@@ -173,7 +204,15 @@ def read_appimage_members(export, upstream):
                 require(entry.isreg() and 0 < entry.size <= limit, failure)
                 with archive.extractfile(entry) as reader, target.open("wb") as output:
                     shutil.copyfileobj(reader, output, length=65536)
-    require(seen == APPIMAGE_MEMBERS, failure)
+        require(seen == APPIMAGE_MEMBERS, failure)
+        data.seek(archive.offset)
+        max_padding = tarfile.RECORDSIZE + tarfile.BLOCKSIZE
+        padding = data.read(max_padding + 1)
+        require(
+            2 * tarfile.BLOCKSIZE <= len(padding) <= max_padding
+            and data.tell() <= APPIMAGE_EXPORT_LIMIT and data.tell() % tarfile.RECORDSIZE == 0
+            and not any(padding), failure,
+        )
 
 
 def extract_appimage(appimage, work, architecture):
@@ -190,7 +229,7 @@ def extract_appimage(appimage, work, architecture):
         command = ["/bin/sh", "-ec", APPIMAGE_EXPORT, "appimage-export", *sorted(APPIMAGE_MEMBERS)]
         require(sandbox.execute(
             "extract", command, export, APPIMAGE_FAILURE, options=appimage_options(appimage),
-            seconds=30, file_limit=68 * MIB,
+            seconds=30, file_limit=APPIMAGE_EXPORT_LIMIT,
         ) == 0, APPIMAGE_FAILURE)
     upstream = work / "appimage-members"
     read_appimage_members(export, upstream)
