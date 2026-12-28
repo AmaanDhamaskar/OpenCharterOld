@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import {
   createSecureContext,
   createServer as createTlsServer,
@@ -34,47 +31,55 @@ export type Fault =
 
 type Certificate = { cert: Buffer; key: Buffer };
 
+function copyPem(bytes: Buffer, label: "CERTIFICATE" | "PRIVATE KEY") {
+  const begin = bytes.indexOf("-----BEGIN " + label + "-----");
+  const footer = "-----END " + label + "-----\n";
+  const end = bytes.indexOf(footer, begin);
+  if (begin < 0 || end <= begin) {
+    throw new Error("Incomplete ephemeral SMTP certificate fixture.");
+  }
+  return Buffer.from(bytes.subarray(begin, end + footer.length));
+}
+
 export function makeCertificate(): Certificate {
-  const directory = mkdtempSync(join(tmpdir(), "opencharter-smtp-"));
+  const { stdout, status } = spawnSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "ec",
+      "-pkeyopt",
+      "ec_paramgen_curve:prime256v1",
+      "-nodes",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=" + relayName,
+      "-addext",
+      "subjectAltName=DNS:" + relayName,
+      "-keyout",
+      "-",
+      "-out",
+      "-",
+    ],
+    {
+      env: { PATH: process.env.PATH },
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 5_000,
+      maxBuffer: 4096,
+    },
+  );
   try {
-    const result = spawnSync(
-      "openssl",
-      [
-        "req",
-        "-x509",
-        "-newkey",
-        "ec",
-        "-pkeyopt",
-        "ec_paramgen_curve:prime256v1",
-        "-nodes",
-        "-days",
-        "1",
-        "-subj",
-        "/CN=" + relayName,
-        "-addext",
-        "subjectAltName=DNS:" + relayName,
-        "-keyout",
-        "fixture.key",
-      ],
-      {
-        cwd: directory,
-        env: { PATH: process.env.PATH },
-        stdio: ["ignore", "pipe", "ignore"],
-        timeout: 5_000,
-        maxBuffer: 4096,
-      },
-    );
-    if (result.status !== 0 || !result.stdout?.length) {
+    if (status !== 0 || !stdout?.length) {
       throw new Error("Could not generate an ephemeral SMTP certificate.");
     }
     return {
-      cert: result.stdout,
-      key: readFileSync(join(directory, "fixture.key")),
+      cert: copyPem(stdout, "CERTIFICATE"),
+      key: copyPem(stdout, "PRIVATE KEY"),
     };
-  } catch {
-    throw new Error("Could not prepare the ephemeral SMTP certificate.");
   } finally {
-    rmSync(directory, { recursive: true, force: true });
+    stdout?.fill(0);
   }
 }
 

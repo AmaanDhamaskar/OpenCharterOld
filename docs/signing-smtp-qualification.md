@@ -197,9 +197,10 @@ STARTTLS using the pinned `SMTPConnection` and `MailComposer` APIs. Each
 case uses a new connection to a disposable IPv4 loopback listener on an
 OS-assigned port. The tests take no relay settings, user data or credentials
 from the environment. The fixture runs the host's OpenSSL to generate a
-short-lived synthetic certificate with a fixed DNS name and temporary key
-file. It removes that file before opening a listener and suppresses process
-diagnostics. The fixtures require no new package or licence changes.
+short-lived synthetic certificate with a fixed DNS name. OpenSSL writes the
+certificate and private key only to a captured pipe. The fixture keeps them
+in memory and suppresses process diagnostics. The fixtures require no new
+package or licence changes.
 
 The client supplies explicit TLS settings, fixture trust and the expected
 server name. Both modes require TLS and reject failed EHLO without HELO

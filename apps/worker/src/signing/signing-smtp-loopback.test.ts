@@ -3,7 +3,7 @@
 import { checkServerIdentity, TLSSocket } from "node:tls";
 import MailComposer from "nodemailer/lib/mail-composer";
 import SMTPConnection from "nodemailer/lib/smtp-connection";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prepareSigningMail } from "./signing-mail.ts";
 import {
   createSigningSmtpAuth,
@@ -278,6 +278,10 @@ beforeAll(() => {
   certificate = makeCertificate();
 }, 6_000);
 
+afterAll(() => {
+  certificate?.key.fill(0);
+});
+
 async function exercise({ mode, fault, trust, abort }: Case) {
   const controller = new AbortController();
   if (abort === "before") controller.abort();
@@ -472,10 +476,10 @@ describe("private signing SMTP loopback qualification", () => {
   });
 
   it("passes an unqualified final DATA success to T119", async () => {
-    await check(
-      { mode: "starttls", fault: "unknown-final" },
-      oneMessage,
-      { tls: true, writeConfirmed: true, completedData: true },
-    );
+    await check({ mode: "starttls", fault: "unknown-final" }, oneMessage, {
+      tls: true,
+      writeConfirmed: true,
+      completedData: true,
+    });
   });
 });
