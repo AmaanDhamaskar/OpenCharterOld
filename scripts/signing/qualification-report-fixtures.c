@@ -147,6 +147,61 @@ static int negative_controls(const unsigned char *data, size_t length, const cha
     return ok;
 }
 
+static int reject_non_der(const char *password, EVP_PKEY *key, X509 *certificate)
+{
+    unsigned char *data = NULL, pin[OC_SEAL_FINGERPRINT_BYTES];
+    struct oc_qualification_report report;
+    size_t bound = 0;
+    unsigned int pin_length;
+    int length = X509_sign(certificate, key, EVP_sha256()) > 0 ?
+                 protected_fixture(password, key, certificate, NULL, 0, &data) : 0;
+
+    /* Establish that the synthetic certificate still passes the legacy
+     * inspection, policy, and capacity checks with its exact leaf pin. */
+    int ok = length > 0 && X509_digest(certificate, EVP_sha256(), pin, &pin_length) &&
+             pin_length == sizeof(pin) &&
+             oc_qualify_seal_capacity(data, (size_t)length, password, OC_BUNDLE_PASSWORD_BYTES,
+                                      CHECK_TIME, OC_PDF_SEAL_V1, pin, sizeof(pin), &bound) &&
+             build(data, (size_t)length, password, CHECK_TIME, pin, &report, 0);
+    OPENSSL_clear_free(data, length > 0 ? (size_t)length : 0);
+    OPENSSL_cleanse(&report, sizeof(report));
+    return ok;
+}
+
+static int exact_der_controls(const char *password, EVP_PKEY *key)
+{
+    /* A short UTF8String encoded with a nonminimal long-form length. */
+    static const unsigned char name_bytes[] = {
+        0x30, 0x12, 0x31, 0x10, 0x30, 0x0e, 0x06, 0x03, 0x55, 0x04, 0x03,
+        0x0c, 0x81, 0x06, 'S', 'a', 'm', 'p', 'l', 'e'
+    };
+    const unsigned char *cursor = name_bytes;
+    X509_NAME *name = d2i_X509_NAME(NULL, &cursor, sizeof(name_bytes));
+    X509 *issuer = certificate(key, "Sample", 7, NULL, key, LEAF, CERT_BEFORE, CERT_AFTER);
+    X509 *subject = certificate(key, "Sample", 8, NULL, key, LEAF, CERT_BEFORE, CERT_AFTER);
+    X509 *usage = certificate(key, "Sample", 9, NULL, key, LEAF, CERT_BEFORE, CERT_AFTER);
+    int ok = 0;
+    if (name == NULL || cursor != name_bytes + sizeof(name_bytes) ||
+        issuer == NULL || subject == NULL || usage == NULL)
+        goto done;
+
+    /* Key usage is a named bit list. Retain seven trailing zero bits. */
+    static const unsigned char usage_bytes[] = {0x03, 0x02, 0x00, 0x80};
+    X509_EXTENSION *extension = X509_get_ext(usage, X509_get_ext_by_NID(usage, NID_key_usage, -1));
+    ok = extension != NULL &&
+         ASN1_OCTET_STRING_set(X509_EXTENSION_get_data(extension), usage_bytes, sizeof(usage_bytes)) &&
+         X509_set_issuer_name(issuer, name) && X509_set_subject_name(subject, name) &&
+         reject_non_der(password, key, issuer) && reject_non_der(password, key, subject) &&
+         reject_non_der(password, key, usage);
+
+done:
+    X509_free(usage);
+    X509_free(subject);
+    X509_free(issuer);
+    X509_NAME_free(name);
+    return ok;
+}
+
 static int evaluation_time_control(const unsigned char *data, size_t length, const char *password,
                                    const unsigned char *pin, const struct oc_qualification_report *original)
 {
@@ -229,7 +284,8 @@ int main(void)
     X509 *ordered[] = {issuer, root};
     X509 *reordered[] = {root, issuer};
     X509 *altered[] = {issuer, alt_root};
-    ok = observe_case(password, key, local, NULL, NULL, 0, CHECK_TIME, 1) &&
+    ok = exact_der_controls(password, key) &&
+         observe_case(password, key, local, NULL, NULL, 0, CHECK_TIME, 1) &&
          observe_case(password, key, leaf, ordered, ordered, 2, CHECK_TIME, 0) &&
          observe_case(password, key, leaf, reordered, ordered, 2, CHECK_TIME, 0) &&
          observe_case(password, key, leaf, ordered, ordered, 2, CHECK_TIME, 0) &&

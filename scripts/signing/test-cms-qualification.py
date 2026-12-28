@@ -304,8 +304,12 @@ def verify_reports(run_private, cli, frames):
         require(changed[0] != original[0] and changed[1:4] == original[1:4]
                 and changed[4] != original[4],
                 "Reordering or reprotecting changed the public identity or preserved the report.")
-    require(changed_chain[1:3] == original[1:3] and changed_chain[3:] != original[3:],
-            "The report did not bind a same-leaf chain substitution.")
+    require(changed_chain[1:3] == original[1:3],
+            "The chain substitution changed the leaf or its public key.")
+    require(changed_chain[3] != original[3],
+            "The certificate-set digest did not bind the substituted chain.")
+    require(changed_chain[4] != original[4],
+            "The report digest did not bind the substituted chain.")
     require(reissued[1] != original[1] and reissued[2] == original[2]
             and reissued[3] != original[3] and reissued[4] != original[4],
             "The report did not preserve canonical key identity across reissuance.")

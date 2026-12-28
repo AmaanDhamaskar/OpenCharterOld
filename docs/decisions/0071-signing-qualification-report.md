@@ -19,10 +19,11 @@ T103 leaf-to-root certificate set frame. Use OpenSSL SHA-256 for the exact bundl
 leaf, report, canonical public-key and profile commitments. Derive RSA SPKI solely from the
 qualified public modulus and exponent using the pinned OpenSSL encoder.
 
-Retain the original report and digest in authenticated owner-controlled custody. When
-qualifying the staged bundle, compare its exact candidate facts and record the new time
-separately. The owner commitment remains bound to the original report bytes. Fresh
-eligibility evidence binds that commitment to the issuer's exact staged attempt and time.
+Retain the original report and digest in authenticated owner-controlled custody. Before
+private-key consistency checks or signing, match the imported staged leaf, certificate
+set and canonical key identity to the reserved candidate. Qualify the same imported
+snapshot and record the fresh clock evidence for locked acceptance. The owner commitment
+stays bound to the original report bytes and evaluation time.
 
 ## Consequences
 

@@ -13,8 +13,10 @@ a private 64-byte lowercase hexadecimal passphrase and an independently obtained
 leaf DER pin. Supply the qualified evaluation time in whole Unix seconds and the
 `pdf-seal-v1` profile. The builder snapshots the inputs, inspects the bundle once, and
 passes the same inspected key and certificates to policy, capacity and report encoding.
-Certificate re-encoding during authenticated inspection must preserve the exact bag bytes.
-The report uses the verified leaf-to-root path. The order of the PKCS#12 bags can vary.
+Require strict DER throughout each authenticated certificate, including the nested issuer
+and subject names, extension values and RSA public key. Certificate re-encoding must
+preserve the exact bag bytes. The report uses the verified leaf-to-root path. The order
+of the PKCS#12 bags can vary.
 
 Success supplies the exact report bytes and their SHA-256. Failure returns zero, clears
 the entire result and discards OpenSSL diagnostics. The builder clears its passphrase copy
@@ -105,16 +107,24 @@ profile requires a fresh qualification and the exact corresponding policy pins.
    the reserved candidate. Check the live transition, scope, predecessor, owner decision,
    clock, reservation and immutable bundle and secret versions at the private issuer
    boundary.
-3. After those checks, requalify the exact staged bundle under the current qualified issuer
-   time. Match the new result's candidate facts including the runtime, policy, capacity and
-   set to the authenticated original report. Keep the current qualification time and result
-   separate from the original time and bytes. A fresh evaluation time can change the report
-   hash for the same material. Use the original report hash for the owner commitment and bind
-   the fresh qualified result to it, the exact attempt, the reservation and the immutable
-   custody versions. Recheck the full clock uncertainty intervals, every certificate interval,
-   applicable revocation evidence and live eligibility under the T64 control contract.
-   Require fresh owner confirmation if the material, bound policies or retained report
-   changes. A historical successful qualification cannot establish current eligibility.
+3. In the isolated issuer, authenticate and import the same bounded staged snapshot using
+   the matched secret version. Match the actual imported leaf DER and exact certificate set
+   to the owner commitments and reserved candidate. Derive the imported key's canonical
+   identity from its public parameters alone and match it to the reserved key and the
+   qualified leaf. Require all matches before private-key consistency checks or the fixed
+   T64 CMS qualification signature. Discard the snapshot and deny on any mismatch.
+4. Requalify that imported snapshot under the current qualified issuer time. Match the
+   fresh result's candidate facts, including the path, runtime, policy, profile and capacity,
+   to the authenticated original report. Bind the fresh result to the original report hash,
+   exact attempt, live reservation and immutable custody versions. In the
+   [T106 inputs](signing-certificate-changes.md#inputs-and-sequencing), use the original
+   report's evaluation milliseconds for `candidate.approved.qualifiedAtMs` and retain its
+   hash in the material's `qualificationReportSha256`. Supply the fresh, independently
+   observed service and issuer clock evidence at requalification in
+   `stagedRequalification.clocks`. Supply the new locked-acceptance readings in
+   `clock.evidence`. Recheck continuity, the full clock uncertainty intervals, age,
+   every certificate interval, applicable revocation evidence and live eligibility.
+   Require fresh owner confirmation if the material, bound policies or retained report changes.
 
 Restrict the report and its digest to authenticated qualification, owner and issuer custody.
 Use only the exact candidate fields required for offline owner confirmation. Keep full raw
@@ -130,7 +140,8 @@ The existing native signing jobs run the T103 framing vector and synthetic repor
 on x86-64 and arm64 under the T46 collector and diagnostics controls. The tests compare exact
 report bytes and digests from an independent encoder, plus same-key reissuance, bag order,
 reprotection, altered chain, invalid pin, expiry, wrong passphrase, overflow and partial
-failures. They check for snapshot cleanup and fixed, data-free diagnostics.
+failures. Synthetic certificates with nonminimal issuer and subject name encodings and
+noncanonical key usage must return an empty result, clear private buffers and clear diagnostics.
 
 The library adds no configuration or dependencies and uses AGPL-3.0-or-later. The existing
 OpenSSL Apache-2.0 notices still apply.
