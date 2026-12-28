@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T128-renderer-coordinate-replay |
 | Base | milestone/M4 |
 | Depends on | T38, T39, T47, T48, T61, T94, T114, T127 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #525. Verify the exact patched Debian Page.cc clamp source including lines 69–192 before citing the range.
 
 - changes_requested — Fix 1 assigned at ea1ff9f. Fix 1. Temporarily allow .github/workflows/m4-t128-source.yml on PR #525 only, following T114 at 6da4a7b with read-only permissions, no secrets, exact branch and repository guards and signed package checks. Cite evidence and remove the temporary workflow before final verification.
+
+- in_review — PR #525 at cf558a7. Hosted run 52288060804 passed. Independent review assigned. Fix 1. Signed-source run 52287901011 matched both patched ranges. Temporary workflow removed.
