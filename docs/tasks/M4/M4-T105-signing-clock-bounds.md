@@ -65,3 +65,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I checked PR #509 at 48444d6 against T25. The certificate schema shares the Unix epoch floor of current clock observations, while the native checks compare certificate bounds directly. Retain the verified clock work and reassign this PR for the separate validity range and regression tests.
 
 - in_review — PR #509 at 84cba69. Hosted run 52233592649 passed. Independent review assigned. Review the revised certificate validity range against T25 and the unchanged bounds on authorization times.
+
+- in_review — APPROVE. Hosted run 52233592649 passed. Round 4 approved. Certificate start bounds track T25 including pre-epoch dates. Clock readings and owner decisions remain nonnegative. Workspace rerun 161533524485, dual-architecture signing, PDFBox and CMS passed.
