@@ -2,8 +2,9 @@
 
 | Field      | Value                                                                 |
 | ---------- | --------------------------------------------------------------------- |
-| Status     | proposed                                                              |
-| Date       | 2026-12-28                                                            |
+| Status | accepted |
+| Date | 2026-12-28 |
+| Decided by | Orchestrator after [M4-T96 review](../reviews/tasks/M4-T96.md) |
 | Task       | [M4-T96](../tasks/M4/M4-T96-sealed-field-commitment.md)                 |
 
 ## Context
