@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T119-signing-mail-contract |
 | Base | milestone/M4 |
 | Depends on | T12, T13, T88, T98 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #538. Reject contradictory padded status lines and malformed callback evidence.
 
 - changes_requested — Fix 1 assigned at f495e01. Use descriptor-safe closed validation and realistic fixtures for the qualified pin. Treat unsupported relay-specific fields and ambiguous outcomes as unknown.
+
+- in_review — PR #538 at c6bc8fe. Hosted run 52344588691 passed. Independent review assigned. Check descriptor-safe parsing, padded contradictory replies and supported optional fields.
