@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T138-qpdf-native-probe |
 | Base | milestone/M4 |
 | Depends on | T73, T74, T75, T82, T114, T131 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #518. Confirm terminal daemon outcomes and effective read-only mounts. All three fresh arm64 attempts failed.
 
 - changes_requested — Fix 2 assigned at 235c3aa. Fix 2. Fixed diagnostic checks localized job 161608505316 to library drift, 161609484984 to extraction isolation, and 161610661549 to the API control. Check shared sandbox execution and require fresh native success.
+
+- in_review — PR #518 at 1c49ad0. Hosted run 52262874141 passed. Independent review assigned. Fix 2. Both architectures passed including three arm64 runs. Independently verify daemon cleanup, isolation and native results.
