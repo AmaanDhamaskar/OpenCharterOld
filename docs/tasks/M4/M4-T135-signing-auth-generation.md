@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T135-signing-auth-generation |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T109, T111, T132 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Pin the T88 member generation before wiring sign-out or release.
+
+- in_progress — Record exact Auth profile generations and require a shared lock before the member eligibility checks. Migration 05500 only.
