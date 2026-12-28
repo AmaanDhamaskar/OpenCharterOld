@@ -635,6 +635,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T158](M4/M4-T158-signing-qpdf-values.md) | Compare the original qpdf tree with every serialized value | in_review | `task/M4-T158-signing-qpdf-values` | 0 | PR #550 at 52adf83. Hosted run 52401276172 passed. Independent review assigned. Round 1 checks original tree values, reference identity and null targets on both native inspector platforms. |
 | [M4-T159](M4/M4-T159-signing-guest-start-race.md) | Verify concurrent guest starts at the company limits | todo | `task/M4-T159-signing-guest-start-race` | 0 | Use real T155 worker proofs with T156 contention tests. The SQL-only race moved into T156 round 2. |
 | [M4-T160](M4/M4-T160-signing-guest-redemption-lock.md) | Match a live initial invitation to its pending guest flow | in_progress | `task/M4-T160-signing-guest-redemption-lock` | 0 | Lock and verify the exact issued invitation and pending guest start before any challenge or delivery effects. |
+| [M4-T161](M4/M4-T161-signing-code-work.md) | Bind first code delivery work to its exact issued challenge | todo | `task/M4-T161-signing-code-work` | 0 | Bind the initial code receipt and delivery work to the exact authorized invitation and challenge. |
+| [M4-T162](M4/M4-T162-signing-code-flow.md) | Move an admitted guest start to its first code-entry proofs | todo | `task/M4-T162-signing-code-flow` | 0 | Preserve a single tab binding and retained source proof on assignment. |
+| [M4-T163](M4/M4-T163-signing-first-code.md) | Issue a first guest code and assign the flow atomically | todo | `task/M4-T163-signing-first-code` | 0 | Compose the guarded credential transition before service integration. |
 
 ## Local verification environment
 
