@@ -52,6 +52,8 @@ function makeRaster(edit?: PixelEdit): OpenPdfRaster {
   };
 }
 
+const raster = makeRaster();
+
 function id(index: number) {
   return `ad940000-0000-4000-8000-${String(index).padStart(12, "0")}`;
 }
@@ -60,7 +62,7 @@ async function fixture(
   routing: "serial" | "parallel",
   edit?: (fields: EnvelopePlan["fields"]) => void,
   signal?: AbortSignal,
-  raster = makeRaster(),
+  openRaster = raster,
 ) {
   const { projection, review, sources } = inspectorControlSet({
     mode: "sealed",
@@ -131,7 +133,7 @@ async function fixture(
   const normalized = await freezeNormalizedPdfSet(
     writer,
     { sourceSet, review, reviewScope, signal },
-    raster,
+    openRaster,
   );
   const assignment = { ...reviewScope, recipientId };
   const entries = [
