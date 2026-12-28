@@ -249,17 +249,60 @@ raw binary64 bit patterns, including signed zeros.
 
 An explicit clip must agree with the visible bounds at millionth precision. A missing clip
 uses the four positive-zero sentinel words. The draw gate still needs to establish whether
-a clip is required and whether the actual window and clip preserve visibility. T128 checks
-the exact box bits from the original tokens, including neighboring values that land in the
-same millionth. Matrix and slice replay, proof of the actual live draw state, per-job
-descriptor custody and grant freshness remain separate gates. A checked frame confers no
-permission to draw. The v1 frame cannot establish freshness for identical source and profile
-measurements across jobs.
+a clip is required and whether the actual window and clip preserve visibility.
 
-The helper adds no configuration, dependencies or bundled code. The TypeScript module and
-synthetic tests use AGPL-3.0-or-later. [T94 frame](signing-inspector-handoff.md) ·
-[T48 geometry](signing-pdf-geometry.md) ·
-[T128 token replay](tasks/M4/M4-T128-renderer-coordinate-replay.md)
+### Coordinate replay
+
+[M4-T128](tasks/M4/M4-T128-renderer-coordinate-replay.md) adds the internal
+`checkPdfRendererCoordinates` gate for a completed standard T61 job. It captures a bounded
+copy of the frame before the first asynchronous read and uses the admission's private
+copies of the ordered source snapshots. It computes each source digest from those bytes
+and uses the original review and cancellation signal. T127 checks the frame against that
+binding. Every replayed page also matches the full admitted T48 geometry, including its
+identity, rotation, projected media, crop and visible boxes, upright transform and raster
+dimensions. A failure in any slot returns only the frozen `processing_unavailable`
+result. Success returns the complete frozen T127 facts.
+
+T48 supplies the selected MediaBox and CropBox lexemes from its existing bounded value
+reader and page walk. Those lexemes come from the resolved numeric spans, including values
+in admitted indirect box arrays. T48 can also resolve a one-hop indirect numeric item,
+which the document replay tests cover. The T61 static source profile requires direct
+numeric items inside those arrays. Absent CropBox uses the effective MediaBox.
+The supported coordinate profile has a whole magnitude at most 32,768, up to six
+significant fractional places and the T38 limit of 64 bytes per number. These bounds keep
+the lexer's whole-number arithmetic exact and allow bounded leading and trailing zeros.
+
+Real lexemes use binary64 round-to-nearest, ties-to-even for the initial `0.1` and
+for each digit product, addition and scale update. The profile assumes no multiply-add
+contraction, extended intermediates or reassociation. The final sign produces negative
+zero for a negative real zero. The lexer's integer path converts `-0` to positive
+zero. Wider-axis substitution uses separately rounded binary64 extents. Saturating
+each remaining crop endpoint to the media interval uses strict comparisons, so equal
+endpoints keep their crop bits, including their zero signs. T127 requires the effective
+crop to match T48's visible millionths. T128 also requires every selected endpoint to
+match bit for bit.
+[Verified lexer arithmetic](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/poppler/Lexer.cc#L206-L292) ·
+[Verified box selection and clamp](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/poppler/Page.cc#L69-L192)
+
+The synthetic endpoint words were calculated independently by rounding exact integer
+ratios at each documented binary64 operation. For example, `+.3` gives
+`3fd3333333333334`, `-.000001` gives `beb0c6f7a0b5ed8f` and `-0.` gives
+`8000000000000000`. During native qualification, feed the same synthetic source
+bytes to the pinned utility on both architectures. Capture the actual MediaBox and
+post-clamp CropBox words from the selected page objects before allocation and compare
+every word against the test vectors. Include the decimal extent tie, translated narrow
+crop near the coordinate limit and integer versus real zero controls. Record the
+compiler, target, rounding mode, contraction and evaluation settings and verify the
+emitted arithmetic for both builds.
+
+Transform and slice replay, clip and allocation checks against the live draw state,
+same-process descriptor and job provenance, grant freshness and native interoperability
+remain release gates. A checked frame confers no draw authority. The v1 frame cannot
+establish freshness for identical source and profile measurements across jobs.
+
+The internal helpers and synthetic tests use AGPL-3.0-or-later. They add no
+configuration, dependencies, bundled code or production call sites.
+[T94 frame](signing-inspector-handoff.md) · [T48 geometry](signing-pdf-geometry.md)
 
 ## Licences and distribution
 

@@ -253,6 +253,19 @@ function readDigest(view: DataView, offset: number) {
   return Buffer.from(view.buffer, offset, 32).toString("hex");
 }
 
+/** Take a private frame copy using only counts from a checked input set. */
+export function snapshotPdfRendererFactsFrame(
+  frame: unknown,
+  documentCount: number,
+  pageCount: number,
+) {
+  const length =
+    setBytes + documentCount * documentBytes + pageCount * pageBytes;
+  return length <= maxFrameBytes
+    ? snapshotPdfBytes(frame, length, length)
+    : undefined;
+}
+
 /** Compare one complete frame against metadata held by the private supervisor. */
 export function checkPdfRendererFacts(
   frame: unknown,
@@ -272,17 +285,15 @@ export function checkPdfRendererFacts(
 
     // Calculate the only possible length from the trusted projection before
     // copying bytes. No renderer-supplied count affects the allocation.
-    const length =
-      setBytes +
-      checked.set.documents.length * documentBytes +
-      checked.totalPages * pageBytes;
-    if (length > maxFrameBytes) {
-      return unavailable;
-    }
-    const bytes = snapshotPdfBytes(frame, length, length);
+    const bytes = snapshotPdfRendererFactsFrame(
+      frame,
+      checked.set.documents.length,
+      checked.totalPages,
+    );
     if (!bytes) {
       return unavailable;
     }
+    const length = bytes.byteLength;
     const view = new DataView(bytes.buffer);
     const profileSha256 = readDigest(view, 10);
     if (
