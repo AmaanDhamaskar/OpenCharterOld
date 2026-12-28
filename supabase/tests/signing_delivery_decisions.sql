@@ -586,6 +586,7 @@ begin
           and journal_head_sequence is null and journal_head_digest is null),
       'later error rolls back the decision, both intents, event and head');
   end loop;
+  perform set_config('opencharter_test.invitation_fault', '', true);
 
   rejected_send := pg_temp.delivery_decision_fixture(home_grant, home_grant, 'signing', 'standard', p_recipient_count => 2);
   rejected_send.action := 'reject';
@@ -617,8 +618,8 @@ begin
   intent.company_id := away;
   perform pg_temp.exact_delivery_denial(pg_temp.invitation_intent_insert(intent), '23503', 'cross-tenant parents');
 
-  perform pg_temp.assert_delivery_decision((select relrowsecurity from pg_catalog.pg_class
-    where oid = table_name::regclass), 'intent RLS enabled');
+  perform pg_temp.assert_delivery_decision((select relrowsecurity and relforcerowsecurity from pg_catalog.pg_class
+    where oid = table_name::regclass), 'intent RLS enabled and forced');
   perform pg_temp.assert_delivery_decision((select count(*) = 2 from pg_catalog.pg_trigger
     where tgrelid = table_name::regclass and tgenabled = 'A' and not tgisinternal and tgqual is null and tgnargs = 0
       and tgfoid = 'opencharter_private.reject_history_mutation()'::regprocedure

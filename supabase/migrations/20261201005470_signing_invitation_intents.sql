@@ -72,6 +72,7 @@ create table opencharter_private.signing_invitation_intents (
 );
 
 alter table opencharter_private.signing_invitation_intents enable row level security;
+alter table opencharter_private.signing_invitation_intents force row level security;
 revoke all on opencharter_private.signing_invitation_intents
   from public, anon, authenticated, service_role, authenticator;
 

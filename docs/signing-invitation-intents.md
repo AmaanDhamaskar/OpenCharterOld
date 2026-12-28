@@ -48,6 +48,10 @@ The database reuses T95's lock and exact-version checks and compares the
 stored review commitment. The writer supplies the qualified reconstruction
 and verification of T79.
 
+Use a plain decision insert. Conflict suppression can skip the decision row
+after T95 has run its before-insert journal work. Let duplicate decisions
+fail and use the exact recovery path below.
+
 The database checks for 1 to 64 coherent recipients, exact applicable T56
 pairs and dense slots starting at one for serial signing. It stages the
 whole set, checks the number of inserted rows, and rechecks wall time
@@ -80,7 +84,7 @@ transaction with the same inputs only after repeating the locked checks.
 A scoped recovery receipt supplies history. Later eligibility requires
 separate authorization.
 
-The table has deny policies for all four operations and explicit revokes
+The table forces RLS, has deny policies for all four operations and revokes
 for browser, shared worker and authenticator roles. There is no runtime
 claim, issuance or dispatch entry point. T87 applies to session and bound
 parameter controls, fixed diagnostics and commit recovery. This change
