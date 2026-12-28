@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T119-signing-mail-contract |
 | Base | milestone/M4 |
 | Depends on | T12, T13, T88, T98 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at c6bc8fe. Check final DATA evidence against the EHLO capabilities and all reply lines. Cover matching, missing, conflicting and malformed enhanced statuses.
 
 - in_review — PR #538 at 607c28d. Hosted run 52352164209 passed. Independent review assigned. Review consistent enhanced responses, the advertised extension and preservation of callback checks.
+
+- changes_requested — Round 3 on PR #538. Unchecked scalar values may invoke getters in validation and prevent the fixed unknown result.
