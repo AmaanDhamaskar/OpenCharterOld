@@ -402,6 +402,7 @@ async function pinnedLogin(
   Object.defineProperty(connection, "_socket", {
     value: {
       destroyed: false,
+      writable: true,
       write(bytes: Buffer) {
         const line = bytes.toString("utf8");
         if (line === "STARTTLS\r\n") {
