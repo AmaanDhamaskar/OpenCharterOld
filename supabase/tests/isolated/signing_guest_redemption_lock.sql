@@ -177,8 +177,8 @@ rollback;
 begin;
 do $redemption_checks$
 declare
-  signing jsonb := (select args from pg_temp.redemption_inputs where name = 'signing');
-  viewer jsonb := (select args from pg_temp.redemption_inputs where name = 'viewer');
+  signing jsonb := (select i.args from pg_temp.redemption_inputs as i where i.name = 'signing');
+  viewer jsonb := (select i.args from pg_temp.redemption_inputs as i where i.name = 'viewer');
   home uuid := (signing->>'company')::uuid;
   away uuid := (viewer->>'company')::uuid;
   scope_ids uuid[] := array[home, away];
@@ -312,7 +312,7 @@ begin
   end;
 
   select v.expires_at into strict ended_at from opencharter_private.signing_guest_invitations as v
-  where (v.company_id, v.verifier) = (home, (select args->>'verifier' from pg_temp.redemption_inputs where name = 'expiring'));
+  where (v.company_id, v.verifier) = (home, (select i.args->>'verifier' from pg_temp.redemption_inputs as i where i.name = 'expiring'));
   perform pg_sleep_until(ended_at);
   perform pg_temp.deny_signing_claim(pg_temp.redemption_call('expiring'),
     '23514', 'redemption rejects expired invitation with prior dispatch', invalid);
