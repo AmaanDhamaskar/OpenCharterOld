@@ -158,8 +158,8 @@ describe("bind reviewed fields to normalized PDF coordinates", () => {
         expect(field.pageObjectNumber).toBe(page.objectNumber);
 
         const [, , width, height] = page.boxesInMillionths.media;
-        const { x, y, width: w, height: h } =
-          input.review.plan.fields[index].rect;
+        const plannedField = input.review.plan.fields[index];
+        const { x, y, width: w, height: h } = plannedField.rect;
         const bounds = field.pdfBoundsInTenBillionths;
         expect(bounds).toEqual({
           left: width * x,
