@@ -1,6 +1,6 @@
 import { Duplex } from "node:stream";
 
-const maxTranscriptBytes = 1024;
+const maxTranscriptBytes = 2048;
 
 export function int16(value: number): Buffer {
   const bytes = Buffer.alloc(2);
@@ -32,7 +32,7 @@ export function startup(...fields: string[]): Buffer {
   return Buffer.concat([int32(body.length + 4), body]);
 }
 
-export function ready(status: "I" | "T"): Buffer {
+export function ready(status: "I" | "T" | "E"): Buffer {
   return frame("Z", Buffer.from(status, "ascii"));
 }
 
