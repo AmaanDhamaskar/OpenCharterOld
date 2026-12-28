@@ -1,0 +1,469 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import type * as CantooPdfLib from "@cantoo/pdf-lib";
+import { beforeAll, describe, expect, it } from "vitest";
+import { checkDocumentGrants } from "../document-grants.ts";
+import { sealEnvelopePayload } from "../envelope-payloads.ts";
+import {
+  digest,
+  fixture,
+  id,
+  storedReview,
+  type Fixture,
+} from "../review-commitment.fixture.ts";
+import { readVerifiedReviewProjection } from "../review-commitment.ts";
+import { sealSharedPdf } from "../sealed/payloads.ts";
+import {
+  openSealedReviewRendition,
+  readSealedReviewRendition,
+} from "../sealed/review-rendition.ts";
+import { encodeSealedPdfFrame } from "../sealed/shared-pdf-frame.ts";
+import { encodeStandardPdfFrame } from "../standard-pdf-frame.ts";
+import {
+  freezeNormalizedPdfSet,
+  readNormalizedPdfSetForReview,
+} from "./normalized-freeze.ts";
+import { pdfProcessingLimits } from "./limits.ts";
+import { pdfGeometryPixelsPerSet } from "./page-geometry.ts";
+import { createReviewRenditionJob } from "./review-rendition.ts";
+import { admitPdfSourceSet } from "./source-admission.ts";
+import {
+  openStandardReviewRendition,
+  readStandardReviewRendition,
+} from "./standard-review-rendition.ts";
+
+const require = createRequire(import.meta.url);
+const writer: typeof CantooPdfLib = require("@cantoo/pdf-lib");
+const key = new Uint8Array(32).fill(42);
+const passphrase = "Synthetic sealed review fixture";
+const budget = {
+  remainingSetBytes: pdfProcessingLimits.bytesPerSet,
+  remainingSetPages: pdfProcessingLimits.pagesPerSet,
+  remainingSetPixels: pdfGeometryPixelsPerSet,
+};
+type Mode = "standard" | "sealed";
+type Purpose = "signing" | "secure-send";
+type Artifact = Fixture["artifacts"][number];
+
+async function encrypt(
+  artifact: Artifact,
+  parameters: Fixture["review"]["sealedKeyParameters"],
+  bytes: Uint8Array,
+  original: boolean,
+) {
+  const {
+    companyId,
+    envelopeId,
+    reviewRevisionId,
+    reviewRevisionNumber,
+    resourceId,
+    documentId,
+    documentSlot,
+    documentVersionId,
+    keyVersion,
+  } = artifact;
+  if (artifact.mode === "sealed") {
+    const purpose = original ? "document" : "normalized-pdf";
+    const payload = await sealSharedPdf(
+      passphrase,
+      parameters,
+      {
+        companyId,
+        envelopeId,
+        reviewRevisionId,
+        revision: reviewRevisionNumber,
+        resourceId,
+        documentId,
+        documentSlot,
+        sourceVersionId: documentVersionId,
+        purpose,
+      },
+      bytes,
+    );
+    return encodeSealedPdfFrame(payload, purpose, budget.remainingSetBytes);
+  }
+  assert(keyVersion !== null);
+  const purpose = original ? "input-pdf" : "normalized-pdf";
+  const payload = sealEnvelopePayload(
+    key,
+    {
+      mode: "standard",
+      companyId,
+      envelopeId,
+      reviewRevisionId,
+      resourceId,
+      keyVersion,
+      purpose,
+    },
+    bytes,
+  );
+  return encodeStandardPdfFrame(payload, purpose, budget.remainingSetBytes);
+}
+
+async function reviewedRenditions(mode: Mode, purpose: Purpose, ink = 15) {
+  const reviewFixture = fixture(mode, purpose);
+  const checked = checkDocumentGrants(reviewFixture.assignment.review);
+  assert(checked.success);
+  const { review } = checked;
+  const sources = await Promise.all(
+    reviewFixture.assignment.documents.map(
+      async ({ documentId, documentVersionId, pageCount }) => {
+        const pdf = await writer.PDFDocument.create({ updateMetadata: false });
+        for (let index = 0; index < pageCount; index += 1) {
+          pdf.addPage([10.25, 12.75]);
+        }
+        const bytes = Uint8Array.from(
+          await pdf.save({ useObjectStreams: false }),
+        );
+        return {
+          documentId,
+          documentVersionId,
+          pageCount,
+          byteLength: bytes.byteLength,
+          bytes,
+          snapshot: new Blob([bytes]),
+        };
+      },
+    ),
+  );
+  const sourceSet = await admitPdfSourceSet(
+    {
+      mode,
+      stage: "input",
+      documents: sources.map(
+        ({ documentId, documentVersionId, pageCount, byteLength }) => ({
+          documentId,
+          documentVersionId,
+          pageCount,
+          byteLength,
+        }),
+      ),
+    },
+    review,
+    sources.map(({ documentId, documentVersionId, snapshot }) => ({
+      documentId,
+      documentVersionId,
+      snapshot,
+    })),
+  );
+  assert(sourceSet.success);
+  const { companyId, envelopeId, reviewRevisionId, sealedKeyParameters } =
+    reviewFixture.review;
+  const normalized = await freezeNormalizedPdfSet(
+    writer,
+    {
+      review,
+      sourceSet,
+      reviewScope: { companyId, envelopeId, reviewRevisionId },
+    },
+    async (source) => {
+      let index = 0;
+      return async () => {
+        const page = source.geometry.pages[index++];
+        if (!page) {
+          return undefined;
+        }
+        const observed = {
+          ...page,
+          documentId: source.documentId,
+          documentVersionId: source.documentVersionId,
+          pageNumber: index,
+          format: "rgb8" as const,
+          byteLength: page.pixels * 3,
+        };
+        return {
+          observed,
+          async rasterize(length) {
+            return { observed, rgb: new Uint8Array(length).fill(ink) };
+          },
+        };
+      };
+    },
+  );
+  const plaintexts = await Promise.all(
+    normalized.documents.map(
+      async ({ pdf }) => new Uint8Array(await pdf.arrayBuffer()),
+    ),
+  );
+  for (const artifact of reviewFixture.artifacts) {
+    const index = artifact.documentSlot - 1;
+    const original = artifact.artifactPurpose !== "normalized-pdf";
+    const { frame, frameSha256 } = await encrypt(
+      artifact,
+      sealedKeyParameters,
+      original ? sources[index].bytes : plaintexts[index],
+      original,
+    );
+    artifact.frame = Buffer.from(frame);
+    artifact.frameSha256 = Buffer.from(frameSha256, "hex");
+  }
+
+  const pinned = storedReview(reviewFixture);
+  const loaded = structuredClone(reviewFixture);
+  const verified = readVerifiedReviewProjection(loaded, pinned);
+  assert(verified.success);
+  const { documents } = verified.projection.assignment;
+
+  function slot({ frame, frameSha256, ...identity }: Artifact) {
+    return {
+      ...identity,
+      pageCount: documents[identity.documentSlot - 1].pageCount,
+      frameByteLength: frame.byteLength,
+      frameSha256: Buffer.from(frameSha256).toString("hex"),
+      sealedKeyParameters: structuredClone(sealedKeyParameters),
+    };
+  }
+
+  return {
+    plaintexts,
+    review,
+    inputs: [1, 3].map((index) => ({
+      expected: slot(reviewFixture.artifacts[index]),
+      observed: slot(loaded.artifacts[index]),
+      frame: Buffer.from(loaded.artifacts[index].frame),
+      budget,
+    })),
+  };
+}
+
+describe.each([
+  ["standard", "signing"],
+  ["sealed", "signing"],
+  ["standard", "secure-send"],
+] as const)("open a %s %s review rendition", (mode, purpose) => {
+  let reviewed: Awaited<ReturnType<typeof reviewedRenditions>>;
+  const open =
+    mode === "sealed" ? openSealedReviewRendition : openStandardReviewRendition;
+  const read =
+    mode === "sealed" ? readSealedReviewRendition : readStandardReviewRendition;
+  const secret = mode === "sealed" ? passphrase : key;
+  const job = (signal = new AbortController().signal) =>
+    createReviewRenditionJob(mode, signal);
+  const input = () => structuredClone(reviewed.inputs[0]);
+  const invalid = {
+    code: "verification_failed",
+    message: "verification_failed",
+  };
+
+  beforeAll(async () => {
+    reviewed = await reviewedRenditions(mode, purpose);
+  }, 20_000);
+
+  it("binds the exact immutable measurement to the original job and slot", async () => {
+    const controller = new AbortController();
+    const current = job(controller.signal);
+    const pinned = input();
+    const result = await open(current, pinned, secret);
+    expect(result).toMatchObject({
+      byteLength: pinned.frame.length - 33,
+      pageCount: 1,
+    });
+    expect(Buffer.from(await result.pdf.arrayBuffer())).toEqual(
+      Buffer.from(reviewed.plaintexts[0]),
+    );
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(Object.isFrozen(read(current, result))).toBe(true);
+    expect(read(current, result)).toEqual(pinned.expected);
+    expect(read(current, { ...result })).toBeUndefined();
+    expect(read(job(controller.signal), result)).toBeUndefined();
+    expect(read({ ...current }, result)).toBeUndefined();
+    expect(
+      readNormalizedPdfSetForReview(result, reviewed.review),
+    ).toBeUndefined();
+    controller.abort();
+    expect(read(current, result)).toBeUndefined();
+  });
+
+  it("rejects changed identities, versions, slot projections and lengths", async () => {
+    const current = job();
+    const pinned = input();
+    for (const changed of [
+      { companyId: id(401) },
+      { envelopeId: id(402) },
+      { reviewRevisionId: id(403) },
+      { reviewRevisionNumber: 5 },
+      { purpose: purpose === "signing" ? "secure-send" : "signing" },
+      { documentVersionId: id(404) },
+      { resourceId: id(405) },
+      { ciphertextVersionId: id(406) },
+      { sealedUploadId: id(407) },
+      { keyVersion: 87 },
+      { frameByteLength: pinned.frame.byteLength - 1 },
+      { frameSha256: "f".repeat(64) },
+      { pageCount: 2 },
+    ]) {
+      await expect(
+        open(
+          current,
+          { ...pinned, observed: { ...pinned.observed, ...changed } },
+          secret,
+        ),
+      ).rejects.toMatchObject(invalid);
+    }
+    await expect(
+      open(
+        current,
+        { ...reviewed.inputs[1], expected: pinned.expected },
+        secret,
+      ),
+    ).rejects.toMatchObject(invalid);
+    await expect(
+      open(current, { ...pinned, expected: pinned.observed }, secret),
+    ).rejects.toMatchObject(invalid);
+  });
+
+  it("rejects wrong credentials, authenticated context and non-rendition purposes", async () => {
+    const current = job();
+    const pinned = input();
+    const wrong =
+      mode === "sealed" ? passphrase + " altered" : new Uint8Array(32);
+    await expect(open(current, pinned, wrong)).rejects.toMatchObject(invalid);
+    const changed =
+      mode === "sealed"
+        ? {
+            sealedKeyParameters: {
+              version: 1,
+              iterations: 600_000,
+              salt: "1".repeat(32),
+            },
+          }
+        : { keyVersion: 88 };
+    for (const context of [changed, { resourceId: id(410) }]) {
+      const expected = { ...pinned.expected, ...context };
+      await expect(
+        open(
+          current,
+          { ...pinned, expected, observed: { ...expected } },
+          secret,
+        ),
+      ).rejects.toMatchObject(invalid);
+    }
+    const other = await encrypt(
+      {
+        ...pinned.expected,
+        frame: Buffer.from(pinned.frame),
+        frameSha256: digest(pinned.frame),
+      },
+      pinned.expected.sealedKeyParameters,
+      reviewed.plaintexts[0],
+      true,
+    );
+    const expected = {
+      ...pinned.expected,
+      frameByteLength: other.frame.byteLength,
+      frameSha256: other.frameSha256,
+    };
+    const nonRendition = {
+      ...expected,
+      artifactPurpose: mode === "sealed" ? "document" : "input-pdf",
+    };
+    for (const slot of [nonRendition, expected]) {
+      await expect(
+        open(
+          current,
+          {
+            ...pinned,
+            expected: slot,
+            observed: { ...slot },
+            frame: other.frame,
+          },
+          secret,
+        ),
+      ).rejects.toMatchObject(invalid);
+    }
+  });
+
+  it("checks the full digest and authenticates ciphertext and tag separately", async () => {
+    const current = job();
+    const pinned = input();
+    for (const index of [17, pinned.frame.length - 1]) {
+      const frame = pinned.frame.slice();
+      frame[index] ^= 1;
+      await expect(
+        open(current, { ...pinned, frame }, secret),
+      ).rejects.toMatchObject(invalid);
+      const expected = {
+        ...pinned.expected,
+        frameSha256: digest(frame).toString("hex"),
+      };
+      await expect(
+        open(
+          current,
+          { ...pinned, expected, observed: { ...expected }, frame },
+          secret,
+        ),
+      ).rejects.toMatchObject(invalid);
+    }
+  });
+
+  it("enforces actual page counts and remaining byte, page and pixel limits", async () => {
+    const current = job();
+    const pinned = input();
+    const expected = { ...pinned.expected, pageCount: 2 };
+    await expect(
+      open(current, { ...pinned, expected, observed: { ...expected } }, secret),
+    ).rejects.toMatchObject(invalid);
+    for (const changed of [
+      { remainingSetBytes: pinned.frame.length - 34 },
+      { remainingSetPages: 0 },
+      { remainingSetPixels: 1 },
+    ]) {
+      await expect(
+        open(
+          current,
+          { ...pinned, budget: { ...pinned.budget, ...changed } },
+          secret,
+        ),
+      ).rejects.toHaveProperty("code", "processing_limit");
+    }
+  });
+
+  it("uses snapshots across asynchronous work and drops cancelled results", async () => {
+    const pinned = input();
+    const current = job();
+    const mutableKey = key.slice();
+    const pending = open(
+      current,
+      pinned,
+      mode === "sealed" ? passphrase : mutableKey,
+    );
+    mutableKey.fill(0);
+    pinned.frame.fill(0);
+    pinned.expected.resourceId = id(412);
+    pinned.observed.documentVersionId = id(413);
+    pinned.budget.remainingSetPixels = 0;
+    if (pinned.expected.sealedKeyParameters) {
+      pinned.expected.sealedKeyParameters.salt = "e".repeat(32);
+    }
+    const result = await pending;
+    expect(read(current, result)).toEqual(reviewed.inputs[0].expected);
+
+    const controller = new AbortController();
+    const cancelled = open(job(controller.signal), input(), secret);
+    controller.abort();
+    await expect(cancelled).rejects.toHaveProperty(
+      "code",
+      "processing_unavailable",
+    );
+  });
+
+  it("rejects a separately authenticated background of identical geometry", async () => {
+    const current = job();
+    const pinned = input();
+    const alternative = (await reviewedRenditions(mode, purpose, 31)).inputs[0];
+    const first = await open(current, pinned, secret);
+    const other = await open(job(), alternative, secret);
+    expect(first.pages[0].widthMillionths).toBe(other.pages[0].widthMillionths);
+    expect(first.pages[0].heightMillionths).toBe(
+      other.pages[0].heightMillionths,
+    );
+    const firstImage = await first.pages[0].image.bytes.arrayBuffer();
+    const otherImage = await other.pages[0].image.bytes.arrayBuffer();
+    expect(Buffer.from(firstImage)).not.toEqual(Buffer.from(otherImage));
+    await expect(
+      open(current, { ...pinned, frame: alternative.frame }, secret),
+    ).rejects.toMatchObject(invalid);
+  });
+});
