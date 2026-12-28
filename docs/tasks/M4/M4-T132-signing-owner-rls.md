@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T132-signing-owner-rls |
 | Base | milestone/M4 |
 | Depends on | T04, T09, T10, T21, T22, T34, T35, T36, T42, T43, T51, T52, T55, T56, T65, T71, T77, T87, T88, T95, T102, T111, T112, T124, T129 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #513 at 4812e36. Hosted run 52238328898 passed. Independent review assigned. The race test now reuses the migrated schema through 05490. All signing concurrency tests passed.
 
 - in_review — APPROVE. Hosted run 52238328898 passed. Round 1 approved. Migration 05490 forces owner RLS for the 21 earlier tables. All 25 protected tables and the concurrency suites passed independent verification.
+
+- done — PR #513 squash-merged at 103e904. Round 1 approved. Migration 05490 forces owner RLS for the 21 earlier tables. All 25 protected tables and the concurrency suites passed independent verification.
