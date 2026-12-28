@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T129-signing-invitation-claims |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T95, T98, T118, T124 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #511 at d95865f. Hosted run 52231767958 passed. Independent review assigned. Review the assignment lock, linked grant and account checks, statement deadline and two-session rollback proof.
 
 - in_review — APPROVE. Hosted run 52231767958 passed. Round 2 approved. The two-session test proved expiry after a blocking wait. Linked consent, assignment locking and command reuse passed.
+
+- done — PR #511 squash-merged at 3d7d8d0. Round 2 approved. The two-session test proved expiry after a blocking wait. Linked consent, assignment locking and command reuse passed.
