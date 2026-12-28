@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T113-signing-driver-transaction |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T101 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 88a42a4. Fix 1 assigned on PR #506. Address all three findings with isolated synthetic regression tests.
 
 - in_review — PR #506 at e6edc9f. Hosted run 52216995147 passed. Independent review assigned. Recheck module-owned transports, deadlines and fixed transaction outcomes after teardown failures.
+
+- changes_requested — Round 2 on PR #506. Round 2 requires starting the 500 ms timer at projection arrival and containing parser exceptions.
