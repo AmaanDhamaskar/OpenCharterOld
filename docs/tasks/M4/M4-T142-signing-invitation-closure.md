@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T142-signing-invitation-closure |
 | Base | milestone/M4 |
 | Depends on | T34, T77, T87, T88, T95, T98, T118, T124, T129, T132, T141 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #533. Terminal closure can check stale time after a wait. Test both lock orderings through 05520.
 
 - changes_requested — Fix 1 assigned at 7213109. Sample database time after the required reads and waits. Include the isolated T129/T141 scripts/db/ race harness and cases in test scope. Prove relation and uniqueness waits and closure visibility under contention.
+
+- in_review — PR #533 at 7cf8c84. Hosted run 52325764986 passed. Independent review assigned. Fix 1. Check deadline sampling after the reads and both closure and claim orderings through 05520.
