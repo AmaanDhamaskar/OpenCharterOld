@@ -119,6 +119,74 @@ SQL
   grep -Fxq 'NOTICE:  Signing role qualification passed and rolled back: scoped command, shared lock, four RLS operations and denied callers' "$result" ||
     fail 'Disposable PostgreSQL did not report the complete signing role proof and rollback.'
   echo 'Signing role qualification passed and rolled back on the network-free disposable PostgreSQL runner.'
+
+  # Reuse the read-only checker with rollback-only login fixtures in a fresh session.
+  result="$work/signing-login-acl.out"
+  if ! {
+    cat scripts/db/signing/login_acl_qualification.sql || exit 1
+    printf '\n\\set VERBOSITY verbose\n\\echo Signing login ACL empty baseline\n'
+    cat scripts/db/signing/login_acl.sql || exit 1
+    cat <<'SQL'
+\echo Signing login ACL scoped commands
+select oc_t122_test.install_commands() is null as commands_installed \gset
+select set_config('opencharter.signing_login_acl_manifest',
+  oc_t122_test.manifest(true)::text, true) is not null as manifest_loaded \gset
+SQL
+    cat scripts/db/signing/login_acl.sql || exit 1
+    for scenario in {1..56}; do
+      printf '\n\\echo Signing login ACL drift case %s\nsavepoint acl_drift;\n' "$scenario"
+      printf 'select oc_t122_test.apply_drift(%s) is null as drift_installed \\gset\n' "$scenario"
+      printf '\\set ON_ERROR_STOP off\n'
+      cat scripts/db/signing/login_acl.sql || exit 1
+      cat <<'SQL'
+\set acl_sqlstate :SQLSTATE
+\set ON_ERROR_STOP on
+rollback to savepoint acl_drift;
+release savepoint acl_drift;
+select :'acl_sqlstate' = 'OC122' as acl_rejected \gset
+\if :acl_rejected
+\else
+do $begin raise exception 'Signing login ACL drift did not produce the expected rejection'; end$;
+\endif
+SQL
+    done
+    cat <<'SQL'
+\echo Signing login ACL restored baseline
+SQL
+    cat scripts/db/signing/login_acl.sql || exit 1
+    cat <<'SQL'
+rollback;
+do $rollback$
+begin
+  if exists (select 1 from pg_roles where rolname::text like 'oc\_t122\_%')
+    or exists (select 1 from pg_namespace where nspname in ('oc_t122_commands', 'oc_t122_test'))
+    or not has_database_privilege('public', current_database(), 'TEMP')
+    or not has_database_privilege('public', 'template1', 'CONNECT')
+    or not has_schema_privilege('public', 'public', 'USAGE')
+    or not has_schema_privilege('public', 'information_schema', 'USAGE')
+    or not has_schema_privilege('public', 'pg_catalog', 'USAGE')
+    or not has_function_privilege('public', 'pg_catalog.lo_create(oid)', 'EXECUTE')
+    or not has_function_privilege('public', 'information_schema._pg_expandarray(anyarray)', 'EXECUTE')
+    or not has_table_privilege('public', 'pg_catalog.pg_database', 'SELECT')
+    or not has_table_privilege('public', 'information_schema.tables', 'SELECT')
+  then
+    raise exception 'Signing login ACL qualification rollback failed';
+  end if;
+end;
+$rollback$;
+\echo Signing login ACL qualification passed and rolled back.
+SQL
+  } | sql signing-login-acl >"$result" 2>&1; then
+    sed -nE '/^Signing login ACL (empty baseline|scoped commands|drift case [0-9]{1,2}|restored baseline)$/p' "$result" |
+      tail -n 1 >&2
+    sed -nE 's/^ERROR:  ([0-9A-Z]{5}): .*$/Signing login ACL SQLSTATE \1/p; s/^DETAIL:  (Signing login ACL phase [a-z-]+( SQLSTATE [0-9A-Z]{5})?)$/\1/p' "$result" |
+      tail -n 2 >&2
+    fail 'Signing login ACL fixture failed.'
+  fi
+  grep -Fxq 'Signing login ACL qualification passed and rolled back.' "$result" ||
+    fail 'Disposable PostgreSQL did not report the complete signing login ACL proof and rollback.'
+  echo 'Signing login ACL qualification passed and rolled back on the network-free disposable PostgreSQL runner.'
+  bash scripts/db/signing/login_acl_wrapper_smoke.sh
   exit
 fi
 
