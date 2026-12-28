@@ -613,6 +613,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T136](M4/M4-T136-signing-member-bearer.md) | Match the exact Auth bearer to the broker session and issuer | todo | `task/M4-T136-signing-member-bearer` | 0 | Require the verified worker-side lookup before accepting a broker's member request. |
 | [M4-T137](M4/M4-T137-signing-member-lock-races.md) | Race member eligibility against profile changes and sign-out | todo | `task/M4-T137-signing-member-lock-races` | 0 | Verify the composition before later member commands can rely on it. |
 | [M4-T138](M4/M4-T138-qpdf-native-probe.md) | Prove the pinned qpdf public C++ API on both native targets | in_review | `task/M4-T138-qpdf-native-probe` | 1 | PR #518 at 235c3aa. Hosted run 52256747830 passed. Independent review assigned. Round 2. Inspector run 52256747838 passed after an arm64 image import retry. Check extraction confinement and teardown. |
+| [M4-T139](M4/M4-T139-pdf-independent-preflight.md) | Run standard PDF layout checks without the synthetic wheelhouse | todo | `task/M4-T139-pdf-independent-preflight` | 0 | Reuse the serialized checks without loading the affected synthetic Python dependencies. |
 
 ## Local verification environment
 
