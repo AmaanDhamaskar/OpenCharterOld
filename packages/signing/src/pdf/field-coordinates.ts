@@ -2,15 +2,27 @@
 
 import { envelopePlanLimits, type EnvelopePlan } from "../envelope-plan.ts";
 import { matchReviewedPdfSet } from "./limits.ts";
-import {
-  readNormalizedPdfSetForReview,
-  type freezeNormalizedPdfSet,
-} from "./normalized-freeze.ts";
+import { readNormalizedPdfSetForReview } from "./normalized-freeze.ts";
+import { readReopenedPdfSetForReview } from "./review-rendition-set.ts";
 
 type Field = EnvelopePlan["fields"][number];
-type Page = Awaited<
-  ReturnType<typeof freezeNormalizedPdfSet>
->["documents"][number]["pages"][number];
+export function readPdfFieldSetForReview(
+  input: unknown,
+  review: unknown,
+  lane: "normalized-or-sealed" | "standard" = "normalized-or-sealed",
+) {
+  if (lane === "standard") {
+    return readReopenedPdfSetForReview(input, review, "standard");
+  }
+  return (
+    readNormalizedPdfSetForReview(input, review) ??
+    readReopenedPdfSetForReview(input, review, "sealed")
+  );
+}
+
+type CheckedSet = ReturnType<typeof readPdfFieldSetForReview>;
+type Page =
+  NonNullable<CheckedSet>["normalized"]["documents"][number]["pages"][number];
 
 const planScale = BigInt(envelopePlanLimits.pageUnits);
 const unitsPerPoint = 1_000_000n * planScale;
@@ -96,12 +108,21 @@ function failure(
   return Object.freeze({ success: false as const, code });
 }
 
-/** Map all reviewed fields inside the same private job as normalization. */
+/** Map all reviewed fields inside the private writer or reopening job. */
 export function mapNormalizedPdfFields(
   normalizedInput: unknown,
   review: unknown,
 ) {
-  const checked = readNormalizedPdfSetForReview(normalizedInput, review);
+  return mapCheckedPdfFields(readPdfFieldSetForReview(normalizedInput, review));
+}
+
+export function mapStandardReopenedPdfFields(input: unknown, review: unknown) {
+  return mapCheckedPdfFields(
+    readPdfFieldSetForReview(input, review, "standard"),
+  );
+}
+
+function mapCheckedPdfFields(checked: CheckedSet) {
   if (!checked) {
     return failure("review_mismatch");
   }
@@ -114,7 +135,7 @@ export function mapNormalizedPdfFields(
         documentId: document.documentId,
         documentVersionId: document.documentVersionId,
         pageCount: document.pages.length,
-        byteLength: document.pdf.size,
+        byteLength: document.byteLength,
       })),
     },
     checked.review,

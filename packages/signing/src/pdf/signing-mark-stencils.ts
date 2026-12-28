@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { validateFieldSubmission } from "../field-submissions.ts";
-import { mapNormalizedPdfFields } from "./field-coordinates.ts";
+import {
+  mapNormalizedPdfFields,
+  mapStandardReopenedPdfFields,
+  readPdfFieldSetForReview,
+} from "./field-coordinates.ts";
 import { pdfProcessingLimits } from "./limits.ts";
-import { readNormalizedPdfSetForReview } from "./normalized-freeze.ts";
 import { hasSigningGlyph, lookupSigningGlyph } from "./signing-glyphs.ts";
 
 const glyphWidth = 12;
@@ -38,6 +41,8 @@ type MarkRequest = Readonly<{
   signal?: AbortSignal;
 }>;
 
+type Lane = NonNullable<Parameters<typeof readPdfFieldSetForReview>[2]>;
+
 const minimumWidths: Record<MappedField["kind"], number> = {
   signature: glyphWidth,
   initials: glyphWidth,
@@ -60,10 +65,14 @@ function fits(field: MappedField, width: number) {
 function checkedLayout(
   normalized: unknown,
   review: unknown,
-  signal?: AbortSignal,
+  signal: AbortSignal | undefined,
+  lane: Lane,
 ) {
   if (signal?.aborted) return failure("processing_unavailable");
-  const layout = mapNormalizedPdfFields(normalized, review);
+  const layout =
+    lane === "standard"
+      ? mapStandardReopenedPdfFields(normalized, review)
+      : mapNormalizedPdfFields(normalized, review);
   if (!layout.success) return layout;
   for (const field of layout.fields) {
     if (!fits(field, minimumWidths[field.kind])) {
@@ -73,14 +82,31 @@ function checkedLayout(
   return signal?.aborted ? failure("processing_unavailable") : layout;
 }
 
+function preflightLayout(
+  normalized: unknown,
+  review: unknown,
+  signal: AbortSignal | undefined,
+  lane: Lane,
+) {
+  const layout = checkedLayout(normalized, review, signal, lane);
+  return layout.success ? Object.freeze({ success: true as const }) : layout;
+}
+
 /** Check minimum T86 dimensions for every planned field before plan approval. */
 export function preflightSigningMarkLayout(
   normalized: unknown,
   review: unknown,
   signal?: AbortSignal,
 ) {
-  const layout = checkedLayout(normalized, review, signal);
-  return layout.success ? Object.freeze({ success: true as const }) : layout;
+  return preflightLayout(normalized, review, signal, "normalized-or-sealed");
+}
+
+export function preflightStandardReopenedSigningMarkLayout(
+  normalized: unknown,
+  review: unknown,
+  signal?: AbortSignal,
+) {
+  return preflightLayout(normalized, review, signal, "standard");
 }
 
 function pointsToken(millionths: number) {
@@ -175,20 +201,31 @@ function paintText({ bytes, rowBytes }: Stencil, value: string) {
 }
 
 /** Build one exact private projection for a trusted current signer assignment. */
-export function buildSigningMarkStencils({
-  normalized,
-  review,
-  assignment,
-  draft,
-  maxMaskBytes = pdfProcessingLimits.bytesPerSet,
-  signal,
-}: MarkRequest) {
+export function buildSigningMarkStencils(request: MarkRequest) {
+  return buildStencils(request, "normalized-or-sealed");
+}
+
+export function buildStandardReopenedSigningMarkStencils(request: MarkRequest) {
+  return buildStencils(request, "standard");
+}
+
+function buildStencils(
+  {
+    normalized,
+    review,
+    assignment,
+    draft,
+    maxMaskBytes = pdfProcessingLimits.bytesPerSet,
+    signal,
+  }: MarkRequest,
+  lane: Lane,
+) {
   const stencils: Stencil[] = [];
   let released = false;
   try {
-    const layout = checkedLayout(normalized, review, signal);
+    const layout = checkedLayout(normalized, review, signal, lane);
     if (!layout.success) return layout;
-    const checked = readNormalizedPdfSetForReview(normalized, review);
+    const checked = readPdfFieldSetForReview(normalized, review, lane);
     if (!checked?.reviewScope) return failure("review_mismatch");
     const validated = validateFieldSubmission(
       { ...checked.reviewScope, plan: checked.review.plan },
@@ -198,7 +235,7 @@ export function buildSigningMarkStencils({
     if (signal?.aborted) return failure("processing_unavailable");
     if (!validated.success) return failure(validated.code);
     // Snapshotting decoded entries may run caller code on a non-plain input.
-    if (!readNormalizedPdfSetForReview(normalized, review)) {
+    if (!readPdfFieldSetForReview(normalized, review, lane)) {
       return failure("review_mismatch");
     }
     if (!Number.isSafeInteger(maxMaskBytes) || maxMaskBytes < 0) {
@@ -266,6 +303,9 @@ export function buildSigningMarkStencils({
     }
     if (signal?.aborted) return failure("processing_unavailable");
 
+    if (!readPdfFieldSetForReview(normalized, review, lane)) {
+      return failure("review_mismatch");
+    }
     const result = Object.freeze({
       success: true as const,
       profile: "static-mark-v1" as const,
