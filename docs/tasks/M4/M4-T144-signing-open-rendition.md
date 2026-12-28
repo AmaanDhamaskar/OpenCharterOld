@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T144-signing-open-rendition |
 | Base | milestone/M4 |
 | Depends on | T16, T20, T28, T29, T69, T70, T71, T79, T130 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #536 at 335b11f. Hosted run 52338727052 passed. Independent review assigned. Round 2 checks typed-array rejection and owned stream copy cleanup on all paths.
 
 - in_review — APPROVE. Hosted run 52338727052 passed. Round 2 approved. Authenticated each pinned PDF before measurement. Typed arrays are rejected before metadata enumeration and the stream reader clears owned temporary chunks.
+
+- done — PR #536 squash-merged at b66b9cb. Round 2 approved. Authenticated each pinned PDF before measurement. Typed arrays are rejected before metadata enumeration and the stream reader clears owned temporary chunks.
