@@ -633,6 +633,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T156](M4/M4-T156-signing-guest-start.md) | Bound and store pending guest starts under the company lock | in_review | `task/M4-T156-signing-guest-start` | 0 | PR #549 at 985f056. Hosted run 52392199523 passed. Independent review assigned. Round 1 checks company serialization, exact start state, caps, bounded expiry and forced RLS. |
 | [M4-T157](M4/M4-T157-signing-qpdf-projection.md) | Read the bounded preflight projection in the native inspector | in_review | `task/M4-T157-signing-qpdf-projection` | 1 | PR #546 at a21d421. Hosted run 52389426467 passed. Independent review assigned. Round 2 checks the full source header and exact serialized stream start and length before native parsing. |
 | [M4-T158](M4/M4-T158-signing-qpdf-values.md) | Compare the original qpdf tree with every serialized value | todo | `task/M4-T158-signing-qpdf-values` | 0 | Compare native and serialized values before any page helpers. |
+| [M4-T159](M4/M4-T159-signing-guest-start-race.md) | Verify concurrent guest starts at the company limits | todo | `task/M4-T159-signing-guest-start-race` | 0 | Race creation and retirement on isolated PostgreSQL before guest integration. |
+| [M4-T160](M4/M4-T160-signing-guest-redemption-lock.md) | Match a live initial invitation to its pending guest flow | todo | `task/M4-T160-signing-guest-redemption-lock` | 0 | Match initial authority and exact locked invitation and start before first code issuance. |
 
 ## Local verification environment
 
