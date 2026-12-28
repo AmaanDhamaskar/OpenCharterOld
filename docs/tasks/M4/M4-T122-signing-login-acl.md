@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T122-signing-login-acl |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T102, T109 |
@@ -73,3 +73,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #521 at 8fb550d. Hosted run 52296868991 passed. Independent review assigned. Rewritten scope, fix 1. Recheck all relation and column ACLs including TOAST. PDFBox download retry passed.
 
 - in_review — APPROVE. Hosted run 52296868991 passed. Round 5 approved. Verify every login against the trusted command manifest, including all relation kinds. The isolated proof passed all 56 drift cases. No deployed grants.
+
+- done — PR #521 squash-merged at 32dcc1d. Round 5 approved. Verify every login against the trusted command manifest, including all relation kinds. The isolated proof passed all 56 drift cases. No deployed grants.
