@@ -16,7 +16,7 @@ Specify a testable security boundary between the authenticated application, seal
 
 ## Scope
 
-Only docs/signing-browser-isolation.md and proposed decision 0063. Verify the actual Next CSP, app shell, signing modules, T90 findings, ADR 0028 and ADR 0033. No relaxed headers, uploads, app changes or dependency changes.
+Only docs/signing-browser-isolation.md and proposed decision 0063. Verify the actual Next CSP, app shell, signing modules, T90 findings, ADR 0028 and ADR 0033. No relaxed headers, uploads, app changes or dependency changes. For round 1 finding 4, a temporary .github/workflows/m4-t92-browser.yml on the existing task PR may probe the pinned browser using synthetic loopback HTTPS and a disposable browser trust store. Use a bounded read-only job limited to this task PR, existing pinned actions, no secrets, no persistent keys or trace data and only fixed test results. Keep TLS and browser security checks enabled. Link the research commit, job and result in the docs and remove the workflow before review.
 
 ## May touch
 
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #498. Separate draft, review, assembly and export. Require actual display for confirmation and prove the browser primitives together.
 
 - changes_requested — Fix 1 assigned at 1384b76. Correct both documents and verify the combined browser profile in isolation.
+
+- changes_requested — Fix 1 assigned. Verify the combined browser profile in a temporary task-only job. Document draft-to-review bindings, actual display gates and separate assembly and export evidence.
