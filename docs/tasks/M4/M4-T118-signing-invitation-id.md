@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T118-signing-invitation-id |
 | Base | milestone/M4 |
 | Depends on | T34, T35, T36, T87, T98, T112 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #500. Include PostgreSQL 17 MAINTAIN in the effective privilege assertions.
 
 - changes_requested — Fix 1 assigned at 79cef40. Check all four roles for MAINTAIN as in the T112 suite. Rerun on the exact change.
+
+- in_review — PR #500 at 7d9c5de. Hosted run 52197447779 passed. Independent review assigned. Round 2 checks the invitation ID and complete table privilege list.
