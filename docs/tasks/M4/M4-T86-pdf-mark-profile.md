@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T86-pdf-mark-profile |
 | Base | milestone/M4 |
 | Depends on | T14, T17, T48, T53, T85, T92 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Fix the font, placement and visibility policy before drawing real marks.
 
 - todo — Align the mark profile with the measured T85 clips and the T92 preview and confirmation jobs.
+
+- in_progress — Choose a reproducible readable mark profile with T85 exact clips and T92 preview and confirmation checks.
