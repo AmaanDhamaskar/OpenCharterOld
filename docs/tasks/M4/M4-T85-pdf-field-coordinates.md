@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T85-pdf-field-coordinates |
 | Base | milestone/M4 |
 | Depends on | T14, T17, T29, T48, T84 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #501. Test cancellation after successful normalization and mapping.
 
 - changes_requested — Fix 1 assigned at 7a59f1b. Add regression coverage for abort after freeze and a short renderer stream missing its last page.
+
+- in_review — PR #501 at c921f6c. Hosted run 52204538107 passed. Independent review assigned. Round 2 checks post-freeze cancellation and premature renderer end. CMS qualification passed in 52204538133.
