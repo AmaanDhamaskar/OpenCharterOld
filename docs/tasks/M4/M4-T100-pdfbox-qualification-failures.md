@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T100-pdfbox-qualification-failures |
 | Base | milestone/M4 |
 | Depends on | T57, T63, T68, T81 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T68 and T81 each needed a PDFBox download retry. Preserve separate evidence of timeout and overflow.
 
 - todo — Prioritize after T97. Both x86-64 PDFBox downloads there also needed a retry on the unchanged head.
+
+- in_progress — Qualify bounded recovery for transient downloads and distinguish overflow from timeout on both native architectures.
