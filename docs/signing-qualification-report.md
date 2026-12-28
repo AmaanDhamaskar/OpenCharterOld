@@ -181,13 +181,38 @@ noncanonical key usage must return an empty result, clear private buffers and cl
 
 The TypeScript tests encode reports independently and exercise synthetic RSA certificate
 paths through Node's X.509 implementation, including equivalent self-issued names and
-competing canonical issuer names with different key identifiers. A remaining
-interoperation test will pass the exact bytes and commitment produced by the pinned native
-builder directly to the TypeScript reader, for a self-signed leaf and a complete chain on both
-qualified architectures.
+competing canonical issuer names with different key identifiers.
 
-The native library and private reader add no configuration or dependencies and use
-AGPL-3.0-or-later. The existing
-OpenSSL Apache-2.0 notices still apply.
+The CMS receipt jobs also build the T108 fixtures against the same pinned installation
+used for detached CMS. Run the same checks on a native x86-64 or arm64 Linux host with a
+T46-compatible core-dump configuration, Node 24.23.0, pnpm and native Java 21. Use the
+runtime build prerequisites in the [OpenSSL qualification procedure](signing-runtime.md).
+
+```bash
+pnpm --filter @opencharter/signing install --frozen-lockfile
+umask 077
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+bash scripts/signing/build-openssl.sh "$work/openssl"
+python3 -I scripts/signing/test-cms-receipt.py "$work/openssl" \
+  --javac "$(command -v javac)" --work-parent "$work"
+```
+
+After the native process exits, the harness checks the report and returned digest against
+an independent encoding and sends the exact native bytes, digest and independent public
+observations to the private TypeScript reader over a bounded anonymous pipe. The checks
+cover self-signed leaves, including different renderings of equivalent common names, and
+an ordered leaf, issuer and root with distinct validity windows. The reader must preserve
+both times and digests for the retained and later reports of the same bundle, refuse
+reprotected and reissued bundles, and reject missing, crossed or altered evidence and
+wrong pins. Fixture results use fixed diagnostics. The private bundle, passphrase and key
+stay outside the reader. Certificates, report bytes and digests stay in private channels.
+
+The test uses synthetic certificates and fixed evaluation times. Issuer custody,
+authenticated live clock evidence, owner activation and human authorization require the
+separate controls in the [activation contract](signing-activation.md).
+
+The native library, private reader and test harness use AGPL-3.0-or-later. The check
+adds no configuration or dependencies. The existing OpenSSL Apache-2.0 notices apply.
 [Runtime notices](signing-runtime.md#update-and-redistribution) ·
-[Proposed decision 0071](decisions/0071-signing-qualification-report.md)
+[Accepted decision 0071](decisions/0071-signing-qualification-report.md)

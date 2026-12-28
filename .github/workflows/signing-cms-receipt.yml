@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/signing-cms-receipt.yml
       - docs/signing-cms.md
+      - docs/signing-qualification-report.md
       - packages/signing/**
       - scripts/signing/**
       - package.json
@@ -16,6 +17,7 @@ on:
     paths:
       - .github/workflows/signing-cms-receipt.yml
       - docs/signing-cms.md
+      - docs/signing-qualification-report.md
       - packages/signing/**
       - scripts/signing/**
       - package.json
@@ -63,7 +65,7 @@ jobs:
       - name: Install frozen signing dependencies
         timeout-minutes: 3
         run: pnpm --filter @opencharter/signing install --frozen-lockfile
-      - name: Build the checksum-pinned OpenSSL runtime and qualify exact CMS receipts
+      - name: Qualify exact CMS receipts and report interoperability with checksum-pinned OpenSSL
         timeout-minutes: 14
         run: |
           umask 077

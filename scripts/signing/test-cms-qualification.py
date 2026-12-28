@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compile the ephemeral fixture runner and exercise the pinned keyless verifier."""
 
+import base64
 from collections import Counter
 from contextlib import contextmanager
 from functools import partial
@@ -253,7 +254,14 @@ def verify_case(run_private, cli, content, der, public_certificates, anchor, exp
         require(bad.returncode != 0, "Keyless verification accepted changed content.")
 
 
-def verify_reports(run_private, cli, frames):
+def cms_evidence_encodings(raw):
+    yield raw
+    yield base64.b64encode(raw)
+    yield raw.hex().encode("ascii")
+    yield raw.hex().upper().encode("ascii")
+
+
+def verify_reports(run_private, cli, frames, *, sentinels=None):
     report_domain = b"opencharter:document-seal:qualification-report:v1\0"
     set_domain = b"opencharter:document-seal:certificate-set:v1\0"
     runtime = (
@@ -264,9 +272,21 @@ def verify_reports(run_private, cli, frames):
         b"opencharter:document-seal:qualification-policy:pkcs12-t24-v1:"
         b"x509-t25-v1:cms-t37-v1:lifetime-capacity-t107-v1"
     )
+    runtime_pin = hashlib.sha256(runtime).digest()
+    policy_pin = hashlib.sha256(policy).digest()
     timestamp = int(CHECK_TIME)
-    cases = []
-    for count in (1, 3, 3, 3, 3, 3):
+    cases = {}
+    fixtures = (
+        ("selfSigned", 1, timestamp),
+        ("equivalentNames", 1, timestamp),
+        ("retained", 3, timestamp),
+        ("fresh", 3, timestamp + 1),
+        ("reordered", 3, timestamp),
+        ("reprotected", 3, timestamp),
+        ("changedChain", 3, timestamp),
+        ("reissued", 3, timestamp),
+    )
+    for name, count, qualified_at in fixtures:
         report = read_frame(frames, 65_536 + 512)
         digest = read_frame(frames, 32)
         bundle = read_frame(frames, 32)
@@ -275,31 +295,84 @@ def verify_reports(run_private, cli, frames):
         set_bytes = set_domain + bytes([count]) + b"".join(
             len(der).to_bytes(4, "big") + der for der in certificates
         )
-        intervals = [(-1 if count == 1 else timestamp - 86_400, timestamp + 86_400)] * count
+        intervals = (
+            [(-1, timestamp + 86_400)] if count == 1 else
+            [(timestamp - span, timestamp + span) for span in (86_400, 129_600, 172_800)]
+        )
         validity = b"".join(
             start.to_bytes(8, "big", signed=True) + end.to_bytes(8, "big", signed=True)
             for start, end in intervals
         )
 
-        pem = run_private([cli, "x509", "-inform", "DER", "-noout", "-pubkey"], certificates[0])
-        require(pem.returncode == 0, "Fixture leaf public key could not be read.")
+        certificate_command = [cli, "x509", "-inform", "DER", "-noout"]
+        if name == "equivalentNames":
+            names = run_private(
+                [*certificate_command, "-issuer", "-subject", "-nameopt", "RFC2253"], certificates[0],
+            )
+            lines = names.stdout.splitlines()
+            fields = dict(line.split(b"=", 1) for line in lines)
+            issuer = fields.get(b"issuer", b"")
+            subject = fields.get(b"subject", b"")
+            require(
+                names.returncode == 0 and not names.stderr and len(lines) == 2
+                and issuer.startswith(b"CN=") and subject.startswith(b"CN=") and issuer != subject,
+                "Synthetic common names did not render differently.",
+            )
+        pem = run_private([*certificate_command, "-pubkey"], certificates[0])
+        require(pem.returncode == 0 and not pem.stderr, "Fixture leaf public key could not be read.")
         der = run_private([cli, "pkey", "-pubin", "-outform", "DER"], pem.stdout)
-        require(der.returncode == 0, "Fixture SPKI could not be encoded.")
+        require(der.returncode == 0 and not der.stderr, "Fixture SPKI could not be encoded.")
         spki = hashlib.sha256(der.stdout).digest()
         pin = hashlib.sha256(certificates[0]).digest()
         certificate_set = hashlib.sha256(set_bytes).digest()
         expected = (
-            report_domain + (timestamp * 1000).to_bytes(8, "big") + b"\1\1" + bound
-            + bundle + pin + spki + hashlib.sha256(runtime).digest() + hashlib.sha256(policy).digest()
+            report_domain + (qualified_at * 1000).to_bytes(8, "big") + b"\1\1" + bound
+            + bundle + pin + spki + runtime_pin + policy_pin
             + certificate_set + set_bytes + validity
         )
         require(len(bundle) == 32 and len(bound) == 4 and 0 < int.from_bytes(bound, "big") <= CAPACITY,
                 "Fixture report commitments are outside their bounds.")
         require(report == expected and digest == hashlib.sha256(expected).digest(),
                 "Qualification report bytes or digest disagree with the public fixture encoding.")
-        cases.append((bundle, pin, spki, certificate_set, digest))
+        cases[name] = {
+            "report": base64.b64encode(report).decode("ascii"),
+            "expected": {
+                "ownerCandidate": {
+                    "leafPinSha256": pin.hex(),
+                    "candidateExpiresAtMs": str(intervals[0][1] * 1000),
+                    "sealProfile": "pdf-seal-v1",
+                    "bundleSha256": bundle.hex(),
+                    "certificateSetSha256": certificate_set.hex(),
+                    "qualificationReportSha256": digest.hex(),
+                },
+                "qualifiedAtMs": str(qualified_at * 1000),
+                "keyIdentitySha256": spki.hex(),
+                "runtimeSha256": runtime_pin.hex(),
+                "policySha256": policy_pin.hex(),
+                "cmsDerUpperBound": int.from_bytes(bound, "big"),
+                "windows": [
+                    {"notBeforeSeconds": str(start), "notAfterSeconds": str(end)}
+                    for start, end in intervals
+                ],
+            },
+        }
+        if sentinels is not None:
+            for raw in (report, digest, bundle, pin, spki, certificate_set, runtime_pin, policy_pin, *certificates):
+                sentinels.update(cms_evidence_encodings(raw))
 
-    _, original, reordered, reprotected, changed_chain, reissued = cases
+    def commitments(name):
+        expected = cases[name]["expected"]
+        candidate = expected["ownerCandidate"]
+        return (
+            candidate["bundleSha256"], candidate["leafPinSha256"], expected["keyIdentitySha256"],
+            candidate["certificateSetSha256"], candidate["qualificationReportSha256"],
+        )
+
+    original, fresh, reordered, reprotected, changed_chain, reissued = map(
+        commitments, ("retained", "fresh", "reordered", "reprotected", "changedChain", "reissued"),
+    )
+    require(fresh[:4] == original[:4] and fresh[4] != original[4],
+            "The later qualification did not bind the same candidate at its own time.")
     for changed in (reordered, reprotected):
         require(changed[0] != original[0] and changed[1:4] == original[1:4]
                 and changed[4] != original[4],
@@ -314,11 +387,12 @@ def verify_reports(run_private, cli, frames):
             and reissued[3] != original[3] and reissued[4] != original[4],
             "The report did not preserve canonical key identity across reissuance.")
     require(not frames.read(1), "Unexpected trailing report fixture data.")
+    return cases
 
 
-def compile_fixture(prefix, scratch, name, *flags):
+def compile_fixture(prefix, scratch, name, *flags, invoke=run):
     fixture = Path(scratch) / name
-    compiler = run([
+    compiler = invoke([
         "/usr/bin/gcc", "-std=c11", "-Wall", "-Wextra", "-Werror",
         "-I", prefix / "include", "-I", NATIVE, NATIVE / "bundle-inspection.c",
         NATIVE / "certificate-policy.c", NATIVE / "cms-qualification.c",
@@ -327,10 +401,18 @@ def compile_fixture(prefix, scratch, name, *flags):
         *flags, "-pthread", "-ldl", "-o", fixture,
     ], env={**OFFLINE, "PATH": "/usr/bin:/bin"})
     require(compiler.returncode == 0, "CMS qualification fixtures could not be built.")
-    linked = run(["/usr/bin/readelf", "-dW", fixture])
+    linked = invoke(["/usr/bin/readelf", "-dW", fixture])
     require(linked.returncode == 0 and not re.search(rb"\(NEEDED\).*lib(?:crypto|ssl)\.so", linked.stdout),
             "CMS qualification fixtures depend on an unqualified shared library.")
     return fixture
+
+
+def compile_report_fixture(prefix, scratch, *, invoke=run):
+    return compile_fixture(
+        prefix, scratch, "qualification-report-fixtures",
+        "-Wl,--wrap=oc_inspect_exact_bundle", "-Wl,--wrap=OPENSSL_cleanse", "-Wl,--wrap=EVP_Digest",
+        invoke=invoke,
+    )
 
 
 def qualify(prefix):
@@ -344,10 +426,7 @@ def qualify(prefix):
             prefix, scratch, "cms-capacity-fixtures",
             "-Wl,--wrap=time", "-Wl,--wrap=CMS_final_digest", "-Wl,--wrap=CMS_ContentInfo_free",
         )
-        reports = compile_fixture(
-            prefix, scratch, "qualification-report-fixtures",
-            "-Wl,--wrap=oc_inspect_exact_bundle", "-Wl,--wrap=OPENSSL_cleanse", "-Wl,--wrap=EVP_Digest",
-        )
+        reports = compile_report_fixture(prefix, scratch)
         # NUL, high-bit bytes and mixed line endings exercise binary mode.
         binary_prefix = b"\x00\xff\r\n\n\x80"
         content = binary_prefix + secrets.token_bytes(128 - len(binary_prefix))
