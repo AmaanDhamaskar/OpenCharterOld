@@ -1,6 +1,15 @@
 import { Duplex } from "node:stream";
 
-const maxTranscriptBytes = 1024;
+const maxBatchBytes = 2_048;
+const maxTranscriptBytes = 8_192;
+
+function boundedSize(frames: Buffer[], previousBytes: number): number {
+  const size = frames.reduce((total, part) => total + part.length, 0);
+  if (size > maxBatchBytes || previousBytes + size > maxTranscriptBytes) {
+    throw new Error("Fixture transcript limit exceeded");
+  }
+  return size;
+}
 
 export function int16(value: number): Buffer {
   const bytes = Buffer.alloc(2);
@@ -32,7 +41,7 @@ export function startup(...fields: string[]): Buffer {
   return Buffer.concat([int32(body.length + 4), body]);
 }
 
-export function ready(status: "I" | "T"): Buffer {
+export function ready(status: "I" | "T" | "E"): Buffer {
   return frame("Z", Buffer.from(status, "ascii"));
 }
 
@@ -81,6 +90,8 @@ export function diagnostic(kind: "E" | "N", code: string): Buffer {
 export class PgFixture extends Duplex {
   #remaining = Buffer.alloc(0);
   #mismatch = false;
+  #expectedBytes = 0;
+  #replyBytes = 0;
 
   connect(): this {
     queueMicrotask(() => this.emit("connect"));
@@ -113,10 +124,9 @@ export class PgFixture extends Duplex {
 
   expectWrite(...frames: Buffer[]): void {
     this.assertWritten();
-    this.#remaining = Buffer.concat(frames);
-    if (this.#remaining.length > maxTranscriptBytes) {
-      throw new Error("Fixture write limit exceeded");
-    }
+    const size = boundedSize(frames, this.#expectedBytes);
+    this.#remaining = Buffer.concat(frames, size);
+    this.#expectedBytes += size;
   }
 
   assertWritten(): void {
@@ -125,12 +135,23 @@ export class PgFixture extends Duplex {
     }
   }
 
+  override emit(event: string | symbol, ...args: unknown[]): boolean {
+    if (event !== "data") return super.emit(event, ...args);
+    try {
+      return super.emit(event, ...args);
+    } catch {
+      // The driver's synchronous parser can throw on immediate or buffered
+      // delivery. Close the connection without forwarding the parser cause.
+      this.destroy();
+      return false;
+    }
+  }
+
   reply(...frames: Buffer[]): void {
     this.assertWritten();
-    const bytes = Buffer.concat(frames);
-    if (bytes.length > maxTranscriptBytes) {
-      throw new Error("Fixture reply limit exceeded");
-    }
+    const size = boundedSize(frames, this.#replyBytes);
+    const bytes = Buffer.concat(frames, size);
+    this.#replyBytes += size;
     // Split the first protocol header and coalesce any following messages.
     this.push(bytes.subarray(0, 2));
     this.push(bytes.subarray(2));
