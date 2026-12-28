@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #499 at aae5fa5. Hosted run 52190554246 passed. Independent review assigned. Check full precision, exact renderer code, utility feasibility, source evidence and distribution terms.
 
 - changes_requested — Round 1 on PR #499. Verify the exact Debian matrix handoff. Specify the post-clamp crop comparison.
+
+- changes_requested — Fix 1 assigned at aae5fa5. Repeat the temporary signed-source probe with enforced range checks and fix the crop example and citations.
