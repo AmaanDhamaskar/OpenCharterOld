@@ -58,7 +58,7 @@ without changing that certificate version.
 | Operation    | Reason codes                                  | Additional fields and meaning                                                                                |
 | ------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `setup`      | `initial-setup`                               | Candidate fields. Create the first selection from generation zero.                                           |
-| `reactivate` | `resume-issuance`                             | Candidate fields. Select a fresh candidate after retirement with existing history and an inactive selection. |
+| `reactivate` | `resume-issuance`                             | Candidate fields. Select a fresh candidate in a reconciled inactive scope with existing history.             |
 | `replace`    | `planned-rotation`, `expiry`, `policy-change` | Candidate fields and `replacedVersion`. Retire that active version and select the candidate atomically.      |
 | `retire`     | `service-closure`, `expiry`, `policy-change`  | `targetVersion`, `targetLeafPinSha256`. Retire that active version.                                          |
 | `revoke`     | `suspected-compromise`, `policy-change`       | `targetVersion`, `targetLeafPinSha256`. Revoke that exact active or inactive version.                        |
@@ -67,6 +67,14 @@ The reason code is part of the confirmed decision. The operation determines the 
 and allowed fields. The retirement and revocation target pin is the SHA-256 of the target's exact
 historical leaf DER. The replacement version selects its predecessor certificate within the exact
 scope and generation. The later state check resolves that version against the active selection.
+
+Retirement or revocation of the active certificate can leave the scope inactive. Before
+reactivation, check under the scope lock that the positive history generation and inactive
+selection match the independent checkpoint. The authenticated incident control path must
+resolve any incident latch before issuer requalification or dispatch of the change commit.
+A revocation that triggered an incident stop must be recorded and reconciled before the
+stop can be resolved. Keep issuance closed until the new eligible selection is committed
+and independently reconciled.
 
 | Field                       | Wire rule                                                          |
 | --------------------------- | ------------------------------------------------------------------ |
@@ -83,6 +91,18 @@ policies, evaluation time and capacity result. A change to the bundle, ordered c
 or report changes the corresponding commitment and requires fresh owner confirmation. The closed schema
 restricts the reason to an enumerated code and the evidence to the listed commitments and candidate
 fields. Custody metadata and secrets stay in the separate T64 custody paths.
+
+Apply the [owner confirmation](signing-activation.md#owner-authorization) and
+[installation sequence](signing-activation.md#installation-and-concurrency) for setup and
+replacement to reactivation. Before reactivation confirmation, recompute and match the exact
+leaf pin, expiry, seal profile, bundle and certificate set commitments, and original report
+digest against independently retained, authenticated qualification evidence. Require a fresh
+dedicated leaf key and a durable deployment-wide reservation of its authenticated public-key
+identity before private issuer access. Allow one bounded issuer-side requalification per
+transition attempt. Bind the authenticated result to the exact live reservation, owner
+decision and immutable staged bundle and secret versions. Recheck the reservation and
+successful requalification under the state locks before acceptance. Retain the reservation
+through independent reconciliation and make the key binding permanent on commit.
 
 ## Certificate set commitment
 
