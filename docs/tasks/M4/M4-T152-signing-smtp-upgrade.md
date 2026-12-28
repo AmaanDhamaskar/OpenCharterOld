@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T152-signing-smtp-upgrade |
 | Base | milestone/M4 |
 | Depends on | T98, T101, T119, T125 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Use the T125 support evidence. Qualify the current supported pin before any signing connection.
 
 - todo — Record the exact supported version, licence and compatibility in ADR 0076. Keep signing mail disabled.
+
+- in_progress — Qualify the supported mail client for web invitations and private worker tests. Record ADR 0076 and keep signing mail disabled.
