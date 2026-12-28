@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { pdfByteLength } from "./bytes.ts";
+import { PdfLayoutError } from "./layout-syntax.ts";
+import { pdfProcessingLimits } from "./limits.ts";
+import {
+  PdfNormalizedProfileError,
+  readNormalizedBackgroundProfile,
+} from "./normalized-profile.ts";
+import {
+  PdfPageGeometryError,
+  pdfGeometryPixelsPerSet,
+} from "./page-geometry.ts";
+import { PdfPageTreeError } from "./page-tree.ts";
+import { checkPdfFlateLength, PdfStreamError } from "./streams.ts";
+import { PdfValueError, PdfValueReader } from "./values.ts";
+
+type Options = Readonly<{
+  mode: "standard" | "sealed";
+  remainingSetBytes?: number;
+  remainingSetPages?: number;
+  remainingSetPixels?: number;
+  signal?: AbortSignal;
+}>;
+
+type Failure =
+  "verification_failed" | "processing_limit" | "processing_unavailable";
+
+class PdfNormalizedReopenError extends Error {
+  readonly code: Failure;
+
+  constructor(code: Failure) {
+    super(code);
+    this.name = "PdfNormalizedReopenError";
+    this.code = code;
+  }
+}
+
+function guard(signal?: AbortSignal) {
+  if (signal?.aborted) {
+    throw new PdfNormalizedReopenError("processing_unavailable");
+  }
+}
+
+function within(value: number, maximum: number) {
+  return Number.isSafeInteger(value) && value >= 0 && value <= maximum;
+}
+
+/** Measure one persisted PDF inside the authorized, isolated processing lane. */
+export async function reopenNormalizedPdf(bytes: unknown, options: Options) {
+  let signal: AbortSignal | undefined;
+  try {
+    const {
+      mode,
+      remainingSetBytes = pdfProcessingLimits.bytesPerSet,
+      remainingSetPages = pdfProcessingLimits.pagesPerSet,
+      remainingSetPixels = pdfGeometryPixelsPerSet,
+    } = options;
+    signal = options.signal;
+    guard(signal);
+    if (mode !== "standard" && mode !== "sealed") {
+      throw new PdfNormalizedReopenError("verification_failed");
+    }
+    const byteLength = pdfByteLength(bytes);
+    const artifactLimit =
+      mode === "sealed"
+        ? pdfProcessingLimits.sealedBytesPerArtifact
+        : pdfProcessingLimits.standardBytesPerArtifact;
+    if (byteLength === undefined || byteLength === 0) {
+      throw new PdfNormalizedReopenError("verification_failed");
+    }
+    if (
+      byteLength > artifactLimit ||
+      byteLength > remainingSetBytes ||
+      !within(remainingSetBytes, pdfProcessingLimits.bytesPerSet) ||
+      !within(remainingSetPages, pdfProcessingLimits.pagesPerSet) ||
+      !within(remainingSetPixels, pdfGeometryPixelsPerSet)
+    ) {
+      throw new PdfNormalizedReopenError("processing_limit");
+    }
+
+    // The reader copies the exact view before any asynchronous work.
+    const reader = new PdfValueReader(bytes);
+    const { pages, pixels } = readNormalizedBackgroundProfile(
+      reader,
+      remainingSetPages,
+      remainingSetPixels,
+    );
+
+    // T29 caps all encoded input. T48 charges every page's expected
+    // expansion against the document and remaining set before inflation.
+    for (const { geometry, image } of pages) {
+      guard(signal);
+      await checkPdfFlateLength(reader, image, 3 * geometry.pixels, signal);
+      if (signal) {
+        // Even a small compressed page can consume substantial decoder work.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      }
+    }
+
+    guard(signal);
+    const pdf = reader.copyPdfBlob();
+    return Object.freeze({
+      pdf,
+      byteLength: pdf.size,
+      pixels,
+      pageCount: pages.length,
+      pages: Object.freeze(
+        pages.map(({ geometry, image, drawing }) => {
+          const [, , widthMillionths, heightMillionths] =
+            geometry.boxesInMillionths.media;
+          return Object.freeze({
+            objectNumber: geometry.objectNumber,
+            widthMillionths,
+            heightMillionths,
+            widthPoints: geometry.widthPoints,
+            heightPoints: geometry.heightPoints,
+            pixelWidth: geometry.pixelWidth,
+            pixelHeight: geometry.pixelHeight,
+            rgbByteLength: 3 * geometry.pixels,
+            image: Object.freeze({
+              objectNumber: image.objectNumber,
+              bytes: Object.freeze(pdf.slice(image.start, image.end)),
+            }),
+            drawing: Object.freeze({
+              objectNumber: drawing.objectNumber,
+              bytes: Object.freeze(pdf.slice(drawing.start, drawing.end)),
+            }),
+          });
+        }),
+      ),
+    });
+  } catch (error) {
+    guard(signal);
+    if (error instanceof PdfNormalizedReopenError) {
+      throw error;
+    }
+    if (
+      error instanceof PdfLayoutError ||
+      error instanceof PdfValueError ||
+      error instanceof PdfPageTreeError ||
+      error instanceof PdfPageGeometryError ||
+      error instanceof PdfStreamError
+    ) {
+      throw new PdfNormalizedReopenError(
+        error.code === "processing_unavailable"
+          ? error.code
+          : error.code.endsWith("_limit")
+            ? "processing_limit"
+            : "verification_failed",
+      );
+    }
+    throw new PdfNormalizedReopenError(
+      error instanceof PdfNormalizedProfileError
+        ? "verification_failed"
+        : "processing_unavailable",
+    );
+  }
+}

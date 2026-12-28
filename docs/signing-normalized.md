@@ -47,6 +47,41 @@ immutable Blobs consume additional bounded memory. Keep the existing
 isolation, disposal and deadline controls for the private worker or
 sealed browser job.
 
+## Reopen a persisted normalized PDF
+
+[M4-T130](tasks/M4/M4-T130-pdf-reopen-background.md) adds the internal
+`reopenNormalizedPdf` reader for one persisted rendition. The reader takes
+the exact opened PDF byte view, mode, remaining set byte, page and pixel
+allowances, and the job's abort signal. It takes an owned snapshot before
+yielding, then applies T39, T47 and T48 to account for every object and
+reference. It checks the flat, upright T83 page tree, the fresh ordered
+object roles and direct stream lengths. It reconstructs the canonical
+clip and image matrix from the measured physical page size. The top
+and left edges align with the raster, and the clip removes any fractional
+excess at the right and bottom.
+
+Apply [T29](signing-limits.md) to each artifact and carry the remaining
+allowances across the complete ordered set. If the allowances are omitted,
+the reader starts from the full set ceilings. It checks encoded length
+before taking the snapshot and accounts for all page and pixel work before
+starting any decoder. Each page has exactly three decoded bytes per T48
+pixel, up to 48,000,000 bytes. The reader shares
+[T50's exact zlib framing checks](signing-pdf-streams.md), 1 KiB input
+chunks and native output chunk bound. It processes one image at a time,
+checks the exact decoded size and complete input, and retains no decoded
+raster. The source stream budgets still apply to source admission. Keep
+the native decoder's transient buffers, one owned PDF snapshot, the
+immutable result and external job deadline in the worker or browser
+resource budget. Qualify the packaged isolated decoder on each supported
+runtime before use.
+
+On complete success the reader returns immutable measured page facts,
+the exact PDF Blob and immutable slices for each encoded background and
+drawing stream. Reject errors and cancellation with fixed codes and
+discard provisional results. The result establishes structural
+compliance. It has no T84 job registration and grants no T85 field
+mapping authority.
+
 ## Authenticated review and later candidate checks
 
 Show the returned Blobs for review and authenticate those exact bytes
@@ -57,12 +92,25 @@ using that expected context and use its authenticated bytes as the
 reference for the candidate's ordered pages, static background and
 geometry. A fresh rasterization or regenerated PDF can produce different
 bytes and is insufficient as review evidence. The later candidate checks
-also cover the allowed marks and reservation. This helper performs the
-normalized check before persistence, review, dispatch or approval.
+also cover the allowed marks and reservation. T84 performs its original
+writer, source and ordered-set comparisons before persistence.
+
+Before using any reopened rendition, independently verify
+[T71's complete ordered artifact set](signing-reviewed-pdfs.md#required-check-before-use)
+and [T79's immutable review commitment](signing-review-commitment.md#complete-immutable-review).
+Resolve the exact resource, source and ciphertext version, check the
+complete frame digest, and authenticate and open the frame in its exact
+`normalized-pdf` context. Match the measured lengths, page counts and
+document order to the independently verified review. Use exact byte
+comparisons against the authenticated snapshot for subsequent evidence
+and against its background streams for later candidate checks where
+the profile calls for equality. Matching geometry or successful
+decompression alone cannot establish the reviewed artifact's identity.
 
 In sealed mode, keep the Blobs and any plaintext commitments local to the
-authorized browser boundary and store or transmit the authenticated
-ciphertext. See the
+authorized browser boundary. Authenticate and reopen the exact bytes
+there using independently verified pinned artifact evidence. Store or
+transmit the authenticated ciphertext. See the
 [authenticated artifact contexts](signing-pdf.md#authenticated-artifact-contexts).
 The task adds no deployment settings or dependencies. The new code uses
 AGPL-3.0-or-later. The existing pinned writer and its dependency notices
