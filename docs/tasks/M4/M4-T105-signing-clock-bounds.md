@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T105-signing-clock-bounds |
 | Base | milestone/M4 |
 | Depends on | T25, T37, T64 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Evaluate bounded time evidence independently of the approval and the key.
 
 - in_progress — Bound the trusted clock interval, drift and freshness before checking owner and certificate validity windows.
+
+- in_review — PR #509 at 8dc5b29. Hosted run 52219959457 passed. Independent review assigned. Check uncertainty, drift units, interval comparisons and strict validity at both ends of the exchange.
