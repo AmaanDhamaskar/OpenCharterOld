@@ -202,7 +202,7 @@ describe("recipient signing stage", () => {
     { assignmentId: id(99) },
     { signerPrincipalId: id(21) },
     { contactVersionId: id(31) },
-  ])("rejects a crossed receipt with %j", (patch) => {
+  ] as const)("rejects a crossed receipt with %j", (patch) => {
     const { fact, stage } = setup();
     const { consent, signature } = fact(0, 4, 7);
     expect(stage([{ consent, signature: { ...signature, ...patch } }])).toEqual(
