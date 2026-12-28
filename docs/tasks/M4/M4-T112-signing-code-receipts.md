@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Add migration 05450 for immutable scoped guest code outcomes without retaining credentials or conferring authority.
 
 - in_review — PR #497 at 8592dbc. Hosted run 52188614879 passed. Independent review assigned. Check the exact failure or consumed session evidence, immutable recovery and RLS boundaries.
+
+- in_review — APPROVE. Hosted run 52188614879 passed. Round 1 approved. Keep comparison and exact fresh writes under the T88 finish locks. Add a stale-consumption control during fresh-connection qualification.
