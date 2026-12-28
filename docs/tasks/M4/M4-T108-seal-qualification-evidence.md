@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T108-seal-qualification-evidence |
 | Base | milestone/M4 |
 | Depends on | T24, T25, T37, T64, T103, T107 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #520. Check strict DER including nested names. State the mandatory imported material match before any private issuer use and distinguish original and staged times.
 
 - changes_requested — Fix 1 assigned at d9ba912. Fix 1. Address both review findings and independently assert the certificate-set and report commitments. Keep the private qualification builder offline.
+
+- in_review — PR #520 at 22fffac. Hosted run 52269516968 passed. Independent review assigned. Fix 1. Both native targets passed DER controls and CMS checks. Verify revised issuer ordering and time mapping.
