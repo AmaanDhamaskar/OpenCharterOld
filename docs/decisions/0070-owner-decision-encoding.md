@@ -2,8 +2,9 @@
 
 | Field       | Value                                                         |
 | ----------- | ------------------------------------------------------------- |
-| Status      | proposed                                                      |
-| Date        | 2026-12-28                                                    |
+| Status | accepted |
+| Date | 2026-12-28 |
+| Decided by | Orchestrator after [M4-T103 review](../reviews/tasks/M4-T103.md) |
 | Proposed by | M4-T103 executor                                              |
 | Task        | [M4-T103](../tasks/M4/M4-T103-owner-decision-encoding.md)     |
 | Related     | [0046 Certificate activation](0046-certificate-activation.md) |
