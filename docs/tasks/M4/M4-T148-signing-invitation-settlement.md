@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — PR #540. Ensure skipped duplicate observations cannot leave journal events behind, including through ON CONFLICT DO NOTHING.
 
 - in_review — PR #540 at 814c26b. Hosted run 52351055552 passed. Independent review assigned. Check prior committed dispatch, recovery and journal atomicity through duplicate commands, competing evidence and late observations.
+
+- in_review — APPROVE. Hosted run 52351055552 passed. Round 1 approved. Migration 05540 binds one receipt to an accepted relay handoff after committed dispatch. Unknown history survives. The journal head update also refreshes envelope updated_at.
