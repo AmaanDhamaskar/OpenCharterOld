@@ -284,12 +284,10 @@ describe("sealed submission storage framing", () => {
       const frame = vectorFrame.slice();
       frame[offset] ^= 1;
       const submission = { ...stored.submission, frame };
+      const pair = { ...stored, submission };
+      const facts = { ...receipt, submission: receiptFact(submission) };
       await expect(
-        verifySealedSubmissionFrames(
-          { ...stored, submission },
-          identities,
-          { ...receipt, submission: receiptFact(submission) },
-        ),
+        verifySealedSubmissionFrames(pair, identities, facts),
       ).rejects.toThrow(invalidPair);
     }
     for (const frame of [
@@ -297,12 +295,10 @@ describe("sealed submission storage framing", () => {
       Uint8Array.of(...vectorFrame, 0),
     ]) {
       const submission = { ...stored.submission, frame };
+      const pair = { ...stored, submission };
+      const facts = { ...receipt, submission: receiptFact(submission) };
       await expect(
-        verifySealedSubmissionFrames(
-          { ...stored, submission },
-          identities,
-          { ...receipt, submission: receiptFact(submission) },
-        ),
+        verifySealedSubmissionFrames(pair, identities, facts),
       ).rejects.toThrow(invalidPair);
     }
     const crossed = { ...stored.submission, frame: stored.opening.frame };
