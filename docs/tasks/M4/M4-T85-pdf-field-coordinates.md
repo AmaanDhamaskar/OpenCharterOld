@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T85-pdf-field-coordinates |
 | Base | milestone/M4 |
 | Depends on | T14, T17, T29, T48, T84 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Bind the reviewed plan to actual page coordinates before drawing marks.
 
 - in_progress — Map reviewed fields to measured normalized pages using exact integer or rational coordinates. Exercise the T84 output.
+
+- in_review — PR #501 at 7a59f1b. Hosted run 52199785841 passed. Independent review assigned. Check measured geometry, order, exact clipping and binding to the admitted review. Both CMS jobs passed in 52199785889.
