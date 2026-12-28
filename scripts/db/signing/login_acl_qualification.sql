@@ -86,6 +86,8 @@ $commands$;
 
 create function oc_t122_test.apply_drift(scenario integer) returns void
 language plpgsql set search_path = pg_catalog as $drift$
+declare
+  toast_relation regclass;
 begin
   if scenario between 41 and 43 then
     revoke usage on schema pg_catalog from public;
@@ -102,6 +104,23 @@ begin
     )
   then
     raise exception 'Signing login ACL fixture requires a schema without USAGE';
+  end if;
+
+  if scenario between 53 and 56 then
+    -- Target only the empty synthetic table's TOAST relation. No rows are accessed.
+    select toast.oid::regclass into toast_relation
+    from pg_class fixture
+    join pg_class toast on toast.oid = fixture.reltoastrelid
+    where fixture.oid = 'oc_t122_commands.private_rows'::regclass
+      and toast.relnamespace = 'pg_toast'::regnamespace and toast.relkind = 't';
+
+    if toast_relation is null or exists (
+      select 1
+      from unnest(array['member', 'guest', 'effect', 'issuer', 'control']) as lanes(lane)
+      where has_schema_privilege('oc_t122_' || lane, 'pg_toast', 'USAGE')
+    ) then
+      raise exception 'Signing login ACL fixture requires a synthetic TOAST relation without schema USAGE';
+    end if;
   end if;
 
   case scenario
@@ -241,6 +260,14 @@ begin
     when 52 then
       alter table oc_t122_commands.private_rows set schema oc_t122_test;
       grant update (marker) on oc_t122_test.private_rows to public;
+    when 53 then
+      execute format('grant select on table %s to oc_t122_member', toast_relation);
+    when 54 then
+      execute format('grant select on table %s to public', toast_relation);
+    when 55 then
+      execute format('grant select (chunk_data) on table %s to oc_t122_member', toast_relation);
+    when 56 then
+      execute format('grant select (chunk_data) on table %s to public', toast_relation);
     else
       raise exception 'Invalid signing login ACL fixture case';
   end case;

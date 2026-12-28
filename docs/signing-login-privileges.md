@@ -64,11 +64,12 @@ input independently of the installed ACLs so an unexpected grant cannot redefine
   and deny USAGE outside the private schema and `pg_catalog`. This includes `public`,
   `information_schema`, other application schemas and private schema exposure inherited
   from PUBLIC. Schema USAGE alone gives no command authority.
-- Apply the same allowlist to routine, table-like relation, sequence and column ACLs across
-  all schemas, regardless of schema USAGE. Include direct grants and grants through PUBLIC,
-  including PostgreSQL's default routine EXECUTE. Permit only the lane's exact commands
-  and the catalog exceptions below. Reject all grant options on these objects. This covers
-  table MAINTAIN and TRUNCATE, sequence USAGE, SELECT and UPDATE, and column-only privileges.
+- Apply the same allowlist to routine, relation, sequence and column ACLs across all schemas,
+  regardless of schema USAGE. Inspect every non-null relation and column ACL, including those
+  on TOAST tables. Include direct grants and grants through PUBLIC, including PostgreSQL's
+  default routine EXECUTE. Permit only the lane's exact commands and the catalog exceptions below.
+  Reject all grant options on these objects. This covers table MAINTAIN and TRUNCATE,
+  sequence USAGE, SELECT and UPDATE, and column-only privileges.
   PostgreSQL can check routine or sequence privileges through object references without schema
   name lookup. The installer checks catalog ACLs without exercising the permissions. Table
   and column checks operate independently of row-level security.
@@ -134,9 +135,12 @@ the checker's fixed rejection state, restores the valid profile and checks rollb
 regressions revoke PUBLIC schema USAGE before introducing unexpected routine, relation or column
 grants. In a separate application schema where no signing login has USAGE, the fixture checks
 direct and default PUBLIC routine EXECUTE, direct and PUBLIC sequence USAGE, SELECT and UPDATE,
-and direct and PUBLIC relation and column-only grants. The fixture checks ACLs without invoking the routines,
-using the sequences or accessing table rows. A client smoke test uses a stub `psql` to check
-manifest transport, invalid file rejection and the fixed messages for success and failure.
+and direct and PUBLIC relation and column-only grants. Four additional cases check direct
+and PUBLIC relation and column SELECT grants on the empty synthetic table's TOAST relation
+in `pg_toast`, where the logins lack USAGE. The fixture checks ACL metadata without invoking
+the routines, using the sequences or accessing table rows. A client smoke test uses a stub
+`psql` to check manifest transport, invalid file rejection and the fixed messages for success
+and failure.
 Run both through the existing verify workflow or the pinned local disposable image.
 
 ~~~bash

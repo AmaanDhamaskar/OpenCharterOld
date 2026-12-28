@@ -150,7 +150,8 @@ begin
     -- With ownership and memberships excluded, the only effective routine,
     -- relation, sequence or column ACL entries are the login's own entries
     -- and PUBLIC. Apply the same allowlist in every schema, independently of
-    -- schema USAGE. Check privileges from ACLs without exercising them.
+    -- schema USAGE. Inspect stored relation and column ACLs for every
+    -- relation kind, including TOAST, without exercising the privileges.
     if exists (
       with object_acls as (
         select 'pg_proc'::regclass as class_id, p.oid as object_id,
@@ -163,14 +164,13 @@ begin
         select 'pg_class'::regclass, c.oid, 0, c.relnamespace,
           c.relacl, null::aclitem[], false
         from pg_class c
-        where c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+        where c.relacl is not null
         union all
         select 'pg_class'::regclass, c.oid, a.attnum, c.relnamespace,
           a.attacl, null::aclitem[], false
         from pg_attribute a
         join pg_class c on c.oid = a.attrelid
-        where c.relkind in ('r', 'p', 'v', 'm', 'f')
-          and a.attnum <> 0 and not a.attisdropped and a.attacl is not null
+        where a.attacl is not null
       )
       select 1
       from object_acls o
