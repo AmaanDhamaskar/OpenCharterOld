@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T157-signing-qpdf-projection |
 | Base | milestone/M4 |
 | Depends on | T94, T99, T131, T138, T139, T146, T149 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #546 at a21d421. Hosted run 52389426467 passed. Independent review assigned. Round 2 checks the full source header and exact serialized stream start and length before native parsing.
 
 - in_review — APPROVE. Hosted run 52389426467 passed. Round 2 approved. The native reader verifies projected header and payload spans before opening qpdf. Both inspector targets and the workspace passed after retries.
+
+- done — PR #546 squash-merged at c8e6119. Round 2 approved. The native reader verifies projected header and payload spans before opening qpdf. Both inspector targets and the workspace passed after retries.
