@@ -9,6 +9,10 @@ import {
 import type { OwnerDecision } from "./owner-decision.ts";
 
 type Selection = NonNullable<CertificateCheckpoint["active"]>;
+type CertificateIdentity = Pick<
+  Selection,
+  "leafPinSha256" | "keyIdentitySha256"
+>;
 type TargetDecision = Extract<OwnerDecision, { targetVersion: string }>;
 export type Target = NonNullable<
   CertificateChangeEvidence["target"]
@@ -29,15 +33,72 @@ export function checkpointHash(state: CertificateCheckpoint) {
   return certificateChangeCommitment("checkpoint", state);
 }
 
+function sharesIdentity(
+  certificate: CertificateIdentity,
+  other: CertificateIdentity | null,
+) {
+  return (
+    other !== null &&
+    (certificate.leafPinSha256 === other.leafPinSha256 ||
+      certificate.keyIdentitySha256 === other.keyIdentitySha256)
+  );
+}
+
+function coherentRevocation(state: CertificateCheckpoint) {
+  const { active, lastDeactivation, lastRevocation } = state;
+  if (lastRevocation === null) {
+    return true;
+  }
+  const { generation, certificate } = lastRevocation;
+  const target = BigInt(certificate.version);
+  const revokedAt = BigInt(generation);
+  if (
+    target >= revokedAt ||
+    certificate.version === active?.version ||
+    certificate.version === lastDeactivation?.generation ||
+    sharesIdentity(certificate, active) ||
+    (active !== null &&
+      revokedAt > BigInt(active.version) &&
+      target >= BigInt(active.version))
+  ) {
+    return false;
+  }
+  if (lastDeactivation === null) {
+    return target < revokedAt - 1n;
+  }
+
+  const deactivatedAt = BigInt(lastDeactivation.generation);
+  const deactivated = BigInt(lastDeactivation.certificateVersion);
+  if (target > deactivated && target <= deactivatedAt) {
+    return false;
+  }
+  if (revokedAt === deactivatedAt) {
+    return lastDeactivation.cause === "revocation" && target === deactivated;
+  }
+  if (revokedAt > deactivatedAt) {
+    return (
+      target < revokedAt - 1n &&
+      (active !== null || target <= deactivated) &&
+      (target !== deactivated || lastDeactivation.cause === "retirement")
+    );
+  }
+  // The deactivated certificate remained selected from its version through deactivation.
+  if (revokedAt < deactivated) {
+    return true;
+  }
+  return target < deactivated && target < revokedAt - 1n;
+}
+
 export function coherentCheckpoint(state: CertificateCheckpoint) {
   const generation = BigInt(state.generation);
-  const { active, lastDeactivation, lastRevocationGeneration } = state;
+  const { active, lastDeactivation, lastRevocation } = state;
   const selected = BigInt(active?.version ?? "0");
-  const revocation = BigInt(lastRevocationGeneration ?? "0");
+  const revocation = BigInt(lastRevocation?.generation ?? "0");
   if (generation === 0n) {
-    return !active && !lastDeactivation && !lastRevocationGeneration;
+    return !active && !lastDeactivation && !lastRevocation;
   }
   if (
+    !coherentRevocation(state) ||
     selected > generation ||
     revocation > generation ||
     revocation === 1n ||
@@ -105,12 +166,12 @@ export function coherentCheckpoint(state: CertificateCheckpoint) {
 export function selectionAllowed(
   decision: Extract<OwnerDecision, { leafPinSha256: string }>,
   predecessor: CertificateCheckpoint,
-  selected: Pick<Selection, "leafPinSha256" | "keyIdentitySha256">,
+  selected: CertificateIdentity,
 ) {
-  const { active, lastDeactivation } = predecessor;
+  const { active, lastDeactivation, lastRevocation } = predecessor;
   return (
-    selected.leafPinSha256 !== active?.leafPinSha256 &&
-    selected.keyIdentitySha256 !== active?.keyIdentitySha256 &&
+    !sharesIdentity(selected, active) &&
+    !sharesIdentity(selected, lastRevocation?.certificate ?? null) &&
     (decision.operation === "setup"
       ? predecessor.generation === "0"
       : decision.operation === "replace"
@@ -124,11 +185,14 @@ export function targetAllowed(
   predecessor: CertificateCheckpoint,
   target: Target,
 ) {
-  const { active, lastDeactivation, lastRevocationGeneration } = predecessor;
+  const { active, lastDeactivation, lastRevocation } = predecessor;
+  const revokedCertificate = lastRevocation?.certificate ?? null;
   if (
     target.version !== decision.targetVersion ||
     target.leafPinSha256 !== decision.targetLeafPinSha256 ||
-    target.version === lastRevocationGeneration ||
+    target.version === lastRevocation?.generation ||
+    target.version === revokedCertificate?.version ||
+    sharesIdentity(target, revokedCertificate) ||
     (lastDeactivation?.cause === "revocation" &&
       lastDeactivation.certificateVersion === target.version)
   ) {
@@ -149,8 +213,7 @@ export function targetAllowed(
     BigInt(target.version) <= BigInt(latestVersion) &&
     target.version !== active?.version &&
     target.version !== lastDeactivation?.generation &&
-    target.leafPinSha256 !== active?.leafPinSha256 &&
-    target.keyIdentitySha256 !== active?.keyIdentitySha256
+    !sharesIdentity(target, active)
   );
 }
 
@@ -184,9 +247,17 @@ export function certificateTransition(
           cause: revoked ? ("revocation" as const) : ("retirement" as const),
         }
       : predecessor.lastDeactivation,
-    lastRevocationGeneration: revoked
-      ? generation
-      : predecessor.lastRevocationGeneration,
+    lastRevocation:
+      revoked && target
+        ? {
+            generation,
+            certificate: {
+              version: target.version,
+              leafPinSha256: target.leafPinSha256,
+              keyIdentitySha256: target.keyIdentitySha256,
+            },
+          }
+        : predecessor.lastRevocation,
   };
   const change = {
     operationId: decision.operationId,
@@ -207,6 +278,19 @@ export function certificateTransition(
   return { ...change, successor };
 }
 
+function sameRevocation(
+  earlier: CertificateCheckpoint["lastRevocation"],
+  latest: CertificateCheckpoint["lastRevocation"],
+) {
+  return (
+    earlier?.generation === latest?.generation &&
+    earlier?.certificate.version === latest?.certificate.version &&
+    earlier?.certificate.leafPinSha256 === latest?.certificate.leafPinSha256 &&
+    earlier?.certificate.keyIdentitySha256 ===
+      latest?.certificate.keyIdentitySha256
+  );
+}
+
 function followsCheckpoint(
   earlier: CertificateCheckpoint,
   tip: CertificateCheckpoint,
@@ -215,14 +299,20 @@ function followsCheckpoint(
     return checkpointHash(earlier) === checkpointHash(tip);
   }
   const earlierGeneration = BigInt(earlier.generation);
-  const tipRevocation = BigInt(tip.lastRevocationGeneration ?? "0");
+  const tipRevocation = BigInt(tip.lastRevocation?.generation ?? "0");
   const tipDeactivation = BigInt(tip.lastDeactivation?.generation ?? "0");
   const previous = earlier.lastDeactivation;
   const latest = tip.lastDeactivation;
+  const priorRevoked = earlier.lastRevocation?.certificate;
+  const latestRevoked = tip.lastRevocation?.certificate ?? null;
   if (
     earlierGeneration > BigInt(tip.generation) ||
     (tipRevocation <= earlierGeneration &&
-      earlier.lastRevocationGeneration !== tip.lastRevocationGeneration) ||
+      !sameRevocation(earlier.lastRevocation, tip.lastRevocation)) ||
+    (tipRevocation > earlierGeneration &&
+      priorRevoked !== undefined &&
+      (priorRevoked.version === latestRevoked?.version ||
+        sharesIdentity(priorRevoked, latestRevoked))) ||
     (tipDeactivation <= earlierGeneration &&
       (previous?.generation !== latest?.generation ||
         previous?.certificateVersion !== latest?.certificateVersion ||

@@ -18,7 +18,7 @@ is a bounded projection from these private sources.
 | Evidence | Source and binding |
 | --- | --- |
 | Primary, target and operation lookup | The verified writable primary, queried under the company and certificate state locks. Resolve exact scoped rows, including the current selection and any historical target. Match the target's exact status, version, leaf pin and key identity to independently retained history at the confirmed checkpoint. Establish operation absence in both the primary and independent journal before attempting it. |
-| Checkpoint and transition journal | Authenticated and current data from independent deployment custody outside the primary's restore domain. Match the exact scope, generation, current selection, latest record commitment, last deactivation and latest revocation generation. Use the provisioned genesis checkpoint for setup. |
+| Checkpoint and transition journal | Authenticated and current data from independent deployment custody outside the primary's restore domain. Match the exact scope, generation, current selection, latest record commitment, last deactivation and the latest revocation generation, certificate version, leaf pin and key identity. Use the provisioned genesis checkpoint for setup. |
 | Live transition and incident | The fenced supervisor and authenticated incident controller. The transition binds the exact attempt and supervisor epoch. Resolve the last revocation against the exact checkpoint. An incident latch admits only its exact owner-authorized revocation, with admission closed. A regular change cannot resolve an incident. |
 | Prior qualification and stage | Independently authenticated retained report and a trusted, public-only projection of the immutable staged material. Resolve the exact bundle and secret version IDs through their separate custody channels. Inspect the exact public leaf and ordered certificate set before opening the staged secret. |
 | Key ownership and reservation | The protected primary key registry and independent deployment-wide journal. Both must prove the canonical leaf public-key identity is unassigned. The pending journal entry holds a durable reservation for the exact transition and key through reconciliation. Permanent assignment survives retirement and revocation. |
@@ -64,9 +64,10 @@ generation. Historical certificate versions and material remain available for pr
 verification of previous exports. Without a new selection or deactivation, a newer
 generation must record an inactive-target revocation at that generation. Deactivation
 and revocation markers must agree with the selected certificate and history generations.
-A version recorded as deactivated by revocation cannot be presented as retired.
-A candidate or inactive target must have a different leaf pin and key identity from
-the current selection.
+A version recorded as revoked in either checkpoint marker cannot be presented as
+retired. A candidate or inactive target must have a different leaf pin and key
+identity from the current selection and the latest revoked certificate. The lookup
+still authenticates the target's full history, including earlier revocations.
 
 The proposal binds the entire predecessor and successor checkpoints, the bounded
 selection and status changes, the pending transition and any staged requalification.

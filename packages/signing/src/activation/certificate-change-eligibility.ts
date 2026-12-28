@@ -148,7 +148,7 @@ function prepare(record: unknown, input: unknown) {
       sameScope(incident.scope, decision) &&
       incident.checkpointSha256 === predecessorSha256 &&
       incident.resolvedRevocationGeneration ===
-        predecessor.lastRevocationGeneration &&
+        (predecessor.lastRevocation?.generation ?? null) &&
       (incident.latchedDecisionSha256 === null ||
         (decision.operation === "revoke" &&
           incident.latchedDecisionSha256 === decisionSha256)) &&

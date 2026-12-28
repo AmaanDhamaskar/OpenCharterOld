@@ -104,7 +104,7 @@ function rehashTransition(change: ReturnType<typeof proposal>) {
     generation: successor.generation,
     active: successor.active,
     lastDeactivation: successor.lastDeactivation,
-    lastRevocationGeneration: successor.lastRevocationGeneration,
+    lastRevocation: successor.lastRevocation,
   };
   return {
     kind,
@@ -189,37 +189,47 @@ describe("scoped certificate changes", () => {
 
   it("rejects unreachable selection and revocation markers", () => {
     const retired = proposal(fixture(retire, first)).successor;
+    const revokedFirst = proposal(fixture(revoke, first)).successor;
+    const marker = requireFixture(revokedFirst.lastRevocation);
     const missingRevocation = { ...retired, generation: "3" };
     preflightDenied(fixture(reactivate, missingRevocation));
     preflightDenied(
       fixture(reactivate, {
         ...missingRevocation,
-        lastRevocationGeneration: "2",
+        lastRevocation: marker,
       }),
     );
     preflightDenied(
       fixture(replace, {
         ...first,
         generation: "2",
-        lastRevocationGeneration: "2",
+        lastRevocation: marker,
       }),
     );
 
-    const revokedFirst = proposal(fixture(revoke, first)).successor;
     preflightDenied(
       fixture(reactivate, {
         ...revokedFirst,
         generation: "3",
-        lastRevocationGeneration: "3",
+        lastRevocation: { ...marker, generation: "3" },
       }),
     );
     const impossibleReactivation: CertificateCheckpoint = {
       ...revokedFirst,
       generation: "4",
-      active: { ...requireFixture(first.active), version: "4" },
-      lastRevocationGeneration: "3",
+      active: {
+        ...requireFixture(first.active),
+        version: "4",
+        leafPinSha256: pin,
+        keyIdentitySha256: material.keyIdentitySha256,
+      },
+      lastRevocation: { ...marker, generation: "3" },
     };
-    const retireCurrent = { ...retire, targetVersion: "4" };
+    const retireCurrent = {
+      ...retire,
+      targetVersion: "4",
+      targetLeafPinSha256: pin,
+    };
     preflightDenied(fixture(retireCurrent, impossibleReactivation));
 
     const replacement = proposal(fixture(replace, first)).successor;
@@ -231,7 +241,7 @@ describe("scoped certificate changes", () => {
     ).successor;
     const revokedEarlier = proposal(fixture(revoke, retiredReplacement));
     expect(revokedEarlier.successor.active).toBeNull();
-    expect(revokedEarlier.successor.lastRevocationGeneration).toBe("4");
+    expect(revokedEarlier.successor.lastRevocation?.generation).toBe("4");
     const newMaterial = {
       ...material,
       leafPinSha256: "4".repeat(64),
@@ -279,6 +289,48 @@ describe("scoped certificate changes", () => {
     preflightDenied(
       fixture(replace, first, { ...material, keyIdentitySha256: previousKey }),
     );
+  });
+
+  it("retains the exact inactive revocation target through replacement", () => {
+    const replacement = proposal(fixture(replace, first)).successor;
+    const revoked = proposal(fixture(revoke, replacement)).successor;
+    const thirdMaterial = {
+      ...material,
+      leafPinSha256: "4".repeat(64),
+      keyIdentitySha256: "5".repeat(64),
+    };
+    const third = proposal(
+      fixture(
+        {
+          ...replace,
+          leafPinSha256: thirdMaterial.leafPinSha256,
+          replacedVersion: "2",
+        },
+        revoked,
+        thirdMaterial,
+      ),
+    ).successor;
+    expect(third.lastRevocation).toEqual(revoked.lastRevocation);
+
+    preflightDenied(fixture(revoke, third));
+    const distinct = fixture(
+      { ...revoke, targetVersion: "2", targetLeafPinSha256: pin },
+      third,
+    );
+    const target = requireFixture(distinct.evidence.target);
+    target.certificate.leafPinSha256 = pin;
+    target.certificate.keyIdentitySha256 = material.keyIdentitySha256;
+    target.independentTargetSha256 = certificateChangeCommitment(
+      "historical-target",
+      {
+        scope,
+        predecessorSha256: distinct.checkpointSha256,
+        certificate: target.certificate,
+      },
+    );
+    const next = proposal(distinct).successor;
+    expect(next.lastRevocation?.generation).toBe("5");
+    expect(next.lastRevocation?.certificate.version).toBe("2");
   });
 
   it("revokes an inactive target while retaining selection", () => {

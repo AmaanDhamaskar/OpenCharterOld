@@ -51,7 +51,12 @@ const checkpoint = z.strictObject({
       cause: z.enum(["retirement", "revocation"]),
     })
     .nullable(),
-  lastRevocationGeneration: version.nullable(),
+  lastRevocation: z
+    .strictObject({
+      generation: version,
+      certificate: z.strictObject(certificateFields),
+    })
+    .nullable(),
 });
 const receipt = z.strictObject({
   operationId: uuid,

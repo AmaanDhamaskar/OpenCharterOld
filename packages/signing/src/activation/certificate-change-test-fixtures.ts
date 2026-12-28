@@ -66,7 +66,7 @@ export const genesis: CertificateCheckpoint = {
   recordSha256: "2".repeat(64),
   active: null,
   lastDeactivation: null,
-  lastRevocationGeneration: null,
+  lastRevocation: null,
 };
 export const first: CertificateCheckpoint = {
   ...genesis,
@@ -295,7 +295,8 @@ export function fixture(
     incident: {
       scope,
       checkpointSha256,
-      resolvedRevocationGeneration: predecessor.lastRevocationGeneration,
+      resolvedRevocationGeneration:
+        predecessor.lastRevocation?.generation ?? null,
       latchedDecisionSha256: null,
     },
     target: historicalTarget(record.decision, predecessor, checkpointSha256),
