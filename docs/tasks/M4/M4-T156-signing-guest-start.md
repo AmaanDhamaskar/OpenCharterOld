@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T156-signing-guest-start |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T109, T120, T132, T155 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Serialize pending starts ahead of invitation admission and authenticated code issuance.
+
+- in_progress — Serialize and cap unassigned T155 guest starts in migration 05550. No credential or delivery effects.
