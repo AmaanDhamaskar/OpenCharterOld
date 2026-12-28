@@ -68,8 +68,10 @@ starting any decoder. Each page has exactly three decoded bytes per T48
 pixel, up to 48,000,000 bytes. The reader shares
 [T50's exact zlib framing checks](signing-pdf-streams.md), 1 KiB input
 chunks and native output chunk bound. It processes one image at a time,
-checks the exact decoded size and complete input, and retains no decoded
-raster. The source stream budgets still apply to source admission. Keep
+checks the exact decoded size and complete input, and clears each counted
+output chunk. Compressed input copies for one image stay live until both
+decoder pipes settle, then the reader clears them. The source stream
+budgets still apply to source admission. Keep these bounded input copies,
 the native decoder's transient buffers, one owned PDF snapshot, the
 immutable result and external job deadline in the worker or browser
 resource budget. Qualify the packaged isolated decoder on each supported
@@ -118,7 +120,8 @@ observed T71 slot, including the T79 reviewed page count, before it
 checks the exact frame length and full SHA-256. It authenticates in the
 expected `normalized-pdf` context, then passes the opened bytes and
 remaining set budgets to T130. The measured bytes and page count must
-match the pin.
+match the pin. Metadata validation rejects array buffer views before
+enumerating fields.
 
 The private service verifies the complete T71 original and rendition
 pairs and recomputes T79 against the independently loaded review

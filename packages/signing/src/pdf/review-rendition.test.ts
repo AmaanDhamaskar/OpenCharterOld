@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import type * as CantooPdfLib from "@cantoo/pdf-lib";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { checkDocumentGrants } from "../document-grants.ts";
 import { sealEnvelopePayload } from "../envelope-payloads.ts";
 import {
@@ -312,6 +312,36 @@ describe.each([
     await expect(
       open(current, { ...pinned, expected: pinned.observed }, secret),
     ).rejects.toMatchObject(invalid);
+  });
+
+  it("rejects buffer views in metadata before enumerating them", async () => {
+    const pinned = input();
+    const bytes = new Uint8Array(32 * 1024);
+    const view = new DataView(bytes.buffer);
+    const ownKeys = vi.spyOn(Reflect, "ownKeys");
+    try {
+      for (const malformed of [
+        { ...pinned, expected: bytes },
+        { ...pinned, observed: bytes },
+        { ...pinned, budget: bytes },
+        {
+          ...pinned,
+          expected: { ...pinned.expected, sealedKeyParameters: bytes },
+        },
+        { ...pinned, expected: view },
+      ]) {
+        await expect(open(job(), malformed, secret)).rejects.toMatchObject(
+          invalid,
+        );
+      }
+      expect(
+        ownKeys.mock.calls.some(
+          ([target]) => target === bytes || target === view,
+        ),
+      ).toBe(false);
+    } finally {
+      ownKeys.mockRestore();
+    }
   });
 
   it("rejects wrong credentials, authenticated context and non-rendition purposes", async () => {
