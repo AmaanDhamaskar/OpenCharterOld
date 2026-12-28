@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T141-signing-invitation-eligibility |
 | Base | milestone/M4 |
 | Depends on | T51, T56, T77, T87, T88, T95, T98, T124, T129, T132, T137 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #529. The fixture already holds relation locks. Verify blocking on the exact rows in independent sessions.
 
 - changes_requested — Fix 1 assigned at 1369f8d. Extend the directly related T129 test in scripts/db/signing_invitation_claim_race_cases.sh. Use fresh sessions, a live claim and deterministic blocking evidence. Preserve the existing expiry race.
+
+- in_review — PR #529 at 6289df0. Hosted run 52310034821 passed. Independent review assigned. Fix 1. Verify exact membership, Auth account and assignment lock retention from independent sessions.
