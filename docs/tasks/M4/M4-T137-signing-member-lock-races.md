@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T137-signing-member-lock-races |
 | Base | milestone/M4 |
 | Depends on | T88, T93, T111, T135 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #519 at 99458d5. Hosted run 52262005128 passed. Independent review assigned. The new isolated race suite passed. Verify the T135 and T111 lock composition and timing evidence.
 
 - in_review — APPROVE. Hosted run 52262005128 passed. Round 1 approved. Isolated waits covered Auth profile changes, sign-out, ban and expiry. Live deployment checks remain separate.
+
+- done — PR #519 squash-merged at e9a862c. Round 1 approved. Isolated waits covered Auth profile changes, sign-out, ban and expiry. Live deployment checks remain separate.
