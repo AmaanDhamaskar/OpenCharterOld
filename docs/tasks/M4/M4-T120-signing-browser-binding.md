@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #541 at 785aed2. Hosted run 52358989056 passed. Independent review assigned. Check proposed ADR 0074 against T88, T98 and T109. Review issuance continuation and lost verification responses independently.
 
 - changes_requested — Round 1 on PR #541. Specify continuation after a lost response, legacy denial, logout proofs and single broker dispatch.
+
+- changes_requested — Fix 1 assigned at 785aed2. Document exact proof lifetimes and rotation including continuation loss, deny new work on legacy invitations, clarify logout and eliminate retries. Check Origin behavior against Fetch.
