@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T134-signing-mark-stencils |
 | Base | milestone/M4 |
 | Depends on | T17, T85, T86, T133 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Build the approved appearance grammar before writing any page or transferring any private evidence.
+
+- in_progress — Use T133 and the checked T85 geometry to build exact stencils for all five field kinds. Keep masks private.
