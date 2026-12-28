@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T140-decode-seal-qualification |
 | Base | milestone/M4 |
 | Depends on | T64, T103, T105, T106, T107, T108 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Connect the private native report to the owner and issuer process checks. Keep revocation evidence separate.
+
+- in_progress — Verify authenticated T108 qualification reports and compare a fresh report to the retained original. Preserve the issuer controls.
