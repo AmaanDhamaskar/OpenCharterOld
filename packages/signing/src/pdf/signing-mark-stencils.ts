@@ -16,7 +16,6 @@ type MappedField = Extract<
   ReturnType<typeof mapNormalizedPdfFields>,
   { success: true }
 >["fields"][number];
-type SubmissionArguments = Parameters<typeof validateFieldSubmission>;
 type FailureCode =
   | Extract<
       ReturnType<typeof mapNormalizedPdfFields>,
@@ -33,8 +32,7 @@ type FailureCode =
 type MarkRequest = Readonly<{
   normalized: unknown;
   review: unknown;
-  reviewScope: Omit<SubmissionArguments[0], "plan">;
-  assignment: SubmissionArguments[1];
+  assignment: Parameters<typeof validateFieldSubmission>[1];
   draft: unknown;
   maxMaskBytes?: number;
   signal?: AbortSignal;
@@ -180,7 +178,6 @@ function paintText({ bytes, rowBytes }: Stencil, value: string) {
 export function buildSigningMarkStencils({
   normalized,
   review,
-  reviewScope,
   assignment,
   draft,
   maxMaskBytes = pdfProcessingLimits.bytesPerSet,
@@ -192,9 +189,9 @@ export function buildSigningMarkStencils({
     const layout = checkedLayout(normalized, review, signal);
     if (!layout.success) return layout;
     const checked = readNormalizedPdfSetForReview(normalized, review);
-    if (!checked) return failure("review_mismatch");
+    if (!checked?.reviewScope) return failure("review_mismatch");
     const validated = validateFieldSubmission(
-      { ...reviewScope, plan: checked.review.plan },
+      { ...checked.reviewScope, plan: checked.review.plan },
       assignment,
       draft,
     );

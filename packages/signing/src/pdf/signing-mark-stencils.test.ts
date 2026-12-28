@@ -110,16 +110,16 @@ async function fixture(
     signal,
   );
   assert(sourceSet.success);
-  const normalized = await freezeNormalizedPdfSet(
-    writer,
-    { sourceSet, review, signal },
-    raster,
-  );
   const reviewScope = {
     companyId: id(100),
     envelopeId: id(101),
     reviewRevisionId: id(102),
   };
+  const normalized = await freezeNormalizedPdfSet(
+    writer,
+    { sourceSet, review, reviewScope, signal },
+    raster,
+  );
   const assignment = { ...reviewScope, recipientId };
   const entries = [
     { fieldId: id(36), kind: "checkbox", value: true },
@@ -130,7 +130,15 @@ async function fixture(
     { fieldId: id(30), kind: "signature", value: "Éva" },
   ];
   const draft = { ...assignment, entries };
-  return { normalized, review, reviewScope, assignment, draft, other };
+  return {
+    normalized,
+    sourceSet,
+    review,
+    reviewScope,
+    assignment,
+    draft,
+    other,
+  };
 }
 
 // Independent vectors from the pinned top-down BDF rows and the T86 box
@@ -388,6 +396,72 @@ describe("exact private signing mark stencils", () => {
     ).toEqual({ success: false, code: "invalid_field" });
     review.plan.fields[1].rect.y += 1;
     expect(buildSigningMarkStencils(request)).toEqual(mismatch);
+  });
+
+  it.each(["companyId", "envelopeId", "reviewRevisionId"] as const)(
+    "denies a different %s even when scope, assignment and draft agree",
+    async (key) => {
+      const request = await fixture("parallel");
+      const { sourceSet, review } = request;
+      const reviewScope = { ...request.reviewScope, [key]: id(103) };
+      const assignment = { ...request.assignment, ...reviewScope };
+      const draft = { ...request.draft, ...reviewScope };
+      const substitution = { ...request, reviewScope, assignment, draft };
+      const normalized = await freezeNormalizedPdfSet(
+        writer,
+        { sourceSet, review, reviewScope },
+        raster,
+      );
+
+      const allowed = buildSigningMarkStencils({ ...substitution, normalized });
+      expect(allowed.success).toBe(true);
+      expect(buildSigningMarkStencils(substitution)).toEqual({
+        success: false,
+        code: "invalid_assignment",
+      });
+    },
+  );
+
+  it("captures the review scope before yielding", async () => {
+    const request = await fixture("parallel");
+    const { sourceSet, review } = request;
+    const reviewScope = { ...request.reviewScope };
+    const pending = freezeNormalizedPdfSet(
+      writer,
+      { sourceSet, review, reviewScope },
+      raster,
+    );
+    reviewScope.reviewRevisionId = id(103);
+    const normalized = await pending;
+
+    const allowed = buildSigningMarkStencils({ ...request, normalized });
+    expect(allowed.success).toBe(true);
+    expect(
+      buildSigningMarkStencils({
+        ...request,
+        normalized,
+        assignment: { ...request.assignment, ...reviewScope },
+        draft: { ...request.draft, ...reviewScope },
+      }),
+    ).toEqual({ success: false, code: "invalid_assignment" });
+  });
+
+  it("allows geometry alone when scope is absent", async () => {
+    const request = await fixture("parallel");
+    const { sourceSet, review } = request;
+    const normalized = await freezeNormalizedPdfSet(
+      writer,
+      { sourceSet, review },
+      raster,
+    );
+
+    expect(preflightSigningMarkLayout(normalized, review)).toEqual({
+      success: true,
+    });
+    expect(buildSigningMarkStencils({ ...request, normalized })).toEqual({
+      success: false,
+      code: "review_mismatch",
+    });
   });
 
   it("uses current values and owns each stencil buffer", async () => {

@@ -113,14 +113,18 @@ document grants, placement rules and measured page and byte counts. Preflight
 checks the minimum footprint of every planned field, including fields assigned
 to other signers. Use it during plan review.
 
-For an individual projection, supply the authenticated review scope and current
-signer assignment independently of the draft. The helper reruns T17 against the
-plan from the exact T84 review. It checks the complete draft before packing the
-canonical stencils for this assignment in reviewed field order. Reuse the same
-construction for preview and assembly. Each stencil carries its zero-based
-ordinal in the full reviewed plan, exact slot and page identity, inward clip,
-top-left pixel position, dimensions and PDF matrix operands derived from the
-measured physical height. Each packed byte buffer is owned by the caller.
+When creating the T84 job, supply the independently authenticated company,
+envelope and review revision. The job snapshots those IDs before asynchronous
+raster work and keeps them with the original checked review and measured set in
+private job state. Jobs created without a scope can preflight field geometry.
+Stencil construction requires that binding and an independently verified
+current signer assignment. It reruns T17 with the bound scope and plan to check
+the full draft before packing the canonical stencils for this assignment in
+reviewed field order. Reuse the same construction for preview and assembly.
+Each stencil carries its zero-based ordinal in the full reviewed plan, exact
+slot and page identity, inward clip, top-left pixel position, dimensions and
+PDF matrix operands derived from the measured physical height. Each packed
+byte buffer is owned by the caller.
 Keep the stencils in private job custody and clear them on teardown.
 
 The preflight charges T14's field count, T17's value lengths, the exact fit on
