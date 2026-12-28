@@ -301,14 +301,12 @@ export function checkControlClock(
   return interval;
 }
 
-/** Compare fresh service and issuer readings immediately before private use. */
-export function checkIssuerClocks(
-  policyInput: unknown,
+function checkIssuerClockExchange(
+  policy: IssuerClockPolicy,
   evidenceInput: unknown,
   decisionWindowInput: unknown,
   certificateWindowsInput: unknown,
-): Readonly<{ service: Interval; issuer: Interval }> {
-  const policy = parse(comparisonPolicySchema, policyInput);
+) {
   const evidence = parse(comparisonSchema, evidenceInput);
   const decision = decisionWindow(decisionWindowInput);
   const certificates = parseCertificateWindows(certificateWindowsInput);
@@ -326,20 +324,13 @@ export function checkIssuerClocks(
     requireClock(
       serviceCapture.latestElapsedNs <= issuerCapture.earliestElapsedNs,
     );
-    const { minimumNs, maximumNs } = elapsedBetween(
+    const elapsed = elapsedBetween(
       serviceCapture,
       issuerCapture,
       policy.observerMaxDriftPpb,
     );
     // The shared comparison instant cancels in the difference between captures.
-    const minimumUtcDifferenceNs =
-      issuer.interval.earliestUtcNs - service.interval.latestUtcNs;
-    const maximumUtcDifferenceNs =
-      issuer.interval.latestUtcNs - service.interval.earliestUtcNs;
-    requireClock(
-      minimumUtcDifferenceNs <= maximumNs &&
-        minimumNs <= maximumUtcDifferenceNs,
-    );
+    requireElapsedAgreement(service.interval, issuer.interval, elapsed);
   } else {
     requireClock(
       serviceCapture.earliestElapsedNs <= issuerCapture.latestElapsedNs &&
@@ -382,5 +373,121 @@ export function checkIssuerClocks(
       requireWithin(interval, window);
     }
   }
-  return Object.freeze({ service: serviceNow, issuer: issuerNow });
+  return {
+    evidence,
+    captures: { service: service.interval, issuer: issuer.interval },
+    intervals: Object.freeze({ service: serviceNow, issuer: issuerNow }),
+  };
+}
+
+/** Compare fresh service and issuer readings immediately before private use. */
+export function checkIssuerClocks(
+  policyInput: unknown,
+  evidenceInput: unknown,
+  decisionWindowInput: unknown,
+  certificateWindowsInput: unknown,
+): Readonly<{ service: Interval; issuer: Interval }> {
+  return checkIssuerClockExchange(
+    parse(comparisonPolicySchema, policyInput),
+    evidenceInput,
+    decisionWindowInput,
+    certificateWindowsInput,
+  ).intervals;
+}
+
+function requireElapsedAgreement(
+  before: Interval,
+  after: Interval,
+  { minimumNs, maximumNs }: ReturnType<typeof elapsedBetween>,
+) {
+  requireClock(
+    minimumNs <= maximumNs &&
+      after.earliestUtcNs - before.latestUtcNs <= maximumNs &&
+      minimumNs <= after.latestUtcNs - before.earliestUtcNs,
+  );
+}
+
+function intersection(first: Interval, second: Interval): Interval {
+  return {
+    earliestUtcNs:
+      first.earliestUtcNs > second.earliestUtcNs
+        ? first.earliestUtcNs
+        : second.earliestUtcNs,
+    latestUtcNs:
+      first.latestUtcNs < second.latestUtcNs
+        ? first.latestUtcNs
+        : second.latestUtcNs,
+  };
+}
+
+/** Check requalification and acceptance in the same qualified continuity epochs. */
+export function checkIssuerClockSequence(
+  policyInput: unknown,
+  earlierInput: unknown,
+  laterInput: unknown,
+  decisionWindowInput: unknown,
+  certificateWindowsInput: unknown,
+) {
+  const policy = parse(comparisonPolicySchema, policyInput);
+  const earlier = checkIssuerClockExchange(
+    policy,
+    earlierInput,
+    decisionWindowInput,
+    certificateWindowsInput,
+  );
+  const later = checkIssuerClockExchange(
+    policy,
+    laterInput,
+    decisionWindowInput,
+    certificateWindowsInput,
+  );
+  const before = earlier.evidence;
+  const after = later.evidence;
+  const observerDrift = policy.observerMaxDriftPpb;
+
+  for (const role of ["service", "issuer"] as const) {
+    const priorReading = before[role].current;
+    const freshReading = after[role].current;
+    const elapsed = freshReading.elapsedNs - priorReading.elapsedNs;
+    const monotonic = freshReading.monotonicNs - priorReading.monotonicNs;
+    requireClock(
+      elapsed >= 0n &&
+        monotonic >= 0n &&
+        absolute(elapsed - monotonic) <= policy[role].maxCounterSkewNs,
+    );
+
+    const capture = role === "service" ? "serviceCapture" : "issuerCapture";
+    elapsedBetween(before.comparisonCapture, after[capture], observerDrift);
+    const observer = elapsedBetween(
+      before[capture],
+      after[capture],
+      observerDrift,
+    );
+    const local = elapsedBetween(
+      elapsedCapture(priorReading),
+      elapsedCapture(freshReading),
+      policy[role].maxDriftPpb,
+    );
+    requireElapsedAgreement(earlier.captures[role], later.captures[role], {
+      minimumNs:
+        observer.minimumNs > local.minimumNs
+          ? observer.minimumNs
+          : local.minimumNs,
+      maximumNs:
+        observer.maximumNs < local.maximumNs
+          ? observer.maximumNs
+          : local.maximumNs,
+    });
+  }
+
+  requireElapsedAgreement(
+    intersection(earlier.intervals.service, earlier.intervals.issuer),
+    intersection(later.intervals.service, later.intervals.issuer),
+    elapsedBetween(
+      before.comparisonCapture,
+      after.comparisonCapture,
+      observerDrift,
+    ),
+  );
+  return Object.freeze({ earlier: earlier.intervals, later: later.intervals });
 }

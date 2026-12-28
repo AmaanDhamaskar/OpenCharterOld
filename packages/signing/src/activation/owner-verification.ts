@@ -26,9 +26,17 @@ const provisioningSchema = z.strictObject({
 const provisioningFields = Object.keys(provisioningSchema.shape);
 
 declare const verifiedOwnerDecision: unique symbol;
+const verifiedRecords = new WeakSet<VerifiedOwnerDecision>();
 export type VerifiedOwnerDecision = ReturnType<typeof readOwnerDecision> & {
   readonly [verifiedOwnerDecision]: true;
 };
+
+/** Accept only immutable records returned by this private verifier. */
+export function isVerifiedOwnerDecision(
+  record: unknown,
+): record is VerifiedOwnerDecision {
+  return verifiedRecords.has(record as VerifiedOwnerDecision);
+}
 
 type OwnerDecisionVerifier = (
   decisionBytes: unknown,
@@ -98,14 +106,19 @@ export function createOwnerDecisionVerifier(
         ) {
           return null;
         }
-        return verify(
-          null,
-          Buffer.from(record.canonicalText, "ascii"),
-          key,
-          signature,
-        )
-          ? (record as VerifiedOwnerDecision)
-          : null;
+        if (
+          !verify(
+            null,
+            Buffer.from(record.canonicalText, "ascii"),
+            key,
+            signature,
+          )
+        ) {
+          return null;
+        }
+        const verified = record as VerifiedOwnerDecision;
+        verifiedRecords.add(verified);
+        return verified;
       } catch {
         return null;
       }
