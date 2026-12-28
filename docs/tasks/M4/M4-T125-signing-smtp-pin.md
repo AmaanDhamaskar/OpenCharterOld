@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at d591218. Document upstream authentication and recipient address notices for both profiles using published upgrade notes. Keep signing delivery disabled.
 
 - in_review — PR #542 at f2ad44d. Hosted run 52373315098 passed. Independent review assigned. Round 2 checks the published authentication and recipient-address fixes against the configured profiles.
+
+- in_review — APPROVE. Hosted run 52373315098 passed. Round 2 approved the support assessment. Leave signing delivery off until T152, T153 and T126 qualify the supported pin.
