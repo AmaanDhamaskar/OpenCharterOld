@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at e7d4689. Clarify reactivation without relaxing the incident stop, deployment key reservation or independent requalification.
 
 - in_review — PR #503 at 3ac8456. Hosted run 52208906884 passed. Independent review assigned. Reactivation covers reconciled active revocation. Verify incident resolution and reservation requirements.
+
+- in_review — APPROVE. Hosted run 52208906884 passed. Round 2 approved. Canonical owner decision and certificate set vectors reproduced. Reactivation requires incident reconciliation and fresh qualification.
