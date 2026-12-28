@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T123-signing-session-profile |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T101, T109, T113 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Gate private binds on the T88 physical session profile.
 
 - in_progress — Check the primary session profile with the pinned driver before the first private bind. Keep live connections disabled.
+
+- in_review — PR #553 at 764917d. Hosted run 52408787366 passed. Independent review assigned. Round 1 checks session qualification and the synthetic T113 private bind boundary.
