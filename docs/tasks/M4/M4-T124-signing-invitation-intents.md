@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T124-signing-invitation-intents |
 | Base | milestone/M4 |
 | Depends on | T09, T10, T34, T56, T77, T87, T88, T95, T98, T118 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Serialize the initial outbox records after the invitation reference migration.
 
 - todo — Check MAINTAIN with all other effective table and column privileges, as in T112 and T118.
+
+- in_progress — Commit every new initial invitation operation with the positive decision and journal evidence in migration 05470. No dispatch or runtime grants.
