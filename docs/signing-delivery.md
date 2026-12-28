@@ -36,12 +36,16 @@ when the peer omits AUTH. The built-in PLAIN and LOGIN handlers accept other
 2xx replies, so use the documented `customAuth` hook. Set `auth.method` to
 `X-SIGNING-PLAIN` and register the matching `customAuth` handler. This name is
 local to the client. The wire mechanism is SASL PLAIN. The pin rejects an
-unregistered custom method, and the signing adapter supplies no per-message
-auth overrides or mechanism fallback.
+unregistered custom method. The signing adapter supplies no per-message
+auth overrides or mechanism fallback. Validate the paired credentials
+before constructing the transport because the transport only enters its
+login branch when it has an authentication object.
 
 On each new connection, the handler requires PLAIN in `ctx.authMethods` from
 the verified TLS session's EHLO. Send one `AUTH PLAIN` with the SASL PLAIN
-initial response from `ctx.auth.credentials` using `ctx.sendCommand`. Use
+initial response from `ctx.auth.credentials` using `ctx.sendCommand`. The custom handler
+context exposes no TLS-verification flag. Establish verified TLS and
+post-TLS EHLO at the transport boundary. Use
 the RFC 4616 format with an empty authorization identity. Reject empty
 credentials, embedded NULs or values outside the qualified SASL PLAIN and
 SMTP command limits before sending them. Use the callback form and return no promise
@@ -58,9 +62,8 @@ A startup probe cannot supply this evidence. Keep the response and command
 private to the handler and project failures to a closed local reason. SMTP
 error objects can carry the raw reply.
 [Custom authentication API](https://nodemailer.com/smtp/customauth) ·
-[Pinned custom handler and method dispatch](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-connection/index.ts#L1121-L1294) ·
-[Pinned transport test](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/test/smtp-transport/smtp-transport-behavior-test.ts#L347-L406) ·
-[Pinned per-connection login gate](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-transport/index.ts#L381-L409) ·
+[Pinned custom handler and method dispatch](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L1121-L1294) ·
+[Pinned per-connection login gate](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-transport/index.ts#L360-L387) ·
 [RFC 4954 AUTH exchange](https://www.rfc-editor.org/rfc/rfc4954.html#section-4) ·
 [RFC 4616 PLAIN mechanism](https://www.rfc-editor.org/rfc/rfc4616.html#section-2)
 
@@ -81,8 +84,10 @@ are missing. A relay may see and queue the submitted address and credential
 mail. Qualify its access, diagnostics, retention and link handling as part of
 deployment.
 
-Nodemailer 10.6.6 is pinned in the web workspace. Its SMTP transport supports
-STARTTLS, phase timeouts and a per-send abort signal. Its unpooled transport
+Nodemailer 11.4.1 is pinned for web invitations and private worker
+qualification as described in [ADR 0076](decisions/0076-signing-smtp-client.md).
+Its SMTP transport supports STARTTLS, phase timeouts and a per-send abort
+signal. Its unpooled transport
 sets the result envelope and Message-ID and resolves after the server's final
 response to the DATA stream. That response and accepted/rejected recipient
 arrays are private adapter inputs. The adapter accepts only an exact one-recipient
@@ -94,8 +99,8 @@ worker can be terminated if it stalls. A timeout or abort supplies no proof
 that the relay discarded DATA. Use a fresh deployment-qualified connection for
 the next operation.
 [Official SMTP options](https://nodemailer.com/smtp/) ·
-[Pinned transport](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-transport/index.ts#L244-L395) ·
-[Pinned DATA handling](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-connection/index.ts#L2815-L2880) ·
+[Pinned transport](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-transport/index.ts#L225-L389) ·
+[Pinned DATA handling](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L2848-L2877) ·
 [SMTP handoff and responsibility](https://www.rfc-editor.org/rfc/rfc5321.html#section-4.2.5)
 
 ## Durable identity and authority
@@ -346,8 +351,8 @@ the terminator. The committed dispatch marker is the application's earlier
 fence. From entry into `sendMail`, treat a lost or incomplete result as
 possibly past the handoff point unless qualified negative evidence proves
 otherwise.
-[Pinned terminator writer](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-connection/data-stream.ts#L92-L112) ·
-[Official abort tests](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/test/smtp-transport/abort-signal-test.ts)
+[Pinned terminator writer](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/data-stream.ts#L92-L112) ·
+[Official abort tests](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/test/smtp-transport/abort-signal-test.ts)
 
 A revocation, timeout, supersession or grant change that wins under the
 dispatch locks prevents the marker or its reuse. After the marker, check the
@@ -470,11 +475,8 @@ tie T10 outcome events to its exact reference and review commitment.
   missing credentials, an unqualified profile or an unapproved relay. Keep
   AUTH commands, credentials and replies out of captured diagnostics.
 
-No settings, dependency or licence change is introduced by this
-specification. Future wiring uses the existing Nodemailer version and needs
-the private delivery adapter and its configured SMTP profile to qualify
-before the deployment enables the workload.
-The upstream [package metadata](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/package.json#L151)
-declares MIT-0 and the distribution includes an
-[MIT notice](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/LICENSE).
-Preserve the supplied notice. The repository licence is AGPL-3.0-or-later.
+Private signing delivery remains disabled. T153 owns the exact authentication
+handler and T126 owns the isolated TLS submission and abort tests. The worker
+pin is development-only. Preserve the upstream MIT-0
+[licence notice](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/LICENSE) in distributions.
+[Qualified dependency and configuration](signing-smtp-qualification.md)

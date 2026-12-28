@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { createTransport, type SMTPSentMessageInfo } from "nodemailer";
+import MailComposer from "nodemailer/lib/mail-composer";
 import { describe, it } from "vitest";
 import { prepareSigningMail } from "./signing-mail.ts";
 
@@ -74,7 +76,7 @@ function reply(response = "250 2.0.0 queued") {
     envelopeTime: 5,
     messageTime: 1,
     messageSize: 641,
-  };
+  } satisfies SMTPSentMessageInfo;
 }
 
 function check(valid: boolean, description: string) {
@@ -174,6 +176,62 @@ describe("private signing mail", () => {
     ["final-confirmation", "s", "OpenCharter final confirmation invitation"],
     ["view", "v", "OpenCharter secure viewing invitation"],
   ] as const;
+
+  it("preserves the prepared envelope and Message-ID in the pinned composer", () => {
+    for (const [purpose] of invitations) {
+      for (const kind of ["invitation", "code"]) {
+        const { snapshot, material } = fixture(purpose, kind);
+        const prepared = prepare(snapshot, material);
+        if (!prepared) throw new Error("Unable to prepare the SMTP fixture.");
+
+        try {
+          const message = new MailComposer(prepared.message).compile();
+          const envelope = message.getEnvelope();
+          check(
+            message.messageId() === messageId &&
+              envelope.from === sender &&
+              envelope.to.length === 1 &&
+              envelope.to[0] === recipient,
+            "The pinned composer changed the envelope or Message-ID.",
+          );
+        } catch {
+          throw new Error("The composer did not preserve the prepared mail.");
+        }
+      }
+    }
+  });
+
+  it("reports a pre-aborted send without requesting an SMTP socket", async () => {
+    const { snapshot, material } = fixture("sign", "code");
+    const prepared = prepare(snapshot, material);
+    if (!prepared) throw new Error("Unable to prepare the SMTP fixture.");
+
+    let socketRequested = false;
+    const transport = createTransport({
+      host: "127.0.0.1",
+      getSocket: (_options, callback) => {
+        socketRequested = true;
+        callback(new Error("Unexpected SMTP socket request."), false);
+      },
+    });
+    try {
+      await transport.sendMail({
+        ...prepared.message,
+        signal: AbortSignal.abort(),
+      });
+    } catch (error) {
+      check(
+        !socketRequested &&
+          error instanceof Error &&
+          "code" in error &&
+          error.code === "EABORT",
+        "SMTP cancellation did not stop the socket request.",
+      );
+      classify(prepared, "unknown", undefined, error);
+      return;
+    }
+    throw new Error("The pre-aborted send was not rejected.");
+  });
 
   for (const [purpose, route, subject] of invitations) {
     it(`uses the exact ${purpose} invitation`, () => {

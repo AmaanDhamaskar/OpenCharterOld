@@ -1,5 +1,5 @@
 import "server-only";
-import nodemailer from "nodemailer";
+import { createTransport, type SMTPTransportOptions } from "nodemailer";
 import { z } from "zod";
 import { appOrigin } from "./config";
 
@@ -24,7 +24,7 @@ export function invitationMailer() {
   const { host, port, from, user, password } = config.data;
   if (Boolean(user) !== Boolean(password)) return null;
 
-  const transport = nodemailer.createTransport({
+  const options: SMTPTransportOptions = {
     host,
     port,
     secure: port === 465,
@@ -36,7 +36,8 @@ export function invitationMailer() {
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
     socketTimeout: 10_000,
-  });
+  };
+  const transport = createTransport(options);
 
   return (recipient: string, companyName: string, token: string) => {
     const link = new URL("/auth/invitation/open", origin);

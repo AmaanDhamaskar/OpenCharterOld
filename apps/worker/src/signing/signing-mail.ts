@@ -2,6 +2,7 @@
 
 import { domainToASCII } from "node:url";
 import { types } from "node:util";
+import type { SendMailOptions } from "nodemailer";
 import { z } from "zod";
 import {
   maxSigningMailboxBytes,
@@ -413,7 +414,7 @@ function buildSigningMail(snapshot: unknown, material: unknown) {
       messageId,
       subject,
       text,
-    }),
+    } satisfies SendMailOptions),
     classify: createClassifier(sender, recipient, messageId),
   });
 }
