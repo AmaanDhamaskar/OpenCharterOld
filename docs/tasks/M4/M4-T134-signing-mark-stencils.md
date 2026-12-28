@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 284fa35. Capture the authenticated scope before yielding in the T84 private job and keep it with the checked set. Deny unbound jobs for mark construction. Verify substitutions, mutation and the original valid path.
 
 - in_review — PR #532 at e535523. Hosted run 52323165418 passed. Independent review assigned. Fix 1. Check the T84 scope snapshot and coordinated cross-revision substitutions.
+
+- in_review — APPROVE. Hosted run 52323165418 passed. Round 2 approved. Bind the T17 scope at T84 creation and pack T86 stencils for all five field kinds. Display and clearance checks remain required.
