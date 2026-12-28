@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Project the exact bounded PDF values for native comparison on both architectures. Keep user PDFs disabled.
 
 - in_review — PR #544 at 71a970c. Hosted run 52375285633 passed. Independent review assigned. Round 1 checks exact string bytes, ordered layout evidence, bounds and both native inspector lanes.
+
+- in_review — APPROVE. Hosted run 52375285633 passed. Round 1 approved. The private projection preserves exact strings and slot evidence. Both inspector jobs passed independent reruns with the staging denial intact.
