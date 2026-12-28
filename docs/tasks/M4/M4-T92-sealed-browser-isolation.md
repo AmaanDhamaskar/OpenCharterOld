@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #498 at 058733b. Hosted run 52195430709 passed. Independent review assigned. Round 2 checks the classic worker and secure frame design, display authorization, preview and issuance evidence.
 
 - changes_requested — Round 2 on PR #498. Require a checked and displayed current field preview before individual signature.
+
+- changes_requested — Fix 2 assigned at 058733b. Bind the guest's current marks and draft version to the exact normalized rendition. Invalidate display on edit and test unreadable marks.
