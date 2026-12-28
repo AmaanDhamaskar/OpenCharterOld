@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T130-pdf-reopen-background |
 | Base | milestone/M4 |
 | Depends on | T39, T47, T48, T50, T83, T84, T85 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #527 at 3826c06. Hosted run 52294851416 passed. Independent review assigned. Review T83 structural profile and T84 writer comparison, including fractional edges and unchanged T50 limits.
 
 - in_review — APPROVE. Hosted run 52294851416 passed. Round 1 approved. Reopen T83 backgrounds under T29 and T48 budgets. T144 and T145 cover authenticated use. Packaged decoder qualification remains required.
+
+- done — PR #527 squash-merged at a8861e9. Round 1 approved. Reopen T83 backgrounds under T29 and T48 budgets. T144 and T145 cover authenticated use. Packaged decoder qualification remains required.
