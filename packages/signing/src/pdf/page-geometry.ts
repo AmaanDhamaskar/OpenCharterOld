@@ -121,17 +121,13 @@ function coordinate(token: string): number {
   return token.startsWith("-") ? 0 - magnitude : magnitude;
 }
 
-function readBox(
-  reader: PdfValueReader,
-  layout: PdfLayout,
-  value: PdfValue,
-) {
+function readBox(reader: PdfValueReader, layout: PdfLayout, value: PdfValue) {
   const array = resolve(layout, value);
   if (array.kind !== "array" || array.items.length !== 4) {
     return invalid();
   }
-  const [leftToken, bottomToken, rightToken, topToken] = array.items.map((item) =>
-    coordinateToken(reader, resolve(layout, item)),
+  const [leftToken, bottomToken, rightToken, topToken] = array.items.map(
+    (item) => coordinateToken(reader, resolve(layout, item)),
   );
   const left = coordinate(leftToken);
   const bottom = coordinate(bottomToken);
@@ -181,7 +177,9 @@ function normalizePage(
   page: PdfPage,
 ) {
   const mediaBox = readBox(reader, layout, page.mediaBox);
-  const cropBox = page.cropBox ? readBox(reader, layout, page.cropBox) : mediaBox;
+  const cropBox = page.cropBox
+    ? readBox(reader, layout, page.cropBox)
+    : mediaBox;
   const media = mediaBox.bounds;
   const crop = cropBox.bounds;
   const left = Math.max(media[0], crop[0]);

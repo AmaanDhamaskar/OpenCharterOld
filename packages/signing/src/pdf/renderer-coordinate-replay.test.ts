@@ -181,7 +181,12 @@ function input(fixtures: readonly Fixture[]) {
 
 async function admit(fixtures = control, signal?: AbortSignal) {
   const { projection, review, sources } = input(fixtures);
-  const admission = await admitPdfSourceSet(projection, review, sources, signal);
+  const admission = await admitPdfSourceSet(
+    projection,
+    review,
+    sources,
+    signal,
+  );
   if (!admission.success) {
     throw new Error("Synthetic renderer source was not admitted");
   }
@@ -336,7 +341,13 @@ it.each([
   const fixture = {
     bytes: onePage("/MediaBox " + media + " /CropBox " + crop),
     pages: [
-      { objectNumber: 3, media: mediaBits, crop: visibleBits, width, height: 20 },
+      {
+        objectNumber: 3,
+        media: mediaBits,
+        crop: visibleBits,
+        width,
+        height: 20,
+      },
     ],
   };
   const { check, trusted } = await admit([fixture]);
@@ -441,8 +452,9 @@ it.each(["32768.000001", "32767.9999991", "32768." + "0".repeat(59)])(
     const [geometry] = readPdfGeometrySet([
       new PdfValueReader(control[1].bytes),
     ]).documents;
+    const media = `[0 0 ${endpoint} 10]`;
     const bytes = onePage(
-      "/MediaBox [0 0 " + endpoint + " 10] /CropBox [32767.999999 -0. 32768 10]",
+      `/MediaBox ${media} /CropBox [32767.999999 -0. 32768 10]`,
     );
     expect(
       replayPdfDocumentCoordinates(new PdfValueReader(bytes), geometry),

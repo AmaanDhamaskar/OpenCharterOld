@@ -91,7 +91,10 @@ function selectCrop(media: Box, crop: Box): Box {
 }
 
 function matchesCoordinates(left: readonly number[], right: readonly number[]) {
-  return left.every((value, index) => Object.is(value, right[index]));
+  return (
+    left.length === right.length &&
+    left.every((value, index) => Object.is(value, right[index]))
+  );
 }
 
 function matchesGeometry(page: PdfPageGeometry, admitted: PdfPageGeometry) {
