@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T130-pdf-reopen-background |
 | Base | milestone/M4 |
 | Depends on | T39, T47, T48, T50, T83, T84, T85 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Reopen persisted renditions before implementing later preview and candidate verification.
+
+- in_progress — Recheck persisted T84 normalized PDFs without relying on writer state. Preserve the independent T71 and T79 requirements.
