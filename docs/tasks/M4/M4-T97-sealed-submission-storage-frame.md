@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 14e3726. Require all exact own data fields and strict Zod schemas, retaining byte checks. Change one receipt resource ID at a time in tests.
 
 - in_review — PR #510 at 9c516d8. Hosted run 52228427874 passed. Independent review assigned. Review strict Zod records and independent resource ID denials. The x86-64 PDFBox downloads passed on retry. See T100.
+
+- in_review — APPROVE. Hosted run 52228427874 passed. Round 2 approved. Strict own-field checks and independent receipt identities verified. Both records remain opaque to the service.
