@@ -3,7 +3,8 @@
 [ADR 0068](decisions/0068-signing-delivery-protocol.md) defines the fenced SMTP
 handoff. The worker's private `prepareSigningMail` helper renders one message
 and binds a result classifier to its sender, reviewed recipient and Message-ID.
-The helper performs no I/O and introduces no configuration or dependencies.
+The helper performs no I/O. Its message is checked against the declarations
+shipped with Nodemailer 11.4.1, which the worker installs for development.
 Delivery still requires the private service and relay qualification.
 
 ## Preparing a dispatch
@@ -61,9 +62,11 @@ result: `undefined` for preparation or `unknown` for classification.
 ## Interpreting the SMTP result
 
 Pass the exact successful callback or fulfilled promise result from the
-original qualified unpooled Nodemailer 10.6.6 invocation. With the promise
+original qualified unpooled Nodemailer 11.4.1 invocation. With the promise
 API pass `null` as the error argument on successful completion. Classify a
-transport error, timeout, abort or missing result as `unknown`. A success
+transport error, timeout, abort or missing result as `unknown`. The mailer also reports locally refused addresses in
+`rejected` and `rejectedErrors`, alongside the SMTP recipient projection.
+A success
 requires the pinned result shape, exact envelope and client Message-ID, one
 exact accepted address, an empty rejection list and a complete final DATA
 `250` reply. The callback must omit `rejectedErrors`. When present, `ehlo` must
@@ -88,11 +91,19 @@ Host-dependent identifiers, including the pin's SES form, remain `unknown`
 when supplied because the helper has no trusted connection hostname. These
 fields supply no independent acceptance evidence. The classifier returns
 only `accepted` or `unknown`.
-[Unpooled transport result](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-transport/index.ts#L308-L376) ·
-[Connection result and DATA completion](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-connection/index.ts#L1338-L1384) ·
-[Pinned EHLO and rejection fields](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-connection/index.ts#L2846-L2857) ·
-[Pinned server Message-ID parsing](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-connection/server-message-id.ts) ·
+[Unpooled transport result](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-transport/index.ts#L294-L355) ·
+[Connection result and DATA completion](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L1348-L1384) ·
+[Pinned EHLO and rejection fields](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L2848-L2861) ·
+[Final DATA reply](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L2864-L2877) ·
+[Refused addresses](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/mailer/index.ts#L54-L92) ·
+[Pinned server Message-ID parsing](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/server-message-id.ts) ·
 [SMTP reply format](https://www.rfc-editor.org/rfc/rfc5321.html#section-4.2)
+
+The composer fixture checks that the pin preserves the original
+sender, recipient and Message-ID for every prepared invitation and code.
+The pre-abort fixture checks `EABORT`, zero socket requests and an `unknown`
+classification. The bounded SMTP reply fixtures exercise the narrower
+T98 rule even though Nodemailer accepts other 2xx replies to DATA.
 
 Qualify verified TLS, the same-connection `235` authentication gate or an
 explicitly approved restricted relay, one fresh connection per message, and
@@ -111,4 +122,4 @@ needs a new authorized operation and fresh credential under the T98 rules.
 [Handoff and reconciliation](signing-delivery.md#handoff-revocation-and-reconciliation)
 
 The repository licence is AGPL-3.0-or-later. Preserve the notices for the
-existing transport as described in the delivery protocol.
+supported transport as described in [ADR 0076](decisions/0076-signing-smtp-client.md).

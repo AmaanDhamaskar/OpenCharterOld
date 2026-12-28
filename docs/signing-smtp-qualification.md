@@ -1,45 +1,51 @@
 # Private signing SMTP qualification
 
-The [M4-T125 task](tasks/M4/M4-T125-signing-smtp-pin.md) checked whether the
-existing company-enrollment mail pin can be adopted for the private signing
-worker. Keep signing email delivery disabled. The existing runtime pin is
-outside upstream security support, and published advisories cover its
-version. Adopting a supported release requires a separate dependency review
-before the private callback can be qualified.
+[T125](tasks/M4/M4-T125-signing-smtp-pin.md) identified the support and
+advisory issues in the original web pin. [T152](tasks/M4/M4-T152-signing-smtp-upgrade.md)
+qualifies the replacement dependency and preserves the existing enrollment
+profile. Keep signing email delivery disabled pending private authentication
+and relay qualification.
 
-## Existing web dependency
+## Current pin and distribution
 
-The web app uses `nodemailer@10.6.6` at runtime and pins
-`@types/nodemailer@8.0.2` for development. The enrollment mailer uses an
-explicit host and port, selects implicit TLS on port 465 and requires
-STARTTLS on other ports outside its loopback development exceptions. It
-uses optional paired credentials and independent file and URL access
-restrictions. Its enrollment policy is distinct from the authenticated
-signing profile in T98.
-[Web manifest](../apps/web/package.json) ·
-[Enrollment mailer](../apps/web/lib/auth/invitation-mail.ts) ·
-[T98 signing delivery](signing-delivery.md)
+Both workspace importers pin `nodemailer@11.4.1`. The web app installs it
+as a runtime dependency. The worker installs it only for development and
+private tests. The package ships TypeScript declarations alongside its CJS
+and ESM exports, so the web importer no longer needs `@types/nodemailer`.
+The npm archive requires Node 20.0.0 or later, ships one MIT-0 `LICENSE`
+with the Andris Reinman copyright and has zero runtime, optional or peer
+dependencies. Keep that notice with the distribution. The workspace uses
+Node 24.23.0 and pnpm 12.25.1.
+[ADR 0076](decisions/0076-signing-smtp-client.md) ·
+[Registry metadata](https://registry.npmjs.org/nodemailer/11.4.1) ·
+[Upstream manifest](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/package.json) ·
+[Upstream licence](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/LICENSE)
 
-The existing lockfile records SHA-512 integrity for both web pins.
-Nodemailer's runtime snapshot is empty. The declaration package reuses the
-workspace's `@types/node` dependency chain. The worker importer has no SMTP
-dependency. The available GitHub connection provided the committed
-integrities and upstream source notices. Direct verification of npm registry
-metadata and archive bytes and notices is pending. M4-T152 must verify
-these against the resolved lock entries for its proposed replacement.
+The public metadata check matched the npm latest tag, package metadata and
+downloaded tarball SHA-512 to the pnpm lock resolution. The job checked the
+shipped licence, install hooks and declaration paths. The generated diff
+changes both importers and replaces the runtime package and snapshot,
+removing the superseded declaration package and its snapshot. The existing
+release-age and SPDX allowlist policies apply.
+[Dependency resolution receipt](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52380008534) ·
 [Workspace lockfile](../pnpm-lock.yaml) ·
-[Nodemailer registry metadata](https://registry.npmjs.org/nodemailer/10.6.6) ·
-[Declaration registry metadata](https://registry.npmjs.org/@types%2fnodemailer/8.0.2)
+[Licence allowlist](../.github/ci/allowed-licenses.txt)
 
-The published runtime tag declares MIT-0 and carries the upstream
-`LICENSE` notice, including the Andris Reinman copyright. DefinitelyTyped
-licenses its definitions under MIT, with the contributor copyright and
-permission notice. Both SPDX identifiers are on the workspace allowlist.
-Preserve the applicable notices in distributions.
-[Runtime manifest](https://github.com/nodemailer/nodemailer/blob/v10.6.6/package.json) ·
-[Runtime notice](https://github.com/nodemailer/nodemailer/blob/v10.6.6/LICENSE) ·
-[DefinitelyTyped notice](https://github.com/DefinitelyTyped/DefinitelyTyped/blob/master/LICENSE) ·
-[Workspace licence allowlist](../.github/ci/allowed-licenses.txt)
+The enrollment mailer supplies explicit host and port, uses implicit TLS on
+port 465, and requires STARTTLS on other ports outside the exact loopback
+development exceptions. It keeps paired optional credentials, the default
+port 587, the three 10-second timeouts, and the independent file and URL
+access restrictions. Its existing server action requires recorded approval
+and administrator authority and passes one validated mailbox. It keeps
+the seven-day fragment link and maps transport rejection to the existing
+mail-failure notice. The v11 address changes apply to the parsing boundary.
+The enrollment and signing profiles supply separately validated plain mailbox
+values. The v11.4.0 transport options changes preserve the explicit options
+object with a numeric port and Boolean TLS flags.
+[Enrollment mailer](../apps/web/lib/auth/invitation-mail.ts) ·
+[Enrollment input validation](../apps/web/lib/auth/access-inputs.ts) ·
+[11.0.0 address behavior](https://github.com/nodemailer/nodemailer/releases/tag/v11.0.0) ·
+[11.4.0 transport configuration](https://github.com/nodemailer/nodemailer/releases/tag/v11.4.0)
 
 ## Release and advisory evidence
 
@@ -56,10 +62,10 @@ to older majors.
 CVE-2026-160626 lists releases below 11.4.1 as affected by a STARTTLS
 security issue in SMTP service presets. The enrollment mailer supplies
 explicit host and port options. T98 also calls for explicit relay
-settings and mandatory TLS for authenticated signing. The affected
-package version and end of upstream support still block adoption of
-10.6.6 for private delivery.
+settings and mandatory TLS for authenticated signing. Version 11.4.1 includes the fix. Version 10.6.6 was unsuitable for private
+delivery because its major is out of support.
 [CVE record](https://www.cve.org/CVERecord?id=CVE-2026-160626) ·
+[Vendor advisory](https://github.com/nodemailer/nodemailer/security/advisories/GHSA-66j7-cqp9-q65m) ·
 [GitHub advisory](https://github.com/advisories/GHSA-cg7g-g8c5-mgf5)
 
 The CRAM-MD5 denial-of-service advisory GHSA-6jq5-7362-344c affects
@@ -69,7 +75,7 @@ unset, so Nodemailer can select CRAM-MD5 from the relay's advertised
 mechanisms. Without credentials the web mailer supplies no authentication.
 The proposed T98 profile fixes authentication to SASL PLAIN through a private
 handler on a verified TLS connection and permits no mechanism fallback.
-That profile avoids the affected authentication mechanism.
+The supported pin includes the CRAM-MD5 fix.
 [11.2.0 release and advisory summary](https://github.com/nodemailer/nodemailer/releases/tag/v11.2.0) ·
 [Enrollment mailer](../apps/web/lib/auth/invitation-mail.ts) ·
 [Pinned method selection](https://github.com/nodemailer/nodemailer/blob/v10.6.6/src/smtp-connection/index.ts#L1121-L1139) ·
@@ -97,50 +103,45 @@ result to report the exact recipient as accepted and no rejections.
 [10.6.11 release](https://github.com/nodemailer/nodemailer/releases/tag/v10.6.11) ·
 [11.0.0 release](https://github.com/nodemailer/nodemailer/releases/tag/v11.0.0)
 
-## Requirements for requalification
+## Private authentication and relay gates
 
-1. Review the supported replacement in M4-T152.
-   Check its release status, advisories, Node 24 and workspace toolchain
-   support, registry integrity, shipped licences, and compatibility with
-   the web mail configuration and existing enrollment behavior. Review
-   validation of the sender and exact intended recipient in both profiles and
-   how invalid addresses are reported. Determine whether the package's bundled
-   declarations can replace the separate declaration pin. Pin the reviewed
-   version before opening the worker callback task.
-   [v11 release and breaking changes](https://github.com/nodemailer/nodemailer/releases/tag/v11.0.0) ·
-   [v11 migration guide](https://nodemailer.com/guides/upgrading-to-v11)
-2. Recheck the replacement's `customAuth` runtime API and declarations
-   in M4-T153.
-   The inspected 10.6.6 source supplies `ctx.method`,
-   `ctx.auth.credentials`, `ctx.authMethods` and callback-form
-   `ctx.sendCommand`. It invokes the registered handler before the
-   built-in mechanisms and settles returned promises. T98 requires a
-   synchronous handler that returns no promise and explicitly resolves
-   only for a one-line reply that begins with `235` and an ASCII space
-   and has numeric status 235. Require verified TLS, a PLAIN advertisement
-   from the same connection, an empty SASL authorization identity and
-   bounded RFC 4616 credentials. Test denial, cancellation, duplicate settlement
-   and the single-command limit with synthetic contexts. The AUTH command,
-   reply and upstream errors must stay out of diagnostics.
-   [Pinned callback implementation](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-connection/index.ts#L1121-L1248) ·
+1. T152 verifies the [T119 message and result contract](signing-mail.md)
+   against the supported pin. The classifier still requires exact envelope,
+   exact accepted recipient, client Message-ID and a qualified final DATA
+   reply. The library supplies a per-message `signal` and reports
+   `EABORT`. A pre-aborted message requests no socket. During the unpooled
+   send, the abort handler closes that connection and completes once.
+   The isolated relay must verify actual closure and preserve uncertainty
+   after any possible handoff.
+   [Mailer cancellation](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/mailer/index.ts#L448-L505) ·
+   [Unpooled send cancellation](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-transport/index.ts#L225-L265)
+2. T153 must build the exact private handler using
+   `SMTPConnectionCustomAuthContext` from `nodemailer/lib/smtp-connection`.
+   The pin supplies `ctx.method`, `ctx.auth.credentials`, `ctx.authMethods`
+   and the callback overload of `ctx.sendCommand`. The registered custom
+   method runs before the built-in mechanisms. Returning a promise can
+   settle authentication automatically. The handler must return no promise
+   and resolve only for the exact one-line reply beginning with `235` and
+   an ASCII space and carrying numeric status 235. Use bounded RFC 4616
+   credentials with an empty authorization identity, one command at most
+   and fixed diagnostics. The context exposes no TLS-verification flag.
+   The transport and its isolated qualification establish verified TLS
+   and post-TLS PLAIN advertisement on that same connection.
+   [Bundled custom authentication types](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L140-L197) ·
+   [Pinned handler dispatch](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L1121-L1248) ·
    [Custom authentication API](https://nodemailer.com/smtp/customauth) ·
    [RFC 4616](https://www.rfc-editor.org/rfc/rfc4616.html#section-2) ·
    [RFC 4954](https://www.rfc-editor.org/rfc/rfc4954.html#section-4)
-3. Before any signing activation, use M4-T126 to qualify the supported
-   pin and adapter against an isolated loopback relay on an actual
-   verified connection.
-   Exercise fixed explicit relay options, one unpooled connection,
-   mandatory TLS with certificate and relay name verification, paired
-   credentials, `forceAuth: true`, and `auth.method: "X-SIGNING-PLAIN"`
-   with a matching `customAuth` entry. Use implicit TLS on port 465 and
-   required STARTTLS on other ports with `ignoreTLS: false` and
-   `opportunisticTLS: false`. Require `tls.rejectUnauthorized: true`. Disable
-   service presets, per-message auth overrides, mechanism fallback,
-   file and URL access, logger, debug and transaction logging. Confirm
-   that only a qualified 235 on that connection reaches `MAIL FROM`.
-   Exercise TLS failure, missing PLAIN, rejected AUTH, disconnect,
-   cancellation and closure before the envelope. Retain the authorization,
-   expiry, redaction and ambiguous-handoff requirements in T98.
-   [SMTP transport options](https://nodemailer.com/smtp/) ·
-   [Transport login gate in the inspected pin](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-transport/index.ts#L381-L409) ·
+3. T126 must qualify one fresh unpooled connection against the isolated TLS
+   relay. Use explicit relay settings, mandatory TLS with certificate and
+   relay name verification, paired credentials, `forceAuth: true` and the
+   matching `auth.method: "X-SIGNING-PLAIN"` and `customAuth` entry.
+   The transport can skip login when its authentication object is absent,
+   even with `forceAuth`. Validate the profile and credentials before
+   invoking it. Exercise implicit TLS and required STARTTLS and require
+   the qualified 235 before `MAIL FROM`. Include missing PLAIN,
+   rejected AUTH, TLS failure, cancellation, socket closure and uncertainty
+   after DATA. Apply the [T98 deployment rules](signing-delivery.md#configured-transport)
+   for logging, resource restrictions, authorization, expiry and settlement.
+   [Pinned login gate](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-transport/index.ts#L360-L387) ·
    [Signing deployment qualification](signing-deployment.md)
