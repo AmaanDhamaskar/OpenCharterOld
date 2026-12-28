@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T131-pdf-inspector-release-path |
 | Base | milestone/M4 |
 | Depends on | T03, T61, T73, T74, T75, T76, T82, T94, T99, T114 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #514 at 28ab6eb. Hosted run 52243458818 passed. Independent review assigned. Round 2. Inspector workflow 52243458800 passed. Job 161558035795 reported no published fix.
 
 - in_review — APPROVE. Hosted run 52243458818 passed. Round 2 approved. Qualify qpdf 12.4.4 directly. Keep the affected Pillow lock limited to synthetic fixtures. Both native inspector reruns passed.
+
+- done — PR #514 squash-merged at 7142632. Round 2 approved. Qualify qpdf 12.4.4 directly. Keep the affected Pillow lock limited to synthetic fixtures. Both native inspector reruns passed.
