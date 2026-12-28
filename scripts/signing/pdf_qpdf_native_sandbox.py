@@ -6,10 +6,11 @@ import io
 import re
 import signal
 import subprocess
+import tempfile
 import time
 import uuid
 
-from pdf_inspector_qualification import QualificationFailure, interrupted, run
+from pdf_inspector_qualification import MIB, QualificationFailure, interrupted
 
 
 DOCKER = "/usr/bin/docker"
@@ -18,6 +19,51 @@ SIGNALS = (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
 LABEL = "org.opencharter.qpdf-qualification"
 IMAGE_ID = rb"sha256:[0-9a-f]{64}"
 CONTAINER_ID = rb"[0-9a-f]{64}"
+CLIENT_ADDRESS_SPACE = 8192 * MIB
+
+
+def client_command(command, file_limit):
+    # The Go client reserves virtual address space before allocating its heap.
+    # Use a separate address limit for it, while keeping the container's own limits.
+    return [
+        "/usr/bin/prlimit", "--core=0:0", "--cpu=25:25", "--nofile=256:256",
+        f"--as={CLIENT_ADDRESS_SPACE}:{CLIENT_ADDRESS_SPACE}", f"--fsize={file_limit}:{file_limit}", "--",
+        "/usr/bin/setpriv", "--no-new-privs", "--", *command,
+    ]
+
+
+def client_environment(work):
+    return {
+        "PATH": "/usr/bin:/bin", "HOME": str(work), "LC_ALL": "C",
+        "GOMAXPROCS": "2", "GOMEMLIMIT": "256MiB",
+    }
+
+
+def run(command, work, failure, *, capture=False, seconds):
+    with tempfile.TemporaryFile(dir=work) as diagnostics:
+        try:
+            child = subprocess.run(
+                client_command(command, 128 * MIB), cwd=work, env=client_environment(work),
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
+                stderr=diagnostics, timeout=seconds, check=False, start_new_session=True,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise QualificationFailure(f"{failure} Docker client deadline expired.") from error
+        except (OSError, subprocess.SubprocessError) as error:
+            raise QualificationFailure(f"{failure} Docker client invocation failed.") from error
+        if child.returncode:
+            diagnostics.seek(0)
+            error = diagnostics.read(16384)
+            if b"runtime:" in error or b"fatal error:" in error:
+                detail = "Docker client runtime failed."
+            elif b"Error response from daemon:" in error:
+                detail = "Docker daemon rejected the operation."
+            elif child.returncode < 0:
+                detail = "Docker client terminated by a signal."
+            else:
+                detail = "Docker client returned an error."
+            raise QualificationFailure(f"{failure} {detail}")
+        return child.stdout if capture else child.returncode
 
 
 def bind_readonly(source, destination):
@@ -61,7 +107,7 @@ class Sandbox:
             self.pending = category, operation, target, int(time.time())
             result = run(
                 [DOCKER, category, operation, *arguments], self.work, failure,
-                offline=False, seconds=seconds, capture=True,
+                seconds=seconds, capture=True,
             ).strip()
             if not re.fullmatch(identity, result):
                 raise QualificationFailure(failure)
@@ -105,15 +151,15 @@ class Sandbox:
 
         # Start and wait separately so a CLI attachment never supplies the process status or output.
         run([DOCKER, "container", "start", container], self.work,
-            f"{failure} Container start failed.", offline=False, seconds=min(10, remaining()))
+            f"{failure} Container start failed.", seconds=min(10, remaining()))
         status = run(
             [DOCKER, "container", "wait", container], self.work,
-            f"{failure} Container wait failed.", offline=False, seconds=remaining(), capture=True,
+            f"{failure} Container wait failed.", seconds=remaining(), capture=True,
         ).strip()
         state = run(
             [DOCKER, "container", "inspect", "--format",
              "{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}} {{json .State.Error}}", container],
-            self.work, f"{failure} Container state could not be read.", offline=False,
+            self.work, f"{failure} Container state could not be read.",
             seconds=min(3, remaining()), capture=True,
         ).strip()
         if (
@@ -126,10 +172,9 @@ class Sandbox:
         capture_failure = f"{failure} Private output capture failed."
         try:
             with output.open("wb") as stream:
-                subprocess.run([
-                    "/usr/bin/prlimit", f"--fsize={file_limit}:{file_limit}", "--",
-                    DOCKER, "container", "logs", container,
-                ], cwd=self.work, env={"PATH": "/usr/bin:/bin", "HOME": str(self.work), "LC_ALL": "C"},
+                subprocess.run(
+                    client_command([DOCKER, "container", "logs", container], file_limit),
+                    cwd=self.work, env=client_environment(self.work),
                     stdin=subprocess.DEVNULL, stdout=stream,
                     stderr=subprocess.STDOUT if include_stderr else subprocess.DEVNULL,
                     timeout=remaining(), check=True, start_new_session=True)
@@ -169,7 +214,7 @@ class Sandbox:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise QualificationFailure(CLEANUP_FAILURE)
-            return run([DOCKER, *parts], self.work, CLEANUP_FAILURE, offline=False,
+            return run([DOCKER, *parts], self.work, CLEANUP_FAILURE,
                        seconds=min(3, remaining), capture=capture)
 
         while time.monotonic() < deadline:

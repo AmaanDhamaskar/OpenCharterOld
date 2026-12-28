@@ -177,8 +177,9 @@ capabilities and bounded process, CPU, memory, output and wall time. The
 supervisor checks loaded object paths before PDF work and compares private
 diagnostics to fixed strings. It starts the container independently, matches
 the daemon's wait result against its inspected terminal state and reads the
-bounded local output into task-private scratch. The container and its local
-output are removed together.
+bounded local output into task-private scratch. The Docker host client has a
+separate bounded virtual address space for the Go runtime's reservations.
+The container and its local output are removed together.
 
 Each sandbox uses a unique image tag, an ownership label and fixed container
 names scoped to the run. The supervisor defers catchable runner signals

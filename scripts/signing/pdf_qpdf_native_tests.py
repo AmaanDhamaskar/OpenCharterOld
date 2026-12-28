@@ -35,6 +35,26 @@ class Clock:
         self.now += seconds
 
 
+class DockerClientTests(unittest.TestCase):
+    def test_private_runtime_error_returns_only_fixed_diagnostic(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(
+                QualificationFailure, r"\ASynthetic control failed\. Docker client runtime failed\.\Z",
+            ):
+                runtime.run(
+                    ["/bin/sh", "-c", "printf 'fatal error: private synthetic diagnostic\n' >&2; exit 1"],
+                    Path(directory), "Synthetic control failed.", seconds=3,
+                )
+
+    def test_client_runs_with_separate_memory_budget_and_clean_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = runtime.run(
+                ["/bin/sh", "-c", "printf '%s %s ' \"$GOMAXPROCS\" \"$GOMEMLIMIT\"; ulimit -v"],
+                Path(directory), "Synthetic control failed.", seconds=3, capture=True,
+            )
+        self.assertEqual(output, b"2 256MiB " + str(runtime.CLIENT_ADDRESS_SPACE // 1024).encode() + b"\n")
+
+
 class SandboxCleanupTests(unittest.TestCase):
     def setUp(self):
         self.clock = Clock()
@@ -59,10 +79,9 @@ class SandboxCleanupTests(unittest.TestCase):
         self.original_handler = signal.signal(signal.SIGTERM, runtime.interrupted)
         self.addCleanup(signal.signal, signal.SIGTERM, self.original_handler)
 
-    def docker(self, command, work, failure, *, capture=False, offline=True, seconds=20):
+    def docker(self, command, work, failure, *, capture=False, seconds):
         self.assertEqual(command[0], runtime.DOCKER)
         self.assertEqual(work, self.sandbox.work)
-        self.assertFalse(offline)
         self.assertGreater(seconds, 0)
         self.assertLessEqual(seconds, 60)
         if command[1] == "events":
