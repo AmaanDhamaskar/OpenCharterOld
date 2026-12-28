@@ -112,6 +112,7 @@ declare
   other_command uuid := gen_random_uuid();
   browser uuid := gen_random_uuid();
   grant_id uuid;
+  account_id uuid;
   home_work uuid[];
   away_work uuid[];
   serial_work uuid[];
@@ -121,11 +122,17 @@ declare
   first_claim opencharter_private.signing_invitation_claims;
   takeover opencharter_private.signing_invitation_claims;
   active_intent opencharter_private.signing_invitation_intents;
+  eligibility record;
+  eligibility_started_at timestamptz;
   catchup_review uuid := gen_random_uuid();
   table_name constant text := 'opencharter_private.signing_invitation_claims';
   append_signature constant text :=
     'opencharter_private.append_signing_invitation_claim(uuid, uuid, uuid, uuid, bigint)';
   append_sql constant text := 'select opencharter_private.append_signing_invitation_claim(%L, %L, %L, %L, %L)';
+  eligibility_signature constant text :=
+    'opencharter_private.lock_initial_signing_invitation_eligibility(uuid, uuid, uuid, bigint)';
+  eligibility_sql constant text :=
+    'select * from opencharter_private.lock_initial_signing_invitation_eligibility(%L, %L)';
   insert_sql constant text := 'insert into opencharter_private.signing_invitation_claims
     (company_id, intent_operation_id, claim_command_id, worker_instance_id, fence) values (%L, %L, %L, %L, 1)';
   invalid constant text := 'Invalid signing invitation claim';
@@ -166,6 +173,49 @@ begin
       authorizer, reviewer, null, 'signing', 'parallel', regular_expiry, 'reject'
     ) is null, 'positive decisions bind each assignment and a rejection creates no claimable intent');
 
+  for active_intent in
+    select i.* from opencharter_private.signing_invitation_intents as i
+    where (i.company_id, i.operation_id) in ((home, home_work[1]), (home, serial_work[1]), (away, away_work[1]))
+  loop
+    eligibility_started_at := clock_timestamp();
+    select * into strict eligibility from opencharter_private.lock_initial_signing_invitation_eligibility(
+      active_intent.company_id, active_intent.operation_id
+    );
+    perform pg_temp.assert_signing_claim(
+      (eligibility.envelope_id, eligibility.review_revision_id, eligibility.review_revision_number,
+        eligibility.assignment_id, eligibility.purpose, eligibility.mode, eligibility.recipient_role) =
+      (active_intent.envelope_id, active_intent.review_revision_id, active_intent.review_revision_number,
+        active_intent.assignment_id, active_intent.purpose, active_intent.mode, active_intent.recipient_role)
+      and eligibility.expires_at = regular_expiry
+      and eligibility.checked_at between eligibility_started_at and clock_timestamp(),
+      'direct eligibility binds the exact parallel signer, first serial signer and secure-send viewer');
+  end loop;
+  perform pg_temp.assert_signing_claim(not exists (
+    select 1 from opencharter_private.signing_invitation_claims where company_id in (home, away)
+  ), 'direct eligibility writes no claim history');
+
+  perform pg_temp.assert_signing_claim(not exists (
+    select 1 from (values ('public.companies', 'RowShareLock'), ('public.memberships', 'RowShareLock'),
+      ('auth.users', 'RowShareLock'), ('opencharter_private.signing_envelopes', 'RowShareLock'),
+      ('opencharter_private.signing_envelope_reviews', 'RowShareLock'),
+      ('opencharter_private.signing_envelope_recipients', 'RowShareLock')) as expected(relation, mode)
+    where not exists (
+      select 1 from pg_catalog.pg_locks as l where l.pid = pg_backend_pid() and l.granted
+        and l.relation = expected.relation::regclass and l.mode = expected.mode
+    )
+  ), 'eligibility retains the company, grants, accounts, envelope, review and assignment lock footprint');
+
+  perform pg_temp.deny_signing_claim(format(eligibility_sql, home, gen_random_uuid()),
+    '23514', 'direct lookup cannot use an unknown intent', invalid);
+  perform pg_temp.deny_signing_claim(format(eligibility_sql, away, home_work[1]),
+    '23514', 'direct lookup cannot cross tenants', invalid);
+  perform pg_temp.deny_signing_claim(format(eligibility_sql, home, serial_work[2]),
+    '23514', 'direct lookup rejects the later serial stage', invalid);
+  perform pg_temp.deny_signing_claim(format(
+    'select * from opencharter_private.lock_initial_signing_invitation_eligibility(%L, %L, %L)',
+    home, home_work[1], command
+  ), '23514', 'command and fence must be supplied together', invalid);
+
   perform pg_temp.deny_signing_claim(format(append_sql, home, gen_random_uuid(), command, worker, 1),
     '23514', 'unknown intent', invalid);
   perform pg_temp.deny_signing_claim(format(append_sql, away, home_work[1], command, worker, 1),
@@ -182,6 +232,8 @@ begin
   foreach grant_id in array array[authorizer.id, reviewer.id, assembler.id] loop
     begin
       update public.memberships set workspace_scopes = workspace_scopes where id = grant_id;
+      perform pg_temp.deny_signing_claim(format(eligibility_sql, home, serial_work[1]),
+        '23514', 'direct lookup rejects a stale authorizer, reviewer or assembler version', invalid);
       perform pg_temp.deny_signing_claim(format(append_sql, home, serial_work[1], command, worker, 1),
         '23514', 'same-role, same-scope edit invalidates an exact grant version', invalid);
       raise exception 'Restore the authorized grant' using errcode = 'OC901';
@@ -189,14 +241,18 @@ begin
       null;
     end;
   end loop;
-  begin
-    update auth.users set banned_until = clock_timestamp() + interval '1 hour' where id = authorizer.user_id;
-    perform pg_temp.deny_signing_claim(format(append_sql, home, serial_work[1], command, worker, 1),
-      '23514', 'withdrawn account eligibility', invalid);
-    raise exception 'Restore the eligible account' using errcode = 'OC902';
-  exception when sqlstate 'OC902' then
-    null;
-  end;
+  foreach account_id in array array[authorizer.user_id, reviewer.user_id, assembler.user_id] loop
+    begin
+      update auth.users set banned_until = clock_timestamp() + interval '1 hour' where id = account_id;
+      perform pg_temp.deny_signing_claim(format(eligibility_sql, home, serial_work[1]),
+        '23514', 'direct lookup requires every applicable live account', invalid);
+      perform pg_temp.deny_signing_claim(format(append_sql, home, serial_work[1], command, worker, 1),
+        '23514', 'withdrawn account eligibility', invalid);
+      raise exception 'Restore the eligible account' using errcode = 'OC902';
+    exception when sqlstate 'OC902' then
+      null;
+    end;
+  end loop;
   perform opencharter_private.append_signing_invitation_claim(home, serial_work[1], gen_random_uuid(), worker, 1);
 
   begin
@@ -225,6 +281,14 @@ begin
     '23505', 'same command cannot change assignment and fence', duplicate);
   perform pg_temp.deny_signing_claim(format(append_sql, away, away_work[2], command, worker, 1),
     '23505', 'cross-tenant native command collision has fixed diagnostics', duplicate);
+  begin
+    update auth.users set banned_until = clock_timestamp() + interval '1 hour' where id = authorizer.user_id;
+    perform pg_temp.deny_signing_claim(format(append_sql, home, home_work[1], command, worker, 1),
+      '23505', 'same-tenant command reuse precedes the final account check', duplicate);
+    raise exception 'Restore account after the precedence test' using errcode = 'OC902';
+  exception when sqlstate 'OC902' then
+    null;
+  end;
 
   capped_expiry := clock_timestamp() + interval '4 seconds';
   capped_work := pg_temp.signing_claim_fixture(authorizer, reviewer, null, 'signing', 'parallel',
@@ -236,6 +300,8 @@ begin
 
   -- Wait for stored database deadlines, using neither a write bypass nor a mocked clock.
   perform pg_sleep_until(greatest(first_claim.lease_expires_at, capped_expiry));
+  perform pg_temp.deny_signing_claim(format(eligibility_sql, home, capped_work[2]),
+    '23514', 'direct eligibility stops at the exclusive expiry', invalid);
   perform pg_temp.deny_signing_claim(format(append_sql, home, capped_work[2], gen_random_uuid(), worker, 1),
     '23514', 'authorization expiry is exclusive', invalid);
   perform pg_temp.deny_signing_claim(format(append_sql, home, home_work[1], next_command, successor, 3),
@@ -259,6 +325,8 @@ begin
   where (company_id, operation_id) = (home, serial_work[1]);
   update opencharter_private.signing_envelopes set state = 'completed'
   where (company_id, id) = (home, active_intent.envelope_id);
+  perform pg_temp.deny_signing_claim(format(eligibility_sql, home, serial_work[1]),
+    '23514', 'direct eligibility requires the reviewed stage', invalid);
   perform pg_temp.deny_signing_claim(format(append_sql, home, serial_work[1], gen_random_uuid(), successor, 2),
     '23514', 'completed review cannot authorize takeover', invalid);
 
@@ -270,9 +338,15 @@ begin
   update opencharter_private.signing_envelopes
   set current_review_revision_id = catchup_review, current_review_revision_number = 2
   where (company_id, id) = (away, active_intent.envelope_id);
+  perform pg_temp.deny_signing_claim(format(eligibility_sql, away, away_work[2]),
+    '23514', 'direct eligibility rejects a superseded review', invalid);
   perform pg_temp.deny_signing_claim(format(append_sql, away, away_work[2], gen_random_uuid(), worker, 1),
     '23514', 'superseded review cannot authorize a first claim', invalid);
 
+  perform pg_temp.assert_signing_claim((select provolatile = 'v' and not prosecdef
+    and proconfig = array['search_path=pg_catalog, pg_temp']
+    from pg_catalog.pg_proc where oid = eligibility_signature::regprocedure),
+    'eligibility is a volatile invoker with a fixed search path');
   perform pg_temp.assert_signing_claim((select relrowsecurity and relforcerowsecurity from pg_catalog.pg_class
     where oid = table_name::regclass), 'claim RLS is enabled and forced');
   perform pg_temp.assert_signing_claim((select count(*) = 2 from pg_catalog.pg_trigger
@@ -295,6 +369,7 @@ begin
       'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
       and not has_any_column_privilege(db_role, table_name, 'SELECT, INSERT, UPDATE, REFERENCES')
       and not has_function_privilege(db_role, append_signature, 'EXECUTE')
+      and not has_function_privilege(db_role, eligibility_signature, 'EXECUTE')
       and not has_function_privilege(db_role, 'opencharter_private.prepare_signing_invitation_claim()', 'EXECUTE')
       and not has_function_privilege(db_role,
         'opencharter_private.check_inserted_signing_invitation_claims()', 'EXECUTE'),
@@ -310,8 +385,15 @@ begin
     perform pg_temp.deny_signing_claim(format('delete from %s', table_name), '42501', db_role || ' ACL delete');
     perform pg_temp.deny_signing_claim(format(append_sql, home, home_work[1], gen_random_uuid(), worker, 2),
       '42501', db_role || ' private append ACL');
+    perform pg_temp.deny_signing_claim(format(eligibility_sql, home, home_work[1]),
+      '42501', db_role || ' private eligibility ACL');
     set local role none;
   end loop;
+
+  grant insert on opencharter_private.signing_invitation_claims to service_role;
+  set local role service_role;
+  perform pg_temp.deny_signing_claim(same_tenant_insert, '23502', 'worker table grant cannot stamp a lease');
+  set local role none;
 
   grant select, insert, update, delete on opencharter_private.signing_invitation_claims to anon, authenticated, authenticator;
   foreach db_role in array array['anon', 'authenticated', 'authenticator'] loop
@@ -354,7 +436,8 @@ exception when sqlstate 'OC129' then
     and not exists (select 1 from opencharter_private.signing_invitation_claims where company_id in (home, away))
     and not has_table_privilege('anon', table_name, 'SELECT, INSERT, UPDATE, DELETE')
     and not has_table_privilege('authenticated', table_name, 'SELECT, INSERT, UPDATE, DELETE')
-    and not has_table_privilege('authenticator', table_name, 'SELECT, INSERT, UPDATE, DELETE'),
+    and not has_table_privilege('authenticator', table_name, 'SELECT, INSERT, UPDATE, DELETE')
+    and not has_table_privilege('service_role', table_name, 'INSERT'),
     'fixture data and temporary grants were rolled back independently');
 end;
 $fixture$;

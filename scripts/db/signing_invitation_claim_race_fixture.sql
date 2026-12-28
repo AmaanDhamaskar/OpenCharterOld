@@ -1,9 +1,11 @@
--- Each race participant creates its own tenant and T124 intent in a transaction it rolls back.
-create function pg_temp.signing_claim_race_intent(p_company_id uuid)
+-- Each race participant creates its own synthetic tenant and T124 intent.
+create function pg_temp.signing_claim_race_intent(p_company_id uuid, p_separate_authorizer boolean default false)
 returns uuid language plpgsql as $$
 declare
   actor uuid := gen_random_uuid();
+  decision_actor uuid := actor;
   authority public.memberships;
+  authorizer public.memberships;
   envelope uuid := gen_random_uuid();
   review uuid := gen_random_uuid();
   decision uuid := gen_random_uuid();
@@ -17,6 +19,16 @@ begin
   insert into public.companies (id, name) values (p_company_id, 'Fictional Invitation Race Company');
   insert into public.memberships (company_id, user_id, role) values (p_company_id, actor, 'admin')
   returning * into authority;
+
+  authorizer := authority;
+  if p_separate_authorizer then
+    decision_actor := gen_random_uuid();
+    insert into auth.users (id, email, email_confirmed_at, is_anonymous)
+    values (decision_actor, decision_actor::text || '@example.test', clock_timestamp(), false);
+    insert into public.memberships (company_id, user_id, role)
+    values (p_company_id, decision_actor, 'admin') returning * into authorizer;
+  end if;
+
   insert into public.company_keys (company_id, wrapped_key, created_by)
   values (p_company_id, wrapper || '{"masterKeyVersion":1}'::jsonb, actor);
 
@@ -46,8 +58,8 @@ begin
   insert into opencharter_private.signing_delivery_decisions
     (company_id, envelope_id, review_revision_id, review_revision_number, purpose, mode, review_commitment,
       administrator_id, administrator_membership_id, administrator_membership_updated_at, action, operation_id, evidence_id)
-  values (p_company_id, envelope, review, 1, 'secure-send', 'standard', commitment, actor, authority.id,
-    authority.updated_at, 'approve_share', decision, gen_random_uuid());
+  values (p_company_id, envelope, review, 1, 'secure-send', 'standard', commitment, decision_actor, authorizer.id,
+    authorizer.updated_at, 'approve_share', decision, gen_random_uuid());
 
   select i.operation_id into strict intent from opencharter_private.signing_invitation_intents as i
   where (i.company_id, i.envelope_id, i.review_revision_id, i.decision_operation_id) =
