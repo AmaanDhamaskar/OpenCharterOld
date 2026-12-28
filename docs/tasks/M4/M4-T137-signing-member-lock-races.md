@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Race locked eligibility against sign-out and qualified profile changes in isolated PostgreSQL.
 
 - in_review — PR #519 at 99458d5. Hosted run 52262005128 passed. Independent review assigned. The new isolated race suite passed. Verify the T135 and T111 lock composition and timing evidence.
+
+- in_review — APPROVE. Hosted run 52262005128 passed. Round 1 approved. Isolated waits covered Auth profile changes, sign-out, ban and expiry. Live deployment checks remain separate.
