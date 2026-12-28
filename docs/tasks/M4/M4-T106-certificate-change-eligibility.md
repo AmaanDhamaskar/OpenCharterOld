@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T106-certificate-change-eligibility |
 | Base | milestone/M4 |
 | Depends on | T64, T103, T104, T105 |
@@ -65,3 +65,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #515. Review completed on the published diff and existing rerun. Verify the actual ancestry of historical receipts and bind the exact owner decision in each history record.
 
 - changes_requested — Fix 2 assigned at 4bafb20. Require exact receipt ancestry to the confirmed tip and bind the verified decision digest to the transition. Preserve bounded work and test both findings.
+
+- in_review — PR #515 at f7ffa33. Hosted run 52255702683 passed. Independent review assigned. Round 3. Linked history checks through the exact confirmed checkpoint, including bounded continuation and signed decision digest.
