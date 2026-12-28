@@ -4,6 +4,7 @@ import { Buffer } from "node:buffer";
 import { createCipheriv, createHash, hkdfSync } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EnvelopePlan } from "../envelope-plan.ts";
+import { checkFieldPlacements } from "../placement-checks.ts";
 import {
   openFieldCommitment,
   sealFieldCommitment,
@@ -210,6 +211,112 @@ describe("sealed field commitments", () => {
     } finally {
       originalOpening.fill(0);
       nextOpening?.fill(0);
+    }
+  });
+
+  it("binds both serial signers to their order and assignment", async () => {
+    const secondRecipientId = id(40);
+    const secondField = {
+      ...plan.fields[0],
+      id: id(41),
+      recipientId: secondRecipientId,
+      rect: { ...plan.fields[0].rect, y: 300 },
+    };
+    const serialPlan: EnvelopePlan = {
+      ...plan,
+      recipients: [
+        ...plan.recipients,
+        { id: secondRecipientId, role: "signer" },
+      ],
+      routing: {
+        kind: "serial",
+        recipientIds: [assignment.recipientId, secondRecipientId],
+      },
+      fields: [...plan.fields, secondField],
+    };
+    const reversedPlan: EnvelopePlan = {
+      ...serialPlan,
+      routing: {
+        kind: "serial",
+        recipientIds: [secondRecipientId, assignment.recipientId],
+      },
+    };
+    expect(checkFieldPlacements(reversedPlan).success).toBe(true);
+
+    const secondSecret = generateSealedSignerSecret();
+    try {
+      for (const signer of [
+        { secret, draft, resources, otherRecipientId: secondRecipientId },
+        {
+          secret: secondSecret,
+          draft: {
+            ...draft,
+            recipientId: secondRecipientId,
+            entries: [
+              {
+                fieldId: secondField.id,
+                kind: "signature",
+                value: "Second Synthetic Signer",
+              },
+            ],
+          },
+          resources: {
+            submissionId: id(42),
+            submissionResourceId: id(43),
+            openingId: id(44),
+            openingResourceId: id(45),
+          },
+          otherRecipientId: assignment.recipientId,
+        },
+      ]) {
+        const signerScope = { ...scope, recipientId: signer.draft.recipientId };
+        const signerReview = { ...review, ...signerScope, plan: serialPlan };
+        const { version, digest, submission, opening } =
+          await sealFieldCommitment(
+            signer.secret,
+            signerReview,
+            signer.resources,
+            signer.draft,
+          );
+        const receipt = {
+          ...signerScope,
+          ...signer.resources,
+          version,
+          reviewCommitment: review.reviewCommitment.slice(),
+          digest,
+        };
+        const pair = { submission, opening };
+
+        await expect(
+          openFieldCommitment(
+            signer.secret,
+            signerReview,
+            signer.resources,
+            receipt,
+            pair,
+          ),
+        ).resolves.toEqual(signer.draft);
+        await expect(
+          openFieldCommitment(
+            signer.secret,
+            { ...signerReview, plan: reversedPlan },
+            signer.resources,
+            receipt,
+            pair,
+          ),
+        ).rejects.toEqual(openFailure);
+        await expect(
+          openFieldCommitment(
+            signer.secret,
+            { ...signerReview, recipientId: signer.otherRecipientId },
+            signer.resources,
+            receipt,
+            pair,
+          ),
+        ).rejects.toEqual(openFailure);
+      }
+    } finally {
+      secondSecret.fill(0);
     }
   });
 
