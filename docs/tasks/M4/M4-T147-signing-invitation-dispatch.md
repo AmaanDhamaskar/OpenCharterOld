@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T147-signing-invitation-dispatch |
 | Base | milestone/M4 |
 | Depends on | T34, T87, T88, T95, T98, T115, T118, T124, T129, T141, T142 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #537 at 346d8df. Hosted run 52341015929 passed. Independent review assigned. Verify issuance in a separate committed transaction and rejection after nested savepoints.
 
 - in_review — APPROVE. Hosted run 52341015929 passed. Round 2 approved. Migration 05530 requires committed issuance before one dispatch attempt. Expiry and revocation races, nested transaction denial and populated role checks passed.
+
+- done — PR #537 squash-merged at 1231081. Round 2 approved. Migration 05530 requires committed issuance before one dispatch attempt. Expiry and revocation races, nested transaction denial and populated role checks passed.
