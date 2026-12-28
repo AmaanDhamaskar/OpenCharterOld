@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T142-signing-invitation-closure |
 | Base | milestone/M4 |
 | Depends on | T34, T77, T87, T88, T95, T98, T118, T124, T129, T132, T141 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #533 at 7cf8c84. Hosted run 52325764986 passed. Independent review assigned. Fix 1. Check deadline sampling after the reads and both closure and claim orderings through 05520.
 
 - in_review — APPROVE. Hosted run 52325764986 passed. Round 2 approved. Migration 05520 closes initial claims atomically. Both lock orderings and expiry after relation and unique command waits passed.
+
+- done — PR #533 squash-merged at 0b4625f. Round 2 approved. Migration 05520 closes initial claims atomically. Both lock orderings and expiry after relation and unique command waits passed.
