@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Record exact Auth profile generations and require a shared lock before the member eligibility checks. Migration 05500 only.
 
 - in_review — PR #516 at bb4d2fb. Hosted run 52243953372 passed. Independent review assigned. Verify 05500 controls and shared lock with T111 before the T137 race suite.
+
+- in_review — APPROVE. Hosted run 52243953372 passed. Round 1 approved. Shared Auth generation lock and per-company evidence verified. T137 covers independent connections.
