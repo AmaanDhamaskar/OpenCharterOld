@@ -607,6 +607,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T132](M4/M4-T132-signing-owner-rls.md) | Enforce row security for owners of existing signing tables | in_progress | `task/M4-T132-signing-owner-rls` | 0 | Enforce owner RLS on all 21 earlier tables in migration 05490 and test the full 25-table inventory through T129. |
 | [M4-T133](M4/M4-T133-signing-glyph-table.md) | Generate and check the fixed signing glyph table | todo | `task/M4-T133-signing-glyph-table` | 0 | Acquire only the exact T86 release and notice, then prove the offline derivation. |
 | [M4-T134](M4/M4-T134-signing-mark-stencils.md) | Build exact mark stencils from the reviewed draft | todo | `task/M4-T134-signing-mark-stencils` | 0 | Build the approved appearance grammar before writing any page or transferring any private evidence. |
+| [M4-T135](M4/M4-T135-signing-auth-generation.md) | Pin the qualified Auth profile for member signing transactions | todo | `task/M4-T135-signing-auth-generation` | 0 | Pin the T88 member generation before wiring sign-out or release. |
+| [M4-T136](M4/M4-T136-signing-member-bearer.md) | Match the exact Auth bearer to the broker session and issuer | todo | `task/M4-T136-signing-member-bearer` | 0 | Require the verified worker-side lookup before accepting a broker's member request. |
+| [M4-T137](M4/M4-T137-signing-member-lock-races.md) | Race member eligibility against profile changes and sign-out | todo | `task/M4-T137-signing-member-lock-races` | 0 | Verify the composition before later member commands can rely on it. |
 
 ## Local verification environment
 
