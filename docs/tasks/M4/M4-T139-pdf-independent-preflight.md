@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T139-pdf-independent-preflight |
 | Base | milestone/M4 |
 | Depends on | T61, T73, T74, T75, T82, T94, T99, T131, T138 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Reuse the serialized checks without loading the affected synthetic Python dependencies.
+
+- in_progress — Run the T75 classic layout preflight without site packages on the T138 native targets. Keep release staging blocked.
