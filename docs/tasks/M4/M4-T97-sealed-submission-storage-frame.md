@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T97-sealed-submission-storage-frame |
 | Base | milestone/M4 |
 | Depends on | T30, T69, T96 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #510 at 9c516d8. Hosted run 52228427874 passed. Independent review assigned. Review strict Zod records and independent resource ID denials. The x86-64 PDFBox downloads passed on retry. See T100.
 
 - in_review — APPROVE. Hosted run 52228427874 passed. Round 2 approved. Strict own-field checks and independent receipt identities verified. Both records remain opaque to the service.
+
+- done — PR #510 squash-merged at 50477a8. Round 2 approved. Strict own-field checks and independent receipt identities verified. Both records remain opaque to the service.
