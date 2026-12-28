@@ -645,11 +645,14 @@ begin
       ) and not exists (
         select 1 from opencharter_private.signing_events as e
         where (e.company_id, e.envelope_id) = (home, linked_review.envelope_id)
+      ) and not exists (
+        select 1 from opencharter_private.signing_invitation_intents as i
+        where (i.company_id, i.envelope_id) = (home, linked_review.envelope_id)
       ) and exists (
         select 1 from opencharter_private.signing_envelopes as env
         where (env.company_id, env.id) = (home, linked_review.envelope_id)
           and env.journal_head_sequence is null and env.journal_head_digest is null
-      ), 'a stale ' || grant_label || ' grant leaves no decision, event or journal head');
+      ), 'a stale ' || grant_label || ' grant leaves no decision, event, journal head or intent');
       raise exception 'Roll back consent grant change' using errcode = 'OC208';
     exception when sqlstate 'OC208' then
       null;
@@ -673,6 +676,17 @@ begin
       and env.state = 'reviewed'
       and (env.journal_head_sequence, env.journal_head_digest) = (e.sequence, e.event_digest)),
     'the restored linked review authorizes exactly one member event');
+  perform pg_temp.assert_consent_review((select count(*) = 2 and count(distinct i.assignment_id) = 2
+    from opencharter_private.signing_invitation_intents as i
+    join opencharter_private.governance_consent_review_links as l
+      on (i.company_id, i.envelope_id, i.review_revision_id, i.consent_approval_revision_id) =
+        (l.company_id, l.envelope_id, l.review_revision_id, l.approval_revision_id)
+    where (i.company_id, i.envelope_id, i.review_revision_id, i.decision_operation_id) =
+      (home, linked_review.envelope_id, linked_review.id, decision_operation)
+      and (i.assignment_id, i.contact_version_id) in (
+        (l.first_assignment_id, l.first_delivery_contact_version_id),
+        (l.second_assignment_id, l.second_delivery_contact_version_id)
+      )), 'the decision preserves both exact consent delivery bindings');
 
   insert into opencharter_private.governance_consent_approval_revisions
     (company_id, approval_id, subject_id, id, revision_number, predecessor_id, state,
@@ -691,6 +705,8 @@ exception when sqlstate 'OC205' then
     select 1 from opencharter_private.signing_delivery_decisions where company_id in (home, away)
   ) and not exists (
     select 1 from opencharter_private.signing_events where company_id in (home, away)
-  ), 'fixture rollback removes linked decisions and their events');
+  ) and not exists (
+    select 1 from opencharter_private.signing_invitation_intents where company_id in (home, away)
+  ), 'fixture rollback removes linked decisions, events and intents');
 end;
 $$;
