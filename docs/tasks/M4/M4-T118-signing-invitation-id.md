@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T118-signing-invitation-id |
 | Base | milestone/M4 |
 | Depends on | T34, T35, T36, T87, T98, T112 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Add an immutable invitation issuance ID for new credentials at 05460. Preserve legacy rows without delivery authority.
 
 - in_review — PR #500 at 79cef40. Hosted run 52193021504 passed. Independent review assigned. Check opaque invitation IDs, legacy history and tenant-qualified joins.
+
+- changes_requested — Round 1 on PR #500. Include PostgreSQL 17 MAINTAIN in the effective privilege assertions.
