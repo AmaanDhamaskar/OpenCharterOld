@@ -2,10 +2,12 @@
 
 [M4-T12](tasks/M4/M4-T12-provider-interface.md) defines the internal
 `packages/signing/src/provider.ts` contract for signing and viewer-only secure send.
-The interface supplies the operations a private signing service can call. Configuration
-and provider selection belong to the later service implementation. M4 allows only
-the built-in implementation. An operation assigned to an unapproved implementation
-must be refused before loading private material or performing an effect.
+The interface supplies the operations a private signing service can call.
+[M4-T115](tasks/M4/M4-T115-signing-builtin-provider.md) adds the private adapter at
+`packages/signing/src/provider/builtin.ts`. The private host passes the explicit
+`builtin` selection. A missing or unapproved selection returns no provider before
+the adapter accesses its private bindings. The adapter introduces no environment
+variable or service entry point.
 
 ## Operations and authority
 
@@ -37,6 +39,38 @@ can report a pending handoff. Receipt recovery accepts only `committed` or
 `unavailable`. Before exposing a successful transition, independently resolve the
 exact committed receipt in the local store by tenant, operation, kind and receipt
 ID. A mismatched or missing receipt leaves the transition unconfirmed.
+
+## Built-in command and receipt bindings
+
+The private host authenticates the T88 provider-effect lane and binds a company,
+workload principal and access ID for that exact access grant version. The adapter
+snapshots this binding when created. Each method separately parses the request as
+a closed data-only operation reference. It snapshots and checks the reference before
+dispatching to the fixed command for send, share, revocation, finalization, status
+or receipt recovery. Read commands resolve current access and leave work and
+credentials untouched.
+
+An independent receipt reader resolves committed local evidence in a fresh scoped
+read under that principal's current access. Only its exact binding and committed
+receipt projection are compared. The receipt must match the company, operation,
+kind and any nominated receipt ID. An `accepted` reply has no receipt ID, so the
+reader must find the committed handoff receipt by exact operation identity before
+the adapter can return acceptance. Handler failures, malformed replies and
+unverified success produce `unknown` with `reconcile-first` for an invoked effect,
+or `unavailable` for a read. A command can return fixed `unavailable` for a definite
+denial. The adapter makes one command call and never repeats it.
+
+The T88 effect command must atomically verify the persisted decision, exact inputs,
+live grants, eligibility and current fence under the required locks. This includes
+the distinct decision for revocation, even on effect replay. The command must
+persist any irreversible delivery marker before dispatch and use the durable
+[T98 reconciliation rules](signing-delivery.md#handoff-revocation-and-reconciliation)
+on re-entry. Finalization must verify all confirmations and commit the entire set,
+audit and receipt together. After an uncertain commit, the receipt reader checks
+the full persisted operation identity and current read grant in a separate scoped
+transaction. The adapter's checks bind returned evidence to its input and do not
+replace these transactional requirements. Both bindings are exercised with
+synthetic persisted records. SQL, transport and issuance remain disabled here.
 
 Serial signing advances after the preceding stage's required local confirmations.
 Parallel assignments advance independently. Both require the full set of local
@@ -89,6 +123,6 @@ these guarantees against the database and effect boundaries when wiring the serv
   separate Equity approval and posting boundary. Browser tests cover pending states,
   viewer-only access, guest consent and signature, and revocation during release.
 
-This contract adds no configuration, provider registration or dependencies. The module
-uses the package's existing MIT-licensed Zod dependency under the repository's
+The adapter adds no user configuration, provider registration or dependencies.
+It uses the package's existing MIT-licensed Zod dependency under the repository's
 AGPL-3.0-or-later code license.
