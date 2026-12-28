@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T146-signing-qpdf-native-layout |
 | Base | milestone/M4 |
 | Depends on | T61, T75, T94, T99, T131, T138, T139 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Implement the T131 native layout check inside the existing synthetic qualification. Keep release blocked.
+
+- in_progress — Implement the native layout comparison inside the pinned T138 sandbox. Keep the T82 staging denial and native checks on both targets.
