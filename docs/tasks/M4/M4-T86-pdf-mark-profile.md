@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T86-pdf-mark-profile |
 | Base | milestone/M4 |
 | Depends on | T14, T17, T48, T53, T85, T92 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Align the mark profile with the measured T85 clips and the T92 preview and confirmation jobs.
 
 - in_progress — Choose a reproducible readable mark profile with T85 exact clips and T92 preview and confirmation checks.
+
+- in_review — PR #505 at 9f716bb. Hosted run 52209705462 passed. Independent review assigned. Review static field appearances and independent pixel evidence. Inspector and CMS checks passed on both architectures.
