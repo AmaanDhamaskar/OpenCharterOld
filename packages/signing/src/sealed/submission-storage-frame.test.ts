@@ -205,6 +205,30 @@ async function pack(
   return { stored, receipt };
 }
 
+function withInheritedField<T extends object>(
+  input: T,
+  key: keyof T,
+  check: (input: unknown) => Promise<unknown>,
+) {
+  const { [key]: value, ...own } = input;
+  const previous = Object.getOwnPropertyDescriptor(Object.prototype, key);
+  Object.defineProperty(Object.prototype, key, {
+    configurable: true,
+    value,
+    writable: true,
+  });
+  try {
+    return check({ ...own, unexpected: true });
+  } finally {
+    // The helpers snapshot their inputs synchronously.
+    if (previous) {
+      Object.defineProperty(Object.prototype, key, previous);
+    } else {
+      Reflect.deleteProperty(Object.prototype, key);
+    }
+  }
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -275,6 +299,71 @@ describe("sealed submission storage framing", () => {
         verifySealedSubmissionFrames(substituted, identities, receipt),
       ).rejects.toThrow(invalidPair);
     }
+  });
+
+  it("checks each independently committed receipt resource ID", async () => {
+    const { stored, receipt } = await vectorPair();
+    await expect(
+      verifySealedSubmissionFrames(stored, identities, {
+        ...receipt,
+        submission: {
+          ...receipt.submission,
+          resourceId: otherIdentities.submissionResourceId,
+        },
+      }),
+    ).rejects.toThrow(invalidPair);
+    await expect(
+      verifySealedSubmissionFrames(stored, identities, {
+        ...receipt,
+        opening: {
+          ...receipt.opening,
+          resourceId: otherIdentities.openingResourceId,
+        },
+      }),
+    ).rejects.toThrow(invalidPair);
+  });
+
+  it("requires exact own data fields before hashing", async () => {
+    const { stored, receipt } = await vectorPair();
+    const digest = vi.spyOn(crypto.subtle, "digest");
+    await expect(
+      withInheritedField(vector, "version", (payload) =>
+        encodeSealedSubmissionFrame(payload, submissionKind),
+      ),
+    ).rejects.toThrow(invalidFrame);
+    await expect(
+      withInheritedField(identities, "openingResourceId", (resources) =>
+        verifySealedSubmissionFrames(stored, resources, receipt),
+      ),
+    ).rejects.toThrow(invalidPair);
+    await expect(
+      withInheritedField(stored, "submission", (pair) =>
+        verifySealedSubmissionFrames(pair, identities, receipt),
+      ),
+    ).rejects.toThrow(invalidPair);
+    await expect(
+      withInheritedField(receipt, "opening", (facts) =>
+        verifySealedSubmissionFrames(stored, identities, facts),
+      ),
+    ).rejects.toThrow(invalidPair);
+    await expect(
+      withInheritedField(stored.submission, "frame", (submission) =>
+        verifySealedSubmissionFrames(
+          { ...stored, submission },
+          identities,
+          receipt,
+        ),
+      ),
+    ).rejects.toThrow(invalidPair);
+    await expect(
+      withInheritedField(receipt.opening, "frameSha256", (opening) =>
+        verifySealedSubmissionFrames(stored, identities, {
+          ...receipt,
+          opening,
+        }),
+      ),
+    ).rejects.toThrow(invalidPair);
+    expect(digest).not.toHaveBeenCalled();
   });
 
   it("rejects wrong purposes and invalid frame headers", async () => {

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { z } from "zod";
 import { boundedBytes, recordData } from "./browser-data.ts";
 import type { PrivateSigningPayload } from "./private-submissions.ts";
 
 type Bytes = Uint8Array<ArrayBuffer>;
-type RecordKind = "private-field-submission" | "private-commitment-opening";
 
 // OCSF, storage version 1, T30 encryption profile 3.
 const magic = Uint8Array.of(0x4f, 0x43, 0x53, 0x46, 1, 3);
@@ -19,6 +19,54 @@ const ciphertextOffset = nonceOffset + nonceLength;
 const tagBytes = 16;
 const invalidFrame = "Invalid sealed submission storage frame.";
 const invalidPair = "Invalid sealed submission storage pair.";
+
+const recordKind = z.enum([
+  "private-field-submission",
+  "private-commitment-opening",
+]);
+const resourceId = z
+  .string()
+  .length(36)
+  .regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+const wrapperSchema = z.strictObject({
+  version: z.literal(profile),
+  salt: z.unknown(),
+  nonce: z.unknown(),
+  ciphertext: z.unknown(),
+});
+const identitiesSchema = z.strictObject({
+  submissionResourceId: resourceId,
+  openingResourceId: resourceId,
+});
+const pairSchema = z.strictObject({
+  submission: z.unknown(),
+  opening: z.unknown(),
+});
+const storedRecordSchema = z.strictObject({
+  resourceId,
+  kind: recordKind,
+  frame: z.unknown(),
+});
+const receiptRecordSchema = z.strictObject({
+  resourceId,
+  kind: recordKind,
+  frameByteLength: z.int(),
+  frameSha256: z.string().length(64).regex(/^[0-9a-f]+$/),
+});
+
+type RecordKind = z.infer<typeof recordKind>;
+
+function parseOwnRecord<T>(
+  schema: { shape: object; parse(input: unknown): T },
+  input: unknown,
+): T {
+  const keys = Object.keys(schema.shape);
+  const data = recordData(input, keys.length);
+  if (keys.some((key) => !Object.hasOwn(data, key))) {
+    throw new Error("Invalid sealed submission storage data.");
+  }
+  return schema.parse(data);
+}
 
 function layout(kind: unknown) {
   switch (kind) {
@@ -56,10 +104,7 @@ export async function encodeSealedSubmissionFrame(
 ): Promise<{ frame: Bytes; frameSha256: string }> {
   try {
     const { code, minimum, maximum } = layout(kind);
-    const { version, salt, nonce, ciphertext } = recordData(input, 4);
-    if (version !== profile) {
-      throw new Error(invalidFrame);
-    }
+    const { salt, nonce, ciphertext } = parseOwnRecord(wrapperSchema, input);
     const saltBytes = fixedBytes(salt, saltLength, saltLength);
     const nonceBytes = fixedBytes(nonce, nonceLength, nonceLength);
     const ciphertextBytes = fixedBytes(ciphertext, minimum, maximum);
@@ -80,7 +125,7 @@ export async function encodeSealedSubmissionFrame(
 function validateFrame(
   input: unknown,
   kind: RecordKind,
-  expectedLength: unknown,
+  expectedLength: number,
 ): Bytes {
   const { code, minimum, maximum } = layout(kind);
   const frame = fixedBytes(
@@ -100,17 +145,9 @@ function validateFrame(
   return frame;
 }
 
-function resourceId(input: unknown): string {
-  const guid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-  if (typeof input !== "string" || input.length !== 36 || !guid.test(input)) {
-    throw new Error(invalidPair);
-  }
-  return input;
-}
-
 function checkRecord(
-  stored: Record<string, unknown>,
-  receipt: Record<string, unknown>,
+  stored: z.infer<typeof storedRecordSchema>,
+  receipt: z.infer<typeof receiptRecordSchema>,
   expectedId: string,
   kind: RecordKind,
 ) {
@@ -119,10 +156,7 @@ function checkRecord(
     stored.resourceId !== expectedId ||
     receipt.resourceId !== expectedId ||
     stored.kind !== kind ||
-    receipt.kind !== kind ||
-    typeof frameSha256 !== "string" ||
-    frameSha256.length !== 64 ||
-    !/^[0-9a-f]+$/.test(frameSha256)
+    receipt.kind !== kind
   ) {
     throw new Error(invalidPair);
   }
@@ -151,19 +185,24 @@ export async function verifySealedSubmissionFrames(
   opening: PrivateSigningPayload;
 }> {
   try {
-    const resources = recordData(expectedResources, 2);
-    const submissionId = resourceId(resources.submissionResourceId);
-    const openingId = resourceId(resources.openingResourceId);
+    const { submissionResourceId: submissionId, openingResourceId: openingId } =
+      parseOwnRecord(identitiesSchema, expectedResources);
     if (submissionId === openingId) {
       throw new Error(invalidPair);
     }
 
-    const stored = recordData(input, 2);
-    const receipt = recordData(receiptFacts, 2);
-    const storedSubmission = recordData(stored.submission, 3);
-    const storedOpening = recordData(stored.opening, 3);
-    const receiptSubmission = recordData(receipt.submission, 4);
-    const receiptOpening = recordData(receipt.opening, 4);
+    const stored = parseOwnRecord(pairSchema, input);
+    const receipt = parseOwnRecord(pairSchema, receiptFacts);
+    const storedSubmission = parseOwnRecord(
+      storedRecordSchema,
+      stored.submission,
+    );
+    const storedOpening = parseOwnRecord(storedRecordSchema, stored.opening);
+    const receiptSubmission = parseOwnRecord(
+      receiptRecordSchema,
+      receipt.submission,
+    );
+    const receiptOpening = parseOwnRecord(receiptRecordSchema, receipt.opening);
     const submission = checkRecord(
       storedSubmission,
       receiptSubmission,
