@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T158-signing-qpdf-values |
 | Base | milestone/M4 |
 | Depends on | T75, T131, T138, T139, T146, T149, T157 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #550 at 52adf83. Hosted run 52401276172 passed. Independent review assigned. Round 1 checks original tree values, reference identity and null targets on both native inspector platforms.
 
 - in_review — APPROVE. Hosted run 52401276172 passed. Round 1 approved. T158 compares all original native values and rejects references to null on both platforms. Update the T146 summary in T164.
+
+- done — PR #550 squash-merged at 1a3c1f5. Round 1 approved. T158 compares all original native values and rejects references to null on both platforms. Update the T146 summary in T164.
