@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T152-signing-smtp-upgrade |
 | Base | milestone/M4 |
 | Depends on | T98, T101, T119, T125 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Record the exact supported version, licence and compatibility in ADR 0076. Keep signing mail disabled.
 
 - in_progress — Qualify the supported mail client for web invitations and private worker tests. Record ADR 0076 and keep signing mail disabled.
+
+- in_review — PR #545 at c3c5dc9. Hosted run 52382333616 passed. Independent review assigned. Round 1 checks the supported pin, existing web profile, private callback and scoped resolution evidence.
