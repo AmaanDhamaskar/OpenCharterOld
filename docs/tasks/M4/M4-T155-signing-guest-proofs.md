@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T155-signing-guest-proofs |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T35, T36, T88, T109, T118, T120 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #547 at ce94d16. Hosted run 52384649629 passed. Independent review assigned. Round 1 verifies the worker proof checks, command rotations and retained issuance continuation against T120.
 
 - in_review — APPROVE. Hosted run 52384649629 passed. Round 1 approved. Pending cookie, tab and command proofs use separate verifiers. The worker must still check live committed state under lock.
+
+- done — PR #547 squash-merged at 250171c. Round 1 approved. Pending cookie, tab and command proofs use separate verifiers. The worker must still check live committed state under lock.
