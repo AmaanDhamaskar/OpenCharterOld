@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Preserve step 4's denial of references to null targets while retaining explicit detached nulls.
 
 - in_review — PR #550 at 52adf83. Hosted run 52401276172 passed. Independent review assigned. Round 1 checks original tree values, reference identity and null targets on both native inspector platforms.
+
+- in_review — APPROVE. Hosted run 52401276172 passed. Round 1 approved. T158 compares all original native values and rejects references to null on both platforms. Update the T146 summary in T164.
