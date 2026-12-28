@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T147-signing-invitation-dispatch |
 | Base | milestone/M4 |
 | Depends on | T34, T87, T88, T95, T98, T115, T118, T124, T129, T141, T142 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Create one durable attempted dispatch record with a live deadline under T141 and T142. No transport effect.
 
 - in_review — PR #537 at c7993b8. Hosted run 52333780238 passed. Independent review assigned. Check one attempt per intent, recovery and deadline and revocation races.
+
+- changes_requested — Round 1 on PR #537. Dispatch must require an already committed issuance, even with subtransactions.
