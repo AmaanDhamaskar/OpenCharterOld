@@ -225,10 +225,16 @@ def stage(work, architecture):
         "pdf_inspector_pins.py",
         "pdf_inspector_probe.py",
         "pdf_inspector_frame_controls.py",
+        "pdf_inspector_preflight_controls.py",
     ):
         shutil.copyfile(SOURCE / name, work / name)
     inspector = SOURCE.parents[1] / "apps/worker/src/signing"
-    for name in ("pdf_inspector_frame.py", "pdf_inspector_agreement.py", "pdf_standard_renderer.py"):
+    for name in (
+        "pdf_inspector_frame.py",
+        "pdf_inspector_preflight.py",
+        "pdf_inspector_agreement.py",
+        "pdf_standard_renderer.py",
+    ):
         shutil.copyfile(inspector / name, work / name)
 
 

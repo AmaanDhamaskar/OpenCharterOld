@@ -237,6 +237,23 @@ and release its memory before requesting the next.
 | 7. Contents and streams | Resolve the original `/Contents` shape and ordered occurrence list, including repeats and empty forms. Check native `getPageContents()` against that order and the frame. Compare every unique classified stream, including shadowed images, to its frame identity, role, lengths, image dimensions and full decoded SHA-256. Verify its native raw payload against the serialized byte span. Charge every occurrence separately to page content and operator budgets. |
 | 8. Syntax and warnings | After the static graph, stream framing and repeated-work bounds pass, parse the original ordered page contents through the native `parseContents()` API, with bounded callback work. Check syntax and collect warning status after open, lazy object access, decoding, page enumeration and content parsing. Reject every warning, error, normalization that changes facts or recovery. Prove coverage against the existing pikepdf syntax check and `qpdf --suppress-recovery --check` in differential tests. |
 
+T139 shares the serialized checks in step 3 with the existing pikepdf
+agreement path. The private preflight consumes the T99 channel once, enforces
+the trusted slot and remaining budgets, and holds the layout evidence with
+the immutable frame for native inspection or disposal. The synthetic
+renderer job gives the same fixed T61→T94 frame to a separate, pinned CPython
+3.14.11 process with `-IBS -W error` inside the read-only, network-isolated
+container on x86-64 and arm64. The child disables site loading, allows only
+standard-library and fixed local module imports, and produces no diagnostics.
+The existing pikepdf path still performs native xref, structure, page, stream
+and warning agreement in the same qualification.
+
+Preflight success supplies only serialized evidence. Processing, rendering
+and release require the remaining agreement, package provenance and sandbox
+gates below. The shared module uses the Python standard library and carries
+the repository's AGPL-3.0-or-later licence. The qualification uses the
+existing interpreter, package locks, notices and runtime limits.
+
 Use the public qpdf headers and exported methods from the tagged release. The xref
 stream setting ignores hybrid xref streams and is used alongside the
 serialized preflight. The recovery setting governs the library's recovery

@@ -13,6 +13,9 @@ import pikepdf
 
 from pdf_inspector_agreement import inspect_frame
 from pdf_inspector_frame import Frame, FrameBudget, Page, Stream, read_frame
+from pdf_inspector_preflight_controls import (
+    bind_source, check_preflight_process, preflight_denials, put, rebuilt_source,
+)
 
 
 _DRAWING = b"q 1 0 0 1 0 0 cm /Im Do Q\n"
@@ -77,10 +80,6 @@ def check_expected(frame, ordinal, require):
             require(decode(BytesIO(frame), ordinal, budget=reduced) == invalid, "frame_budget")
 
 
-def put(frame, offset, value, size=2):
-    return frame[:offset] + value.to_bytes(size, "big") + frame[offset + size:]
-
-
 def malformed_first(frame):
     # Fixture wire offsets are intentional and independent of the decoder implementation.
     name = 108
@@ -124,6 +123,7 @@ def check_frame_control(channel, ordinal, require):
     frame = channel.read(4097)
     require(0 < len(frame) <= 4096, "frame_fixture_size")
     check_expected(frame, ordinal, require)
+    check_preflight_process(frame, str(ordinal), require)
 
     invalid = "invalid_pdf_inspector_frame"
     for cut in (0, 19, 20, 67, 107, len(frame) - 1):
@@ -143,6 +143,7 @@ def check_frame_control(channel, ordinal, require):
 def check_shared_resources(channel, require):
     frame = channel.read(524_289)
     require(0 < len(frame) <= 524_288, "shared_resource_fixture_size")
+    check_preflight_process(frame, "shared", require)
     decoded = decode(BytesIO(frame), 1)
     require(isinstance(decoded, Frame), "shared_resource_frame")
     diagnostics = StringIO()
@@ -154,30 +155,10 @@ def check_shared_resources(channel, require):
     require(not diagnostics.getvalue(), "agreement_diagnostics")
 
 
-def rebuilt_source(source, old, new):
-    """Rewrite a small synthetic source and regenerate its classic xref."""
-    body, trailer = source.split(b"\nxref\n", 1)
-    body = (body + b"\n").replace(old, new, 1)
-    offsets = sorted(
-        (int(match[1]), match.start())
-        for match in re.finditer(rb"(?m)^([1-9][0-9]*) 0 obj\n", body)
-    )
-    rows = b"".join(f"{offset:010d} 00000 n \n".encode() for _, offset in offsets)
-    fields = trailer.split(b"trailer\n", 1)[1].split(b"startxref\n", 1)[0]
-    return (
-        body + f"xref\n0 {len(offsets) + 1}\n0000000000 65535 f \n".encode()
-        + rows + b"trailer\n" + fields + f"startxref\n{len(body)}\n%%EOF".encode()
-    )
-
-
-def bind_source(frame, source):
-    offset = 20 + int.from_bytes(frame[12:16], "big")
-    return put(frame[:offset], 16, len(source), 4)[:24] + sha256(source).digest() + frame[56:offset] + source
-
-
 def check_detached_values(channel, require):
     frame = channel.read(4097)
     require(0 < len(frame) <= 4096, "detached_fixture_size")
+    check_preflight_process(frame, "detached", require)
     decoded = decode(BytesIO(frame), 1)
     require(isinstance(decoded, Frame) and decoded.objects == (1, 2, 3, 4, 5, 6), "detached_frame")
 
@@ -208,23 +189,8 @@ def check_detached_values(channel, require):
 
 
 def check_preflight(frame, source, require):
-    # These inert controls carry no secondary stream or incremental payload.
-    trailer = b"/Root 1 0 R"
-    candidates = [
-        source.replace(trailer, trailer + b" " + fields, 1)
-        for fields in (
-            b"/XRefStm 0", b"/X#52efStm 0", b"/Prev 0", b"/Encrypt 1 0 R",
-            b"/R#6fot 1 0 R", b"/Unknown null", b"/ID [1 0 R (synthetic)]",
-        )
-    ]
-    candidates.extend((
-        source.replace(b"0000000000 65535 f ", b"0000000000 00000 f ", 1),
-        source.replace(b"trailer\n", b"trailer\n<< >>\n", 1),
-        rebuilt_source(source, b"/Type /Catalog", b"/Type /XR#65f"),
-        rebuilt_source(source, b"/Type /Catalog", b"/Type /ObjStm"),
-    ))
     with patch.object(pikepdf, "open") as native:
-        for altered in candidates:
+        for altered in preflight_denials(source):
             require(altered != source, "preflight_source")
             candidate = bind_source(frame, altered)
             require(isinstance(decode(BytesIO(candidate), 1), Frame), "preflight_frame")

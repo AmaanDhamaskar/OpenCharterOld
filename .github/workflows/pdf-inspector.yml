@@ -7,6 +7,7 @@ on:
       - 'scripts/signing/pdf_inspector_*.py'
       - 'scripts/signing/pdf-inspector-fixtures.mjs'
       - 'apps/worker/src/signing/pdf_inspector_frame.py'
+      - 'apps/worker/src/signing/pdf_inspector_preflight.py'
       - 'apps/worker/src/signing/pdf_inspector_agreement.py'
       - 'apps/worker/src/signing/pdf_standard_renderer.py'
       - 'packages/signing/src/pdf/inspector-*.ts'
@@ -28,6 +29,7 @@ on:
       - 'scripts/signing/pdf_inspector_*.py'
       - 'scripts/signing/pdf-inspector-fixtures.mjs'
       - 'apps/worker/src/signing/pdf_inspector_frame.py'
+      - 'apps/worker/src/signing/pdf_inspector_preflight.py'
       - 'apps/worker/src/signing/pdf_inspector_agreement.py'
       - 'apps/worker/src/signing/pdf_standard_renderer.py'
       - 'packages/signing/src/pdf/inspector-*.ts'
@@ -91,7 +93,7 @@ jobs:
         run: |
           env -i PATH=/usr/bin:/bin "$CPYTHON" -IB scripts/signing/pdf_inspector_qualification.py \
             --work-parent "$RUNNER_TEMP" --expected-architecture "$ARCHITECTURE"
-      - name: Qualify the offline renderer in a pinned read-only Linux container
+      - name: Qualify the site-free PDF preflight and offline renderer in a pinned read-only Linux container
         timeout-minutes: 9
         env:
           CPYTHON: ${{ steps.python.outputs.python-path }}
