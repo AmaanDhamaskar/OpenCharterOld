@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T133-signing-glyph-table |
 | Base | milestone/M4 |
 | Depends on | T17, T85, T86 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #528. Node 24.0 and 24.1 lack import.meta.main. Both commands can silently skip verification.
 
 - changes_requested — Fix 1 assigned at dc6a7ba. Support the full declared Node 24 range. Exercise generation and stale table detection through the actual CLI in a disposable fixture.
+
+- in_review — PR #528 at 52ed71a. Hosted run 52309136400 passed. Independent review assigned. Fix 1. Check Node 24 CLI compatibility and the stale-file regression. Hosted tests use 24.23.0.
