@@ -218,7 +218,11 @@ describe("control clock bounds", () => {
       { ...window, notAfterMs: "0253402300799999" },
     ]) {
       expect(() =>
-        checkControlClock(servicePolicy, sample(servicePolicy, end - 1n), input),
+        checkControlClock(
+          servicePolicy,
+          sample(servicePolicy, end - 1n),
+          input,
+        ),
       ).toThrow(denied);
     }
     const reading = sample(servicePolicy, end - 1n);
@@ -229,12 +233,10 @@ describe("control clock bounds", () => {
         window,
       ),
     ).toThrow(denied);
+    const epoch = { notBeforeMs: "0", notAfterMs: "1" };
+    const underflow = sample(servicePolicy, 0n, 0n, 1n);
     expect(() =>
-      checkControlClock(
-        servicePolicy,
-        sample(servicePolicy, 0n, 0n, 1n),
-        { notBeforeMs: "0", notAfterMs: "1" },
-      ),
+      checkControlClock(servicePolicy, underflow, epoch),
     ).toThrow(denied);
     expect(() =>
       checkControlClock(

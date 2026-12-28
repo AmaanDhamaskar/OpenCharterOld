@@ -6,10 +6,12 @@ const nsPerSecond = 1_000_000_000n;
 const nsPerMillisecond = 1_000_000n;
 const maxUtcNs = 253_402_300_800n * nsPerSecond - 1n;
 const maxElapsedNs = (1n << 64n) - 1n;
+const maxUtcSeconds = maxUtcNs / nsPerSecond;
+const maxDriftPpb = nsPerSecond - 1n;
 
 const elapsedNs = z.bigint().min(0n).max(maxElapsedNs);
 const utcNs = z.bigint().min(0n).max(maxUtcNs);
-const driftPpb = z.bigint().min(0n).max(nsPerSecond - 1n);
+const driftPpb = z.bigint().min(0n).max(maxDriftPpb);
 const identity = z
   .string()
   .min(1)
@@ -73,7 +75,7 @@ const decisionWindowSchema = z.strictObject({
   notBeforeMs: canonicalMs,
   notAfterMs: canonicalMs,
 });
-const utcSeconds = z.bigint().min(0n).max(maxUtcNs / nsPerSecond);
+const utcSeconds = z.bigint().min(0n).max(maxUtcSeconds);
 const certificateWindowsSchema = z
   .array(
     z.strictObject({
@@ -225,9 +227,8 @@ function projectToComparison(
     longestElapsed +
     driftBound(longestElapsed, comparisonPolicy.observerMaxDriftPpb);
   requireClock(latestAdvance < comparisonPolicy.maxObservationAgeNs);
-  requireClock(
-    qualified.referenceAgeUpperNs + latestAdvance < clockPolicy.maxReferenceAgeNs,
-  );
+  const referenceAge = qualified.referenceAgeUpperNs + latestAdvance;
+  requireClock(referenceAge < clockPolicy.maxReferenceAgeNs);
   return boundedInterval(
     qualified.interval.earliestUtcNs + earliestAdvance,
     qualified.interval.latestUtcNs + latestAdvance,
