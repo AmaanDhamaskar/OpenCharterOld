@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T107-seal-capacity-qualification |
 | Base | milestone/M4 |
 | Depends on | T19, T24, T25, T37, T46, T64, T68, T81 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #517 at bea5583. Hosted run 52255017972 passed. Independent review assigned. Round 2. Verify OpenSSL setter semantics and cleanup before release under both native fixture jobs.
 
 - in_review — APPROVE. Hosted run 52255017972 passed. Round 2 approved. Lifetime CMS size and signature and digest cleanup verified under OpenSSL 3.5.10 on both native architectures.
+
+- done — PR #517 squash-merged at 78ac0b0. Round 2 approved. Lifetime CMS size and signature and digest cleanup verified under OpenSSL 3.5.10 on both native architectures.
