@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Recheck both protected contacts and delivery bindings under the exact verified Governance review. Keep plaintext private.
 
 - in_review — PR #534 at eb6195d. Hosted run 52322595318 passed. Independent review assigned. Verify T79 projections, T26 and T15 protected records, and both T27 appointment and delivery bindings.
+
+- in_review — APPROVE. Hosted run 52322595318 passed. Round 1 approved. Verify both directors and their delivery copies against T79 and T27 in both modes. Live locked checks and audit still required.
