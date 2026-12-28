@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #515. Reject incoherent checkpoints, overlapping identities, contradictory receipt transitions and inconsistent time between exchanges.
 
 - changes_requested — Fix 1 assigned at 92f0f82. Fix 1 at 92f0f82. Check history and replay transitions against the decision, reconcile clock evidence across stages and add regression tests for all four findings.
+
+- changes_requested — Fix 1 in progress. At 99bb8e6, checkpoint markers matched enumerated histories through generation 9, but an already revoked inactive version could be presented again after replacement. Sent the executor the v1, v2, revoke v1, v4 regression for finding 2.
