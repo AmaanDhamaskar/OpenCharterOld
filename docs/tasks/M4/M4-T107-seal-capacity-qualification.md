@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T107-seal-capacity-qualification |
 | Base | milestone/M4 |
 | Depends on | T19, T24, T25, T37, T46, T64, T68, T81 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Require a bound that remains valid across the candidate's lifetime.
 
 - todo — Use the same fixed capacity input in offline and issuer qualification.
+
+- in_progress — Measure the lifetime CMS reservation for the exact eligible certificate set on both native targets using only the fixed internal input.
