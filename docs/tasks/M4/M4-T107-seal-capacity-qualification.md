@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at aed2864. Use only supported pinned OpenSSL cleanup APIs and prove the success and failure paths for both issuance and qualification.
 
 - in_review — PR #517 at bea5583. Hosted run 52255017972 passed. Independent review assigned. Round 2. Verify OpenSSL setter semantics and cleanup before release under both native fixture jobs.
+
+- in_review — APPROVE. Hosted run 52255017972 passed. Round 2 approved. Lifetime CMS size and signature and digest cleanup verified under OpenSSL 3.5.10 on both native architectures.
