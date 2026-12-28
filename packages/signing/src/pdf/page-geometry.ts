@@ -13,7 +13,7 @@ const unitsPerPoint = 1_000_000;
 const maxCoordinatePoints = 32_768;
 const maxRotation = 3_600;
 const pixelsPerPoint = 2;
-const pixelsPerDocument = 128_000_000;
+export const pdfGeometryPixelsPerDocument = 128_000_000;
 export const pdfGeometryPixelsPerSet = 256_000_000;
 const ascii = new TextDecoder();
 
@@ -232,7 +232,7 @@ export function readPdfDocumentGeometry(
   for (const page of ordered) {
     const geometry = normalizePage(reader, layout, page);
     pixels += geometry.pixels;
-    if (pixels > pixelsPerDocument || pixels > remainingPixels) {
+    if (pixels > pdfGeometryPixelsPerDocument || pixels > remainingPixels) {
       return limit();
     }
     pages.push(geometry);
