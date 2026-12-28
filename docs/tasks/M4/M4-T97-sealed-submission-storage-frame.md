@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #510 at 14e3726. Hosted run 52223903420 passed. Independent review assigned. Review exact pair verification, fixed lengths and digests before browser authentication.
 
 - changes_requested — Round 1 on PR #510. Round 1 requested strict validation of own fields and independent receipt resource ID coverage.
+
+- changes_requested — Fix 1 assigned at 14e3726. Require all exact own data fields and strict Zod schemas, retaining byte checks. Change one receipt resource ID at a time in tests.
