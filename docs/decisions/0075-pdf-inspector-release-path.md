@@ -2,8 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
 | Date | 2026-12-28 |
+| Decided by | Orchestrator after [M4-T131 review](../reviews/tasks/M4-T131.md) |
 | Proposed by | M4-T131 executor |
 | Task | [M4-T131](../tasks/M4/M4-T131-pdf-inspector-release-path.md) |
 | Related | [ADR 0028](0028-signing-pdf-tools.md), [ADR 0055](0055-signing-inspector-dependency-update.md), [ADR 0065](0065-pdf-inspector-handoff.md), [ADR 0073](0073-renderer-page-facts.md) |
