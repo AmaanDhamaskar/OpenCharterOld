@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T92-sealed-browser-isolation |
 | Base | milestone/M4 |
 | Depends on | T11, T20, T30, T61, T90 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 1384b76. Correct both documents and verify the combined browser profile in isolation.
 
 - changes_requested — Fix 1 assigned. Verify the combined browser profile in a temporary task-only job. Document draft-to-review bindings, actual display gates and separate assembly and export evidence.
+
+- in_review — PR #498 at 058733b. Hosted run 52195430709 passed. Independent review assigned. Round 2 checks the classic worker and secure frame design, display authorization, preview and issuance evidence.
