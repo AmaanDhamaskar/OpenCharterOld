@@ -51,6 +51,7 @@ const deliverySchema = z.strictObject({
   serialSlot: z.int().min(1).max(2).nullable(),
   wrappedDeliveryContact: z.unknown(),
 });
+const reviewIdentity = storedReviewSchema.omit({ reviewCommitment: true });
 const liveSchema = z.strictObject({
   asOf: directorCivilDateSchema,
   approval,
@@ -64,12 +65,10 @@ const liveSchema = z.strictObject({
     )
     .min(1)
     .max(pdfProcessingLimits.documents),
-  delivery: storedReviewSchema
-    .omit({ reviewCommitment: true })
-    .extend({
-      purpose: z.literal("signing"),
-      assignments: z.tuple([deliverySchema, deliverySchema]),
-    }),
+  delivery: reviewIdentity.extend({
+    purpose: z.literal("signing"),
+    assignments: z.tuple([deliverySchema, deliverySchema]),
+  }),
 });
 
 type Live = z.output<typeof liveSchema>;

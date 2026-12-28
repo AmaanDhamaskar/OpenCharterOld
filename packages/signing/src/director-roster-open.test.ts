@@ -312,10 +312,7 @@ describe("protected Governance director roster", () => {
       live.directors[1].evidence.state = "ineligible";
     },
     "stale appointment": (live) => {
-      live.directors[1].appointment.updated_at = instant.replace(
-        "456",
-        "457",
-      );
+      live.directors[1].appointment.updated_at = instant.replace("456", "457");
     },
     "expired appointment": (live) => {
       live.asOf = "2027-01-02";
