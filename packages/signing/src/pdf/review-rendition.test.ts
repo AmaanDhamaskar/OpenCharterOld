@@ -130,11 +130,25 @@ async function encrypt(
 async function reviewedRenditions(
   mode: Mode,
   purpose: Purpose,
-  ink = 15,
-  laterRevision = false,
+  {
+    ink = 15,
+    laterRevision = false,
+    serialRouting = false,
+    reorderProjection = false,
+  } = {},
 ) {
   const reviewFixture = fixture(mode, purpose);
   const { assignment } = reviewFixture;
+  if (serialRouting) {
+    const recipientIds = assignment.review.plan.recipients
+      .map(({ id }) => id)
+      .reverse();
+    assignment.review.plan.routing = { kind: "serial", recipientIds };
+    for (const row of assignment.assignments) {
+      row.routing = "serial";
+      row.serialSlot = recipientIds.indexOf(row.assignmentId) + 1;
+    }
+  }
   if (laterRevision) {
     for (const row of [
       reviewFixture.review,
@@ -287,10 +301,16 @@ async function reviewedRenditions(
 
   const pinned = storedReview(reviewFixture);
   const loaded = structuredClone(reviewFixture);
+  if (reorderProjection) {
+    const { plan, grants, reviewedDocuments } = loaded.assignment.review;
+    plan.recipients.reverse();
+    grants.reverse();
+    reviewedDocuments.reverse();
+  }
   const verified = readVerifiedReviewProjection(loaded, pinned);
   assert(verified.success);
   const { documents, context, grantReview } = verified.projection.assignment;
-  assert.deepEqual(review, grantReview);
+  if (!reorderProjection) assert.deepEqual(review, grantReview);
 
   function slot({ frame, frameSha256, ...identity }: Artifact) {
     return {
@@ -496,6 +516,69 @@ describe.each([
     });
   });
 
+  it("reopens equivalent T79 projections and keeps T16 freshness", async () => {
+    const { inputs, normalized, review, verifiedAssignment } =
+      await reviewedRenditions(mode, purpose, {
+        serialRouting: purpose === "signing",
+        reorderProjection: true,
+      });
+    const { grantReview } = verifiedAssignment;
+    expect(grantReview.plan.recipients).toEqual(
+      [...review.plan.recipients].reverse(),
+    );
+    expect(grantReview.reviewedDocuments).toEqual(
+      [...review.reviewedDocuments].reverse(),
+    );
+    expect(grantReview.grants).toEqual([...review.grants].reverse());
+    expect(grantReview).not.toEqual(review);
+
+    const input = {
+      review,
+      verifiedAssignment,
+      expectedSlots: inputs.map(({ expected }) => expected),
+      signal: new AbortController().signal,
+    };
+    const load = vi.fn<OpenReviewedSlot>(({ documentSlot }, openSlot) => {
+      const { observed, frame } = inputs[documentSlot - 1];
+      return openSlot(observed, frame, secret);
+    });
+    const reopened = await openSet(input, load);
+    expect(load).toHaveBeenCalledTimes(inputs.length);
+    const original = mapNormalizedPdfFields(normalized, review);
+    expect(original.success).toBe(true);
+    expect(mapReopened(reopened, review)).toEqual(original);
+
+    const { plan } = review;
+    const plans = [{ ...plan, documents: [...plan.documents].reverse() }];
+    if (plan.routing.kind === "serial") {
+      plans.push(
+        { ...plan, fields: [...plan.fields].reverse() },
+        {
+          ...plan,
+          routing: {
+            kind: "serial",
+            recipientIds: [...plan.routing.recipientIds].reverse(),
+          },
+        },
+      );
+    }
+    load.mockClear();
+    for (const plan of plans) {
+      const substituted = { ...review, plan };
+      expect(checkDocumentGrants(substituted).success).toBe(true);
+      await expect(
+        openSet({ ...input, review: substituted }, load),
+      ).rejects.toMatchObject(invalid);
+    }
+    expect(load).not.toHaveBeenCalled();
+
+    review.grants.reverse();
+    expect(mapReopened(reopened, review)).toEqual({
+      success: false,
+      code: "review_mismatch",
+    });
+  });
+
   it("forbids malformed or incomplete pins before opening a slot", async () => {
     const input = setInput();
     const [first, second] = input.expectedSlots;
@@ -618,7 +701,9 @@ describe.each([
   });
 
   it("binds the T16 plan and grants to the pinned T79 revision", async () => {
-    const later = await reviewedRenditions(mode, purpose, 15, true);
+    const later = await reviewedRenditions(mode, purpose, {
+      laterRevision: true,
+    });
     const current = setInput();
     expect(later.context.reviewRevisionId).not.toBe(
       current.verifiedAssignment.context.reviewRevisionId,
@@ -986,7 +1071,8 @@ describe.each([
   it("rejects a separately authenticated background of identical geometry", async () => {
     const current = job();
     const pinned = input();
-    const alternative = (await reviewedRenditions(mode, purpose, 31)).inputs[0];
+    const { inputs } = await reviewedRenditions(mode, purpose, { ink: 31 });
+    const alternative = inputs[0];
     const first = await open(current, pinned, secret);
     const other = await open(job(), alternative, secret);
     expect(first.pages[0].widthMillionths).toBe(other.pages[0].widthMillionths);

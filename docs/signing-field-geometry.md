@@ -31,8 +31,10 @@ verifies the complete original and rendition pairs with
 stored commitment. Project `context` and `grantReview` together from that
 verified assignment. They carry the company, envelope, mode, purpose,
 revision GUID and number, and the full checked T16 plan and grants. The set
-opener compares the original T16 review against those checked contents and
-binds that scope to every slot before opening. Resolve each source version,
+opener matches the complete recipient records, reviewed-document facts and
+grants by key, independent of their order as in T79. It preserves plan
+document order, field order and the explicit serial route, and binds that
+scope to every slot before opening. Resolve each source version,
 page count, resource, ciphertext version, frame length and full SHA-256
 independently of the callback. T71 binds sealed upload identity on the
 original and requires null on its rendition. Keep passphrases and
@@ -61,8 +63,9 @@ manifest under `src/pdf` maps the fixed standard worker opener to a
 disabled stub in browser bundles. Both lanes keep the
 company, envelope and revision GUID for T134 so a draft and assignment
 from another revision fail even when field IDs match.
-Every use revalidates the plan and grants against the captured snapshot
-and checks the job's cancellation signal. The complete mapping is private
+Every use revalidates the plan and grants against the separately captured
+original T16 snapshot, including its collection order, and checks the
+job's cancellation signal. The complete mapping is private
 to the processing lane. Apply the current recipient's grants before any
 recipient response. Never return worker documents or fields outside that
 recipient's assignment. Current human approval, source and role authority,

@@ -78,6 +78,35 @@ function requireReview(review: unknown, state?: string): CheckedReview {
   return checked.review;
 }
 
+function compareId(left: string, right: string): number {
+  return left < right ? -1 : Number(left > right);
+}
+
+// T79 treats these three collections as keyed sets. Keep the plan's document
+// and field slots and its explicit serial route in their original order.
+function comparableReview({
+  mode,
+  plan,
+  reviewedDocuments,
+  grants,
+}: CheckedReview): string {
+  return JSON.stringify({
+    mode,
+    plan: {
+      ...plan,
+      recipients: [...plan.recipients].sort((a, b) => compareId(a.id, b.id)),
+    },
+    reviewedDocuments: [...reviewedDocuments].sort((a, b) =>
+      compareId(a.documentId, b.documentId),
+    ),
+    grants: [...grants].sort(
+      (a, b) =>
+        compareId(a.recipientId, b.recipientId) ||
+        compareId(a.documentId, b.documentId),
+    ),
+  });
+}
+
 function readSlots(input: unknown, count: number) {
   if (
     !Array.isArray(input) ||
@@ -208,8 +237,12 @@ async function openSet(
     // assignment. A structurally valid T16 review alone carries no scope.
     const { context, grantReview } = recordData(verifiedAssignment, 2);
     const scope = reviewRenditionScopeSchema.parse(recordData(context, 6));
-    const reviewState = JSON.stringify(requireReview(grantReview));
-    const checked = requireReview(review, reviewState);
+    const checked = requireReview(review);
+    const verified = requireReview(grantReview);
+    if (comparableReview(checked) !== comparableReview(verified)) {
+      throw new ReviewRenditionError("verification_failed");
+    }
+    const reviewState = JSON.stringify(checked);
     const slots = readSlots(expectedSlots, checked.plan.documents.length);
     if (scope.mode !== mode || scope.purpose !== checked.plan.purpose) {
       throw new ReviewRenditionError("verification_failed");
