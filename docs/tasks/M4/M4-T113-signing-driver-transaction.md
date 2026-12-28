@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at e6edc9f. Fix both timing and redaction issues. Prove late readiness cannot restart the comparison window and parser errors preserve fixed outcomes.
 
 - in_review — PR #506 at 28404c2. Hosted run 52221089624 passed. Independent review assigned. Review the 500 ms window from data row arrival and parser error containment before and after possible commit.
+
+- in_review — APPROVE. Hosted run 52221089624 passed. Round 3 approved. Exact commit and idle readiness required. Late readiness and parser failures covered. Real transport and session gates remain.
