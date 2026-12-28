@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T148-signing-invitation-settlement |
 | Base | milestone/M4 |
 | Depends on | T10, T12, T87, T88, T95, T98, T115, T124, T142, T147 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Preserve unknown history and permit late facts only against the original dispatch. Keep receipt recovery independent.
 
 - todo — Apply the T147 prior-commit rule to transport observations. Test with separate transactions on disposable PostgreSQL.
+
+- in_progress — Settle only a previously committed dispatch. Preserve uncertainty history, journal each fact once and bind the exact relay acceptance receipt.
