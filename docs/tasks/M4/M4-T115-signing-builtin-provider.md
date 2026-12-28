@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T115-signing-builtin-provider |
 | Base | milestone/M4 |
 | Depends on | T12, T88, T98 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #530 at 642fb5f. Hosted run 52306608566 passed. Independent review assigned. Check all five T12 methods, access binding, independent receipts and recovery after response loss.
 
 - in_review — APPROVE. Hosted run 52306608566 passed. Round 1 approved. Built-in T12 routing verifies committed receipts. T88 live command and T98 transport bindings still required.
+
+- done — PR #530 squash-merged at 199647f. Round 1 approved. Built-in T12 routing verifies committed receipts. T88 live command and T98 transport bindings still required.
