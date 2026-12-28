@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement the private T12 provider with T88 scoped handlers and independent committed receipt checks. Keep transport disabled.
 
 - in_review — PR #530 at 642fb5f. Hosted run 52306608566 passed. Independent review assigned. Check all five T12 methods, access binding, independent receipts and recovery after response loss.
+
+- in_review — APPROVE. Hosted run 52306608566 passed. Round 1 approved. Built-in T12 routing verifies committed receipts. T88 live command and T98 transport bindings still required.
