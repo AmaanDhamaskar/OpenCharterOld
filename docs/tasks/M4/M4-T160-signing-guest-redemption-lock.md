@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T160-signing-guest-redemption-lock |
 | Base | milestone/M4 |
 | Depends on | T34, T42, T51, T77, T87, T88, T95, T98, T118, T120, T124, T141, T142, T147, T148, T155, T156 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Match initial authority and exact locked invitation and start before first code issuance.
 
 - in_progress — Lock and verify the exact issued invitation and pending guest start before any challenge or delivery effects.
+
+- in_review — PR #551 at 9fa303d. Hosted run 52405982123 passed. Independent review assigned. Round 1 checks the initial sign and view locks, committed dispatch and proof projection.
