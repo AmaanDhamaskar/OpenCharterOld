@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T153-signing-smtp-auth |
 | Base | milestone/M4 |
 | Depends on | T98, T119, T125, T152 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Complete the T125 handler qualification on the supported release.
+
+- in_progress — Qualify the T98 exact PLAIN completion callback on Nodemailer 11.4.1 with synthetic in-memory tests only.
