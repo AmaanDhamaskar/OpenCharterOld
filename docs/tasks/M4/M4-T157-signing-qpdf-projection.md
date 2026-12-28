@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T157-signing-qpdf-projection |
 | Base | milestone/M4 |
 | Depends on | T94, T99, T131, T138, T139, T146, T149 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Decode exact T149 expectations before comparing native values.
 
 - in_progress — Read T149 in the isolated native inspector and check complete T146 layout expectations on both architectures.
+
+- in_review — PR #546 at d90cd2f. Hosted run 52383117080 passed. Independent review assigned. Round 1 checks the native projection reader against T149, trusted source identity and T146 on both platforms.
