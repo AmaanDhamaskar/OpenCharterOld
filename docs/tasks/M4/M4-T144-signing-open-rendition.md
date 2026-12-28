@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #536 at d87845e. Hosted run 52331700955 passed. Independent review assigned. Verify independent slot authentication and immutable measurements under the original job.
 
 - changes_requested — Round 1 on PR #536. Reject typed-array metadata before enumeration and clear owned compressed and count-only RGB chunks.
+
+- changes_requested — Fix 1 assigned at d87845e. Address both findings in the shared browser-data and stream helpers on the rendition path. Test bounds, cleanup and cancellation without clearing caller-owned or retained data.
