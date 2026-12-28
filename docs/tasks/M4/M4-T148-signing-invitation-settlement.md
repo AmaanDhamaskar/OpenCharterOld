@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T148-signing-invitation-settlement |
 | Base | milestone/M4 |
 | Depends on | T10, T12, T87, T88, T95, T98, T115, T124, T142, T147 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #540 at 814c26b. Hosted run 52351055552 passed. Independent review assigned. Check prior committed dispatch, recovery and journal atomicity through duplicate commands, competing evidence and late observations.
 
 - in_review — APPROVE. Hosted run 52351055552 passed. Round 1 approved. Migration 05540 binds one receipt to an accepted relay handoff after committed dispatch. Unknown history survives. The journal head update also refreshes envelope updated_at.
+
+- done — PR #540 squash-merged at b8bfcd0. Round 1 approved. Migration 05540 binds one receipt to an accepted relay handoff after committed dispatch. Unknown history survives. The journal head update also refreshes envelope updated_at.
