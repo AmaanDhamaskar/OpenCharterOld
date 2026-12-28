@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #539 at 4520dbf. Hosted run 52357973694 passed. Independent review assigned. Check live registrations, T79 assignment comparison, browser module resolution and safe completion of pending slot jobs.
 
 - changes_requested — Round 2 on PR #539. Match unordered T79 collections by full keyed contents, preserving ordered scopes.
+
+- changes_requested — Fix 2 assigned at 4520dbf. Allow equivalent projections in the initial comparison. Retain the exact original plan snapshot for freshness and test reordering against authentic T79 evidence.
