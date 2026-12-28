@@ -89,7 +89,7 @@ def stage_headers(tarball, work):
             if len(parts) != 4 or parts[1:3] != ("include", "qpdf"):
                 continue
             require(
-                re.fullmatch(r"[A-Za-z0-9_]+\.(?:h|hh)", parts[3]) and entry.isfile()
+                re.fullmatch(r"[A-Za-z0-9_-]+\.(?:h|hh)", parts[3]) and entry.isfile()
                 and 0 < entry.size <= MIB,
                 "Unexpected qpdf public header member.",
             )
@@ -189,7 +189,7 @@ def stage_runtime(work, architecture, libraries, headers):
         resolved[name] = needed
         pending.update(needed - resolved.keys())
         shutil.copyfile(source, runtime / name)
-        (runtime / name).chmod(0o444)
+        (runtime / name).chmod(0o555 if name == loader else 0o444)
 
     (work / "native_objects.hh").write_text(
         "constexpr char const* native_objects[] = {\n" +
