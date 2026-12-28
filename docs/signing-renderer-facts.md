@@ -1,9 +1,9 @@
 # Standard signing renderer page facts
 
 [M4-T114](tasks/M4/M4-T114-poppler-page-evidence.md) specifies the evidence the standard
-signing and secure-send renderer needs before allocation. The [proposed decision](decisions/0073-renderer-page-facts.md)
-keeps the [ADR 0043 geometry](decisions/0043-pdf-page-geometry.md) and requires a separate
-implementation and review. The existing adapter remains suitable for synthetic tests.
+signing and secure-send renderer needs before allocation. [ADR 0073](decisions/0073-renderer-page-facts.md)
+keeps the [ADR 0043 geometry](decisions/0043-pdf-page-geometry.md). The existing adapter
+remains suitable for synthetic tests.
 
 ## Pinned Debian source
 
@@ -227,6 +227,39 @@ limits, and separate bounds on parser traversal, decompression, scratch, buffere
 memory, CPU and elapsed time. Disallow retried or stale render grants across jobs.
 [T29 bounds](signing-limits.md) · [T48 transform](signing-pdf-geometry.md) ·
 [T94 frame](signing-inspector-handoff.md)
+
+### Whole-set validation in OpenCharter
+
+[M4-T127](tasks/M4/M4-T127-renderer-fact-frame.md) adds the internal
+`checkPdfRendererFacts` comparison over a complete v1 frame. The private supervisor supplies
+the manifest's renderer profile SHA-256, the reviewed standard input projection and the ordered
+per-version source SHA-256 and T48 page geometry. Compute each digest and geometry from the
+same retained immutable source bytes used for T61 admission and bound by T94. Associate the
+digest and geometry with the exact reviewed document and version in each slot. Use canonical
+lowercase hexadecimal digests. The frame supplies observations only.
+
+The helper checks the T29 input projection before taking a bounded private copy of the exact
+expected frame length. It verifies the manifest ID, slots, source measurements, page counts,
+page identities, rotation, slice, bitmap dimensions, flags, clip encoding and EOF. It
+compares the selected boxes in exact millionths, checks the binary CropBox extent's CLI ceil
+and Splash allocation rounding, and charges each page against the remaining document and
+set pixel budgets. A mismatch in any record returns the fixed `processing_unavailable`
+failure for the complete set. A successful result contains detached, frozen facts with the
+raw binary64 bit patterns, including signed zeros.
+
+An explicit clip must agree with the visible bounds at millionth precision. A missing clip
+uses the four positive-zero sentinel words. The draw gate still needs to establish whether
+a clip is required and whether the actual window and clip preserve visibility. T128 checks
+the exact box bits from the original tokens, including neighboring values that land in the
+same millionth. Matrix and slice replay, proof of the actual live draw state, per-job
+descriptor custody and grant freshness remain separate gates. A checked frame confers no
+permission to draw. The v1 frame cannot establish freshness for identical source and profile
+measurements across jobs.
+
+The helper adds no configuration, dependencies or bundled code. The TypeScript module and
+synthetic tests use AGPL-3.0-or-later. [T94 frame](signing-inspector-handoff.md) ·
+[T48 geometry](signing-pdf-geometry.md) ·
+[T128 token replay](tasks/M4/M4-T128-renderer-coordinate-replay.md)
 
 ## Licences and distribution
 
