@@ -72,7 +72,7 @@ jobs:
             echo 'FAIL: prepare ephemeral loopback trust'
             exit 1
           fi
-          rm -- root.key loopback.csr root.srl leaf.ext
+          rm -f -- root.key loopback.csr root.srl leaf.ext
           cd "$GITHUB_WORKSPACE"
           env -i PATH="$PATH" PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_PATH" \
             M4_T92_PROBE_DIR="$probe_dir" timeout --kill-after=5s 55s node --input-type=module <<'NODE'
