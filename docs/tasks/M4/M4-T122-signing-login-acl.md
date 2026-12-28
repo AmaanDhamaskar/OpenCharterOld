@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T122-signing-login-acl |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T102, T109 |
@@ -65,3 +65,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I reviewed the diff and confirmed that object-access still filters PUBLIC relation privileges by schema visibility. This conflicts with the execution-only contract. Reassign PR #521 at 49e74d7 for a uniform object inventory and fresh review.
 
 - in_review — PR #521 at 3d02422. Hosted run 52290957670 passed. Independent review assigned. Rewritten installer. All 52 isolated cases passed. Verify a consistent allowlist across schemas.
+
+- changes_requested — Round 4 on PR #521. The relation-kind filters omit TOAST ACLs from the universal inventory.
