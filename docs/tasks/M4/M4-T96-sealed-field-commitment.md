@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T96-sealed-field-commitment |
 | Base | milestone/M4 |
 | Depends on | T17, T30, T77, T79 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind the complete reviewed private field submission to a fresh T30 opening and verify both protected records in the browser.
 
 - in_review — PR #508 at 0ddc761. Hosted run 52214695047 passed. Independent review assigned. Check fresh openings, exact T79 scope and independent vectors for the two T30 encrypted records.
+
+- changes_requested — Round 1 on PR #508. Round 1 requested two-signer serial coverage and a different valid assignment.
