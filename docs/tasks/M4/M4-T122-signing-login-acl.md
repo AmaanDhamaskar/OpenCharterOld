@@ -28,6 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Apply the installer allowlist to all effective direct and PUBLIC routine, table-like relation, sequence and column ACLs in all schemas independently of schema USAGE. Retain the existing narrowly documented catalog baseline and lane command exceptions. Reject any unapproved object rights without attempting to exercise them.
+- [ ] Use only synthetic isolated rollback fixtures for direct and PUBLIC grants outside the selected schema, including sequence USAGE, UPDATE and SELECT, relation and column permissions. Preserve all earlier controls. Document any additional platform prerequisites. Keep incompatible deployments disabled and make no live ACL changes.
 - [ ] Use a trusted explicit manifest of login, private schema and exact allowed command signatures. Reject missing identities, overload confusion, unintended command use, role or database powers, memberships or role assumption, object ownership and grant options. Check effective schema and routine access, relations including sequences, individual column grants, database CREATE and TEMP and other T102/T109 restrictions. Include PUBLIC rights and define the exact treatment of built-in catalog and extension surfaces. A zero-command baseline must be testable before adding any commands.
 - [ ] Use the existing network-free disposable PostgreSQL proof to exercise five independent synthetic lanes with valid scoped permissions and then effective permission drift. Include a wrong-lane command, newly callable routine, implicit defaults, column-only rights, inherited access, public temporary objects privilege and schema creation. Keep the qualification rollback-only and isolated. Require deterministic success or failure without revealing ACL or role data in routine diagnostics.
 - [ ] Document who runs the gate and when it must be repeated. Separate checks for the login from later command owners, default ACLs, role provisioning, server diagnostics, platform compatibility and end-to-end deployment checks. Do not alter a shared database or weaken any T102 proof.
@@ -59,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #521 at 49e74d7. Hosted run 52284929317 passed. Independent review assigned. Fix 2. All-schema EXECUTE inventory with 45 isolated regression cases. Verify installer constraints.
 
 - changes_requested — Round 3 on PR #521. The schema USAGE condition still excludes some PUBLIC sequence rights.
+
+- changes_requested — Task rewritten after round 3 under protocol §4.5. I reviewed the diff and confirmed that object-access still filters PUBLIC relation privileges by schema visibility. This conflicts with the execution-only contract. Reassign PR #521 at 49e74d7 for a uniform object inventory and fresh review.
