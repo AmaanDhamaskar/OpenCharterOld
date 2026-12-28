@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at c7993b8. Guard the issuance transaction boundary in 05530, including nested saves. Use the isolated disposable PostgreSQL race harness for committed positive fixtures, preserving populated role checks. Keep the main suite rollback-only.
 
 - in_review — PR #537 at 346d8df. Hosted run 52341015929 passed. Independent review assigned. Verify issuance in a separate committed transaction and rejection after nested savepoints.
+
+- in_review — APPROVE. Hosted run 52341015929 passed. Round 2 approved. Migration 05530 requires committed issuance before one dispatch attempt. Expiry and revocation races, nested transaction denial and populated role checks passed.
