@@ -93,8 +93,12 @@ begin
     end if;
   end if;
 
-  if scenario between 44 and 45
-    and has_schema_privilege('oc_t122_member', 'oc_t122_test', 'USAGE')
+  if (scenario between 37 and 40 or scenario between 44 and 52)
+    and exists (
+      select 1
+      from unnest(array['member', 'guest', 'effect', 'issuer', 'control']) as lanes(lane)
+      where has_schema_privilege('oc_t122_' || lane, 'oc_t122_test', 'USAGE')
+    )
   then
     raise exception 'Signing login ACL fixture requires a schema without USAGE';
   end if;
@@ -215,6 +219,27 @@ begin
     when 45 then
       -- Keep the default PUBLIC EXECUTE ACL on this inert routine.
       create function oc_t122_test.hidden() returns integer language sql return 1;
+    when 46 then
+      alter sequence oc_t122_commands.private_sequence set schema oc_t122_test;
+      grant usage on sequence oc_t122_test.private_sequence to public;
+    when 47 then
+      alter sequence oc_t122_commands.private_sequence set schema oc_t122_test;
+      grant update on sequence oc_t122_test.private_sequence to oc_t122_issuer;
+    when 48 then
+      alter sequence oc_t122_commands.private_sequence set schema oc_t122_test;
+      grant update on sequence oc_t122_test.private_sequence to public;
+    when 49 then
+      alter sequence oc_t122_commands.private_sequence set schema oc_t122_test;
+      grant select on sequence oc_t122_test.private_sequence to oc_t122_issuer;
+    when 50 then
+      alter sequence oc_t122_commands.private_sequence set schema oc_t122_test;
+      grant select on sequence oc_t122_test.private_sequence to public;
+    when 51 then
+      alter table oc_t122_commands.private_rows set schema oc_t122_test;
+      grant select on oc_t122_test.private_rows to public;
+    when 52 then
+      alter table oc_t122_commands.private_rows set schema oc_t122_test;
+      grant update (marker) on oc_t122_test.private_rows to public;
     else
       raise exception 'Invalid signing login ACL fixture case';
   end case;

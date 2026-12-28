@@ -133,7 +133,7 @@ select set_config('opencharter.signing_login_acl_manifest',
   oc_t122_test.manifest(true)::text, true) is not null as manifest_loaded \gset
 SQL
     cat scripts/db/signing/login_acl.sql || exit 1
-    for scenario in {1..45}; do
+    for scenario in {1..52}; do
       printf '\n\\echo Signing login ACL drift case %s\nsavepoint acl_drift;\n' "$scenario"
       printf 'select oc_t122_test.apply_drift(%s) is null as drift_installed \\gset\n' "$scenario"
       printf '\\set ON_ERROR_STOP off\n'

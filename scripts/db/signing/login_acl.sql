@@ -148,11 +148,9 @@ begin
 
     phase := 'object-access';
     -- With ownership and memberships excluded, the only effective routine,
-    -- relation or column ACL entries are the login's own entries and PUBLIC.
-    -- Check routines in every schema. Indirect routine references can bypass
-    -- schema name lookup. Also check direct relation and column grants even
-    -- without schema USAGE. Compare all pg_catalog grants against the initdb
-    -- PUBLIC baseline because PostgreSQL searches pg_catalog implicitly.
+    -- relation, sequence or column ACL entries are the login's own entries
+    -- and PUBLIC. Apply the same allowlist in every schema, independently of
+    -- schema USAGE. Check privileges from ACLs without exercising them.
     if exists (
       with object_acls as (
         select 'pg_proc'::regclass as class_id, p.oid as object_id,
@@ -182,13 +180,7 @@ begin
         and (
           acl.is_grantable
           or (
-            (
-              o.class_id = 'pg_proc'::regclass
-              or n.nspname = 'pg_catalog'
-              or has_schema_privilege(login_role, n.oid, 'USAGE')
-              or acl.grantee = login_role
-            )
-            and not (o.class_id = 'pg_proc'::regclass and o.object_id = any(lane_commands))
+            not (o.class_id = 'pg_proc'::regclass and o.object_id = any(lane_commands))
             and not (
               n.nspname = 'pg_catalog' and n.oid < first_normal_oid
               and o.object_id < first_normal_oid
