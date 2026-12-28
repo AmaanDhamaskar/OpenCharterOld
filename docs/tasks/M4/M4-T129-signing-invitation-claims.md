@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T129-signing-invitation-claims |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T95, T98, T118, T124 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Add the T98 pre-issuance fence under the T124 intent. Keep the outbox inaccessible.
 
 - in_progress — Implement bounded invitation claim history with the next serialized migration at 05480 and rollback-only tests. No activation.
+
+- in_review — PR #511 at afe57e3. Hosted run 52226394122 passed. Independent review assigned. Check exact grant and account locks, the lease cap, RLS and takeover after expiry.
