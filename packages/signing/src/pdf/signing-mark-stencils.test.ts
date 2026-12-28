@@ -553,15 +553,12 @@ function whiteRender(request: RenderRequest) {
   };
 }
 
-async function clearanceFixture(
-  edit?: PixelEdit,
-  editFields?: (fields: EnvelopePlan["fields"]) => void,
-) {
+async function clearanceFixture(edit?: PixelEdit) {
   const controller = new AbortController();
   const { signal } = controller;
   const { normalized, review } = await fixture(
     "parallel",
-    editFields,
+    undefined,
     signal,
     makeRaster(edit),
   );
@@ -679,19 +676,6 @@ describe("exact private signing field clearance", () => {
       await checkSigningFieldClearance(input, async (request) => {
         const result = whiteRender(request);
         result.rgba[4 * (y * request.page.width + x) + 1] = 190;
-        return result;
-      }),
-    ).toEqual({ success: false, code: "background_not_white" });
-  });
-
-  it("checks overlapping assignments through the far edge of their union", async () => {
-    const input = await clearanceFixture(undefined, (fields) => {
-      fields[1].rect.x = 700;
-    });
-    expect(
-      await checkSigningFieldClearance(input, async (request) => {
-        const result = whiteRender(request);
-        result.rgba[4 * (10 * request.page.width + 75)] = 254;
         return result;
       }),
     ).toEqual({ success: false, code: "background_not_white" });

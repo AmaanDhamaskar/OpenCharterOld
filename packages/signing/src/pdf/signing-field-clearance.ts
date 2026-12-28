@@ -139,11 +139,7 @@ function planPages(
   for (const field of fields) {
     pages[field.documentIndex][field.page - 1].fields.push(field.pixelBounds);
   }
-  const ordered = pages.flat();
-  for (const page of ordered) {
-    page.fields.sort((left, right) => left.left - right.left);
-  }
-  return ordered;
+  return pages.flat();
 }
 
 function requireWhite(
@@ -152,23 +148,18 @@ function requireWhite(
   width: number,
   fields: readonly Rect[],
 ) {
-  if (fields.length === 0) return;
-
-  // Sorted left edges let each covered pixel be sampled at most once per
-  // surface, even when multiple planned rectangles cover the same space.
-  const rowBytes = width * stride;
-  for (let base = 0, row = 0; base < bytes.length; base += rowBytes, row++) {
-    let checkedThrough = 0;
-    for (const { left, top, right, bottom } of fields) {
-      if (row < top || row >= bottom || right <= checkedThrough) continue;
-      const start = base + stride * Math.max(left, checkedThrough);
-      const end = base + stride * right;
+  // T16 rejects overlapping placements. T85 rounds inward, so the scan
+  // visits each covered pixel at most once.
+  for (const { left, top, right, bottom } of fields) {
+    for (let row = top; row < bottom; row++) {
+      const base = row * width;
+      const start = stride * (base + left);
+      const end = stride * (base + right);
       for (let offset = start; offset < end; offset++) {
         if (bytes[offset] !== 255) {
           throw new ClearanceError("background_not_white");
         }
       }
-      checkedThrough = right;
     }
   }
 }
