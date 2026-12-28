@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "pdf_qpdf_native_layout.hh"
+#include "pdf_qpdf_native_projection.hh"
 
+#include <algorithm>
 #include <limits>
+#include <tuple>
+#include <utility>
 
 namespace {
 using namespace opencharter::signing;
@@ -10,6 +13,8 @@ struct Fixture
 {
     std::string_view source;
     LayoutExpectations layout;
+    std::string_view projection;
+    std::array<unsigned char, 32> digest;
 };
 
 #include "native_layout_fixtures.hh"
@@ -165,6 +170,267 @@ bool cancelled_open()
     }) && visited == checkpoints;
 }
 
+ProjectionScope projection_scope(Fixture const& fixture)
+{
+    return {
+        fixture.layout.ordinal, fixture.layout.document_count, fixture.source.size(), fixture.digest,
+        {8 * 1024 * 1024, 9 * 1024 * 1024, 16'383, 2048, 8 * 1024 * 1024, 100'000},
+    };
+}
+
+using Tag = ProjectionTag;
+
+ProjectedValue atom(Tag tag, std::string octets = {})
+{
+    return {tag, std::move(octets), 0, {}, {}};
+}
+
+ProjectedValue ref(std::uint32_t number)
+{
+    return {Tag::reference, {}, number << 16, {}, {}};
+}
+
+ProjectedValue array(std::vector<ProjectedValue> items)
+{
+    return {Tag::array, {}, 0, std::move(items), {}};
+}
+
+ProjectedValue dict(std::vector<std::string> keys, std::vector<ProjectedValue> items)
+{
+    return {Tag::dictionary, {}, 0, std::move(items), std::move(keys)};
+}
+
+bool same_value(ProjectedValue const& lhs, ProjectedValue const& rhs)
+{
+    return lhs.tag == rhs.tag && lhs.octets == rhs.octets && lhs.identity == rhs.identity &&
+        lhs.keys == rhs.keys && lhs.children.size() == rhs.children.size() &&
+        std::equal(lhs.children.begin(), lhs.children.end(), rhs.children.begin(), same_value);
+}
+
+bool same_layout(LayoutExpectations const& lhs, LayoutExpectations const& rhs)
+{
+    auto fields = [](LayoutExpectations const& layout) {
+        return std::tie(
+            layout.ordinal, layout.document_count, layout.source_size, layout.version_minor,
+            layout.body_offset, layout.xref_offset, layout.footer_offset, layout.root, layout.info, layout.has_id);
+    };
+    auto same_object = [](ObjectLayout const& a, ObjectLayout const& b) {
+        return std::tie(a.number, a.generation, a.offset, a.kind) == std::tie(b.number, b.generation, b.offset, b.kind) &&
+            a.payload.has_value() == b.payload.has_value() &&
+            (!a.payload || (a.payload->offset == b.payload->offset && a.payload->length == b.payload->length));
+    };
+    return fields(lhs) == fields(rhs) && lhs.objects.size() == rhs.objects.size() &&
+        std::equal(lhs.objects.begin(), lhs.objects.end(), rhs.objects.begin(), same_object);
+}
+
+bool exact_projection()
+{
+    auto read = [] {
+        std::string source(projected.source);
+        std::string projection(projected.projection);
+        return NativeProjection::open(source, projection, projection_scope(projected), running);
+    };
+    auto result = read();
+    auto plain = NativeProjection::open(basic.source, basic.projection, projection_scope(basic), running);
+    if (!result || !plain || !same_layout(result->layout(), projected.layout) || !same_layout(plain->layout(), basic.layout)) {
+        return false;
+    }
+    auto expected_trailer = dict({"Size", "Root", "Info", "ID"}, {
+        atom(Tag::integer, "15"), ref(1), ref(5),
+        array({atom(Tag::hex, std::string("\x01\xaf\xf0", 3)), atom(Tag::literal, std::string("ID\0\xff", 4))}),
+    });
+    std::vector<ProjectedValue> expected{
+        dict({"Type", "Pages"}, {atom(Tag::name, "Catalog"), ref(2)}),
+        dict({"Type", "Kids", "Count", "MediaBox"}, {
+            atom(Tag::name, "Pages"), array({ref(3)}), atom(Tag::integer, "1"),
+            array({atom(Tag::integer, "0"), atom(Tag::integer, "0"), atom(Tag::integer, "72"), atom(Tag::integer, "72")}),
+        }),
+        dict({"Type", "Parent", "Contents"}, {atom(Tag::name, "Page"), ref(2), array({ref(4), ref(14)})}),
+        dict({"Length"}, {atom(Tag::integer, "4")}),
+        dict({"Producer"}, {atom(Tag::literal, "Synthetic")}),
+        atom(Tag::null_value),
+        array({
+            atom(Tag::null_value), atom(Tag::true_value), array({atom(Tag::integer, "+0001"), atom(Tag::real, "-.25")}),
+            atom(Tag::hex, std::string("\x0f\xa0", 2)), atom(Tag::name, "A\xff"), array({ref(14)}),
+        }),
+        atom(Tag::literal, std::string("A\0\xff(B)", 6)),
+        atom(Tag::name, "Probe\x80"),
+        atom(Tag::integer, "-0001"),
+        atom(Tag::real, "+.25"),
+        atom(Tag::false_value),
+        dict({"A\xff", "B/"}, {array({atom(Tag::false_value), atom(Tag::null_value)}), atom(Tag::null_value)}),
+        dict({"Length"}, {atom(Tag::integer, "0")}),
+    };
+    return same_value(result->trailer(), expected_trailer) && result->values().size() == expected.size() &&
+        std::equal(expected.begin(), expected.end(), result->values().begin(), same_value) &&
+        !NativeProjection::open(lazy_warning.source, lazy_warning.projection, projection_scope(lazy_warning), running);
+}
+
+std::string u32(std::uint32_t value)
+{
+    return {static_cast<char>(value >> 24), static_cast<char>(value >> 16),
+            static_cast<char>(value >> 8), static_cast<char>(value)};
+}
+
+std::string token(Tag tag, std::uint32_t field)
+{
+    return static_cast<char>(tag) + u32(field);
+}
+
+bool denies_projection(std::string_view bytes)
+{
+    return !NativeProjection::open(projected.source, bytes, projection_scope(projected), running);
+}
+
+bool denies_with_changes(std::size_t start, std::size_t length, std::string_view data)
+{
+    if (start == std::string_view::npos || start > projected.projection.size()) {
+        return false;
+    }
+    std::string bytes(projected.projection);
+    bytes.replace(start, length, data);
+    bytes.replace(12, 4, u32(static_cast<std::uint32_t>(bytes.size())));
+    return denies_projection(bytes);
+}
+
+bool projection_scope_and_limits()
+{
+    auto scope = projection_scope(projected);
+    auto denies_scope = [&] { return !NativeProjection::open(projected.source, projected.projection, scope, running); };
+    scope.ordinal = 0;
+    if (!denies_scope()) {
+        return false;
+    }
+    scope = projection_scope(projected);
+    ++scope.document_count;
+    if (!denies_scope()) {
+        return false;
+    }
+    scope = projection_scope(projected);
+    --scope.source_size;
+    if (!denies_scope()) {
+        return false;
+    }
+    scope = projection_scope(projected);
+    scope.source_digest[3] ^= 1;
+    if (!denies_scope()) {
+        return false;
+    }
+    scope = projection_scope(projected);
+    std::string changed_source(projected.source);
+    changed_source[changed_source.find("Synthetic")] = 's';
+    if (NativeProjection::open(changed_source, projected.projection, scope, running)) {
+        return false;
+    }
+    std::array limits{
+        &ProjectionBudget::source_bytes, &ProjectionBudget::projection_bytes, &ProjectionBudget::objects,
+        &ProjectionBudget::streams, &ProjectionBudget::raw_bytes, &ProjectionBudget::value_work,
+    };
+    for (auto limit : limits) {
+        scope = projection_scope(projected);
+        scope.remaining.*limit = 1;
+        if (!denies_scope()) {
+            return false;
+        }
+    }
+    return denies_projection(std::string(9 * 1024 * 1024 + 1, '\0'));
+}
+
+bool malformed_projection()
+{
+    for (std::size_t cut = 0; cut < projected.projection.size(); ++cut) {
+        std::string truncated(projected.projection.substr(0, cut));
+        if (cut >= 71) {
+            truncated.replace(12, 4, u32(static_cast<std::uint32_t>(cut)));
+        }
+        if (!denies_projection(truncated)) {
+            return false;
+        }
+    }
+    if (!denies_with_changes(projected.projection.size(), 0, "x")) {
+        return false;
+    }
+    for (auto offset : {0u, 9u, 11u, 17u, 19u, 23u, 24u, 56u}) {
+        if (!denies_with_changes(offset, 1, "\x7f")) {
+            return false;
+        }
+    }
+    auto object = [](std::uint32_t number) {
+        return projected.projection.find(u32(number << 16) + u32(projected.layout.objects[number - 1].offset));
+    };
+    auto array_object = object(7);
+    auto stream_object = object(14);
+    if (array_object == std::string_view::npos || stream_object == std::string_view::npos) {
+        return false;
+    }
+    for (auto const& change : {
+        std::make_tuple(std::size_t{57}, std::size_t{4}, u32(9)),                   // Wrong body start.
+        std::make_tuple(std::size_t{69}, std::size_t{2}, u32(16'384).substr(2)),    // Above the object ceiling.
+        std::make_tuple(std::size_t{71}, std::size_t{1}, std::string("\xff")),      // Unknown value tag.
+        std::make_tuple(std::size_t{80}, std::size_t{1}, std::string("s")),         // Unknown trailer key.
+        std::make_tuple(array_object, std::size_t{4}, u32(7 << 16 | 1)), // Nonzero generation.
+        std::make_tuple(array_object, std::size_t{4}, u32(6 << 16)),     // Duplicate identity.
+        std::make_tuple(array_object + 4, std::size_t{4}, u32(0)),      // Invalid object offset.
+        std::make_tuple(array_object + 8, std::size_t{1}, std::string("\x02")), // Invalid stream flag.
+        std::make_tuple(array_object + 10, std::size_t{4}, u32(4097)),   // Excessive entry count.
+        std::make_tuple(stream_object + 9, std::size_t{4}, u32(0)),     // Invalid payload start.
+        std::make_tuple(stream_object + 13, std::size_t{4}, u32(1)),    // Span disagrees with /Length.
+    }) {
+        if (!denies_with_changes(std::get<0>(change), std::get<1>(change), std::get<2>(change))) {
+            return false;
+        }
+    }
+
+    auto denies_token = [](std::string_view literal, std::string_view replacement) {
+        return denies_with_changes(projected.projection.find(literal), literal.size(), replacement);
+    };
+    if (!denies_token("B/", "A\xff") || !denies_token("Probe\x80", std::string("Probe\0", 6)) ||
+        !denies_token("+0001", "++001") || !denies_token("+.25", "0000") ||
+        !denies_token(token(Tag::reference, 14 << 16), token(Tag::reference, 15 << 16)) ||
+        !denies_token(token(Tag::literal, 6), token(Tag::literal, 65'537)) ||
+        !denies_token(token(Tag::hex, 3), token(Tag::hex, 32'769)) ||
+        !denies_token(token(Tag::name, 6), token(Tag::name, 1025)) ||
+        !denies_token(token(Tag::integer, 5), token(Tag::integer, 65))) {
+        return false;
+    }
+
+    std::string nested;
+    for (int depth = 0; depth < 32; ++depth) {
+        nested += token(Tag::array, 1);
+    }
+    if (!denies_with_changes(array_object + 9, 0, nested)) {
+        return false;
+    }
+    std::string overwork = token(Tag::array, 25);
+    for (int block = 0; block < 25; ++block) {
+        overwork += token(Tag::array, 4096) + std::string(4096, '\0');
+    }
+    return denies_with_changes(array_object + 9, 0, overwork);
+}
+
+bool cancelled_projection()
+{
+    auto scope = projection_scope(projected);
+    auto read = [&](NativeLayout::Cancelled const& cancelled) {
+        return NativeProjection::open(projected.source, projected.projection, scope, cancelled);
+    };
+    std::size_t checkpoints = 0;
+    auto complete = read([&] {
+        ++checkpoints;
+        return false;
+    });
+    if (!complete || checkpoints < 4) {
+        return false;
+    }
+    for (auto stop : {std::size_t{1}, checkpoints / 4, checkpoints / 2, checkpoints}) {
+        std::size_t visited = 0;
+        if (read([&] { return ++visited >= stop; }) || visited < stop) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 bool check_native_layout()
@@ -181,5 +447,6 @@ bool check_native_layout()
     std::string root_warning(basic.source);
     root_warning.replace(root_warning.find("/Catalog"), 8, "/NotRoot");
     return denies(root_warning, basic.layout) && denies(lazy_warning.source, lazy_warning.layout) &&
-        scope_and_limits() && layout_mismatches() && xref_mismatches() && trailer_mismatches() && cancelled_open();
+        scope_and_limits() && layout_mismatches() && xref_mismatches() && trailer_mismatches() && cancelled_open() &&
+        exact_projection() && projection_scope_and_limits() && malformed_projection() && cancelled_projection();
 }

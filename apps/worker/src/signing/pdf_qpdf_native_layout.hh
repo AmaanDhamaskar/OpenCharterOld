@@ -68,6 +68,7 @@ class NativeLayout
         Cancelled const& cancelled) noexcept;
 
   private:
+    friend class NativeProjection;
     class PrivateLog;
 
     explicit NativeLayout(std::string_view source);

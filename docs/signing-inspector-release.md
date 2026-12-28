@@ -308,9 +308,38 @@ synthetic frame, then exercises different string bytes, nested values,
 object order and the preflight and projection limits. The pikepdf comparison
 still runs independently. The writer is AGPL-3.0-or-later, uses the pinned
 standard-library interpreter and adds no runtime settings or dependencies.
-Native reading of this format and its exact authenticated handoff remain
-required, followed by native value comparison and all later agreement and
-release checks. Synthetic qualification retains the T82 staging denial.
+
+### Native projection reader
+
+[T157](tasks/M4/M4-T157-signing-qpdf-projection.md) reads each version 1
+projection in memory with the original source from the isolated job.
+The reader checks the header against the trusted ordinal, document count,
+source length and SHA-256 digest. It applies the lower of each format
+limit and the job's remaining budget for source bytes, projection bytes,
+object count, stream count, raw stream bytes and value work. It checks
+the complete record, including the closed trailer, exact generation-zero
+identities, spans, references, scalar grammar, and duplicate decoded
+keys. It charges container entries before allocating and checks
+cancellation during decoding and hashing. It uses the qualified qpdf
+provider to verify the digest of the original source.
+
+The reader derives all T146 layout expectations from the projection.
+Only a fully decoded and source-bound projection reaches T146. The
+isolated adapter keeps the complete, ordered trailer and object values,
+including explicit nulls, binary keys, exact numeric tokens and both ID
+strings, with the immutable source and original native tree. Failures
+return a single data-free result. Native x86-64 and arm64 qualification
+runs the actual T149 writer's synthetic projections through the reader and
+the T146 checks, including detached values, reordered objects, empty
+streams and malformed input. The C++17 reader is AGPL-3.0-or-later and
+uses the existing qpdf build and licence inventory. It adds no dependency,
+configuration setting or command line.
+
+The authenticated descriptor handoff must still bind each reviewed slot,
+its immutable source, and the expected projection across the isolated
+process boundary. Native direct-value comparison, subsequent agreement
+checks and all release gates still apply. Synthetic qualification retains
+the T82 staging denial.
 
 ## Agreement on the exact input
 

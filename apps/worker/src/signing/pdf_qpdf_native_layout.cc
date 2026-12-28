@@ -295,8 +295,9 @@ std::unique_ptr<NativeLayout> NativeLayout::open(
             !cancelled() && source.size() > 8 && source.size() == expected.source_size &&
             source.size() <= std::min(scope.remaining_source_bytes, max_source));
         require(QPDF::QPDFVersion() == qpdf_version);
+        check_layout(source, expected, scope, cancelled);
+        require(!cancelled());
         auto result = std::unique_ptr<NativeLayout>(new NativeLayout(source));
-        check_layout(result->source_, expected, scope, cancelled);
         require(!cancelled());
         result->pdf_.processMemoryFile("private", result->source_.data(), result->source_.size());
         result->compare(expected, cancelled);
