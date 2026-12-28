@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #538 at c6bc8fe. Hosted run 52344588691 passed. Independent review assigned. Check descriptor-safe parsing, padded contradictory replies and supported optional fields.
 
 - changes_requested — Round 2 on PR #538. Enforce consistent enhanced SMTP statuses across the entire reply.
+
+- changes_requested — Fix 2 assigned at c6bc8fe. Check final DATA evidence against the EHLO capabilities and all reply lines. Cover matching, missing, conflicting and malformed enhanced statuses.
