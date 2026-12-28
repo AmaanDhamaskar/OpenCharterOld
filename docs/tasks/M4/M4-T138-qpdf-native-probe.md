@@ -1,0 +1,43 @@
+# M4-T138 Prove the pinned qpdf public C++ API on both native targets
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T138-qpdf-native-probe |
+| Base | milestone/M4 |
+| Depends on | T73, T74, T75, T82, T114, T131 |
+| Requirements | SIG-1, SIG-3, SIG-4, SIG-6, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Establish a repeatable native build and smoke test for the T131 inspector with the exact upstream library and matching headers. Keep the probe confined to synthetic inputs.
+
+## Scope
+
+Only scripts/signing/ native probe and staging helpers, .github/workflows/pdf-inspector.yml and docs/signing-inspector-release.md. Reuse T74 pins and the existing two native Linux jobs. No release staging, application input path, user data, credential, pikepdf changes, release image or production enablement.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Select the T131 exact release tarball headers and the T74 qualified ZIP library for each native CPU. Check official release digests, sizes, archive contents, architecture, compiler and C++ runtime identity, SONAME, loaded objects, header and runtime version. Keep all inputs bounded and isolated, preserve the existing native provenance comparisons, deny alternate or missing libraries, and do not link against the wheel. Document exact build inputs, actual licence inventory and remaining GPG, Sigstore, source and redistribution checks required for release.
+- [ ] Compile and execute a small C++17 probe with keyless network-free execution, read-only runtime, bounded resources, cleanup and private diagnostics. Use a fixed synthetic PDF to confirm the public API surface required by T131 including disabled recovery, suppressed and detectable warnings, memory input, xref offsets, exact real strings and byte names, page order, raw and filtered pipeline status and bounded parser callbacks. Probe only the supported subset. Return fixed results and public build identities only.
+- [ ] Demonstrate both native probes and negative controls in the PDF inspector workflow. Include wrong identity, an unsuccessful native comparison, attempted dependency drift and fixed failure diagnostics. Keep the T82 release refusal, synthetic Python qualification and renderer checks unchanged in coverage. No shipment or use on untrusted files.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Confirm linkage and supported public APIs before adding the frame and parser.

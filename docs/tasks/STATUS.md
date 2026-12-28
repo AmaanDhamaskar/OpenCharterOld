@@ -28,6 +28,8 @@ M4 requires an independent security audit of the entire milestone and an Owner: 
 
 The [M4-T82 advisory check](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52172281150/job/161329947745) on 2026-12-27 found no fixed upstream Pillow release for GHSA-rr9w-vmjp-9cg9. Debian lists both trixie builds as affected and Canonical lists no fixed package. Both pinned Linux architectures reject release staging. Keep this toolchain on synthetic fixtures. Recheck for an official patched build before service integration. If still unavailable, qualify an independent inspector that omits this dependency and preserves T75 checks before enabling user input. [M4-T114](M4/M4-T114-poppler-page-evidence.md) separately tracks full-precision page evidence.
 
+The [M4-T131 review](../reviews/tasks/M4-T131.md) confirmed the restriction on 2026-12-28. Follow [ADR 0075](../decisions/0075-pdf-inspector-release-path.md) for the Pillow-free qpdf inspector and renderer. [M4-T138](M4/M4-T138-qpdf-native-probe.md) checks native linkage before implementation. Keep user PDFs out of the pipeline pending release qualification.
+
 [The 2026-12-28 recheck](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52209705456/job/161450509080) still found no official fix. [M4-T131](M4/M4-T131-pdf-inspector-release-path.md) will check for new releases and evaluate a supported inspector without Pillow.
 
 ### Signing implementation order
@@ -610,6 +612,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T135](M4/M4-T135-signing-auth-generation.md) | Pin the qualified Auth profile for member signing transactions | in_review | `task/M4-T135-signing-auth-generation` | 0 | PR #516 at bb4d2fb. Hosted run 52243953372 passed. Independent review assigned. Verify 05500 controls and shared lock with T111 before the T137 race suite. |
 | [M4-T136](M4/M4-T136-signing-member-bearer.md) | Match the exact Auth bearer to the broker session and issuer | todo | `task/M4-T136-signing-member-bearer` | 0 | Require the verified worker-side lookup before accepting a broker's member request. |
 | [M4-T137](M4/M4-T137-signing-member-lock-races.md) | Race member eligibility against profile changes and sign-out | todo | `task/M4-T137-signing-member-lock-races` | 0 | Verify the composition before later member commands can rely on it. |
+| [M4-T138](M4/M4-T138-qpdf-native-probe.md) | Prove the pinned qpdf public C++ API on both native targets | todo | `task/M4-T138-qpdf-native-probe` | 0 | Confirm linkage and supported public APIs before adding the frame and parser. |
 
 ## Local verification environment
 
