@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Choose a reproducible readable mark profile with T85 exact clips and T92 preview and confirmation checks.
 
 - in_review — PR #505 at 9f716bb. Hosted run 52209705462 passed. Independent review assigned. Review static field appearances and independent pixel evidence. Inspector and CMS checks passed on both architectures.
+
+- in_review — APPROVE. Hosted run 52209705462 passed. Round 1 approved. Verified the 189 permitted glyphs, notice requirements and exact mark geometry. Integrate with T130 and T131 before release.
