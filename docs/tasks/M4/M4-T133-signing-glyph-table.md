@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T133-signing-glyph-table |
 | Base | milestone/M4 |
 | Depends on | T17, T85, T86 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #528 at 52ed71a. Hosted run 52309136400 passed. Independent review assigned. Fix 1. Check Node 24 CLI compatibility and the stale-file regression. Hosted tests use 24.23.0.
 
 - in_review — APPROVE. Hosted run 52309136400 passed. Round 2 approved. Pinned Spleen 2.3.0 BSD-2-Clause and 189 glyphs verified. CLI regression ran on 24.23.0, with 24.0 APIs checked in the documentation.
+
+- done — PR #528 squash-merged at 5333b2c. Round 2 approved. Pinned Spleen 2.3.0 BSD-2-Clause and 189 glyphs verified. CLI regression ran on 24.23.0, with 24.0 APIs checked in the documentation.
