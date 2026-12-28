@@ -180,7 +180,14 @@ declare
   decision_operation uuid := gen_random_uuid();
   decision_evidence uuid := gen_random_uuid();
   decision_insert text;
+  claim_intents uuid[];
+  claim_worker uuid := gen_random_uuid();
+  first_claim_command uuid := gen_random_uuid();
+  second_claim_command uuid := gen_random_uuid();
+  second_claim_sql text;
   stale_grant_id uuid;
+  stale_account_id uuid;
+  changed_binding text;
   grant_label text;
   rls_phase boolean;
   db_role text;
@@ -688,6 +695,53 @@ begin
         (l.second_assignment_id, l.second_delivery_contact_version_id)
       )), 'the decision preserves both exact consent delivery bindings');
 
+  select array_agg(i.operation_id order by i.assignment_id) into claim_intents
+  from opencharter_private.signing_invitation_intents as i
+  where (i.company_id, i.envelope_id, i.review_revision_id, i.decision_operation_id) =
+    (home, linked_review.envelope_id, linked_review.id, decision_operation);
+  perform opencharter_private.append_signing_invitation_claim(home, claim_intents[1], first_claim_command, claim_worker, 1);
+  perform pg_temp.assert_consent_review(exists (
+    select 1 from opencharter_private.signing_invitation_claims as c
+    where (c.company_id, c.intent_operation_id, c.claim_command_id, c.worker_instance_id, c.fence) =
+      (home, claim_intents[1], first_claim_command, claim_worker, 1)
+  ), 'the linked intent can acquire its first exact claim');
+
+  second_claim_sql := format('select opencharter_private.append_signing_invitation_claim(%L, %L, %L, %L, 1)',
+    home, claim_intents[2], second_claim_command, claim_worker);
+  for stale_grant_id, stale_account_id, grant_label in
+    select * from (values (reviewer_grant.id, reviewer_grant.user_id, 'consent reviewer'),
+      (home_grant.id, home_grant.user_id, 'consent author')) as authorities(grant_id, account_id, label)
+  loop
+    foreach changed_binding in array array['grant version', 'account'] loop
+      begin
+        if changed_binding = 'grant version' then
+          update public.memberships set workspace_scopes = workspace_scopes
+            where (company_id, id) = (home, stale_grant_id);
+        else
+          update auth.users set banned_until = clock_timestamp() + interval '1 hour' where id = stale_account_id;
+        end if;
+        perform pg_temp.deny_consent_review(second_claim_sql, '23514',
+          'linked claim requires the current ' || grant_label || ' ' || changed_binding,
+          p_exact_message => 'Invalid signing invitation claim');
+        perform pg_temp.assert_consent_review(not exists (
+          select 1 from opencharter_private.signing_invitation_claims as c
+          where (c.company_id, c.intent_operation_id) = (home, claim_intents[2])
+            or c.claim_command_id = second_claim_command
+        ), 'invalid ' || grant_label || ' ' || changed_binding || ' leaves no claim or command reservation');
+        raise exception 'Restore linked claim authority' using errcode = 'OC213';
+      exception when sqlstate 'OC213' then
+        null;
+      end;
+    end loop;
+  end loop;
+  execute second_claim_sql;
+  perform pg_temp.assert_consent_review((select count(*) = 2
+    from opencharter_private.signing_invitation_claims as c
+    where c.company_id = home and c.intent_operation_id = any(claim_intents)
+      and c.claim_command_id in (first_claim_command, second_claim_command)
+      and c.worker_instance_id = claim_worker and c.fence = 1
+  ), 'restored linked authority lets both assignments retain their own first claim');
+
   insert into opencharter_private.governance_consent_approval_revisions
     (company_id, approval_id, subject_id, id, revision_number, predecessor_id, state,
       actor_id, actor_membership_id, actor_membership_updated_at)
@@ -707,6 +761,8 @@ exception when sqlstate 'OC205' then
     select 1 from opencharter_private.signing_events where company_id in (home, away)
   ) and not exists (
     select 1 from opencharter_private.signing_invitation_intents where company_id in (home, away)
-  ), 'fixture rollback removes linked decisions, events and intents');
+  ) and not exists (
+    select 1 from opencharter_private.signing_invitation_claims where company_id in (home, away)
+  ), 'fixture rollback removes linked decisions, events, intents and claims');
 end;
 $$;
