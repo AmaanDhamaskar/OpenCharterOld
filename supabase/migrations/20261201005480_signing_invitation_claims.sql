@@ -241,14 +241,14 @@ language plpgsql
 volatile
 security invoker
 set search_path = pg_catalog, pg_temp
-as $
+as $$
 begin
   if exists (select 1 from inserted_claims as c where clock_timestamp() >= c.lease_expires_at) then
     raise check_violation;
   end if;
   return null;
 end;
-$;
+$$;
 
 create trigger signing_invitation_claims_check_deadline
   after insert on opencharter_private.signing_invitation_claims
