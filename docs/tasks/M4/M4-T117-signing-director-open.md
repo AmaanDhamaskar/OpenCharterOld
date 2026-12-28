@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T117-signing-director-open |
 | Base | milestone/M4 |
 | Depends on | T15, T26, T27, T51, T56, T78, T79, T88 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Compose T15, T26, T27 and T79 before delivery and closure. Do not rely solely on matching record IDs.
 
 - in_progress — Recheck both protected contacts and delivery bindings under the exact verified Governance review. Keep plaintext private.
+
+- in_review — PR #534 at eb6195d. Hosted run 52322595318 passed. Independent review assigned. Verify T79 projections, T26 and T15 protected records, and both T27 appointment and delivery bindings.
