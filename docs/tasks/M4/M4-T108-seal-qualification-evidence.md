@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T108-seal-qualification-evidence |
 | Base | milestone/M4 |
 | Depends on | T24, T25, T37, T64, T103, T107 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Tie owner confirmation to exact native qualification and stage revalidation.
 
 - todo — Keep the canonical leaf public-key identity stable across reissued certificates.
+
+- in_progress — Bind the ordered public path and T107 qualification under T103 commitments. Propose ADR 0071.
