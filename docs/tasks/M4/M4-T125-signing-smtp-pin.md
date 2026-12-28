@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T125-signing-smtp-pin |
 | Base | milestone/M4 |
 | Depends on | T98, T101, T109 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #542. Round 1 requested the remaining published support and upgrade evidence for the existing web pin.
 
 - changes_requested — Fix 1 assigned at d591218. Document upstream authentication and recipient address notices for both profiles using published upgrade notes. Keep signing delivery disabled.
+
+- in_review — PR #542 at f2ad44d. Hosted run 52373315098 passed. Independent review assigned. Round 2 checks the published authentication and recipient-address fixes against the configured profiles.
