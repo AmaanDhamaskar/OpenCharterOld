@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T138-qpdf-native-probe |
 | Base | milestone/M4 |
 | Depends on | T73, T74, T75, T82, T114, T131 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 3b9bb7d. Confine extraction to the required input and isolated scratch. Protect import and check exact cleanup even after interruption and operational failure.
 
 - in_review — PR #518 at 235c3aa. Hosted run 52256747830 passed. Independent review assigned. Round 2. Inspector run 52256747838 passed after an arm64 image import retry. Check extraction confinement and teardown.
+
+- changes_requested — Round 2 on PR #518. Confirm terminal daemon outcomes and effective read-only mounts. All three fresh arm64 attempts failed.
