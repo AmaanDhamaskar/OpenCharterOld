@@ -604,6 +604,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T129](M4/M4-T129-signing-invitation-claims.md) | Serialize bounded preparation leases for initial invitations | todo | `task/M4-T129-signing-invitation-claims` | 0 | Add the T98 pre-issuance fence under the T124 intent. Keep the outbox inaccessible. |
 | [M4-T130](M4/M4-T130-pdf-reopen-background.md) | Reopen a persisted normalized PDF under the closed background profile | todo | `task/M4-T130-pdf-reopen-background` | 0 | Reopen persisted renditions before implementing later preview and candidate verification. |
 | [M4-T131](M4/M4-T131-pdf-inspector-release-path.md) | Choose a supported PDF inspection path for standard signing | todo | `task/M4-T131-pdf-inspector-release-path` | 0 | The 2026-12-28 advisory check in run 52209705456 still lists no fixed Pillow version. Establish a supported route to standard PDF release. |
+| [M4-T132](M4/M4-T132-signing-owner-rls.md) | Enforce row security for owners of existing signing tables | todo | `task/M4-T132-signing-owner-rls` | 0 | The inventory at ff34dcb found 21 tables predating T88 owner enforcement. Apply it after T129 and before private lane access. |
 
 ## Local verification environment
 
