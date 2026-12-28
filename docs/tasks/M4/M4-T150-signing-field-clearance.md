@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T150-signing-field-clearance |
 | Base | milestone/M4 |
 | Depends on | T16, T29, T84, T85, T86, T130, T134, T145 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Require clear pixels under every field on both the normalized reference and checked unmarked render.
 
 - in_progress — Check normalized and rendered white pixels under every field on fresh and reopened sets.
+
+- in_review — PR #543 at 54f77f2. Hosted run 52376709564 passed. Independent review assigned. Round 1 checks page and job identity, RGB and opaque rendered clearance and aggregate accounting.
