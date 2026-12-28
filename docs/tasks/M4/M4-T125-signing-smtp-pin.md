@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #542 at d591218. Hosted run 52367188995 passed. Independent review assigned. Round 1 checks the unsupported-pin evidence and qualification gates.
 
 - changes_requested — Round 1 on PR #542. Round 1 requested the remaining published support and upgrade evidence for the existing web pin.
+
+- changes_requested — Fix 1 assigned at d591218. Document upstream authentication and recipient address notices for both profiles using published upgrade notes. Keep signing delivery disabled.
