@@ -785,7 +785,7 @@ describe("exact private signing field clearance", () => {
     async (fault) => {
       const input = await clearanceFixture();
       let calls = 0;
-      const result = await checkSigningFieldClearance(input, async (request) => {
+      const render: RenderUnmarkedSigningPage = async (request) => {
         calls++;
         await Promise.resolve();
         if (calls === 3) {
@@ -793,7 +793,8 @@ describe("exact private signing field clearance", () => {
           else input.review.plan.fields[0].rect.width -= 1;
         }
         return whiteRender(request);
-      });
+      };
+      const result = await checkSigningFieldClearance(input, render);
       expect(calls).toBe(3);
       expect(result).toEqual({
         success: false,
