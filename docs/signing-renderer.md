@@ -72,6 +72,11 @@ observe all of Poppler's geometry for each source.
 [Poppler PPM output](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/utils/pdftoppm.cc#L281-L335) ·
 [Poppler box reporting](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/utils/pdfinfo.cc#L224-L227)
 
+The later [static mark qualification](signing-marks.md#qualification-matrix) uses this
+pinned Poppler runtime to render the reopened normalized and marked PDFs at 144 DPI.
+Its pixel checks use the exact reviewed background and the expected stencil. Source-page
+inspection and renderer geometry checks precede those appearance checks.
+
 The worker code and synthetic controls are AGPL-3.0-or-later. The task
 reuses the pinned T74 Poppler, URW fonts and inspector dependencies. The
 [runtime inventory](signing-renderer-runtime.md#inputs-and-notices)

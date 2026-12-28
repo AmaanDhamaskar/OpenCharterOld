@@ -123,10 +123,12 @@ owner decision and current predecessor and obtains an exact deployment-wide rese
 authenticated leaf key. The isolated check uses a fixed input, discards CMS output and binds its
 result to the [reservation and staged custody versions](signing-activation.md#installation-and-concurrency).
 
-The envelope administrator separately authorizes the exact issuance manifest. A later
-private issuer must resolve the credential from issuer-only custody and acquire a fenced
-attempt from locked, company-scoped authority records. Follow the
-[activation and issuance fences](signing-activation.md#issuance-and-publication). Recheck live
+The envelope administrator separately authorizes the exact issuance manifest.
+The [static mark checks](signing-marks.md#preview-finalization-and-export) precede
+that authorization. The covered-byte digest binds those checked page bytes through
+issuance and authenticated export. A later private issuer must resolve the credential from
+issuer-only custody and acquire a fenced attempt from locked, company-scoped authority
+records. Follow the [activation and issuance fences](signing-activation.md#issuance-and-publication). Recheck live
 approval, authority, revocation, expiry, grants and the exact active certificate version at
 claim, before each slot and before publication. Resolve the ordered slot, frozen candidate, expected digest,
 profile, leaf pin and attempt from the immutable approved manifest and linked evidence.

@@ -32,17 +32,14 @@ carry the evidence for individual signers.
    finalization. Compare declared counts and normalized geometry with the actual
    document and reject a mismatch. Reject positive-area overlaps on the same
    page across all five field kinds and all signers. Edges and corners may touch. Use the one-based page and integer page-relative geometry from the
-   plan, transform it once into the PDF's page coordinates and check the final rectangle
-   again. Clip field marks within their boxes. Render signatures, initials, dates and text
-   with reviewed fixed-font drawing operations, and checkboxes with fixed strokes. Reject
-   overflowing values, invalid geometry, unsupported glyphs and out-of-policy text controls.
-   Keep values as data. Application-drawn appearances are static page content. Confirmations
-   show the actual output pages as well as keyboard-accessible labels, field assignments and
-   values. Check font fit, clipping, glyph rendering and readable pixel-level visibility
-   on actual normalized and filled pages at review and finalization. Reject obscured,
-   clipped or unreadable marks even with valid rectangles. Reposition or correct the field
-   and obtain fresh approval if it changes the reviewed plan. Preserve placement and mark
-   order across retries and parallel signing.
+   plan and [T85's exact transform and clip](signing-field-geometry.md). Apply the proposed
+   [static mark profile](signing-marks.md) for all five field kinds. Require clear white
+   space within each field at plan review. Before each individual confirmation, check
+   and display the actual marked pages for that current draft and show keyboard-accessible
+   labels, assignments and own values. Compare the actual rendered shapes, clips and
+   pixels to the exact normalized backgrounds at preview and finalization. Reposition
+   the field and obtain fresh approval for changes to the reviewed plan. Preserve placement
+   and mark order across retries and parallel signing.
 
 ### Isolation and bounds
 
