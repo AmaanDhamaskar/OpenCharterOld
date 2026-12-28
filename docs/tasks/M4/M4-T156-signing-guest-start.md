@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T156-signing-guest-start |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T109, T120, T132, T155 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #549 at d7c9ecd. Hosted run 52398246657 passed. Independent review assigned. Round 2 checks the independent-session tests for last-slot contention, expiry while waiting and retirement visibility.
 
 - in_review — APPROVE. Hosted run 52398246657 passed. Round 2 approved. Migration 05550 caps starts at 16 live and 32 retained per company. The two-session races passed on isolated PostgreSQL.
+
+- done — PR #549 squash-merged at cacd474. Round 2 approved. Migration 05550 caps starts at 16 live and 32 retained per company. The two-session races passed on isolated PostgreSQL.
