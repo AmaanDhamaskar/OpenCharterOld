@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T105-signing-clock-bounds |
 | Base | milestone/M4 |
 | Depends on | T25, T37, T64 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at c44d01f. Check the capture-to-capture bounds independently of the final comparison bracket. Retain conservative expiry checks and add regression tests.
 
 - in_review — PR #509 at 48444d6. Hosted run 52228588375 passed. Independent review assigned. Recheck sequential capture agreement independently of uncertainty at the comparison instant.
+
+- changes_requested — Round 3 on PR #509. T25 can admit an otherwise valid chain with a pre-1970 start. Align T105 with the native validity policy.
