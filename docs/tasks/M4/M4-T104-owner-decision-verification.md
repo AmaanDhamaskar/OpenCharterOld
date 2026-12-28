@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T104-owner-decision-verification |
 | Base | milestone/M4 |
 | Depends on | T64, T103 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #507 at 09fd0ea. Hosted run 52214205876 passed. Independent review assigned. Check independent provisioning, exact canonical scope and fixed denials for all five actions.
 
 - in_review — APPROVE. Hosted run 52214205876 passed. Round 1 approved. Exact T103 authentication is bound to independent owner identity and company scope. Activation remains separately gated.
+
+- done — PR #507 squash-merged at eb7585f. Round 1 approved. Exact T103 authentication is bound to independent owner identity and company scope. Activation remains separately gated.
