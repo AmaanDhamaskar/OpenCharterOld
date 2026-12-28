@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T143-seal-report-interoperability |
 | Base | milestone/M4 |
 | Depends on | T46, T64, T67, T68, T81, T103, T106, T107, T108, T140 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #526 at df00e98. Hosted run 52296554820 passed. Independent review assigned. Fix 1. Recheck the exact size boundary with a valid report and both native targets.
 
 - in_review — APPROVE. Hosted run 52296554820 passed. Round 2 approved. Both native targets passed the private T108 to T140 interoperability and 768 KiB limit controls.
+
+- done — PR #526 squash-merged at f718eb7. Round 2 approved. Both native targets passed the private T108 to T140 interoperability and 768 KiB limit controls.
