@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T129-signing-invitation-claims |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T95, T98, T118, T124 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Allow the isolated T45-style two-session proof and linked consent controls from round 1.
 
 - changes_requested — Fix 1 assigned at afe57e3. Address all three findings, including a two-session check in the isolated disposable database and the linked approval fixture.
+
+- in_review — PR #511 at d95865f. Hosted run 52231767958 passed. Independent review assigned. Review the assignment lock, linked grant and account checks, statement deadline and two-session rollback proof.
