@@ -20,7 +20,9 @@ One migration at 20261201005550 under supabase/migrations/, rollback-only synthe
 
 ## May touch
 
-Only the paths above, directly related tests and documentation.
+Only the paths above, directly related tests and documentation. For the requested independent-session tests, also use the following paths.
+
+Extend the network-free disposable PostgreSQL harness under scripts/db/, focused isolated cases in supabase/tests/isolated/ if needed, one workspace step in .github/workflows/verify.yml and docs/signing-guest-start.md. Use T93 and the real migrations through T156. No further migrations, persistent grants, application code, service connection or real credentials.
 
 ## Must not touch
 
@@ -28,6 +30,9 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Use independent Read Committed sessions with deterministic synchronization. Verify the actual blocker with pg_blocking_pids before releasing it. Race two T155-shaped starts for the last live slot. Prove one winner upon commit, available capacity upon rollback and independence across companies. Check a pending start whose expiry passes during the wait and confirm the exact fixed denial and no inserted row.
+- [ ] Prove competing start and bounded retirement near the retained limit observe committed state after waiting. Check rollback, earliest-expiry ordering, no deletion of a live start, and no change to another company. Verify exact counts and errors without printing private data. Avoid wall-clock sleeps for ordering and avoid production clock overrides.
+- [ ] Run automatically with the hosted workspace suite. Bound waits and runtime, ensure teardown on success and failure, and retain all existing CI checks. Explain what the privileged race harness proves and what still requires authenticated broker, worker and non-bypass role qualification.
 - [ ] Match T155's exact start projection under the independently pinned company, origin context, landing family, flow UUID and generations. Keep only the required control metadata, binding, tab and per-command verifiers for redeem, continue and logout. Enforce canonical lengths, distinct proofs, exclusive expiry and the fifteen-minute absolute maximum using a trusted clock after waiting. Bind every selector to the configured company. Never persist raw cookie, invitation, nonce, code, key or identifying request data.
 - [ ] Implement fixed private invoker creation and bounded retirement of expired unassigned starts. Require company-first serialization at Read Committed with fresh statements after waits. Cap live and retained starts per company with an explicit finite limit, bounded cleanup work and documented behavior when saturated. Reject duplicates and changes to live starts. Permit no retirement through this path after the flow is assigned. Fail closed with T87 diagnostics. Do not grant access to browser, Agent or service roles.
 - [ ] Use synthetic fixtures for independent tabs and tenants, cap and recovery after expiry, malformed, crossed and duplicate bindings, wrong deadlines, unauthorized edits, rollback and absence of any T34 to T36 or T42 changes. Document worker proof checks, independent ingress controls, later locked conversion and required activation tests.
@@ -48,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #549 at 985f056. Hosted run 52392199523 passed. Independent review assigned. Round 1 checks company serialization, exact start state, caps, bounded expiry and forced RLS.
 
 - changes_requested — Round 1 on PR #549. Require the T159 SQL race checks before merging T156. Move the independent-session regressions into this PR.
+
+- changes_requested — Fix 1 assigned at 985f056. Include the two-session races from T159 in the T156 PR before re-review.

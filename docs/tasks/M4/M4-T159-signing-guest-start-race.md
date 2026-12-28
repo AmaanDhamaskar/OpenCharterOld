@@ -12,11 +12,11 @@
 
 ## Goal
 
-Prove the T156 live and retained caps and post-lock deadline checks under real contention before using the guest start in a redemption.
+Prove that T155 worker-generated starts fit T156 and keep each tab’s proof state isolated under real PostgreSQL contention. The SQL-only race tests moved into T156 after its first review.
 
 ## Scope
 
-Extend the network-free disposable PostgreSQL harness under scripts/db/, focused isolated cases in supabase/tests/isolated/ if needed, one workspace step in .github/workflows/verify.yml and docs/signing-guest-start.md. Use T93 and the real migrations through T156. No migrations, persistent grants, application code, service connection or real credentials.
+Extend T156's network-free isolated race harness in scripts/db/, synthetic helper tests under packages/signing/src/guest-proofs/ if needed and docs/signing-guest-start.md. Use the actual T155 worker with per-run synthetic secrets and disposable PostgreSQL. No new application code, listener, credentials at rest, deployment grants or migrations.
 
 ## May touch
 
@@ -28,9 +28,9 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Use independent Read Committed sessions with deterministic synchronization. Verify the actual blocker with pg_blocking_pids before releasing it. Race two T155-shaped starts for the last live slot. Prove one winner upon commit, available capacity upon rollback and independence across companies. Check a pending start whose expiry passes during the wait and confirm the exact fixed denial and no inserted row.
-- [ ] Prove competing start and bounded retirement near the retained limit observe committed state after waiting. Check rollback, earliest-expiry ordering, no deletion of a live start, and no change to another company. Verify exact counts and errors without printing private data. Avoid wall-clock sleeps for ordering and avoid production clock overrides.
-- [ ] Run automatically with the hosted workspace suite. Bound waits and runtime, ensure teardown on success and failure, and retain all existing CI checks. Explain what the privileged race harness proves and what still requires authenticated broker, worker and non-bypass role qualification.
+- [ ] Extend the T156 race with synthetic T155 issueStart projections and read the exact locked durable state back into the T155 worker. Exercise signer and viewer families, independent companies, multiple tabs, an admission at the final slot and retirement under contention. Reuse T156's deterministic session coordination and preserve the SQL-only checks.
+- [ ] Prove a matching tab can verify the correct start operations against the database record after commit. Deny a crossed flow, swapped verifier, stale key generation, expiry or a losing submission with no persisted row. Assert complete fixed issuance and configuration errors per the T155 review. Use a bounded private channel without secret command-line arguments, logs or persisted bearer values.
+- [ ] Run on the existing isolated hosted checks with fixed time and resource bounds. Document the remaining worker role, direct driver, proof rotation, redemption and deployment gates. Avoid a new production credential path.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Race creation and retirement on isolated PostgreSQL before guest integration.
+
+- todo — Use real T155 worker proofs with T156 contention tests. The SQL-only race moved into T156 round 2.
