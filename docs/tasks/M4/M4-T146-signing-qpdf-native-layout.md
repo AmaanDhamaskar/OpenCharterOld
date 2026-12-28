@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T146-signing-qpdf-native-layout |
 | Base | milestone/M4 |
 | Depends on | T61, T75, T94, T99, T131, T138, T139 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #535 at f6e8a34. Hosted run 52330308239 passed. Independent review assigned. Compare native qpdf layout against T139 on both architectures. Release stays blocked.
 
 - in_review — APPROVE. Hosted run 52330308239 passed. Round 1 approved. Both native qpdf targets compared the complete xref and top-level identities against preflight. T82 staging remains denied.
+
+- done — PR #535 squash-merged at ab9ed68. Round 1 approved. Both native qpdf targets compared the complete xref and top-level identities against preflight. T82 staging remains denied.
