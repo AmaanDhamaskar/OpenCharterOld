@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #537 at c7993b8. Hosted run 52333780238 passed. Independent review assigned. Check one attempt per intent, recovery and deadline and revocation races.
 
 - changes_requested — Round 1 on PR #537. Dispatch must require an already committed issuance, even with subtransactions.
+
+- changes_requested — Fix 1 assigned at c7993b8. Guard the issuance transaction boundary in 05530, including nested saves. Use the isolated disposable PostgreSQL race harness for committed positive fixtures, preserving populated role checks. Keep the main suite rollback-only.
