@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T139-pdf-independent-preflight |
 | Base | milestone/M4 |
 | Depends on | T61, T73, T74, T75, T82, T94, T99, T131, T138 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Reuse the serialized checks without loading the affected synthetic Python dependencies.
 
 - in_progress — Run the T75 classic layout preflight without site packages on the T138 native targets. Keep release staging blocked.
+
+- in_review — PR #522 at 19c03a4. Hosted run 52268940438 passed. Independent review assigned. Inspector runs passed on both native targets with a separate interpreter without site packages. Verify no lost controls.
