@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #515 at 92f0f82. Hosted run 52239910028 passed. Independent review assigned. Both CMS jobs passed in run 52239910046. Proposal and receipt checks only, no issuer authority.
 
 - changes_requested — Round 1 on PR #515. Reject incoherent checkpoints, overlapping identities, contradictory receipt transitions and inconsistent time between exchanges.
+
+- changes_requested — Fix 1 assigned at 92f0f82. Fix 1 at 92f0f82. Check history and replay transitions against the decision, reconcile clock evidence across stages and add regression tests for all four findings.
