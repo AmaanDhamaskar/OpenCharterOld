@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T155-signing-guest-proofs |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T35, T36, T88, T109, T118, T120 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Implement worker proofs separately from broker admission and durable flow transitions.
+
+- in_progress — Bind the pending worker proof set to its exact tab, stage and command, including the retained continuation verifier.
