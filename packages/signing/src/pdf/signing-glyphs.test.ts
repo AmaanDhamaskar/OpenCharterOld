@@ -1,4 +1,14 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
   checkSigningGlyphTable,
@@ -119,6 +129,51 @@ describe("fixed signing glyph lookup", () => {
 });
 
 describe("offline signing glyph derivation", () => {
+  test("checks and regenerates a stale table through the CLI", () => {
+    const directory = mkdtempSync(join(tmpdir(), "signing-glyphs-"));
+    try {
+      const script = join("scripts", "generate-signing-glyph-table.ts");
+      const vendorDirectory = join(directory, "third-party", "spleen");
+      const pdf = join(directory, "src", "pdf");
+      const fixtureTable = join(pdf, "signing-glyph-table.generated.ts");
+      mkdirSync(join(directory, "scripts"));
+      mkdirSync(vendorDirectory, { recursive: true });
+      mkdirSync(pdf, { recursive: true });
+      copyFileSync(
+        new URL(
+          "../../scripts/generate-signing-glyph-table.ts",
+          import.meta.url,
+        ),
+        join(directory, script),
+      );
+      writeFileSync(join(directory, "package.json"), '{"type":"module"}\n');
+      writeFileSync(join(vendorDirectory, "spleen-12x24.bdf"), bdf);
+      writeFileSync(join(vendorDirectory, "LICENSE"), notice);
+
+      const stale = committed.replace("  32:", "  31:");
+      writeFileSync(fixtureTable, stale);
+      const run = (...args: string[]) =>
+        spawnSync(process.execPath, [script, ...args], {
+          cwd: directory,
+          encoding: "utf8",
+          timeout: 5_000,
+        });
+
+      const rejected = run("--check");
+      expect(rejected.status).toBe(1);
+      expect(rejected.stderr).toContain(
+        "Generated signing glyph table is out of date.",
+      );
+      expect(readFileSync(fixtureTable, "utf8")).toBe(stale);
+
+      expect(run().status).toBe(0);
+      expect(readFileSync(fixtureTable, "utf8")).toBe(committed);
+      expect(run("--check").status).toBe(0);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   test("reproduces the table and includes the upstream notice", () => {
     checkSigningGlyphTable(committed, generateSigningGlyphTable(bdf, notice));
     expect(committed).toContain(noticeText);

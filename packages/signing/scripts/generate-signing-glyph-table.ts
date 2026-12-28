@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 
 const sourceDirectory = new URL("../third-party/spleen/", import.meta.url);
 const output = new URL(
@@ -172,7 +172,8 @@ export function checkSigningGlyphTable(actual: string, expected: string): void {
   }
 }
 
-if (import.meta.main) {
+// import.meta.main was added in Node 24.2.
+if (process.argv[1] && realpathSync(process.argv[1]) === import.meta.filename) {
   const expected = generateSigningGlyphTable(
     readFileSync(new URL(bdfName, sourceDirectory)),
     readFileSync(new URL("LICENSE", sourceDirectory)),
