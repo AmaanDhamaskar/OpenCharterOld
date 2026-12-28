@@ -102,6 +102,10 @@ export class PdfValueReader {
     return Object.freeze(new Blob([this.#bytes], { type: "application/pdf" }));
   }
 
+  clearPdfBytes(): void {
+    this.#bytes.fill(0);
+  }
+
   /** Read one structural byte from the same snapshot and shared work budget. */
   byteAt(offset: number): number {
     this.#cursor(offset, offset + 1);

@@ -26,7 +26,7 @@ type Options = Readonly<{
 type Failure =
   "verification_failed" | "processing_limit" | "processing_unavailable";
 
-class PdfNormalizedReopenError extends Error {
+export class PdfNormalizedReopenError extends Error {
   readonly code: Failure;
 
   constructor(code: Failure) {
@@ -49,6 +49,7 @@ function within(value: number, maximum: number) {
 /** Measure one persisted PDF inside the authorized, isolated processing lane. */
 export async function reopenNormalizedPdf(bytes: unknown, options: Options) {
   let signal: AbortSignal | undefined;
+  let reader: PdfValueReader | undefined;
   try {
     const {
       mode,
@@ -80,7 +81,7 @@ export async function reopenNormalizedPdf(bytes: unknown, options: Options) {
     }
 
     // The reader copies the exact view before any asynchronous work.
-    const reader = new PdfValueReader(bytes);
+    reader = new PdfValueReader(bytes);
     const { pages, pixels } = readNormalizedBackgroundProfile(
       reader,
       remainingSetPages,
@@ -155,5 +156,7 @@ export async function reopenNormalizedPdf(bytes: unknown, options: Options) {
         ? "verification_failed"
         : "processing_unavailable",
     );
+  } finally {
+    reader?.clearPdfBytes();
   }
 }

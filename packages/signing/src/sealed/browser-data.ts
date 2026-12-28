@@ -6,7 +6,12 @@ export function recordData(
   minimum: number,
   maximum = minimum,
 ): Record<string, unknown> {
-  if (input === null || typeof input !== "object" || Array.isArray(input)) {
+  if (
+    input === null ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    ArrayBuffer.isView(input)
+  ) {
     throw new Error("Invalid sealed data.");
   }
   const keys = Reflect.ownKeys(input);

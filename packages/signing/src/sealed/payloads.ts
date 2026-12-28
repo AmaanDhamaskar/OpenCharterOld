@@ -14,7 +14,7 @@ const nonceBytes = 12;
 const tagBytes = 16;
 const maxPayloadBytes = 16 * 1024 * 1024;
 const minPassphraseBytes = 20;
-const maxPassphraseBytes = 1_024;
+export const maxPassphraseBytes = 1_024;
 const utf8 = new TextEncoder();
 
 const idSchema = z.string().length(36).pipe(z.guid().toLowerCase());
@@ -253,6 +253,8 @@ async function openPayload(
   failure: string,
 ): Promise<Uint8Array<ArrayBuffer>> {
   let secret: Uint8Array<ArrayBuffer> | undefined;
+  let iv: Uint8Array<ArrayBuffer> | undefined;
+  let ciphertext: Uint8Array<ArrayBuffer> | undefined;
   try {
     const { version, salt, additionalData, maxBytes } = prepare();
     const parsed = payloadSchema.parse(recordData(payload, 3));
@@ -266,8 +268,8 @@ async function openPayload(
       maxBytes + tagBytes,
     );
     secret = encodePassphrase(passphrase);
-    const iv = nonce.slice();
-    const ciphertext = bytes.slice();
+    iv = nonce.slice();
+    ciphertext = bytes.slice();
     const key = await deriveKey(secret, salt, "decrypt");
     const plaintext = await crypto.subtle.decrypt(
       { name: "AES-GCM", iv, additionalData, tagLength: tagBytes * 8 },
@@ -279,6 +281,8 @@ async function openPayload(
     throw new Error(failure);
   } finally {
     secret?.fill(0);
+    iv?.fill(0);
+    ciphertext?.fill(0);
   }
 }
 

@@ -32,6 +32,7 @@ type ReadChunk = () =>
   | Uint8Array<ArrayBuffer>
   | undefined
   | Promise<Uint8Array<ArrayBuffer> | undefined>;
+type WriteChunk = (chunk: Uint8Array) => "retain" | void;
 type Decoder = typeof DecompressionStream;
 
 type PdfInputStreamFailure = "invalid_pdf_stream" | "pdf_stream_limit";
@@ -77,7 +78,7 @@ function isFlate(value: PdfValue): boolean {
 async function inflate(
   Decoder: Decoder,
   readChunk: ReadChunk,
-  writeChunk: (chunk: Uint8Array) => void,
+  writeChunk: WriteChunk,
   signal?: AbortSignal,
 ) {
   requireActive(signal);
@@ -91,14 +92,18 @@ async function inflate(
   const stop = new AbortController();
   const cancel = () => stop.abort(new PdfStreamError("processing_unavailable"));
   signal?.addEventListener("abort", cancel, { once: true });
+  const ownedInput: Uint8Array[] = [];
   try {
     const input = new ReadableStream<Uint8Array<ArrayBuffer>>(
       {
         async pull(controller) {
           const chunk = await readChunk();
-          if (chunk === undefined) {
+          if (stop.signal.aborted) {
+            chunk?.fill(0);
+          } else if (chunk === undefined) {
             controller.close();
           } else {
+            ownedInput.push(chunk);
             controller.enqueue(chunk);
           }
         },
@@ -110,7 +115,14 @@ async function inflate(
         if (!(chunk instanceof Uint8Array)) {
           throw new PdfStreamError("processing_unavailable");
         }
-        writeChunk(chunk);
+        let retained = false;
+        try {
+          retained = writeChunk(chunk) === "retain";
+        } finally {
+          if (!retained) {
+            chunk.fill(0);
+          }
+        }
       },
     });
     const options = { signal: stop.signal };
@@ -126,6 +138,11 @@ async function inflate(
     }
   } finally {
     signal?.removeEventListener("abort", cancel);
+    // A native writable can acknowledge a write before consuming its bytes.
+    // Release the owned input from this span once both pipes have settled.
+    for (const chunk of ownedInput) {
+      chunk.fill(0);
+    }
   }
 }
 
@@ -149,7 +166,7 @@ async function exactDecoder(signal?: AbortSignal): Promise<Decoder> {
     write: (chunk: Uint8Array) => void,
   ) => {
     let pos = 0;
-    await inflate(Decoder, () => input[pos++], write, signal);
+    await inflate(Decoder, () => input[pos++]?.slice(), write, signal);
   };
 
   try {
@@ -226,7 +243,7 @@ async function inflatePdfFlate(
   start: number,
   end: number,
   readChunk: ReadChunk,
-  writeChunk: (chunk: Uint8Array) => void,
+  writeChunk: WriteChunk,
   signal?: AbortSignal,
 ) {
   // RFC 1950 CMF 0x78 selects DEFLATE with a 32 KiB history window.
@@ -245,7 +262,7 @@ async function inflatePdfFlate(
         if (++outputChunks > outputChunksPerStream) {
           throw new PdfStreamError("pdf_stream_limit");
         }
-        writeChunk(chunk);
+        return writeChunk(chunk);
       },
       signal,
     );
@@ -384,6 +401,7 @@ export async function admitPdfStreams(
           (chunk) => {
             account(chunk.length);
             parts.push(chunk);
+            return "retain";
           },
           signal,
         );

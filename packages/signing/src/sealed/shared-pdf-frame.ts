@@ -103,15 +103,19 @@ export async function decodeSealedPdfFrame(
     }
 
     const frame = bytes.slice();
-    const frameSha256 = await measureFrame(frame);
-    return {
-      payload: {
-        version: sharedPdfVersion,
-        nonce: frame.slice(header.length, ciphertextOffset),
-        ciphertext: frame.slice(ciphertextOffset),
-      },
-      frameSha256,
-    };
+    try {
+      const frameSha256 = await measureFrame(frame);
+      return {
+        payload: {
+          version: sharedPdfVersion,
+          nonce: frame.slice(header.length, ciphertextOffset),
+          ciphertext: frame.slice(ciphertextOffset),
+        },
+        frameSha256,
+      };
+    } finally {
+      frame.fill(0);
+    }
   } catch {
     throw new Error(invalidFrame);
   }

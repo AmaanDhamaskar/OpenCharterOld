@@ -68,8 +68,10 @@ starting any decoder. Each page has exactly three decoded bytes per T48
 pixel, up to 48,000,000 bytes. The reader shares
 [T50's exact zlib framing checks](signing-pdf-streams.md), 1 KiB input
 chunks and native output chunk bound. It processes one image at a time,
-checks the exact decoded size and complete input, and retains no decoded
-raster. The source stream budgets still apply to source admission. Keep
+checks the exact decoded size and complete input, and clears each counted
+output chunk. Compressed input copies for one image stay live until both
+decoder pipes settle, then the reader clears them. The source stream
+budgets still apply to source admission. Keep these bounded input copies,
 the native decoder's transient buffers, one owned PDF snapshot, the
 immutable result and external job deadline in the worker or browser
 resource budget. Qualify the packaged isolated decoder on each supported
@@ -107,12 +109,55 @@ and against its background streams for later candidate checks where
 the profile calls for equality. Matching geometry or successful
 decompression alone cannot establish the reviewed artifact's identity.
 
-In sealed mode, keep the Blobs and any plaintext commitments local to the
-authorized browser boundary. Authenticate and reopen the exact bytes
-there using independently verified pinned artifact evidence. Store or
-transmit the authenticated ciphertext. See the
-[authenticated artifact contexts](signing-pdf.md#authenticated-artifact-contexts).
-The task adds no deployment settings or dependencies. The new code uses
+### Open one pinned rendition
+
+[M4-T144](tasks/M4/M4-T144-signing-open-rendition.md) provides
+`openStandardReviewRendition` for the private worker and
+`openSealedReviewRendition` for the authorized browser. Standard signing
+and standard secure send use T70 and T28. Sealed signing uses T69 and
+T20. Each opener compares a pinned expected slot with the independently
+observed T71 slot, including the T79 reviewed page count, before it
+checks the exact frame length and full SHA-256. It authenticates in the
+expected `normalized-pdf` context, then passes the opened bytes and
+remaining set budgets to T130. The measured bytes and page count must
+match the pin. Metadata validation rejects array buffer views before
+enumerating fields.
+
+The private service verifies the complete T71 original and rendition
+pairs and recomputes T79 against the independently loaded review
+commitment. It projects the expectation from the same checked snapshots,
+using the ordered reviewed document's ID, source version and page count,
+the rendition row's resource and ciphertext version IDs, measured frame
+length and lowercase hex digest, and the review's mode, purpose, tenant,
+envelope, revision GUID and number. Use the exact standard key version
+or the sealed review's key parameters. T71 reserves sealed upload IDs for
+originals. Verify the original's upload binding in the complete sealed
+review and require null on the normalized slot. Resolve the observed
+projection from the independently fetched slot and its review metadata.
+Read the exact ciphertext version. Keep both projections and the
+ciphertext in the private processing lane.
+
+Before opening, require the current authorized human decision, eligible
+source and review, applicable workspace and recipient grants, and live
+revocation and expiry checks. Obtain the exact authorized envelope key
+in the standard worker after its custody checks. Deliver the sealed
+parameters, pinned ciphertext identity and ciphertext through the
+authorized service flow. Keep the passphrase, derivation, authenticated
+PDF and immutable background slices local to the isolated browser.
+Apply the audited access and release rules for the operation.
+
+Create one `createReviewRenditionJob` per processing job and carry its
+abort signal and the remaining T29 and T48 byte, page and pixel budgets
+through the ordered set. The corresponding `readStandardReviewRendition`
+or `readSealedReviewRendition` returns the checked immutable slot only
+for the exact result in that job while its signal is active. Preserve its
+exact company, envelope and revision GUID for the T134 mark scope.
+Subsequent set processing must still enforce the complete order, grants
+and cumulative budget and retain results privately until the whole set
+passes. Field mapping authority requires a separately checked complete
+set. Use the authenticated background streams for candidate checks.
+
+The openers add no settings or dependencies. The code uses
 AGPL-3.0-or-later. The existing pinned writer and its dependency notices
 are documented in the [writer qualification](signing-writer.md#dependency-and-notices).
 

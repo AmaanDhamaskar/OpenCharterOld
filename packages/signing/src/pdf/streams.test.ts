@@ -9,7 +9,11 @@ import {
 } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readPdfLayout } from "./layout.ts";
-import { admitPdfStreams, PDF_STREAM_CHUNK_BYTES } from "./streams.ts";
+import {
+  admitPdfStreams,
+  checkPdfFlateLength,
+  PDF_STREAM_CHUNK_BYTES,
+} from "./streams.ts";
 import { PdfValueReader } from "./values.ts";
 
 const operatorBytes = Buffer.from("q Q");
@@ -72,6 +76,91 @@ function fixedFailure(code: string) {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe("PDF Flate length verification", () => {
+  it.each([false, true])(
+    "clears consumed input and counted output chunks (length mismatch: %s)",
+    async (mismatch) => {
+      const NativeDecoder = DecompressionStream;
+      const decoded: Uint8Array[] = [];
+      class ObservedDecoder {
+        readonly #decoder = new NativeDecoder("deflate");
+        readonly writable = this.#decoder.writable;
+        readonly readable = this.#decoder.readable.pipeThrough(
+          new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, controller) {
+              decoded.push(chunk);
+              controller.enqueue(chunk);
+            },
+          }),
+        );
+      }
+      vi.stubGlobal("DecompressionStream", ObservedDecoder);
+
+      const payload = new Uint8Array(2 * PDF_STREAM_CHUNK_BYTES).fill(37);
+      const encoded = deflateSync(payload, { level: 0 });
+      const { source, reader, layout } = fixture(flate(encoded));
+      const span = layout.objects.get(4)!.stream!;
+      const expectedSource = source.slice();
+
+      // Qualify this decoder before measuring the test stream's chunks.
+      await checkPdfFlateLength(reader, span, payload.length);
+      decoded.length = 0;
+      const copy = vi.spyOn(reader, "copyBytes");
+      const pending = checkPdfFlateLength(
+        reader,
+        span,
+        payload.length - Number(mismatch),
+      );
+      if (mismatch) {
+        await expect(pending).rejects.toMatchObject(
+          fixedFailure("invalid_pdf_stream"),
+        );
+      } else {
+        await pending;
+      }
+      expect(copy).toHaveBeenCalledTimes(3);
+      expect(decoded.length).toBeGreaterThan(0);
+      for (const { value: chunk } of copy.mock.results) {
+        expect(chunk).toEqual(new Uint8Array(chunk.length));
+      }
+      for (const chunk of decoded) {
+        expect(chunk).toEqual(new Uint8Array(chunk.length));
+      }
+      expect(source).toEqual(expectedSource);
+      expect(reader.copyBytes(span.start, span.end)).toEqual(
+        Uint8Array.from(encoded),
+      );
+    },
+  );
+
+  it("clears a private input copy made as cancellation starts", async () => {
+    const { source, reader, layout } = fixture(flate(member));
+    const span = layout.objects.get(4)!.stream!;
+    const controller = new AbortController();
+    const copyBytes = reader.copyBytes.bind(reader);
+    const copy = vi
+      .spyOn(reader, "copyBytes")
+      .mockImplementation((start, end) => {
+        const chunk = copyBytes(start, end);
+        controller.abort(new Error("synthetic abort reason"));
+        return chunk;
+      });
+    await expect(
+      checkPdfFlateLength(
+        reader,
+        span,
+        operatorBytes.length,
+        controller.signal,
+      ),
+    ).rejects.toMatchObject(fixedFailure("processing_unavailable"));
+    expect(copy).toHaveBeenCalledTimes(1);
+    expect(copy.mock.results[0].value).toEqual(new Uint8Array(member.length));
+    expect(source.subarray(span.start, span.end)).toEqual(
+      Uint8Array.from(member),
+    );
+  });
 });
 
 describe("PDF stream admission", () => {
