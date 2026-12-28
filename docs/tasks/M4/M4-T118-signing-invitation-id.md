@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T118-signing-invitation-id |
 | Base | milestone/M4 |
 | Depends on | T34, T35, T36, T87, T98, T112 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #500 at 7d9c5de. Hosted run 52197447779 passed. Independent review assigned. Round 2 checks the invitation ID and complete table privilege list.
 
 - in_review — APPROVE. Hosted run 52197447779 passed. Round 2 approved. Company-scoped invitation issuance UUIDs preserve legacy history. Effective privilege checks include MAINTAIN.
+
+- done — PR #500 squash-merged at a17af0c. Round 2 approved. Company-scoped invitation issuance UUIDs preserve legacy history. Effective privilege checks include MAINTAIN.
