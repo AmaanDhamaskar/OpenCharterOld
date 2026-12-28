@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #526 at 028a21e. Hosted run 52289960448 passed. Independent review assigned. Verify native to Node report interoperability on both targets alongside existing signing and CMS controls.
 
 - changes_requested — Round 1 on PR #526. The over-limit fixture also fails JSON parsing, so it does not establish that the size limit works.
+
+- changes_requested — Fix 1 assigned at 028a21e. Fix 1. Use the same valid padded report exactly at 768 KiB and one byte over. Keep fixed diagnostics and both native jobs.
