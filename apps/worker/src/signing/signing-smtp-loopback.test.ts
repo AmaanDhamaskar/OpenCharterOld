@@ -375,106 +375,107 @@ async function check(
 }
 
 describe("private signing SMTP loopback qualification", () => {
-  it.each(modes)("submits exactly one prepared message with %s TLS", (mode) =>
-    check(
+  it.each(modes)("submits one prepared message over %s TLS", async (mode) => {
+    await check(
       { mode },
       oneMessage,
       { tls: true, writeConfirmed: true, completedData: true },
       "accepted",
-    ),
-  );
+    );
+  });
 
-  it.each(modes)("rejects the wrong certificate name in %s", (mode) =>
-    check({ mode, trust: "wrong-name" }, {}),
-  );
+  it.each(modes)("rejects the wrong certificate name in %s", async (mode) => {
+    await check({ mode, trust: "wrong-name" }, {});
+  });
 
-  it.each(modes)("rejects an untrusted certificate in %s", (mode) =>
-    check({ mode, trust: "untrusted" }, {}),
-  );
+  it.each(modes)("rejects an untrusted certificate in %s", async (mode) => {
+    await check({ mode, trust: "untrusted" }, {});
+  });
 
-  it("denies required STARTTLS when the relay declines to upgrade", () =>
-    check({ mode: "starttls", fault: "missing-tls" }, {}),
-  );
+  it("denies a declined STARTTLS upgrade", async () => {
+    await check({ mode: "starttls", fault: "missing-tls" }, {});
+  });
 
-  it.each(modes)("denies a failed secure EHLO without fallback in %s", (mode) =>
-    check({ mode, fault: "rejected-ehlo" }, { tlsEhlo: 1 }),
-  );
+  it.each(modes)("denies failed TLS EHLO in %s", async (mode) => {
+    await check({ mode, fault: "rejected-ehlo" }, { tlsEhlo: 1 });
+  });
 
-  it("denies PLAIN advertised only before TLS", () =>
-    check(
+  it("denies PLAIN advertised only before TLS", async () => {
+    await check(
       { mode: "starttls", fault: "missing-plain" },
       { tlsEhlo: 1 },
       { tls: true },
-    ),
-  );
+    );
+  });
 
-  it("denies an authentication response with a different success code", () =>
-    check(
+  it("denies an alternate authentication success code", async () => {
+    await check(
       { mode: "implicit", fault: "wrong-auth-code" },
       { tlsEhlo: 1, auth: 1, authReplies: 1 },
       { tls: true, writeConfirmed: true },
-    ),
-  );
+    );
+  });
 
   it.each(["early-auth", "early-auth-prefix"] as const)(
     "denies invalid response ordering in %s",
-    (fault) =>
-      check(
+    async (fault) => {
+      await check(
         { mode: "starttls", fault },
         { tlsEhlo: 1, authReplies: 1 },
         { tls: true },
-      ),
+      );
+    },
   );
 
-  it("denies a 235 when the independent write evidence is unavailable", () =>
-    check(
+  it("denies a 235 without independent write evidence", async () => {
+    await check(
       { mode: "implicit", fault: "unconfirmed-write" },
       { tlsEhlo: 1, auth: 1, authReplies: 1 },
       { tls: true },
-    ),
-  );
+    );
+  });
 
-  it("stops after a rejected recipient", () =>
-    check(
+  it("stops after a rejected recipient", async () => {
+    await check(
       { mode: "implicit", fault: "rejected-recipient" },
       { tlsEhlo: 1, auth: 1, authReplies: 1, mail: 1, recipient: 1 },
       { tls: true, writeConfirmed: true },
-    ),
-  );
+    );
+  });
 
-  it("closes a stalled authentication at the absolute deadline", () =>
-    check(
+  it("closes stalled authentication at the absolute deadline", async () => {
+    await check(
       { mode: "starttls", fault: "stall" },
       { tlsEhlo: 1, auth: 1 },
       { tls: true, stopped: true },
-    ),
-  );
+    );
+  });
 
-  it("opens no connection for a pre-aborted dispatch", () =>
-    check({ mode: "implicit", abort: "before" }, {}, { stopped: true }),
-  );
+  it("opens no connection for a pre-aborted dispatch", async () => {
+    await check({ mode: "implicit", abort: "before" }, {}, { stopped: true });
+  });
 
-  it("closes on cancellation after the message reached the relay", () =>
-    check(
+  it("closes if cancelled after the relay receives DATA", async () => {
+    await check(
       { mode: "implicit", fault: "hold-final", abort: "after-data" },
       { ...oneMessage, finalReplies: 0 },
       { tls: true, writeConfirmed: true, stopped: true },
-    ),
-  );
+    );
+  });
 
-  it("keeps a lost final DATA reply unknown without retry", () =>
-    check(
+  it("keeps a lost final DATA reply unknown without retry", async () => {
+    await check(
       { mode: "implicit", fault: "lost-final" },
       { ...oneMessage, finalReplies: 0 },
       { tls: true, writeConfirmed: true },
-    ),
-  );
+    );
+  });
 
-  it("passes an unqualified final DATA success to the T119 classifier", () =>
-    check(
+  it("passes an unqualified final DATA success to T119", async () => {
+    await check(
       { mode: "starttls", fault: "unknown-final" },
       oneMessage,
       { tls: true, writeConfirmed: true, completedData: true },
-    ),
-  );
+    );
+  });
 });
