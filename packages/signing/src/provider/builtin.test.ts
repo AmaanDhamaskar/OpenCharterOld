@@ -133,7 +133,7 @@ function fixture() {
   async function effect(
     binding: AuthenticatedProviderScope,
     operation: ProviderOperationRef,
-  ) {
+  ): Promise<unknown> {
     return execute(binding, operation);
   }
 
@@ -162,7 +162,7 @@ function fixture() {
       binding: AuthenticatedProviderScope,
       operation: ProviderOperationRef,
       receiptId: string | null,
-    ) => {
+    ): Promise<unknown> => {
       const recorded = find(binding, operation);
       const receipt = recorded && receipts.get(recorded.operationId);
       if (!receipt || (receiptId !== null && receipt.receiptId !== receiptId)) {
@@ -235,19 +235,14 @@ describe("built-in signing provider", () => {
     const withHidden = Object.defineProperty({ ...send }, "approval", {
       value: true,
     });
+    const withRecipient = { ...send, recipient: "fixture" };
+    const withSymbol = { ...send, [Symbol("approval")]: true };
 
     expect(await provider.deliver(crossed)).toEqual(unavailable);
-    expect(
-      await provider.deliver({ ...send, recipient: "fixture" } as typeof send),
-    ).toEqual(unavailable);
+    expect(await provider.deliver(withRecipient)).toEqual(unavailable);
     expect(await provider.getStatus(withGetter)).toEqual(unavailable);
     expect(await provider.getStatus(withHidden)).toEqual(unavailable);
-    expect(
-      await provider.getStatus({
-        ...send,
-        [Symbol("approval")]: true,
-      } as typeof send),
-    ).toEqual(unavailable);
+    expect(await provider.getStatus(withSymbol)).toEqual(unavailable);
     expect(await provider.recoverReceipt(crossed)).toEqual(unavailable);
     expect(await provider.revoke(send as never)).toEqual(unavailable);
     expect(await provider.finalize(share as never)).toEqual(unavailable);
@@ -434,10 +429,15 @@ describe("built-in signing provider", () => {
     const provider = f.bind();
     const execute = f.commands.send.getMockImplementation();
     if (!execute) throw new Error("Invalid synthetic handler");
-    f.commands.send.mockImplementationOnce(async (binding, operation) => ({
-      ...(await execute(binding, operation)),
-      privateDetail: "synthetic private detail",
-    }));
+    f.commands.send.mockImplementationOnce(async (binding, operation) => {
+      await execute(binding, operation);
+      return {
+        operation,
+        state: "accepted",
+        retry: "lookup-only",
+        privateDetail: "synthetic private detail",
+      };
+    });
     expect(await provider.deliver(f.send)).toEqual(unknown(f.send));
     expect(f.verify).not.toHaveBeenCalled();
     expect(f.commands.send).toHaveBeenCalledTimes(1);
