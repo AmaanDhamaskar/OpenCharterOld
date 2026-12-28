@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T119-signing-mail-contract |
 | Base | milestone/M4 |
 | Depends on | T12, T13, T88, T98 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Prepare and classify one synthetic, already authorized message. Keep SMTP offline and unknown results unresolved.
 
 - in_review — PR #538 at f495e01. Hosted run 52337635495 passed. Independent review assigned. Check T13 scope and credential syntax and exact T98 transport projection. No live mail.
+
+- changes_requested — Round 1 on PR #538. Reject contradictory padded status lines and malformed callback evidence.
