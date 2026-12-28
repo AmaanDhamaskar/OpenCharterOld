@@ -64,6 +64,45 @@ Use measured
 physical page height to convert the mask's position to PDF points at exactly
 two pixels per point. T84 already applied source cropping and rotation.
 
+### Glyph table build and redistribution
+
+[M4-T133](tasks/M4/M4-T133-signing-glyph-table.md) vendors the exact Spleen
+12×24 BDF and BSD-2-Clause notice from release tag `2.3.0`. The tag resolves
+to the pinned commit above and both files have identical contents at the
+tag and commit. The upstream notice is Git blob
+`6928cd0fc323641bac9f0abc1268ed063d782edb`.
+[Pinned notice](https://github.com/fcambus/spleen/blob/b2d04a6180d44f47396dc530f3b2ca46b87e618b/LICENSE)
+
+| Vendored file | SHA-256 |
+| --- | --- |
+| [`spleen-12x24.bdf`](../packages/signing/third-party/spleen/spleen-12x24.bdf) | `79277299aef20f21d440aa34b989610d6500212f5690abe55dbc692416676a6f` |
+| [`LICENSE`](../packages/signing/third-party/spleen/LICENSE) | `f33fe8679d5b2abecc4f1313ce6c6bfa58262964de5f7bca146596a7318047af` |
+
+From the repository root, use Node 24 to regenerate the private
+`signing-glyph-table.generated.ts` module. Run the second command to check
+the committed bytes. The regular unit suite also regenerates and compares
+the table from the two local, digest-checked inputs.
+
+```sh
+node packages/signing/scripts/generate-signing-glyph-table.ts
+node packages/signing/scripts/generate-signing-glyph-table.ts --check
+```
+
+The private lookup accepts one supported scalar and returns an owned
+`Uint16Array` of 24 top-down rows. Bit 11 is the left edge and bits 11
+through 0 hold the glyph. Unsupported input returns `undefined`. Include
+only the lookup and generated data in signing runtime bundles. The source
+BDF and generator stay in source distributions and offline build tooling.
+There is no font-loading step or new configuration.
+
+The generated source includes the complete upstream BSD-2-Clause notice
+and attributes Spleen 2.3.0 to Frederic Cambus. Copy the unmodified
+vendored `LICENSE` into the third-party notices accompanying the worker
+and packaged browser distributions. Include the same attribution and
+notice with the materials accompanying any exported PDF containing derived
+stencils. Deliver these materials outside the covered PDF content. Apply
+the distribution rules in [ADR 0057](decisions/0057-pdf-mark-profile.md#licence-and-distribution).
+
 ## Canonical drawing and evidence
 
 Pack the mark as a top-down one-bit stencil. Each row uses `ceil(width / 8)`
@@ -241,7 +280,10 @@ and offline packaged browser configuration before activation.
 
 Implement the pinned table, placement preflight, closed writer and independent
 raster checks in focused follow-up tasks before connecting preview or final
-release. Integrate standard rendering after
+release. Use the persisted background checks from
+[T130](tasks/M4/M4-T130-pdf-reopen-background.md) and the standard PDF inspection
+path selected in [T131](tasks/M4/M4-T131-pdf-inspector-release-path.md).
+Integrate standard rendering after
 [T114](tasks/M4/M4-T114-poppler-page-evidence.md) and the
 [T82 deployment gate](tasks/M4/M4-T82-inspector-dependency-update.md).
 Integrate sealed previews and checks through the packaged T92 jobs with
