@@ -10,6 +10,7 @@ import {
   preflightCertificateChange,
   proposeCertificateChange,
 } from "./certificate-change-eligibility.ts";
+import { coherentCheckpoint } from "./certificate-change-history.ts";
 import {
   end,
   first,
@@ -466,6 +467,67 @@ describe("certificate change evidence", () => {
         replayEvidence(wrongStatus.successor, receiptFor(retired, wrongStatus)),
       ),
     );
+  });
+
+  it("denies a historical target already consumed by the preceding history", () => {
+    const predecessor: CertificateCheckpoint = {
+      ...genesis,
+      generation: "6",
+      lastDeactivation: {
+        generation: "5",
+        certificateVersion: "3",
+        cause: "retirement",
+      },
+      lastRevocation: {
+        generation: "6",
+        certificate: {
+          version: "2",
+          leafPinSha256: pin,
+          keyIdentitySha256: material.keyIdentitySha256,
+        },
+      },
+    };
+    const duplicate = fixture(revoke, predecessor);
+    preflightDenied(duplicate);
+
+    const thirdPin = "4".repeat(64);
+    const valid = fixture(
+      { ...revoke, targetVersion: "3", targetLeafPinSha256: thirdPin },
+      predecessor,
+    );
+    const validTarget = requireFixture(valid.evidence.target);
+    validTarget.certificate.leafPinSha256 = thirdPin;
+    validTarget.certificate.keyIdentitySha256 = "5".repeat(64);
+    validTarget.independentTargetSha256 = certificateChangeCommitment(
+      "historical-target",
+      {
+        scope,
+        predecessorSha256: valid.checkpointSha256,
+        certificate: validTarget.certificate,
+      },
+    );
+    const committed = proposal(valid);
+    const formerTarget = requireFixture(duplicate.evidence.target).certificate;
+    const certificate = {
+      version: formerTarget.version,
+      leafPinSha256: formerTarget.leafPinSha256,
+      keyIdentitySha256: formerTarget.keyIdentitySha256,
+    };
+    const forged = rehashTransition({
+      ...committed,
+      operationId: duplicate.record.decision.operationId,
+      historical: { ...certificate, status: "revoked" },
+      successor: {
+        ...committed.successor,
+        lastRevocation: { generation: "7", certificate },
+      },
+    });
+    expect(coherentCheckpoint(forged.successor)).toBe(true);
+    const evidence = replayEvidence(
+      forged.successor,
+      receiptFor(duplicate, forged),
+    );
+    denied(preflightCertificateChange(duplicate.record, evidence));
   });
 
   it("denies a retry when the independent commit is still armed", () => {

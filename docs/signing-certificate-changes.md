@@ -58,14 +58,16 @@ confirmed inactive checkpoint after retirement or reconciled active revocation a
 uses all the setup qualification and reservation checks. Retirement requires the exact
 active target version and leaf pin. Revocation permanently marks the exact target as
 revoked, clears the selection when it targets the active version and preserves any
-different active selection. The latest revocation remains recorded until later state
-and incident evidence can establish its resolution. Every accepted change consumes one
+different active selection. The latest revocation stays in the checkpoint until a newer revocation replaces it.
+Incident evidence binds its resolution to the exact confirmed checkpoint. Every accepted change consumes one
 generation. Historical certificate versions and material remain available for protected
 verification of previous exports. Without a new selection or deactivation, a newer
 generation must record an inactive-target revocation at that generation. Deactivation
-and revocation markers must agree with the selected certificate and history generations.
-A version recorded as revoked in either checkpoint marker cannot be presented as
-retired. A candidate or inactive target must have a different leaf pin and key
+and revocation markers must describe a reachable sequence of certificate changes.
+When a generation can only contain an inactive-target revocation, it consumes a distinct
+eligible retired version. A retained target must still be available after accounting for
+those changes. A version recorded as revoked in either checkpoint marker cannot be
+presented as retired. A candidate or inactive target must have a different leaf pin and key
 identity from the current selection and the latest revoked certificate. The lookup
 still authenticates the target's full history, including earlier revocations.
 
