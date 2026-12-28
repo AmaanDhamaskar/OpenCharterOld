@@ -293,13 +293,8 @@ async function rollBack(flow: Flow, replies: Buffer[]) {
 }
 
 describe("private signing session admission", () => {
-  it.each([
-    ["missing transport evidence", { transport: undefined }],
-    ["missing ACL evidence", { access: undefined }],
-    ["missing installed build evidence", { installedBuild: undefined }],
-    ["missing diagnostic evidence", { diagnostics: undefined }],
-    ["wrong evidence kind", { kind: "production" }],
-    ...Object.entries(syntheticGuestTarget).map(([field, value]) => [
+  const wrongTargets = Object.entries(syntheticGuestTarget).map(
+    ([field, value]): [string, object] => [
       "wrong target " + field,
       {
         target: {
@@ -307,9 +302,19 @@ describe("private signing session admission", () => {
           [field]: typeof value === "number" ? value + 1 : "other",
         },
       },
-    ]),
-  ])("refuses %s before connecting", async (_condition, override) => {
-    const evidence = { ...qualification(), ...(override as object) };
+    ],
+  );
+  const invalidEvidence: [string, object][] = [
+    ["missing transport evidence", { transport: undefined }],
+    ["missing ACL evidence", { access: undefined }],
+    ["missing installed build evidence", { installedBuild: undefined }],
+    ["missing diagnostic evidence", { diagnostics: undefined }],
+    ["wrong evidence kind", { kind: "production" }],
+    ...wrongTargets,
+  ];
+
+  it.each(invalidEvidence)("refuses %s before connecting", async (_, change) => {
+    const evidence = { ...qualification(), ...change };
     await refuseUnqualified(evidence as SyntheticGuestQualification);
   });
 
