@@ -31,7 +31,10 @@ const slotFields = {
   ciphertextVersionId: id,
   sealedUploadId: z.null(),
   frameByteLength: z.int().min(frameOverhead + 1),
-  frameSha256: z.string().length(64).regex(/^[0-9a-f]{64}$/),
+  frameSha256: z
+    .string()
+    .length(64)
+    .regex(/^[0-9a-f]{64}$/),
   pageCount: z.int().min(1).max(pdfProcessingLimits.pagesPerDocument),
 };
 
@@ -77,10 +80,7 @@ type Input = Readonly<{
 }>;
 
 class ReviewRenditionError extends Error {
-  readonly code:
-    | "verification_failed"
-    | "processing_limit"
-    | "processing_unavailable";
+  readonly code: PdfNormalizedReopenError["code"];
 
   constructor(code: ReviewRenditionError["code"]) {
     super(code);
