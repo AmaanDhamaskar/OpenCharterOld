@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T127-renderer-fact-frame |
 | Base | milestone/M4 |
 | Depends on | T29, T48, T61, T74, T76, T94, T114 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Bind the bounded renderer facts to T48 and the ordered immutable source set.
+
+- in_progress — Bind ADR 0073 renderer facts to T48 geometry and exact source selection. Keep native draw and release gated.
