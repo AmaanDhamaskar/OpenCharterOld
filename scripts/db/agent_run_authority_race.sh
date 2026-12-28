@@ -168,6 +168,7 @@ begin
     or not has_function_privilege('public', 'pg_catalog.lo_create(oid)', 'EXECUTE')
     or not has_function_privilege('public', 'information_schema._pg_expandarray(anyarray)', 'EXECUTE')
     or not has_table_privilege('public', 'pg_catalog.pg_database', 'SELECT')
+    or not has_table_privilege('public', 'information_schema.tables', 'SELECT')
   then
     raise exception 'Signing login ACL qualification rollback failed';
   end if;

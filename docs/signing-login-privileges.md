@@ -88,18 +88,20 @@ input independently of the installed ACLs so an unexpected grant cannot redefine
   and network controls.
 
 PUBLIC rights apply to every login. A grant to PUBLIC has to be resolved at its source. T102
-observed PUBLIC TEMP and default PUBLIC EXECUTE. A fresh server may also expose other databases,
-`public` and `information_schema` through PUBLIC. The object policy covers
-`information_schema` helpers and existing application and extension objects even when signing
-logins lack schema USAGE. Review existing routine, relation, sequence and column ACLs across
-all schemas. Review routine, relation and sequence defaults for each creator so future objects
-preserve compatible privileges. Qualify replacement grants for affected platform roles in
-isolation before planning any deployment change. Keep a lane disabled if its platform requires
-incompatible PUBLIC grants or the installer lacks authority to manage the required ACLs.
+observed PUBLIC TEMP and default PUBLIC EXECUTE. A fresh server can also grant PUBLIC CONNECT
+to other databases, PUBLIC USAGE on `public` and `information_schema`, and PUBLIC SELECT on
+standard `information_schema` views. The object policy covers `information_schema` helpers
+and views, as well as application and extension objects, even when signing logins lack schema
+USAGE. Review existing routine, relation, sequence and column ACLs across all schemas. Review
+routine, relation and sequence defaults for each creator so future objects preserve compatible
+privileges. Qualify replacement grants for affected platform roles in isolation before planning
+any deployment change. Keep a lane disabled if its platform requires incompatible PUBLIC grants
+or the installer lacks authority to manage the required ACLs.
 [PostgreSQL 17 privilege defaults](https://www.postgresql.org/docs/17/ddl-priv.html) ·
 [System catalog schema](https://www.postgresql.org/docs/17/ddl-schemas.html#DDL-SCHEMAS-CATALOG) ·
 [Initial ACLs](https://www.postgresql.org/docs/17/catalog-pg-init-privs.html) ·
-[Access inquiries](https://www.postgresql.org/docs/17/functions-info.html#FUNCTIONS-INFO-ACCESS-TABLE)
+[Access inquiries](https://www.postgresql.org/docs/17/functions-info.html#FUNCTIONS-INFO-ACCESS-TABLE) ·
+[PostgreSQL 17 information schema initialization](https://github.com/postgres/postgres/blob/REL_17_STABLE/src/backend/catalog/information_schema.sql)
 
 ## Qualification and repeat checks
 
@@ -125,14 +127,14 @@ Complete the platform compatibility and end-to-end checks before activation.
 The T102 network-free disposable runner retains the full original role proof. It then qualifies
 this checker in a separate rollback-only transaction with five synthetic LOGIN roles and no
 credentials. It uses a minimal compatible catalog ACL profile in that transaction, including
-a standard PUBLIC routine and catalog metadata reads. It revokes PUBLIC EXECUTE on
-`information_schema` routines and fixture helpers for this profile. It checks the empty and installed
-command profiles, introduces one drift per savepoint, requires the checker's fixed rejection
-state, restores the valid profile and checks rollback. The catalog regressions revoke PUBLIC
-schema USAGE before introducing unexpected routine, relation or column grants. In a separate
-application schema where no signing login has USAGE, the fixture checks direct and default
-PUBLIC routine EXECUTE, direct and PUBLIC sequence USAGE, SELECT and UPDATE, and direct and
-PUBLIC relation and column-only grants. The fixture checks ACLs without invoking the routines,
+a standard PUBLIC routine and catalog metadata reads. Within that transaction it clears PUBLIC
+grants on `information_schema` views and routines, as well as EXECUTE on fixture helpers. It
+checks the empty and installed command profiles, introduces one drift per savepoint, requires
+the checker's fixed rejection state, restores the valid profile and checks rollback. The catalog
+regressions revoke PUBLIC schema USAGE before introducing unexpected routine, relation or column
+grants. In a separate application schema where no signing login has USAGE, the fixture checks
+direct and default PUBLIC routine EXECUTE, direct and PUBLIC sequence USAGE, SELECT and UPDATE,
+and direct and PUBLIC relation and column-only grants. The fixture checks ACLs without invoking the routines,
 using the sequences or accessing table rows. A client smoke test uses a stub `psql` to check
 manifest transport, invalid file rejection and the fixed messages for success and failure.
 Run both through the existing verify workflow or the pinned local disposable image.

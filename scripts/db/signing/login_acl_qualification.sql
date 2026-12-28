@@ -16,14 +16,14 @@ $fixture$;
 create role oc_t122_extra nologin noinherit;
 revoke connect on database template1 from public;
 revoke usage on schema public, information_schema from public;
--- Narrow the synthetic profile to known-compatible catalog privileges. This
--- also removes PUBLIC execution on the initdb PL/pgSQL extension's handlers
--- and the built-in large-object creation routines. Test both kinds of drift
--- below. The disposable PostgreSQL installer session retains its own rights.
+-- Narrow the synthetic profile to known-compatible catalog privileges.
+-- Remove default PUBLIC rights on information_schema views and routines,
+-- the initdb PL/pgSQL extension's handlers and built-in large-object
+-- creation routines. The disposable installer session retains its own rights.
 revoke execute on all routines in schema pg_catalog from public;
 revoke execute on all routines in schema information_schema from public;
-revoke all on all tables in schema pg_catalog from public;
-revoke all on all sequences in schema pg_catalog from public;
+revoke all on all tables in schema pg_catalog, information_schema from public;
+revoke all on all sequences in schema pg_catalog, information_schema from public;
 do $catalog_columns$
 declare
   column_acl record;
@@ -32,7 +32,8 @@ begin
     select c.oid::regclass as relation_name, a.attname
     from pg_attribute a
     join pg_class c on c.oid = a.attrelid
-    where c.relnamespace = 'pg_catalog'::regnamespace and a.attnum <> 0 and not a.attisdropped
+    where c.relnamespace in ('pg_catalog'::regnamespace, 'information_schema'::regnamespace)
+      and a.attnum <> 0 and not a.attisdropped
       and exists (select 1 from aclexplode(a.attacl) acl where acl.grantee = 0)
   loop
     execute format('revoke all (%I) on table %s from public',
