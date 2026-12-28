@@ -2,8 +2,9 @@
 
 import { validateFieldSubmission } from "../field-submissions.ts";
 import {
-  mapNormalizedPdfFields,
+  mapCheckedPdfFields,
   readPdfFieldSetForReview,
+  type ReadPdfFieldSet,
 } from "./field-coordinates.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import { hasSigningGlyph, lookupSigningGlyph } from "./signing-glyphs.ts";
@@ -15,12 +16,12 @@ const margin = 4;
 const maximumSlotBytes = pdfProcessingLimits.sealedBytesPerArtifact;
 
 type MappedField = Extract<
-  ReturnType<typeof mapNormalizedPdfFields>,
+  ReturnType<typeof mapCheckedPdfFields>,
   { success: true }
 >["fields"][number];
 type FailureCode =
   | Extract<
-      ReturnType<typeof mapNormalizedPdfFields>,
+      ReturnType<typeof mapCheckedPdfFields>,
       { success: false }
     >["code"]
   | Extract<
@@ -62,10 +63,11 @@ function fits(field: MappedField, width: number) {
 function checkedLayout(
   normalized: unknown,
   review: unknown,
-  signal?: AbortSignal,
+  signal: AbortSignal | undefined,
+  readFieldSet: ReadPdfFieldSet,
 ) {
   if (signal?.aborted) return failure("processing_unavailable");
-  const layout = mapNormalizedPdfFields(normalized, review);
+  const layout = mapCheckedPdfFields(readFieldSet(normalized, review));
   if (!layout.success) return layout;
   for (const field of layout.fields) {
     if (!fits(field, minimumWidths[field.kind])) {
@@ -81,7 +83,21 @@ export function preflightSigningMarkLayout(
   review: unknown,
   signal?: AbortSignal,
 ) {
-  const layout = checkedLayout(normalized, review, signal);
+  return preflightCheckedSigningMarkLayout(
+    normalized,
+    review,
+    signal,
+    readPdfFieldSetForReview,
+  );
+}
+
+export function preflightCheckedSigningMarkLayout(
+  normalized: unknown,
+  review: unknown,
+  signal: AbortSignal | undefined,
+  readFieldSet: ReadPdfFieldSet,
+) {
+  const layout = checkedLayout(normalized, review, signal, readFieldSet);
   return layout.success ? Object.freeze({ success: true as const }) : layout;
 }
 
@@ -177,20 +193,27 @@ function paintText({ bytes, rowBytes }: Stencil, value: string) {
 }
 
 /** Build one exact private projection for a trusted current signer assignment. */
-export function buildSigningMarkStencils({
-  normalized,
-  review,
-  assignment,
-  draft,
-  maxMaskBytes = pdfProcessingLimits.bytesPerSet,
-  signal,
-}: MarkRequest) {
+export function buildSigningMarkStencils(request: MarkRequest) {
+  return buildCheckedSigningMarkStencils(request, readPdfFieldSetForReview);
+}
+
+export function buildCheckedSigningMarkStencils(
+  {
+    normalized,
+    review,
+    assignment,
+    draft,
+    maxMaskBytes = pdfProcessingLimits.bytesPerSet,
+    signal,
+  }: MarkRequest,
+  readFieldSet: ReadPdfFieldSet,
+) {
   const stencils: Stencil[] = [];
   let released = false;
   try {
-    const layout = checkedLayout(normalized, review, signal);
+    const layout = checkedLayout(normalized, review, signal, readFieldSet);
     if (!layout.success) return layout;
-    const checked = readPdfFieldSetForReview(normalized, review);
+    const checked = readFieldSet(normalized, review);
     if (!checked?.reviewScope) return failure("review_mismatch");
     const validated = validateFieldSubmission(
       { ...checked.reviewScope, plan: checked.review.plan },
@@ -200,7 +223,7 @@ export function buildSigningMarkStencils({
     if (signal?.aborted) return failure("processing_unavailable");
     if (!validated.success) return failure(validated.code);
     // Snapshotting decoded entries may run caller code on a non-plain input.
-    if (!readPdfFieldSetForReview(normalized, review)) {
+    if (!readFieldSet(normalized, review)) {
       return failure("review_mismatch");
     }
     if (!Number.isSafeInteger(maxMaskBytes) || maxMaskBytes < 0) {
@@ -268,7 +291,7 @@ export function buildSigningMarkStencils({
     }
     if (signal?.aborted) return failure("processing_unavailable");
 
-    if (!readPdfFieldSetForReview(normalized, review)) {
+    if (!readFieldSet(normalized, review)) {
       return failure("review_mismatch");
     }
     const result = Object.freeze({

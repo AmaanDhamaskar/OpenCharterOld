@@ -29,14 +29,30 @@ import {
   readNormalizedPdfSetForReview,
 } from "./normalized-freeze.ts";
 import { pdfGeometryPixelsPerSet } from "./page-geometry.ts";
-import { openReviewRenditionSet } from "./review-rendition-set.ts";
-import { createReviewRenditionJob } from "./review-rendition.ts";
-import { buildSigningMarkStencils } from "./signing-mark-stencils.ts";
+import {
+  createReviewRenditionSetAccess,
+  openSealedReviewRenditionSet,
+  type OpenReviewedSlot,
+} from "./review-rendition-set.ts";
+import {
+  createReviewRenditionJob,
+  createReviewRenditionOpener,
+} from "./review-rendition.ts";
+import {
+  buildSigningMarkStencils,
+  preflightSigningMarkLayout,
+} from "./signing-mark-stencils.ts";
 import { admitPdfSourceSet } from "./source-admission.ts";
 import {
   openStandardReviewRendition,
   readStandardReviewRendition,
 } from "./standard-review-rendition.ts";
+import {
+  buildStandardReopenedSigningMarkStencils,
+  mapStandardReopenedPdfFields,
+  openStandardReviewRenditionSet,
+  preflightStandardReopenedSigningMarkLayout,
+} from "./standard-review-rendition-set.ts";
 
 const require = createRequire(import.meta.url);
 const writer: typeof CantooPdfLib = require("@cantoo/pdf-lib");
@@ -274,6 +290,20 @@ describe.each([
     mode === "sealed" ? openSealedReviewRendition : openStandardReviewRendition;
   const read =
     mode === "sealed" ? readSealedReviewRendition : readStandardReviewRendition;
+  const openSet =
+    mode === "sealed"
+      ? openSealedReviewRenditionSet
+      : openStandardReviewRenditionSet;
+  const mapReopened =
+    mode === "sealed" ? mapNormalizedPdfFields : mapStandardReopenedPdfFields;
+  const buildReopened =
+    mode === "sealed"
+      ? buildSigningMarkStencils
+      : buildStandardReopenedSigningMarkStencils;
+  const preflightReopened =
+    mode === "sealed"
+      ? preflightSigningMarkLayout
+      : preflightStandardReopenedSigningMarkLayout;
   const secret = mode === "sealed" ? passphrase : key;
   const job = (signal = new AbortController().signal) =>
     createReviewRenditionJob(mode, signal);
@@ -293,7 +323,7 @@ describe.each([
     expectedSlots: reviewed.inputs.map(({ expected }) => expected),
     signal,
   });
-  const openFromStore: Parameters<typeof openReviewRenditionSet>[2] = (
+  const openFromStore: OpenReviewedSlot = (
     { documentSlot },
     openSlot,
   ) => {
@@ -303,24 +333,29 @@ describe.each([
 
   it("maps the complete set and builds the same private stencils", async () => {
     const controller = new AbortController();
-    const reopened = await openReviewRenditionSet(
-      open,
-      setInput(controller.signal),
-      openFromStore,
-    );
+    const reopened = await openSet(setInput(controller.signal), openFromStore);
     const original = mapNormalizedPdfFields(
       reviewed.normalized,
       reviewed.review,
     );
     expect(original.success).toBe(true);
-    expect(mapNormalizedPdfFields(reopened, reviewed.review)).toEqual(original);
+    expect(mapReopened(reopened, reviewed.review)).toEqual(original);
+    expect(preflightReopened(reopened, reviewed.review)).toEqual({
+      success: true,
+    });
+    const otherMap =
+      mode === "sealed" ? mapStandardReopenedPdfFields : mapNormalizedPdfFields;
+    expect(otherMap(reopened, reviewed.review)).toEqual({
+      success: false,
+      code: "review_mismatch",
+    });
     expect(Object.keys(reopened)).toEqual([]);
-    expect(mapNormalizedPdfFields({ ...reopened }, reviewed.review)).toEqual({
+    expect(mapReopened({ ...reopened }, reviewed.review)).toEqual({
       success: false,
       code: "review_mismatch",
     });
     expect(
-      mapNormalizedPdfFields(reopened, structuredClone(reviewed.review)),
+      mapReopened(reopened, structuredClone(reviewed.review)),
     ).toEqual({ success: false, code: "review_mismatch" });
 
     if (purpose === "secure-send") {
@@ -347,9 +382,9 @@ describe.each([
         success: true,
         stencils: [{ fieldId, documentIndex: 0 }],
       });
-      expect(
-        buildSigningMarkStencils({ ...request, normalized: reopened }),
-      ).toEqual(stencils);
+      expect(buildReopened({ ...request, normalized: reopened })).toEqual(
+        stencils,
+      );
 
       const otherScope = { companyId, envelopeId, reviewRevisionId: id(450) };
       const otherAssignment = { ...otherScope, recipientId };
@@ -368,13 +403,13 @@ describe.each([
         assignment: otherAssignment,
         draft: otherDraft,
       };
-      expect(buildSigningMarkStencils(substituted)).toEqual({
+      expect(buildReopened(substituted)).toEqual({
         success: false,
         code: "invalid_assignment",
       });
     }
     controller.abort();
-    expect(mapNormalizedPdfFields(reopened, reviewed.review)).toEqual({
+    expect(mapReopened(reopened, reviewed.review)).toEqual({
       success: false,
       code: "review_mismatch",
     });
@@ -396,7 +431,7 @@ describe.each([
       [first, { ...second, pageCount: second.pageCount - 1 }],
     ]) {
       await expect(
-        openReviewRenditionSet(open, { ...input, expectedSlots }, load),
+        openSet({ ...input, expectedSlots }, load),
       ).rejects.toMatchObject(invalid);
     }
     for (const changed of [
@@ -406,8 +441,7 @@ describe.each([
       { reviewRevisionNumber: input.scope.reviewRevisionNumber + 1 },
     ]) {
       await expect(
-        openReviewRenditionSet(
-          open,
+        openSet(
           { ...input, scope: { ...input.scope, ...changed } },
           load,
         ),
@@ -419,8 +453,7 @@ describe.each([
   it("requires each live one-shot receipt and keeps partial results private", async () => {
     let firstReceipt: object | undefined;
     const foreign = await open(job(), input(), secret);
-    const rejected = openReviewRenditionSet(
-      open,
+    const rejected = openSet(
       setInput(),
       async (slot, openSlot, signal) => {
         if (slot.documentSlot === 2) return foreign;
@@ -433,23 +466,54 @@ describe.each([
     );
     await expect(rejected).rejects.toMatchObject(invalid);
     expect(firstReceipt).toBeDefined();
-    expect(mapNormalizedPdfFields(firstReceipt, reviewed.review)).toEqual({
+    expect(mapReopened(firstReceipt, reviewed.review)).toEqual({
       success: false,
       code: "review_mismatch",
     });
     await expect(
-      openReviewRenditionSet(open, setInput(), async (...args) => {
+      openSet(setInput(), async (...args) => {
         const receipt = await openFromStore(...args);
         assert(receipt && typeof receipt === "object");
         return { ...receipt };
       }),
     ).rejects.toMatchObject(invalid);
     await expect(
-      openReviewRenditionSet(open, setInput(), async (...args) => {
+      openSet(setInput(), async (...args) => {
         await openFromStore(...args);
         return openFromStore(...args);
       }),
     ).rejects.toMatchObject(invalid);
+  });
+
+  it("rejects an injected T144 opener and its separately completed set", async () => {
+    const injected = createReviewRenditionOpener(mode, (_frame, slot) =>
+      reviewed.plaintexts[slot.documentSlot - 1].slice(),
+    );
+    const synthetic = createReviewRenditionSetAccess(
+      mode,
+      injected.open,
+      injected.read,
+    );
+    const handle = await synthetic.openSet(setInput(), openFromStore);
+    expect(synthetic.readForReview(handle, reviewed.review)).toBeDefined();
+    expect(mapReopened(handle, reviewed.review)).toEqual({
+      success: false,
+      code: "review_mismatch",
+    });
+    const { companyId, envelopeId, reviewRevisionId } = reviewed.context;
+    expect(
+      buildReopened({
+        normalized: handle,
+        review: reviewed.review,
+        assignment: {
+          companyId,
+          envelopeId,
+          reviewRevisionId,
+          recipientId: reviewed.review.plan.recipients[0].id,
+        },
+        draft: {},
+      }),
+    ).toEqual({ success: false, code: "review_mismatch" });
   });
 
   it("rechecks the original plan during opening and grants on every use", async () => {
@@ -460,22 +524,18 @@ describe.each([
     });
     try {
       await expect(
-        openReviewRenditionSet(open, setInput(), load),
+        openSet(setInput(), load),
       ).rejects.toMatchObject(invalid);
       expect(load).toHaveBeenCalledTimes(1);
     } finally {
       reviewed.review.plan.documents.reverse();
     }
 
-    const reopened = await openReviewRenditionSet(
-      open,
-      setInput(),
-      openFromStore,
-    );
+    const reopened = await openSet(setInput(), openFromStore);
     const originalGrants = reviewed.review.grants;
     try {
       reviewed.review.grants = [...originalGrants].reverse();
-      expect(mapNormalizedPdfFields(reopened, reviewed.review)).toEqual({
+      expect(mapReopened(reopened, reviewed.review)).toEqual({
         success: false,
         code: "review_mismatch",
       });
@@ -492,7 +552,7 @@ describe.each([
       return receipt;
     });
     await expect(
-      openReviewRenditionSet(open, setInput(controller.signal), load),
+      openSet(setInput(controller.signal), load),
     ).rejects.toHaveProperty("code", "processing_unavailable");
     expect(load).toHaveBeenCalledTimes(1);
   });
@@ -510,8 +570,7 @@ describe.each([
       { remainingSetPixels: 2 },
     ]) {
       await expect(
-        openReviewRenditionSet(
-          open,
+        openSet(
           { ...input, budget: { ...budget, ...limits } },
           load,
         ),
@@ -520,8 +579,7 @@ describe.each([
     expect(load).not.toHaveBeenCalled();
     const pixels = 321 * 326;
     await expect(
-      openReviewRenditionSet(
-        open,
+      openSet(
         {
           ...input,
           budget: { ...budget, remainingSetPixels: pixels * 3 - 1 },
@@ -778,7 +836,7 @@ describe.each([
     ).rejects.toMatchObject(invalid);
     for (const observed of [alternative.observed, pinned.observed]) {
       await expect(
-        openReviewRenditionSet(open, setInput(), (_slot, openSlot) => {
+        openSet(setInput(), (_slot, openSlot) => {
           return openSlot(observed, alternative.frame, secret);
         }),
       ).rejects.toMatchObject(invalid);

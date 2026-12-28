@@ -2,19 +2,23 @@
 
 import { checkDocumentGrants } from "../document-grants.ts";
 import { recordData } from "../sealed/browser-data.ts";
+import {
+  openSealedReviewRendition,
+  readSealedReviewRendition,
+} from "../sealed/review-rendition.ts";
 import { matchReviewedPdfSet, pdfProcessingLimits } from "./limits.ts";
 import { PdfNormalizedReopenError } from "./normalized-reopen.ts";
 import { pdfGeometryPixelsPerSet } from "./page-geometry.ts";
 import {
   createReviewRenditionJob,
   parseReviewRenditionBudget,
-  readReviewRenditionLane,
   readReviewRenditionSlot,
   requireActiveRendition,
   ReviewRenditionError,
   reviewRenditionFrameOverhead,
   reviewRenditionScopeSchema,
   type OpenReviewRendition,
+  type ReadReviewRendition,
 } from "./review-rendition.ts";
 
 type Slot = ReturnType<typeof readReviewRenditionSlot>;
@@ -36,7 +40,7 @@ type SetBinding = Readonly<{
     documents: readonly Measurement[];
   }>;
 }>;
-type OpenSetInput = Readonly<{
+export type OpenSetInput = Readonly<{
   review: unknown;
   scope: unknown;
   expectedSlots: unknown;
@@ -48,7 +52,7 @@ type OpenSlot = (
   frame: unknown,
   secret: unknown,
 ) => Promise<object>;
-type OpenReviewedSlot = (
+export type OpenReviewedSlot = (
   expected: Slot,
   openSlot: OpenSlot,
   signal: AbortSignal,
@@ -59,7 +63,6 @@ const setBudget = Object.freeze({
   remainingSetPages: pdfProcessingLimits.pagesPerSet,
   remainingSetPixels: pdfGeometryPixelsPerSet,
 });
-const reopenedSets = new WeakMap<object, SetBinding>();
 
 function requireReview(review: unknown, state?: string): CheckedReview {
   const checked = checkDocumentGrants(review);
@@ -118,28 +121,6 @@ function snapshotMeasurement(slot: Slot, result: Opened) {
   });
 }
 
-/** Resolve a complete set only for the original, still-current checked review. */
-export function readReopenedPdfSetForReview(input: unknown, review: unknown) {
-  const binding =
-    input !== null && typeof input === "object"
-      ? reopenedSets.get(input)
-      : undefined;
-  if (!binding || binding.review !== review || binding.signal.aborted) {
-    return undefined;
-  }
-  try {
-    const current = requireReview(review, binding.reviewState);
-    requireActiveRendition(binding.signal);
-    return {
-      normalized: binding.normalized,
-      review: current,
-      reviewScope: binding.reviewScope,
-    };
-  } catch {
-    return undefined;
-  }
-}
-
 function checkSlots(
   slots: readonly Slot[],
   scope: ReturnType<typeof reviewRenditionScopeSchema.parse>,
@@ -169,142 +150,183 @@ function checkSlots(
   }
 }
 
-/** Open in review order and register only after every exact slot succeeds. */
-export async function openReviewRenditionSet(
+/**
+ * Give each lane a private registry. Only its own consumers can read handles
+ * from it, even if a different adapter produces an identically shaped result.
+ */
+export function createReviewRenditionSetAccess(
+  mode: Slot["mode"],
   open: OpenReviewRendition,
-  {
-    review,
-    scope: expectedScope,
-    expectedSlots,
-    budget = setBudget,
-    signal,
-  }: OpenSetInput,
-  openReviewedSlot: OpenReviewedSlot,
+  read: ReadReviewRendition,
 ) {
-  const lane = readReviewRenditionLane(open);
-  if (!lane) throw new ReviewRenditionError("verification_failed");
-  const { mode, read } = lane;
-  const job = createReviewRenditionJob(mode, signal);
-  try {
-    const checked = requireReview(review);
-    const reviewState = JSON.stringify(checked);
-    const scope = reviewRenditionScopeSchema.parse(
-      recordData(expectedScope, 6),
-    );
-    const slots = readSlots(expectedSlots, checked.plan.documents.length);
-    if (scope.mode !== mode || scope.purpose !== checked.plan.purpose) {
-      throw new ReviewRenditionError("verification_failed");
-    }
-    checkSlots(slots, scope);
+  const reopenedSets = new WeakMap<object, SetBinding>();
 
-    const limits = parseReviewRenditionBudget(budget);
-    if (!limits.success) throw new ReviewRenditionError("processing_limit");
-    const remaining = limits.data;
-    const stage = "normalized" as const;
-    const projected = matchReviewedPdfSet(
-      {
-        mode,
-        stage,
-        documents: slots.map((slot) => ({
-          documentId: slot.documentId,
-          documentVersionId: slot.documentVersionId,
-          pageCount: slot.pageCount,
-          byteLength: slot.frameByteLength - reviewRenditionFrameOverhead,
-        })),
-      },
-      checked,
-    );
-    if (!projected.success) {
-      throw new ReviewRenditionError(
-        projected.code === "processing_limit"
-          ? "processing_limit"
-          : "verification_failed",
-      );
+  /** Resolve a complete set only for the original, still-current checked review. */
+  function readForReview(input: unknown, review: unknown) {
+    const binding =
+      input !== null && typeof input === "object"
+        ? reopenedSets.get(input)
+        : undefined;
+    if (!binding || binding.review !== review || binding.signal.aborted) {
+      return undefined;
     }
-    if (
-      projected.totalBytes > remaining.remainingSetBytes ||
-      projected.totalPages > remaining.remainingSetPages ||
-      projected.totalPages > remaining.remainingSetPixels
-    ) {
-      throw new ReviewRenditionError("processing_limit");
-    }
-
-    const documents = [];
-    for (const slot of slots) {
-      requireReview(review, reviewState);
-      requireActiveRendition(signal);
-      if (slot.pageCount > remaining.remainingSetPixels) {
-        throw new ReviewRenditionError("processing_limit");
-      }
-      const slotBudget = Object.freeze({ ...remaining });
-      const receipt = Object.freeze({});
-      const opened: { result?: Opened } = {};
-      let available = true;
-      const openSlot: OpenSlot = async (observed, frame, secret) => {
-        if (!available) throw new ReviewRenditionError("verification_failed");
-        available = false;
-        requireReview(review, reviewState);
-        opened.result = await open(
-          job,
-          { expected: slot, observed, frame, budget: slotBudget },
-          secret,
-        );
-        return receipt;
+    try {
+      const current = requireReview(review, binding.reviewState);
+      requireActiveRendition(binding.signal);
+      return {
+        normalized: binding.normalized,
+        review: current,
+        reviewScope: binding.reviewScope,
       };
-      let result: unknown;
-      try {
-        result = await openReviewedSlot(slot, openSlot, signal);
-      } finally {
-        available = false;
-      }
-      requireReview(review, reviewState);
-      requireActiveRendition(signal);
-      const measured = opened.result;
-      const attested = read(job, measured);
-      if (
-        result !== receipt ||
-        !measured ||
-        !attested ||
-        JSON.stringify(attested) !== JSON.stringify(slot)
-      ) {
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Open in review order and register only after every exact slot succeeds. */
+  async function openSet(
+    {
+      review,
+      scope: expectedScope,
+      expectedSlots,
+      budget = setBudget,
+      signal,
+    }: OpenSetInput,
+    openReviewedSlot: OpenReviewedSlot,
+  ) {
+    const job = createReviewRenditionJob(mode, signal);
+    try {
+      const checked = requireReview(review);
+      const reviewState = JSON.stringify(checked);
+      const scope = reviewRenditionScopeSchema.parse(
+        recordData(expectedScope, 6),
+      );
+      const slots = readSlots(expectedSlots, checked.plan.documents.length);
+      if (scope.mode !== mode || scope.purpose !== checked.plan.purpose) {
         throw new ReviewRenditionError("verification_failed");
       }
+      checkSlots(slots, scope);
 
-      remaining.remainingSetBytes -= measured.byteLength;
-      remaining.remainingSetPages -= measured.pageCount;
-      remaining.remainingSetPixels -= measured.pixels;
-      documents.push(snapshotMeasurement(slot, measured));
-    }
-
-    const { companyId, envelopeId, reviewRevisionId } = scope;
-    const handle = Object.freeze({});
-    reopenedSets.set(
-      handle,
-      Object.freeze({
-        signal,
-        review,
-        reviewState,
-        reviewScope: Object.freeze({
-          companyId,
-          envelopeId,
-          reviewRevisionId,
-        }),
-        normalized: Object.freeze({
+      const limits = parseReviewRenditionBudget(budget);
+      if (!limits.success) throw new ReviewRenditionError("processing_limit");
+      const remaining = limits.data;
+      const stage = "normalized" as const;
+      const projected = matchReviewedPdfSet(
+        {
           mode,
           stage,
-          documents: Object.freeze(documents),
+          documents: slots.map((slot) => ({
+            documentId: slot.documentId,
+            documentVersionId: slot.documentVersionId,
+            pageCount: slot.pageCount,
+            byteLength: slot.frameByteLength - reviewRenditionFrameOverhead,
+          })),
+        },
+        checked,
+      );
+      if (!projected.success) {
+        throw new ReviewRenditionError(
+          projected.code === "processing_limit"
+            ? "processing_limit"
+            : "verification_failed",
+        );
+      }
+      if (
+        projected.totalBytes > remaining.remainingSetBytes ||
+        projected.totalPages > remaining.remainingSetPages ||
+        projected.totalPages > remaining.remainingSetPixels
+      ) {
+        throw new ReviewRenditionError("processing_limit");
+      }
+
+      const documents = [];
+      for (const slot of slots) {
+        requireReview(review, reviewState);
+        requireActiveRendition(signal);
+        if (slot.pageCount > remaining.remainingSetPixels) {
+          throw new ReviewRenditionError("processing_limit");
+        }
+        const slotBudget = Object.freeze({ ...remaining });
+        const receipt = Object.freeze({});
+        const opened: { result?: Opened } = {};
+        let available = true;
+        const openSlot: OpenSlot = async (observed, frame, secret) => {
+          if (!available) throw new ReviewRenditionError("verification_failed");
+          available = false;
+          requireReview(review, reviewState);
+          opened.result = await open(
+            job,
+            { expected: slot, observed, frame, budget: slotBudget },
+            secret,
+          );
+          return receipt;
+        };
+        let result: unknown;
+        try {
+          result = await openReviewedSlot(slot, openSlot, signal);
+        } finally {
+          available = false;
+        }
+        requireReview(review, reviewState);
+        requireActiveRendition(signal);
+        const measured = opened.result;
+        const attested = read(job, measured);
+        if (
+          result !== receipt ||
+          !measured ||
+          !attested ||
+          JSON.stringify(attested) !== JSON.stringify(slot)
+        ) {
+          throw new ReviewRenditionError("verification_failed");
+        }
+
+        remaining.remainingSetBytes -= measured.byteLength;
+        remaining.remainingSetPages -= measured.pageCount;
+        remaining.remainingSetPixels -= measured.pixels;
+        documents.push(snapshotMeasurement(slot, measured));
+      }
+
+      const { companyId, envelopeId, reviewRevisionId } = scope;
+      const handle = Object.freeze({});
+      reopenedSets.set(
+        handle,
+        Object.freeze({
+          signal,
+          review,
+          reviewState,
+          reviewScope: Object.freeze({
+            companyId,
+            envelopeId,
+            reviewRevisionId,
+          }),
+          normalized: Object.freeze({
+            mode,
+            stage,
+            documents: Object.freeze(documents),
+          }),
         }),
-      }),
-    );
-    return handle;
-  } catch (error) {
-    requireActiveRendition(signal);
-    if (
-      error instanceof ReviewRenditionError ||
-      error instanceof PdfNormalizedReopenError
-    ) {
-      throw error;
+      );
+      return handle;
+    } catch (error) {
+      requireActiveRendition(signal);
+      if (
+        error instanceof ReviewRenditionError ||
+        error instanceof PdfNormalizedReopenError
+      ) {
+        throw error;
+      }
+      throw new ReviewRenditionError("verification_failed");
     }
-    throw new ReviewRenditionError("verification_failed");
   }
+
+  return { openSet, readForReview };
 }
+
+export const {
+  openSet: openSealedReviewRenditionSet,
+  readForReview: readSealedReopenedPdfSetForReview,
+} = createReviewRenditionSetAccess(
+  "sealed",
+  openSealedReviewRendition,
+  readSealedReviewRendition,
+);

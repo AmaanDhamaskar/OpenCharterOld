@@ -3,19 +3,20 @@
 import { envelopePlanLimits, type EnvelopePlan } from "../envelope-plan.ts";
 import { matchReviewedPdfSet } from "./limits.ts";
 import { readNormalizedPdfSetForReview } from "./normalized-freeze.ts";
-import { readReopenedPdfSetForReview } from "./review-rendition-set.ts";
+import { readSealedReopenedPdfSetForReview } from "./review-rendition-set.ts";
 
 type Field = EnvelopePlan["fields"][number];
 export function readPdfFieldSetForReview(input: unknown, review: unknown) {
   return (
     readNormalizedPdfSetForReview(input, review) ??
-    readReopenedPdfSetForReview(input, review)
+    readSealedReopenedPdfSetForReview(input, review)
   );
 }
 
-type Page = NonNullable<
-  ReturnType<typeof readPdfFieldSetForReview>
->["normalized"]["documents"][number]["pages"][number];
+export type ReadPdfFieldSet = typeof readPdfFieldSetForReview;
+type CheckedSet = ReturnType<ReadPdfFieldSet>;
+type Page =
+  NonNullable<CheckedSet>["normalized"]["documents"][number]["pages"][number];
 
 const planScale = BigInt(envelopePlanLimits.pageUnits);
 const unitsPerPoint = 1_000_000n * planScale;
@@ -106,7 +107,10 @@ export function mapNormalizedPdfFields(
   normalizedInput: unknown,
   review: unknown,
 ) {
-  const checked = readPdfFieldSetForReview(normalizedInput, review);
+  return mapCheckedPdfFields(readPdfFieldSetForReview(normalizedInput, review));
+}
+
+export function mapCheckedPdfFields(checked: CheckedSet) {
   if (!checked) {
     return failure("review_mismatch");
   }

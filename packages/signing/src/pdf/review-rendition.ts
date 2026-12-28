@@ -92,10 +92,10 @@ export type OpenReviewRendition = (
   secret: unknown,
 ) => Promise<Opened>;
 
-type Lane = Readonly<{
-  mode: Mode;
-  read: (job: Job, result: unknown) => Slot<Mode> | undefined;
-}>;
+export type ReadReviewRendition = (
+  job: Job,
+  result: unknown,
+) => Slot<Mode> | undefined;
 
 export class ReviewRenditionError extends Error {
   readonly code: PdfNormalizedReopenError["code"];
@@ -107,11 +107,6 @@ export class ReviewRenditionError extends Error {
   }
 }
 const jobs = new WeakSet<Job>();
-const lanes = new WeakMap<OpenReviewRendition, Lane>();
-
-export function readReviewRenditionLane(open: OpenReviewRendition) {
-  return lanes.get(open);
-}
 
 export function parseReviewRenditionBudget(input: unknown) {
   return budgetSchema.safeParse(recordData(input, 3));
@@ -259,6 +254,5 @@ export function createReviewRenditionOpener<M extends Mode>(
       : undefined;
   }
 
-  lanes.set(open, Object.freeze({ mode, read }));
   return { open, read };
 }

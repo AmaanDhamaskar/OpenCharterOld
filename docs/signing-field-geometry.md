@@ -6,8 +6,9 @@ complete [T84 normalized set](signing-normalized.md) and the original checked
 review. T84 supplies the actual generation-zero page object and exact upright
 box edges in millionths of a point after reopening the serialized PDF.
 Normalization binds the set to the original review and its validated
-contents. The same mapper also accepts the complete authenticated set
-reopened from persistence by [T145](tasks/M4/M4-T145-signing-rendition-fields.md).
+contents. [T145](tasks/M4/M4-T145-signing-rendition-fields.md) applies that
+coordinate computation to the complete authenticated set reopened from
+persistence.
 A changed review, copied set or cancelled job fails the binding.
 
 The mapper rechecks the document grants and [T14 placement rules](signing-placement.md).
@@ -19,10 +20,11 @@ standard secure-send set returns an empty field list.
 
 ## Reopen the complete reviewed set
 
-Call the internal `openReviewRenditionSet` with the fixed
-[T144 lane opener](signing-normalized.md#open-one-pinned-rendition),
-the original checked T16 review, its independently resolved scope and the
-ordered T71 rendition expectations. The private service verifies the
+Call `openStandardReviewRenditionSet` inside the private worker or
+`openSealedReviewRenditionSet` inside the authorized browser. Each uses its
+fixed [T144 lane opener](signing-normalized.md#open-one-pinned-rendition).
+Supply the original checked T16 review, its independently resolved scope
+and the ordered T71 rendition expectations. The private service verifies the
 complete original and rendition pairs with [T71](signing-reviewed-pdfs.md#required-check-before-use)
 and verifies [T79](signing-review-commitment.md#complete-immutable-review)
 against the stored commitment. Use the plan and grants from that check
@@ -43,10 +45,14 @@ It returns an opaque receipt for that slot. T144 authenticates and measures
 the exact expected artifact. A substituted receipt, copied result, wrong
 order, budget failure or cancellation discards the operation.
 
-Only a completed set receives a mapping handle. Its separate private
+Only a completed set receives a mapping handle. Its lane's private
 registration retains frozen measured geometry and the original review
-binding. It keeps the company, envelope and revision GUID for T134 so a
-draft and assignment from another revision fail even when field IDs match.
+binding. Use `mapStandardReopenedPdfFields` and
+`buildStandardReopenedSigningMarkStencils` in the worker. The existing
+`mapNormalizedPdfFields` and `buildSigningMarkStencils` accept the sealed
+handle in the browser. Both lanes keep the company, envelope and revision
+GUID for T134 so a draft and assignment from another revision fail even
+when field IDs match.
 Every use revalidates the plan and grants against the captured snapshot
 and checks the job's cancellation signal. The complete mapping is private
 to the processing lane. Apply the current recipient's grants before any
