@@ -282,15 +282,16 @@ bool denies_projection(std::string_view bytes)
     return !NativeProjection::open(projected.source, bytes, projection_scope(projected), running);
 }
 
-bool denies_with_changes(std::size_t start, std::size_t length, std::string_view data)
+bool denies_with_changes(
+    std::size_t start, std::size_t length, std::string_view data, Fixture const& fixture = projected)
 {
-    if (start == std::string_view::npos || start > projected.projection.size()) {
+    if (start == std::string_view::npos || start > fixture.projection.size()) {
         return false;
     }
-    std::string bytes(projected.projection);
+    std::string bytes(fixture.projection);
     bytes.replace(start, length, data);
     bytes.replace(12, 4, u32(static_cast<std::uint32_t>(bytes.size())));
-    return denies_projection(bytes);
+    return !NativeProjection::open(fixture.source, bytes, projection_scope(fixture), running);
 }
 
 bool exact_header_endings()
@@ -478,6 +479,61 @@ bool malformed_projection()
     return denies_with_changes(array_object + 9, 0, overwork);
 }
 
+bool agrees_with_native_values()
+{
+    auto scope = projection_scope(agreement);
+    if (!NativeLayout::open(agreement.source, agreement.layout, scope_for(agreement), running) ||
+        !NativeProjection::open(agreement.source, agreement.projection, scope, running)) {
+        return false;
+    }
+
+    auto scalar = [](Tag tag, std::string_view octets) {
+        return token(tag, static_cast<std::uint32_t>(octets.size())) + std::string(octets);
+    };
+    std::string const null(1, static_cast<char>(Tag::null_value));
+    auto box_entry = u32(4) + "Only" + null;
+    auto box = "Box" + token(Tag::dictionary, 1) + box_entry;
+    auto first = scalar(Tag::integer, "301");
+    auto second = scalar(Tag::integer, "302");
+    auto alias = token(Tag::reference, 15 << 16);
+    auto cycle = token(Tag::reference, 16 << 16);
+    auto final_value = scalar(Tag::integer, "998");
+    auto stream_array = "StreamCheck" + token(Tag::array, 2);
+    auto changes = std::array{
+        // Both IDs must match byte for byte.
+        std::pair{scalar(Tag::hex, {"\x01\xaf\xf0", 3}), scalar(Tag::hex, {"\x01\xaf\xf1", 3})},
+        std::pair{scalar(Tag::literal, {"ID\0\xff", 4}), scalar(Tag::literal, {"ID\0\xfe", 4})},
+        std::pair{scalar(Tag::literal, {"A\0\xff(B)", 6}), scalar(Tag::literal, {"A\0\xfe(B)", 6})},
+        std::pair{scalar(Tag::name, "/#\xff"), scalar(Tag::name, "/#\xfe")},
+        // Nested stream dictionary key and boolean changes preserve the stream shape.
+        std::pair{std::string("Inner\xff"), std::string("Inner\xfe")},
+        std::pair{stream_array + static_cast<char>(Tag::true_value),
+                  stream_array + static_cast<char>(Tag::false_value)},
+        std::pair{box, "Box" + token(Tag::dictionary, 0)},
+        std::pair{box, "Box" + token(Tag::dictionary, 2) + box_entry + u32(5) + "Extra" + null},
+        std::pair{first + second, second + first},
+        std::pair{first, scalar(Tag::real, "301.0")},
+        std::pair{scalar(Tag::integer, "+0009223372036854775807"),
+                  scalar(Tag::integer, "9223372036854775808")},
+        std::pair{scalar(Tag::integer, "-9223372036854775808"),
+                  scalar(Tag::integer, "-9223372036854775809")},
+        std::pair{scalar(Tag::real, "+000.123456789012345678901234567890"),
+                  scalar(Tag::real, "+000.123456789012345678901234567891")},
+        std::pair{"Cycle" + cycle, "Cycle" + token(Tag::reference, 14 << 16)},
+        std::pair{"Cycle" + cycle, "Cycle" + token(Tag::reference, 16 << 16 | 1)},
+        // Keep the sparse array count and replace either a null or a reference.
+        std::pair{alias + null + alias, alias + cycle + alias},
+        std::pair{alias + null + alias, null + null + alias},
+        std::pair{final_value, scalar(Tag::integer, "999")},
+    };
+    for (auto const& [original, changed] : changes) {
+        if (!denies_with_changes(agreement.projection.find(original), original.size(), changed, agreement)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool cancelled_projection()
 {
     auto scope = projection_scope(projected);
@@ -519,5 +575,5 @@ bool check_native_layout()
     return denies(root_warning, basic.layout) && denies(lazy_warning.source, lazy_warning.layout) &&
         scope_and_limits() && layout_mismatches() && xref_mismatches() && trailer_mismatches() && cancelled_open() &&
         exact_projection() && exact_header_endings() && exact_stream_span() &&
-        projection_scope_and_limits() && malformed_projection() && cancelled_projection();
+        projection_scope_and_limits() && malformed_projection() && agrees_with_native_values() && cancelled_projection();
 }
