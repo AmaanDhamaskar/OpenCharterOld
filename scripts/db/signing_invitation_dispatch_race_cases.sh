@@ -5,13 +5,15 @@ if ! {
   printf '%s\n' '\set VERBOSITY verbose'
   cat supabase/tests/signing_invitation_claims.sql || exit 1
   cat supabase/tests/isolated/signing_invitation_dispatch.sql || exit 1
+  cat supabase/tests/signing_invitation_settlement.sql || exit 1
+  cat supabase/tests/isolated/signing_invitation_settlement.sql || exit 1
 } | sql dispatch_commit_fixture >"$work/dispatch_commit_fixture.out" 2>&1; then
   sed -nE 's/^ERROR:  ([0-9A-Z]{5}): .*$/Invitation dispatch fixture SQLSTATE \1/p;
     s/^ERROR:  P0001: (Signing invitation claim assertion failed: [A-Za-z0-9 ,_-]+)$/\1/p' \
     "$work/dispatch_commit_fixture.out" >&2
-  fail 'The disposable invitation dispatch commit fixture failed.'
+  fail 'The disposable invitation dispatch and settlement commit fixtures failed.'
 fi
-echo 'Invitation dispatch required committed issuance and retained exact history under the populated role checks.'
+echo 'Invitation dispatch and settlement required prior commits and retained exact history under populated role checks.'
 
 stage_dispatch_issuance() {
   local scenario=$1 verifier=$2 company
@@ -113,3 +115,74 @@ SQL
 ) || fail 'Could not inspect the dispatch after revocation.'
 [[ "$revoked_state" == t ]] || fail 'Dispatch changed state or missed the live revocation test window.'
 echo 'Invitation dispatch rejected committed revocation after an observed wait on the invitation row.'
+
+# Settlement sees the marker only after its transaction finishes. A second
+# conclusive command waiting behind the winner must freshly see that outcome.
+settlement_company=$(race_company settlement-race)
+settlement_dispatch="md5('t148-race-dispatch')::uuid"
+sql settlement_setup >/dev/null 2>&1 <<SQL || fail 'Could not create the settlement race fixture.'
+$fixture
+select pg_temp.signing_claim_race_intent($settlement_company);
+SQL
+stage_dispatch_issuance settlement-race L
+
+settlement_args() {
+  local scenario=$1 outcome=$2 receipt=$3
+  printf "c.company_id, c.intent_operation_id, %s, c.worker_instance_id, c.fence, 1,
+    md5('t148-%s-command')::uuid, md5('t148-service')::uuid, '%s', md5('t148-%s-evidence')::uuid, %s" \
+    "$settlement_dispatch" "$scenario" "$outcome" "$scenario" "$receipt"
+}
+
+record_settlement() {
+  printf 'select opencharter_private.record_initial_signing_invitation_observation(%s)
+    from opencharter_private.signing_invitation_closures as c where c.company_id = %s;' "$1" "$settlement_company"
+}
+
+start_writer settlement_marker "$(record_dispatch settlement-race "$settlement_dispatch")" \
+  'Could not stage the marker for settlement.'
+start_closure_contender observation_after_marker "$(record_settlement "$(settlement_args unknown unknown null)")"
+wait_for_blocker observation_after_marker settlement_marker \
+  'PostgreSQL did not report the observation waiting behind the dispatch marker.'
+finish_closure_race observation_after_marker commit
+
+winner_receipt="md5('t148-winner-receipt')::uuid"
+winner_args=$(settlement_args winner accepted "$winner_receipt")
+loser_args=$(settlement_args loser accepted "md5('t148-loser-receipt')::uuid")
+start_writer settlement_winner "$(record_settlement "$winner_args")" \
+  'Could not stage the first conclusive observation.'
+start_closure_contender settlement_loser "
+do \$check\$
+declare
+  failure_message text;
+  failure_detail text;
+  failure_hint text;
+begin
+  perform opencharter_private.record_initial_signing_invitation_observation($loser_args)
+  from opencharter_private.signing_invitation_closures as c where c.company_id = $settlement_company;
+  raise exception 'Expected competing settlement to be rejected.';
+exception when unique_violation then
+  get stacked diagnostics failure_message = message_text,
+    failure_detail = pg_exception_detail, failure_hint = pg_exception_hint;
+  if failure_message <> 'Signing invitation observation identity already used'
+    or failure_detail <> '' or failure_hint <> '' then
+    raise exception 'Competing settlement returned unexpected diagnostics.';
+  end if;
+end;
+\$check\$;"
+wait_for_blocker settlement_loser settlement_winner \
+  'PostgreSQL did not report the second settlement waiting behind the conclusive observation.'
+finish_closure_race settlement_loser commit
+
+settlement_state=$(sql settlement_observer 2>/dev/null <<SQL
+select exists (
+  select 1 from opencharter_private.signing_invitation_closures as c
+  where c.company_id = $settlement_company
+    and opencharter_private.find_initial_signing_invitation_observation($winner_args) is not null
+    and opencharter_private.find_initial_signing_invitation_observation($loser_args) is null
+) and (select count(*) = 2 and count(*) filter (where handoff_receipt_id = $winner_receipt) = 1
+  from opencharter_private.signing_invitation_observations where company_id = $settlement_company
+) and (select count(*) = 3 from opencharter_private.signing_events where company_id = $settlement_company);
+SQL
+) || fail 'Could not inspect the competing settlement results.'
+[[ "$settlement_state" == t ]] || fail 'Settlement did not retain one receipt and the prior uncertainty.'
+echo 'Invitation settlement observed the committed marker and rejected a competing conclusive command after its lock wait.'
