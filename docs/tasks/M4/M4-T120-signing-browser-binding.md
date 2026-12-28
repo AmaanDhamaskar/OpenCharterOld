@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T120-signing-browser-binding |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T35, T36, T42, T88, T98, T109, T112, T113, T118 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #541. Specify continuation after a lost response, legacy denial, logout proofs and single broker dispatch.
 
 - changes_requested — Fix 1 assigned at 785aed2. Document exact proof lifetimes and rotation including continuation loss, deny new work on legacy invitations, clarify logout and eliminate retries. Check Origin behavior against Fetch.
+
+- in_review — PR #541 at 842788b. Hosted run 52366805572 passed. Independent review assigned. Round 2 covers retained continuation proofs, legacy work denial, logout, single dispatch and POST Origin protection.
