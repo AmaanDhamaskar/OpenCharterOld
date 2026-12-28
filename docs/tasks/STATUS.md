@@ -617,7 +617,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T140](M4/M4-T140-decode-seal-qualification.md) | Verify native qualification reports before comparing staged seal evidence | changes_requested | `task/M4-T140-decode-seal-qualification` | 1 | Fix 1 assigned at 49c394b. Fix 1. Use the pinned platform behavior to align name comparison with T25. Keep X.509 signature and chain checks and add the two regression cases. |
 | [M4-T141](M4/M4-T141-signing-invitation-eligibility.md) | Share the locked initial invitation eligibility check | todo | `task/M4-T141-signing-invitation-eligibility` | 0 | Share the checks across T129 and T142. Keep the race coverage current. |
 | [M4-T142](M4/M4-T142-signing-invitation-closure.md) | Close an initial invitation claim when its credential commits | todo | `task/M4-T142-signing-invitation-closure` | 0 | Close the T129 preparation path atomically. Activation still requires the private service and audit transaction. |
-| [M4-T143](M4/M4-T143-seal-report-interoperability.md) | Read native qualification evidence in the private TypeScript checker | todo | `task/M4-T143-seal-report-interoperability` | 0 | Use the T81 jobs for direct native-to-TypeScript interoperation before connecting the owner control process. |
+| [M4-T143](M4/M4-T143-seal-report-interoperability.md) | Read native qualification evidence in the private TypeScript checker | todo | `task/M4-T143-seal-report-interoperability` | 0 | Include the T140 equivalent distinguished names case in direct native interoperation. |
 
 ## Local verification environment
 
