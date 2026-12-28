@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T127-renderer-fact-frame |
 | Base | milestone/M4 |
 | Depends on | T29, T48, T61, T74, T76, T94, T114 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #523 at 06f1ce3. Hosted run 52275478741 passed. Independent review assigned. Check the full frame, binary64 geometry comparison and residual budgets before T128.
 
 - in_review — APPROVE. Hosted run 52275478741 passed. Round 1 approved. Complete bounded frame and millionths checked. T128 must match the actual binary64 endpoints.
+
+- done — PR #523 squash-merged at ea4537d. Round 1 approved. Complete bounded frame and millionths checked. T128 must match the actual binary64 endpoints.
