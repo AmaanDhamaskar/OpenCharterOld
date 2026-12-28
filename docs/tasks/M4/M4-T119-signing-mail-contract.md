@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #538 at f495e01. Hosted run 52337635495 passed. Independent review assigned. Check T13 scope and credential syntax and exact T98 transport projection. No live mail.
 
 - changes_requested — Round 1 on PR #538. Reject contradictory padded status lines and malformed callback evidence.
+
+- changes_requested — Fix 1 assigned at f495e01. Use descriptor-safe closed validation and realistic fixtures for the qualified pin. Treat unsupported relay-specific fields and ambiguous outcomes as unknown.
