@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T103-owner-decision-encoding |
 | Base | milestone/M4 |
 | Depends on | T23, T25, T37, T64 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Encode each exact owner authorization with reproducible canonical bytes and an independent certificate set vector. No private key operations.
 
 - in_review — PR #503 at e7d4689. Hosted run 52204873245 passed. Independent review assigned. Check scope and commitments for each owner action and the independent byte vectors. CMS qualification passed in 52204873242.
+
+- changes_requested — Round 1 on PR #503. Cover a reconciled inactive scope after active revocation and apply all T64 candidate gates to reactivation.
