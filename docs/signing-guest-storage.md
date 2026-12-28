@@ -10,6 +10,22 @@ codes, contact addresses, IP evidence, event payloads and document content outsi
 this table. The browser, PostgREST roles and `service_role` have no direct access.
 This migration adds no endpoint.
 
+The database also generates a random UUID, `issuance_id`, for each new invitation.
+The UUID and company identify one exact credential row throughout its lifecycle.
+Only issuance can set the ID. Consumption, supersession and revocation preserve
+it. Rows that predate this migration retain a null ID and cannot supply new
+delivery work. Their existing redemption and retirement rules still apply.
+
+A future delivery operation must bind the company and non-null issuance ID to
+the exact envelope, immutable review and assignment. Match the credential
+purpose explicitly and use `invitation.attempt_id IS NOT DISTINCT FROM work.attempt_id`
+to match an exact sealed attempt or the absence of an attempt. Recheck the
+authorization and eligibility under the delivery protocol's locks before use.
+Persist only the opaque reference in delivery work. Raw credentials and values
+derived from them, including the stored verifier, stay in the credential lane.
+The issuance ID grants no access to the credential or to content. The
+[private SQL failure boundary](signing-sql-privacy.md) still applies to writes.
+
 The tenant-qualified foreign key requires the assignment in the exact immutable
 envelope review, with matching envelope purpose, mode and recipient role. The
 credential purposes are:
