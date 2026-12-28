@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T120-signing-browser-binding |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T35, T36, T42, T88, T98, T109, T112, T113, T118 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Specify the browser verification lifecycle for signed and viewer requests, including T112 recovery, lost responses and replacement codes under the same-origin broker.
 
 - in_review — PR #541 at 785aed2. Hosted run 52358989056 passed. Independent review assigned. Check proposed ADR 0074 against T88, T98 and T109. Review issuance continuation and lost verification responses independently.
+
+- changes_requested — Round 1 on PR #541. Specify continuation after a lost response, legacy denial, logout proofs and single broker dispatch.
