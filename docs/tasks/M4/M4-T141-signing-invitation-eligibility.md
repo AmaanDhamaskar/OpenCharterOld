@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T141-signing-invitation-eligibility |
 | Base | milestone/M4 |
 | Depends on | T51, T56, T77, T87, T88, T95, T98, T124, T129, T132, T137 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Share the checks across T129 and T142. Keep the race coverage current.
+
+- in_progress — Extract the common T129 authority check at 05510. Exercise the updated lease race under the same locks.
