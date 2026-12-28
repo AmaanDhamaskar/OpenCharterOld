@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 1369f8d. Extend the directly related T129 test in scripts/db/signing_invitation_claim_race_cases.sh. Use fresh sessions, a live claim and deterministic blocking evidence. Preserve the existing expiry race.
 
 - in_review — PR #529 at 6289df0. Hosted run 52310034821 passed. Independent review assigned. Fix 1. Verify exact membership, Auth account and assignment lock retention from independent sessions.
+
+- in_review — APPROVE. Hosted run 52310034821 passed. Round 2 approved. Migration 05510 shares locked authority checks. Isolated sessions proved exact membership, Auth and assignment row retention.
