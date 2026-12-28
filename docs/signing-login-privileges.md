@@ -67,8 +67,10 @@ the installed ACLs so an unexpected grant cannot redefine the allowed set.
 - Within a reachable schema, check routines, table-like relations, sequences and individual
   columns. Include PUBLIC ACLs, table MAINTAIN and TRUNCATE, and sequence USAGE, SELECT and
   UPDATE. Reject grant options on these objects even where schema USAGE is absent. Table
-  and column checks operate independently of row-level security. The absence of schema USAGE
-  makes ordinary routine and relation ACLs in that schema unreachable for this gate.
+  and column checks operate independently of row-level security. The T102 inventory counts
+  only reachable relation privileges. This gate also rejects direct application relation,
+  sequence and column grants to any signing login in a schema it cannot reach. Ordinary
+  PUBLIC relation and routine grants require schema USAGE to confer access.
 - Permit `pg_catalog` access only to PostgreSQL 17 bootstrap or initdb object OIDs below 16384
   in that schema. The exceptions are routine EXECUTE and relation or column SELECT available
   to PUBLIC at initialization. Use `pg_init_privs` entries of type `i` and the standard function
@@ -115,9 +117,10 @@ Complete the platform compatibility and end-to-end checks before activation.
 
 The T102 network-free disposable runner retains the full original role proof. It then qualifies
 this checker in a separate rollback-only transaction with five synthetic LOGIN roles and no
-credentials. It checks the empty and installed command profiles, introduces one drift per
-savepoint, requires the checker's fixed rejection state, restores the valid profile and checks
-rollback. Run it via the existing verify workflow or the pinned local disposable image.
+credentials. It uses a minimal compatible catalog ACL profile in that transaction, including
+a standard PUBLIC routine and catalog metadata reads. It checks the empty and installed
+command profiles, introduces one drift per savepoint, requires the checker's fixed rejection
+state, restores the valid profile and checks rollback. Run it via the existing verify workflow or the pinned local disposable image.
 
 ~~~bash
 bash scripts/db/agent_run_authority_race.sh --signing-role-qualification

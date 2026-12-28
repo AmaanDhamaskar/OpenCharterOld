@@ -26,7 +26,8 @@ select set_config('opencharter.signing_login_acl_manifest', :'manifest', true) i
 SQL
   cat "$script_dir/login_acl.sql" || exit 1
   printf '\nrollback;\n'
-) 2>/dev/null | psql -X -q -w -v ON_ERROR_STOP=1 >/dev/null 2>&1; then
+) 2>/dev/null | psql -X -q -w -v ON_ERROR_STOP=1 2>/dev/null |
+    grep -Fx 'Signing login ACL checks complete.' >/dev/null; then
   fail
 fi
 echo 'Signing login ACL check passed.'

@@ -16,13 +16,31 @@ $fixture$;
 create role oc_t122_extra nologin noinherit;
 revoke connect on database template1 from public;
 revoke usage on schema public, information_schema from public;
-revoke execute on function lo_creat(integer), lo_create(oid),
-  lo_from_bytea(oid, bytea), lo_import(text), lo_import(text, oid) from public;
-
--- initdb installs this language extension in pg_catalog. Its C entry points
--- are outside the permitted catalog baseline, even on a vanilla cluster.
-revoke execute on function plpgsql_call_handler(), plpgsql_inline_handler(internal),
-  plpgsql_validator(oid) from public;
+-- Narrow the synthetic profile to known-compatible catalog privileges. This
+-- also removes PUBLIC execution on the initdb PL/pgSQL extension's handlers
+-- and the built-in large-object creation routines. Test both kinds of drift
+-- below. The disposable PostgreSQL installer session retains its own rights.
+revoke execute on all routines in schema pg_catalog from public;
+revoke all on all tables in schema pg_catalog from public;
+revoke all on all sequences in schema pg_catalog from public;
+do $catalog_columns$
+declare
+  column_acl record;
+begin
+  for column_acl in
+    select c.oid::regclass as relation_name, a.attname
+    from pg_attribute a
+    join pg_class c on c.oid = a.attrelid
+    where c.relnamespace = 'pg_catalog'::regnamespace and a.attnum > 0 and not a.attisdropped
+      and exists (select 1 from aclexplode(a.attacl) acl where acl.grantee = 0)
+  loop
+    execute format('revoke all (%I) on table %s from public',
+      column_acl.attname, column_acl.relation_name);
+  end loop;
+end;
+$catalog_columns$;
+grant execute on function pg_catalog.length(text) to public;
+grant select on table pg_catalog.pg_class, pg_catalog.pg_namespace to public;
 
 create schema oc_t122_commands;
 create schema oc_t122_test;
@@ -152,11 +170,21 @@ begin
         returns integer language sql return 1;
       revoke execute on function oc_t122_commands.default_arg(bytea) from public;
       grant execute on function oc_t122_commands.default_arg(bytea) to oc_t122_control;
+      revoke execute on function oc_t122_commands.control(bytea) from oc_t122_control;
       perform set_config('opencharter.signing_login_acl_manifest',
         jsonb_set(oc_t122_test.manifest(true), '{lanes,control,commands,0,name}', '"default_arg"')::text, true);
     when 36 then
       perform set_config('opencharter.signing_login_acl_manifest',
         jsonb_set(oc_t122_test.manifest(true), '{database}', '"wrong"')::text, true);
+    when 37 then
+      alter table oc_t122_commands.private_rows set schema oc_t122_test;
+      grant select on oc_t122_test.private_rows to oc_t122_guest;
+    when 38 then
+      alter sequence oc_t122_commands.private_sequence set schema oc_t122_test;
+      grant usage on sequence oc_t122_test.private_sequence to oc_t122_issuer;
+    when 39 then
+      alter table oc_t122_commands.private_rows set schema oc_t122_test;
+      grant update (marker) on oc_t122_test.private_rows to oc_t122_effect;
     else
       raise exception 'Invalid signing login ACL fixture case';
   end case;

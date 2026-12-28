@@ -149,6 +149,7 @@ begin
     phase := 'object-access';
     -- With ownership and memberships excluded, the only effective routine,
     -- relation or column ACL entries are the login's own entries and PUBLIC.
+    -- Reject direct relation and column grants even without schema USAGE.
     -- Compare pg_catalog grants to the initdb PUBLIC baseline object by object.
     if exists (
       with object_acls as (
@@ -179,7 +180,10 @@ begin
         and (
           acl.is_grantable
           or (
-            has_schema_privilege(login_role, n.oid, 'USAGE')
+            (
+              has_schema_privilege(login_role, n.oid, 'USAGE')
+              or (o.class_id = 'pg_class'::regclass and acl.grantee = login_role)
+            )
             and not (o.class_id = 'pg_proc'::regclass and o.object_id = any(lane_commands))
             and not (
               n.nspname = 'pg_catalog' and n.oid < first_normal_oid
@@ -240,3 +244,4 @@ exception
       using errcode = 'OC123', detail = 'Signing login ACL phase ' || phase || ' SQLSTATE ' || SQLSTATE;
 end;
 $signing_login_acl$;
+\echo Signing login ACL checks complete.
