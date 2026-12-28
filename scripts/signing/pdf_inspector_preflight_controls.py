@@ -8,10 +8,11 @@ import re
 import subprocess
 import sys
 from tempfile import TemporaryFile
+from unittest.mock import patch
 
 
 _PYTHON = "/opt/python/bin/python3.14"
-_LOCAL_MODULES = {"pdf_inspector_frame", "pdf_inspector_preflight"}
+_LOCAL_MODULES = {"pdf_inspector_frame", "pdf_inspector_preflight", "pdf_inspector_projection"}
 _MAX_FIXTURE = 524_288
 
 
@@ -109,7 +110,7 @@ def _check_environment(guard):
 
 
 def _check_layout(result, control):
-    from pdf_inspector_preflight import _Reference
+    from pdf_inspector_preflight import _PdfString, _Reference
 
     frame = result.frame
     _require(result.fields[b"/Root"] == _Reference(1))
@@ -131,12 +132,150 @@ def _check_layout(result, control):
         _require(result.values[9][b"/XObject"] == {b"/Im": _Reference(5), b"/Alias": _Reference(5)})
     if control == "detached":
         _require(result.values[5] == b"null")
-        _require(result.values[6] == [b"null", [b"null", b"(", b"<", b"/null"], {}, b"false", b"0"])
+        _require(result.values[6] == [
+            b"null", [b"null", _PdfString(False, b"1 0 R"), _PdfString(True, b"null"), b"/null"],
+            {}, b"false", b"0",
+        ])
+
+
+def _u32(value):
+    return value.to_bytes(4, "big")
+
+
+def _blob(tag, data):
+    return bytes([tag]) + _u32(len(data)) + data
+
+
+def _ref(number):
+    return b"\x08" + number.to_bytes(2, "big") + b"\0\0"
+
+
+def _array(*items):
+    return b"\x09" + _u32(len(items)) + b"".join(items)
+
+
+def _dict(*entries):
+    return b"\x0a" + _u32(len(entries)) + b"".join(_u32(len(key)) + key + value for key, value in entries)
+
+
+def _expected_projection(source, extra_objects=(), optional_trailer=()):
+    """Independently specify every projected byte of the shadowed fixture."""
+    values = (
+        _dict((b"Type", _blob(5, b"Catalog")), (b"Pages", _ref(2))),
+        _dict(
+            (b"Type", _blob(5, b"Pages")), (b"Count", _blob(3, b"1")), (b"Kids", _array(_ref(3))),
+            (b"MediaBox", _array(*(_blob(3, b) for b in (b"40000", b"0", b"0", b"20")))),
+            (b"CropBox", _array(*(_blob(3, b"0"), _blob(3, b"0"), _blob(4, b"20.0000001"), _blob(3, b"20")))),
+            (b"Resources", _dict((b"XObject", _dict((b"Hidden", _ref(4)))))),
+        ),
+        _dict(
+            (b"Type", _blob(5, b"Page")), (b"Parent", _ref(2)),
+            (b"MediaBox", _array(*(_blob(3, b) for b in (b"0", b"0", b"20", b"20")))),
+            (b"CropBox", _array(*(_blob(3, b) for b in (b"0", b"0", b"20", b"20")))),
+            (b"Resources", _dict()),
+        ),
+        _dict(
+            (b"Length", _blob(3, b"3")), (b"Subtype", _blob(5, b"Image")),
+            (b"ColorSpace", _blob(5, b"DeviceRGB")), (b"BitsPerComponent", _blob(3, b"8")),
+            (b"Width", _blob(3, b"1")), (b"Height", _blob(3, b"1")),
+        ),
+        *extra_objects,
+    )
+    trailer = _dict(
+        (b"Size", _blob(3, str(len(values) + 1).encode())), (b"Root", _ref(1)), *optional_trailer,
+    )
+    records = []
+    for number, value in enumerate(values, 1):
+        offset = source.index(f"\n{number} 0 obj\n".encode()) + 1
+        payload = (
+            b"\x01" + _u32(source.index(b"\nstream\n") + 8) + b"\0\0\0\x03"
+            if number == 4 else b"\0"
+        )
+        records.append(number.to_bytes(2, "big") + b"\0\0" + _u32(offset) + payload + value)
+    body = trailer + b"".join(records)
+    header = (
+        b"OCPDFPV\0\0\x01\0\0" + _u32(71 + len(body)) + b"\0\x01\0\x02" + _u32(len(source))
+        + sha256(source).digest() + b"7\0\0\0\x0f" + _u32(source.index(b"\nxref\n") + 1)
+        + _u32(source.index(b"\nstartxref\n")) + len(values).to_bytes(2, "big")
+    )
+    return header + body
+
+
+def _check_projection(wire, result, control, read):
+    import pdf_inspector_projection as projection
+
+    actual = projection._project_preflight(result)
+    _require(isinstance(actual, bytes))
+    if control == "1":
+        expected = _expected_projection(result.frame.source)
+        _require(actual == expected)
+        with patch.object(projection, "_MAX_PROJECTION_BYTES", len(expected)):
+            _require(projection._project_preflight(result) == expected)
+        for limits in ({"_MAX_PROJECTION_BYTES": len(expected) - 1}, {"_VALUE_WORK": 2}):
+            with (
+                patch.multiple(projection, **limits),
+                patch.object(projection, "bytearray", create=True) as allocate,
+            ):
+                _require(projection._project_preflight(result) == "pdf_inspector_unavailable")
+                _require(not allocate.called)
+    if control != "detached":
+        return
+
+    original = (
+        b"5 0 obj\nnull\nendobj\n"
+        b"6 0 obj\n[null [null (1 0 R) <6e756c6c> /null] << >> false 0]\nendobj\n"
+    )
+    literal = (
+        rb"(outer(inner)\n\r\t\b\f\(\)\\\0X\12Y\377\777"
+        b"\xff\0R\rS\r\nT\nU\\\rV\\\r\nW\\\nZ)"
+    )
+    decoded = b"outer(inner)\n\r\t\b\f()\\\0X\nY\xff\xff\xff\0R\nS\nT\nUVWZ"
+    new_value = (
+        b"[null << /#FF [" + literal + b" <0\0 1\t2\r\n3\f4Ff> () <> /foo#2F#FF#23]"
+        b" /plain 5 0 R >> false true +01 -0 1. .5 -.0 +00.00]"
+    )
+    replacement = b"6 0 obj\n" + new_value + b"\nendobj\n5 0 obj\nnull\nendobj\n"
+    source = rebuilt_source(result.frame.source, original, replacement)
+    extra = (
+        b"\0",
+        _array(
+            b"\0", _dict(
+                (b"\xff", _array(
+                    _blob(6, decoded), _blob(7, b"\x01\x23\x4f\xf0"),
+                    _blob(6, b""), _blob(7, b""), _blob(5, b"foo/\xff#"),
+                )),
+                (b"plain", _ref(5)),
+            ),
+            b"\x01", b"\x02", _blob(3, b"+01"), _blob(3, b"-0"),
+            _blob(4, b"1."), _blob(4, b".5"), _blob(4, b"-.0"), _blob(4, b"+00.00"),
+        ),
+    )
+    for ids, decoded_ids in (
+        (b"[(A) <0f c>]", _array(_blob(6, b"A"), _blob(7, b"\x0f\xc0"))),
+        (b"[(B) <0d e>]", _array(_blob(6, b"B"), _blob(7, b"\x0d\xe0"))),
+    ):
+        modified = source.replace(b"/Root 1 0 R >>", b"/Root 1 0 R /Info 3 0 R /ID " + ids + b" >>", 1)
+        expected = _expected_projection(modified, extra, ((b"Info", _ref(3)), (b"ID", decoded_ids)))
+        candidate = read(BytesIO(bind_source(wire, modified)))
+        _require(projection._project_preflight(candidate) == expected)
+
+    denied = "pdf_inspector_unavailable"
+    # Exercise the exact lexical length bound and preserve the existing escape and nesting denials.
+    for token in (b"(" + b"A" * 65_536 + b")", b"<" + b"f" * 65_536 + b">"):
+        bounded = rebuilt_source(source, new_value, token)
+        _require(isinstance(projection._project_preflight(read(BytesIO(bind_source(wire, bounded)))), bytes))
+    for token in (
+        b"(" + b"A" * 65_537 + b")", b"<" + b"f" * 65_537 + b">",
+        rb"(unknown\q)", b"(truncated\\", b"(" * 33 + b")" * 33, b"<0xf>",
+    ):
+        malformed = rebuilt_source(source, new_value, token)
+        _require(read(BytesIO(bind_source(wire, malformed))) == denied)
 
 
 def _check_preflight(control):
     from pdf_inspector_frame import Frame, FrameBudget, read_frame
     from pdf_inspector_preflight import _Preflight, _read_preflight
+    from pdf_inspector_projection import _project_preflight
 
     ordinal = int(control != "0")
     budget = FrameBudget()
@@ -155,13 +294,15 @@ def _check_preflight(control):
     expected = read_frame(BytesIO(wire), expected_ordinal=ordinal, expected_document_count=2, remaining=budget)
     _require(frame == expected)
     _check_layout(result, control)
+    _check_projection(wire, result, control, read)
 
     _require(read(BytesIO(wire), slot=1 - ordinal) == denied)
     _require(read(BytesIO(wire), count=3) == denied)
     _require(read(BytesIO(wire), remaining=budget._replace(source_bytes=len(frame.source) - 1)) == denied)
     _require(read(_BrokenChannel()) == denied)
-    for altered in (wire[:-1], wire + b"\0", put(wire, 16, len(frame.source) + 1, 4)):
-        _require(read(BytesIO(altered)) == denied)
+    for altered in (wire[:19], wire[:-1], wire + b"\0", put(wire, 16, len(frame.source) + 1, 4)):
+        failure = read(BytesIO(altered))
+        _require(failure == denied and _project_preflight(failure) == denied)
     stream = frame.streams[0]
     start = result.payloads[stream.object_number]
     source = frame.source

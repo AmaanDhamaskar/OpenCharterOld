@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Private serialized layout checks for the exact admitted PDF frame."""
 
+from binascii import unhexlify
 from dataclasses import dataclass
 import re
 from typing import BinaryIO
@@ -27,6 +28,9 @@ def _require(condition):
 @dataclass(frozen=True)
 class _Preflight:
     frame: Frame
+    body_offset: int
+    xref_offset: int
+    footer_offset: int
     offsets: tuple[int, ...]
     fields: dict[bytes, object]
     values: dict[int, object]
@@ -51,6 +55,9 @@ _TOKEN = re.compile(
     rb"|[\[\](]|[^\x00\t\n\f\r ()<>\[\]/%]+"
 )
 _STRING_TOKEN = re.compile(rb"\\[nrtbf()\\\r\n0-7]|[\\()]")
+_OCTAL_TAIL = re.compile(rb"[0-7]{0,2}")
+_LITERAL_ESCAPES = dict(zip(b"nrtbf()\\", b"\n\r\t\b\f()\\", strict=True))
+_PDF_SPACE = b"\x00\t\n\f\r "
 _NAME_ESCAPE = re.compile(rb"#([0-9a-fA-F]{2})?")
 _NUMBER = re.compile(rb"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
 _OBJECT_NUMBER = re.compile(rb"[1-9][0-9]{0,4}")
@@ -64,6 +71,9 @@ _XREF_GAP = re.compile(rb"(?:[ \t]*" + _EOL + rb")+")
 _TRAILER = re.compile(rb"trailer" + _EOL)
 _TRAILER_KEYS = {b"/Size", b"/Root", b"/Info", b"/ID"}
 _STRING_LENGTH = 65_538
+_MAX_DEPTH = 32
+_MAX_ENTRIES = 4096
+_VALUE_WORK = 100_000
 
 
 def _decoded_name(token):
@@ -81,15 +91,55 @@ class _Reference:
     number: int
 
 
+@dataclass(frozen=True)
+class _PdfString:
+    is_hex: bool
+    data: bytes
+
+
 class _SerializedValues:
     def __init__(self, source, object_count):
         self.source = source
         self.object_count = object_count
-        self.remaining = 100_000
+        self.remaining = _VALUE_WORK
 
     def spend(self):
         self.remaining -= 1
         _require(self.remaining >= 0)
+
+    def literal(self, start):
+        limit = min(self.end, start + _STRING_LENGTH)
+        data = bytearray()
+        depth = 1
+        while depth:
+            delimiter = _STRING_TOKEN.search(self.source, self.position, limit)
+            _require(delimiter is not None and delimiter[0] != b"\\")
+            raw = self.source[self.position:delimiter.start()]
+            data.extend(raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
+            self.position = delimiter.end()
+            token = delimiter[0]
+            if token == b"(":
+                depth += 1
+                _require(depth <= _MAX_DEPTH)
+            elif token == b")":
+                depth -= 1
+                if depth == 0:
+                    break
+
+            if len(token) == 1:
+                data.extend(token)
+                continue
+            escaped = token[1]
+            if escaped in _LITERAL_ESCAPES:
+                data.append(_LITERAL_ESCAPES[escaped])
+            elif escaped in b"01234567":
+                first_digit = self.position - 1
+                self.position = _OCTAL_TAIL.match(self.source, self.position, limit).end()
+                data.append(int(self.source[first_digit:self.position], 8) & 0xff)
+            elif escaped == 13 and self.source.startswith(b"\n", self.position, limit):
+                self.position += 1
+            # Escaped line endings contribute no bytes.
+        return _PdfString(False, bytes(data))
 
     def token(self):
         start = _SEPARATORS.match(self.source, self.position, self.end).end()
@@ -100,35 +150,31 @@ class _SerializedValues:
         self.position = match.end()
         first = self.source[start:start + 1]
         if first == b"(":
-            depth = 1
-            while depth:
-                closing = _STRING_TOKEN.search(self.source, self.position, min(self.end, start + _STRING_LENGTH))
-                _require(closing is not None and closing[0] != b"\\")
-                self.position = closing.end()
-                depth += (closing[0] == b"(") - (closing[0] == b")")
-                _require(depth <= 32)
-            return b"("
+            return self.literal(start)
         if first == b"<" and self.source[start + 1:start + 2] != b"<":
             _require(self.position - start <= _STRING_LENGTH)
-            return b"<"
+            digits = self.source[start + 1:self.position - 1].translate(None, _PDF_SPACE)
+            return _PdfString(True, unhexlify(digits + b"0" * (len(digits) % 2)))
         _require(self.position - start <= (1025 if first == b"/" else 64))
         return match[0]
 
     def value(self, token, depth=0):
         self.spend()
         _require(token is not None)
+        if isinstance(token, _PdfString):
+            return token
         if token == b"[":
-            _require(depth < 32)
+            _require(depth < _MAX_DEPTH)
             items = []
             while (item := self.token()) != b"]":
-                _require(len(items) < 4096)
+                _require(len(items) < _MAX_ENTRIES)
                 items.append(self.value(item, depth + 1))
             return items
         if token == b"<<":
-            _require(depth < 32)
+            _require(depth < _MAX_DEPTH)
             entries = {}
             while (key := self.token()) != b">>":
-                _require(key is not None and key.startswith(b"/") and len(entries) < 4096)
+                _require(isinstance(key, bytes) and key.startswith(b"/") and len(entries) < _MAX_ENTRIES)
                 self.spend()
                 key = _decoded_name(key)
                 _require(key not in entries)
@@ -136,7 +182,7 @@ class _SerializedValues:
             return entries
         if token.startswith(b"/"):
             return _decoded_name(token)
-        if token in (b"(", b"<", b"true", b"false", b"null"):
+        if token in (b"true", b"false", b"null"):
             return token
         _require(_NUMBER.fullmatch(token) is not None)
         if _OBJECT_NUMBER.fullmatch(token):
@@ -222,7 +268,7 @@ def _read_classic_layout(frame, body, xref, footer):
         _require(isinstance(fields[b"/Info"], _Reference))
     if b"/ID" in fields:
         ids = fields[b"/ID"]
-        _require(isinstance(ids, list) and len(ids) == 2 and all(item in (b"(", b"<") for item in ids))
+        _require(isinstance(ids, list) and len(ids) == 2 and all(isinstance(item, _PdfString) for item in ids))
 
     physical_order = sorted(zip(offsets, frame.objects, strict=True))
     _require(not source[body:physical_order[0][0]].strip(_SPACE))
@@ -232,7 +278,7 @@ def _read_classic_layout(frame, body, xref, footer):
         values[number], payload = _check_object(reader, start, end, number, lengths.get(number))
         if payload is not None:
             payloads[number] = payload
-    return _Preflight(frame, tuple(offsets), fields, values, payloads)
+    return _Preflight(frame, body, xref, footer, tuple(offsets), fields, values, payloads)
 
 
 def _read_preflight(

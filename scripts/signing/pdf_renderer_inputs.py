@@ -232,6 +232,7 @@ def stage(work, architecture):
     for name in (
         "pdf_inspector_frame.py",
         "pdf_inspector_preflight.py",
+        "pdf_inspector_projection.py",
         "pdf_inspector_agreement.py",
         "pdf_standard_renderer.py",
     ):
