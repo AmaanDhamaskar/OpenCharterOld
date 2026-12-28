@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Run the T75 classic layout preflight without site packages on the T138 native targets. Keep release staging blocked.
 
 - in_review — PR #522 at 19c03a4. Hosted run 52268940438 passed. Independent review assigned. Inspector runs passed on both native targets with a separate interpreter without site packages. Verify no lost controls.
+
+- in_review — APPROVE. Hosted run 52268940438 passed. Round 1 approved. Serialized preflight passed independently of site packages on x86-64 and arm64. Native agreement and release gates remain required.
