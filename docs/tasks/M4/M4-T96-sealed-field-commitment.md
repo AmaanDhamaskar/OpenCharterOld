@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #508 at 0ddc761. Hosted run 52214695047 passed. Independent review assigned. Check fresh openings, exact T79 scope and independent vectors for the two T30 encrypted records.
 
 - changes_requested — Round 1 on PR #508. Round 1 requested two-signer serial coverage and a different valid assignment.
+
+- changes_requested — Fix 1 assigned at 0ddc761. Add a serial round trip and demonstrate refusal of reversed eligible routing and the other reviewed signer against unchanged evidence.
