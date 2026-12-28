@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at d87845e. Address both findings in the shared browser-data and stream helpers on the rendition path. Test bounds, cleanup and cancellation without clearing caller-owned or retained data.
 
 - in_review — PR #536 at 335b11f. Hosted run 52338727052 passed. Independent review assigned. Round 2 checks typed-array rejection and owned stream copy cleanup on all paths.
+
+- in_review — APPROVE. Hosted run 52338727052 passed. Round 2 approved. Authenticated each pinned PDF before measurement. Typed arrays are rejected before metadata enumeration and the stream reader clears owned temporary chunks.
