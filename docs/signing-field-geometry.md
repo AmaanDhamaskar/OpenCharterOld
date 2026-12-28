@@ -56,11 +56,11 @@ Mapping, stencil preflight and stencil construction check that live handle
 or the original T84 writer registration. Use `mapStandardReopenedPdfFields`,
 `preflightStandardReopenedSigningMarkLayout` and
 `buildStandardReopenedSigningMarkStencils` in the worker. The existing
-writer entry points also accept sealed reopening handles. The private PDF
-module resolves the fixed standard opener in Node and disables the standard
-lane under browser conditions. Both lanes keep the company, envelope and
-revision GUID for T134 so a draft and assignment from another revision fail
-even when field IDs match.
+writer entry points also accept sealed reopening handles. A private
+manifest under `src/pdf` resolves the fixed standard opener in Node and
+disables the standard lane under browser conditions. Both lanes keep the
+company, envelope and revision GUID for T134 so a draft and assignment
+from another revision fail even when field IDs match.
 Every use revalidates the plan and grants against the captured snapshot
 and checks the job's cancellation signal. The complete mapping is private
 to the processing lane. Apply the current recipient's grants before any
