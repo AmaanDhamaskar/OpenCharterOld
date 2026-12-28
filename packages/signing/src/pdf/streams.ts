@@ -198,6 +198,92 @@ async function exactDecoder(signal?: AbortSignal): Promise<Decoder> {
   }
 }
 
+function streamChunks(reader: PdfValueReader, signal?: AbortSignal) {
+  let inputChunks = 0;
+
+  return (start: number, end: number, spendChunk?: () => void) => {
+    let offset = start;
+    return async () => {
+      requireActive(signal);
+      if (offset === end) {
+        return undefined;
+      }
+      if (++inputChunks % 128 === 0 && signal) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        requireActive(signal);
+      }
+      spendChunk?.();
+      const next = Math.min(end, offset + PDF_STREAM_CHUNK_BYTES);
+      const bytes = reader.copyBytes(offset, next);
+      offset = next;
+      return bytes;
+    };
+  };
+}
+
+async function inflatePdfFlate(
+  reader: PdfValueReader,
+  start: number,
+  end: number,
+  readChunk: ReadChunk,
+  writeChunk: (chunk: Uint8Array) => void,
+  signal?: AbortSignal,
+) {
+  // RFC 1950 CMF 0x78 selects DEFLATE with a 32 KiB history window.
+  if (end - start < 2 || reader.byteAt(start) !== 0x78) {
+    throw new PdfStreamError("invalid_pdf_stream");
+  }
+  const decoder = await exactDecoder(signal);
+  let outputChunks = 0;
+  try {
+    await inflate(
+      decoder,
+      readChunk,
+      (chunk) => {
+        requireActive(signal);
+        // Bound native output handling independently of admission work.
+        if (++outputChunks > outputChunksPerStream) {
+          throw new PdfStreamError("pdf_stream_limit");
+        }
+        writeChunk(chunk);
+      },
+      signal,
+    );
+  } catch (error) {
+    if (error instanceof PdfStreamError || error instanceof PdfValueError) {
+      throw error;
+    }
+    throw new PdfStreamError("invalid_pdf_stream");
+  }
+}
+
+/** Count output from one checked Flate span without retaining its pixels. */
+export async function checkPdfFlateLength(
+  reader: PdfValueReader,
+  { start, end }: Readonly<{ start: number; end: number }>,
+  expectedLength: number,
+  signal?: AbortSignal,
+) {
+  let decoded = 0;
+  await inflatePdfFlate(
+    reader,
+    start,
+    end,
+    streamChunks(reader, signal)(start, end),
+    (chunk) => {
+      decoded += chunk.length;
+      if (decoded > expectedLength) {
+        throw new PdfStreamError("invalid_pdf_stream");
+      }
+    },
+    signal,
+  );
+  requireActive(signal);
+  if (decoded !== expectedLength) {
+    throw new PdfStreamError("invalid_pdf_stream");
+  }
+}
+
 /** Return owned decoded bytes and usage only after every stream passes. */
 export async function admitPdfStreams(
   reader: PdfValueReader,
@@ -261,12 +347,10 @@ export async function admitPdfStreams(
   }
 
   const streams = new Map<number, Uint8Array<ArrayBuffer>>();
-  let decoder: Decoder | undefined;
-  let inputChunks = 0;
+  const input = streamChunks(reader, signal);
   try {
     for (const { objectNumber, start, end, flate } of plan) {
       requireActive(signal);
-      let offset = start;
       let work = 1 + end - start;
       const spendStream = (units: number) => {
         if (units > limits.workPerStream - work) {
@@ -275,21 +359,7 @@ export async function admitPdfStreams(
         spend(units);
         work += units;
       };
-      const readChunk = async () => {
-        requireActive(signal);
-        if (offset === end) {
-          return undefined;
-        }
-        if (++inputChunks % 128 === 0 && signal) {
-          await new Promise<void>((resolve) => setTimeout(resolve, 0));
-          requireActive(signal);
-        }
-        spendStream(1);
-        const next = Math.min(end, offset + PDF_STREAM_CHUNK_BYTES);
-        const bytes = reader.copyBytes(offset, next);
-        offset = next;
-        return bytes;
-      };
+      const readChunk = input(start, end, () => spendStream(1));
 
       let decodedBytes = 0;
       const account = (bytes: number) => {
@@ -306,21 +376,12 @@ export async function admitPdfStreams(
 
       const parts: Uint8Array[] = [];
       if (flate) {
-        // RFC 1950 CMF 0x78 selects DEFLATE with a 32 KiB history window.
-        if (end - start < 2 || reader.byteAt(start) !== 0x78) {
-          throw new PdfStreamError("invalid_pdf_stream");
-        }
-        decoder ??= await exactDecoder(signal);
-        let outputChunks = 0;
-        await inflate(
-          decoder,
+        await inflatePdfFlate(
+          reader,
+          start,
+          end,
           readChunk,
           (chunk) => {
-            requireActive(signal);
-            // Bound native output handling independently of admission work.
-            if (++outputChunks > outputChunksPerStream) {
-              throw new PdfStreamError("pdf_stream_limit");
-            }
             account(chunk.length);
             parts.push(chunk);
           },

@@ -97,6 +97,11 @@ export class PdfValueReader {
     return this.#bytes.length;
   }
 
+  /** Expose the original snapshot as an immutable, detached PDF. */
+  copyPdfBlob(): Blob {
+    return Object.freeze(new Blob([this.#bytes], { type: "application/pdf" }));
+  }
+
   /** Read one structural byte from the same snapshot and shared work budget. */
   byteAt(offset: number): number {
     this.#cursor(offset, offset + 1);

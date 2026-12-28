@@ -59,49 +59,51 @@ function isName(value: PdfValue | undefined, expected: string) {
   return value?.kind === "name" && value.name === expected;
 }
 
+type Stream = Readonly<{ objectNumber: number; start: number; end: number }>;
+
+function streamOf(object: IndirectObject): Stream {
+  if (!object.stream) {
+    return invalid();
+  }
+  return { objectNumber: object.objectNumber, ...object.stream };
+}
+
 function requireStream(
   reader: PdfValueReader,
-  object: IndirectObject,
+  { start, end }: Stream,
   expected: Uint8Array,
 ) {
-  const span = object.stream;
-  if (!span || span.end - span.start !== expected.length) {
+  if (end - start !== expected.length) {
     invalid();
   }
   for (let index = 0; index < expected.length; index += 1) {
-    if (reader.byteAt(span.start + index) !== expected[index]) {
+    if (reader.byteAt(start + index) !== expected[index]) {
       invalid();
     }
   }
 }
 
-function requirePage(
+const utf8 = new TextEncoder();
+
+function readPage(
   reader: PdfValueReader,
   layout: PdfLayout,
   page: PdfPageGeometry,
-  source: PdfPageGeometry,
-  written: WrittenPages[number],
+  index: number,
 ) {
   const { media, crop } = page.boxesInMillionths;
-  const box = [
-    0,
-    0,
-    Math.round(source.widthPoints * 1_000_000),
-    Math.round(source.heightPoints * 1_000_000),
-  ];
+  const pageNumber = 3 + 3 * index;
   if (
-    page.objectNumber !== written.pageObjectNumber ||
+    page.objectNumber !== pageNumber ||
     page.rotation !== 0 ||
-    page.pixelWidth !== source.pixelWidth ||
-    page.pixelHeight !== source.pixelHeight ||
-    box.some((coordinate, index) => {
-      return media[index] !== coordinate || crop[index] !== coordinate;
-    })
+    media[0] !== 0 ||
+    media[1] !== 0 ||
+    media.some((coordinate, index) => coordinate !== crop[index])
   ) {
     invalid();
   }
 
-  const pageObject = objectAt(layout, page.objectNumber);
+  const pageObject = objectAt(layout, pageNumber);
   const pageFields = fields(pageObject.value, [
     "Type",
     "Parent",
@@ -121,14 +123,13 @@ function requirePage(
   }
   const resources = fields(pageFields("Resources"), ["XObject"]);
   const xObjects = fields(resources("XObject"), ["Bg"]);
-  if (
-    ref(xObjects("Bg")) !== written.imageObjectNumber ||
-    ref(pageFields("Contents")) !== written.drawingObjectNumber
-  ) {
+  const imageNumber = ref(xObjects("Bg"));
+  const drawingNumber = ref(pageFields("Contents"));
+  if (imageNumber !== pageNumber + 1 || drawingNumber !== pageNumber + 2) {
     invalid();
   }
 
-  const image = objectAt(layout, written.imageObjectNumber, true);
+  const image = objectAt(layout, imageNumber, true);
   const imageFields = fields(image.value, [
     "Type",
     "Subtype",
@@ -154,17 +155,27 @@ function requirePage(
   ) {
     invalid();
   }
-  const drawing = objectAt(layout, written.drawingObjectNumber, true);
+
+  const drawing = objectAt(layout, drawingNumber, true);
   fields(drawing.value, ["Length"]);
-  requireStream(reader, drawing, written.drawing);
-  requireStream(reader, image, written.image);
+  const drawingStream = streamOf(drawing);
+  const { widthPoints, heightPoints, pixelWidth, pixelHeight } = page;
+  // The rounded raster starts at the top left and extends past the clip
+  // only at the bottom and right. Use exact geometry for the bottom edge.
+  const bottom = (media[3] - pixelHeight * 500_000) / 1_000_000;
+  const clip = `0 0 ${widthPoints} ${heightPoints} re W n`;
+  const matrix = `${pixelWidth / 2} 0 0 ${pixelHeight / 2} 0 ${bottom} cm`;
+  requireStream(
+    reader,
+    drawingStream,
+    utf8.encode(`q\n${clip}\n${matrix}\n/Bg Do\nQ\n`),
+  );
+  return { geometry: page, drawing: drawingStream, image: streamOf(image) };
 }
 
-/** Reopen the exact T83 serialization and account for every object and stream. */
-export function readNormalizedPdfProfile(
+/** Resolve the closed T83 object and drawing profile from the PDF alone. */
+export function readNormalizedBackgroundProfile(
   reader: PdfValueReader,
-  sourcePages: readonly PdfPageGeometry[],
-  writtenPages: WrittenPages,
   remainingPages: number,
   remainingPixels: number,
 ) {
@@ -175,18 +186,10 @@ export function readNormalizedPdfProfile(
   const treeNumber = ref(catalogFields("Pages"));
   const tree = objectAt(layout, treeNumber);
   fields(tree.value, ["Type", "Count", "Kids"]);
-
-  const roles = new Set([layout.root.objectNumber, treeNumber]);
-  for (const page of writtenPages) {
-    roles.add(page.pageObjectNumber);
-    roles.add(page.imageObjectNumber);
-    roles.add(page.drawingObjectNumber);
-  }
   if (
     layout.version !== "1.7" ||
-    writtenPages.length !== sourcePages.length ||
-    roles.size !== 2 + 3 * writtenPages.length ||
-    roles.size !== layout.objects.size
+    layout.root.objectNumber !== 2 ||
+    treeNumber !== 1
   ) {
     invalid();
   }
@@ -197,11 +200,60 @@ export function readNormalizedPdfProfile(
     remainingPages,
     remainingPixels,
   );
-  if (pages.length !== writtenPages.length) {
+  if (layout.objects.size !== 2 + 3 * pages.length) {
     invalid();
   }
-  for (const [index, page] of pages.entries()) {
-    requirePage(reader, layout, page, sourcePages[index], writtenPages[index]);
+  let nextObject = 1;
+  for (const number of layout.objects.keys()) {
+    if (number !== nextObject++) {
+      invalid();
+    }
   }
-  return { pages, pixels };
+  return {
+    pages: pages.map((page, index) => readPage(reader, layout, page, index)),
+    pixels,
+  };
+}
+
+/** Reopen the exact T83 serialization and compare it to the writer evidence. */
+export function readNormalizedPdfProfile(
+  reader: PdfValueReader,
+  sourcePages: readonly PdfPageGeometry[],
+  writtenPages: WrittenPages,
+  remainingPages: number,
+  remainingPixels: number,
+) {
+  const { pages, pixels } = readNormalizedBackgroundProfile(
+    reader,
+    remainingPages,
+    remainingPixels,
+  );
+  if (
+    pages.length !== writtenPages.length ||
+    pages.length !== sourcePages.length
+  ) {
+    invalid();
+  }
+  for (const [index, { geometry, image, drawing }] of pages.entries()) {
+    const source = sourcePages[index];
+    const written = writtenPages[index];
+    const [, , width, height] = geometry.boxesInMillionths.media;
+    if (
+      geometry.objectNumber !== written.pageObjectNumber ||
+      image.objectNumber !== written.imageObjectNumber ||
+      drawing.objectNumber !== written.drawingObjectNumber ||
+      geometry.pixelWidth !== source.pixelWidth ||
+      geometry.pixelHeight !== source.pixelHeight ||
+      width !== Math.round(source.widthPoints * 1_000_000) ||
+      height !== Math.round(source.heightPoints * 1_000_000)
+    ) {
+      invalid();
+    }
+    requireStream(reader, drawing, written.drawing);
+    requireStream(reader, image, written.image);
+  }
+  return {
+    pages: Object.freeze(pages.map(({ geometry }) => geometry)),
+    pixels,
+  };
 }

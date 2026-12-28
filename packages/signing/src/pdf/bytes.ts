@@ -2,11 +2,7 @@
 
 const viewPrototype = Uint8Array.prototype;
 
-export function snapshotPdfBytes(
-  input: unknown,
-  minimumLength: number,
-  maximumLength: number,
-): Uint8Array<ArrayBuffer> | undefined {
+export function pdfByteLength(input: unknown): number | undefined {
   if (
     !ArrayBuffer.isView(input) ||
     Reflect.get(viewPrototype, Symbol.toStringTag, input) !== "Uint8Array"
@@ -16,8 +12,20 @@ export function snapshotPdfBytes(
 
   // The intrinsic accessors ignore shadowed properties. Detached and out-of-bounds
   // views report zero length, which is below the minimum allowed length.
-  const length = Reflect.get(viewPrototype, "byteLength", input) as number;
-  if (length < minimumLength || length > maximumLength) {
+  return Reflect.get(viewPrototype, "byteLength", input) as number;
+}
+
+export function snapshotPdfBytes(
+  input: unknown,
+  minimumLength: number,
+  maximumLength: number,
+): Uint8Array<ArrayBuffer> | undefined {
+  const length = pdfByteLength(input);
+  if (
+    length === undefined ||
+    length < minimumLength ||
+    length > maximumLength
+  ) {
     return undefined;
   }
   const buffer = Reflect.get(viewPrototype, "buffer", input) as ArrayBuffer;
