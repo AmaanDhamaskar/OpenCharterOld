@@ -235,9 +235,8 @@ describe("control clock bounds", () => {
     ).toThrow(denied);
     const epoch = { notBeforeMs: "0", notAfterMs: "1" };
     const underflow = sample(servicePolicy, 0n, 0n, 1n);
-    expect(() =>
-      checkControlClock(servicePolicy, underflow, epoch),
-    ).toThrow(denied);
+    const checkEpoch = () => checkControlClock(servicePolicy, underflow, epoch);
+    expect(checkEpoch).toThrow(denied);
     expect(() =>
       checkControlClock(
         servicePolicy,
