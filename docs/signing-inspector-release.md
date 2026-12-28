@@ -228,7 +228,7 @@ source budget. It verifies the header, classic xref marker and footer, exact
 object identity and bounds, physical ranges and declared stream extents before
 open. It compares the complete native xref, closed trailer, root and optional
 references with preflight. An optional ID requires a direct array of two
-direct strings. T139 supplies their shape. Comparing direct string bytes and
+direct strings. T146 checks their shape. Comparing their exact bytes and
 metadata entries belongs with later direct-value checks.
 
 The adapter retains its immutable source, private logger and original qpdf
@@ -254,6 +254,63 @@ slot and immutable source for each document. Direct values, bounded tree and
 resource traversal, geometry, raw and decoded stream agreement, content syntax
 and warning equivalence, and the T114 renderer checks still need
 qualification. A layout result grants no PDF acceptance or release authority.
+
+### Serialized value projection
+
+[T149](tasks/M4/M4-T149-signing-qpdf-preflight-values.md) retains the exact
+decoded bytes of literal and hex strings in the T139 scan, including both
+trailer IDs and detached strings. Literal decoding preserves interior
+parentheses and binary octets, translates unescaped CR or CRLF to LF,
+discards escaped line endings, and takes the low byte of each one- to
+three-digit octal escape. The existing escape grammar still applies. Hex
+decoding ignores PDF whitespace and pads an odd final nibble on the right
+with zero. The preflight distinguishes the two string encodings.
+
+A private standard-library writer projects the same validated result for
+one ordered slot. The original source remains with its T99 frame. All
+integers below are unsigned and big-endian. Offsets are zero-based source
+byte indexes. A PDF identity is a u32 with the object number in the high
+16 bits and generation in the low 16 bits. This profile allows generation
+zero for in-use objects and references.
+
+| Record | Encoding in order |
+| --- | --- |
+| Header, 71 bytes | Eight-byte magic `OCPDFPV\0`, u16 version 1, u16 reserved 0, u32 total projection length including the header, u16 slot ordinal, u16 document count, u32 source length, 32 raw source digest bytes from T99, u8 ASCII PDF minor version, u32 each for body start, xref start and footer start, u16 in-use object count. The footer offset points to the CR or LF immediately preceding `startxref`. |
+| Trailer | One complete dictionary value. `/Size`, `/Root`, optional `/Info` and optional `/ID` supply the trailer layout facts. |
+| Objects | Exactly the header's count, in object number order. Each record contains a u32 identity, u32 object header offset, and u8 stream flag (0 or 1). For a stream, a u32 payload start and u32 raw payload length follow the flag, even for zero-length payloads. One complete value follows, using a dictionary value for a stream's serialized dictionary. The flag and value tag together specify the top-level object kind. |
+
+Each value starts with one u8 tag.
+
+| Tag | Value and following bytes |
+| --- | --- |
+| 0, 1, 2 | Null, false, true. No following bytes. |
+| 3, 4 | Integer or real token. A u32 length and the original ASCII token, including signs, leading zeroes and decimal point. |
+| 5 | Name. A u32 length and the decoded name octets after the leading slash. Escaped octets are preserved as bytes. |
+| 6, 7 | Literal or hex string. A u32 length and the decoded string octets. |
+| 8 | Reference. A u32 identity. |
+| 9 | Array. A u32 count followed by that many values in source order. |
+| 10 | Dictionary. A u32 count followed by that many entries in source order. Each entry is a u32 decoded key length, raw key octets without the slash, and one complete value. Explicit null entries are included. |
+
+The writer measures the full record and its recursive work before
+allocating the output buffer. Version 1 caps the projection at 9 MiB
+per slot, with a source limit of 8 MiB, up to 16,383 objects and 2,048
+stream spans, 100,000 value and key visits per pass, depth 32, and 4,096
+entries per container. The existing 64-byte numeric, 1,024-byte decoded
+name and 65,538-byte serialized string token bounds apply. Each output
+value or key adds at most five framing bytes and the octets come from the
+bounded source. The final value ends exactly at the header's total length.
+The format has no padding, terminator record or trailing bytes. Failure
+returns the fixed inspector failure without emitting any evidence or
+diagnostics.
+
+The site-free qualification checks exact projection bytes for a T61→T94
+synthetic frame, then exercises different string bytes, nested values,
+object order and the preflight and projection limits. The pikepdf comparison
+still runs independently. The writer is AGPL-3.0-or-later, uses the pinned
+standard-library interpreter and adds no runtime settings or dependencies.
+Native reading of this format and its exact authenticated handoff remain
+required, followed by native value comparison and all later agreement and
+release checks. Synthetic qualification retains the T82 staging denial.
 
 ## Agreement on the exact input
 
