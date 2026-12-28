@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T120-signing-browser-binding |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T35, T36, T42, T88, T98, T109, T112, T113, T118 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Keep the landing inert and require a distinct browser binding for pre-verification actions.
 
 - todo — Bind the browser sequence to the T109 broker and T112, T113 and T118 receipts and identifiers.
+
+- in_progress — Specify the browser verification lifecycle for signed and viewer requests, including T112 recovery, lost responses and replacement codes under the same-origin broker.
