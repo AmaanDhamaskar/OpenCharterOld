@@ -28,7 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Use the T119 envelope and templates, the T152 supported client, the T153 exact login gate and a fresh unpooled transport with fixed sender, recipient, local profile, absolute deadline and cancellation. Confine network access to the test relay. Verify certificates and hostname for implicit TLS and STARTTLS. Require a post-TLS PLAIN advertisement and exact authentication success before MAIL FROM on the very same session. Disable all fallback, logging and local or remote resource loading.
+- [ ] Use the T119 envelope and templates, the T152 supported client, the T153 exact login gate and a fresh unpooled transport with fixed sender, recipient, local profile, absolute deadline and cancellation. Confine network access to the test relay. Verify certificates and hostname for implicit TLS and STARTTLS. Require a post-TLS PLAIN advertisement and exact authentication success before MAIL FROM on the very same session. Require T153's independent write observation on that connection. Verify that the complete AUTH command precedes every byte of its reply and that uncertain ordering cannot authorize MAIL FROM. Disable all fallback, logging and local or remote resource loading.
 - [ ] Prove one recipient, one message, one connection and no automatic resubmission. Observe the final response after DATA and feed the actual result to T119. Test success, missing or failed TLS, missing post-TLS PLAIN, unexpected 2xx authentication, rejected recipient, stalled session, abort, lost final reply and unknown settlement. Check the actual counts and socket closure. Require no envelope or credential transmission where prohibited. Never emit sensitive values including through failure output.
 - [ ] Keep the full qualification deterministic, time bounded and offline. Document remaining authority, custody, process termination, activation, relay configuration, Mailpit and browser gates. No test path can enable a deployed relay.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M4-T153. Use the supported T152 pin and T153 handler.
 
 - todo — Exercise T119, T152 and T153 on the isolated TLS peer.
+
+- todo — Verify T153 write ordering and TLS evidence on the actual isolated socket before envelope admission.
