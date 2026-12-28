@@ -34,7 +34,7 @@ export const previousPin = "9".repeat(64);
 export const previousKey = "8".repeat(64);
 type CandidateEvidence = NonNullable<CertificateChangeEvidence["candidate"]>;
 type Material = CandidateEvidence["approved"]["material"];
-const material: Material = {
+export const material: Material = {
   leafPinSha256: pin,
   bundleSha256: "b".repeat(64),
   certificateSetSha256: "c".repeat(64),
@@ -60,7 +60,7 @@ const activationFields = {
   sealProfile: material.sealProfile,
   candidateExpiresAtMs: "1800000100000",
 };
-const genesis: CertificateCheckpoint = {
+export const genesis: CertificateCheckpoint = {
   scope,
   generation: "0",
   recordSha256: "2".repeat(64),
@@ -68,7 +68,7 @@ const genesis: CertificateCheckpoint = {
   lastDeactivation: null,
   lastRevocationGeneration: null,
 };
-const first: CertificateCheckpoint = {
+export const first: CertificateCheckpoint = {
   ...genesis,
   generation: "1",
   recordSha256: "3".repeat(64),
@@ -79,7 +79,7 @@ const first: CertificateCheckpoint = {
     status: "active",
   },
 };
-const service: SigningClockPolicy = {
+export const service: SigningClockPolicy = {
   clockId: "service",
   continuityId: "service-boot",
   referenceId: "reference",
@@ -88,12 +88,12 @@ const service: SigningClockPolicy = {
   maxCounterSkewNs: 0n,
   maxDriftPpb: 0n,
 };
-const issuer: SigningClockPolicy = {
+export const issuer: SigningClockPolicy = {
   ...service,
   clockId: "issuer",
   continuityId: "issuer-boot",
 };
-const pairPolicy: IssuerClockPolicy = {
+export const pairPolicy: IssuerClockPolicy = {
   service,
   issuer,
   observerId: "observer",

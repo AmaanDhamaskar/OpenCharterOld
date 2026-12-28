@@ -205,6 +205,23 @@ describe("scoped certificate changes", () => {
       }),
     );
 
+    const revokedFirst = proposal(fixture(revoke, first)).successor;
+    preflightDenied(
+      fixture(reactivate, {
+        ...revokedFirst,
+        generation: "3",
+        lastRevocationGeneration: "3",
+      }),
+    );
+    const impossibleReactivation: CertificateCheckpoint = {
+      ...revokedFirst,
+      generation: "4",
+      active: { ...requireFixture(first.active), version: "4" },
+      lastRevocationGeneration: "3",
+    };
+    const retireCurrent = { ...retire, targetVersion: "4" };
+    preflightDenied(fixture(retireCurrent, impossibleReactivation));
+
     const replacement = proposal(fixture(replace, first)).successor;
     const retiredReplacement = proposal(
       fixture(

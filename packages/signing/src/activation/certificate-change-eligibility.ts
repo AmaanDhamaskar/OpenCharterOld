@@ -92,13 +92,13 @@ function checkTarget(
 ): Target {
   requireChange(evidence !== null && sameScope(evidence.scope, decision));
   const { certificate } = evidence;
+  const targetSha256 = certificateChangeCommitment("historical-target", {
+    scope: evidence.scope,
+    predecessorSha256,
+    certificate,
+  });
   requireChange(
-    evidence.independentTargetSha256 ===
-      certificateChangeCommitment("historical-target", {
-        scope: evidence.scope,
-        predecessorSha256,
-        certificate,
-      }) &&
+    evidence.independentTargetSha256 === targetSha256 &&
       targetAllowed(decision, predecessor, certificate),
   );
   return certificate;
@@ -284,17 +284,16 @@ function propose(
         status: "active" as const,
       }
     : null;
-  return freeze({
-    kind: "proposal" as const,
-    ...certificateTransition(
-      decision,
-      predecessor,
-      target,
-      selected,
-      prepared.bindingSha256,
-      requalificationSha256,
-    ),
-  });
+  const transition = certificateTransition(
+    decision,
+    predecessor,
+    target,
+    selected,
+    prepared.bindingSha256,
+    requalificationSha256,
+  );
+  requireChange(coherentCheckpoint(transition.successor));
+  return freeze({ kind: "proposal" as const, ...transition });
 }
 
 /** Recompute preflight from fresh evidence and propose an inert locked change. */

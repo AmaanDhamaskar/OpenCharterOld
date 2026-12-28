@@ -37,12 +37,11 @@ export function coherentCheckpoint(state: CertificateCheckpoint) {
   if (generation === 0n) {
     return !active && !lastDeactivation && !lastRevocationGeneration;
   }
-  if (selected > generation || revocation > generation || revocation === 1n) {
-    return false;
-  }
   if (
-    active &&
-    (selected === revocation || generation - selected > selected - 1n)
+    selected > generation ||
+    revocation > generation ||
+    revocation === 1n ||
+    (selected !== 0n && selected === revocation)
   ) {
     return false;
   }
@@ -56,26 +55,51 @@ export function coherentCheckpoint(state: CertificateCheckpoint) {
     return false;
   }
   if (!lastDeactivation) {
-    return revocation !== 2n;
+    const earlierRevocation = revocation > 0n && revocation < selected;
+    const available = selected - 1n - (earlierRevocation ? 2n : 0n);
+    return revocation !== 2n && generation - selected <= available;
   }
 
   const deactivated = BigInt(lastDeactivation.certificateVersion);
   const revoked = lastDeactivation.cause === "revocation";
   const earlierRevocation = revocation > 0n && revocation < deactivated;
-  const earlierTargets = deactivated - 1n - (earlierRevocation ? 1n : 0n);
+  // A revocation uses one generation and consumes one eligible historic target.
+  const earlierTargets = deactivated - 1n - (earlierRevocation ? 2n : 0n);
   const revocationsBeforeDeactivation = deactivation - deactivated - 1n;
-  return (
-    deactivated < deactivation &&
-    deactivation <= generation &&
-    (!active || selected > deactivation) &&
-    revocation !== deactivated &&
-    (revoked ? revocation >= deactivation : revocation !== deactivation) &&
-    (revocationsBeforeDeactivation === 0n || revocation >= deactivation - 1n) &&
-    revocationsBeforeDeactivation <= earlierTargets &&
-    (active !== null ||
-      revocationsBeforeDeactivation + generation - deactivation <=
-        earlierTargets + (revoked ? 0n : 1n))
-  );
+  if (
+    deactivated >= deactivation ||
+    deactivation > generation ||
+    (active !== null && selected <= deactivation) ||
+    revocation === deactivated ||
+    (revoked ? revocation < deactivation : revocation === deactivation) ||
+    (revocationsBeforeDeactivation > 0n && revocation < deactivation - 1n) ||
+    revocationsBeforeDeactivation > earlierTargets
+  ) {
+    return false;
+  }
+  const afterDeactivation =
+    earlierTargets - revocationsBeforeDeactivation + (revoked ? 0n : 1n);
+  if (!active) {
+    return generation - deactivation <= afterDeactivation;
+  }
+
+  const revokedBeforeSelection =
+    revocation > deactivation && revocation < selected;
+  // Without a surviving target, reactivation and replacement must precede revocation.
+  if (
+    revokedBeforeSelection &&
+    afterDeactivation === 0n &&
+    revocation - deactivation < 3n
+  ) {
+    return false;
+  }
+  const available =
+    afterDeactivation +
+    selected -
+    deactivation -
+    1n -
+    (revokedBeforeSelection ? 2n : 0n);
+  return generation - selected <= available;
 }
 
 export function selectionAllowed(
