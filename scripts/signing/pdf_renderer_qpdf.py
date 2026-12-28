@@ -34,20 +34,20 @@ class BundleFailure(Exception):
     pass
 
 
-def compare_bundle(upstream):
+def compare_bundle(upstream, *, bundle=BUNDLE):
     expected = (
         {Path("bin") / name for name in EXECUTABLES}
         | {Path("lib") / name for name in LIBRARIES}
         | {QPDF_LINK}
     )
     actual = {
-        entry.relative_to(BUNDLE) for entry in BUNDLE.rglob("*")
+        entry.relative_to(bundle) for entry in bundle.rglob("*")
         if entry.is_symlink() or not entry.is_dir()
     }
     if actual != expected:
         raise BundleFailure("archive_members")
     for relative in sorted(expected):
-        installed = BUNDLE / relative
+        installed = bundle / relative
         official = upstream / relative
         if relative == QPDF_LINK:
             if any(not entry.is_symlink() or entry.readlink() != QPDF_TARGET for entry in (installed, official)):
@@ -60,7 +60,7 @@ def compare_bundle(upstream):
             raise BundleFailure("appimage_members")
 
 
-def retain_notices(upstream):
+def retain_notices(upstream, *, notices=NOTICES):
     paths = [Path("qpdf") / name for name in ("LICENSE.txt", "README-notice.md", "Artistic-LICENSE.txt")]
     for relative in paths:
         official = upstream / "share/doc" / relative
@@ -69,7 +69,7 @@ def retain_notices(upstream):
             or not official.resolve().is_relative_to(upstream)
         ):
             raise BundleFailure(f"notice_{relative.parts[0]}")
-        destination = NOTICES / relative
+        destination = notices / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(official, destination)
     # Ubuntu notices can reference these complete texts by their standard path.

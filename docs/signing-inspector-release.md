@@ -131,6 +131,62 @@ Deny Pillow/PIL, the affected artifact digests and the synthetic stages and
 dependencies in both release images. Apply this to every layer and the final
 filesystem. Preserve T82's existing negative preflight independently.
 
+## Native C++ API smoke test
+
+[T138](tasks/M4/M4-T138-qpdf-native-probe.md) qualifies direct public API
+linkage in both existing native inspector jobs. Run the same check outside
+the repository scratch tree on an unprivileged Ubuntu 24.04 glibc runner with
+the pinned T73 CPython, GCC 13, Docker, curl/libcurl 8.4 or newer, binutils,
+unzip and dpkg-deb. Select `x86_64` or `aarch64` for the actual host.
+
+~~~sh
+env -i PATH=/usr/bin:/bin /absolute/path/to/python3.14 -IB \
+  scripts/signing/pdf_qpdf_native_qualification.py \
+  --work-parent /tmp --expected-architecture x86_64
+~~~
+
+The 19,774,164-byte v12.4.4 release tarball supplies the C++ headers. The
+pinned T74 native ZIPs are 4,050,369 bytes for x86-64 and 3,881,532 bytes for
+arm64. The companion AppImages are 9,988,600 and 9,701,896 bytes respectively.
+Staging checks the official release record and the artifact sizes and digests
+above, verifies the ZIP inventory and AppImage member equality, and matches
+the nine bundled native libraries to the signed-snapshot Ubuntu package ELF
+build IDs used in T74. The build checks the target, compiler version and
+compiler-selected C++ runtime. It records the compiler and library SHA-256
+identities and installed system package versions. It verifies the ELF
+architecture, the `libqpdf.so.30` SONAME, the complete dependency closure, the
+resolved source headers, and the header and loaded qpdf versions.
+
+The qualification filesystem contains the probe executable and that verified
+library closure. Docker runs it without credentials or networking, as UID
+and GID 65532, on a read-only root with the default seccomp profile, dropped
+capabilities and bounded process, CPU, memory, output and wall time. The
+supervisor checks loaded object paths before PDF work, compares private
+diagnostics to fixed strings and removes the sandbox, image and scratch.
+The C++ probe constructs one small PDF in memory and checks classic xref
+offsets, an exact real string, byte names, page order, raw and Flate pipeline
+status and bytes, and parser callback bounds. A wrong-type access checks the
+private warning counter and suppression. The same fixture with a zero
+`startxref` checks recovery refusal. CI also rejects a version or offset
+mismatch, loading the same qpdf from an alternate directory, and a missing
+qpdf library. The existing T82 staging refusal and Python and renderer
+qualification run independently in both lanes.
+
+The native probe uses qpdf's Apache-2.0 licence and notice inventory and the
+nine [T74 bundled library terms](signing-renderer-runtime.md#qpdf-native-bundle).
+Its system closure uses the runner's glibc and loader (LGPL-2.1-or-later),
+zlib (Zlib licence), and libstdc++ and libgcc (GPL-3.0 with the GCC Runtime
+Library Exception). The package notices govern file-specific terms and the
+check records the exact system package versions and runtime object digests.
+GCC is the synthetic build tool. Before any release, qualify the separately
+pinned toolchain and runtime closure, verify the upstream source tarball GPG
+signature and checksum manifest Sigstore bundle, match all binaries to their
+corresponding sources and patches, and satisfy all notice, source,
+redistribution and applicable LGPL replacement obligations. The probe
+produces evidence for a fixed synthetic case. Deployment still requires the
+adapter, frame and renderer agreement, and the release and sandbox checks
+below.
+
 ## Agreement on the exact input
 
 The trusted isolated job owns the authenticated reviewed slot, document
