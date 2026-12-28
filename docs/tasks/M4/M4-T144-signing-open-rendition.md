@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T144-signing-open-rendition |
 | Base | milestone/M4 |
 | Depends on | T16, T20, T28, T29, T69, T70, T71, T79, T130 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #536. Reject typed-array metadata before enumeration and clear owned compressed and count-only RGB chunks.
 
 - changes_requested — Fix 1 assigned at d87845e. Address both findings in the shared browser-data and stream helpers on the rendition path. Test bounds, cleanup and cancellation without clearing caller-owned or retained data.
+
+- in_review — PR #536 at 335b11f. Hosted run 52338727052 passed. Independent review assigned. Round 2 checks typed-array rejection and owned stream copy cleanup on all paths.
