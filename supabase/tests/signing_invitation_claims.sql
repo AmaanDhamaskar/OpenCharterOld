@@ -504,7 +504,7 @@ declare
   review_deadline timestamptz := clock_timestamp() + interval '2 days';
   view_deadline timestamptz := clock_timestamp() + interval '30 minutes';
   invitation_deadline timestamptz := date_trunc('milliseconds', clock_timestamp() + interval '20 minutes');
-  dispatch_deadline timestamptz;
+  dispatch_by timestamptz;
   lease_deadline timestamptz;
   invalid constant text := 'Invalid signing invitation closure';
   duplicate_command constant text := 'Signing invitation closure identity already used';
@@ -650,15 +650,15 @@ begin
 
   select lease_expires_at into strict lease_deadline from opencharter_private.signing_invitation_claims
   where (company_id, intent_operation_id, fence) = (home, initial.operation_id, 1);
-  dispatch_deadline := lease_deadline;
+  dispatch_by := lease_deadline;
   execute pg_temp.issue_signing_claim_sql(initial, initial_claim, worker, initial_command,
-    verifier, invitation_deadline, dispatch_deadline) into strict initial_issuance;
+    verifier, invitation_deadline, dispatch_by) into strict initial_issuance;
   perform pg_temp.assert_signing_claim(initial_issuance is not null and exists (
     select 1 from opencharter_private.signing_invitation_closures as c
     join opencharter_private.signing_guest_invitations as v on (v.company_id, v.issuance_id) = (c.company_id, c.issuance_id)
     where (c.company_id, c.intent_operation_id, c.claim_command_id, c.worker_instance_id, c.fence, c.closure_command_id) =
       (home, initial.operation_id, initial_claim, worker, 1, initial_command)
-      and (c.outcome, c.issuance_id, c.dispatch_deadline) = ('issued', initial_issuance, dispatch_deadline)
+      and (c.outcome, c.issuance_id, c.dispatch_deadline) = ('issued', initial_issuance, dispatch_by)
       and (v.envelope_id, v.review_revision_id, v.assignment_id, v.purpose, v.mode, v.recipient_role) =
         (initial.envelope_id, initial.review_revision_id, initial.assignment_id, 'sign', 'standard', 'signer')
       and (v.initial_intent_operation_id, v.initial_closure_command_id, v.expires_at) =
@@ -735,8 +735,10 @@ begin
   select lease_expires_at into strict lease_deadline from opencharter_private.signing_invitation_claims
   where (company_id, intent_operation_id, fence) = (home, terminal.operation_id, 2);
   perform pg_sleep(greatest(0, extract(epoch from lease_deadline - clock_timestamp())));
+  update opencharter_private.signing_guest_invitations set revoked_at = clock_timestamp()
+  where (company_id, issuance_id) = (home, initial_issuance);
   perform pg_temp.deny_signing_claim(format(claim_sql, home, initial.operation_id, gen_random_uuid(), other_worker, 2),
-    '23514', 'issued intent cannot be taken over after the lease expires', 'Invalid signing invitation claim');
+    '23514', 'issued intent cannot be taken over after lease expiry and credential retirement', 'Invalid signing invitation claim');
   perform pg_temp.deny_signing_claim(format(claim_sql, home, terminal.operation_id, gen_random_uuid(), worker, 3),
     '23514', 'terminal intent cannot be taken over after the lease expires', 'Invalid signing invitation claim');
   perform pg_temp.deny_signing_claim(format(close_sql, home, initial.operation_id, initial_claim, worker, 1,
