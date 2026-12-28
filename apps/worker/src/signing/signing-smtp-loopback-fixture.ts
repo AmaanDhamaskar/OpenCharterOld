@@ -337,19 +337,27 @@ export async function listenForSigningMail(
       sameSession(socket)?.replyStarted !== false,
     confirmedAuthWrite: (socket: TLSSocket, command: string) =>
       sameSession(socket)?.authBeforeReply === command + "\r\n",
-    async close() {
-      let forced = false;
-      const deadline = setTimeout(() => {
-        forced = true;
-        for (const socket of secureSockets) socket.destroy();
-        for (const socket of rawSockets) socket.destroy();
-      }, 1_000);
-      try {
-        await new Promise<void>((resolve) => server.close(() => resolve()));
-        return forced;
-      } finally {
-        clearTimeout(deadline);
-      }
+    close() {
+      // Server.close() can complete before the peer sockets emit close.
+      const socketClosures = [...rawSockets].map((socket) => {
+        return new Promise<void>((resolve) => {
+          socket.once("close", () => resolve());
+        });
+      });
+      const listenerClosed = new Promise<void>((resolve) => {
+        server.close(() => resolve());
+      });
+      return new Promise<boolean>((resolve) => {
+        const deadline = setTimeout(() => {
+          for (const socket of secureSockets) socket.destroy();
+          for (const socket of rawSockets) socket.destroy();
+          resolve(true);
+        }, 1_000);
+        void Promise.all([listenerClosed, ...socketClosures]).then(() => {
+          clearTimeout(deadline);
+          resolve(false);
+        });
+      });
     },
   };
 }

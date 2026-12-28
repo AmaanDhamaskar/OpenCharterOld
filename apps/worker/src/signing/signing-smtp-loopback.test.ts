@@ -249,7 +249,12 @@ function submit(
                 client.send(envelope, mail.createReadStream(), (err, info) => {
                   if (settled) return;
                   evidence.completedData = !err && !!info;
-                  finish(err, info && { ...info, envelope, messageId });
+                  const result = info && {
+                    ...info,
+                    envelope: { from: envelope.from, to: envelope.to },
+                    messageId,
+                  };
+                  finish(err, result);
                 });
               } catch {
                 finish(true);
