@@ -5,8 +5,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   loadGuestCredentials,
   readGuestSessionId,
+  type GuestChallengeContext,
   type GuestCredentialScope,
 } from "./guest-credentials.ts";
+
+const comparator = vi.hoisted(() => ({
+  lengths: [] as [number, number][],
+  throws: false,
+}));
+
+vi.mock("node:crypto", async (importOriginal) => {
+  const crypto = await importOriginal<typeof import("node:crypto")>();
+  return {
+    ...crypto,
+    timingSafeEqual(expected: Uint8Array, actual: Uint8Array) {
+      comparator.lengths.push([expected.byteLength, actual.byteLength]);
+      if (comparator.throws) throw new Error("Synthetic comparison failure");
+      return crypto.timingSafeEqual(expected, actual);
+    },
+  };
+});
 
 const keySetting = "APP_SIGNING_GUEST_KEY";
 const now = Date.UTC(2026, 11, 26, 12);
@@ -68,11 +86,134 @@ function fixture(scope = scopeFor("sign")) {
 }
 
 beforeEach(() => {
+  comparator.lengths.length = 0;
+  comparator.throws = false;
   vi.stubEnv(keySetting, randomBytes(32).toString("base64"));
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
+});
+
+describe("guest code comparison", () => {
+  it.each(["sign", "view", "final-confirmation"] as const)(
+    "completes one fixed-width comparison for a valid %s code or mismatch",
+    (purpose) => {
+      const { credentials, challenge, email } = fixture(scopeFor(purpose));
+      const differentDigit = email.code.startsWith("0") ? "1" : "0";
+      const wrongCode = differentDigit + email.code.slice(1);
+
+      expect(
+        credentials.compareCode(
+          email.code,
+          challenge,
+          email.verifier,
+          expiresAt - 1,
+        ),
+      ).toBe("equal");
+      expect(comparator.lengths).toEqual([[32, 32]]);
+
+      expect(
+        credentials.compareCode(
+          wrongCode,
+          challenge,
+          email.verifier,
+          expiresAt - 1,
+        ),
+      ).toBe("unequal");
+      expect(comparator.lengths).toEqual([
+        [32, 32],
+        [32, 32],
+      ]);
+    },
+  );
+
+  it("rejects malformed or expired inputs before comparing", () => {
+    const { credentials, challenge, scope, email } = fixture();
+    const { compareCode } = credentials;
+    const { code, verifier } = email;
+    const malformedCodes = [undefined, null, 12345678, "", "１２３４５６７８"];
+    for (const candidate of [...malformedCodes, code + "\n"]) {
+      const result = compareCode(candidate, challenge, verifier, now);
+      expect(result).toBe("rejected");
+    }
+
+    for (const invalidVerifier of [
+      undefined,
+      null,
+      "",
+      "A".repeat(42) + "B",
+      verifier + "=",
+    ]) {
+      const result = compareCode(code, challenge, invalidVerifier, now);
+      expect(result).toBe("rejected");
+    }
+
+    for (const time of [
+      -1,
+      now + 0.5,
+      NaN,
+      Infinity,
+      Number.MAX_SAFE_INTEGER + 1,
+      expiresAt,
+      expiresAt + 1,
+    ]) {
+      expect(compareCode(code, challenge, verifier, time)).toBe("rejected");
+    }
+
+    const getter = vi.fn(() => challenge.challengeId);
+    const accessor = Object.defineProperty({ ...challenge }, "challengeId", {
+      get: getter,
+    });
+    const trap = vi.fn(() => Reflect.ownKeys(scope));
+    const proxyScope = new Proxy(scope, { ownKeys: trap });
+    const badContexts = [
+      undefined,
+      null,
+      accessor,
+      { ...challenge, unexpected: true },
+      { ...challenge, challengeId: "AAAAAAAA-AAAA-4AAA-AAAA-AAAAAAAAAAAA" },
+      { ...challenge, invitationVerifier: challenge.invitationVerifier + "=" },
+      { ...challenge, expiresAt: String(expiresAt) },
+      { ...challenge, scope: proxyScope },
+      {
+        ...challenge,
+        scope: { ...scope, companyId: scope.companyId.toUpperCase() },
+      },
+      { ...challenge, scope: { ...scope, attemptId: randomUUID() } },
+      { ...challenge, scope: { ...scope, purpose: "final-confirmation" } },
+    ];
+    for (const context of badContexts) {
+      const result = compareCode(
+        code,
+        context as GuestChallengeContext,
+        verifier,
+        now,
+      );
+      expect(result).toBe("rejected");
+    }
+    expect(getter).not.toHaveBeenCalled();
+    expect(trap).not.toHaveBeenCalled();
+    expect(comparator.lengths).toEqual([]);
+  });
+
+  it("rejects a comparison failure and preserves boolean denial", () => {
+    const guest = fixture();
+    const { credentials, challenge, email, invitation, session } = guest;
+    comparator.throws = true;
+
+    expect(
+      credentials.compareCode(email.code, challenge, email.verifier, now),
+    ).toBe("rejected");
+    expect(comparator.lengths).toEqual([[32, 32]]);
+    expect(guest.checkCode(email.code)).toBe(false);
+    expect(guest.open(invitation.credential) === undefined).toBe(true);
+    expect(guest.checkSession(session.credential)).toBe(false);
+
+    comparator.throws = false;
+    expect(guest.open(invitation.credential) !== undefined).toBe(true);
+    expect(guest.checkSession(session.credential)).toBe(true);
+  });
 });
 
 describe("guest credentials", () => {
@@ -173,6 +314,14 @@ describe("guest credentials", () => {
     ];
     for (const context of changedContexts) {
       const substituted = { ...challenge, ...context };
+      expect(
+        guest.credentials.compareCode(
+          email.code,
+          substituted,
+          email.verifier,
+          now,
+        ),
+      ).toBe("unequal");
       expect(guest.checkCode(email.code, substituted)).toBe(false);
       expect(guest.checkSession(session.credential, context)).toBe(false);
     }
