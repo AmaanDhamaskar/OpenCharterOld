@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T85-pdf-field-coordinates |
 | Base | milestone/M4 |
 | Depends on | T14, T17, T29, T48, T84 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #501 at c921f6c. Hosted run 52204538107 passed. Independent review assigned. Round 2 checks post-freeze cancellation and premature renderer end. CMS qualification passed in 52204538133.
 
 - in_review — APPROVE. Hosted run 52204538107 passed. Round 2 approved. Exact geometry and inward clips verified with 22,080 rectangles and 5,000 abutting pairs. Mark appearance remains T86.
+
+- done — PR #501 squash-merged at cbd0f30. Round 2 approved. Exact geometry and inward clips verified with 22,080 rectangles and 5,000 abutting pairs. Mark appearance remains T86.
