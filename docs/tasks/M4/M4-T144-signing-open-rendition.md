@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T144-signing-open-rendition |
 | Base | milestone/M4 |
 | Depends on | T16, T20, T28, T29, T69, T70, T71, T79, T130 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Check the exact private frame and measure only the resulting authenticated bytes.
+
+- in_progress — Open independently pinned standard and sealed renditions with T70 and T69. Measure actual plaintext with T130 and preserve the exact per-job identity.
