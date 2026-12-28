@@ -133,7 +133,7 @@ select set_config('opencharter.signing_login_acl_manifest',
   oc_t122_test.manifest(true)::text, true) is not null as manifest_loaded \gset
 SQL
     cat scripts/db/signing/login_acl.sql || exit 1
-    for scenario in {1..43}; do
+    for scenario in {1..45}; do
       printf '\n\\echo Signing login ACL drift case %s\nsavepoint acl_drift;\n' "$scenario"
       printf 'select oc_t122_test.apply_drift(%s) is null as drift_installed \\gset\n' "$scenario"
       printf '\\set ON_ERROR_STOP off\n'
@@ -166,6 +166,7 @@ begin
     or not has_schema_privilege('public', 'information_schema', 'USAGE')
     or not has_schema_privilege('public', 'pg_catalog', 'USAGE')
     or not has_function_privilege('public', 'pg_catalog.lo_create(oid)', 'EXECUTE')
+    or not has_function_privilege('public', 'information_schema._pg_expandarray(anyarray)', 'EXECUTE')
     or not has_table_privilege('public', 'pg_catalog.pg_database', 'SELECT')
   then
     raise exception 'Signing login ACL qualification rollback failed';

@@ -21,6 +21,7 @@ revoke usage on schema public, information_schema from public;
 -- and the built-in large-object creation routines. Test both kinds of drift
 -- below. The disposable PostgreSQL installer session retains its own rights.
 revoke execute on all routines in schema pg_catalog from public;
+revoke execute on all routines in schema information_schema from public;
 revoke all on all tables in schema pg_catalog from public;
 revoke all on all sequences in schema pg_catalog from public;
 do $catalog_columns$
@@ -90,6 +91,12 @@ begin
     if has_schema_privilege('oc_t122_member', 'pg_catalog', 'USAGE') then
       raise exception 'Signing login ACL catalog USAGE revocation failed';
     end if;
+  end if;
+
+  if scenario between 44 and 45
+    and has_schema_privilege('oc_t122_member', 'oc_t122_test', 'USAGE')
+  then
+    raise exception 'Signing login ACL fixture requires a schema without USAGE';
   end if;
 
   case scenario
@@ -201,11 +208,22 @@ begin
       grant select on pg_catalog.pg_authid to public;
     when 43 then
       grant select (rolname) on pg_catalog.pg_authid to public;
+    when 44 then
+      create function oc_t122_test.hidden() returns integer language sql return 1;
+      revoke execute on function oc_t122_test.hidden() from public;
+      grant execute on function oc_t122_test.hidden() to oc_t122_member;
+    when 45 then
+      -- Keep the default PUBLIC EXECUTE ACL on this inert routine.
+      create function oc_t122_test.hidden() returns integer language sql return 1;
     else
       raise exception 'Invalid signing login ACL fixture case';
   end case;
 end;
 $drift$;
+
+-- The installer owns these helpers. Remove their default PUBLIC EXECUTE
+-- rights to keep the synthetic signing login profile valid.
+revoke execute on all routines in schema oc_t122_test from public;
 
 select set_config('opencharter.signing_login_acl_manifest',
   oc_t122_test.manifest(false)::text, true) is not null as manifest_loaded \gset

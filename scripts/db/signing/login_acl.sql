@@ -149,9 +149,10 @@ begin
     phase := 'object-access';
     -- With ownership and memberships excluded, the only effective routine,
     -- relation or column ACL entries are the login's own entries and PUBLIC.
-    -- Reject direct relation and column grants even without schema USAGE.
-    -- Compare pg_catalog grants to the initdb PUBLIC baseline object by object.
-    -- pg_catalog is searched implicitly, so do this regardless of schema USAGE.
+    -- Check routines in every schema. Indirect routine references can bypass
+    -- schema name lookup. Also check direct relation and column grants even
+    -- without schema USAGE. Compare all pg_catalog grants against the initdb
+    -- PUBLIC baseline because PostgreSQL searches pg_catalog implicitly.
     if exists (
       with object_acls as (
         select 'pg_proc'::regclass as class_id, p.oid as object_id,
@@ -182,9 +183,10 @@ begin
           acl.is_grantable
           or (
             (
-              n.nspname = 'pg_catalog'
+              o.class_id = 'pg_proc'::regclass
+              or n.nspname = 'pg_catalog'
               or has_schema_privilege(login_role, n.oid, 'USAGE')
-              or (o.class_id = 'pg_class'::regclass and acl.grantee = login_role)
+              or acl.grantee = login_role
             )
             and not (o.class_id = 'pg_proc'::regclass and o.object_id = any(lane_commands))
             and not (

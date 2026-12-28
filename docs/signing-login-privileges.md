@@ -50,8 +50,8 @@ identifiers where required. For example, an integer is `pg_catalog.int4` and an 
 `pg_catalog._int4`. The catalog lookup matches the entire ordered argument list and requires a
 function without variadic or default arguments. Duplicate JSON keys, lanes sharing a login or
 signature, missing objects and unexpected fields fail the gate. An empty `commands` array
-requires zero callable application routines. Preserve the signed-off input independently of
-the installed ACLs so an unexpected grant cannot redefine the allowed set.
+requires zero application routine EXECUTE privileges in the database. Preserve the signed-off
+input independently of the installed ACLs so an unexpected grant cannot redefine the allowed set.
 
 ## Effective privilege policy
 
@@ -64,14 +64,17 @@ the installed ACLs so an unexpected grant cannot redefine the allowed set.
   and deny USAGE outside the private schema and `pg_catalog`. This includes `public`,
   `information_schema`, other application schemas and private schema exposure inherited
   from PUBLIC. Schema USAGE alone gives no command authority.
-- Within a reachable schema, check routines, table-like relations, sequences and individual
-  columns. Include PUBLIC ACLs, table MAINTAIN and TRUNCATE, and sequence USAGE, SELECT and
-  UPDATE. Reject grant options on these objects even where schema USAGE is absent. Table
-  and column checks operate independently of row-level security. The T102 inventory counts
-  only reachable relation privileges. This gate also rejects direct application relation,
-  sequence and column grants to any signing login in a schema it cannot reach. For schemas
-  other than `pg_catalog`, ordinary PUBLIC relation and routine grants require schema USAGE
-  to confer access.
+- Check routine EXECUTE across all schemas, with or without schema USAGE. Include direct
+  grants to a signing login and grants it receives through PUBLIC, including PostgreSQL's
+  default routine ACL. Permit only the lane's exact commands and the catalog exceptions
+  below. PostgreSQL can resolve routines indirectly without schema name lookup. The
+  installer checks routine privileges using catalog ACLs alone.
+- Check table-like relations, sequences and individual columns. Include PUBLIC ACLs,
+  table MAINTAIN and TRUNCATE, and sequence USAGE, SELECT and UPDATE. Table and column
+  checks operate independently of row-level security. Reject direct grants to a signing
+  login even in schemas it cannot reach. Check ordinary PUBLIC relation, sequence and column
+  privileges in schemas where the login has USAGE and in `pg_catalog`. Reject grant options
+  on all of these objects regardless of schema USAGE.
 - Check `pg_catalog` ACLs regardless of schema USAGE because PostgreSQL searches that schema
   implicitly. Permit access only to PostgreSQL 17 bootstrap or initdb object OIDs below 16384
   in that schema. The exceptions are routine EXECUTE and relation or column SELECT available
@@ -89,9 +92,12 @@ the installed ACLs so an unexpected grant cannot redefine the allowed set.
 
 PUBLIC rights apply to every login. A grant to PUBLIC has to be resolved at its source. T102
 observed PUBLIC TEMP and default PUBLIC EXECUTE. A fresh server may also expose other databases,
-`public` and `information_schema` through PUBLIC. Qualify the exact compatible profile in
-isolation, including replacement rights that platform consumers need, before planning any
-change to a deployment. Keep a lane disabled if its effective rights cannot be constrained.
+`public` and `information_schema` through PUBLIC. The routine policy covers
+`information_schema` helpers and routines in existing application and extension schemas
+even when signing logins lack schema USAGE. Inventory current and default routine ACLs and qualify
+replacement grants for platform roles in isolation before planning any deployment change.
+Keep a lane disabled if its platform requires incompatible PUBLIC grants or the installer
+lacks authority to manage the required ACLs.
 [PostgreSQL 17 privilege defaults](https://www.postgresql.org/docs/17/ddl-priv.html) ·
 [System catalog schema](https://www.postgresql.org/docs/17/ddl-schemas.html#DDL-SCHEMAS-CATALOG) ·
 [Initial ACLs](https://www.postgresql.org/docs/17/catalog-pg-init-privs.html) ·
@@ -121,13 +127,16 @@ Complete the platform compatibility and end-to-end checks before activation.
 The T102 network-free disposable runner retains the full original role proof. It then qualifies
 this checker in a separate rollback-only transaction with five synthetic LOGIN roles and no
 credentials. It uses a minimal compatible catalog ACL profile in that transaction, including
-a standard PUBLIC routine and catalog metadata reads. It checks the empty and installed
+a standard PUBLIC routine and catalog metadata reads. It revokes PUBLIC EXECUTE on
+`information_schema` routines and fixture helpers for this profile. It checks the empty and installed
 command profiles, introduces one drift per savepoint, requires the checker's fixed rejection
 state, restores the valid profile and checks rollback. The catalog regressions revoke PUBLIC
-schema USAGE before introducing unexpected routine, relation or column grants. A separate
-client smoke test uses a stub `psql` to check manifest transport, invalid file rejection
-and the fixed messages for success and failure. Run both through the existing verify workflow
-or the pinned local disposable image.
+schema USAGE before introducing unexpected routine, relation or column grants. Separate
+drift cases use an inert routine in an application schema without USAGE to check direct
+EXECUTE and default PUBLIC EXECUTE. The fixture checks their ACLs without invoking the
+routine. A client smoke test uses a stub `psql` to check manifest transport, invalid file
+rejection and the fixed messages for success and failure. Run both through the existing verify
+workflow or the pinned local disposable image.
 
 ~~~bash
 bash scripts/db/agent_run_authority_race.sh --signing-role-qualification
