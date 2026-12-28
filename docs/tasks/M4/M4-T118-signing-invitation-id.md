@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 79cef40. Check all four roles for MAINTAIN as in the T112 suite. Rerun on the exact change.
 
 - in_review — PR #500 at 7d9c5de. Hosted run 52197447779 passed. Independent review assigned. Round 2 checks the invitation ID and complete table privilege list.
+
+- in_review — APPROVE. Hosted run 52197447779 passed. Round 2 approved. Company-scoped invitation issuance UUIDs preserve legacy history. Effective privilege checks include MAINTAIN.
