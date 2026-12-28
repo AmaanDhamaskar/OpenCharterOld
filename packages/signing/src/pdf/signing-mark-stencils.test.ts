@@ -93,12 +93,22 @@ async function fixture(
     field(32, "checkbox", 1, 1, { x: 0, y: 0, width: 8_000, height: 8_000 }),
     field(33, "date", 0, 2, { x: 0, y: 0, width: 1_713, height: 525 }),
     field(34, "text", 0, 1, { x: 0, y: 600, width: 1_100, height: 600 }),
-    field(35, "initials", 0, 2, { x: 2_000, y: 5_000, width: 1_000, height: 600 }),
+    field(35, "initials", 0, 2, {
+      x: 2_000,
+      y: 5_000,
+      width: 1_000,
+      height: 600,
+    }),
     field(36, "checkbox", 0, 1, { x: 3_000, y: 0, width: 1_000, height: 600 }),
   ];
   edit?.(plan.fields);
 
-  const sourceSet = await admitPdfSourceSet(projection, review, sources, signal);
+  const sourceSet = await admitPdfSourceSet(
+    projection,
+    review,
+    sources,
+    signal,
+  );
   assert(sourceSet.success);
   const normalized = await freezeNormalizedPdfSet(
     writer,
@@ -126,29 +136,45 @@ async function fixture(
 // Independent vectors from the pinned top-down BDF rows and the T86 box
 // pixel coordinates. Each complete vector includes its row-end pad bits.
 const masks = {
-  sign: "AYAAAAADAAAAAAYAAAAAAAAAAAAf4AAAADAAAAAAYAAAAABgAAAAAGADAw/gYAMD" +
-    "ADBgAwMAGH+DAwAYYAMDB/hgAwMMGGABhhgYYAGGGBhgAMwYGDAAeAwYH+AwB/gA" +
+  sign: [
+    "AYAAAAADAAAAAAYAAAAAAAAAAAAf4AAAADAAAAAAYAAAAABgAAAAAGADAw/gYAMD",
+    "ADBgAwMAGH+DAwAYYAMDB/hgAwMMGGABhhgYYAGGGBhgAMwYGDAAeAwYH+AwB/gA",
     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  ].join(""),
   other: "AAAAAAAAAAB/gGDAYGBgYGBgYGBgwH+AYMBgYGBgYGBgYGDAf4AAAAAAAAAAAAAA",
-  date: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
-    "AAAAAAAAAAAAAAAAAAAAAAAAAAAfgPwH4D8AAA/AfgAAH4D8ADDBhgwwYYAAGGDD" +
-    "AAAwwYYAYGMDGBjAwAAwMYGAAGBjAwAAYwMAGADAADAwAYAAAGMDAABjBwAYAMAA" +
-    "MHABgAAAYwMAAGMPADAAwAAw8AGAAABjAwAAwxsD4AGAADGwAwAAAMMDAAGDMwAw" +
-    "AwAAMzAGAAABgYMAAwNjABgGA/w2MAwH+AMA/wAGA8MAGAwAADwwGAAABgADAAwD" +
-    "gwAYGAAAODAwAAAMAAMAGAMDABgwAAAwMGAAABgAAwAwAwMYGGAAADAwwAAAMAAD" +
-    "AGBhhgwwwMAAGGGBgABgYwYAf+D8B+D/wAAPwf+AAH/h/AAAAAAAAAAAAAAAAAAA" +
-    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+  date: [
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAfgPwH4D8AAA/AfgAAH4D8ADDBhgwwYYAAGGDD",
+    "AAAwwYYAYGMDGBjAwAAwMYGAAGBjAwAAYwMAGADAADAwAYAAAGMDAABjBwAYAMAA",
+    "MHABgAAAYwMAAGMPADAAwAAw8AGAAABjAwAAwxsD4AGAADGwAwAAAMMDAAGDMwAw",
+    "AwAAMzAGAAABgYMAAwNjABgGA/w2MAwH+AMA/wAGA8MAGAwAADwwGAAABgADAAwD",
+    "gwAYGAAAODAwAAAMAAMAGAMDABgwAAAwMGAAABgAAwAwAwMYGGAAADAwwAAAMAAD",
+    "AGBhhgwwwMAAGGGBgABgYwYAf+D8B+D/wAAPwf+AAH/h/AAAAAAAAAAAAAAAAAAA",
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-  text: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAPwAAAABhgAAAAMDAAAAAwMAAAADAwAAAAMD" +
-    "AAAAAwMAAAAD/wAAAAMDAAAAAwMAAAADAwAAAAMDAAAAAwMAAAADAwAAAAMDAAAA" +
+  ].join(""),
+  text: [
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAPwAAAABhgAAAAMDAAAAAwMAAAADAwAAAAMD",
+    "AAAAAwMAAAAD/wAAAAMDAAAAAwMAAAADAwAAAAMDAAAAAwMAAAADAwAAAAMDAAAA",
     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-  initials: "AAAAAAAAAAAAAAAAAAAAAB/g/wAwAYAAYAMAAGADAABgAwAAYAMAAGADAAB/g/wA" +
+  ].join(""),
+  initials: [
+    "AAAAAAAAAAAAAAAAAAAAAB/g/wAwAYAAYAMAAGADAABgAwAAYAMAAGADAAB/g/wA",
     "YAMAAGADAABgAwAAYAMAAGADAAAwAYAAH+D/AAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-  false: "////////wAADwAADwAADwAADwAADwAADwAADwAADwAADwAADwAADwAADwAADwAAD" +
+  ].join(""),
+  false: [
+    "////////wAADwAADwAADwAADwAADwAADwAADwAADwAADwAADwAADwAADwAADwAAD",
     "wAADwAADwAADwAADwAADwAAD////////",
-  true: "////////wAADwAADwABzwADzwAHzwAPjwAfDzg+Dzx8Dz74Dx/wDw/gDwfADwOAD" +
+  ].join(""),
+  true: [
+    "////////wAADwAADwABzwADzwAHzwAPjwAfDzg+Dzx8Dz74Dx/wDw/gDwfADwOAD",
     "wAADwAADwAADwAADwAADwAAD////////",
+  ].join(""),
 };
+
+function maskBase64({ bytes }: { bytes: Uint8Array }) {
+  return Buffer.from(bytes).toString("base64");
+}
 
 describe("exact private signing mark stencils", () => {
   it.each(["serial", "parallel"] as const)(
@@ -182,18 +208,16 @@ describe("exact private signing mark stencils", () => {
       // The first normalized page was cropped and rotated. Its physical height
       // is 300.500001 points, even though the raster height is 602 pixels.
       expect(
-        result.stencils.map(
-          ({ documentIndex, page, x, y, width, height, rowBytes, pdfMatrix }) => [
-            documentIndex,
-            page,
-            x,
-            y,
-            width,
-            height,
-            rowBytes,
-            pdfMatrix,
-          ],
-        ),
+        result.stencils.map((stencil) => [
+          stencil.documentIndex,
+          stencil.page,
+          stencil.x,
+          stencil.y,
+          stencil.width,
+          stencil.height,
+          stencil.rowBytes,
+          stencil.pdfMatrix,
+        ]),
       ).toEqual([
         [0, 1, 4, 4, 38, 24, 5, ["19", "0", "0", "12", "2", "286.500001"]],
         [1, 1, 4, 4, 24, 24, 3, ["12", "0", "0", "12", "2", "6"]],
@@ -202,9 +226,7 @@ describe("exact private signing mark stencils", () => {
         [0, 2, 165, 309, 25, 24, 4, ["12.5", "0", "0", "12", "82.5", "138.5"]],
         [0, 1, 154, 4, 24, 24, 3, ["12", "0", "0", "12", "77", "286.500001"]],
       ]);
-      expect(
-        result.stencils.map(({ bytes }) => Buffer.from(bytes).toString("base64")),
-      ).toEqual([
+      expect(result.stencils.map(maskBase64)).toEqual([
         masks.sign,
         masks.false,
         masks.date,
@@ -255,12 +277,12 @@ describe("exact private signing mark stencils", () => {
         "25.5",
         "286.500001",
       ]);
-      expect(Buffer.from(second.bytes).toString("base64")).toBe(masks.other);
+      expect(maskBase64(second)).toBe(masks.other);
       expect(first.x + first.width + 8).toBeLessThan(second.x);
     },
   );
 
-  it("requires minimum dimensions even for another signer's field", async () => {
+  it("preflights another signer's field", async () => {
     const request = await fixture("parallel", (fields) => {
       fields[1].rect.width = 250;
     });
@@ -271,7 +293,7 @@ describe("exact private signing mark stencils", () => {
     expect(buildSigningMarkStencils(request)).toEqual(failure);
   });
 
-  it("checks the date and checkbox minimum dimensions independently", async () => {
+  it("preflights date and checkbox minima", async () => {
     for (const index of [2, 3]) {
       const request = await fixture("parallel", (fields) => {
         fields[index].rect.width -= 5;
@@ -285,7 +307,7 @@ describe("exact private signing mark stencils", () => {
     }
   });
 
-  it("rejects unsupported scalars, one extra space and padded byte budget overflow", async () => {
+  it("rejects unsupported scalars, poor fit and byte overflow", async () => {
     const request = await fixture("parallel");
     const edited = (value: string) => ({
       ...request.draft,
@@ -317,7 +339,7 @@ describe("exact private signing mark stencils", () => {
     }
   });
 
-  it("requires the original measured review, exact assignment and complete entries", async () => {
+  it("requires the exact review, assignment and draft", async () => {
     const request = await fixture("parallel");
     const { review, normalized, assignment, draft } = request;
     const mismatch = { success: false, code: "review_mismatch" };
@@ -357,7 +379,10 @@ describe("exact private signing mark stencils", () => {
         ...request,
         draft: {
           ...draft,
-          entries: [...entries, { fieldId: id(31), kind: "signature", value: "B" }],
+          entries: [
+            ...entries,
+            { fieldId: id(31), kind: "signature", value: "B" },
+          ],
         },
       }),
     ).toEqual({ success: false, code: "invalid_field" });
@@ -365,7 +390,7 @@ describe("exact private signing mark stencils", () => {
     expect(buildSigningMarkStencils(request)).toEqual(mismatch);
   });
 
-  it("uses current values and gives each successful call independently owned bytes", async () => {
+  it("uses current values and owns each stencil buffer", async () => {
     const request = await fixture("parallel");
     const result = buildSigningMarkStencils(request);
     assert(result.success);
@@ -374,7 +399,9 @@ describe("exact private signing mark stencils", () => {
     const previous = new Uint8Array(first.bytes);
     first.bytes.fill(0xff);
 
-    const entry = request.draft.entries.find(({ kind }) => kind === "signature");
+    const entry = request.draft.entries.find(
+      ({ kind }) => kind === "signature",
+    );
     assert(entry);
     entry.value = "Évb";
     const changed = buildSigningMarkStencils(request);
@@ -385,7 +412,7 @@ describe("exact private signing mark stencils", () => {
     assert(restored.success);
     expect(restored.stencils[0].bytes).toEqual(previous);
     expect(restored.stencils[0].bytes.buffer).not.toBe(first.bytes.buffer);
-    expect(Buffer.from(second.bytes).toString("base64")).toBe(masks.false);
+    expect(maskBase64(second)).toBe(masks.false);
   });
 
   it("discards the projection on either job's cancellation", async () => {
