@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T141-signing-invitation-eligibility |
 | Base | milestone/M4 |
 | Depends on | T51, T56, T77, T87, T88, T95, T98, T124, T129, T132, T137 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #529 at 6289df0. Hosted run 52310034821 passed. Independent review assigned. Fix 1. Verify exact membership, Auth account and assignment lock retention from independent sessions.
 
 - in_review — APPROVE. Hosted run 52310034821 passed. Round 2 approved. Migration 05510 shares locked authority checks. Isolated sessions proved exact membership, Auth and assignment row retention.
+
+- done — PR #529 squash-merged at b4cec1c. Round 2 approved. Migration 05510 shares locked authority checks. Isolated sessions proved exact membership, Auth and assignment row retention.
