@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T149-signing-qpdf-preflight-values |
 | Base | milestone/M4 |
 | Depends on | T61, T75, T94, T99, T131, T139, T146 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Retain exact string evidence and serialize the checked values for the private native comparator.
 
 - in_progress — Project the exact bounded PDF values for native comparison on both architectures. Keep user PDFs disabled.
+
+- in_review — PR #544 at 71a970c. Hosted run 52375285633 passed. Independent review assigned. Round 1 checks exact string bytes, ordered layout evidence, bounds and both native inspector lanes.
