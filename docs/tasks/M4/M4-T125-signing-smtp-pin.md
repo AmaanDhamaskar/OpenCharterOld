@@ -12,11 +12,11 @@
 
 ## Goal
 
-Make the exact SMTP client and its declarations available to the worker's private signing tests and demonstrate the T98 custom handler contract with synthetic inputs.
+Apply the unsupported-version branch of the original pin check. Establish whether the existing Nodemailer 10.6.6 release can still receive fixes and identify the work needed before signing delivery can use a supported version.
 
 ## Scope
 
-Only apps/worker/package.json, pnpm-lock.yaml, private signing fixture tests under apps/worker/src/signing/ and docs/signing-smtp-qualification.md. Use the existing pinned Nodemailer and declaration versions after checking official package sources, advisories and licence terms. No network send, credentials or production wiring. For a lockfile refresh only, a temporary read-only task-PR workflow .github/workflows/m4-t125-lockfile.yml may follow T101. Remove it before review.
+Evidence only in docs/signing-smtp-qualification.md. No manifest, lockfile, workflow or runtime changes. Keep signing delivery disabled. No connections, live sending or real inputs.
 
 ## May touch
 
@@ -28,9 +28,9 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Add development-only dependencies in the worker matching the reviewed web pin and reviewed T98 API. Reuse existing lock identities and limit all changes to the scoped importer and necessary dependency closure. Check registry integrity, distribution notices, licences and version status. If the existing pin is no longer suitable, leave delivery disabled, document evidence and report the exact required follow-up before selecting another version.
-- [ ] Build a fixed private custom authentication handler using the pinned contract for X-SIGNING-PLAIN. Require an already verified TLS profile, actual PLAIN advertisement, bounded eligible SASL inputs and the exact qualified one-line 235 completion through the callback. No fallback, automatic success, leaked command, reply or raw exception. Require separate integration on an actual verified connection before any activation.
-- [ ] Test against synthetic in-memory contexts including missing PLAIN, malformed credentials and length bounds, non-TLS, wrong and multiline responses, unexpected success codes, callback errors, cancellation and duplicate settlement. Verify one command at most and closed failures. Document the pinned transport options, handler scope, licence and remaining real loopback qualification.
+- [ ] Verify the web and worker manifests and lockfile, the upstream support policy, exact releases, registry, licence and notice evidence and relevant published advisory status using official sources. Distinguish loss of support from any known issue and state any unavailable checks.
+- [ ] Record why adding 10.6.6 to the worker is unsuitable, the current web use and the API, configuration, licence, packaging and test work required for qualification. Link primary sources and keep delivery blocked. Select no new release in this task.
+- [ ] Identify the follow-up migration, private handler and isolated TLS tests. The original supported-pin implementation and synthetic handler checks are assigned to T152 and T153 before T126.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
 
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Qualify the T98 callback behavior before introducing any network path.
 
 - in_progress — Pin the reviewed client for private worker tests and qualify the T98 callback with synthetic inputs. Keep deployment disabled.
+
+- in_progress — Nodemailer v11.4.1 SECURITY.md confirms 10.x is unsupported. Apply the evidence-only branch and leave signing delivery disabled pending T152 and T153.
