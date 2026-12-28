@@ -246,9 +246,8 @@ export function loadGuestProofs(settings: contract.Configuration) {
         const cookieVerifier = mac("binding", anchor, "gb1", cookie).toString(
           "base64url",
         );
-        const tabVerifier = mac("tab", anchor, "gt1", cookieVerifier, tab).toString(
-          "base64url",
-        );
+        const tabMac = mac("tab", anchor, "gt1", cookieVerifier, tab);
+        const tabVerifier = tabMac.toString("base64url");
         const binding: contract.Binding = {
           ...anchor,
           cookieVerifier,
@@ -328,7 +327,10 @@ export function loadGuestProofs(settings: contract.Configuration) {
         ) {
           throw new Error(invalidIssue);
         }
-        if (target(source) === challenge.challengeId && source.stage === "code") {
+        if (
+          source.stage === "code" &&
+          source.challenge.challengeId === challenge.challengeId
+        ) {
           if (
             JSON.stringify(challengeFields(source.challenge)) !==
             JSON.stringify(challengeFields(challenge))
@@ -443,41 +445,41 @@ export function loadGuestProofs(settings: contract.Configuration) {
         contract.time.parse(now);
         const binding = checkBinding(input, now);
         const { context: current } = contract.current.parse(stored);
-        const source = contract.retained.parse(retained);
+        const storedProof = contract.retained.parse(retained);
+        const { source } = storedProof;
         const request = readRequest(binding, rawRequest);
         const live = contract.live.parse(eligibility);
         if (
           !request ||
           current.stage !== "code" ||
-          request.challengeId !== target(source.source) ||
+          request.challengeId !== target(source) ||
           live.challenge?.state !== "pending" ||
           live.challenge.id !== current.challenge.challengeId ||
-          !liveStage(binding, source.source, now) ||
+          !liveStage(binding, source, now) ||
           !liveStage(binding, current, now) ||
-          source.firstResultGeneration !== source.source.generation + 1 ||
-          source.firstResultGeneration > current.generation ||
-          source.resultInvitationId !== current.challenge.invitationId ||
-          source.resultChallengeId !== current.challenge.challengeId ||
-          current.challenge.issuedAt < source.source.issuedAt ||
-          now >=
-            Math.min(source.expiresAt, current.challenge.expiresAt, live.expiresAt)
+          storedProof.firstResultGeneration !== source.generation + 1 ||
+          storedProof.firstResultGeneration > current.generation ||
+          storedProof.resultInvitationId !== current.challenge.invitationId ||
+          storedProof.resultChallengeId !== current.challenge.challengeId ||
+          current.challenge.issuedAt < source.issuedAt ||
+          now >= storedProof.expiresAt ||
+          now >= current.challenge.expiresAt ||
+          now >= live.expiresAt
         ) {
           return false;
         }
 
-        if (source.source.stage === "redeem") {
+        if (source.stage === "redeem") {
           if (now >= current.challenge.invitationExpiresAt) return false;
         } else if (
-          source.source.challenge.challengeId === current.challenge.challengeId ||
-          !sameInvitation(source.source.challenge, current.challenge)
+          source.challenge.challengeId === current.challenge.challengeId ||
+          !sameInvitation(source.challenge, current.challenge)
         ) {
           return false;
         }
 
-        return matches(
-          commandMac(binding, source.source, "continue", request.proof),
-          source.verifier,
-        );
+        const expected = commandMac(binding, source, "continue", request.proof);
+        return matches(expected, storedProof.verifier);
       } catch {
         return false;
       }

@@ -24,7 +24,9 @@ function closed<Shape extends z.ZodRawShape>(shape: Shape) {
     const fields: Record<string, unknown> = {};
     for (const key of keys) {
       const field = Object.getOwnPropertyDescriptor(value, key);
-      if (!field?.enumerable || !Object.hasOwn(field, "value")) return undefined;
+      if (!field?.enumerable || !Object.hasOwn(field, "value")) {
+        return undefined;
+      }
       fields[key] = field.value;
     }
     return fields;
@@ -42,20 +44,28 @@ export const time = z.int().nonnegative();
 const generation = z.int().min(1).max(0xffff_ffff);
 export const family = z.enum(["signer", "viewer"]);
 
-export const digest = z.string().length(43).refine((value) => {
-  if (value.length !== 43) return false;
-  const bytes = Buffer.from(value, "base64url");
-  return bytes.length === secretBytes && bytes.toString("base64url") === value;
-});
+export const digest = z
+  .string()
+  .length(43)
+  .refine((value) => {
+    if (value.length !== 43) return false;
+    const bytes = Buffer.from(value, "base64url");
+    return (
+      bytes.length === secretBytes && bytes.toString("base64url") === value
+    );
+  });
 
-const origin = z.string().max(512).refine((value) => {
-  if (value.length > 512 || !value.startsWith("https://")) return false;
-  try {
-    return new URL(value).origin === value;
-  } catch {
-    return false;
-  }
-});
+const origin = z
+  .string()
+  .max(512)
+  .refine((value) => {
+    if (value.length > 512 || !value.startsWith("https://")) return false;
+    try {
+      return new URL(value).origin === value;
+    } catch {
+      return false;
+    }
+  });
 
 export const configuration = closed({
   companyId: id,
@@ -84,7 +94,8 @@ const scope = closed({
   purpose: z.enum(["sign", "view", "final-confirmation"]),
   attemptId: id.nullable(),
 }).refine(
-  (value) => (value.purpose === "final-confirmation") === (value.attemptId !== null),
+  (value) =>
+    (value.purpose === "final-confirmation") === (value.attemptId !== null),
 );
 
 export const challenge = closed({
@@ -121,7 +132,12 @@ const codeEntry = closed({
 const stage = z.union([initial, codeEntry]);
 
 export const current = z.union([
-  closed({ context: initial, redeem: digest, continue: digest, logout: digest }),
+  closed({
+    context: initial,
+    redeem: digest,
+    continue: digest,
+    logout: digest,
+  }),
   closed({
     context: codeEntry,
     verify: digest,

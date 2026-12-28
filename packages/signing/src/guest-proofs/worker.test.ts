@@ -71,7 +71,16 @@ function fixture(family: "signer" | "viewer" = "signer") {
       proof,
     };
   }
-  return { service, start, binding, current, challenge, code, pending, request };
+  return {
+    service,
+    start,
+    binding,
+    current,
+    challenge,
+    code,
+    pending,
+    request,
+  };
 }
 
 beforeEach(() => {
@@ -202,17 +211,25 @@ describe("pending guest proofs", () => {
     ] as const;
     for (const field of fields) {
       const scope = { ...challenge.scope, [field]: randomUUID() };
-      const context = { ...current.context, challenge: { ...challenge, scope } };
+      const candidate = { ...challenge, scope };
+      const context = { ...current.context, challenge: candidate };
       expect(check({ ...current, context })).toBe(false);
     }
     for (const candidate of [
       { ...challenge, scope: { ...challenge.scope, companyId: randomUUID() } },
       {
         ...challenge,
-        scope: { ...challenge.scope, purpose: "sign" as const, attemptId: null },
+        scope: {
+          ...challenge.scope,
+          purpose: "sign" as const,
+          attemptId: null,
+        },
       },
       { ...challenge, invitationId: randomUUID() },
-      { ...challenge, invitationVerifier: randomBytes(32).toString("base64url") },
+      {
+        ...challenge,
+        invitationVerifier: randomBytes(32).toString("base64url"),
+      },
       { ...challenge, challengeId: randomUUID() },
     ]) {
       const context = { ...current.context, challenge: candidate };
@@ -243,8 +260,9 @@ describe("pending guest proofs", () => {
   });
 
   it("uses exclusive binding, challenge and earlier live deadlines", () => {
-    const { service, start, current, binding, code, challenge, pending, request } =
-      fixture("viewer");
+    const flow = fixture("viewer");
+    const { service, start, current, binding, code, challenge, pending } = flow;
+    const { request } = flow;
     const { current: codeState } = code.durable;
     const challengeAt = challenge.expiresAt;
     const codeCommand = (
@@ -297,8 +315,9 @@ describe("pending guest proofs", () => {
   });
 
   it("checks retained redemption and resend after two lost replies", () => {
-    const { service, start, binding, code, current, challenge, pending, request } =
-      fixture();
+    const flow = fixture();
+    const { service, start, binding, code, current, challenge, pending } = flow;
+    const { request } = flow;
     const first = code.durable.current;
     const replacement = {
       ...challenge,
@@ -345,7 +364,8 @@ describe("pending guest proofs", () => {
         pinned = retained,
         req = browser,
         at = instant,
-      ) => service.verifyRetainedContinue(binding, pinned, state, req, live, at);
+      ) =>
+        service.verifyRetainedContinue(binding, pinned, state, req, live, at);
       expect(recover()).toBe(true);
       const lost = service.issueCodeEntry(
         binding,
@@ -374,8 +394,10 @@ describe("pending guest proofs", () => {
         firstResultGeneration: result.context.generation + 1,
       };
       expect(recover(result, future)).toBe(false);
-      expect(recover(result, retained, request(proof, randomUUID()))).toBe(false);
-      expect(recover(result, retained, browser, retained.expiresAt)).toBe(false);
+      const otherSource = request(proof, randomUUID());
+      expect(recover(result, retained, otherSource)).toBe(false);
+      const expiresAt = retained.expiresAt;
+      expect(recover(result, retained, browser, expiresAt)).toBe(false);
       const logout = (proof: string) =>
         service.verifyCurrent(
           binding,
@@ -401,12 +423,10 @@ describe("pending guest proofs", () => {
     );
     const tooLong = { ...challenge, expiresAt: challenge.expiresAt + 1 };
     expect(() => mint(tooLong, liveUntil, challenge.issuedAt)).toThrow(issue);
-    expect(() => mint(challenge, challenge.issuedAt, challenge.issuedAt)).toThrow(
-      issue,
-    );
-    expect(() => mint(challenge, liveUntil, challenge.invitationExpiresAt)).toThrow(
-      issue,
-    );
+    const { issuedAt, invitationExpiresAt } = challenge;
+    expect(() => mint(challenge, issuedAt, issuedAt)).toThrow(issue);
+    const expired = () => mint(challenge, liveUntil, invitationExpiresAt);
+    expect(expired).toThrow(issue);
     const changedExpiry = { ...challenge, expiresAt: challenge.expiresAt - 1 };
     expect(() =>
       service.issueCodeEntry(
@@ -420,9 +440,8 @@ describe("pending guest proofs", () => {
     expect(() =>
       loadGuestProofs({ ...settings, origin: "http://signing.example.test" }),
     ).toThrow(config);
-    expect(() => loadGuestProofs({ ...settings, origin: origin + "/" })).toThrow(
-      config,
-    );
+    const trailingSlash = { ...settings, origin: origin + "/" };
+    expect(() => loadGuestProofs(trailingSlash)).toThrow(config);
     expect(() => loadGuestProofs({ ...settings, keyGeneration: 0 })).toThrow(
       config,
     );
