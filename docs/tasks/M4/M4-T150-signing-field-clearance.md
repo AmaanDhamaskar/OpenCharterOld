@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T150-signing-field-clearance |
 | Base | milestone/M4 |
 | Depends on | T16, T29, T84, T85, T86, T130, T134, T145 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Require clear pixels under every field on both the normalized reference and checked unmarked render.
+
+- in_progress — Check normalized and rendered white pixels under every field on fresh and reopened sets.
