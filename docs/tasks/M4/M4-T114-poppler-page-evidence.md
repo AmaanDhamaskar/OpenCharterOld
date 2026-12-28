@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T114-poppler-page-evidence |
 | Base | milestone/M4 |
 | Depends on | T48, T74, T75 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Qualify independent renderer page evidence and check the exact linked licence terms before implementation.
 
 - in_progress — The connector cannot fetch Debian Sources directly. Check signed Debian inputs in a temporary read-only PR job and retain the evidence link.
+
+- in_review — PR #499 at aae5fa5. Hosted run 52190554246 passed. Independent review assigned. Check full precision, exact renderer code, utility feasibility, source evidence and distribution terms.
