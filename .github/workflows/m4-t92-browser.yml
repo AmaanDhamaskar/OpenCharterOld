@@ -77,7 +77,7 @@ jobs:
           env -i PATH="$PATH" PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_PATH" \
             M4_T92_PROBE_DIR="$probe_dir" timeout --kill-after=5s 55s node --input-type=module <<'NODE'
           import assert from "node:assert/strict";
-          import { createHash } from "node:crypto";
+          import { createHash, createPublicKey, sign } from "node:crypto";
           import { readFileSync } from "node:fs";
           import { createServer } from "node:https";
           import { join } from "node:path";
@@ -91,7 +91,10 @@ jobs:
           const cookie = "m4_t92_fixture=synthetic";
 
           function moduleWorker() {
-            self.postMessage({ state: "boot", opaque: self.origin === "null" });
+            self.postMessage({
+              state: "boot", opaque: self.origin === "null",
+              secure: self.isSecureContext, subtle: typeof self.crypto?.subtle?.digest === "function",
+            });
             self.onmessage = async ({ data: { role, url, buffer } }) => {
               let phase = "worker CSP";
               try {
@@ -122,7 +125,7 @@ jobs:
             };
           }
 
-          function frame(parentOrigin, workerSource, expectedDigest) {
+          function frame(parentOrigin, workerSource, expectedDigest, publicKey, signature) {
             const denied = (read) => {
               try {
                 read();
@@ -162,8 +165,7 @@ jobs:
                 ];
                 for (const [mode, options] of modes) {
                   try {
-                    await provePair(options);
-                    results[mode] = "pass";
+                    results[mode] = await provePair(options);
                   } catch {
                     results[mode] = phase;
                   } finally {
@@ -186,8 +188,9 @@ jobs:
                     workers.push(worker);
                     const buffer = Uint8Array.from(sentinel).buffer;
                     return new Promise((resolve) => {
+                      let workerSubtle;
                       worker.addEventListener("error", ({ message }) => {
-                        const phase = typeof message !== "string" || !message ? "native module worker fetch" :
+                        const phase = typeof message !== "string" || !message ? "worker startup error" :
                           /SyntaxError/.test(message) ? "native module worker syntax" :
                           /ReferenceError/.test(message) ? "native module worker reference" :
                           /TypeError/.test(message) ? "native module worker type" : "native module worker execution";
@@ -199,13 +202,14 @@ jobs:
                             resolve({ phase: "worker opaque origin" });
                             return;
                           }
+                          workerSubtle = data.secure === true && data.subtle === true;
                           try {
                             worker.postMessage({ role, url: parentOrigin + "/blocked-" + role, buffer }, [buffer]);
                             if (buffer.byteLength !== 0) resolve({ phase: "worker input detachment" });
                           } catch {
                             resolve({ phase: "worker input transfer" });
                           }
-                        } else resolve(data);
+                        } else resolve({ ...data, workerSubtle });
                       });
                     });
                     })),
@@ -216,6 +220,12 @@ jobs:
                     phase = "secure opaque frame Web Crypto";
                     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", reply.buffer));
                     if (!matches(digest, expectedDigest)) throw new Error();
+                    const scheme = "RSASSA-PKCS1-v1_5";
+                    const key = await crypto.subtle.importKey("spki", Uint8Array.from(publicKey),
+                      { name: scheme, hash: "SHA-256" }, false, ["verify"]);
+                    if (!await crypto.subtle.verify(scheme, key, Uint8Array.from(signature), reply.buffer) ||
+                        await crypto.subtle.verify(scheme, key, Uint8Array.from(signature), Uint8Array.of(22, 11, 33)))
+                      throw new Error();
                   }
                   phase = "OffscreenCanvas bitmap presentation";
                   const bitmap = replies[1].bitmap;
@@ -230,6 +240,8 @@ jobs:
                   check.drawImage(displayed, 0, 0);
                   displayed.close();
                   if (!matches(check.getImageData(0, 0, 1, 1).data, [0, 255, 0, 255])) throw new Error();
+                  return replies.every((reply) => reply.workerSubtle) ?
+                    "pass with worker SubtleCrypto" : "pass with frame SubtleCrypto";
                 }
               } catch {
                 port.postMessage(phase);
@@ -270,7 +282,11 @@ jobs:
           }
 
           const workerSource = "(" + moduleWorker.toString() + ")();";
-          const expectedDigest = Array.from(createHash("sha256").update(Uint8Array.of(11, 22, 33)).digest());
+          const sentinel = Uint8Array.of(11, 22, 33);
+          const expectedDigest = Array.from(createHash("sha256").update(sentinel).digest());
+          const fixtureKey = readFileSync(join(fixture, "loopback.key"));
+          const publicKey = Array.from(createPublicKey(fixtureKey).export({ format: "der", type: "spki" }));
+          const signature = Array.from(sign("sha256", sentinel, fixtureKey));
           const headers = {
             "Content-Type": "text/html; charset=utf-8",
             "X-Content-Type-Options": "nosniff",
@@ -283,7 +299,7 @@ jobs:
           const framePath = "/signing/browser/v1/synthetic/frame.html";
           let origin;
           const server = createServer({
-            key: readFileSync(join(fixture, "loopback.key")),
+            key: fixtureKey,
             cert: readFileSync(join(fixture, "loopback.crt")),
           }, (req, res) => {
             if (req.url === "/") {
@@ -306,7 +322,8 @@ jobs:
               traffic.frame++;
               traffic.credentialedFrame += Number("cookie" in req.headers || "authorization" in req.headers);
               const source = "(" + frame.toString() + ")(" +
-                [origin, workerSource, expectedDigest].map((value) => JSON.stringify(value)).join(",") + ");";
+                [origin, workerSource, expectedDigest, publicKey, signature]
+                  .map((value) => JSON.stringify(value)).join(",") + ");";
               const hash = createHash("sha256").update(source).digest("base64");
               const policy = [
                 "default-src 'none'", "script-src 'sha256-" + hash + "'", "script-src-attr 'none'",
@@ -370,7 +387,7 @@ jobs:
             const result = await page.evaluate(() => window.probe);
             const phases = ["parent session control", "credentialless frame support", "browser proof timeout",
               "credentialless opaque frame", "enforcing frame CSP", "native worker construction",
-              "native module worker fetch", "native module worker syntax", "native module worker reference",
+              "worker startup error", "native module worker syntax", "native module worker reference",
               "native module worker type", "native module worker execution", "worker opaque origin", "worker proof timeout",
               "worker input detachment", "worker input transfer", "worker CSP", "secure opaque frame Web Crypto",
               "worker graphics", "worker result transfer", "worker result and transfer", "OffscreenCanvas bitmap presentation"];
@@ -378,19 +395,20 @@ jobs:
               if (phases.includes(result)) phase = result;
               throw new Error();
             }
+            const positive = ["pass with worker SubtleCrypto", "pass with frame SubtleCrypto"];
             for (const mode of ["module-omit", "module-local", "classic"]) {
               const outcome = result[mode];
               console.log("PROFILE " + mode + ": " + (
-                outcome === "pass" || phases.includes(outcome) ? outcome : "invalid outcome"
+                positive.includes(outcome) || phases.includes(outcome) ? outcome : "invalid outcome"
               ));
             }
             phase = "fixture request counts";
             assert.deepEqual(traffic, { parentCookie: 1, frame: 1, credentialedFrame: 0, denied: 0 });
             console.log("PASS: trusted HTTPS, credentialless opaque frame, and no bootstrap credentials");
             console.log("PASS: no denied connections reached loopback");
-            phase = "at least one native module profile passes";
-            assert.ok(result["module-omit"] === "pass" || result["module-local"] === "pass");
-            console.log("PASS: inherited CSP, secure frame Web Crypto, native module worker transfer and bitmap presentation");
+            phase = "strict native classic worker profile";
+            assert.ok(positive.includes(result.classic));
+            console.log("PASS: inherited CSP, secure frame Web Crypto, native classic workers and bitmap presentation");
           } catch {
             console.error("FAIL: " + phase);
             for (const outcome of observed) console.error("OBSERVED: " + outcome);
