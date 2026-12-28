@@ -15,7 +15,7 @@ entries. The check verified each archive's signed-index byte count and SHA-256 b
 and inspected both ELF sets without running either one.
 [T74 recipe](../scripts/signing/pdf_renderer.Dockerfile) ·
 [Debian snapshot source](https://snapshot.debian.org/package/poppler/25.03.0-5%2Bdeb13u4/) ·
-[Provenance check](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52190406865/job/161388531967) · [Research commit](https://github.com/AmaanDhamaskar/OpenCharterOld/commit/0655c0b941bbe00a6539acc7762741fab7d1749d)
+[Signed source and binary provenance](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52190406865/job/161388531967)
 
 | Debian source member | SHA-256 |
 | --- | --- |
@@ -25,16 +25,17 @@ and inspected both ELF sets without running either one.
 
 After applying Debian's patches, the CLI files, catalog, lexer, page headers, Gfx state
 and PPM writer matched the Poppler 25.03.0 release commit. Full-file hashes differed
-for `PDFDoc.cc`, `Page.cc` and `SplashOutputDev.cc`.
-The retained range check matched the Debian source against the signed original archive
-for display dispatch, page count and lookup, box construction, slice and crop decisions,
-and Splash initialization, allocation and compositing. The release commit's full-file
-hashes for the three patched files match those of the signed original archive. Debian's
-changes to these files therefore leave the cited renderer ranges intact.
+for `PDFDoc.cc`, `Page.cc` and `SplashOutputDev.cc`. The retained range check verified
+each cited file in the signed original archive against its pinned release digest and
+found exactly one byte-for-byte match in the patched Debian source for each of the
+34 cited ranges. This covers the matrix handoff at `SplashOutputDev.cc:1348–1359`,
+including conversion to `SplashCoord` and the call to `setMatrix`. The check fails on a
+missing, ambiguous or differing range.
 [Full-file upstream comparison](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52189627285/job/161386018903) ·
 [Release commit](https://github.com/tsdgeos/poppler_mirror/commit/7b620e866b6729ceffb5ecb0298e9acc968e1c1f) ·
 [Debian patch series](https://sources.debian.org/src/poppler/25.03.0-5%2Bdeb13u4/debian/patches/series/) ·
-[Range and patch evidence](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52190406865/job/161388531967)
+[Enforced range check](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52194356320/job/161401215486) ·
+[Research commit](https://github.com/AmaanDhamaskar/OpenCharterOld/commit/6da4a7b0781c128fbe7dd14b9bd64f73f74a26a1)
 
 ## What the standard renderer draws
 
