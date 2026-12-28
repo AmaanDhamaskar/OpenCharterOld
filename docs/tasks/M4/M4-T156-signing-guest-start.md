@@ -1,0 +1,44 @@
+# M4-T156 Bound and store pending guest starts under the company lock
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T156-signing-guest-start |
+| Base | milestone/M4 |
+| Depends on | T35, T42, T87, T88, T109, T120, T132, T155 |
+| Requirements | SIG-2, SIG-3, SIG-5, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Persist only the unassigned T120 start state for an explicit, admitted request. Bound creation, retention and stale start cleanup even under concurrent tabs.
+
+## Scope
+
+One migration at 20261201005550 under supabase/migrations/, rollback-only synthetic tests under supabase/tests/ and docs/signing-guest-start.md. Private invoker functions with no application grants. No admission to invitations, assigned flow transition, metering of an assignment, authentication, mail or other effects.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Match T155's exact start projection under the independently pinned company, origin context, landing family, flow UUID and generations. Keep only the required control metadata, binding, tab and per-command verifiers for redeem, continue and logout. Enforce canonical lengths, distinct proofs, exclusive expiry and the fifteen-minute absolute maximum using a trusted clock after waiting. Bind every selector to the configured company. Never persist raw cookie, invitation, nonce, code, key or identifying request data.
+- [ ] Implement fixed private invoker creation and bounded retirement of expired unassigned starts. Require company-first serialization at Read Committed with fresh statements after waits. Cap live and retained starts per company with an explicit finite limit, bounded cleanup work and documented behavior when saturated. Reject duplicates and changes to live starts. Permit no retirement through this path after the flow is assigned. Fail closed with T87 diagnostics. Do not grant access to browser, Agent or service roles.
+- [ ] Use synthetic fixtures for independent tabs and tenants, cap and recovery after expiry, malformed, crossed and duplicate bindings, wrong deadlines, unauthorized edits, rollback and absence of any T34 to T36 or T42 changes. Document worker proof checks, independent ingress controls, later locked conversion and required activation tests.
+- [ ] Every new table carries company_id, tenant-qualified foreign keys, forced RLS with relforcerowsecurity checked and policies covering all four operations and explicit ACL revokes including service_role. Check effective table privileges including PostgreSQL 17 MAINTAIN and all column privileges for anon, authenticated, service_role and authenticator. Test same and other tenants, populated owner controls and browser and worker denials. Isolate RLS with temporary table grants for non-bypass roles, constant updates and unconditional deletes. Check history trigger metadata without destructive commands. Roll back the fixture block independently as in T35.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Serialize pending starts ahead of invitation admission and authenticated code issuance.

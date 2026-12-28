@@ -628,6 +628,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T151](M4/M4-T151-signing-qualification-binding.md) | Bind retained and staged qualification reports to the owner transition | todo | `task/M4-T151-signing-qualification-binding` | 0 | Join T140 to the T106 decision path before building issuer custody and transition storage. |
 | [M4-T152](M4/M4-T152-signing-smtp-upgrade.md) | Move the invitation mailer and signing tests to a supported SMTP client | todo | `task/M4-T152-signing-smtp-upgrade` | 0 | Use the T125 support evidence. Qualify the current supported pin before any signing connection. |
 | [M4-T153](M4/M4-T153-signing-smtp-auth.md) | Require exact SMTP authentication evidence on the supported pin | todo | `task/M4-T153-signing-smtp-auth` | 0 | Complete the T125 handler qualification on the supported release. |
+| [M4-T154](M4/M4-T154-signing-guest-landing.md) | Issue the neutral landing proof and check guest command origins | todo | `task/M4-T154-signing-guest-landing` | 0 | Implement the T120 broker boundary before the guest shell. |
+| [M4-T155](M4/M4-T155-signing-guest-proofs.md) | Bind the pending guest cookie, tab and command proofs to one flow | todo | `task/M4-T155-signing-guest-proofs` | 0 | Implement worker proofs separately from broker admission and durable flow transitions. |
+| [M4-T156](M4/M4-T156-signing-guest-start.md) | Bound and store pending guest starts under the company lock | todo | `task/M4-T156-signing-guest-start` | 0 | Serialize pending starts ahead of invitation admission and authenticated code issuance. |
 
 ## Local verification environment
 

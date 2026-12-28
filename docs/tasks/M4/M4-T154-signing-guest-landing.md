@@ -1,0 +1,43 @@
+# M4-T154 Issue the neutral landing proof and check guest command origins
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T154-signing-guest-landing |
+| Base | milestone/M4 |
+| Depends on | T13, T88, T109, T120 |
+| Requirements | SIG-2, SIG-3, SIG-5, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Provide the fixed T120 broker checks shared by a neutral guest landing and its first explicit POST. Keep both guest authority and link material outside the broker proof.
+
+## Scope
+
+Private Node modules and tests in packages/signing/src/guest-browser/ and docs/signing-browser-requests.md. Keep key handling inside packages/signing. No new dependencies, package exports, routing, UI, deployment, database, network or changes to existing credentials.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Issue and verify only the specified gl1 format for start. Pin a canonical configured HTTPS origin, landing family, format, command and positive active key version. Bind the nonce and exclusive expiry with a dedicated key and unambiguous domain-separated encoding. Use Node randomness, bounded closed Zod inputs, exact canonical values and constant-time tag comparison as in T13. Enforce the five-minute ceiling at both boundaries. Isolate the broker key from worker material. Use fixed failures and never log inputs.
+- [ ] Check the normalized authenticated ingress observation for the exact method, authority, Origin, path and Fetch Metadata rules on the T120 start, redeem, verify, resend, continue and logout routes. Reject duplicates before coalescing, path aliases, speculation and redirects. Require the exact gl1 header and closed landing family at start with no other body data. No generic URL routing. Return only a closed admission result. Never infer authority or release state from this check.
+- [ ] Exercise synthetic /s and /v positives, wrong company origin and port, crossed family, ambiguity, extra or forbidden fields, bad encoding, changed or expired proof, key rotation, hostile values and repeated start proof use. Document the canonical spelling, MAC inputs, key provisioning and required ingress authentication, byte limits, abuse controls and remaining worker and browser checks. Keep the landing shell disabled.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Implement the T120 broker boundary before the guest shell.
