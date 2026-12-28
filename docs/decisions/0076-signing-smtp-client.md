@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | proposed |
-| Date | 2026-12-29 |
+| Date | 2026-12-28 |
 | Milestone | M4 |
 | Task | [M4-T152](../tasks/M4/M4-T152-signing-smtp-upgrade.md) |
 
