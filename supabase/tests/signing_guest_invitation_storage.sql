@@ -8,16 +8,25 @@ begin
 end;
 $$;
 
-create function pg_temp.deny_signing_invitation(p_sql text, p_code text, p_case text, p_constraint text default null)
+create function pg_temp.deny_signing_invitation(
+  p_sql text, p_code text, p_case text, p_constraint text default null, p_message text default null
+)
 returns void language plpgsql as $$
 declare
   failed_constraint text;
+  failure_message text;
+  failure_detail text;
+  failure_hint text;
 begin
   execute p_sql;
   raise exception 'Signing guest invitation unexpectedly accepted the operation' using errcode = 'OC404';
 exception when others then
-  get stacked diagnostics failed_constraint = constraint_name;
-  if sqlstate <> p_code or (p_constraint is not null and failed_constraint is distinct from p_constraint) then
+  get stacked diagnostics failed_constraint = constraint_name, failure_message = message_text,
+    failure_detail = pg_exception_detail, failure_hint = pg_exception_hint;
+  if sqlstate <> p_code or (p_constraint is not null and failed_constraint is distinct from p_constraint)
+    or (p_message is not null and (
+      failure_message is distinct from p_message or failure_detail <> '' or failure_hint <> ''
+    )) then
     raise exception 'Signing guest invitation assertion failed: % (expected %, got %)', p_case, p_code, sqlstate;
   end if;
 end;
@@ -28,12 +37,14 @@ returns text language sql as $$
   select format(
     'insert into opencharter_private.signing_guest_invitations
       (company_id, envelope_id, review_revision_id, assignment_id, envelope_purpose, mode, recipient_role, purpose,
-       attempt_id, verifier, format_version, key_version, issued_at, expires_at, consumed_at, superseded_at, revoked_at)
-     values (%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L)',
+       attempt_id, verifier, format_version, key_version, issued_at, expires_at, consumed_at, superseded_at, revoked_at%s)
+     values (%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L%s)',
+    case when p_row ? 'issuance_id' then ', issuance_id' else '' end,
     p_row ->> 'company_id', p_row ->> 'envelope_id', p_row ->> 'review_revision_id', p_row ->> 'assignment_id',
     p_row ->> 'envelope_purpose', p_row ->> 'mode', p_row ->> 'recipient_role', p_row ->> 'purpose',
     p_row ->> 'attempt_id', p_row ->> 'verifier', p_row ->> 'format_version', p_row ->> 'key_version',
-    p_row ->> 'issued_at', p_row ->> 'expires_at', p_row ->> 'consumed_at', p_row ->> 'superseded_at', p_row ->> 'revoked_at'
+    p_row ->> 'issued_at', p_row ->> 'expires_at', p_row ->> 'consumed_at', p_row ->> 'superseded_at', p_row ->> 'revoked_at',
+    case when p_row ? 'issuance_id' then format(', %L', p_row ->> 'issuance_id') else '' end
   );
 $$;
 
@@ -78,6 +89,8 @@ declare
   owner_filter text;
   confirmation_filter text;
   viewer_filter text;
+  standard_issuance uuid;
+  confirmation_issuance uuid;
   issued timestamptz;
   consumed timestamptz;
   invalidated timestamptz;
@@ -86,6 +99,9 @@ declare
   app_role text;
   affected integer;
   invitations constant text := 'opencharter_private.signing_guest_invitations';
+  invitation_guard constant regprocedure := 'opencharter_private.guard_signing_guest_invitation()'::regprocedure;
+  issuance_guard constant regprocedure := 'opencharter_private.guard_signing_guest_invitation_issuance()'::regprocedure;
+  immutable_message constant text := 'Signing guest invitation issuance ID is immutable';
 begin
   insert into public.companies (id, name)
   values (home, 'Fictional Invitation Company'), (away, 'Fictional Separate Invitation Company');
@@ -152,11 +168,31 @@ begin
   execute pg_temp.insert_signing_invitation(sealed_scope);
   execute pg_temp.insert_signing_invitation(viewer_scope);
   execute pg_temp.insert_signing_invitation(confirmation_scope);
-  perform pg_temp.assert_signing_invitation((select count(*) = 5 and bool_and(
-    issued_at <= clock_timestamp() and issued_at < expires_at
+  perform pg_temp.assert_signing_invitation((select count(*) = 5 and count(distinct issuance_id) = 5 and bool_and(
+    substring(issuance_id::text, 15, 1) = '4' and issued_at <= clock_timestamp() and issued_at < expires_at
     and num_nonnulls(consumed_at, superseded_at, revoked_at) = 0)
     from opencharter_private.signing_guest_invitations where company_id in (home, away)),
-    'owner issues fresh invitations for both tenants and all supported purposes');
+    'owner issues fresh invitations with independent version 4 UUIDs for all purposes');
+
+  select issuance_id into strict standard_issuance
+  from opencharter_private.signing_guest_invitations where company_id = home and verifier = standard_scope ->> 'verifier';
+  select issuance_id into strict confirmation_issuance
+  from opencharter_private.signing_guest_invitations where company_id = home and verifier = confirmation_scope ->> 'verifier';
+
+  perform pg_temp.assert_signing_invitation((select count(*) = 1
+    from opencharter_private.signing_guest_invitations where company_id = home and issuance_id = standard_issuance
+      and envelope_id = standard_envelope and review_revision_id = standard_review and assignment_id = standard_assignment
+      and purpose = 'sign' and attempt_id is not distinct from null::uuid),
+    'scoped lookup identifies the exact initial signing invitation with no attempt');
+  perform pg_temp.assert_signing_invitation((select count(*) = 1
+    from opencharter_private.signing_guest_invitations where company_id = home and issuance_id = confirmation_issuance
+      and envelope_id = sealed_envelope and review_revision_id = sealed_review and assignment_id = sealed_assignment
+      and purpose = 'final-confirmation' and attempt_id is not distinct from attempt),
+    'scoped lookup identifies the exact confirmation invitation and its attempt');
+  perform pg_temp.assert_signing_invitation(not exists (select 1
+    from opencharter_private.signing_guest_invitations where company_id = home and issuance_id = confirmation_issuance
+      and (purpose = 'sign' or attempt_id is not distinct from null::uuid)),
+    'scoped lookup rejects the wrong purpose or an absent confirmation attempt');
 
   perform pg_temp.deny_signing_invitation(pg_temp.insert_signing_invitation(standard_scope),
     '23505', 'duplicate verifier in one tenant');
@@ -165,6 +201,9 @@ begin
     '23505', 'duplicate verifier across tenants', 'signing_guest_invitations_verifier_key');
 
   probe := standard_scope || jsonb_build_object('verifier', repeat('F', 42) || 'U');
+  perform pg_temp.deny_signing_invitation(pg_temp.insert_signing_invitation(
+    probe || jsonb_build_object('issuance_id', gen_random_uuid())), '23514', 'caller cannot supply an issuance ID',
+    p_message => 'Signing guest invitation issuance ID must be generated by the database');
   for test_case in select * from (values
     (jsonb_build_object('company_id', away), 'wrong tenant'),
     (jsonb_build_object('envelope_id', other_envelope), 'wrong envelope'),
@@ -255,6 +294,10 @@ begin
   end loop;
   perform pg_temp.deny_signing_invitation(format('update %s set attempt_id = %L%s',
     invitations, gen_random_uuid(), confirmation_filter), '23514', 'pinned confirmation attempt cannot be replaced');
+  perform pg_temp.deny_signing_invitation(format('update %s set issuance_id = %L%s',
+    invitations, gen_random_uuid(), owner_filter), '23514', 'issuance ID cannot be changed', p_message => immutable_message);
+  perform pg_temp.deny_signing_invitation(format('update %s set issuance_id = null%s',
+    invitations, owner_filter), '23514', 'issuance ID cannot be cleared', p_message => immutable_message);
 
   execute format('select issued_at from %s%s', invitations, owner_filter) into strict issued;
   perform pg_temp.deny_signing_invitation(format('update %s set consumed_at = %L%s',
@@ -276,6 +319,9 @@ begin
 
   execute format('update %s set consumed_at = clock_timestamp()%s returning consumed_at', invitations, owner_filter)
     into strict consumed;
+  perform pg_temp.assert_signing_invitation((select issuance_id = standard_issuance and consumed_at = consumed
+    from opencharter_private.signing_guest_invitations where company_id = home and verifier = standard_scope ->> 'verifier'),
+    'consumption preserves the issuance ID');
   perform pg_temp.deny_signing_invitation(format('update %s set consumed_at = null%s', invitations, owner_filter),
     '23514', 'consumption cannot be undone');
   perform pg_temp.deny_signing_invitation(format('update %s set consumed_at = %L%s',
@@ -289,9 +335,10 @@ begin
     '23514', 'revocation cannot be undone');
   perform pg_temp.deny_signing_invitation(format('update %s set revoked_at = null, superseded_at = clock_timestamp()%s',
     invitations, owner_filter), '23514', 'revocation cannot become supersession');
-  perform pg_temp.assert_signing_invitation((select consumed_at = consumed and revoked_at = invalidated and superseded_at is null
+  perform pg_temp.assert_signing_invitation((select issuance_id = standard_issuance and consumed_at = consumed
+    and revoked_at = invalidated and superseded_at is null
     from opencharter_private.signing_guest_invitations where company_id = home and verifier = standard_scope ->> 'verifier'),
-    'revocation preserves the original consumption');
+    'revocation preserves the issuance ID and original consumption');
 
   execute format('update %s set superseded_at = clock_timestamp()%s', invitations, viewer_filter);
   perform pg_temp.deny_signing_invitation(format('update %s set consumed_at = clock_timestamp()%s', invitations, viewer_filter),
@@ -300,10 +347,59 @@ begin
     '23514', 'supersession cannot be undone');
   execute format('update %s set consumed_at = clock_timestamp()%s', invitations, confirmation_filter);
   execute format('update %s set superseded_at = clock_timestamp()%s', invitations, confirmation_filter);
-  perform pg_temp.assert_signing_invitation((select consumed_at is not null and superseded_at >= consumed_at
-    and revoked_at is null and attempt_id = attempt from opencharter_private.signing_guest_invitations
-    where company_id = home and verifier = confirmation_scope ->> 'verifier'),
-    'supersession preserves prior consumption and the exact confirmation attempt');
+  perform pg_temp.assert_signing_invitation((select issuance_id = confirmation_issuance
+    and consumed_at is not null and superseded_at >= consumed_at and revoked_at is null and attempt_id = attempt
+    from opencharter_private.signing_guest_invitations where company_id = home and verifier = confirmation_scope ->> 'verifier'),
+    'supersession preserves the issuance ID, prior consumption and exact confirmation attempt');
+
+  -- Simulate pre-migration rows and a repeated UUID with only the issuance guard
+  -- temporarily disabled. This subtransaction restores the guard and all fixture rows.
+  declare
+    legacy_verifier text := repeat('H', 42) || 'c';
+    second_legacy_verifier text := repeat('I', 42) || 'g';
+    away_collision_verifier text := repeat('J', 42) || 'k';
+  begin
+    alter table opencharter_private.signing_guest_invitations
+      disable trigger signing_guest_invitations_issuance_guard;
+    execute pg_temp.insert_signing_invitation(probe || jsonb_build_object('verifier', legacy_verifier));
+    execute pg_temp.insert_signing_invitation(probe || jsonb_build_object('verifier', second_legacy_verifier));
+    perform pg_temp.deny_signing_invitation(pg_temp.insert_signing_invitation(
+      probe || jsonb_build_object('issuance_id', standard_issuance)),
+      '23505', 'issuance ID collision for a different verifier in the same company', 'signing_guest_invitations_issuance_key');
+    execute pg_temp.insert_signing_invitation(away_scope || jsonb_build_object(
+      'verifier', away_collision_verifier, 'issuance_id', standard_issuance));
+    alter table opencharter_private.signing_guest_invitations
+      enable always trigger signing_guest_invitations_issuance_guard;
+
+    perform pg_temp.assert_signing_invitation((select count(*) = 2 and count(distinct company_id) = 2
+      from opencharter_private.signing_guest_invitations where issuance_id = standard_issuance),
+      'another company can use the same UUID');
+    perform pg_temp.assert_signing_invitation(not exists (select 1
+      from opencharter_private.signing_guest_invitations where company_id = away and issuance_id = standard_issuance
+        and envelope_id = standard_envelope and review_revision_id = standard_review and assignment_id = standard_assignment
+        and purpose = 'sign' and attempt_id is not distinct from null::uuid),
+      'an equal UUID in another company cannot match the original assignment');
+
+    perform pg_temp.deny_signing_invitation(format('update %s set issuance_id = %L where company_id = %L and verifier = %L',
+      invitations, gen_random_uuid(), home, legacy_verifier), '23514', 'legacy invitation cannot acquire a delivery ID',
+      p_message => immutable_message);
+    update opencharter_private.signing_guest_invitations set consumed_at = clock_timestamp()
+      where company_id = home and verifier = legacy_verifier;
+    update opencharter_private.signing_guest_invitations set superseded_at = clock_timestamp()
+      where company_id = home and verifier = legacy_verifier;
+    perform pg_temp.assert_signing_invitation((select issuance_id is null and consumed_at is not null
+      and superseded_at >= consumed_at and revoked_at is null
+      from opencharter_private.signing_guest_invitations where company_id = home and verifier = legacy_verifier),
+      'legacy invitation can be redeemed and retired without becoming deliverable');
+    perform pg_temp.assert_signing_invitation((select count(*) = 2 and count(issuance_id) = 0
+      from opencharter_private.signing_guest_invitations
+      where company_id = home and verifier in (legacy_verifier, second_legacy_verifier)),
+      'multiple historical rows in a company retain absent delivery IDs');
+
+    raise exception 'Roll back invitation issuance transition fixtures' using errcode = 'OC118';
+  exception when sqlstate 'OC118' then
+    null;
+  end;
 
   -- Compare against the database clock even when the proposed time predates expiry.
   short_expiry := date_trunc('milliseconds', clock_timestamp()) + interval '2 seconds';
@@ -326,13 +422,35 @@ begin
     'retention guards are unconditional');
   perform pg_temp.assert_signing_invitation((select relrowsecurity from pg_catalog.pg_class
     where oid = invitations::regclass), 'invitation RLS is enabled');
+  perform pg_temp.assert_signing_invitation((select not attnotnull and not atthasdef and not atthasmissing
+    and atttypid = 'uuid'::regtype
+    from pg_catalog.pg_attribute where attrelid = invitations::regclass and attname = 'issuance_id' and not attisdropped),
+    'legacy rows receive no default, missing value or not-null requirement');
+  perform pg_temp.assert_signing_invitation((select not tgdeferrable and not tgisinternal and tgqual is null and tgnargs = 0
+    and tgtype = 1 + 2 + 4 + 16 and tgenabled = 'A' and tgfoid = issuance_guard
+    from pg_catalog.pg_trigger where tgrelid = invitations::regclass and tgname = 'signing_guest_invitations_issuance_guard'),
+    'issuance guard always runs on every row inserted or updated');
+  perform pg_temp.assert_signing_invitation((select count(*) = 3 and bool_and(p.proowner = c.relowner and not p.prosecdef)
+    from pg_catalog.pg_proc p cross join pg_catalog.pg_class c where c.oid = invitations::regclass
+      and p.oid in (invitation_guard, issuance_guard, 'opencharter_private.reject_history_mutation()'::regprocedure)),
+    'the invitation table owner owns its invoker trigger helpers');
+  perform pg_temp.assert_signing_invitation(not exists (select 1 from pg_catalog.pg_proc p
+    cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+    where p.oid in (invitation_guard, issuance_guard) and a.grantee = 0),
+    'PUBLIC has no invitation guard ACLs');
+  perform pg_temp.assert_signing_invitation(not exists (select 1 from pg_catalog.pg_class c
+    cross join lateral aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
+    where c.oid = invitations::regclass and a.grantee = 0)
+    and not exists (select 1 from pg_catalog.pg_attribute c cross join lateral aclexplode(c.attacl) a
+      where c.attrelid = invitations::regclass and a.grantee = 0),
+    'PUBLIC has no invitation table or column ACLs');
   foreach db_role in array array['anon', 'authenticated', 'service_role', 'authenticator'] loop
     perform pg_temp.assert_signing_invitation(not has_table_privilege(db_role, invitations,
-      'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+      'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
       and not has_any_column_privilege(db_role, invitations, 'SELECT, INSERT, UPDATE, REFERENCES'),
       db_role || ' has no invitation ACLs');
-    perform pg_temp.assert_signing_invitation(not has_function_privilege(db_role,
-      'opencharter_private.guard_signing_guest_invitation()', 'EXECUTE'), db_role || ' has no trigger function ACL');
+    perform pg_temp.assert_signing_invitation(not has_function_privilege(db_role, invitation_guard, 'EXECUTE')
+      and not has_function_privilege(db_role, issuance_guard, 'EXECUTE'), db_role || ' has no invitation guard ACLs');
   end loop;
 
   -- Grant schema usage here so that the first checks exercise table ACLs.
@@ -381,6 +499,10 @@ begin
   foreach db_role in array array['anon', 'authenticated'] loop
     perform set_config('request.jwt.claims', jsonb_build_object('role', db_role, 'sub', actor)::text, true);
     execute format('set local role %I', db_role);
+    perform pg_temp.assert_signing_invitation(row_security_active(invitations::regclass)
+      and has_column_privilege(invitations, 'issuance_id', 'SELECT')
+      and has_table_privilege(invitations, 'INSERT') and has_column_privilege(invitations, 'issuance_id', 'UPDATE')
+      and has_table_privilege(invitations, 'DELETE'), db_role || ' temporary grants exercise non-bypass RLS');
     if db_role = 'authenticated' then
       perform pg_temp.assert_signing_invitation(opencharter_private.has_role(home, array['admin']), 'RLS admin control');
     end if;
@@ -388,7 +510,7 @@ begin
     perform pg_temp.assert_signing_invitation(affected = 0, db_role || ' RLS read');
     perform pg_temp.deny_signing_invitation(access_probe_sql, '42501', db_role || ' RLS insert');
     -- No target columns are read, so SELECT RLS cannot hide a broken write policy.
-    execute format('update %s set assignment_id = %L', invitations, actor);
+    execute format('update %s set issuance_id = null', invitations);
     get diagnostics affected = row_count;
     perform pg_temp.assert_signing_invitation(affected = 0, db_role || ' RLS update');
     execute format('delete from %s', invitations);
@@ -405,9 +527,10 @@ begin
   end loop;
 
   execute access_probe_sql;
-  perform pg_temp.assert_signing_invitation((select count(*) = 7 and count(*) filter (where company_id = away) = 1
+  perform pg_temp.assert_signing_invitation((select count(*) = 7 and count(distinct issuance_id) = 7
+    and count(*) filter (where company_id = away) = 1
     from opencharter_private.signing_guest_invitations where company_id in (home, away)),
-    'owner can insert the denied row and read intact history in both tenants');
+    'owner can insert the denied row and read intact, distinct issuance IDs in both tenants');
 
   raise exception 'Roll back signing guest invitation fixtures' using errcode = 'OC200';
 exception when sqlstate 'OC200' then
