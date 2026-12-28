@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T143-seal-report-interoperability |
 | Base | milestone/M4 |
 | Depends on | T46, T64, T67, T68, T81, T103, T106, T107, T108, T140 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Use the T81 jobs for direct native-to-TypeScript interoperation before connecting the owner control process.
 
 - todo — Include the T140 equivalent distinguished names case in direct native interoperation.
+
+- in_progress — Use the existing CMS receipt jobs for the exact T108 to T140 interoperation checks. Include equivalent distinguished names.
