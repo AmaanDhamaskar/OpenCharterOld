@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T138-qpdf-native-probe |
 | Base | milestone/M4 |
 | Depends on | T73, T74, T75, T82, T114, T131 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Confirm linkage and supported public APIs before adding the frame and parser.
+
+- in_progress — Prove direct qpdf linkage in both native jobs using only bounded synthetic cases. Retain all staging denials.
