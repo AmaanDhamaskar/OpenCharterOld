@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Recheck persisted T84 normalized PDFs without relying on writer state. Preserve the independent T71 and T79 requirements.
 
 - in_review — PR #527 at 3826c06. Hosted run 52294851416 passed. Independent review assigned. Review T83 structural profile and T84 writer comparison, including fractional edges and unchanged T50 limits.
+
+- in_review — APPROVE. Hosted run 52294851416 passed. Round 1 approved. Reopen T83 backgrounds under T29 and T48 budgets. T144 and T145 cover authenticated use. Packaged decoder qualification remains required.
