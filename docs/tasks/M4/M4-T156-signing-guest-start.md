@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T156-signing-guest-start |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T109, T120, T132, T155 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #549. Require the T159 SQL race checks before merging T156. Move the independent-session regressions into this PR.
 
 - changes_requested — Fix 1 assigned at 985f056. Include the two-session races from T159 in the T156 PR before re-review.
+
+- in_review — PR #549 at d7c9ecd. Hosted run 52398246657 passed. Independent review assigned. Round 2 checks the independent-session tests for last-slot contention, expiry while waiting and retirement visibility.
