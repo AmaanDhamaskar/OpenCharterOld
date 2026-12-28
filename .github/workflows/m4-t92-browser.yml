@@ -167,7 +167,13 @@ jobs:
                   workers.push(worker);
                   const buffer = Uint8Array.from(sentinel).buffer;
                   return new Promise((resolve) => {
-                    worker.addEventListener("error", () => resolve({ phase: "native module worker load" }), { once: true });
+                    worker.addEventListener("error", ({ message }) => {
+                      const phase = typeof message !== "string" || !message ? "native module worker fetch" :
+                        /SyntaxError/.test(message) ? "native module worker syntax" :
+                        /ReferenceError/.test(message) ? "native module worker reference" :
+                        /TypeError/.test(message) ? "native module worker type" : "native module worker execution";
+                      resolve({ phase });
+                    }, { once: true });
                     worker.addEventListener("message", ({ data }) => {
                       if (data.state === "boot") {
                         if (!data.module || !data.opaque || !data.secure) {
@@ -295,6 +301,7 @@ jobs:
 
           const require = createRequire(import.meta.url);
           let browser;
+          const observed = new Set();
           let phase = "Playwright pin";
           try {
             assert.equal(require("@playwright/test/package.json").version, "1.65.1");
@@ -317,6 +324,20 @@ jobs:
               timeout: 15000,
             });
             const page = await browser.newPage();
+            page.on("console", (message) => {
+              const value = message.text();
+              if (/worker-src.*violat|violat.*worker-src/i.test(value)) observed.add("worker CSP directive");
+              if (/script-src.*violat|violat.*script-src/i.test(value)) observed.add("script CSP directive");
+              if (/CORS policy|cross.origin request|no 'Access-Control-Allow-Origin'/i.test(value))
+                observed.add("cross-origin fetch restricted");
+              if (/net::ERR_FILE_NOT_FOUND|Failed to load resource:.*ERR_FILE_NOT_FOUND/i.test(value))
+                observed.add("blob resolution failed");
+              if (/Failed to load module script/i.test(value)) observed.add("module load rejected");
+            });
+            page.on("requestfailed", (request) => {
+              if (request.url().startsWith("blob:") && /ERR_/i.test(request.failure()?.errorText ?? ""))
+                observed.add("blob request failed");
+            });
             const cdp = await browser.newCDPSession(page);
             phase = "Chromium binary pin";
             assert.equal((await cdp.send("Browser.getVersion")).product, "Chrome/" + version);
@@ -328,7 +349,9 @@ jobs:
             if (result !== "pass") {
               const phases = ["parent session control", "credentialless frame support", "browser proof timeout",
                 "credentialless opaque frame", "enforcing frame CSP",
-                "native worker construction", "native module worker load", "worker module, origin or secure context",
+                "native worker construction", "native module worker fetch", "native module worker syntax",
+                "native module worker reference", "native module worker type", "native module worker execution",
+                "worker module, origin or secure context",
                 "worker input detachment", "worker input transfer", "worker CSP", "worker Web Crypto", "worker graphics",
                 "worker result transfer", "worker result or digest", "OffscreenCanvas bitmap presentation"];
               if (phases.includes(result)) phase = result;
@@ -341,6 +364,7 @@ jobs:
             console.log("PASS: Web Crypto, buffer transfer and OffscreenCanvas bitmap presentation");
           } catch {
             console.error("FAIL: " + phase);
+            for (const outcome of observed) console.error("OBSERVED: " + outcome);
             process.exitCode = 1;
           } finally {
             await browser?.close().catch(() => {});
