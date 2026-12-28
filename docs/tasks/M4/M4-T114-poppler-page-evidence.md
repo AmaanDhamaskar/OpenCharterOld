@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T114-poppler-page-evidence |
 | Base | milestone/M4 |
 | Depends on | T48, T74, T75 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — The connector cannot fetch Debian Sources directly. Check signed Debian inputs in a temporary read-only PR job and retain the evidence link.
 
 - in_review — PR #499 at aae5fa5. Hosted run 52190554246 passed. Independent review assigned. Check full precision, exact renderer code, utility feasibility, source evidence and distribution terms.
+
+- changes_requested — Round 1 on PR #499. Verify the exact Debian matrix handoff. Specify the post-clamp crop comparison.
