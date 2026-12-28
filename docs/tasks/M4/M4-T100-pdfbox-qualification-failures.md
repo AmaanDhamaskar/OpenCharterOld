@@ -12,7 +12,7 @@
 
 ## Goal
 
-Keep the native PDF checks reliable under intermittent download failures without masking a bad artifact, writer timeout or oversized response.
+Follow up on the repeated x86-64 downloads in M4-T97 [verify](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52228427874) and [CMS receipt](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52228427858). Keep the native PDF checks reliable under intermittent download failures without masking a bad artifact, writer timeout or oversized response.
 
 ## Scope
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T68 and T81 each needed a PDFBox download retry. Preserve separate evidence of timeout and overflow.
+
+- todo — Prioritize after T97. Both x86-64 PDFBox downloads there also needed a retry on the unchanged head.
