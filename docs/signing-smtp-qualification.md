@@ -189,3 +189,59 @@ result to report the exact recipient as accepted and no rejections.
    until the real loopback checks and deployment gates pass.
    [Pinned login gate](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-transport/index.ts#L360-L387) ·
    [Signing deployment qualification](signing-deployment.md)
+
+## Isolated loopback qualification
+
+T126 exercises one invitation over implicit TLS and one code over required
+STARTTLS using the pinned `SMTPConnection` and `MailComposer` APIs. Each
+case uses a new connection to a disposable IPv4 loopback listener on an
+OS-assigned port. The tests take no relay settings, user data or credentials
+from the environment. The fixture runs the host's OpenSSL to generate a
+short-lived synthetic certificate with a fixed DNS name and temporary key
+file. It removes that file before opening a listener and suppresses process
+diagnostics. The fixtures require no new package or licence changes.
+
+The client supplies explicit TLS settings, fixture trust and the expected
+server name. Both modes require TLS and reject failed EHLO without HELO
+fallback. STARTTLS discards the cleartext capabilities and requires PLAIN in
+the renewed EHLO. The test transport always calls login with the validated
+credential pair and the T153 method before it can call send. It composes only
+T119's fixed one-recipient message, disables file and URL access, and disables
+the client's logging. One abort signal covers authentication and connection
+closure, including an absolute monotonic deadline for a stalled session.
+
+The pin's documented public `SMTPConnection._socket` is the TLS socket
+handed to the client after the upgrade. The Node identity check installs a
+read observer there before SMTP input. The authentication gate also requires
+Node's `authorized` state on that same socket. This observer checks the
+complete fixture greeting and EHLO bytes before arming. On receipt of the
+first reply bytes it checks evidence from the matching peer socket. The
+loopback relay records the exact AUTH command including its final CRLF only
+after receiving all bytes, and records whether any reply bytes had already
+been sent. This provides independent ordering evidence for the controlled
+peer. It denies admission when bytes arrive early or evidence is unavailable,
+even when the client receives an otherwise eligible 235.
+
+The transport passes the client's actual final DATA result to T119, with the
+composer's envelope and Message-ID attached as in the pinned unpooled SMTP
+transport. The fixture checks connection and command counts, the message
+identity and template content, and actual closure. Rejected recipients,
+cancellation after DATA, a lost final reply and a final 251 leave settlement
+unknown. A qualified 250 records only relay acceptance of this one synthetic
+submission. The fixture has no retry or durable delivery state.
+
+The socket and relay witnesses are qualified only together. Nodemailer's
+high-level SMTP transport creates its connection internally and does not
+expose the upgraded socket through its custom auth context. The low-level
+test uses a cooperating relay's complete-command receipt; a deployed relay
+cannot be assumed to provide that callback or evidence. A deployable
+connection owner still needs an independent write and inbound-byte
+observation with fail-closed ordering. The JavaScript deadline and socket
+closure do not qualify worker process termination or bound a stalled event
+loop. Production authority and durable dispatch fencing, credential custody,
+relay identity and configuration, retention, retry reconciliation, Mailpit
+workflow and browser qualification remain deployment gates. Signing email
+delivery remains disabled.
+[Node TLS](https://nodejs.org/docs/latest-v24.x/api/tls.html) ·
+[Pinned socket contract](https://github.com/nodemailer/nodemailer/blob/64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4/src/smtp-connection/index.ts#L489-L498) ·
+[Delivery gates](signing-delivery.md#handoff-revocation-and-reconciliation)
