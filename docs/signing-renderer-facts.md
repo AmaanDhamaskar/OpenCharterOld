@@ -172,7 +172,7 @@ Reject other versions, invalid lengths or tags, trailing bytes and nonfinite val
 | --- | --- | ---: |
 | Set | Eight bytes `4f43504641435400`, u16 version `1`, 32 raw bytes renderer profile SHA-256, u8 document count | 43 bytes |
 | Document | u8 zero-based slot, u32 source byte length, 32 raw bytes source SHA-256, u16 observed page count, exactly that many page records | 39 bytes plus page records |
-| Page | u16 one-based ordinal, u16 object number, u16 generation, u16 normalized clockwise rotation, four rectangles (media, effective crop, actual drawing window and separate clip), six transform coefficients in T48 order, pre-integer Splash width and height, four u32 slice values (x, y, width, height), u16 planned bitmap width, u16 planned bitmap height, u8 flags | 221 bytes |
+| Page | u16 one-based ordinal, u16 object number, u16 generation, u16 normalized clockwise rotation, four rectangles (MediaBox, post-clamp CropBox, actual drawing window and separate clip), six transform coefficients in T48 order, pre-integer Splash width and height, four u32 slice values (x, y, width, height), u16 planned bitmap width, u16 planned bitmap height, u8 flags | 221 bytes |
 
 Flags bit 0 means CropBox selected, bit 1 means top-down drawing and bit 2 means an
 explicit crop clip. Require bits 0 and 1 to be set and bits 3 through 7 to be zero.
@@ -186,16 +186,30 @@ T29 limits before any draw. The facts cap is `43 + 8 × 39 + 200 × 221 = 44,555
 Bound before reading and validate the declared document and page counts before iterating.
 
 Decode each finite binary64 into its exact signed integer times a power of two. For
-source box coordinates, multiply this rational by one million and recover the nearest
-integer, rejecting a half-millionth tie. Require equality with the exact T48 millionth
-integer for each corresponding endpoint. Also compare the raw observed coordinates to
-the binary values predicted independently from the pinned lexer arithmetic and selected
-source tokens. Poppler accumulates digits with a repeated binary `0.1` factor. A correctly
-rounded decimal conversion can produce different bits. Use the lexical sign and digits,
-and pin the floating-point rounding, contraction and evaluation behavior from the
-qualified build. Trailing decimal zeros carry no geometric change. Treat signed zero
-as zero for the endpoint comparison and retain its raw bits for downstream replay.
-Reject a value within the same millionth cell if it fails the binary comparison.
+each observed MediaBox and post-clamp CropBox endpoint, multiply this rational by one
+million and recover the nearest integer, rejecting a half-millionth tie. Compare the
+MediaBox with T48's `boxesInMillionths.media` and the post-clamp CropBox with
+`boxesInMillionths.view`, the visible MediaBox and CropBox intersection.
+
+Independently replay the pinned lexer arithmetic from the admitted MediaBox and inherited
+CropBox source tokens associated with T48's `boxesInMillionths.media` and
+`boxesInMillionths.crop`. Use the effective MediaBox when CropBox is absent. Replay
+Poppler's binary extent comparison and wider-axis substitution, then its endpoint clamp
+to MediaBox. Compare each observed MediaBox and post-clamp CropBox endpoint with the
+resulting binary64 bits. Poppler accumulates digits with a repeated binary `0.1` factor,
+so a correctly rounded decimal conversion can produce different bits. Use the lexical
+sign and digits and pin floating-point rounding, contraction and evaluation behavior
+from the qualified build. Trailing decimal zeros carry no geometric change. Treat signed
+zero as zero for the millionth comparison and retain its raw bits for downstream replay.
+Reject any binary mismatch, including within the same millionth cell.
+
+For an otherwise valid unrotated page with MediaBox `[0, 0, 10, 10]` and inherited
+CropBox `[4, 0, 12, 10]` in points, the binary replay starts from those two boxes.
+The crop width of 8 fits within the media width of 10, so clamping produces
+`[4, 0, 10, 10]`. The observed post-clamp box passes comparison with both the replay
+and T48's visible intersection `[4000000, 0, 10000000, 10000000]` in millionths.
+The extent gives a 12 × 20 pixel bitmap at 144 DPI.
+[T48 box projection](../packages/signing/src/pdf/page-geometry.ts#L168-L197) ·
 [Poppler decimal evaluation](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/poppler/Lexer.cc#L206-L292)
 
 Check the selected and actual draw origins and clip separately. Compute the intended
@@ -279,7 +293,7 @@ not bind the `pdftoppm` Splash slice. A separate `pdfinfo` fork linked to the sa
 could observe Poppler's page attributes. It would still have to attest the geometry the
 renderer actually consumes. Prefer a single observer and draw plan using the same binary.
 [C++ page geometry](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/cpp/poppler-page.cpp#L98-L169) ·
-[C++ renderer](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/cpp/poppler-page-renderer.cpp#L255-L312) ·
+[C++ renderer](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/cpp/poppler-page-renderer.cpp#L275-L280) ·
 [GLib CropBox](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/glib/poppler-page.cc#L2227-L2241) ·
 [Qt page size and orientation](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/qt6/src/poppler-page.cc#L831-L865)
 
@@ -310,7 +324,7 @@ zero bitmap allocations. Use fixed outcomes with no private intermediate evidenc
 | Coverage | Passing and denial cases |
 | --- | --- |
 | Ordered identities | Nested inherited and overriding boxes across multiple documents, all four rotations and repeated sizes. Swap equal-sized pages or whole documents, change the object number or generation and exercise wrong, missing, duplicate and extra children, ordinals, counts or frame bytes. A failure in the final document prevents allocation for the first. |
-| Clipping and origin | Negative and translated origins, missing CropBox, a shifted extent-preserving crop, partial overlap, outsize crops and binary extent ties. Verify different colored corner marks on square rotations and the selected clip instead of only dimensions. Deny the oversized Poppler crop if it expands the reviewed intersection. |
+| Clipping and origin | Negative and translated origins, missing CropBox, a shifted extent-preserving crop, the passing partial-overlap case above, outsize crops and binary extent ties. Verify different colored corner marks on square rotations and the selected clip instead of only dimensions. Deny the oversized Poppler crop if it expands the reviewed intersection. |
 | Exact arithmetic | Exercise six fractional places, trailing zeros, negative zero, both coordinate bounds, half-point boundaries one millionth below and above, cancellation from nearby endpoints, and cases where Poppler's lexer and a decimal conversion differ in their last bits. Reject a forged binary neighbor within the same millionth cell, a one-millionth shift, nonfinite values, a wrong matrix, a binary round-up mismatch or a substituted build/runtime setting. |
 | Output and limits | Prove fixed 144 DPI, correct RGB corner and font controls, raster and normalized PDF placement, and exact white fractional padding. Deny extra ink outside the crop, fitting, rescaling, wrong live dimensions, a short or overlong P6, invalid headers, and fallback when even 1×1 was expected. Exercise each boundary and first overflow for dimensions, pixels, bytes and frame size. |
 | Binding and cleanup | Substitute source bytes, slot or descriptor after plan acceptance and try a different binary, library or font profile. Deny a later draw mismatch, warnings, late output, cancellation and timeout, including with previously staged output. Verify no released bytes, process-tree reaping and scratch cleanup. Deny any network, key or ambient host mount access. |
