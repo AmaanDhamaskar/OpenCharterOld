@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #521 at 903e820. Hosted run 52279146136 passed. Independent review assigned. Fix 1. Check the three new catalog controls and wrapper smoke test.
 
 - changes_requested — Round 2 on PR #521. Require the explicit signing routine allowlist regardless of schema USAGE, including indirect cast implementations.
+
+- changes_requested — Fix 2 assigned at 903e820. Fix 2. Check routine EXECUTE independently across all schemas, with explicit documented baseline exceptions. Use inert rollback-only ACL fixtures. Document platform implications without changing production rights.
