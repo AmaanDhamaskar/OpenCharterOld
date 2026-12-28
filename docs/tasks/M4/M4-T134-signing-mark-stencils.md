@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T134-signing-mark-stencils |
 | Base | milestone/M4 |
 | Depends on | T17, T85, T86, T133 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #532. The mark operation can substitute a whole assignment, draft and scope together. Bind scope to the original rendition.
 
 - changes_requested — Fix 1 assigned at 284fa35. Capture the authenticated scope before yielding in the T84 private job and keep it with the checked set. Deny unbound jobs for mark construction. Verify substitutions, mutation and the original valid path.
+
+- in_review — PR #532 at e535523. Hosted run 52323165418 passed. Independent review assigned. Fix 1. Check the T84 scope snapshot and coordinated cross-revision substitutions.
