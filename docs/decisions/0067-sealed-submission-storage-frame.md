@@ -2,8 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
 | Date | 2026-12-28 |
+| Decided by | Orchestrator after [M4-T97 review](../reviews/tasks/M4-T97.md) |
 | Task | [M4-T97](../tasks/M4/M4-T97-sealed-submission-storage-frame.md) |
 
 ## Context
