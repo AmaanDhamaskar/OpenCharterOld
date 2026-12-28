@@ -210,13 +210,14 @@ export function readSealQualificationReport(
         deny();
       }
       const cert = new X509Certificate(der);
+      const expectedCa = index > 0;
+      const startMs = Number(notBeforeSeconds * millisecondsPerSecond);
+      const endMs = Number(notAfterSeconds * millisecondsPerSecond);
       if (
         !cert.raw.equals(der) ||
-        cert.ca !== (index > 0) ||
-        cert.validFromDate.getTime() !==
-          Number(notBeforeSeconds * millisecondsPerSecond) ||
-        cert.validToDate.getTime() !==
-          Number(notAfterSeconds * millisecondsPerSecond)
+        cert.ca !== expectedCa ||
+        cert.validFromDate.getTime() !== startMs ||
+        cert.validToDate.getTime() !== endMs
       ) {
         deny();
       }
