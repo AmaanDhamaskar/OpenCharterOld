@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at d90cd2f. Match T139 line endings and derive the stream start and length from the original dictionary with bounded pre-open checks. Exercise both native targets.
 
 - in_review — PR #546 at a21d421. Hosted run 52389426467 passed. Independent review assigned. Round 2 checks the full source header and exact serialized stream start and length before native parsing.
+
+- in_review — APPROVE. Hosted run 52389426467 passed. Round 2 approved. The native reader verifies projected header and payload spans before opening qpdf. Both inspector targets and the workspace passed after retries.
