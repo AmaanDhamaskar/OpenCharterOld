@@ -32,7 +32,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 - [ ] Create the complete ordered or parallel intent set atomically with the positive decision and T10 event. Require a nonempty, bounded, coherent recipient set and exactly one matching operation per assignment. Reject mismatched parents, duplicate, wrong-role, partial and inconsistent operations. Rejection creates no work. A later serial assignment stays ineligible until earlier signatures commit. Document prerequisite locked T79 review and recipient checks, later eligibility gates and exact replay and recovery under T88. Keep delivery inaccessible.
 - [ ] Test both signing modes, parallel secure send, serial ordering, multiple assignments, tenant collisions and rejection. Demonstrate complete rollback of decision, journal and earlier intents on a later failure. Check immutable history after authority changes and fixed T87 diagnostics.
 - [ ] Follow the T51 Read Committed lock order. Take the company row lock and then lock and recheck all applicable exact membership rows in stable order through commit, including versions even if roles and scopes look unchanged. Use separate statements for checks that must see a concurrent commit.
-- [ ] Every new table carries company_id, tenant-qualified foreign keys, RLS covering all four operations and explicit ACL revokes including service_role. Test same and other tenants, populated owner controls and browser and worker denials. Isolate RLS with temporary table grants for non-bypass roles, constant updates and unconditional deletes. Check history trigger metadata without destructive commands. Roll back the fixture block independently as in T35.
+- [ ] Every new table carries company_id, tenant-qualified foreign keys, RLS covering all four operations and explicit ACL revokes including service_role. Check effective table privileges including PostgreSQL 17 MAINTAIN and all column privileges for anon, authenticated, service_role and authenticator. Test same and other tenants, populated owner controls and browser and worker denials. Isolate RLS with temporary table grants for non-bypass roles, constant updates and unconditional deletes. Check history trigger metadata without destructive commands. Roll back the fixture block independently as in T35.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
 
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Serialize the initial outbox records after the invitation reference migration.
+
+- todo — Check MAINTAIN with all other effective table and column privileges, as in T112 and T118.
