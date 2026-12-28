@@ -49,6 +49,7 @@ declare
   observed_at timestamptz;
   recovered_at timestamptz;
   db_role text;
+  conflict_column text;
   app_role text;
   affected integer;
   signing_envelope uuid;
@@ -207,6 +208,23 @@ begin
     perform pg_temp.assert_signing_claim(recovered_at is null, 'recovery requires exact command and input identities');
   end loop;
 
+  -- The owner can target a unique index in a plain table insert. Even when
+  -- the insert guard runs and the row is skipped, no journal write survives.
+  foreach conflict_column in array array['command_id', 'handoff_receipt_id', 'evidence_id'] loop
+    execute format('insert into %s (
+        company_id, intent_operation_id, dispatch_id, worker_instance_id, fence, generation,
+        command_id, service_principal_id, outcome, evidence_id, handoff_receipt_id,
+        envelope_id, event_sequence, event_digest
+      )
+      select company_id, intent_operation_id, dispatch_id, worker_instance_id, fence, generation,
+        command_id, service_principal_id, outcome, evidence_id, handoff_receipt_id,
+        envelope_id, event_sequence, event_digest
+      from %s where command_id = %L
+      on conflict (%I) do nothing', table_name, table_name, command, conflict_column);
+    get diagnostics affected = row_count;
+    perform pg_temp.assert_signing_claim(affected = 0, 'owner conflict no-op skips the observation');
+  end loop;
+
   perform pg_temp.assert_signing_claim((select count(*) = 3
     and count(*) filter (where o.handoff_receipt_id is not null) = 1
     and count(*) filter (where o.company_id = home and o.outcome = 'unknown' and o.event_sequence = 2) = 1
@@ -226,8 +244,11 @@ begin
       and (e.principal_kind, e.principal_id, e.event_type, e.occurred_at, e.evidence_id) =
         ('service', principal, 'delivery_' || o.outcome, o.observed_at, o.evidence_id)
   ) and (select count(*) = 5 from opencharter_private.signing_events where company_id in (home, away))
-    and (select count(*) = 2 from opencharter_private.signing_envelopes where company_id in (home, away)
-      and state = 'reviewed')
+    and (select count(*) = 2 from opencharter_private.signing_envelopes as e
+      join opencharter_private.signing_invitation_observations as o
+        on (o.company_id, o.envelope_id, o.event_sequence, o.event_digest) =
+          (e.company_id, e.id, e.journal_head_sequence, e.journal_head_digest)
+      where e.company_id in (home, away) and e.state = 'reviewed')
     and (select count(*) = 2 from opencharter_private.signing_guest_invitations
       where company_id in (home, away) and num_nonnulls(revoked_at, superseded_at) = 1),
     'exact journal linkage, one receipt and no stage or credential effect');

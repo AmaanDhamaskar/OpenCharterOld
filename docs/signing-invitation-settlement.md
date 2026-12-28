@@ -20,9 +20,11 @@ envelope lock to append and advance the journal head. A reserved command
 UUID, the authenticated service principal, the exact T95 review
 commitment and a unique opaque protected-evidence reference bind the
 observation to its journal event, including the sequence, digest and
-database timestamp. The observation and journal writes commit together.
-The insert rejects duplicate command and evidence IDs, repeated
-observations and conflicting outcomes with fixed T87 diagnostics.
+database timestamp. The fixed command appends the T10 event and inserts
+one observation in the same transaction. The insert guard checks the
+exact event binding and performs no journal writes, so a conflict that
+skips a row cannot advance the journal. The command rejects duplicate
+identities and conflicting outcomes with fixed T87 diagnostics.
 
 | Observation | Journal event | Receipt |
 | --- | --- | --- |
@@ -88,7 +90,7 @@ The regular database suite rolls back and verifies forced RLS, effective
 table, column and function privileges, and history guard metadata. The
 existing network-free invitation race harness runs the populated fixtures
 with independent commits. It tests same-transaction denial after savepoint
-release, exact recovery, journal rollback, late facts and isolated RLS
+release, exact recovery, journal rollback, conflict no-ops, late facts and isolated RLS
 denials. The concurrent test observes both the lock wait for a dispatch
 commit and the second conclusive command's wait before checking that
 exactly one acceptance survives.

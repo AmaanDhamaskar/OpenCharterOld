@@ -38,6 +38,8 @@ begin
       and not has_function_privilege(db_role, stamp, 'EXECUTE')
       and not has_function_privilege(db_role, prepare, 'EXECUTE')
       and not has_function_privilege(db_role,
+        'opencharter_private.lock_signing_invitation_observation_origin(uuid, uuid, uuid, uuid, bigint, integer)', 'EXECUTE')
+      and not has_function_privilege(db_role,
         'opencharter_private.record_initial_signing_invitation_observation' || signature, 'EXECUTE')
       and not has_function_privilege(db_role,
         'opencharter_private.find_initial_signing_invitation_observation' || signature, 'EXECUTE'),
