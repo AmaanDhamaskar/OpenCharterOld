@@ -122,9 +122,25 @@ through commit under the [T87 SQL boundary](signing-sql-privacy.md#required-writ
 
 The rollback-only synthetic SQL fixture covers exact evidence and mismatches,
 profile transitions, retained history, the shared row lock, T111 composition
-and browser and worker denials. T137 covers real contention on independent
-connections. The live Auth configuration and runtime permissions require their
-own isolated qualification before activation.
+and browser and worker denials.
 
-This change adds no dependencies. The migration, tests and documentation
-use the repository's AGPL-3.0-or-later licence.
+The workspace CI job runs `bash scripts/db/signing_member_lock_races.sh`
+against the T93 pinned disposable PostgreSQL image with networking disabled
+and the real migrations through 05500. Run the same command locally after
+preparing the image with `python3 .github/ci/prepare_race_image.py`. The suite
+holds transactions open on independent connections and uses
+`pg_blocking_pids` to check each wait. It verifies that an admitted transaction
+drains before disable, a committed disable or replacement denies old evidence,
+and a rolled-back replacement leaves it eligible. It races member eligibility
+and sign-out for the exact session in both directions and checks the committed
+or rolled-back revocation. An unrelated tenant completes while the original
+connections still contend. Separate waits cross the stored session deadline
+and the submitted JWT expiry using the database wall clock. A committed
+account ban also denies a waiting member check.
+
+The harness uses synthetic Auth rows and a privileged database test
+connection to inspect the locks and run the private helpers. Live Auth
+verification and non-bypass runtime permissions require separate isolated
+qualification before activation. This suite adds no dependencies, deployment
+configuration or licence changes. The tests and documentation use the
+repository's AGPL-3.0-or-later licence.

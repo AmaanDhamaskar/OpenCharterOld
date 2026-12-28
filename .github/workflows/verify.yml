@@ -113,6 +113,10 @@ jobs:
         timeout-minutes: 4
         run: bash scripts/db/signing_guest_limit_races.sh
 
+      - name: Test concurrent signing member profile changes and sign-out
+        timeout-minutes: 4
+        run: bash scripts/db/signing_member_lock_races.sh
+
   secrets:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
