@@ -248,10 +248,10 @@ describe("private signing mail", () => {
     if (!prepared) throw new Error("Fixture did not prepare.");
     classify(prepared, "accepted", reply());
     classify(prepared, "accepted", {
-      ...reply("250-capability note\n250 2.0.0 queued"),
-      ehlo: ["PIPELINING", "SIZE 8192"],
-      serverMessageId: "local-test-queue",
+      ...reply("250-2.0.0 accepted\n250 2.0.0 queued"),
+      ehlo: ["PIPELINING", "SIZE 8192", "AUTH PLAIN"],
     });
+    classify(prepared, "accepted", reply("250  2.0.0 queued"));
 
     for (const response of [
       "251 forwarded",
@@ -262,6 +262,14 @@ describe("private signing mail", () => {
       "250 queued\n550 rejected",
       "250-continued\n550 rejected",
       "250 5.1.1 inconsistent",
+      "250  5.1.1 rejected",
+      "250   4.2.0 deferred",
+      "250-   5.1.1 rejected\n250 2.0.0 queued",
+      "250-  4.2.0 deferred\n250 2.0.0 queued",
+      "250-2.0.0 accepting\n250  5.1.1 rejected",
+      "250 3.0.0 inconsistent",
+      "250 5.1.1-rejected",
+      "250 2.1234.0 malformed",
       "250 ok\r",
       "250 " + "A".repeat(511),
     ]) {
@@ -271,14 +279,17 @@ describe("private signing mail", () => {
     for (const invalid of [
       null,
       { response: info.response },
+      { ...info, accepted: [] },
       { ...info, accepted: [recipient, recipient] },
       { ...info, accepted: [recipient.toLowerCase()] },
       { ...info, rejected: ["extra@guest.example"] },
       { ...info, rejected: new Array(1) },
       { ...info, rejectedErrors: [{ response: "550 rejected" }] },
+      { ...info, rejectedErrors: [] },
       { ...info, envelope: { from: sender, to: recipient } },
       { ...info, envelope: { from: sender.toLowerCase(), to: [recipient] } },
       { ...info, envelope: { ...info.envelope, to: ["extra@guest.example"] } },
+      { ...info, envelope: { ...info.envelope, cc: [] } },
       { ...info, messageId: "<other@relay.example>" },
       { ...info, messageSize: 0 },
       { ...info, messageTime: NaN },
@@ -295,6 +306,43 @@ describe("private signing mail", () => {
       classify(prepared, "unknown", info, error);
     }
     classify(prepared, "unknown", undefined);
+  });
+
+  it("checks optional callback evidence against the pinned transport", () => {
+    const { snapshot, material } = fixture();
+    const prepared = prepare(snapshot, material);
+    if (!prepared) throw new Error("Fixture did not prepare.");
+
+    const serverMessageId = "<fixture-id@fixture.prod.outlook.com>";
+    const outlookReply = "250 2.0.0 OK " + serverMessageId + " [Hostname=test]";
+    const outlook = reply(outlookReply);
+    classify(prepared, "accepted", { ...outlook, serverMessageId });
+    classify(prepared, "unknown", outlook);
+    classify(prepared, "unknown", {
+      ...outlook,
+      serverMessageId: "<other@fixture.prod.outlook.com>",
+    });
+    classify(prepared, "unknown", {
+      ...reply("250 Ok 0100018b5c3c0a4f-abcd-000000"),
+      serverMessageId: "<0100018b5c3c0a4f-abcd-000000@email.amazonses.com>",
+    });
+
+    const ordinary = reply();
+    for (const extra of [
+      { ehlo: [] },
+      { ehlo: [""] },
+      { ehlo: [" PIPELINING"] },
+      { ehlo: ["PIPELINING "] },
+      { ehlo: ["SIZE 8192\nPIPELINING"] },
+      { ehlo: [8192] },
+      { ehlo: undefined },
+      { serverMessageId: "" },
+      { serverMessageId: "local-test-queue" },
+      { serverMessageId },
+      { serverMessageId: undefined },
+    ]) {
+      classify(prepared, "unknown", { ...ordinary, ...extra });
+    }
   });
 
   it("refuses mutation, accessors, proxies and hidden fields", () => {
@@ -340,6 +388,25 @@ describe("private signing mail", () => {
     classify(prepared, "unknown", info);
     classify(prepared, "unknown", observed);
     classify(prepared, "unknown", new Proxy(reply(), { ownKeys: get }));
+    classify(prepared, "unknown", {
+      ...reply(),
+      accepted: Object.defineProperty([recipient], "0", { get }),
+    });
+    classify(prepared, "unknown", {
+      ...reply(),
+      ehlo: new Proxy(["PIPELINING"], { ownKeys: get }),
+    });
+    classify(prepared, "unknown", {
+      ...reply(),
+      response: new Proxy({}, { get }),
+    });
+    const envelope = Object.defineProperty(reply().envelope, "to", { get });
+    classify(prepared, "unknown", { ...reply(), envelope });
+    classify(
+      prepared,
+      "unknown",
+      Object.defineProperty(reply(), "ehlo", { value: ["PIPELINING"] }),
+    );
     check(!read, "Accessed caller-controlled code.");
   });
 });

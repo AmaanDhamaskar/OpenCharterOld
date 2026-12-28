@@ -58,12 +58,23 @@ Pass the exact successful callback or fulfilled promise result from the
 original qualified unpooled Nodemailer 10.6.6 invocation. With the promise
 API pass `null` as the error argument on successful completion. Classify a
 transport error, timeout, abort or missing result as `unknown`. A success
-requires the pinned result shape, exact envelope and Message-ID, one exact
-accepted address, no rejection evidence and a complete, consistent final
-DATA `250` reply. Optional EHLO and relay queue identifiers carry no
-authority. The classifier returns only `accepted` or `unknown`.
+requires the pinned result shape, exact envelope and client Message-ID, one
+exact accepted address, an empty rejection list and a complete final DATA
+`250` reply. A contradictory enhanced status makes the result `unknown`, even
+after extra spacing or on a continuation line. The callback must omit
+`rejectedErrors`. When present, `ehlo` must be a nonempty list of trimmed,
+printable extension lines within the classifier's size limits.
+
+The pin derives an Outlook server Message-ID from recognized reply text.
+When that form appears, the result must contain the exact derived value.
+Host-dependent identifiers, including the pin's SES form, remain `unknown`
+when supplied because the helper has no trusted connection hostname. These
+fields supply no independent acceptance evidence. The classifier returns
+only `accepted` or `unknown`.
 [Unpooled transport result](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-transport/index.ts#L308-L376) ·
 [Connection result and DATA completion](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-connection/index.ts#L1338-L1384) ·
+[Pinned EHLO and rejection fields](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-connection/index.ts#L2846-L2857) ·
+[Pinned server Message-ID parsing](https://github.com/nodemailer/nodemailer/blob/3b58ca545ef6fbeb01d049aaa6f6ccac52c56179/src/smtp-connection/server-message-id.ts) ·
 [SMTP reply format](https://www.rfc-editor.org/rfc/rfc5321.html#section-4.2)
 
 Qualify verified TLS, the same-connection `235` authentication gate or an

@@ -61,23 +61,38 @@ const custody = z.strictObject({
   value: z.string().max(329),
 });
 
+const ehloLimit = 128;
+const ehloLine = z
+  .string()
+  .max(510)
+  .regex(/^[!-~](?:[ -~]*[!-~])?$/);
+const outlookMessageId = /^250 2\.0\.0 OK (<[^<>\s]+\.prod\.outlook\.com>)/i;
+const smtpEnvelope = z.strictObject({
+  from: mailbox,
+  to: z.tuple([mailbox]),
+});
+const smtpResult = z.strictObject({
+  accepted: z.tuple([mailbox]),
+  rejected: z.tuple([]),
+  response: z.string().refine(isFinalAcceptance),
+  envelope: smtpEnvelope,
+  messageId: z.string().max(291),
+  envelopeTime: z.int().nonnegative(),
+  messageTime: z.int().nonnegative(),
+  messageSize: z.int().positive(),
+  ehlo: z.array(ehloLine).min(1).max(ehloLimit).optional(),
+  serverMessageId: z
+    .string()
+    .max(510)
+    .regex(/^<[^<>@\s]+@[^<>@\s]+>$/)
+    .optional(),
+});
+
 const dispatchFields = Object.keys(dispatch.shape);
 const scopeFields = Object.keys(scope.shape);
 const custodyFields = Object.keys(custody.shape);
-const resultFields = [
-  "accepted",
-  "rejected",
-  "rejectedErrors",
-  "response",
-  "envelope",
-  "messageId",
-  "envelopeTime",
-  "messageTime",
-  "messageSize",
-  "ehlo",
-  "serverMessageId",
-];
-const envelopeFields = ["from", "to"];
+const resultFields = Object.keys(smtpResult.shape);
+const envelopeFields = Object.keys(smtpEnvelope.shape);
 
 type Dispatch = z.infer<typeof dispatch>;
 type MailOutcome = "accepted" | "unknown";
@@ -149,7 +164,7 @@ function matchesInvitation(value: string, data: Dispatch) {
   );
 }
 
-function readArray(value: unknown, limit: number) {
+function readStringArray(value: unknown, limit: number) {
   if (
     typeof value !== "object" ||
     value === null ||
@@ -161,32 +176,28 @@ function readArray(value: unknown, limit: number) {
   ) {
     return undefined;
   }
-  const array: unknown[] = [];
+  const array: string[] = [];
   for (let index = 0; index < value.length; index++) {
     const entry = ownValue(value, String(index));
-    if (entry === undefined) return undefined;
+    if (typeof entry !== "string") return undefined;
     array.push(entry);
   }
   return array;
 }
 
-function whole(value: unknown, minimum: number): value is number {
-  return (
-    typeof value === "number" && Number.isSafeInteger(value) && value >= minimum
-  );
-}
-
-function isFinalAcceptance(reply: unknown) {
-  if (typeof reply !== "string" || reply.length > 8192) return false;
+function isFinalAcceptance(reply: string) {
+  if (reply.length > 8192) return false;
   const lines = reply.split("\n");
   return lines.every((line, index) => {
     const final = index === lines.length - 1;
     const format = final ? /^250(?: [ -~]+)?$/ : /^250-[ -~]*$/;
-    // Enhanced 4.x.x and 5.x.x statuses contradict a successful completion.
+    const text = line.slice(4).trimStart();
+    const hasEnhancedStatus = /^\d\.\d+\.\d/.test(text);
+    // A leading enhanced status must agree with the SMTP reply on each line.
     return (
       line.length <= 510 &&
       format.test(line) &&
-      !/^[45]\.\d{1,3}\.\d{1,3}(?: |$)/.test(line.slice(4))
+      (!hasEnhancedStatus || /^2\.\d{1,3}\.\d{1,3}(?: |$)/.test(text))
     );
   });
 }
@@ -200,44 +211,33 @@ function createClassifier(
     if (error !== null) return "unknown";
     const result = readRecord(info, resultFields);
     const envelope = readRecord(result?.envelope, envelopeFields);
-    if (
-      !result ||
-      result.messageId !== messageId ||
-      envelope?.from !== sender ||
-      readArray(envelope.to, 1)?.[0] !== recipient ||
-      readArray(result.accepted, 1)?.[0] !== recipient ||
-      readArray(result.rejected, 0)?.length !== 0 ||
-      !isFinalAcceptance(result.response) ||
-      !whole(result.envelopeTime, 0) ||
-      !whole(result.messageTime, 0) ||
-      !whole(result.messageSize, 1)
-    ) {
-      return "unknown";
-    }
+    if (!result || !envelope) return "unknown";
 
-    if (
-      "rejectedErrors" in result &&
-      readArray(result.rejectedErrors, 0)?.length !== 0
-    ) {
-      return "unknown";
-    }
-    if ("ehlo" in result) {
-      const ehlo = readArray(result.ehlo, 128);
-      if (
-        !ehlo ||
-        !ehlo.every((line) => typeof line === "string" && line.length <= 510)
-      ) {
-        return "unknown";
-      }
-    }
-    if (
-      "serverMessageId" in result &&
-      (typeof result.serverMessageId !== "string" ||
-        result.serverMessageId.length > 510)
-    ) {
-      return "unknown";
-    }
-    return "accepted";
+    // An accepted single recipient cannot produce rejectedErrors.
+    // Keep malformed EHLO evidence distinct from an absent field.
+    const parsed = smtpResult.safeParse({
+      ...result,
+      accepted: readStringArray(result.accepted, 1),
+      rejected: readStringArray(result.rejected, 0),
+      envelope: { ...envelope, to: readStringArray(envelope.to, 1) },
+      ehlo:
+        "ehlo" in result
+          ? (readStringArray(result.ehlo, ehloLimit) ?? null)
+          : undefined,
+    });
+    if (!parsed.success) return "unknown";
+    const observed = parsed.data;
+
+    // Only the pin's Outlook projection is verifiable from the reply alone.
+    // Its SES projection requires the connection hostname.
+    const serverId = outlookMessageId.exec(observed.response.trim())?.[1];
+    return observed.messageId === messageId &&
+      observed.envelope.from === sender &&
+      observed.envelope.to[0] === recipient &&
+      observed.accepted[0] === recipient &&
+      observed.serverMessageId === serverId
+      ? "accepted"
+      : "unknown";
   };
 }
 
