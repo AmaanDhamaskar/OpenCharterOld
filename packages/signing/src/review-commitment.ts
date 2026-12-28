@@ -211,7 +211,9 @@ function artifactTuple(artifact: Artifact) {
   ];
 }
 
-function hashProjection(input: NonNullable<ReturnType<typeof readProjection>>) {
+function commitProjection(
+  input: NonNullable<ReturnType<typeof readProjection>>,
+) {
   const { envelope, review, terms, assignmentInput } = input;
   if (
     envelope.companyId !== review.companyId ||
@@ -287,16 +289,48 @@ function hashProjection(input: NonNullable<ReturnType<typeof readProjection>>) {
     orderedArtifacts,
     link,
   ]);
-  return createHash("sha256").update(canonical, "utf8").digest();
+  return {
+    commitment: createHash("sha256").update(canonical, "utf8").digest(),
+    assignment,
+    consentVersion: terms.electronicConsentVersion,
+  };
 }
 
 /** Compute the complete commitment for frozen review projections. */
 export function computeReviewCommitment(input: unknown): Computation {
   try {
     const projection = readProjection(input);
-    const commitment = projection && hashProjection(projection);
-    if (commitment) {
-      return { success: true, commitment };
+    const checked = projection && commitProjection(projection);
+    if (checked) {
+      return { success: true, commitment: checked.commitment };
+    }
+  } catch {
+    return { success: false, code: "invalid_input" };
+  }
+  return { success: false, code: "invalid_input" };
+}
+
+type CheckedProjection = NonNullable<ReturnType<typeof commitProjection>>;
+
+type VerifiedProjection =
+  | { success: true; projection: CheckedProjection }
+  | Extract<Verification, { success: false }>;
+
+/** Keep consumers on the same checked assignment snapshot used by the digest. */
+export function readVerifiedReviewProjection(
+  input: unknown,
+  storedReview: unknown,
+): VerifiedProjection {
+  try {
+    const stored = storedReviewSchema.parse(snapshot(storedReview));
+    const projection = readProjection(input);
+    if (projection && sameReview(stored, projection.review)) {
+      const checked = commitProjection(projection);
+      if (checked) {
+        return timingSafeEqual(checked.commitment, stored.reviewCommitment)
+          ? { success: true, projection: checked }
+          : { success: false, code: "commitment_mismatch" };
+      }
     }
   } catch {
     return { success: false, code: "invalid_input" };
@@ -309,19 +343,6 @@ export function verifyReviewCommitment(
   input: unknown,
   storedReview: unknown,
 ): Verification {
-  try {
-    const stored = storedReviewSchema.parse(snapshot(storedReview));
-    const projection = readProjection(input);
-    if (projection && sameReview(stored, projection.review)) {
-      const commitment = hashProjection(projection);
-      if (commitment) {
-        return timingSafeEqual(commitment, stored.reviewCommitment)
-          ? { success: true }
-          : { success: false, code: "commitment_mismatch" };
-      }
-    }
-  } catch {
-    return { success: false, code: "invalid_input" };
-  }
-  return { success: false, code: "invalid_input" };
+  const result = readVerifiedReviewProjection(input, storedReview);
+  return result.success ? { success: true } : result;
 }
