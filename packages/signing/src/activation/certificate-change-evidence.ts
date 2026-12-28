@@ -6,9 +6,10 @@ import { z } from "zod";
 
 const maxGeneration = 9_223_372_036_854_775_807n;
 const maxUtcSeconds = 253_402_300_799n;
-const nsPerSecond = 1_000_000_000n;
+const maxTimeMs = 253_402_300_799_999n;
+const maxAgeNs = 86_400_000_000_000n;
 
-const sha256 = z.string().length(64).regex(/^[0-9a-f]{64}$/u);
+const sha256 = z.string().regex(/^[0-9a-f]{64}(?![\s\S])/u);
 const uuid = z
   .string()
   .length(36)
@@ -16,6 +17,7 @@ const uuid = z
   .refine((value) => value !== "00000000-0000-0000-0000-000000000000");
 const generation = z
   .string()
+  .max(19)
   .regex(/^(?:0|[1-9][0-9]{0,18})(?![\s\S])/u)
   .refine((value) => BigInt(value) <= maxGeneration);
 const version = generation.refine((value) => value !== "0");
@@ -82,7 +84,7 @@ const candidate = z.strictObject({
   approved: z.strictObject({
     scope,
     material: candidateMaterial,
-    qualifiedAtMs: z.bigint().min(0n).max(maxUtcSeconds * 1000n + 999n),
+    qualifiedAtMs: z.bigint().min(0n).max(maxTimeMs),
   }),
   staged: z.strictObject({
     scope,
@@ -93,7 +95,7 @@ const candidate = z.strictObject({
   policy: z.strictObject({
     runtimeSha256: sha256,
     policySha256: sha256,
-    maxQualificationAgeNs: z.bigint().min(1n).max(86_400n * nsPerSecond),
+    maxQualificationAgeNs: z.bigint().min(1n).max(maxAgeNs),
   }),
   registration: z.strictObject({
     deploymentId: uuid,
@@ -141,7 +143,11 @@ export const changeEvidence = z.strictObject({
     })
     .nullable(),
   target: z
-    .strictObject({ scope, certificate: historicalCertificate })
+    .strictObject({
+      scope,
+      certificate: historicalCertificate,
+      independentTargetSha256: sha256,
+    })
     .nullable(),
   candidate: candidate.nullable(),
   clock: clock.nullable(),

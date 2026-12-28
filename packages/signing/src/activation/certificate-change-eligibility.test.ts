@@ -18,7 +18,7 @@ import type {
   SigningClockPolicy,
   SigningClockSample,
 } from "./clock-bounds.ts";
-import { createOwnerDecision } from "./owner-decision.ts";
+import { createOwnerDecision, type OwnerDecision } from "./owner-decision.ts";
 import { createOwnerDecisionVerifier } from "./owner-verification.ts";
 
 const scope = {
@@ -187,6 +187,34 @@ function verified(
   }
 }
 
+function historicalTarget(
+  decision: OwnerDecision,
+  predecessor: CertificateCheckpoint,
+  predecessorSha256: string,
+): CertificateChangeEvidence["target"] {
+  if (!("targetVersion" in decision)) {
+    return null;
+  }
+  const certificate =
+    predecessor.active?.version === decision.targetVersion
+      ? predecessor.active
+      : {
+          version: decision.targetVersion,
+          leafPinSha256: previousPin,
+          keyIdentitySha256: previousKey,
+          status: "retired" as const,
+        };
+  return {
+    scope,
+    certificate,
+    independentTargetSha256: certificateChangeCommitment("historical-target", {
+      scope,
+      predecessorSha256,
+      certificate,
+    }),
+  };
+}
+
 function fixture(
   fields: Record<string, string>,
   predecessor: CertificateCheckpoint,
@@ -245,22 +273,7 @@ function fixture(
       resolvedRevocationGeneration: predecessor.lastRevocationGeneration,
       latchedDecisionSha256: null,
     },
-    target:
-      "targetVersion" in record.decision
-        ? {
-            scope,
-            certificate: {
-              ...(predecessor.active?.version === record.decision.targetVersion
-                ? predecessor.active
-                : {
-                    version: record.decision.targetVersion,
-                    leafPinSha256: previousPin,
-                    keyIdentitySha256: previousKey,
-                    status: "retired",
-                  }),
-            },
-          }
-        : null,
+    target: historicalTarget(record.decision, predecessor, checkpointSha256),
     candidate: selecting
       ? {
           approved: {
@@ -299,7 +312,7 @@ function fixture(
         clocks: paired(now - 1_000n),
       }
     : undefined;
-  return { record, evidence, staged, decisionSha256 };
+  return { record, evidence, staged, decisionSha256, checkpointSha256 };
 }
 
 const setup = {
@@ -336,6 +349,10 @@ function proposal({ record, evidence, staged }: ReturnType<typeof fixture>) {
 
 function denied(result: unknown) {
   expect(result === null).toBe(true);
+}
+
+function preflightAllowed({ record, evidence }: ReturnType<typeof fixture>) {
+  expect(preflightCertificateChange(record, evidence)?.kind).toBe("preflight");
 }
 
 function preflightDenied({ record, evidence }: ReturnType<typeof fixture>) {
@@ -417,11 +434,21 @@ describe("scoped certificate changes", () => {
     expect(revoked.successor.generation).toBe("3");
     expect(revoked.successor.active).toEqual(replaced.successor.active);
     expect(revoked.historical).toEqual({ ...first.active, status: "revoked" });
-    const certificate = requireFixture(input.evidence.target).certificate;
+    const targetEvidence = requireFixture(input.evidence.target);
+    const { certificate } = targetEvidence;
     certificate.status = "revoked";
+    preflightDenied(input);
+    targetEvidence.independentTargetSha256 = certificateChangeCommitment(
+      "historical-target",
+      { scope, predecessorSha256: input.checkpointSha256, certificate },
+    );
     preflightDenied(input);
     certificate.status = "retired";
     certificate.leafPinSha256 = pin;
+    targetEvidence.independentTargetSha256 = certificateChangeCommitment(
+      "historical-target",
+      { scope, predecessorSha256: input.checkpointSha256, certificate },
+    );
     preflightDenied(input);
     preflightDenied(fixture(retire, replaced.successor));
   });
@@ -573,15 +600,11 @@ describe("certificate change evidence", () => {
     const input = fixture(setup, genesis);
     const clock = requireFixture(input.evidence.clock);
     clock.evidence = paired(start);
-    expect(
-      preflightCertificateChange(input.record, input.evidence)?.kind,
-    ).toBe("preflight");
+    preflightAllowed(input);
     clock.evidence = paired(start - 1n);
     preflightDenied(input);
     clock.evidence = paired(end - 21n);
-    expect(
-      preflightCertificateChange(input.record, input.evidence)?.kind,
-    ).toBe("preflight");
+    preflightAllowed(input);
     clock.evidence = paired(end - 20n);
     preflightDenied(input);
     clock.evidence = paired(now);
@@ -594,9 +617,7 @@ describe("certificate change evidence", () => {
     const shortChain = fixture(setup, genesis, shortPath);
     const shortClock = requireFixture(shortChain.evidence.clock);
     shortClock.evidence = paired(now - 21n);
-    expect(
-      preflightCertificateChange(shortChain.record, shortChain.evidence)?.kind,
-    ).toBe("preflight");
+    preflightAllowed(shortChain);
     shortClock.evidence = paired(now - 20n);
     preflightDenied(shortChain);
 

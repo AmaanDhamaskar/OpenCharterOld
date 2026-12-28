@@ -143,13 +143,20 @@ function checkCandidate(decision: CandidateDecision, evidence: Candidate) {
 function checkTarget(
   decision: Extract<OwnerDecision, { targetVersion: string }>,
   predecessor: CertificateCheckpoint,
+  predecessorSha256: string,
   evidence: CertificateChangeEvidence["target"],
 ): Target {
   requireChange(evidence !== null && sameScope(evidence.scope, decision));
   const { certificate } = evidence;
   const { active } = predecessor;
   requireChange(
-    certificate.version === decision.targetVersion &&
+    evidence.independentTargetSha256 ===
+      certificateChangeCommitment("historical-target", {
+        scope: evidence.scope,
+        predecessorSha256,
+        certificate,
+      }) &&
+      certificate.version === decision.targetVersion &&
       certificate.leafPinSha256 === decision.targetLeafPinSha256 &&
       certificate.status !== "revoked" &&
       (certificate.status === "active"
@@ -233,7 +240,12 @@ function prepare(record: unknown, input: unknown) {
     );
   } else {
     requireChange(evidence.candidate === null);
-    target = checkTarget(decision, predecessor, evidence.target);
+    target = checkTarget(
+      decision,
+      predecessor,
+      predecessorSha256,
+      evidence.target,
+    );
   }
 
   const bindingSha256 = certificateChangeCommitment("transition-binding", {
@@ -362,8 +374,9 @@ function propose(
           cause: revoked ? ("revocation" as const) : ("retirement" as const),
         }
       : predecessor.lastDeactivation,
-    lastRevocationGeneration:
-      revoked ? generation : predecessor.lastRevocationGeneration,
+    lastRevocationGeneration: revoked
+      ? generation
+      : predecessor.lastRevocationGeneration,
   };
   const change = {
     operationId: decision.operationId,
