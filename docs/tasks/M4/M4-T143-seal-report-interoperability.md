@@ -1,0 +1,43 @@
+# M4-T143 Read native qualification evidence in the private TypeScript checker
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T143-seal-report-interoperability |
+| Base | milestone/M4 |
+| Depends on | T46, T64, T67, T68, T81, T103, T106, T107, T108, T140 |
+| Requirements | SIG-6, SIG-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Exercise the actual T108 native report and T140 reader together on x86-64 and arm64. Keep the check independent of deployment secrets and outside any signing service.
+
+## Scope
+
+Use the existing synthetic report fixtures, scripts/signing/ private qualification harness, .github/workflows/signing-cms-receipt.yml and docs/signing-qualification-report.md. No production code or public exports, new dependencies, runtime credentials, user data, deployable output or changes to the pinned runtime.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] On both CMS receipt architectures build against the same pinned native installation and use actual T108 output and its digest with the Node 24 T140 reader. Cover the self-signed leaf and full ordered certificate path. Match T103 fields, signed windows including pre-epoch, expiry, exact canonical key, bound, runtime and policy with independent evidence. Check the retained and later reports of one exact bundle and the two time and digest fields. Reissue or reprotect a candidate and demonstrate comparison refusal.
+- [ ] Preserve T46 isolation, T81 checks and T108 fixture coverage. Use only private bounded handoff after the native process has exited. Keep bundle, passphrase and private keys out of the reader. Test missing, crossed or changed evidence, wrong pins, failure cleanup and fixed diagnostics. Check no raw certificate, report, digest or private input reaches logs, process arguments, environment or artifacts.
+- [ ] Keep the workflow paths and read-only permissions current. Document the reproducible test and how it differs from issuer custody, live time, activation and human authorization. Update the reference to accepted ADR 0071.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Use the T81 jobs for direct native-to-TypeScript interoperation before connecting the owner control process.
