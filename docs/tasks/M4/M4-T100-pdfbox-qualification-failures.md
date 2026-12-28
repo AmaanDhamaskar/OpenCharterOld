@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Qualify bounded recovery for transient downloads and distinguish overflow from timeout on both native architectures.
 
 - in_review — PR #512 at a873616. Hosted run 52233842637 passed. Independent review assigned. Review the shared download budgets and independent evidence for writer overflow and timeout on each native host.
+
+- in_review — APPROVE. Hosted run 52233842637 passed. Round 1 approved. Bounded download recovery, permanent failures and distinct writer overflow and timeout passed on both native platforms.
