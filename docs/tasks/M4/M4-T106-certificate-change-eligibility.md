@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 92f0f82. Fix 1 at 92f0f82. Check history and replay transitions against the decision, reconcile clock evidence across stages and add regression tests for all four findings.
 
 - changes_requested — Fix 1 in progress. At 99bb8e6, checkpoint markers matched enumerated histories through generation 9, but an already revoked inactive version could be presented again after replacement. Sent the executor the v1, v2, revoke v1, v4 regression for finding 2.
+
+- changes_requested — Fix 1 continues on PR #515. At 434351a the new markers reject reuse after replacement. Enumeration found an impossible generation 5 checkpoint after retirement that identifies a second revocation of the only earlier certificate. Requested a bounded history comparison before round 2.
