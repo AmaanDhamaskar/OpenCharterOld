@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #509 at 8dc5b29. Hosted run 52219959457 passed. Independent review assigned. Check uncertainty, drift units, interval comparisons and strict validity at both ends of the exchange.
 
 - changes_requested — Round 1 on PR #509. Round 1 requires conservative elapsed bounds for slow clocks, measurement uncertainty and fixed preflight denials.
+
+- changes_requested — Fix 1 assigned at 8dc5b29. Fix the rate conversion and measurement bounds across all clock comparisons. Contain input probing errors. Test strict expiry and exact denial.
