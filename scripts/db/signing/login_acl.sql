@@ -29,11 +29,12 @@ begin
   manifest := manifest_text::jsonb;
   if manifest - array['database', 'lanes'] <> '{}'::jsonb
     or jsonb_typeof(manifest->'database') is distinct from 'string'
-    or manifest->>'database' <> current_database()::text
+    or (manifest->>'database') <> current_database()::text
     or jsonb_typeof(manifest->'lanes') is distinct from 'object'
-    or not (manifest->'lanes' ?& lanes)
-    or manifest->'lanes' - lanes <> '{}'::jsonb
   then
+    raise exception 'Signing login ACL check rejected' using errcode = 'OC122';
+  end if;
+  if not ((manifest->'lanes') ?& lanes) or (manifest->'lanes') - lanes <> '{}'::jsonb then
     raise exception 'Signing login ACL check rejected' using errcode = 'OC122';
   end if;
 

@@ -75,7 +75,7 @@ begin
       revoke execute on function oc_t122_commands.extra() from public;
       grant execute on function oc_t122_commands.extra() to oc_t122_issuer;
     when 3 then
-      create procedure oc_t122_commands.extra() language sql as 'select 1';
+      create procedure oc_t122_commands.extra() language plpgsql as 'begin null; end;';
     when 4 then
       grant execute on function oc_t122_commands.member(text) to oc_t122_member;
     when 5 then
