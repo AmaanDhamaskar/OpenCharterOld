@@ -10,7 +10,7 @@ from pdf_inspector_qualification import QualificationFailure
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "apps/worker/src/signing"))
 from pdf_inspector_frame import FrameBudget, _HEADER, _ID, _PAGE, _PREFIX, _STREAM
-from pdf_inspector_preflight import _Reference, _read_preflight, _source_layout
+from pdf_inspector_preflight import _PdfString, _Reference, _read_preflight
 
 PLAIN = b"q\nQ\n"
 BOX = (0, 0, 72_000_000, 72_000_000)
@@ -85,13 +85,13 @@ def kind(value):
         return "dictionary"
     if isinstance(value, list):
         return "array"
+    if isinstance(value, _PdfString):
+        return "string"
     if isinstance(value, bytes):
         if value == b"null":
             return "null_value"
         if value in (b"true", b"false"):
             return "boolean"
-        if value in (b"(", b"<"):
-            return "string"
         if value.startswith(b"/"):
             return "name"
         return "real" if b"." in value else "integer"
@@ -100,7 +100,7 @@ def kind(value):
 
 def fixture(name, preflight):
     frame = preflight.frame
-    body, xref, footer = _source_layout(frame)
+    body, xref, footer = preflight.body_offset, preflight.xref_offset, preflight.footer_offset
     info = preflight.fields.get(b"/Info")
     if info is not None and not isinstance(info, _Reference):
         raise QualificationFailure("Unexpected synthetic trailer layout.")
