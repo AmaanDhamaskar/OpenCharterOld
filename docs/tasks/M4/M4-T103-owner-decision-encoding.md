@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #503 at e7d4689. Hosted run 52204873245 passed. Independent review assigned. Check scope and commitments for each owner action and the independent byte vectors. CMS qualification passed in 52204873242.
 
 - changes_requested — Round 1 on PR #503. Cover a reconciled inactive scope after active revocation and apply all T64 candidate gates to reactivation.
+
+- changes_requested — Fix 1 assigned at e7d4689. Clarify reactivation without relaxing the incident stop, deployment key reservation or independent requalification.
