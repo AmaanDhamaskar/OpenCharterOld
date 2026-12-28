@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T125-signing-smtp-pin |
 | Base | milestone/M4 |
 | Depends on | T98, T101, T109 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #542 at f2ad44d. Hosted run 52373315098 passed. Independent review assigned. Round 2 checks the published authentication and recipient-address fixes against the configured profiles.
 
 - in_review — APPROVE. Hosted run 52373315098 passed. Round 2 approved the support assessment. Leave signing delivery off until T152, T153 and T126 qualify the supported pin.
+
+- done — PR #542 squash-merged at e4cb02b. Round 2 approved the support assessment. Leave signing delivery off until T152, T153 and T126 qualify the supported pin.
