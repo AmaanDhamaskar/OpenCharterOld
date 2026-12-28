@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T106-certificate-change-eligibility |
 | Base | milestone/M4 |
 | Depends on | T64, T103, T104, T105 |
@@ -61,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #515 at 4bafb20. Hosted run 52249061633 passed. Independent review assigned. Round 2. Test comparison covers all checkpoint markers and available targets through generation 8.
 
 - in_review — Round 2 interrupted by an automated safety check before a verdict. The reviewer started workspace rerun 161583892297. Continue with the published diff and existing CI only. No approval or merge.
+
+- changes_requested — Round 2 on PR #515. Review completed on the published diff and existing rerun. Verify the actual ancestry of historical receipts and bind the exact owner decision in each history record.
