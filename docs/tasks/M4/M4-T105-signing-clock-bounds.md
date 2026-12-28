@@ -28,6 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Admit bounded signed whole UTC seconds for certificate validity starts supported by T25. Document the actual supported calendar range and derivation. Keep the current clock readings and owner decision times within their existing nonnegative limits. Preserve strict expiry, issuer comparison and complete-chain checks.
+- [ ] Cover a valid chain with a member starting one second before the Unix epoch, the supported lower bound and a value outside it. Retain strict denial of expired windows and invalid types. Use synthetic inputs and the same fixed failure.
 - [ ] Specify a bounded validated sample from the trusted clock adapter, an independently configured qualification policy and the interval for the current reading. Include uncertainty and elapsed-time evidence. Preserve UTC and monotonic precision, reject stale or inconsistent evidence, backward jumps, mismatched clock sources, invalid intervals and unbounded conversions. Distinguish readings made sequentially from readings expected to overlap. Document how the adapter accounts for elapsed time, drift, suspension and reference freshness.
 - [ ] Require entire uncertainty intervals within the applicable decision window and every required certificate validity window. Honor inclusive starts and exclusive expiry. Check comparability of the service and issuer before private use. Keep authoritative primary timestamps, recorded decision times and CMS times distinct. Make no claim of external timestamp trust.
 - [ ] Test both boundaries down to the supported precision, drift widening, elapsed qualification expiry, clock jumps and suspension, interleaved observations, invalid units, stale comparison, chain member expiry, large values, invalid input and fixed denials. Document how to obtain and recheck the actual deployment evidence before enabling use.
@@ -59,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #509 at 48444d6. Hosted run 52228588375 passed. Independent review assigned. Recheck sequential capture agreement independently of uncertainty at the comparison instant.
 
 - changes_requested — Round 3 on PR #509. T25 can admit an otherwise valid chain with a pre-1970 start. Align T105 with the native validity policy.
+
+- changes_requested — Task rewritten after round 3 under protocol §4.5. I checked PR #509 at 48444d6 against T25. The certificate schema shares the Unix epoch floor of current clock observations, while the native checks compare certificate bounds directly. Retain the verified clock work and reassign this PR for the separate validity range and regression tests.
