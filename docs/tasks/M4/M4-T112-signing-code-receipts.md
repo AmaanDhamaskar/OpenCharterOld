@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T112-signing-code-receipts |
 | Base | milestone/M4 |
 | Depends on | T34, T35, T36, T42, T87, T88, T111 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #497 at 8592dbc. Hosted run 52188614879 passed. Independent review assigned. Check the exact failure or consumed session evidence, immutable recovery and RLS boundaries.
 
 - in_review — APPROVE. Hosted run 52188614879 passed. Round 1 approved. Keep comparison and exact fresh writes under the T88 finish locks. Add a stale-consumption control during fresh-connection qualification.
+
+- done — PR #497 squash-merged at 219b032. Round 1 approved. Keep comparison and exact fresh writes under the T88 finish locks. Add a stale-consumption control during fresh-connection qualification.
