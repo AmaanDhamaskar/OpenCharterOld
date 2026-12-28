@@ -638,6 +638,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T161](M4/M4-T161-signing-code-work.md) | Bind first code delivery work to its exact issued challenge | todo | `task/M4-T161-signing-code-work` | 0 | Bind the initial code receipt and delivery work to the exact authorized invitation and challenge. |
 | [M4-T162](M4/M4-T162-signing-code-flow.md) | Move an admitted guest start to its first code-entry proofs | todo | `task/M4-T162-signing-code-flow` | 0 | Preserve a single tab binding and retained source proof on assignment. |
 | [M4-T163](M4/M4-T163-signing-first-code.md) | Issue a first guest code and assign the flow atomically | todo | `task/M4-T163-signing-first-code` | 0 | Compose the guarded credential transition before service integration. |
+| [M4-T164](M4/M4-T164-signing-qpdf-frame.md) | Bind native inspector expectations to the exact admitted frame | todo | `task/M4-T164-signing-qpdf-frame` | 0 | Read all trusted frame expectations before the native page walk. |
+| [M4-T165](M4/M4-T165-signing-qpdf-pages.md) | Compare native PDF page order and exact inherited geometry | todo | `task/M4-T165-signing-qpdf-pages` | 0 | Match the native page tree to each full-precision slot. |
 
 ## Local verification environment
 
