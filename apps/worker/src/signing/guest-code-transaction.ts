@@ -162,10 +162,13 @@ export function createGuestCodeTransaction(
         command: "prepare" | "finish",
         value: object,
         deadline = statementDeadline(),
+        dispatchDeadline?: number,
       ) {
         const bind = bindFrame(value);
         try {
-          return readFrame(await db.run(command, deadline, signal, bind));
+          return readFrame(
+            await db.run(command, deadline, { signal, bind, dispatchDeadline }),
+          );
         } finally {
           bind.fill(0);
         }
@@ -173,15 +176,12 @@ export function createGuestCodeTransaction(
 
       async function execute(): Promise<TransactionResult | undefined> {
         if (!(await db.start(statementDeadline(), signal))) return undefined;
-        const begin = await db.run(
-          "begin",
-          statementDeadline(),
+        const begin = await db.run("begin", statementDeadline(), {
           signal,
-          undefined,
-          () => {
+          onDispatch: () => {
             beginDispatched = true;
           },
-        );
+        });
         if (begin !== "BEGIN") {
           return undefined;
         }
@@ -256,6 +256,7 @@ export function createGuestCodeTransaction(
             "finish",
             { operationId, continuation: locked.continuation, ...verdict },
             Math.min(statementDeadline(), credentialDeadline),
+            compareDeadline,
           ),
         );
         const expectedOutcome =
@@ -271,10 +272,11 @@ export function createGuestCodeTransaction(
         const tag = await db.run(
           "commit",
           Math.min(statementDeadline(), credentialDeadline),
-          signal,
-          undefined,
-          () => {
-            commitDispatched = true;
+          {
+            signal,
+            onDispatch: () => {
+              commitDispatched = true;
+            },
           },
         );
         if (

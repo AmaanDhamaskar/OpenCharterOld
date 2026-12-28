@@ -1,6 +1,6 @@
-import { Duplex } from "node:stream";
 import { Client } from "pg";
 import type { QueryArrayResult } from "pg";
+import { PgFixture } from "./pg-driver.fixture.ts";
 
 const sql = {
   begin: "BEGIN ISOLATION LEVEL READ COMMITTED",
@@ -27,14 +27,45 @@ type Exchange = {
   ready: () => void;
 };
 
+type SyntheticGuestTransport = Readonly<{
+  expectWrite(...frames: Buffer[]): void;
+  assertWritten(): void;
+  reply(...frames: Buffer[]): void;
+  destroy(): void;
+  destroyed: boolean;
+}>;
+
 export type SyntheticGuestConnection = Readonly<{
-  transport: Duplex & { connect(): unknown; setNoDelay(): unknown };
+  transport: SyntheticGuestTransport;
   startup: "qualified-synthetic";
   role: "qualified-guest-code";
 }>;
 
-const usedTransports = new WeakSet<Duplex>();
+const availableTransports = new WeakMap<SyntheticGuestTransport, PgFixture>();
 const maxMessages = 7;
+
+function closeTransport(stream: PgFixture) {
+  try {
+    stream.destroy();
+  } catch {
+    // T87: discard teardown causes and preserve the transaction outcome.
+  }
+}
+
+export function createSyntheticGuestTransport(): SyntheticGuestTransport {
+  const stream = new PgFixture();
+  const handle: SyntheticGuestTransport = Object.freeze({
+    expectWrite: (...frames: Buffer[]) => stream.expectWrite(...frames),
+    assertWritten: () => stream.assertWritten(),
+    reply: (...frames: Buffer[]) => stream.reply(...frames),
+    destroy: () => closeTransport(stream),
+    get destroyed() {
+      return stream.destroyed;
+    },
+  });
+  availableTransports.set(handle, stream);
+  return handle;
+}
 
 function singleField(result: QueryArrayResult<unknown[]>): boolean {
   const field = result.fields[0];
@@ -49,22 +80,23 @@ function singleField(result: QueryArrayResult<unknown[]>): boolean {
 export function openSyntheticGuestConnection(
   supplied: SyntheticGuestConnection,
 ) {
-  const { transport } = supplied;
-  if (!(transport instanceof Duplex) || usedTransports.has(transport)) {
-    return undefined;
-  }
-  usedTransports.add(transport);
-
-  if (
-    supplied.startup !== "qualified-synthetic" ||
-    supplied.role !== "qualified-guest-code" ||
-    transport.destroyed
-  ) {
-    transport.destroy();
-    return undefined;
-  }
-
+  let owned: PgFixture | undefined;
   try {
+    const handle = supplied.transport;
+    const transport = availableTransports.get(handle);
+    if (!transport) return undefined;
+    availableTransports.delete(handle);
+    owned = transport;
+
+    if (
+      supplied.startup !== "qualified-synthetic" ||
+      supplied.role !== "qualified-guest-code" ||
+      transport.destroyed
+    ) {
+      closeTransport(transport);
+      return undefined;
+    }
+
     const config = {
       host: "fixture.invalid",
       port: 5432,
@@ -179,13 +211,22 @@ export function openSyntheticGuestConnection(
       deadline: number,
       signal: AbortSignal | undefined,
       start: () => Promise<T>,
+      dispatchDeadline = deadline,
     ) {
       const sequence: string[] = [];
       const finished = await until(deadline, signal, async () => {
-        synchronized = false;
         const ready = new Promise<void>((resolve) => {
           exchange = { sequence, ready: resolve };
         });
+        if (
+          signal?.aborted ||
+          performance.now() >= Math.min(dispatchDeadline, deadline)
+        ) {
+          exchange = undefined;
+          return undefined;
+        }
+
+        synchronized = false;
         const [value] = await Promise.all([
           start().then(
             (result) => result,
@@ -213,25 +254,39 @@ export function openSyntheticGuestConnection(
     async function run(
       command: Command,
       deadline: number,
-      signal?: AbortSignal,
-      bind?: Buffer,
-      onDispatch?: () => void,
+      {
+        signal,
+        bind,
+        onDispatch,
+        dispatchDeadline,
+      }: {
+        signal?: AbortSignal;
+        bind?: Buffer;
+        onDispatch?: () => void;
+        dispatchDeadline?: number;
+      } = {},
     ) {
       const extended = command === "prepare" || command === "finish";
       if (!synchronized || extended !== (bind !== undefined)) {
         return undefined;
       }
 
-      const completed = await observe(deadline, signal, () => {
-        onDispatch?.();
-        return client.query<unknown[], [Buffer]>({
-          text: sql[command],
-          ...(bind ? { values: [bind] } : {}),
-          rowMode: "array",
-          // Use the checked text column without global parser overrides.
-          types: { getTypeParser: () => (value: string) => value },
-        });
-      });
+      const query = {
+        text: sql[command],
+        ...(bind ? { values: [bind] as [Buffer] } : {}),
+        rowMode: "array" as const,
+        // Use the checked text column without global parser overrides.
+        types: { getTypeParser: () => (value: string) => value },
+      };
+      const completed = await observe(
+        deadline,
+        signal,
+        () => {
+          onDispatch?.();
+          return client.query<unknown[], [Buffer]>(query);
+        },
+        dispatchDeadline,
+      );
       const result = completed?.value;
       const objectId: unknown = result?.oid;
       if (!completed || !result || Array.isArray(result) || objectId !== null) {
@@ -278,10 +333,10 @@ export function openSyntheticGuestConnection(
       canRollback: () =>
         synchronized &&
         ["T", "E"].includes(client.getTransactionStatus() ?? ""),
-      close: () => transport.destroy(),
+      close: () => closeTransport(transport),
     };
   } catch {
-    transport.destroy();
+    if (owned) closeTransport(owned);
     return undefined;
   }
 }

@@ -14,6 +14,7 @@ import {
   simpleQuery,
   startup,
 } from "./pg-driver.fixture.ts";
+import { createSyntheticGuestTransport } from "./signing-pg-transaction.ts";
 import type { SyntheticGuestConnection } from "./signing-pg-transaction.ts";
 
 const scope = {
@@ -34,7 +35,9 @@ const prepare =
 const finish =
   "SELECT pg_catalog.replace(pg_catalog.encode(signing_private.finish_guest_code($1::bytea), 'base64'), pg_catalog.chr(10), '')::text AS frame";
 
-function checked(transport: PgFixture): SyntheticGuestConnection {
+function checked(
+  transport: SyntheticGuestConnection["transport"],
+): SyntheticGuestConnection {
   return {
     transport,
     startup: "qualified-synthetic",
@@ -78,7 +81,7 @@ function startFlow(
     signal?: AbortSignal;
   } = {},
 ) {
-  const wire = new PgFixture();
+  const wire = createSyntheticGuestTransport();
   const now = Date.now();
   const expected = {
     scope,
@@ -181,7 +184,7 @@ async function redactedResult(
     outcome?: "metered_denial" | "session_created";
   },
 ) {
-  const result = await flow.done;
+  const result = await flow.done.catch(() => undefined);
   expect(JSON.stringify(result) === JSON.stringify(expected)).toBe(true);
   expect(flow.wire.destroyed).toBe(true);
   flow.wire.assertWritten();
@@ -250,7 +253,7 @@ describe("private guest code transaction", () => {
 
   it("requires startup and role qualification before connecting", async () => {
     for (const absent of ["startup", "role"] as const) {
-      const wire = new PgFixture();
+      const wire = createSyntheticGuestTransport();
       const operation = createGuestCodeTransaction(
         {
           scope,
@@ -266,6 +269,43 @@ describe("private guest code transaction", () => {
       expect(result?.status).toBe("refused");
       expect(wire.destroyed).toBe(true);
       wire.assertWritten();
+    }
+  });
+
+  it("refuses an unowned stream before connect", async () => {
+    const wire = new PgFixture();
+    const connect = vi.spyOn(wire, "connect");
+    const operation = createGuestCodeTransaction(
+      {
+        scope,
+        challengeId,
+        keyVersion: 1,
+        expiresAt: Date.now() + 8_000,
+        operationDeadlineAt: Date.now() + 6_000,
+      },
+      () => ({ verdict: "unequal" }),
+    );
+    try {
+      const result = await operation?.run(checked(wire));
+      expect(result).toEqual({ status: "refused" });
+      expect(connect).not.toHaveBeenCalled();
+      expect(wire.destroyed).toBe(false);
+      wire.assertWritten();
+    } finally {
+      wire.destroy();
+    }
+  });
+
+  it("bounds the total fixture reply bytes across multiple batches", () => {
+    const wire = createSyntheticGuestTransport();
+    try {
+      const batch = Buffer.alloc(2_048);
+      for (let index = 0; index < 4; index += 1) wire.reply(batch);
+      expect(() => wire.reply(Buffer.alloc(1))).toThrow(
+        "Fixture transcript limit exceeded",
+      );
+    } finally {
+      wire.destroy();
     }
   });
 
@@ -417,6 +457,27 @@ describe("private guest code transaction", () => {
     },
   );
 
+  it("rolls back when finish dispatch expires after comparison", async () => {
+    const realNow = performance.now.bind(performance);
+    const clock = vi.spyOn(performance, "now");
+    try {
+      const flow = startFlow({
+        compare: () => {
+          // Pass the comparison check, then expire the dispatch window.
+          clock
+            .mockReturnValueOnce(realNow())
+            .mockImplementation(() => realNow() + 501);
+          return { verdict: "unequal" };
+        },
+      });
+      await flow.preparing();
+      await rollBack(flow, selected(project(flow.projection)));
+      expect(flow.compared()).toBe(1);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("remains a refusal when precommit rollback is unconfirmed", async () => {
     const flow = startFlow({ compare: () => ({ verdict: "rejected" }) });
     await flow.preparing();
@@ -446,6 +507,37 @@ describe("private guest code transaction", () => {
     flow.wire.reply(command("ROLLBACK"), ready("I"));
     await redactedResult(flow, { status: "rolled_back" });
   });
+
+  it.each(["confirmed", "unconfirmed"])(
+    "preserves a %s commit outcome when teardown throws",
+    async (confirmation) => {
+      const controller = new AbortController();
+      const flow = startFlow({ signal: controller.signal });
+      await flow.committing();
+
+      const destroy = PgFixture.prototype.destroy;
+      const teardown = vi
+        .spyOn(PgFixture.prototype, "destroy")
+        .mockImplementationOnce(function (this: PgFixture) {
+          destroy.call(this);
+          throw new Error("Synthetic private cause");
+        });
+      try {
+        const confirmed = confirmation === "confirmed";
+        flow.wire.reply(command("COMMIT"), ...(confirmed ? [ready("I")] : []));
+        if (!confirmed) controller.abort();
+        await redactedResult(
+          flow,
+          confirmed
+            ? { status: "committed", outcome: "metered_denial" }
+            : { status: "commit_unknown" },
+        );
+        expect(teardown).toHaveBeenCalledTimes(1);
+      } finally {
+        teardown.mockRestore();
+      }
+    },
+  );
 
   it.each([
     "timeout",
@@ -500,7 +592,7 @@ describe("private guest code transaction", () => {
       }
 
       await redactedResult(flow, { status: "commit_unknown" });
-      const replacement = new PgFixture();
+      const replacement = createSyntheticGuestTransport();
       try {
         const retry = await flow.operation.run(checked(replacement));
         expect(retry.status).toBe("refused");
