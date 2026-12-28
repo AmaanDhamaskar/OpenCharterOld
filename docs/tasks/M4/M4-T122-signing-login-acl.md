@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T122-signing-login-acl |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T102, T109 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Check the effective privileges of the five T88 logins on the T102 isolated PostgreSQL cluster. No grants to deployed roles.
 
 - in_review — PR #521 at 75a7041. Hosted run 52273105326 passed. Independent review assigned. Check T88 installer requirements, zero-command and scoped profiles, 40 rollback-only drift cases and fixed diagnostics.
+
+- changes_requested — Round 1 on PR #521. Apply the installer checks to pg_catalog regardless of schema USAGE and add rollback-only coverage.
