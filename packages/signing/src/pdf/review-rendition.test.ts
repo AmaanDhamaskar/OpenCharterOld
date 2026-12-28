@@ -323,10 +323,7 @@ describe.each([
     expectedSlots: reviewed.inputs.map(({ expected }) => expected),
     signal,
   });
-  const openFromStore: OpenReviewedSlot = (
-    { documentSlot },
-    openSlot,
-  ) => {
+  const openFromStore: OpenReviewedSlot = ({ documentSlot }, openSlot) => {
     const { observed, frame } = reviewed.inputs[documentSlot - 1];
     return openSlot(observed, frame, secret);
   };
@@ -354,9 +351,10 @@ describe.each([
       success: false,
       code: "review_mismatch",
     });
-    expect(
-      mapReopened(reopened, structuredClone(reviewed.review)),
-    ).toEqual({ success: false, code: "review_mismatch" });
+    expect(mapReopened(reopened, structuredClone(reviewed.review))).toEqual({
+      success: false,
+      code: "review_mismatch",
+    });
 
     if (purpose === "secure-send") {
       expect(original).toEqual({ success: true, fields: [] });
@@ -441,10 +439,7 @@ describe.each([
       { reviewRevisionNumber: input.scope.reviewRevisionNumber + 1 },
     ]) {
       await expect(
-        openSet(
-          { ...input, scope: { ...input.scope, ...changed } },
-          load,
-        ),
+        openSet({ ...input, scope: { ...input.scope, ...changed } }, load),
       ).rejects.toMatchObject(invalid);
     }
     expect(load).not.toHaveBeenCalled();
@@ -453,17 +448,14 @@ describe.each([
   it("requires each live one-shot receipt and keeps partial results private", async () => {
     let firstReceipt: object | undefined;
     const foreign = await open(job(), input(), secret);
-    const rejected = openSet(
-      setInput(),
-      async (slot, openSlot, signal) => {
-        if (slot.documentSlot === 2) return foreign;
-        const receipt = await openFromStore(slot, openSlot, signal);
-        assert(receipt && typeof receipt === "object");
-        firstReceipt = receipt;
-        expect(Object.keys(receipt)).toEqual([]);
-        return receipt;
-      },
-    );
+    const rejected = openSet(setInput(), async (slot, openSlot, signal) => {
+      if (slot.documentSlot === 2) return foreign;
+      const receipt = await openFromStore(slot, openSlot, signal);
+      assert(receipt && typeof receipt === "object");
+      firstReceipt = receipt;
+      expect(Object.keys(receipt)).toEqual([]);
+      return receipt;
+    });
     await expect(rejected).rejects.toMatchObject(invalid);
     expect(firstReceipt).toBeDefined();
     expect(mapReopened(firstReceipt, reviewed.review)).toEqual({
@@ -523,9 +515,7 @@ describe.each([
       return receipt;
     });
     try {
-      await expect(
-        openSet(setInput(), load),
-      ).rejects.toMatchObject(invalid);
+      await expect(openSet(setInput(), load)).rejects.toMatchObject(invalid);
       expect(load).toHaveBeenCalledTimes(1);
     } finally {
       reviewed.review.plan.documents.reverse();
@@ -570,10 +560,7 @@ describe.each([
       { remainingSetPixels: 2 },
     ]) {
       await expect(
-        openSet(
-          { ...input, budget: { ...budget, ...limits } },
-          load,
-        ),
+        openSet({ ...input, budget: { ...budget, ...limits } }, load),
       ).rejects.toHaveProperty("code", "processing_limit");
     }
     expect(load).not.toHaveBeenCalled();

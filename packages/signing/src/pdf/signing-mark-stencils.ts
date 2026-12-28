@@ -20,10 +20,7 @@ type MappedField = Extract<
   { success: true }
 >["fields"][number];
 type FailureCode =
-  | Extract<
-      ReturnType<typeof mapCheckedPdfFields>,
-      { success: false }
-    >["code"]
+  | Extract<ReturnType<typeof mapCheckedPdfFields>, { success: false }>["code"]
   | Extract<
       ReturnType<typeof validateFieldSubmission>,
       { success: false }
