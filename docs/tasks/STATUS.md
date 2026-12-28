@@ -599,6 +599,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T126](M4/M4-T126-signing-smtp-loopback.md) | Exercise one private SMTP submission against an isolated TLS peer | todo | `task/M4-T126-signing-smtp-loopback` | 0 | Confirm the real SMTP wire behavior and denial paths with a synthetic local peer. |
 | [M4-T127](M4/M4-T127-renderer-fact-frame.md) | Check the complete renderer facts frame before accepting any page | todo | `task/M4-T127-renderer-fact-frame` | 0 | Bind the bounded renderer facts to T48 and the ordered immutable source set. |
 | [M4-T128](M4/M4-T128-renderer-coordinate-replay.md) | Replay Poppler box selection from the exact admitted decimal tokens | todo | `task/M4-T128-renderer-coordinate-replay` | 0 | Close same-millionth coordinate ambiguity before comparing actual drawing transforms. |
+| [M4-T129](M4/M4-T129-signing-invitation-claims.md) | Serialize bounded preparation leases for initial invitations | todo | `task/M4-T129-signing-invitation-claims` | 0 | Add the T98 pre-issuance fence under the T124 intent. Keep the outbox inaccessible. |
+| [M4-T130](M4/M4-T130-pdf-reopen-background.md) | Reopen a persisted normalized PDF under the closed background profile | todo | `task/M4-T130-pdf-reopen-background` | 0 | Reopen persisted renditions before implementing later preview and candidate verification. |
 
 ## Local verification environment
 
