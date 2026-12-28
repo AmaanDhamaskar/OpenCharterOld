@@ -23,15 +23,18 @@ standard secure-send set returns an empty field list.
 Call `openStandardReviewRenditionSet` inside the private worker or
 `openSealedReviewRenditionSet` inside the authorized browser. Each uses its
 fixed [T144 lane opener](signing-normalized.md#open-one-pinned-rendition).
-Supply the original checked T16 review, its independently resolved scope
-and the ordered T71 rendition expectations. The private service verifies the
-complete original and rendition pairs with [T71](signing-reviewed-pdfs.md#required-check-before-use)
-and verifies [T79](signing-review-commitment.md#complete-immutable-review)
-against the stored commitment. Use the plan and grants from that check
-and the company, envelope, mode, purpose, revision GUID and revision
-number from the same verified review. Resolve pins independently of the
-callback, including each source version, page count, resource, ciphertext
-version, frame length and full SHA-256. T71 binds sealed upload identity on the
+Supply the original checked T16 review, the independently verified T79
+assignment and the ordered T71 rendition expectations. The private service
+verifies the complete original and rendition pairs with
+[T71](signing-reviewed-pdfs.md#required-check-before-use) and verifies
+[T79](signing-review-commitment.md#complete-immutable-review) against the
+stored commitment. Project `context` and `grantReview` together from that
+verified assignment. They carry the company, envelope, mode, purpose,
+revision GUID and number, and the full checked T16 plan and grants. The set
+opener compares the original T16 review against those checked contents and
+binds that scope to every slot before opening. Resolve each source version,
+page count, resource, ciphertext version, frame length and full SHA-256
+independently of the callback. T71 binds sealed upload identity on the
 original and requires null on its rendition. Keep passphrases and
 authenticated sealed PDFs in the isolated, authorized browser. Supply
 standard envelope keys only inside the authorized private worker.
@@ -42,17 +45,22 @@ and cancellation signal, with the remaining byte, page and pixel budgets.
 The callback resolves the observed storage projection and frame
 independently and calls the supplied one-shot opener with the lane secret.
 It returns an opaque receipt for that slot. T144 authenticates and measures
-the exact expected artifact. A substituted receipt, copied result, wrong
-order, budget failure or cancellation discards the operation.
+the exact expected artifact. The job observes the opening promise when it
+starts and settles it before moving on or returning a failure. A substituted
+receipt, copied result, wrong order, budget failure or cancellation discards
+the operation.
 
-Only a completed set receives a mapping handle. Its lane's private
-registration retains frozen measured geometry and the original review
-binding. Use `mapStandardReopenedPdfFields` and
+Only a completed set receives a mapping handle. The reopening registration
+retains the lane, frozen measured geometry and the original review binding.
+Mapping, stencil preflight and stencil construction check that live handle
+or the original T84 writer registration. Use `mapStandardReopenedPdfFields`,
+`preflightStandardReopenedSigningMarkLayout` and
 `buildStandardReopenedSigningMarkStencils` in the worker. The existing
-`mapNormalizedPdfFields` and `buildSigningMarkStencils` accept the sealed
-handle in the browser. Both lanes keep the company, envelope and revision
-GUID for T134 so a draft and assignment from another revision fail even
-when field IDs match.
+writer entry points also accept sealed reopening handles. The private PDF
+module resolves the fixed standard opener in Node and disables the standard
+lane under browser conditions. Both lanes keep the company, envelope and
+revision GUID for T134 so a draft and assignment from another revision fail
+even when field IDs match.
 Every use revalidates the plan and grants against the captured snapshot
 and checks the job's cancellation signal. The complete mapping is private
 to the processing lane. Apply the current recipient's grants before any

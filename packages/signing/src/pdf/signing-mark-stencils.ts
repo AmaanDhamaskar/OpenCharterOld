@@ -2,9 +2,9 @@
 
 import { validateFieldSubmission } from "../field-submissions.ts";
 import {
-  mapCheckedPdfFields,
+  mapNormalizedPdfFields,
+  mapStandardReopenedPdfFields,
   readPdfFieldSetForReview,
-  type ReadPdfFieldSet,
 } from "./field-coordinates.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import { hasSigningGlyph, lookupSigningGlyph } from "./signing-glyphs.ts";
@@ -16,11 +16,14 @@ const margin = 4;
 const maximumSlotBytes = pdfProcessingLimits.sealedBytesPerArtifact;
 
 type MappedField = Extract<
-  ReturnType<typeof mapCheckedPdfFields>,
+  ReturnType<typeof mapNormalizedPdfFields>,
   { success: true }
 >["fields"][number];
 type FailureCode =
-  | Extract<ReturnType<typeof mapCheckedPdfFields>, { success: false }>["code"]
+  | Extract<
+      ReturnType<typeof mapNormalizedPdfFields>,
+      { success: false }
+    >["code"]
   | Extract<
       ReturnType<typeof validateFieldSubmission>,
       { success: false }
@@ -37,6 +40,8 @@ type MarkRequest = Readonly<{
   maxMaskBytes?: number;
   signal?: AbortSignal;
 }>;
+
+type Lane = NonNullable<Parameters<typeof readPdfFieldSetForReview>[2]>;
 
 const minimumWidths: Record<MappedField["kind"], number> = {
   signature: glyphWidth,
@@ -61,10 +66,13 @@ function checkedLayout(
   normalized: unknown,
   review: unknown,
   signal: AbortSignal | undefined,
-  readFieldSet: ReadPdfFieldSet,
+  lane: Lane,
 ) {
   if (signal?.aborted) return failure("processing_unavailable");
-  const layout = mapCheckedPdfFields(readFieldSet(normalized, review));
+  const layout =
+    lane === "standard"
+      ? mapStandardReopenedPdfFields(normalized, review)
+      : mapNormalizedPdfFields(normalized, review);
   if (!layout.success) return layout;
   for (const field of layout.fields) {
     if (!fits(field, minimumWidths[field.kind])) {
@@ -74,28 +82,31 @@ function checkedLayout(
   return signal?.aborted ? failure("processing_unavailable") : layout;
 }
 
+function preflightLayout(
+  normalized: unknown,
+  review: unknown,
+  signal: AbortSignal | undefined,
+  lane: Lane,
+) {
+  const layout = checkedLayout(normalized, review, signal, lane);
+  return layout.success ? Object.freeze({ success: true as const }) : layout;
+}
+
 /** Check minimum T86 dimensions for every planned field before plan approval. */
 export function preflightSigningMarkLayout(
   normalized: unknown,
   review: unknown,
   signal?: AbortSignal,
 ) {
-  return preflightCheckedSigningMarkLayout(
-    normalized,
-    review,
-    signal,
-    readPdfFieldSetForReview,
-  );
+  return preflightLayout(normalized, review, signal, "normalized-or-sealed");
 }
 
-export function preflightCheckedSigningMarkLayout(
+export function preflightStandardReopenedSigningMarkLayout(
   normalized: unknown,
   review: unknown,
-  signal: AbortSignal | undefined,
-  readFieldSet: ReadPdfFieldSet,
+  signal?: AbortSignal,
 ) {
-  const layout = checkedLayout(normalized, review, signal, readFieldSet);
-  return layout.success ? Object.freeze({ success: true as const }) : layout;
+  return preflightLayout(normalized, review, signal, "standard");
 }
 
 function pointsToken(millionths: number) {
@@ -191,10 +202,14 @@ function paintText({ bytes, rowBytes }: Stencil, value: string) {
 
 /** Build one exact private projection for a trusted current signer assignment. */
 export function buildSigningMarkStencils(request: MarkRequest) {
-  return buildCheckedSigningMarkStencils(request, readPdfFieldSetForReview);
+  return buildStencils(request, "normalized-or-sealed");
 }
 
-export function buildCheckedSigningMarkStencils(
+export function buildStandardReopenedSigningMarkStencils(request: MarkRequest) {
+  return buildStencils(request, "standard");
+}
+
+function buildStencils(
   {
     normalized,
     review,
@@ -203,14 +218,14 @@ export function buildCheckedSigningMarkStencils(
     maxMaskBytes = pdfProcessingLimits.bytesPerSet,
     signal,
   }: MarkRequest,
-  readFieldSet: ReadPdfFieldSet,
+  lane: Lane,
 ) {
   const stencils: Stencil[] = [];
   let released = false;
   try {
-    const layout = checkedLayout(normalized, review, signal, readFieldSet);
+    const layout = checkedLayout(normalized, review, signal, lane);
     if (!layout.success) return layout;
-    const checked = readFieldSet(normalized, review);
+    const checked = readPdfFieldSetForReview(normalized, review, lane);
     if (!checked?.reviewScope) return failure("review_mismatch");
     const validated = validateFieldSubmission(
       { ...checked.reviewScope, plan: checked.review.plan },
@@ -220,7 +235,7 @@ export function buildCheckedSigningMarkStencils(
     if (signal?.aborted) return failure("processing_unavailable");
     if (!validated.success) return failure(validated.code);
     // Snapshotting decoded entries may run caller code on a non-plain input.
-    if (!readFieldSet(normalized, review)) {
+    if (!readPdfFieldSetForReview(normalized, review, lane)) {
       return failure("review_mismatch");
     }
     if (!Number.isSafeInteger(maxMaskBytes) || maxMaskBytes < 0) {
@@ -288,7 +303,7 @@ export function buildCheckedSigningMarkStencils(
     }
     if (signal?.aborted) return failure("processing_unavailable");
 
-    if (!readFieldSet(normalized, review)) {
+    if (!readPdfFieldSetForReview(normalized, review, lane)) {
       return failure("review_mismatch");
     }
     const result = Object.freeze({

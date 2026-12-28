@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import type * as CantooPdfLib from "@cantoo/pdf-lib";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -22,6 +23,7 @@ import {
 } from "../sealed/review-rendition.ts";
 import { encodeSealedPdfFrame } from "../sealed/shared-pdf-frame.ts";
 import { encodeStandardPdfFrame } from "../standard-pdf-frame.ts";
+import * as fieldCoordinates from "./field-coordinates.ts";
 import { mapNormalizedPdfFields } from "./field-coordinates.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import {
@@ -30,7 +32,6 @@ import {
 } from "./normalized-freeze.ts";
 import { pdfGeometryPixelsPerSet } from "./page-geometry.ts";
 import {
-  createReviewRenditionSetAccess,
   openSealedReviewRenditionSet,
   type OpenReviewedSlot,
 } from "./review-rendition-set.ts";
@@ -38,6 +39,7 @@ import {
   createReviewRenditionJob,
   createReviewRenditionOpener,
 } from "./review-rendition.ts";
+import * as signingMarks from "./signing-mark-stencils.ts";
 import {
   buildSigningMarkStencils,
   preflightSigningMarkLayout,
@@ -53,6 +55,7 @@ import {
   openStandardReviewRenditionSet,
   preflightStandardReopenedSigningMarkLayout,
 } from "./standard-review-rendition-set.ts";
+import { PdfValueReader } from "./values.ts";
 
 const require = createRequire(import.meta.url);
 const writer: typeof CantooPdfLib = require("@cantoo/pdf-lib");
@@ -122,13 +125,39 @@ async function encrypt(
   return encodeStandardPdfFrame(payload, purpose, budget.remainingSetBytes);
 }
 
-async function reviewedRenditions(mode: Mode, purpose: Purpose, ink = 15) {
+async function reviewedRenditions(
+  mode: Mode,
+  purpose: Purpose,
+  ink = 15,
+  laterRevision = false,
+) {
   const reviewFixture = fixture(mode, purpose);
   const { assignment } = reviewFixture;
+  if (laterRevision) {
+    for (const row of [
+      reviewFixture.review,
+      reviewFixture.terms,
+      ...reviewFixture.artifacts,
+      assignment.context,
+      ...assignment.assignments,
+      ...assignment.documents,
+      ...assignment.grants,
+      ...assignment.fields,
+    ]) {
+      row.reviewRevisionId = id(460);
+      row.reviewRevisionNumber += 1;
+    }
+    for (const [index, artifact] of reviewFixture.artifacts.entries()) {
+      artifact.resourceId = id(470 + index);
+      artifact.ciphertextVersionId = id(480 + index);
+    }
+  }
   for (const [index, field] of assignment.fields.entries()) {
     field.width = 4_000;
     field.height = 3_000;
+    if (laterRevision) field.x += 250;
     Object.assign(assignment.review.plan.fields[index].rect, {
+      x: field.x,
       width: field.width,
       height: field.height,
     });
@@ -142,7 +171,7 @@ async function reviewedRenditions(mode: Mode, purpose: Purpose, ink = 15) {
             field.documentId === documentId,
         ),
     );
-    assignment.grants[0].access = "preview-only";
+    if (!laterRevision) assignment.grants[0].access = "preview-only";
     assignment.review.grants = assignment.grants.map(
       ({ assignmentId, documentId, documentVersionId, access }) => ({
         recipientId: assignmentId,
@@ -151,6 +180,11 @@ async function reviewedRenditions(mode: Mode, purpose: Purpose, ink = 15) {
         access,
       }),
     );
+  }
+
+  if (purpose === "secure-send" && laterRevision) {
+    assignment.grants[0].access = "preview-only";
+    assignment.review.grants[0].access = "preview-only";
   }
 
   const checked = checkDocumentGrants(reviewFixture.assignment.review);
@@ -271,6 +305,7 @@ async function reviewedRenditions(mode: Mode, purpose: Purpose, ink = 15) {
     review,
     normalized,
     context,
+    verifiedAssignment: { context, grantReview },
     inputs: [1, 3].map((index) => ({
       expected: slot(reviewFixture.artifacts[index]),
       observed: slot(loaded.artifacts[index]),
@@ -279,6 +314,31 @@ async function reviewedRenditions(mode: Mode, purpose: Purpose, ink = 15) {
     })),
   };
 }
+
+it("loads sealed stencils with browser conditions and no Node imports", () => {
+  const url = new URL("./signing-mark-stencils.ts", import.meta.url).href;
+  execFileSync(process.execPath, [
+    "--conditions=browser",
+    "--input-type=module",
+    "--eval",
+    `
+      import { registerHooks } from "node:module";
+      const hooks = registerHooks({
+        resolve(specifier, context, nextResolve) {
+          if (specifier.startsWith("node:")) {
+            throw new Error("Node-only dependency in the sealed lane");
+          }
+          return nextResolve(specifier, context);
+        },
+      });
+      try {
+        await import(${JSON.stringify(url)});
+      } finally {
+        hooks.deregister();
+      }
+    `,
+  ]);
+});
 
 describe.each([
   ["standard", "signing"],
@@ -319,7 +379,7 @@ describe.each([
 
   const setInput = (signal = new AbortController().signal) => ({
     review: reviewed.review,
-    scope: reviewed.context,
+    verifiedAssignment: reviewed.verifiedAssignment,
     expectedSlots: reviewed.inputs.map(({ expected }) => expected),
     signal,
   });
@@ -432,14 +492,24 @@ describe.each([
         openSet({ ...input, expectedSlots }, load),
       ).rejects.toMatchObject(invalid);
     }
+    const { context } = input.verifiedAssignment;
     for (const changed of [
       { companyId: id(452) },
       { envelopeId: id(453) },
       { reviewRevisionId: id(454) },
-      { reviewRevisionNumber: input.scope.reviewRevisionNumber + 1 },
+      { reviewRevisionNumber: context.reviewRevisionNumber + 1 },
     ]) {
       await expect(
-        openSet({ ...input, scope: { ...input.scope, ...changed } }, load),
+        openSet(
+          {
+            ...input,
+            verifiedAssignment: {
+              ...input.verifiedAssignment,
+              context: { ...context, ...changed },
+            },
+          },
+          load,
+        ),
       ).rejects.toMatchObject(invalid);
     }
     expect(load).not.toHaveBeenCalled();
@@ -477,35 +547,120 @@ describe.each([
     ).rejects.toMatchObject(invalid);
   });
 
-  it("rejects an injected T144 opener and its separately completed set", async () => {
+  it("rejects substitute renditions and structural inputs", async () => {
     const injected = createReviewRenditionOpener(mode, (_frame, slot) =>
       reviewed.plaintexts[slot.documentSlot - 1].slice(),
     );
-    const synthetic = createReviewRenditionSetAccess(
-      mode,
-      injected.open,
-      injected.read,
-    );
-    const handle = await synthetic.openSet(setInput(), openFromStore);
-    expect(synthetic.readForReview(handle, reviewed.review)).toBeDefined();
-    expect(mapReopened(handle, reviewed.review)).toEqual({
-      success: false,
-      code: "review_mismatch",
-    });
+    const injectedJob = job();
+    const substitute = await injected.open(injectedJob, input(), secret);
+    expect(injected.read(injectedJob, substitute)).toEqual(input().expected);
+    await expect(
+      openSet(setInput(), async () => substitute),
+    ).rejects.toMatchObject(invalid);
+
     const { companyId, envelopeId, reviewRevisionId } = reviewed.context;
-    expect(
-      buildReopened({
-        normalized: handle,
-        review: reviewed.review,
-        assignment: {
-          companyId,
-          envelopeId,
-          reviewRevisionId,
-          recipientId: reviewed.review.plan.recipients[0].id,
-        },
-        draft: {},
-      }),
-    ).toEqual({ success: false, code: "review_mismatch" });
+    const reviewScope = { companyId, envelopeId, reviewRevisionId };
+    const { review, normalized } = reviewed;
+    const assignment = {
+      ...reviewScope,
+      recipientId: review.plan.recipients[0].id,
+    };
+    const field = review.plan.fields[0];
+    const draft = {
+      ...assignment,
+      entries: field
+        ? [{ fieldId: field.id, kind: field.kind, value: "A" }]
+        : [],
+    };
+    const mismatch = { success: false, code: "review_mismatch" };
+    const fabricated = { normalized, review, reviewScope };
+    for (const value of [substitute, fabricated, { ...normalized }]) {
+      expect(mapNormalizedPdfFields(value, review)).toEqual(mismatch);
+      expect(mapStandardReopenedPdfFields(value, review)).toEqual(mismatch);
+      expect(preflightSigningMarkLayout(value, review)).toEqual(mismatch);
+      expect(preflightStandardReopenedSigningMarkLayout(value, review)).toEqual(
+        mismatch,
+      );
+      const request = { normalized: value, review, assignment, draft };
+      expect(buildSigningMarkStencils(request)).toEqual(mismatch);
+      expect(buildStandardReopenedSigningMarkStencils(request)).toEqual(
+        mismatch,
+      );
+    }
+    expect(fieldCoordinates).not.toHaveProperty("mapCheckedPdfFields");
+    expect(signingMarks).not.toHaveProperty(
+      "preflightCheckedSigningMarkLayout",
+    );
+    expect(signingMarks).not.toHaveProperty("buildCheckedSigningMarkStencils");
+  });
+
+  it("binds the T16 plan and grants to the pinned T79 revision", async () => {
+    const later = await reviewedRenditions(mode, purpose, 15, true);
+    const current = setInput();
+    expect(later.context.reviewRevisionId).not.toBe(
+      current.verifiedAssignment.context.reviewRevisionId,
+    );
+    expect(later.review.plan.documents).toEqual(reviewed.review.plan.documents);
+    expect(later.review.reviewedDocuments).toEqual(
+      reviewed.review.reviewedDocuments,
+    );
+    const load = vi.fn(openFromStore);
+    const substitutes = [later.review];
+    if (purpose === "signing") {
+      substitutes.push({ ...reviewed.review, plan: later.review.plan });
+    }
+    if (mode === "standard") {
+      substitutes.push({ ...reviewed.review, grants: later.review.grants });
+    }
+    for (const review of substitutes) {
+      expect(review).not.toEqual(reviewed.review);
+      expect(checkDocumentGrants(review).success).toBe(true);
+      await expect(openSet({ ...current, review }, load)).rejects.toMatchObject(
+        invalid,
+      );
+    }
+    await expect(
+      openSet(
+        { ...current, verifiedAssignment: later.verifiedAssignment },
+        load,
+      ),
+    ).rejects.toMatchObject(invalid);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it.each(["return", "throw"] as const)(
+    "drains a pending rejection when the callback exits early by %s",
+    async (exit) => {
+      const copy = vi
+        .spyOn(PdfValueReader.prototype, "copyPdfBlob")
+        .mockImplementationOnce(() => {
+          throw new Error("Synthetic reader failure");
+        });
+      const load: OpenReviewedSlot = async (...args) => {
+        void openFromStore(...args);
+        if (exit === "throw") throw new Error("Synthetic callback failure");
+        return {};
+      };
+      try {
+        await expect(openSet(setInput(), load)).rejects.toMatchObject(invalid);
+        expect(copy).toHaveBeenCalledTimes(1);
+      } finally {
+        copy.mockRestore();
+      }
+    },
+  );
+
+  it("drains the pending open when the callback cancels", async () => {
+    const controller = new AbortController();
+    const load = vi.fn<OpenReviewedSlot>(async (...args) => {
+      void openFromStore(...args);
+      controller.abort();
+      return {};
+    });
+    await expect(
+      openSet(setInput(controller.signal), load),
+    ).rejects.toHaveProperty("code", "processing_unavailable");
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   it("rechecks the original plan during opening and grants on every use", async () => {
