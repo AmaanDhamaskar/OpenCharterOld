@@ -308,6 +308,66 @@ describe("private signing mail", () => {
     classify(prepared, "unknown", undefined);
   });
 
+  it("requires a matching enhanced status on every reply line", () => {
+    const { snapshot, material } = fixture();
+    const prepared = prepare(snapshot, material);
+    if (!prepared) throw new Error("Fixture did not prepare.");
+
+    const ehlo = ["PIPELINING", "eNhAnCeDsTaTuScOdEs"];
+    const plain = reply("250-accepted\n250 queued");
+    const matching = reply(
+      "250-2.0.0 accepted\n250- 2.0.0 ready\n250 2.0.0 queued",
+    );
+    classify(prepared, "accepted", plain);
+    classify(prepared, "accepted", {
+      ...plain,
+      ehlo: ["XENHANCEDSTATUSCODES", "ENHANCEDSTATUSCODESX"],
+    });
+    classify(prepared, "accepted", matching);
+    classify(prepared, "accepted", { ...matching, ehlo });
+    classify(prepared, "accepted", {
+      ...reply(),
+      ehlo: ["ENHANCEDSTATUSCODES"],
+    });
+    classify(prepared, "unknown", { ...plain, ehlo });
+    classify(prepared, "unknown", { ...reply("250 queued"), ehlo });
+    classify(prepared, "unknown", { ...reply("250"), ehlo });
+
+    for (const response of [
+      "250-2.1.5 recipient valid\n250 2.0.0 queued",
+      "250-2.0.0 accepted\n250-2.1.5 recipient valid\n250 2.0.0 queued",
+      "250-accepted\n250 2.0.0 queued",
+      "250-2.0.0 accepted\n250-continued\n250 2.0.0 queued",
+      "250-2.0.0 accepted\n250 queued",
+      "250-2.0.0 accepted\n250",
+    ]) {
+      classify(prepared, "unknown", reply(response));
+      classify(prepared, "unknown", { ...reply(response), ehlo });
+    }
+  });
+
+  it("keeps malformed leading enhanced statuses unknown", () => {
+    const { snapshot, material } = fixture();
+    const prepared = prepare(snapshot, material);
+    if (!prepared) throw new Error("Fixture did not prepare.");
+
+    for (const response of [
+      "250 2.0 malformed",
+      "250  2.0. malformed",
+      "250 2..0 malformed",
+      "250 2.0.x malformed",
+      "250 02.0.0 malformed",
+      "250 2.00.0 malformed",
+      "250 2.0.01 malformed",
+      "250 2.0.1234 malformed",
+      "250 2.0.0-extra malformed",
+      "250 2.0.0.1 malformed",
+      "250-2.00.0 malformed\n250 2.0.0 queued",
+    ]) {
+      classify(prepared, "unknown", reply(response));
+    }
+  });
+
   it("checks optional callback evidence against the pinned transport", () => {
     const { snapshot, material } = fixture();
     const prepared = prepare(snapshot, material);

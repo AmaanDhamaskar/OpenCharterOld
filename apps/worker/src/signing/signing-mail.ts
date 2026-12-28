@@ -66,6 +66,7 @@ const ehloLine = z
   .string()
   .max(510)
   .regex(/^[!-~](?:[ -~]*[!-~])?$/);
+const enhancedSuccess = /^(2\.(?:0|[1-9]\d{0,2})\.(?:0|[1-9]\d{0,2}))(?: |$)/;
 const outlookMessageId = /^250 2\.0\.0 OK (<[^<>\s]+\.prod\.outlook\.com>)/i;
 const smtpEnvelope = z.strictObject({
   from: mailbox,
@@ -74,7 +75,7 @@ const smtpEnvelope = z.strictObject({
 const smtpResult = z.strictObject({
   accepted: z.tuple([mailbox]),
   rejected: z.tuple([]),
-  response: z.string().refine(isFinalAcceptance),
+  response: z.string().max(8192),
   envelope: smtpEnvelope,
   messageId: z.string().max(291),
   envelopeTime: z.int().nonnegative(),
@@ -185,21 +186,25 @@ function readStringArray(value: unknown, limit: number) {
   return array;
 }
 
-function isFinalAcceptance(reply: string) {
-  if (reply.length > 8192) return false;
+function isFinalAcceptance(reply: string, ehlo: readonly string[] | undefined) {
+  const requiresStatus = ehlo?.some((line) =>
+    /^ENHANCEDSTATUSCODES(?: |$)/i.test(line),
+  );
   const lines = reply.split("\n");
-  return lines.every((line, index) => {
+  let firstStatus: string | undefined;
+  for (const [index, line] of lines.entries()) {
     const final = index === lines.length - 1;
     const format = final ? /^250(?: [ -~]+)?$/ : /^250-[ -~]*$/;
+    if (line.length > 510 || !format.test(line)) return false;
+
     const text = line.slice(4).trimStart();
-    const hasEnhancedStatus = /^\d\.\d+\.\d/.test(text);
-    // A leading enhanced status must agree with the SMTP reply on each line.
-    return (
-      line.length <= 510 &&
-      format.test(line) &&
-      (!hasEnhancedStatus || /^2\.\d{1,3}\.\d{1,3}(?: |$)/.test(text))
-    );
-  });
+    const status = enhancedSuccess.exec(text)?.[1];
+    if (!status && (requiresStatus || /^\d+\./.test(text))) return false;
+    // RFC 2034 requires the same enhanced status throughout a multiline reply.
+    if (index === 0) firstStatus = status;
+    if (status !== firstStatus) return false;
+  }
+  return true;
 }
 
 function createClassifier(
@@ -227,6 +232,7 @@ function createClassifier(
     });
     if (!parsed.success) return "unknown";
     const observed = parsed.data;
+    if (!isFinalAcceptance(observed.response, observed.ehlo)) return "unknown";
 
     // Only the pin's Outlook projection is verifiable from the reply alone.
     // Its SES projection requires the connection hostname.

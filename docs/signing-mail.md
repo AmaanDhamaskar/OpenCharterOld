@@ -60,10 +60,21 @@ API pass `null` as the error argument on successful completion. Classify a
 transport error, timeout, abort or missing result as `unknown`. A success
 requires the pinned result shape, exact envelope and client Message-ID, one
 exact accepted address, an empty rejection list and a complete final DATA
-`250` reply. A contradictory enhanced status makes the result `unknown`, even
-after extra spacing or on a continuation line. The callback must omit
-`rejectedErrors`. When present, `ehlo` must be a nonempty list of trimmed,
-printable extension lines within the classifier's size limits.
+`250` reply. The callback must omit `rejectedErrors`. When present, `ehlo` must
+be a nonempty list of trimmed, printable extension lines within the
+classifier's size limits.
+
+A leading enhanced status on any reply line or the `ENHANCEDSTATUSCODES`
+EHLO keyword requires the same canonical `2.x.y` status on every reply line.
+The EHLO keyword is case-insensitive. Each component after the class has
+one to three decimal digits with no leading zeroes. The classifier checks
+the first token after optional extra spaces. A leading digit-and-dot prefix
+with a malformed or non-success status, a missing required status or a
+conflicting status yields `unknown`. Plain `250` replies qualify when EHLO
+has no such keyword and no reply line has that prefix. Synthetic tests cover
+these cases, including enhanced replies with and without the advertised
+extension. [RFC 2034 §4](https://www.rfc-editor.org/rfc/rfc2034.html#section-4) ·
+[RFC 3463 §2](https://www.rfc-editor.org/rfc/rfc3463.html#section-2)
 
 The pin derives an Outlook server Message-ID from recognized reply text.
 When that form appears, the result must contain the exact derived value.
