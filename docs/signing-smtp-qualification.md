@@ -3,7 +3,7 @@
 The [M4-T125 task](tasks/M4/M4-T125-signing-smtp-pin.md) checked whether the
 existing company-enrollment mail pin can be adopted for the private signing
 worker. Keep signing email delivery disabled. The existing runtime pin is
-outside upstream security support, and a published advisory covers its
+outside upstream security support, and published advisories cover its
 version. Adopting a supported release requires a separate dependency review
 before the private callback can be qualified.
 
@@ -62,13 +62,49 @@ package version and end of upstream support still block adoption of
 [CVE record](https://www.cve.org/CVERecord?id=CVE-2026-160626) ·
 [GitHub advisory](https://github.com/advisories/GHSA-cg7g-g8c5-mgf5)
 
+The CRAM-MD5 denial-of-service advisory GHSA-6jq5-7362-344c affects
+Nodemailer versions `>=3.0.0 <11.2.0`, including 10.6.6.
+With both SMTP credentials configured, the web mailer leaves the mechanism
+unset, so Nodemailer can select CRAM-MD5 from the relay's advertised
+mechanisms. Without credentials the web mailer supplies no authentication.
+The proposed T98 profile fixes authentication to SASL PLAIN through a private
+handler on a verified TLS connection and permits no mechanism fallback.
+That profile avoids the affected authentication mechanism.
+[11.2.0 release and advisory summary](https://github.com/nodemailer/nodemailer/releases/tag/v11.2.0) ·
+[Enrollment mailer](../apps/web/lib/auth/invitation-mail.ts) ·
+[Pinned method selection](https://github.com/nodemailer/nodemailer/blob/v10.6.6/src/smtp-connection/index.ts#L1121-L1139) ·
+[T98 authenticated profile](signing-delivery.md#authenticated-profile-admission)
+
+The recipient-address parsing notices also apply to the 10.6.6 package.
+Version 10.6.7 fixed GHSA-2rr7-3r8j-j22f and GHSA-7j7x-qp4q-rwj3.
+Releases 10.6.8 through 10.6.10 added further parser fixes. Version 10.6.11
+fixed GHSA-ppgq-hq5v-jvjg. These notices cover malformed address strings
+that different parsers can resolve to different mailboxes. Version 11.0.0
+changed how Nodemailer validates whole address values and reports refusals.
+The web enrollment action trims and lowercases the recipient, checks a
+254-character limit and uses Zod's email validation before sending one
+recipient string. This restricts input to a mailbox and excludes display
+names, comments and address lists. T98 similarly specifies one reviewed
+envelope recipient bound to the approved mailbox. Its authentication
+restriction is independent of address parsing. T98 also requires the relay
+result to report the exact recipient as accepted and no rejections.
+[Enrollment input validation](../apps/web/lib/auth/access-inputs.ts) ·
+[T98 configured transport](signing-delivery.md#configured-transport) ·
+[10.6.7 release](https://github.com/nodemailer/nodemailer/releases/tag/v10.6.7) ·
+[10.6.8 release](https://github.com/nodemailer/nodemailer/releases/tag/v10.6.8) ·
+[10.6.9 release](https://github.com/nodemailer/nodemailer/releases/tag/v10.6.9) ·
+[10.6.10 release](https://github.com/nodemailer/nodemailer/releases/tag/v10.6.10) ·
+[10.6.11 release](https://github.com/nodemailer/nodemailer/releases/tag/v10.6.11) ·
+[11.0.0 release](https://github.com/nodemailer/nodemailer/releases/tag/v11.0.0)
+
 ## Requirements for requalification
 
 1. Review the supported replacement in M4-T152.
    Check its release status, advisories, Node 24 and workspace toolchain
    support, registry integrity, shipped licences, and compatibility with
    the web mail configuration and existing enrollment behavior. Review
-   address handling in v11 and determine whether the package's bundled
+   validation of the sender and exact intended recipient in both profiles and
+   how invalid addresses are reported. Determine whether the package's bundled
    declarations can replace the separate declaration pin. Pin the reviewed
    version before opening the worker callback task.
    [v11 release and breaking changes](https://github.com/nodemailer/nodemailer/releases/tag/v11.0.0) ·
