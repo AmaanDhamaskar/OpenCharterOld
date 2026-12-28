@@ -20,7 +20,9 @@ const uuid = z
 const operationId = z
   .string()
   .length(36)
-  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
+  .regex(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
+  );
 const sha256 = z.string().length(64).regex(/^[0-9a-f]{64}$/u);
 const natural = z.string().regex(/^(?:0|[1-9][0-9]{0,18})$/u);
 const common = {
