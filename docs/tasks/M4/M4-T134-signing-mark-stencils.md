@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T134-signing-mark-stencils |
 | Base | milestone/M4 |
 | Depends on | T17, T85, T86, T133 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #532 at e535523. Hosted run 52323165418 passed. Independent review assigned. Fix 1. Check the T84 scope snapshot and coordinated cross-revision substitutions.
 
 - in_review — APPROVE. Hosted run 52323165418 passed. Round 2 approved. Bind the T17 scope at T84 creation and pack T86 stencils for all five field kinds. Display and clearance checks remain required.
+
+- done — PR #532 squash-merged at 859605f. Round 2 approved. Bind the T17 scope at T84 creation and pack T86 stencils for all five field kinds. Display and clearance checks remain required.
