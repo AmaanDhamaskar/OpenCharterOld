@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T92-sealed-browser-isolation |
 | Base | milestone/M4 |
 | Depends on | T11, T20, T30, T61, T90 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #498. Require a checked and displayed current field preview before individual signature.
 
 - changes_requested — Fix 2 assigned at 058733b. Bind the guest's current marks and draft version to the exact normalized rendition. Invalidate display on edit and test unreadable marks.
+
+- in_review — PR #498 at 0e4d741. Hosted run 52199766633 passed. Independent review assigned. Round 3 checks the current guest draft preview and edit invalidation before individual signature.
