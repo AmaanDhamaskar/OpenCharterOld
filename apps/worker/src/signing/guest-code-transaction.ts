@@ -190,7 +190,10 @@ export function createGuestCodeTransaction(
             beginDispatched = true;
           },
         });
-        if (begin !== "BEGIN") {
+        if (
+          begin !== "BEGIN" ||
+          !(await db.admitTransaction(statementDeadline(), signal))
+        ) {
           return undefined;
         }
 

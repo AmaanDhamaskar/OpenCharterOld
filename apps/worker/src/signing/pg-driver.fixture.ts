@@ -53,12 +53,12 @@ export function simpleQuery(sql: string): Buffer {
   return frame("Q", cString(sql));
 }
 
-export function projectedText(value: string): Buffer[] {
+export function projectedText(value: string, name = "frame"): Buffer[] {
   return [
     frame(
       "T",
       int16(1),
-      cString("frame"),
+      cString(name),
       int32(0),
       int16(0),
       int32(25),
