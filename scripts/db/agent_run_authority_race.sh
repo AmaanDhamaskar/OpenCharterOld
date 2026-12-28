@@ -44,7 +44,7 @@ elif [[ $# -eq 1 && ( "$suite" == --signing-member-locks || "$suite" == --signin
   race_labels=(--label "opencharter.signing-member-lock-race=${TMPDIR:-/tmp}")
 elif [[ $# -eq 1 && "$suite" == --signing-invitation-claims ]]; then
   diagnostic_prefix='Signing invitation claim race: '
-  migration=supabase/migrations/20261201005510_signing_invitation_eligibility.sql
+  migration=supabase/migrations/20261201005520_signing_invitation_closure.sql
 else
   fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering|--signing-journal|--signing-journal-cleanup|--signing-guest-limits|--signing-guest-limits-cleanup|--signing-role-qualification|--signing-invitation-claims|--signing-member-locks|--signing-member-locks-cleanup]'
 fi

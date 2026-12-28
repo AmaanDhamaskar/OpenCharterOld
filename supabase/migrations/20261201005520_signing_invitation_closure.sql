@@ -193,10 +193,19 @@ security invoker
 set search_path = pg_catalog, pg_temp
 as $$
 declare
-  checked_at timestamptz := clock_timestamp();
+  closure record;
+  checked_at timestamptz;
 begin
-  if exists (
-    select 1 from inserted_closures as c
+  -- The company lock protects the latest claim. Read the immutable rows first
+  -- so any relation lock waits finish before sampling the deadline clock.
+  for closure in
+    select c.closed_at, c.outcome, c.dispatch_deadline,
+      (c.fence, c.claim_command_id, c.worker_instance_id)
+        is distinct from (claim.fence, claim.claim_command_id, claim.worker_instance_id) as claim_mismatch,
+      claim.claimed_at, claim.lease_expires_at,
+      t.expires_at as review_expires_at,
+      g.issuance_id, g.issued_at, g.expires_at as invitation_expires_at
+    from inserted_closures as c
     left join lateral (
       select a.fence, a.claim_command_id, a.worker_instance_id, a.claimed_at, a.lease_expires_at
       from opencharter_private.signing_invitation_claims as a
@@ -210,20 +219,21 @@ begin
         (i.company_id, i.envelope_id, i.review_revision_id, i.review_revision_number)
     left join opencharter_private.signing_guest_invitations as g
       on (g.company_id, g.issuance_id) = (c.company_id, c.issuance_id)
-    where (c.fence, c.claim_command_id, c.worker_instance_id)
-        is distinct from (claim.fence, claim.claim_command_id, claim.worker_instance_id)
-      or c.closed_at < claim.claimed_at or checked_at >= claim.lease_expires_at
-      or (c.outcome = 'issued' and (
-        t.expires_at is null or g.issuance_id is null
-        or checked_at >= least(t.expires_at, g.expires_at)
-        or g.expires_at > least(t.expires_at, g.issued_at + interval '24 hours')
-        or (c.dispatch_deadline is not null and (checked_at >= c.dispatch_deadline
-          or c.dispatch_deadline > least(claim.lease_expires_at, t.expires_at, g.expires_at,
-            g.issued_at + interval '30 seconds')))
+  loop
+    checked_at := clock_timestamp();
+    if closure.claim_mismatch or closure.closed_at < closure.claimed_at or checked_at >= closure.lease_expires_at
+      or (closure.outcome = 'issued' and (
+        closure.review_expires_at is null or closure.issuance_id is null
+        or checked_at >= least(closure.review_expires_at, closure.invitation_expires_at)
+        or closure.invitation_expires_at > least(closure.review_expires_at, closure.issued_at + interval '24 hours')
+        or (closure.dispatch_deadline is not null and (checked_at >= closure.dispatch_deadline
+          or closure.dispatch_deadline > least(closure.lease_expires_at, closure.review_expires_at,
+            closure.invitation_expires_at, closure.issued_at + interval '30 seconds')))
       ))
-  ) then
-    raise check_violation;
-  end if;
+    then
+      raise check_violation;
+    end if;
+  end loop;
   return null;
 end;
 $$;
