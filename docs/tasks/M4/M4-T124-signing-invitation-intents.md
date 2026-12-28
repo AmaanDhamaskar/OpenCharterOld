@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T124-signing-invitation-intents |
 | Base | milestone/M4 |
 | Depends on | T09, T10, T34, T56, T77, T87, T88, T95, T98, T118 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check MAINTAIN with all other effective table and column privileges, as in T112 and T118.
 
 - in_progress — Commit every new initial invitation operation with the positive decision and journal evidence in migration 05470. No dispatch or runtime grants.
+
+- in_review — PR #502 at fac1708. Hosted run 52202383134 passed. Independent review assigned. Review atomic intent creation, history, tenant isolation and shared lock order under T95 and T98.
