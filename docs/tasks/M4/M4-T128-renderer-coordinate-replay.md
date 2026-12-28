@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T128-renderer-coordinate-replay |
 | Base | milestone/M4 |
 | Depends on | T38, T39, T47, T48, T61, T94, T114, T127 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Check selected binary64 coordinates against exact admitted tokens, T48 and T127. No drawing authority.
 
 - in_review — PR #525 at ea1ff9f. Hosted run 52281710449 passed. Independent review assigned. Confirm replay of the selected binary64 endpoints. Keep T61 admission unchanged.
+
+- changes_requested — Round 1 on PR #525. Verify the exact patched Debian Page.cc clamp source including lines 69–192 before citing the range.
