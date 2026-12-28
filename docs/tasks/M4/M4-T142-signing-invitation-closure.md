@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #533 at 7213109. Hosted run 52317841429 passed. Independent review assigned. Check the reciprocal T34 link, closure under concurrent claims, expiry after waits and denial of application access. T147 requires a dispatch deadline.
 
 - changes_requested — Round 1 on PR #533. Terminal closure can check stale time after a wait. Test both lock orderings through 05520.
+
+- changes_requested — Fix 1 assigned at 7213109. Sample database time after the required reads and waits. Include the isolated T129/T141 scripts/db/ race harness and cases in test scope. Prove relation and uniqueness waits and closure visibility under contention.
