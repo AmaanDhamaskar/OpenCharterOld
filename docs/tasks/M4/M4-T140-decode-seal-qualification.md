@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #524 at 49c394b. Hosted run 52277720962 passed. Independent review assigned. Confirm the retained and fresh commitments, time evidence and path checks before T143.
 
 - changes_requested — Round 1 on PR #524. Require T25 canonical distinguished name comparisons, including competing issuers and equivalent self-issued names.
+
+- changes_requested — Fix 1 assigned at 49c394b. Fix 1. Use the pinned platform behavior to align name comparison with T25. Keep X.509 signature and chain checks and add the two regression cases.
