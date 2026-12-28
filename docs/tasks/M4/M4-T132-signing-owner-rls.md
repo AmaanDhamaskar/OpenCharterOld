@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Enforce owner RLS on all 21 earlier tables in migration 05490 and test the full 25-table inventory through T129.
 
 - in_review — PR #513 at 4812e36. Hosted run 52238328898 passed. Independent review assigned. The race test now reuses the migrated schema through 05490. All signing concurrency tests passed.
+
+- in_review — APPROVE. Hosted run 52238328898 passed. Round 1 approved. Migration 05490 forces owner RLS for the 21 earlier tables. All 25 protected tables and the concurrency suites passed independent verification.
