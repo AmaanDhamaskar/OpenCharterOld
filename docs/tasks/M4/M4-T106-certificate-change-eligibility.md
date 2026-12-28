@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 continues on PR #515. At 434351a the new markers reject reuse after replacement. Enumeration found an impossible generation 5 checkpoint after retirement that identifies a second revocation of the only earlier certificate. Requested a bounded history comparison before round 2.
 
 - in_review — PR #515 at 4bafb20. Hosted run 52249061633 passed. Independent review assigned. Round 2. Test comparison covers all checkpoint markers and available targets through generation 8.
+
+- in_review — Round 2 interrupted by an automated safety check before a verdict. The reviewer started workspace rerun 161583892297. Continue with the published diff and existing CI only. No approval or merge.
