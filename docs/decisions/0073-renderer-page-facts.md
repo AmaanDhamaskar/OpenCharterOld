@@ -2,8 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed |
-| Date | 2026-12-27 |
+| Status | accepted |
+| Date | 2026-12-28 |
+| Decided by | Orchestrator after [M4-T114 review](../reviews/tasks/M4-T114.md) |
 | Proposed by | M4-T114 executor |
 | Task | [M4-T114](../tasks/M4/M4-T114-poppler-page-evidence.md) |
 | Related | [ADR 0043](0043-pdf-page-geometry.md), [ADR 0051](0051-signing-renderer-runtime.md), [ADR 0055](0055-signing-inspector-dependency-update.md) |
