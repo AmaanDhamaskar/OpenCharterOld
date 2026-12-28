@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T140-decode-seal-qualification |
 | Base | milestone/M4 |
 | Depends on | T64, T103, T105, T106, T107, T108 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #524. Require T25 canonical distinguished name comparisons, including competing issuers and equivalent self-issued names.
 
 - changes_requested — Fix 1 assigned at 49c394b. Fix 1. Use the pinned platform behavior to align name comparison with T25. Keep X.509 signature and chain checks and add the two regression cases.
+
+- in_review — PR #524 at 8b1d1e7. Hosted run 52283593002 passed. Independent review assigned. Fix 1. Verify equivalent and competing issuer names under the pinned profile.
