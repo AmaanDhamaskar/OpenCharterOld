@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T123-signing-session-profile |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T101, T109, T113 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Gate private binds on the T88 physical session profile.
+
+- in_progress — Check the primary session profile with the pinned driver before the first private bind. Keep live connections disabled.
