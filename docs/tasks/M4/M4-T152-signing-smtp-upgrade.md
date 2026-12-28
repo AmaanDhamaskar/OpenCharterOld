@@ -16,7 +16,7 @@ Replace the unsupported 10.x dependency with a supported release, keep workspace
 
 ## Scope
 
-apps/web/package.json, apps/worker/package.json, pnpm-lock.yaml, web invitation-mail adapter and its tests, private worker signing-mail helper and tests, docs/signing-mail.md, docs/signing-smtp-qualification.md and docs/signing-delivery.md. A temporary read-only task-PR workflow .github/workflows/m4-t152-lockfile.yml may follow T101 to check official metadata and generate a scoped lockfile update. Remove it before review. No live mail, credentials, signing activation or unrelated upgrades.
+apps/web/package.json, apps/worker/package.json, pnpm-lock.yaml, web invitation-mail adapter and its tests, private worker signing-mail helper and tests, docs/signing-mail.md, docs/signing-smtp-qualification.md , docs/signing-delivery.md and proposed docs/decisions/0076-signing-smtp-client.md. A temporary read-only task-PR workflow .github/workflows/m4-t152-lockfile.yml may follow T101 to check official metadata and generate a scoped lockfile update. Remove it before review. No live mail, credentials, signing activation or unrelated upgrades.
 
 ## May touch
 
@@ -28,7 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Check the current upstream release, official support, published security notices, registry integrity, Node compatibility, distribution licences and declarations before selecting the exact supported Nodemailer pin. Keep it a web dependency and worker development-only dependency. Use the package's supported types where provided. Maintain SPDX and required distribution notices. Verify the importer and minimal lockfile closure with pnpm and frozen installation.
+- [ ] Record the version choice in proposed ADR 0076. Preserve the existing age and licence gates. Check the current upstream release, official support, published security notices, registry integrity, Node compatibility, distribution licences and declarations before selecting the exact supported Nodemailer pin. Keep it a web dependency and worker development-only dependency. Use the package's supported types where provided. Maintain SPDX and required distribution notices. Verify the importer and minimal lockfile closure with pnpm and frozen installation.
 - [ ] Confirm web invitation delivery still uses the configured server-only SMTP profile and original single-recipient link and protections. Preserve environment handling, explicit approval, existing timeouts, TLS and failure behavior. Test with synthetic fixtures using local isolated CI only. Keep the Agent and signing delivery out of the live path.
 - [ ] Verify T119's complete message, callback, final reply and optional field rules against the exact new pin's actual API. Preserve existing denials and unknown outcomes. Adjust the private projections and tests if needed and cite pinned sources. Check the T98 authentication and abort contracts remain available for T153 and T126. If a contract cannot be supported, document the precise gap and leave the affected path disabled.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Use the T125 support evidence. Qualify the current supported pin before any signing connection.
+
+- todo — Record the exact supported version, licence and compatibility in ADR 0076. Keep signing mail disabled.
