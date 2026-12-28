@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #518 at 3b9bb7d. Hosted run 52250843375 passed. Independent review assigned. Both native C++ probes passed after an arm64 cleanup retry. Recheck sandbox cleanup.
 
 - changes_requested — Round 1 on PR #518. Bound and confirm disposable resource cleanup and isolate the AppImage unpacker from host files.
+
+- changes_requested — Fix 1 assigned at 3b9bb7d. Confine extraction to the required input and isolated scratch. Protect import and check exact cleanup even after interruption and operational failure.
