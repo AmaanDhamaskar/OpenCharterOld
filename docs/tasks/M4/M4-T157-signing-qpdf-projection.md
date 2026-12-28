@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T157-signing-qpdf-projection |
 | Base | milestone/M4 |
 | Depends on | T94, T99, T131, T138, T139, T146, T149 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Read T149 in the isolated native inspector and check complete T146 layout expectations on both architectures.
 
 - in_review — PR #546 at d90cd2f. Hosted run 52383117080 passed. Independent review assigned. Round 1 checks the native projection reader against T149, trusted source identity and T146 on both platforms.
+
+- changes_requested — Round 1 on PR #546. Round 1 requires checking the full header line ending and exact stream spans against the serialized source before opening qpdf.
