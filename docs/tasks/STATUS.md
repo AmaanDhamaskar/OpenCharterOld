@@ -625,6 +625,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T148](M4/M4-T148-signing-invitation-settlement.md) | Journal initial invitation outcomes and preserve late relay evidence | todo | `task/M4-T148-signing-invitation-settlement` | 0 | Preserve unknown history and permit late facts only against the original dispatch. Keep receipt recovery independent. |
 | [M4-T149](M4/M4-T149-signing-qpdf-preflight-values.md) | Project bounded serialized values for independent native PDF comparison | todo | `task/M4-T149-signing-qpdf-preflight-values` | 0 | Retain exact string evidence and serialize the checked values for the private native comparator. |
 | [M4-T150](M4/M4-T150-signing-field-clearance.md) | Check every planned field against the exact white background | todo | `task/M4-T150-signing-field-clearance` | 0 | Require clear pixels under every field on both the normalized reference and checked unmarked render. |
+| [M4-T151](M4/M4-T151-signing-qualification-binding.md) | Bind retained and staged qualification reports to the owner transition | todo | `task/M4-T151-signing-qualification-binding` | 0 | Join T140 to the T106 decision path before building issuer custody and transition storage. |
 
 ## Local verification environment
 
