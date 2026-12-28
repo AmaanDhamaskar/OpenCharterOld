@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #539 at 42ec3b4. Hosted run 52348719042 passed. Independent review assigned. Check T144 fixed-lane authentication, complete ordered budgets, T85 and T134 bindings.
 
 - changes_requested — Round 1 on PR #539. Close all mapping and stencil entry points, bind the full plan and grants to the pinned revision and drain pending slot work.
+
+- changes_requested — Fix 1 assigned at 42ec3b4. Keep the shared implementation private. Compare the T16 review to the trusted T79 scope and assignment together. Test substitutions and early exits including pending rejection.
