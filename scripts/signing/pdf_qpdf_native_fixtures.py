@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Compile fixed synthetic T99 frames and T139 layout facts into the test probe."""
+
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+import sys
+
+from pdf_inspector_qualification import QualificationFailure
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "apps/worker/src/signing"))
+from pdf_inspector_frame import FrameBudget, _HEADER, _ID, _PAGE, _PREFIX, _STREAM
+from pdf_inspector_preflight import _Reference, _read_preflight, _source_layout
+
+PLAIN = b"q\nQ\n"
+BOX = (0, 0, 72_000_000, 72_000_000)
+
+
+def make_preflight(*, full=False, warning=False):
+    # Construct the PDF and frame separately. The serialized layout facts below
+    # come from T139's scan, including the offsets and top-level value tokens.
+    bodies = {
+        1: b"<< /Type /Catalog /Pages 2 0 R >>",
+        2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 72 72] >>",
+        3: b"<< /Type /Page /Parent 2 0 R",
+    }
+    if full:
+        bodies[3] += b" /Contents 4 0 R"
+        bodies.update({
+            4: b"<< /Length 4 >>\nstream\n" + PLAIN + b"\nendstream",
+            5: b"<< /Producer (Synthetic) >>",
+            6: b"% Detached value\nnull",
+            7: b"[null true 1]",
+            8: b"(Synthetic)",
+            9: b"/Probe",
+            10: b"-1",
+            11: b".25",
+            12: b"false",
+            13: b"<< >>",
+        })
+    if warning:
+        # T139 admits the lexical integer. The pinned native parser reports
+        # integer overflow when it lazily opens this detached array.
+        bodies[4] = b"[9223372036854775808]"
+    bodies[3] += b" >>"
+
+    order = (2, 6, 3, 1, *range(7, 14), 5, 4) if full else tuple(bodies)
+    source = bytearray(b"%PDF-1.7\n%\x80\x81\x82\x83\n" if full else b"%PDF-1.4\n")
+    offsets = {}
+    for number in order:
+        offsets[number] = len(source)
+        source.extend(f"{number} 0 obj\n".encode("ascii") + bodies[number] + b"\nendobj\n")
+
+    count = len(bodies)
+    xref = len(source)
+    source.extend(f"xref\n0 {count + 1}\n0000000000 65535 f \n".encode("ascii"))
+    for number in bodies:
+        source.extend(f"{offsets[number]:010d} 00000 n \n".encode("ascii"))
+    source.extend(f"trailer\n<< /Size {count + 1} /Root 1 0 R".encode("ascii"))
+    if full:
+        source.extend(b" /Info 5 0 R /ID [<0123> (synthetic)]")
+    source.extend(f" >>\nstartxref\n{xref}\n%%EOF\n".encode("ascii"))
+
+    ordinal, documents = (1, 2) if full else (0, 1)
+    facts = bytearray(_PREFIX.pack(ordinal, documents, sha256(source).digest(), 1 << 16, count, 0, int(full), 1))
+    for number in bodies:
+        facts.extend(_ID.pack(number << 16))
+    if full:
+        facts.extend(_STREAM.pack(4 << 16, 0, len(PLAIN), len(PLAIN), 0, 0, sha256(PLAIN).digest()))
+    facts.extend(_PAGE.pack(3 << 16, *(BOX * 3), 0, 144, 144, int(full), 0, 0))
+    if full:
+        facts.extend(_ID.pack(4 << 16))
+    header = _HEADER.pack(b"OCPDFIN\0", 1, 0, len(facts), len(source))
+    result = _read_preflight(
+        BytesIO(header + facts + source), expected_ordinal=ordinal,
+        expected_document_count=documents, remaining=FrameBudget(),
+    )
+    if isinstance(result, str):
+        raise QualificationFailure("Synthetic native layout preflight failed.")
+    return result
+
+
+def kind(value):
+    if isinstance(value, dict):
+        return "dictionary"
+    if isinstance(value, list):
+        return "array"
+    if isinstance(value, bytes):
+        if value == b"null":
+            return "null_value"
+        if value in (b"true", b"false"):
+            return "boolean"
+        if value in (b"(", b"<"):
+            return "string"
+        if value.startswith(b"/"):
+            return "name"
+        return "real" if b"." in value else "integer"
+    raise QualificationFailure("Unsupported synthetic top-level layout value.")
+
+
+def fixture(name, preflight):
+    frame = preflight.frame
+    body, xref, footer = _source_layout(frame)
+    info = preflight.fields.get(b"/Info")
+    if info is not None and not isinstance(info, _Reference):
+        raise QualificationFailure("Unexpected synthetic trailer layout.")
+    info_number = "std::nullopt" if info is None else str(info.number)
+    id_present = "true" if b"/ID" in preflight.fields else "false"
+    source = frame.source
+    data = [
+        f"Fixture const {name}{{",
+        "    {",
+        *(
+            '        "' + "".join(f"\\x{byte:02x}" for byte in source[start:start + 24]) + '"'
+            for start in range(0, len(source), 24)
+        ),
+        f"        , {len(source)}",
+        "    },",
+        "    {",
+        f"        {frame.ordinal}, {frame.document_count}, {len(source)}, '{chr(source[7])}',",
+        f"        {body}, {xref}, {footer}, {frame.root}, {info_number}, {id_present},",
+        "        {",
+    ]
+    lengths = {stream.object_number: stream.raw_length for stream in frame.streams}
+    for number, offset in zip(frame.objects, preflight.offsets, strict=True):
+        if number in preflight.payloads:
+            value_kind = "stream"
+            payload = f"ByteRange{{{preflight.payloads[number]}, {lengths[number]}}}"
+        else:
+            value_kind = kind(preflight.values[number])
+            payload = "std::nullopt"
+        data.append(f"            {{{number}, 0, {offset}, ObjectKind::{value_kind}, {payload}}},")
+    data.extend(("        },", "    },", "};", ""))
+    return "\n".join(data)
+
+
+def stage_fixtures(destination):
+    fixtures = (
+        ("basic", make_preflight()),
+        ("complete", make_preflight(full=True)),
+        ("lazy_warning", make_preflight(warning=True)),
+    )
+    destination.write_text("\n".join(fixture(name, preflight) for name, preflight in fixtures), encoding="ascii")
