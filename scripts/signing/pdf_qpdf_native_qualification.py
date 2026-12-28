@@ -35,7 +35,7 @@ SYSTEM = {
     "libc.so.6": "libc6", "libm.so.6": "libc6", "libmvec.so.1": "libc6",
     "libpthread.so.0": "libc6", "libdl.so.2": "libc6", "librt.so.1": "libc6",
     "libstdc++.so.6": "libstdc++6", "libgcc_s.so.1": "libgcc-s1", "libz.so.1": "zlib1g",
-    "libatomic.so.1": "libatomic1",
+    "libatomic.so.1": "libatomic1", "libgmp.so.10": "libgmp10",
 }
 
 def require(condition, reason):
@@ -265,13 +265,19 @@ def docker_check(work, image, tag, expected, *, control=None, mount=None, librar
                 command, cwd=work, env=env, stdin=subprocess.DEVNULL,
                 stdout=output, stderr=subprocess.STDOUT, timeout=25, check=False,
             )
+        output = log.read_bytes()
         if expected is None:
             require(
-                result.returncode == 127 and b"error while loading shared libraries: libqpdf.so.30:" in log.read_bytes(),
+                result.returncode == 127 and b"error while loading shared libraries: libqpdf.so.30:" in output,
                 "Native qpdf missing-library control failed.",
             )
-        else:
-            require((result.returncode, log.read_bytes()) == expected, f"Native qpdf {tag} control failed.")
+        elif (result.returncode, output) != expected:
+            if tag == "API" and result.returncode == 1 and re.fullmatch(
+                rb"Native qpdf probe failed \((?:identity|loaded objects|xref comparison|structure|"
+                rb"stream comparison|syntax|warning control|recovery control|unexpected error)\)\.\n", output,
+            ):
+                raise QualificationFailure(output.decode("ascii").strip())
+            raise QualificationFailure(f"Native qpdf {tag} control failed.")
     finally:
         run([DOCKER, "rm", "-f", name], work, "Native qpdf sandbox cleanup failed.",
             offline=False, seconds=10, expected=(0, 1))

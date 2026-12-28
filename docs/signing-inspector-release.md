@@ -175,8 +175,8 @@ qualification run independently in both lanes.
 The native probe uses qpdf's Apache-2.0 licence and notice inventory and the
 nine [T74 bundled library terms](signing-renderer-runtime.md#qpdf-native-bundle).
 Its system closure uses the runner's glibc and loader (LGPL-2.1-or-later),
-zlib (Zlib licence), and libstdc++ and libgcc (GPL-3.0 with the GCC Runtime
-Library Exception). The package notices govern file-specific terms and the
+zlib (Zlib licence), GMP (LGPL-3.0-or-later or GPL-2.0-or-later), and
+libstdc++ and libgcc (GPL-3.0 with the GCC Runtime Library Exception). The package notices govern file-specific terms and the
 check records the exact system package versions and runtime object digests.
 GCC is the synthetic build tool. Before any release, qualify the separately
 pinned toolchain and runtime closure, verify the upstream source tarball GPG
