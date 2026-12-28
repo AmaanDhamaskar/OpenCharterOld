@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T86-pdf-mark-profile |
 | Base | milestone/M4 |
-| Depends on | T14, T17, T48, T53 |
+| Depends on | T14, T17, T48, T53, T85, T92 |
 | Requirements | SIG-1, SIG-3, SIG-5, SIG-6 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Choose a reproducible mark profile and measurable verification rules for standar
 
 ## Scope
 
-Documentation only. Proposed decision 0057 and docs/signing-marks.md. Reconcile docs/signing-fields.md, docs/signing-placement.md and docs/signing-pdf.md. No new dependencies, code, changes to plan or value validation or licence text copied from memory.
+Documentation only. Proposed decision 0057 and docs/signing-marks.md. Reconcile docs/signing-fields.md, docs/signing-placement.md, docs/signing-pdf.md, T85 exact geometry and T92 browser isolation. Account for the live draft mark preview before individual signing, the assembler's complete set, independent verification by each signer and authenticated export. No new dependencies, code, changes to plan or value validation or licence text copied from memory.
 
 ## May touch
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Fix the font, placement and visibility policy before drawing real marks.
+
+- todo — Align the mark profile with the measured T85 clips and the T92 preview and confirmation jobs.
