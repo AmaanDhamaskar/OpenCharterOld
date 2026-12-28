@@ -487,6 +487,11 @@ bool agrees_with_native_values()
         return false;
     }
 
+    if (!NativeLayout::open(referenced_null.source, referenced_null.layout, scope_for(referenced_null), running) ||
+        NativeProjection::open(referenced_null.source, referenced_null.projection, projection_scope(referenced_null), running)) {
+        return false;
+    }
+
     auto scalar = [](Tag tag, std::string_view octets) {
         return token(tag, static_cast<std::uint32_t>(octets.size())) + std::string(octets);
     };

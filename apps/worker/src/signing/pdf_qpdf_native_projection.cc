@@ -328,23 +328,22 @@ long long exact_integer(std::string_view token)
 class ValueAgreement
 {
   public:
-    ValueAgreement(QPDF& pdf, std::size_t work, std::function<void()> const& checkpoint):
-        pdf_(pdf), work_(std::min(max_work, work)), checkpoint_(checkpoint)
+    ValueAgreement(
+        QPDF& pdf, std::vector<ObjectLayout> const& objects,
+        std::size_t work, std::function<void()> const& checkpoint):
+        pdf_(pdf), objects_(objects), work_(std::min(max_work, work)), checkpoint_(checkpoint)
     {
     }
 
-    void compare(
-        LayoutExpectations const& layout,
-        ProjectedValue const& trailer,
-        std::vector<ProjectedValue> const& values)
+    void compare(ProjectedValue const& trailer, std::vector<ProjectedValue> const& values)
     {
-        require(layout.objects.size() == values.size());
+        require(objects_.size() == values.size());
         charge(values.size() + 1); // Top-level values and the trailer.
         checkpoint_();
         value(pdf_.getTrailer(), trailer, {}, 0);
         for (std::size_t i = 0; i < values.size(); ++i) {
             checkpoint_();
-            auto const& fact = layout.objects[i];
+            auto const& fact = objects_[i];
             QPDFObjGen identity(fact.number, fact.generation);
             auto object = pdf_.getObject(identity);
             require(object.getObjGen() == identity && object.getOwningQPDF() == &pdf_);
@@ -405,11 +404,13 @@ class ValueAgreement
             dictionary(native, expected, depth);
             break;
         case ProjectionTag::reference: {
-            // Identity access does not resolve the target. Every target has its
-            // own layout record and value pass, even for shared or cyclic edges.
-            QPDFObjGen identity(expected.identity >> 16, expected.identity & 0xffff);
+            // Check the already qualified target record without resolving the
+            // handle. A literal null is allowed only as a value, never as a target.
+            auto target = number(expected.identity, objects_.size());
+            auto const& fact = objects_[target - 1];
+            QPDFObjGen identity(target, expected.identity & 0xffff);
             require(boundary == QPDFObjGen() && native.getObjGen() == identity &&
-                native.getOwningQPDF() == &pdf_);
+                native.getOwningQPDF() == &pdf_ && fact.kind != ObjectKind::null_value);
             break;
         }
         }
@@ -448,6 +449,7 @@ class ValueAgreement
     }
 
     QPDF& pdf_;
+    std::vector<ObjectLayout> const& objects_;
     std::size_t work_;
     std::function<void()> const& checkpoint_;
 };
@@ -502,8 +504,8 @@ std::unique_ptr<NativeProjection> NativeProjection::open(
         require(static_cast<bool>(result->native_));
         auto& native = *result->native_;
         std::function<void()> checkpoint = [&] { native.check_clean(cancelled); };
-        ValueAgreement(native.pdf_, scope.remaining.value_work, checkpoint).compare(
-            layout, result->trailer_, result->values_);
+        ValueAgreement(native.pdf_, layout.objects, scope.remaining.value_work, checkpoint).compare(
+            result->trailer_, result->values_);
         return result;
     } catch (...) {
         return nullptr;
