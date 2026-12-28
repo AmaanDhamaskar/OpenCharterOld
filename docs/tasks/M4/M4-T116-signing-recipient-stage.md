@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T116-signing-recipient-stage |
 | Base | milestone/M4 |
 | Depends on | T02, T11, T16, T17, T77, T78, T79 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Use the same reviewed routing facts during dispatch and guest checks. Require independent live authorization.
 
 - in_progress — Derive the current signing stage from reviewed routing and exact committed facts. Keep authorization separate.
+
+- in_review — PR #531 at 5dab077. Hosted run 52314899863 passed. Independent review assigned. Verify journal order, exact consent references, reviewed assignment binding and the distinction between individual signatures and finalization.
