@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T104-owner-decision-verification |
 | Base | milestone/M4 |
 | Depends on | T64, T103 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Verify the exact record before evaluating its eligibility.
 
 - in_progress — Verify T103 against independent owner provisioning. Keep activation and signer credentials outside this task.
+
+- in_review — PR #507 at 09fd0ea. Hosted run 52214205876 passed. Independent review assigned. Check independent provisioning, exact canonical scope and fixed denials for all five actions.
