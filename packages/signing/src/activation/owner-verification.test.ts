@@ -159,11 +159,12 @@ describe("offline owner decision verification", () => {
   it("denies signed identity changes and cross-scope replay", () => {
     const owner = fixture();
     const { bytes, signature } = owner.approval();
-    for (const patch of [
+    const identityChanges: Record<string, string>[] = [
       { deploymentId: "10000000-0000-0000-0000-000000000099" },
       { companyId: "20000000-0000-0000-0000-000000000099" },
       { ownerId: "other_owner" },
-    ]) {
+    ];
+    for (const patch of identityChanges) {
       const changed = owner.approval(setup, patch);
       const result = owner.verify(changed.bytes, changed.signature);
       expect(result === null).toBe(true);
