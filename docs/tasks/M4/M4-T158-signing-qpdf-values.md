@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T158-signing-qpdf-values |
 | Base | milestone/M4 |
 | Depends on | T75, T131, T138, T139, T146, T149, T157 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Check each projected value against the original qpdf tree before page helpers or resource processing.
 
 - in_progress — Preserve step 4's denial of references to null targets while retaining explicit detached nulls.
+
+- in_review — PR #550 at 52adf83. Hosted run 52401276172 passed. Independent review assigned. Round 1 checks original tree values, reference identity and null targets on both native inspector platforms.
