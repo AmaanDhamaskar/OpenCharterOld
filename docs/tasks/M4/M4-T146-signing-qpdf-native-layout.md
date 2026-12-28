@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T146-signing-qpdf-native-layout |
 | Base | milestone/M4 |
 | Depends on | T61, T75, T94, T99, T131, T138, T139 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Implement the T131 native layout check inside the existing synthetic qualification. Keep release blocked.
 
 - in_progress — Implement the native layout comparison inside the pinned T138 sandbox. Keep the T82 staging denial and native checks on both targets.
+
+- in_review — PR #535 at f6e8a34. Hosted run 52330308239 passed. Independent review assigned. Compare native qpdf layout against T139 on both architectures. Release stays blocked.
