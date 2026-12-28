@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T119-signing-mail-contract |
 | Base | milestone/M4 |
 | Depends on | T12, T13, T88, T98 |
@@ -67,3 +67,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #538 at f717f68. Hosted run 52359346782 passed. Independent review assigned. Verify rewritten criteria on every scalar and earlier callback evidence fixes.
 
 - in_review — APPROVE. Hosted run 52359346782 passed. Round 4 approved. One exact message per prepared dispatch. Unknown SMTP results stay unresolved. All three earlier findings have regression coverage.
+
+- done — PR #538 squash-merged at c3c22f0. Round 4 approved. One exact message per prepared dispatch. Unknown SMTP results stay unresolved. All three earlier findings have regression coverage.
