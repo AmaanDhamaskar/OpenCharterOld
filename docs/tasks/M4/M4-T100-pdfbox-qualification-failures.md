@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T100-pdfbox-qualification-failures |
 | Base | milestone/M4 |
 | Depends on | T57, T63, T68, T81 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Prioritize after T97. Both x86-64 PDFBox downloads there also needed a retry on the unchanged head.
 
 - in_progress — Qualify bounded recovery for transient downloads and distinguish overflow from timeout on both native architectures.
+
+- in_review — PR #512 at a873616. Hosted run 52233842637 passed. Independent review assigned. Review the shared download budgets and independent evidence for writer overflow and timeout on each native host.
