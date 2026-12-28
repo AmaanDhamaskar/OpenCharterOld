@@ -49,6 +49,7 @@ function sample(
     continuityId: policy.continuityId,
     utcNs: endUtcNs - elapsedNs,
     elapsedNs: monotonicBase,
+    elapsedErrorNs: 0n,
     monotonicNs: monotonicBase - 7n,
     captureErrorNs: 0n,
   };
@@ -85,7 +86,7 @@ function evidence(issuerUtcNs = start + 1_010n): IssuerClockEvidence {
   return {
     observerId: "observer",
     observerContinuityId: "observer-boot",
-    checkedAtElapsedNs: 25n,
+    comparisonCapture: { earliestElapsedNs: 25n, latestElapsedNs: 25n },
     serviceCapture: { earliestElapsedNs: 10n, latestElapsedNs: 10n },
     issuerCapture: { earliestElapsedNs: 20n, latestElapsedNs: 20n },
     service: sample(servicePolicy, issuerUtcNs - 10n),
@@ -148,6 +149,79 @@ describe("control clock bounds", () => {
     ).toThrow(denied);
   });
 
+  it("converts fast and slow counter rates relative to the reference", () => {
+    const policy = {
+      ...servicePolicy,
+      maxReferenceAgeNs: 2n * second,
+      maxDriftPpb: 1n,
+    };
+    const window = { ...decision, notAfterMs: "1800000002000" };
+    const windowExpiry = start + 2n * second;
+    const reading = sample(policy, windowExpiry - 3n, second);
+    expect(checkControlClock(policy, reading, window)).toEqual({
+      earliestUtcNs: windowExpiry - 4n,
+      latestUtcNs: windowExpiry - 1n,
+    });
+    expect(() =>
+      checkControlClock(
+        policy,
+        sample(policy, windowExpiry - 2n, second),
+        window,
+      ),
+    ).toThrow(denied);
+
+    const freshReference = {
+      ...reading,
+      referenceObservedAtNs: reading.qualified.elapsedNs,
+    };
+    expect(
+      checkControlClock(
+        { ...policy, maxReferenceAgeNs: second + 3n },
+        freshReference,
+        window,
+      ),
+    ).toMatchObject({ latestUtcNs: windowExpiry - 1n });
+    expect(() =>
+      checkControlClock(
+        { ...policy, maxReferenceAgeNs: second + 2n },
+        freshReference,
+        window,
+      ),
+    ).toThrow(denied);
+  });
+
+  it("includes counter precision in projection and reference age", () => {
+    const reading = sample(servicePolicy, expiry - 2n, 0n);
+    const uncertain = {
+      ...reading,
+      qualified: { ...reading.qualified, elapsedErrorNs: 1n },
+    };
+    expect(checkControlClock(servicePolicy, uncertain, decision)).toEqual({
+      earliestUtcNs: expiry - 2n,
+      latestUtcNs: expiry - 1n,
+    });
+    expect(() =>
+      checkControlClock(
+        servicePolicy,
+        { ...uncertain, current: { ...reading.current, elapsedErrorNs: 1n } },
+        decision,
+      ),
+    ).toThrow(denied);
+
+    const policy = { ...servicePolicy, maxReferenceAgeNs: 11n };
+    const fresh = sample(policy, start + 10n, 0n);
+    expect(checkControlClock(policy, fresh, decision)).toMatchObject({
+      latestUtcNs: start + 10n,
+    });
+    expect(() =>
+      checkControlClock(
+        policy,
+        { ...fresh, current: { ...fresh.current, elapsedErrorNs: 1n } },
+        decision,
+      ),
+    ).toThrow(denied);
+  });
+
   it("expires reference evidence at the age limit", () => {
     const policy = {
       ...servicePolicy,
@@ -170,6 +244,9 @@ describe("control clock bounds", () => {
       { monotonicNs: reading.qualified.monotonicNs - 1n },
       { elapsedNs: reading.qualified.elapsedNs - 1n },
       { elapsedNs: reading.current.elapsedNs + 1n },
+      { elapsedErrorNs: reading.current.elapsedNs + 1n },
+      { elapsedErrorNs: -1n },
+      { elapsedErrorNs: 1 },
       { clockId: "unexpected-clock" },
       { continuityId: "after-suspend" },
     ];
@@ -303,8 +380,9 @@ describe("clock comparison before private use", () => {
     for (const invalid of [
       { observerId: "unexpected-observer" },
       { observerContinuityId: "after-restart" },
-      { checkedAtElapsedNs: 19n },
-      { checkedAtElapsedNs: 110n },
+      { comparisonCapture: { earliestElapsedNs: 19n, latestElapsedNs: 19n } },
+      { comparisonCapture: { earliestElapsedNs: 26n, latestElapsedNs: 25n } },
+      { comparisonCapture: { earliestElapsedNs: 110n, latestElapsedNs: 110n } },
       { issuerCapture: { earliestElapsedNs: 21n, latestElapsedNs: 20n } },
       { service: sample(issuerPolicy, start + 1_000n) },
     ]) {
@@ -340,6 +418,84 @@ describe("clock comparison before private use", () => {
         chain,
       ),
     ).toThrow(denied);
+  });
+
+  it("projects observer advances with reference-relative rate bounds", () => {
+    const policy = {
+      ...comparisonPolicy,
+      service: { ...servicePolicy, maxReferenceAgeNs: 2n * second },
+      issuer: { ...issuerPolicy, maxReferenceAgeNs: 2n * second },
+      maxObservationAgeNs: 2n * second,
+      observerMaxDriftPpb: 1n,
+    };
+    const window = { ...decision, notAfterMs: "1800000002000" };
+    const windowExpiry = start + 2n * second;
+    const comparisonElapsed = second + 10n;
+    const comparisonCapture = {
+      earliestElapsedNs: comparisonElapsed,
+      latestElapsedNs: comparisonElapsed,
+    };
+    const reading = {
+      ...evidence(windowExpiry - second + 7n),
+      comparisonCapture,
+    };
+    expect(checkIssuerClocks(policy, reading, window, chain)).toEqual({
+      service: {
+        earliestUtcNs: windowExpiry - 4n,
+        latestUtcNs: windowExpiry - 1n,
+      },
+      issuer: {
+        earliestUtcNs: windowExpiry - 4n,
+        latestUtcNs: windowExpiry - 2n,
+      },
+    });
+    expect(() =>
+      checkIssuerClocks(
+        { ...policy, maxObservationAgeNs: second + 2n },
+        reading,
+        window,
+        chain,
+      ),
+    ).toThrow(denied);
+    expect(() =>
+      checkIssuerClocks(
+        policy,
+        { ...evidence(windowExpiry - second + 8n), comparisonCapture },
+        window,
+        chain,
+      ),
+    ).toThrow(denied);
+  });
+
+  it("checks both freshness limits through the observer tick", () => {
+    const reading = {
+      ...evidence(),
+      comparisonCapture: { earliestElapsedNs: 20n, latestElapsedNs: 20n },
+    };
+    const uncertain = {
+      ...reading,
+      comparisonCapture: { ...reading.comparisonCapture, latestElapsedNs: 21n },
+    };
+    expect(
+      checkIssuerClocks(comparisonPolicy, uncertain, decision, chain),
+    ).toEqual({
+      service: { earliestUtcNs: start + 1_010n, latestUtcNs: start + 1_011n },
+      issuer: { earliestUtcNs: start + 1_010n, latestUtcNs: start + 1_011n },
+    });
+    for (const policy of [
+      { ...comparisonPolicy, maxObservationAgeNs: 11n },
+      {
+        ...comparisonPolicy,
+        service: { ...servicePolicy, maxReferenceAgeNs: 121n },
+      },
+    ]) {
+      expect(
+        checkIssuerClocks(policy, reading, decision, chain).issuer.latestUtcNs,
+      ).toBe(start + 1_010n);
+      expect(() =>
+        checkIssuerClocks(policy, uncertain, decision, chain),
+      ).toThrow(denied);
+    }
   });
 
   it("checks every certificate through comparison", () => {
@@ -388,6 +544,51 @@ describe("clock comparison before private use", () => {
         chain,
       ),
     ).toThrow(denied);
+  });
+
+  it("denies decision and certificate expiry within one tick", () => {
+    const comparisonCapture = { earliestElapsedNs: 20n, latestElapsedNs: 20n };
+    const chainExpiry = (startSeconds + 20n) * second;
+    const broadDecision = { ...decision, notAfterMs: "1800000030000" };
+    for (const [expiresAt, window] of [
+      [expiry, decision],
+      [chainExpiry, broadDecision],
+    ] as const) {
+      const reading = { ...evidence(expiresAt - 1n), comparisonCapture };
+      expect(
+        checkIssuerClocks(comparisonPolicy, reading, window, chain).issuer
+          .latestUtcNs,
+      ).toBe(expiresAt - 1n);
+      expect(() =>
+        checkIssuerClocks(
+          comparisonPolicy,
+          {
+            ...reading,
+            comparisonCapture: { ...comparisonCapture, latestElapsedNs: 21n },
+          },
+          window,
+          chain,
+        ),
+      ).toThrow(denied);
+    }
+  });
+
+  it("keeps certificate array probe errors behind the exact denial", () => {
+    const revoked = Proxy.revocable(chain, {});
+    revoked.revoke();
+    const unreadableLength = new Proxy(chain, {
+      get(target, property, receiver) {
+        if (property === "length") {
+          throw new Error("Synthetic length failure");
+        }
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    for (const input of [revoked.proxy, unreadableLength]) {
+      expect(() =>
+        checkIssuerClocks(comparisonPolicy, evidence(), decision, input),
+      ).toThrow(new Error(denied));
+    }
   });
 
   it("denies decisions expiring before comparison", () => {

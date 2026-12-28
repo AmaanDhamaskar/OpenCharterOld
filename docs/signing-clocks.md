@@ -17,16 +17,28 @@ billion. UTC is Unix time from 1970 through the last nanosecond of year 9999. Co
 range from zero through the largest unsigned 64-bit integer. Readings captured under different
 clock or continuity identities cannot qualify together.
 
-Capture the reference and wall-clock measurements against the same local elapsed counter. Record
-the earliest possible elapsed instant of the reference observation and a conservative UTC error
-bound through qualification, including upstream measurement precision, offset estimation,
-transfer delay and drift since the observation. Apply the same qualified correction to both
-wall-clock readings. Include sampling order, counter read skew and wall-clock resolution in
-the respective measured capture and counter-skew bounds. A local reading uses the reference
-projection widened by elapsed time and drift, together with the current capture interval. It
-rounds drift outward to the next nanosecond. The clock policy specifies the maximum reference
-age, uncertainty (half of the allowed interval width), drift and allowable counter skew. A
-reference whose age can reach the configured limit has expired.
+Capture the reference and wall-clock measurements against the same local elapsed counter. Supply
+`referenceObservedAtNs` as the earliest possible elapsed instant of the reference observation,
+including counter resolution and sampling uncertainty. Supply a conservative UTC error bound
+through qualification, including upstream precision, offset estimation, transfer delay and drift
+since the observation. Apply the same qualified correction to both wall-clock readings.
+
+For each reading, supply `elapsedErrorNs` as an outward-rounded bound on the distance between
+the reported counter value and the counter coordinate of the UTC capture. Include counter
+resolution and sampling skew, even when adjacent counter reports are equal. Use
+`captureErrorNs` for uncertainty in the UTC measurement, including wall-clock resolution.
+Measure the skew between the local elapsed and monotonic counters independently. The current UTC
+interval covers the reference projection and the current UTC capture interval. Local reference
+age uses the earliest reference observation and the latest possible counter coordinate of the
+current reading.
+
+The drift policy bounds the fractional change in the counter per unit of reference elapsed time.
+For nonnegative reported duration `E` and a rate bound `r` in parts per billion, the fast-counter
+elapsed bound is `floor(E × 10⁹ / (10⁹ + r))` and the slow-counter elapsed bound is
+`ceil(E × 10⁹ / (10⁹ − r))`. Apply them to the shortest and longest possible counter durations,
+respectively. When ordered captures have overlapping measurement bounds, the shortest duration
+is zero. The policy also specifies the maximum reference age, uncertainty (half of the allowed
+interval width) and counter skew. A reference whose age can reach the configured limit has expired.
 
 The adapter must detect and invalidate evidence on UTC steps, clock-source changes, boot,
 counter reset or rollover, host suspension and loss of reference health. Maintain continuity
@@ -41,21 +53,26 @@ epoch. The adapter supplies the trusted continuity guarantee for that epoch.
 
 Use an authenticated, operation-bound exchange. The trusted observer brackets each exact
 remote reading on its own suspend-inclusive elapsed counter, for example by capturing locally
-before dispatch and after receipt of the matching fresh response. Record both brackets and the
-fresh comparison instant in one qualified observer epoch. Bind readings to the current
-operation, roles and challenge, and reject replays or responses generated outside their
-brackets. The service and issuer use distinct independently configured clock identities and
-the same approved reference identity. Their local monotonic origins can differ. The
-observer uses separately configured identity, continuity, drift and maximum observation
-age. Any observer discontinuity invalidates both brackets.
+before dispatch and after receipt of the matching fresh response. Include measurement
+uncertainty in both brackets. After both readings are complete, bound the comparison instant
+with `comparisonCapture.earliestElapsedNs` and `comparisonCapture.latestElapsedNs`. Use
+outward-rounded counter coordinates that include tick resolution and sampling skew for each
+endpoint. Equal counter reports can still cover a nonzero elapsed duration. Supply all three
+brackets in one qualified observer epoch. Bind readings to the current operation, roles and
+challenge, and reject replays or responses generated outside their brackets. The service and
+issuer use distinct independently configured clock identities and the same approved reference
+identity. Their local monotonic origins can differ. The observer uses separately configured
+identity, continuity, drift and maximum observation age. Any observer discontinuity invalidates
+all three brackets.
 
 Select the relation for the operation independently of responses. For a sequential exchange,
 the service bracket must end by the issuer bracket's start. For expected overlap, require both
 bracket overlap and overlapping UTC readings, including when one bracket encloses the other.
-Advance each UTC interval to the comparison instant using the full bracket and the observer's
-drift bound. Reject stale observations, reference expiry, excessive uncertainty or disjoint
-projected intervals. Keep each interval separate so agreement cannot trim an uncertain edge
-into an authorization window.
+Advance each UTC interval to the comparison instant using both its capture bracket and the
+comparison bracket, with the observer's reference-relative drift bound. Add the largest
+possible advance to the local upper reference age. Reject stale observations, reference
+expiry, excessive uncertainty or disjoint projected intervals. Keep each interval separate
+so agreement cannot trim an uncertain edge into an authorization window.
 
 ## Authorization boundaries
 
@@ -82,11 +99,12 @@ deployment timestamps carry no external timestamp trust.
    issuer. Record the clock APIs, units, counter behavior, resolutions, identity bindings
    and observed reference age. Measure errors against the approved reference and substantiate
    limits with representative sampling, load, network delays and supported host configurations.
-2. Record measured transfer and sampling uncertainty, worst-case rate error and counter skew,
-   and justify the stricter deployment policy limits for uncertainty, drift, freshness and
-   comparison age. Reproduce cases with delayed and interleaved replies, expired reference or
-   certificates, clock steps, restart, suspend and resume. Verify the gate denies under real host
-   conditions using disposable inputs, including expiry between capture and private use.
+2. Record measured transfer uncertainty, counter and UTC measurement bounds, worst-case
+   reference-relative rate error and counter skew. Justify the deployment policy limits for
+   uncertainty, drift, freshness and comparison age. Reproduce cases with delayed and interleaved
+   replies, expired reference or certificates, clock steps, restart, suspend and resume. Verify
+   the gate denies under real host conditions using disposable inputs, including expiry within a
+   single observed counter tick between capture and private use.
 3. Have the deployment owner review the measurements and policy before enabling use. At
    process start and before each gated operation check the live epoch, reference health,
    policy and bounds. Requalify after drift beyond the accepted limits, reference loss,

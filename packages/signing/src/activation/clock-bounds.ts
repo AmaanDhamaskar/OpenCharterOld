@@ -3,11 +3,13 @@
 import { z } from "zod";
 
 const nsPerSecond = 1_000_000_000n;
+const rateDenominator = 1_000_000_000n;
 const nsPerMillisecond = 1_000_000n;
 const maxUtcNs = 253_402_300_800n * nsPerSecond - 1n;
 const maxElapsedNs = (1n << 64n) - 1n;
 const maxUtcSeconds = maxUtcNs / nsPerSecond;
-const maxDriftPpb = nsPerSecond - 1n;
+const maxDriftPpb = rateDenominator - 1n;
+const maxCertificateWindows = 8;
 
 const elapsedNs = z.bigint().min(0n).max(maxElapsedNs);
 const utcNs = z.bigint().min(0n).max(maxUtcNs);
@@ -33,6 +35,7 @@ const readingSchema = z.strictObject({
   continuityId: identity,
   utcNs,
   elapsedNs,
+  elapsedErrorNs: elapsedNs,
   monotonicNs: elapsedNs,
   captureErrorNs: elapsedNs,
 });
@@ -63,7 +66,7 @@ const captureSchema = z.strictObject({
 const comparisonSchema = z.strictObject({
   observerId: identity,
   observerContinuityId: identity,
-  checkedAtElapsedNs: elapsedNs,
+  comparisonCapture: captureSchema,
   serviceCapture: captureSchema,
   issuerCapture: captureSchema,
   service: sampleSchema,
@@ -84,7 +87,7 @@ const certificateWindowsSchema = z
     }),
   )
   .min(1)
-  .max(8);
+  .max(maxCertificateWindows);
 
 export type SigningClockPolicy = Readonly<z.infer<typeof policySchema>>;
 export type SigningClockSample = Readonly<z.infer<typeof sampleSchema>>;
@@ -93,6 +96,7 @@ export type IssuerClockPolicy = Readonly<
 >;
 export type IssuerClockEvidence = Readonly<z.infer<typeof comparisonSchema>>;
 
+type Capture = Readonly<z.infer<typeof captureSchema>>;
 type Interval = Readonly<{ earliestUtcNs: bigint; latestUtcNs: bigint }>;
 type Window = Readonly<{ startsUtcNs: bigint; expiresUtcNs: bigint }>;
 
@@ -118,8 +122,35 @@ function absolute(value: bigint): bigint {
   return value < 0n ? -value : value;
 }
 
-function driftBound(durationNs: bigint, ratePpb: bigint): bigint {
-  return (durationNs * ratePpb + nsPerSecond - 1n) / nsPerSecond;
+function maximumReferenceElapsed(reportedNs: bigint, ratePpb: bigint): bigint {
+  const slowDenominator = rateDenominator - ratePpb;
+  const roundedNumerator = reportedNs * rateDenominator + slowDenominator - 1n;
+  return roundedNumerator / slowDenominator;
+}
+
+function elapsedCapture(reading: z.infer<typeof readingSchema>): Capture {
+  const earliestElapsedNs = reading.elapsedNs - reading.elapsedErrorNs;
+  const latestElapsedNs = reading.elapsedNs + reading.elapsedErrorNs;
+  requireClock(earliestElapsedNs >= 0n && latestElapsedNs <= maxElapsedNs);
+  return { earliestElapsedNs, latestElapsedNs };
+}
+
+function elapsedBetween(before: Capture, after: Capture, ratePpb: bigint) {
+  requireClock(
+    before.earliestElapsedNs <= before.latestElapsedNs &&
+      after.earliestElapsedNs <= after.latestElapsedNs &&
+      before.earliestElapsedNs <= after.latestElapsedNs,
+  );
+
+  // The adapter establishes order even when the measurement bounds overlap.
+  const shortest = after.earliestElapsedNs - before.latestElapsedNs;
+  const longest = after.latestElapsedNs - before.earliestElapsedNs;
+  const nonnegativeShortest = shortest < 0n ? 0n : shortest;
+  const fastDenominator = rateDenominator + ratePpb;
+  return {
+    minimumNs: (nonnegativeShortest * rateDenominator) / fastDenominator,
+    maximumNs: maximumReferenceElapsed(longest, ratePpb),
+  };
 }
 
 function boundedInterval(
@@ -138,6 +169,8 @@ function boundedInterval(
 
 function qualify(policy: SigningClockPolicy, sample: SigningClockSample) {
   const { qualified, current, referenceObservedAtNs } = sample;
+  const qualifiedCapture = elapsedCapture(qualified);
+  const currentCapture = elapsedCapture(current);
   const elapsed = current.elapsedNs - qualified.elapsedNs;
   const monotonic = current.monotonicNs - qualified.monotonicNs;
   requireClock(
@@ -146,31 +179,35 @@ function qualify(policy: SigningClockPolicy, sample: SigningClockSample) {
       qualified.continuityId === policy.continuityId &&
       current.continuityId === policy.continuityId &&
       sample.referenceId === policy.referenceId &&
-      referenceObservedAtNs <= qualified.elapsedNs &&
+      referenceObservedAtNs <= qualifiedCapture.earliestElapsedNs &&
       elapsed >= 0n &&
       monotonic >= 0n &&
       absolute(elapsed - monotonic) <= policy.maxCounterSkewNs &&
       current.utcNs >= qualified.utcNs,
   );
 
-  const referenceAgeNs = current.elapsedNs - referenceObservedAtNs;
-  const referenceAgeUpperNs =
-    referenceAgeNs + driftBound(referenceAgeNs, policy.maxDriftPpb);
-  requireClock(referenceAgeUpperNs < policy.maxReferenceAgeNs);
-  const drift = driftBound(elapsed, policy.maxDriftPpb);
-  const projectedUtc = qualified.utcNs + elapsed;
-  requireClock(
-    absolute(current.utcNs - projectedUtc) <=
-      drift + qualified.captureErrorNs + current.captureErrorNs,
+  const referenceAgeUpperNs = maximumReferenceElapsed(
+    currentCapture.latestElapsedNs - referenceObservedAtNs,
+    policy.maxDriftPpb,
   );
-
-  // Retain the projection from the trusted reference and the wall clock's capture error.
-  const projectionError =
-    sample.referenceErrorNs + qualified.captureErrorNs + drift;
-  const projectedEarliest = projectedUtc - projectionError;
-  const projectedLatest = projectedUtc + projectionError;
+  requireClock(referenceAgeUpperNs < policy.maxReferenceAgeNs);
+  const { minimumNs, maximumNs } = elapsedBetween(
+    qualifiedCapture,
+    currentCapture,
+    policy.maxDriftPpb,
+  );
+  const relativeEarliest =
+    qualified.utcNs + minimumNs - qualified.captureErrorNs;
+  const relativeLatest = qualified.utcNs + maximumNs + qualified.captureErrorNs;
   const observedEarliest = current.utcNs - current.captureErrorNs;
   const observedLatest = current.utcNs + current.captureErrorNs;
+  requireClock(
+    relativeEarliest <= observedLatest && observedEarliest <= relativeLatest,
+  );
+
+  // The shared UTC correction cancels in the consistency check above.
+  const projectedEarliest = relativeEarliest - sample.referenceErrorNs;
+  const projectedLatest = relativeLatest + sample.referenceErrorNs;
   return {
     interval: boundedInterval(
       projectedEarliest < observedEarliest
@@ -208,32 +245,43 @@ function overlaps(first: Interval, second: Interval): boolean {
 function projectToComparison(
   qualified: ReturnType<typeof qualify>,
   clockPolicy: SigningClockPolicy,
-  capture: z.infer<typeof captureSchema>,
-  checkedAtElapsedNs: bigint,
+  capture: Capture,
+  comparisonCapture: Capture,
   comparisonPolicy: IssuerClockPolicy,
 ): Interval {
-  const shortestElapsed = checkedAtElapsedNs - capture.latestElapsedNs;
-  const longestElapsed = checkedAtElapsedNs - capture.earliestElapsedNs;
-  requireClock(
-    shortestElapsed >= 0n &&
-      longestElapsed >= shortestElapsed &&
-      longestElapsed < comparisonPolicy.maxObservationAgeNs,
+  const { minimumNs, maximumNs } = elapsedBetween(
+    capture,
+    comparisonCapture,
+    comparisonPolicy.observerMaxDriftPpb,
   );
-
-  const earliestAdvance =
-    shortestElapsed -
-    driftBound(shortestElapsed, comparisonPolicy.observerMaxDriftPpb);
-  const latestAdvance =
-    longestElapsed +
-    driftBound(longestElapsed, comparisonPolicy.observerMaxDriftPpb);
-  requireClock(latestAdvance < comparisonPolicy.maxObservationAgeNs);
-  const referenceAge = qualified.referenceAgeUpperNs + latestAdvance;
-  requireClock(referenceAge < clockPolicy.maxReferenceAgeNs);
+  requireClock(
+    maximumNs < comparisonPolicy.maxObservationAgeNs &&
+      qualified.referenceAgeUpperNs + maximumNs < clockPolicy.maxReferenceAgeNs,
+  );
   return boundedInterval(
-    qualified.interval.earliestUtcNs + earliestAdvance,
-    qualified.interval.latestUtcNs + latestAdvance,
+    qualified.interval.earliestUtcNs + minimumNs,
+    qualified.interval.latestUtcNs + maximumNs,
     clockPolicy,
   );
+}
+
+function parseCertificateWindows(input: unknown) {
+  try {
+    if (!Array.isArray(input)) {
+      denyClock();
+    }
+    const length = input.length;
+    requireClock(
+      Number.isInteger(length) &&
+        length >= 1 &&
+        length <= maxCertificateWindows,
+    );
+    return certificateWindowsSchema.parse(
+      Array.from({ length }, (_, index): unknown => input[index]),
+    );
+  } catch {
+    denyClock();
+  }
 }
 
 /** Evaluate a fresh local reading for a control decision. */
@@ -259,11 +307,7 @@ export function checkIssuerClocks(
   const policy = parse(comparisonPolicySchema, policyInput);
   const evidence = parse(comparisonSchema, evidenceInput);
   const decision = decisionWindow(decisionWindowInput);
-  requireClock(
-    Array.isArray(certificateWindowsInput) &&
-      certificateWindowsInput.length <= 8,
-  );
-  const certificates = parse(certificateWindowsSchema, certificateWindowsInput);
+  const certificates = parseCertificateWindows(certificateWindowsInput);
   requireClock(
     policy.service.clockId !== policy.issuer.clockId &&
       policy.service.referenceId === policy.issuer.referenceId &&
@@ -273,7 +317,7 @@ export function checkIssuerClocks(
 
   const service = qualify(policy.service, evidence.service);
   const issuer = qualify(policy.issuer, evidence.issuer);
-  const { serviceCapture, issuerCapture, checkedAtElapsedNs } = evidence;
+  const { serviceCapture, issuerCapture, comparisonCapture } = evidence;
   requireClock(
     policy.relation === "service-then-issuer"
       ? serviceCapture.latestElapsedNs <= issuerCapture.earliestElapsedNs
@@ -286,14 +330,14 @@ export function checkIssuerClocks(
     service,
     policy.service,
     serviceCapture,
-    checkedAtElapsedNs,
+    comparisonCapture,
     policy,
   );
   const issuerNow = projectToComparison(
     issuer,
     policy.issuer,
     issuerCapture,
-    checkedAtElapsedNs,
+    comparisonCapture,
     policy,
   );
   requireClock(overlaps(serviceNow, issuerNow));
