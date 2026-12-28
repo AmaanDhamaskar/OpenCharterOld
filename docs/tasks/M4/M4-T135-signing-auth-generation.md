@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T135-signing-auth-generation |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T109, T111, T132 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #516 at bb4d2fb. Hosted run 52243953372 passed. Independent review assigned. Verify 05500 controls and shared lock with T111 before the T137 race suite.
 
 - in_review — APPROVE. Hosted run 52243953372 passed. Round 1 approved. Shared Auth generation lock and per-company evidence verified. T137 covers independent connections.
+
+- done — PR #516 squash-merged at 8530f8a. Round 1 approved. Shared Auth generation lock and per-company evidence verified. T137 covers independent connections.
