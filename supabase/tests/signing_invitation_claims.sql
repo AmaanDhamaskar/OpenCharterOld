@@ -744,6 +744,16 @@ begin
 
   perform pg_temp.assert_signing_claim((select relrowsecurity and relforcerowsecurity from pg_catalog.pg_class
     where oid = table_name::regclass), 'closure RLS is enabled and forced');
+  perform pg_temp.assert_signing_claim((select count(*) = 4
+    and array_agg(p.polcmd::text order by p.polcmd) filter (
+      where p.polpermissive and p.polroles = array[0::oid]
+        and pg_get_expr(p.polqual, p.polrelid) is not distinct from
+          case when p.polcmd in ('d', 'r', 'w') then 'false' end
+        and pg_get_expr(p.polwithcheck, p.polrelid) is not distinct from
+          case when p.polcmd in ('a', 'w') then 'false' end
+    ) = array['a', 'd', 'r', 'w']
+    from pg_catalog.pg_policy as p where p.polrelid = table_name::regclass),
+    'closure policies explicitly deny all four operations');
   perform pg_temp.assert_signing_claim((select count(*) = 2 from pg_catalog.pg_trigger
     where tgrelid = table_name::regclass and tgenabled = 'A' and not tgisinternal and tgqual is null and tgnargs = 0
       and tgfoid = 'opencharter_private.reject_history_mutation()'::regprocedure

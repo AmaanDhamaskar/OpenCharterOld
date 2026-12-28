@@ -291,7 +291,7 @@ language plpgsql
 volatile
 security invoker
 set search_path = pg_catalog, pg_temp
-as $
+as $$
 begin
   if exists (
     select 1 from inserted_claims as a
@@ -304,7 +304,7 @@ begin
   end if;
   return null;
 end;
-$;
+$$;
 
 -- Owner-only T87 boundary. Issuance takes prepared inputs and always creates
 -- a fresh T34 row. There is no parameter for an existing issuance reference.
