@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T108-seal-qualification-evidence |
 | Base | milestone/M4 |
 | Depends on | T24, T25, T37, T64, T103, T107 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #520 at 22fffac. Hosted run 52269516968 passed. Independent review assigned. Fix 1. Both native targets passed DER controls and CMS checks. Verify revised issuer ordering and time mapping.
 
 - in_review — APPROVE. Hosted run 52269516968 passed. Round 2 approved. Bounded report, exact DER and staged issuer ordering verified on both targets. Private activation remains gated.
+
+- done — PR #520 squash-merged at cd8470b. Round 2 approved. Bounded report, exact DER and staged issuer ordering verified on both targets. Private activation remains gated.
