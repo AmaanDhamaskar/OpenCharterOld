@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T126-signing-smtp-loopback |
 | Base | milestone/M4 |
 | Depends on | T98, T119, T125, T153 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Exercise T119, T152 and T153 on the isolated TLS peer.
 
 - todo — Verify T153 write ordering and TLS evidence on the actual isolated socket before envelope admission.
+
+- in_progress — Qualify the private mailer with an isolated loopback TLS peer, including the T153 socket write observation. No live delivery.
