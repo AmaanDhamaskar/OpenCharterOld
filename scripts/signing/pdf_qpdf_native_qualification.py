@@ -20,15 +20,18 @@ from pdf_inspector_pins import ARCHITECTURES, QPDF
 from pdf_inspector_qualification import (
     CURL, MIB, READELF, QualificationFailure, check_host, interrupted, require_bounded_curl, run,
 )
-from pdf_renderer_inputs import QPDF_APPIMAGE, QPDF_CLI, fetch, stage_ubuntu_notices
-from pdf_renderer_qpdf import EXECUTABLES, LIBRARIES, QPDF_LINK, BundleFailure, compare_bundle, retain_notices
+from pdf_qpdf_native_sandbox import SIGNALS, bind_readonly, disposable_sandbox
+from pdf_renderer_inputs import DEBIAN, QPDF_APPIMAGE, QPDF_CLI, fetch, stage_ubuntu_notices
+from pdf_renderer_qpdf import (
+    EXECUTABLES, LIBRARIES, QPDF_LINK, QPDF_TARGET, RELEASE_NOTICES,
+    BundleFailure, compare_bundle, retain_notices,
+)
 
 SOURCE = Path(__file__).resolve().parent
 RELEASE = "https://github.com/qpdf/qpdf/releases/download/v12.4.4"
 RECORD = "https://api.github.com/repos/qpdf/qpdf/releases/tags/v12.4.4"
 TARBALL = (19774164, "a01a144904e591f075ffb9e9e559efb52996279badd88ac46d662d3bbc5e36ef")
 COMPILER = Path("/usr/bin/g++-13")
-DOCKER = "/usr/bin/docker"
 ELF_MACHINE = {"x86_64": b"Advanced Micro Devices X86-64", "aarch64": b"AArch64"}
 LOADER = {"x86_64": "ld-linux-x86-64.so.2", "aarch64": "ld-linux-aarch64.so.1"}
 SYSTEM = {
@@ -105,9 +108,98 @@ def stage_headers(tarball, work):
     )
     return directory.parent
 
+BUNDLE_MEMBERS = (
+    {Path("bin") / name for name in EXECUTABLES}
+    | {Path("lib") / name for name in LIBRARIES}
+    | {QPDF_LINK}
+)
+APPIMAGE_MEMBERS = BUNDLE_MEMBERS | {Path("share/doc") / notice for notice in RELEASE_NOTICES}
+APPIMAGE_FAILURE = "Verified qpdf AppImage extraction failed."
+APPIMAGE_SCRATCH = "/tmp:rw,noexec,nosuid,nodev,size=64m,nr_inodes=4096,uid=65532,gid=65532,mode=0700"
+APPIMAGE_EXPORT = """
+/qpdf.AppImage --appimage-extract >/dev/null
+for directory in squashfs-root squashfs-root/usr squashfs-root/usr/bin squashfs-root/usr/lib \\
+    squashfs-root/usr/share squashfs-root/usr/share/doc squashfs-root/usr/share/doc/qpdf; do
+    test -d "$directory" && test ! -L "$directory" || exit 1
+done
+cd squashfs-root/usr
+exec /usr/bin/tar --format=ustar --no-recursion --hard-dereference -cf - -- "$@"
+"""
+
+
+def appimage_options(appimage):
+    return [
+        "--workdir", "/tmp", "--tmpfs", APPIMAGE_SCRATCH, "--env", "HOME=/tmp", "--env", "TMPDIR=/tmp",
+        *bind_readonly(appimage, "/qpdf.AppImage"),
+    ]
+
+
+def check_appimage_sandbox(sandbox, work):
+    fixture = work / "appimage-control"
+    fixture.write_bytes(b"synthetic\n")
+    fixture.chmod(0o444)
+    log = work / "appimage-control.log"
+    command = [
+        "/bin/sh", "-ec", """
+            test "$(cat /qpdf.AppImage)" = synthetic
+            test ! -e "$1"
+            test "$(stat -f -c %T .)" = tmpfs
+            if (printf x > /qpdf.AppImage) 2>/dev/null; then exit 1; fi
+            if (printf x > /outside-scratch) 2>/dev/null; then exit 1; fi
+            printf private > control
+            test "$(cat control)" = private
+        """, "appimage-control", str(fixture),
+    ]
+    failure = "Native qpdf AppImage isolation control failed."
+    require(sandbox.execute("isolation", command, log, failure, options=appimage_options(fixture)) == 0, failure)
+
+
+def read_appimage_members(export, upstream):
+    failure = "Unexpected qpdf AppImage export inventory."
+    seen = set()
+    upstream.mkdir()
+    with tarfile.open(export, "r:") as archive:
+        for entry in archive:
+            member = Path(entry.name)
+            require(entry.name == member.as_posix() and member in APPIMAGE_MEMBERS and member not in seen, failure)
+            seen.add(member)
+            target = upstream / member
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if member == QPDF_LINK:
+                require(entry.issym() and entry.size == 0 and entry.linkname == QPDF_TARGET.as_posix(), failure)
+                target.symlink_to(QPDF_TARGET)
+            else:
+                limit = 32 * MIB if member in BUNDLE_MEMBERS else MIB
+                require(entry.isreg() and 0 < entry.size <= limit, failure)
+                with archive.extractfile(entry) as reader, target.open("wb") as output:
+                    shutil.copyfileobj(reader, output, length=65536)
+    require(seen == APPIMAGE_MEMBERS, failure)
+
+
+def extract_appimage(appimage, work, architecture):
+    revision, size, checksum = DEBIAN[architecture]
+    base = work / "appimage-base.tar.gz"
+    fetch(
+        "https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts/"
+        f"{revision}/trixie/slim/oci/blobs/rootfs.tar.gz", base, size, checksum,
+    )
+    appimage.chmod(0o555)
+    export = work / "appimage-members.tar"
+    with disposable_sandbox(work, base) as sandbox:
+        check_appimage_sandbox(sandbox, work)
+        command = ["/bin/sh", "-ec", APPIMAGE_EXPORT, "appimage-export", *sorted(APPIMAGE_MEMBERS)]
+        require(sandbox.execute(
+            "extract", command, export, APPIMAGE_FAILURE, options=appimage_options(appimage),
+            seconds=30, file_limit=68 * MIB,
+        ) == 0, APPIMAGE_FAILURE)
+    upstream = work / "appimage-members"
+    read_appimage_members(export, upstream)
+    print("Native qpdf AppImage extraction and filesystem isolation controls passed.")
+    return upstream
+
+
 def stage_bundle(archive, appimage, work, architecture):
-    expected = {f"bin/{name}" for name in EXECUTABLES} | {f"lib/{name}" for name in LIBRARIES}
-    expected.add(QPDF_LINK.as_posix())
+    expected = {member.as_posix() for member in BUNDLE_MEMBERS}
     with zipfile.ZipFile(archive) as source:
         entries = source.infolist()
         names = {member.filename for member in entries}
@@ -118,11 +210,7 @@ def stage_bundle(archive, appimage, work, architecture):
         )
     bundle = work / "qpdf"
     run(["/usr/bin/unzip", "-q", archive, "-d", bundle], work, "Verified qpdf ZIP extraction failed.")
-    appimage.chmod(0o500)
-    extracted = work / "appimage"
-    extracted.mkdir()
-    run([appimage, "--appimage-extract"], extracted, "Verified qpdf AppImage extraction failed.", seconds=30)
-    upstream = extracted / "squashfs-root/usr"
+    upstream = extract_appimage(appimage, work, architecture)
     try:
         compare_bundle(upstream, bundle=bundle)
         retain_notices(upstream, notices=work / "upstream-notices")
@@ -242,45 +330,30 @@ def stage_runtime(work, architecture, libraries, headers):
     executable.chmod(0o555)
     return runtime, executable
 
-def docker_check(work, image, tag, expected, *, control=None, mount=None, library_path="/runtime"):
-    name = f"{work.name}-{tag}"
-    command = [
-        "/usr/bin/prlimit", "--fsize=16384:16384", "--", DOCKER, "run", "--rm", "--name", name, "--pull=never",
-        "--log-driver", "none", "--network", "none", "--ipc", "none", "--cgroupns", "private",
-        "--read-only", "--user", "65532:65532", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-        "--pids-limit", "16", "--memory", "128m", "--memory-swap", "128m", "--cpus", "1",
-        "--ulimit", "cpu=5:5", "--ulimit", "fsize=16384:16384", "--ulimit", "nofile=32:32",
-        "--ulimit", "core=0:0", "--env", f"LD_LIBRARY_PATH={library_path}", "--env", "LC_ALL=C",
-    ]
+def docker_check(sandbox, role, expected, *, control=None, mount=None, library_path="/runtime"):
+    options = ["--env", f"LD_LIBRARY_PATH={library_path}"]
     if mount:
-        command.extend(["--mount", f"type=bind,src={mount[0]},dst={mount[1]},readonly"])
-    command.extend([image, "/probe"])
+        options.extend(bind_readonly(*mount))
+    command = ["/probe"]
     if control:
         command.append(control)
-    log = work / "runtime.log"
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(work), "LC_ALL": "C"}
-    try:
-        with log.open("wb") as output:
-            result = subprocess.run(
-                command, cwd=work, env=env, stdin=subprocess.DEVNULL,
-                stdout=output, stderr=subprocess.STDOUT, timeout=25, check=False,
-            )
-        output = log.read_bytes()
-        if expected is None:
-            require(
-                result.returncode == 127 and b"error while loading shared libraries: libqpdf.so.30:" in output,
-                "Native qpdf missing-library control failed.",
-            )
-        elif (result.returncode, output) != expected:
-            if tag == "API" and result.returncode == 1 and re.fullmatch(
-                rb"Native qpdf probe failed \((?:identity|loaded objects|xref comparison|structure|"
+    log = sandbox.work / "runtime.log"
+    failure = f"Native qpdf {role} control failed."
+    code = sandbox.execute(role, command, log, failure, options=options, include_stderr=True)
+    output = log.read_bytes()
+    if expected is None:
+        require(
+            code == 127 and b"error while loading shared libraries: libqpdf.so.30:" in output,
+            "Native qpdf missing-library control failed.",
+        )
+    elif (code, output) != expected:
+        if role == "API" and code == 1 and re.fullmatch(
+            rb"Native qpdf probe failed \((?:identity|loaded objects|xref comparison|structure|"
                 rb"stream comparison|syntax|warning control|recovery control|unexpected error)\)\.\n", output,
-            ):
-                raise QualificationFailure(output.decode("ascii").strip())
-            raise QualificationFailure(f"Native qpdf {tag} control failed.")
-    finally:
-        run([DOCKER, "rm", "-f", name], work, "Native qpdf sandbox cleanup failed.",
-            offline=False, seconds=10, expected=(0, 1))
+        ):
+            raise QualificationFailure(output.decode("ascii").strip())
+        raise QualificationFailure(failure)
+
 
 def exercise(work, runtime, executable):
     # The imported temporary filesystem contains only the verified runtime and the compiled probe.
@@ -288,16 +361,11 @@ def exercise(work, runtime, executable):
     with tarfile.open(archive, "w") as image_files:
         image_files.add(runtime, arcname="runtime")
         image_files.add(executable, arcname="probe")
-    image = run(
-        [DOCKER, "import", archive], work, "Native qpdf sandbox image import failed.",
-        offline=False, seconds=60, capture=True,
-    ).strip().decode("ascii")
-    require(re.fullmatch(r"sha256:[0-9a-f]{64}", image), "Unexpected native qpdf sandbox image identity.")
     success = b"Native qpdf 12.4.4 public API controls passed.\n"
-    try:
-        docker_check(work, image, "API", (0, success))
-        docker_check(work, image, "version", (1, b"Native qpdf probe failed (identity).\n"), control="wrong-version")
-        docker_check(work, image, "xref", (1, b"Native qpdf probe failed (xref comparison).\n"), control="wrong-offset")
+    with disposable_sandbox(work, archive) as sandbox:
+        docker_check(sandbox, "API", (0, success))
+        docker_check(sandbox, "version", (1, b"Native qpdf probe failed (identity).\n"), control="wrong-version")
+        docker_check(sandbox, "xref", (1, b"Native qpdf probe failed (xref comparison).\n"), control="wrong-offset")
         with tempfile.TemporaryDirectory(dir=work) as other:
             altered = Path(other)
             altered.chmod(0o755)
@@ -305,16 +373,14 @@ def exercise(work, runtime, executable):
             shutil.copyfile(runtime / leaf, altered / leaf)
             (altered / leaf).chmod(0o444)
             docker_check(
-                work, image, "drift", (1, b"Native qpdf probe failed (loaded objects).\n"),
+                sandbox, "drift", (1, b"Native qpdf probe failed (loaded objects).\n"),
                 mount=(altered, "/alternate"), library_path="/alternate:/runtime",
             )
             (altered / leaf).unlink()
             for path in runtime.iterdir():
                 if path.name != leaf:
                     shutil.copy2(path, altered / path.name)
-            docker_check(work, image, "missing", None, mount=(altered, "/runtime"))
-    finally:
-        run([DOCKER, "image", "rm", image], work, "Native qpdf sandbox image cleanup failed.", offline=False)
+            docker_check(sandbox, "missing", None, mount=(altered, "/runtime"))
     print(success.decode().strip())
     print("Native qpdf version, xref, dependency drift, missing-library and fixed diagnostic controls passed.")
 
@@ -328,7 +394,7 @@ def main():
         parent = args.work_parent.resolve(strict=True)
         require(not parent.is_relative_to(SOURCE.parents[1]), "Native scratch must be outside the repository.")
         os.umask(0o077)
-        for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+        for number in SIGNALS:
             signal.signal(number, interrupted)
         with tempfile.TemporaryDirectory(prefix="opencharter-qpdf-", dir=parent) as path:
             work = Path(path)

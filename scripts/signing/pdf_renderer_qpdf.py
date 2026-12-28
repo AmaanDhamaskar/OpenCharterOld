@@ -28,6 +28,9 @@ LIBRARIES = (
 )
 QPDF_LINK = Path("lib/libqpdf.so.30")
 QPDF_TARGET = Path("libqpdf.so.30.4.4")
+RELEASE_NOTICES = tuple(
+    Path("qpdf") / name for name in ("LICENSE.txt", "README-notice.md", "Artistic-LICENSE.txt")
+)
 
 
 class BundleFailure(Exception):
@@ -61,8 +64,7 @@ def compare_bundle(upstream, *, bundle=BUNDLE):
 
 
 def retain_notices(upstream, *, notices=NOTICES):
-    paths = [Path("qpdf") / name for name in ("LICENSE.txt", "README-notice.md", "Artistic-LICENSE.txt")]
-    for relative in paths:
+    for relative in RELEASE_NOTICES:
         official = upstream / "share/doc" / relative
         if (
             official.is_symlink() or not official.is_file() or official.stat().st_size == 0

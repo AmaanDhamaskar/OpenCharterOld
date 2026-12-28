@@ -151,7 +151,18 @@ arm64. The companion AppImages are 9,988,600 and 9,701,896 bytes respectively.
 Staging checks the official release record and the artifact sizes and digests
 above, verifies the ZIP inventory and AppImage member equality, and matches
 the nine bundled native libraries to the signed-snapshot Ubuntu package ELF
-build IDs used in T74. The build checks the target, compiler version and
+build IDs used in T74. The unpacker runs in the T74 architecture-specific,
+digest-checked Debian trixie-slim base. The extraction tools are dash (BSD
+terms), GNU tar and GNU Coreutils (GPL-3.0-or-later), with file-level terms
+in the base's Debian package notices. The offline, read-only container
+receives the verified AppImage as its sole host mount and extracts into a
+private 64 MiB tmpfs limited to 4,096 inodes. The supervisor accepts a bounded
+export of the fixed ZIP comparison members and notice files. It validates
+member types, sizes and the SONAME link before running the T74 comparisons.
+A synthetic control checks that the container can write to scratch and cannot
+see the host copy of its input or write to the input mount or root.
+
+The build checks the target, compiler version and
 compiler-selected C++ runtime. It records the compiler and library SHA-256
 identities and installed system package versions. It verifies the ELF
 architecture, the `libqpdf.so.30` SONAME, the complete dependency closure, the
@@ -161,8 +172,14 @@ The qualification filesystem contains the probe executable and that verified
 library closure. Docker runs it without credentials or networking, as UID
 and GID 65532, on a read-only root with the default seccomp profile, dropped
 capabilities and bounded process, CPU, memory, output and wall time. The
-supervisor checks loaded object paths before PDF work, compares private
-diagnostics to fixed strings and removes the sandbox, image and scratch.
+supervisor checks loaded object paths before PDF work and compares private
+diagnostics to fixed strings. Each sandbox uses a unique image tag, an
+ownership label and fixed container names scoped to the run. The supervisor
+defers catchable runner signals during bounded resource creation and cleanup.
+It retries removals and checks the daemon for absence of the exact names and
+the owned image before success, including when import fails or is interrupted.
+CI exercises interrupted import, transient and persistent operational
+removal failures, and rejection of an invalid extraction export.
 The C++ probe constructs one small PDF in memory and checks classic xref
 offsets, an exact real string, byte names, page order, raw and Flate pipeline
 status and bytes, and parser callback bounds. A wrong-type access checks the

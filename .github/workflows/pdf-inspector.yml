@@ -106,5 +106,6 @@ jobs:
           CPYTHON: ${{ steps.python.outputs.python-path }}
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
-          env -i PATH=/usr/bin:/bin "$CPYTHON" -IB scripts/signing/pdf_qpdf_native_qualification.py \
+          env -i PATH=/usr/bin:/bin "$CPYTHON" -IB scripts/signing/pdf_qpdf_native_tests.py
+          exec env -i PATH=/usr/bin:/bin "$CPYTHON" -IB scripts/signing/pdf_qpdf_native_qualification.py \
             --work-parent "$RUNNER_TEMP" --expected-architecture "$ARCHITECTURE"
