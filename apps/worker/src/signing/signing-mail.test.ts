@@ -104,6 +104,70 @@ function classify(
   check(matched, "Unexpected SMTP disposition.");
 }
 
+function checkMalformedFields(
+  label: string,
+  fields: object,
+  denied: (input: object) => boolean,
+) {
+  let ranCallerCode = false;
+  const trap = () => {
+    ranCallerCode = true;
+    throw new Error("Unexpected caller code.");
+  };
+  const lengthGetter = Object.defineProperty(
+    { [Symbol.toPrimitive]: trap },
+    "length",
+    { get: trap },
+  );
+  const proxy = new Proxy(
+    {},
+    {
+      get: trap,
+      getOwnPropertyDescriptor: trap,
+      getPrototypeOf: trap,
+      has: trap,
+      ownKeys: trap,
+    },
+  );
+  const revoked = Proxy.revocable({}, {});
+  revoked.revoke();
+  const primitives = [undefined, null, false, 1, 1n, "wrong type", Symbol()];
+
+  for (const [key, original] of Object.entries(fields)) {
+    const checkDenial = (property: PropertyDescriptor) => {
+      const input = Array.isArray(fields) ? [...fields] : { ...fields };
+      Object.defineProperty(input, key, { ...property, enumerable: true });
+      let wasDenied: boolean;
+      try {
+        wasDenied = denied(input);
+      } catch {
+        throw new Error(`Boundary threw at ${label}.${key}.`);
+      }
+      check(!ranCallerCode, `Invoked caller code at ${label}.${key}.`);
+      check(wasDenied, `Accepted malformed input at ${label}.${key}.`);
+    };
+
+    checkDenial({ get: trap });
+    for (const value of [lengthGetter, proxy, revoked.proxy]) {
+      checkDenial({ value });
+    }
+    for (const value of primitives) {
+      if (value === null || typeof value !== typeof original) {
+        checkDenial({ value });
+      }
+    }
+    if (typeof original === "number") {
+      const outsideIntegerBounds = [-1, 1.5, Infinity, NaN, 2 ** 53];
+      for (const value of outsideIntegerBounds) {
+        checkDenial({ value });
+      }
+    }
+    if (typeof original === "string") {
+      checkDenial({ value: "A".repeat(8193) });
+    }
+  }
+}
+
 describe("private signing mail", () => {
   const invitations = [
     ["sign", "s", "OpenCharter signing invitation"],
@@ -403,6 +467,54 @@ describe("private signing mail", () => {
     ]) {
       classify(prepared, "unknown", { ...ordinary, ...extra });
     }
+  });
+
+  it("denies malformed fields throughout the dispatch and custody", () => {
+    const { snapshot, material } = fixture("final-confirmation");
+    check(
+      !!prepare(snapshot, material),
+      "Final-confirmation fixture did not prepare.",
+    );
+    checkMalformedFields("snapshot", snapshot, (input) => {
+      return prepareSigningMail(input, material) === undefined;
+    });
+    checkMalformedFields("scope", snapshot.scope, (input) => {
+      const changed = { ...snapshot, scope: input };
+      return prepareSigningMail(changed, material) === undefined;
+    });
+    checkMalformedFields("custody", material, (input) => {
+      return prepareSigningMail(snapshot, input) === undefined;
+    });
+  });
+
+  it("denies malformed fields throughout the SMTP callback", () => {
+    const { snapshot, material } = fixture();
+    const prepared = prepare(snapshot, material);
+    if (!prepared) throw new Error("Fixture did not prepare.");
+
+    const serverMessageId = "<fixture-id@fixture.prod.outlook.com>";
+    const info = {
+      ...reply("250 2.0.0 OK " + serverMessageId),
+      ehlo: ["ENHANCEDSTATUSCODES"],
+      serverMessageId,
+    };
+    classify(prepared, "accepted", info);
+    const unknown = (input: unknown) =>
+      prepared.classify(null, input) === "unknown";
+
+    checkMalformedFields("callback", info, unknown);
+    checkMalformedFields("envelope", info.envelope, (envelope) =>
+      unknown({ ...info, envelope }),
+    );
+    checkMalformedFields("envelope.to", info.envelope.to, (to) =>
+      unknown({ ...info, envelope: { ...info.envelope, to } }),
+    );
+    checkMalformedFields("accepted", info.accepted, (accepted) =>
+      unknown({ ...info, accepted }),
+    );
+    checkMalformedFields("ehlo", info.ehlo, (ehlo) => {
+      return unknown({ ...info, ehlo });
+    });
   });
 
   it("refuses mutation, accessors, proxies and hidden fields", () => {

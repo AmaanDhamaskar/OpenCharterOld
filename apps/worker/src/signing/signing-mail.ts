@@ -3,22 +3,35 @@
 import { domainToASCII } from "node:url";
 import { types } from "node:util";
 import { z } from "zod";
-import { signingMailboxSchema } from "../../../../packages/signing/src/signing-mailbox.ts";
+import {
+  maxSigningMailboxBytes,
+  signingMailboxSchema,
+} from "../../../../packages/signing/src/signing-mailbox.ts";
 
 const dispatchLimitMs = 30_000;
 const invitationLimitMs = 24 * 60 * 60 * 1000;
 const codeLimitMs = 10 * 60 * 1000;
+const timeLimitMs = 8_640_000_000_000_000;
+const idLength = 36;
+const originLimit = 300;
+const messageIdLimit = 291;
+const credentialLimit = 329;
+const responseLimit = 8192;
+const smtpLineLimit = 510;
+const ehloLimit = 128;
+const mailKinds = ["invitation", "code"] as const;
+const mailPurposes = ["sign", "view", "final-confirmation"] as const;
 const loopbackHosts = new Set(["127.0.0.1", "[::1]", "localhost"]);
 const dnsLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const canonical32 = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 
 const id = z
   .string()
-  .length(36)
+  .length(idLength)
   .regex(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
-const time = z.int().nonnegative().max(8_640_000_000_000_000);
-const kind = z.enum(["invitation", "code"]);
-const purpose = z.enum(["sign", "view", "final-confirmation"]);
+const time = z.int().nonnegative().max(timeLimitMs);
+const kind = z.enum(mailKinds);
+const purpose = z.enum(mailPurposes);
 const scope = z.strictObject({
   companyId: id,
   envelopeId: id,
@@ -39,10 +52,10 @@ const dispatch = z.strictObject({
   kind,
   scope,
   keyVersion: z.int().positive(),
-  origin: z.string().max(300),
+  origin: z.string().max(originLimit),
   sender: mailbox,
   reviewedRecipient: mailbox,
-  messageId: z.string().max(291),
+  messageId: z.string().max(messageIdLimit),
   issuedAt: time,
   checkedAt: time,
   expiresAt: time,
@@ -58,13 +71,12 @@ const custody = z.strictObject({
   claimFence: z.int().positive(),
   generation: z.int().positive(),
   kind,
-  value: z.string().max(329),
+  value: z.string().max(credentialLimit),
 });
 
-const ehloLimit = 128;
 const ehloLine = z
   .string()
-  .max(510)
+  .max(smtpLineLimit)
   .regex(/^[!-~](?:[ -~]*[!-~])?$/);
 const enhancedSuccess = /^(2\.(?:0|[1-9]\d{0,2})\.(?:0|[1-9]\d{0,2}))(?: |$)/;
 const outlookMessageId = /^250 2\.0\.0 OK (<[^<>\s]+\.prod\.outlook\.com>)/i;
@@ -75,28 +87,23 @@ const smtpEnvelope = z.strictObject({
 const smtpResult = z.strictObject({
   accepted: z.tuple([mailbox]),
   rejected: z.tuple([]),
-  response: z.string().max(8192),
+  response: z.string().max(responseLimit),
   envelope: smtpEnvelope,
-  messageId: z.string().max(291),
+  messageId: z.string().max(messageIdLimit),
   envelopeTime: z.int().nonnegative(),
   messageTime: z.int().nonnegative(),
   messageSize: z.int().positive(),
   ehlo: z.array(ehloLine).min(1).max(ehloLimit).optional(),
   serverMessageId: z
     .string()
-    .max(510)
+    .max(smtpLineLimit)
     .regex(/^<[^<>@\s]+@[^<>@\s]+>$/)
     .optional(),
 });
 
-const dispatchFields = Object.keys(dispatch.shape);
-const scopeFields = Object.keys(scope.shape);
-const custodyFields = Object.keys(custody.shape);
-const resultFields = Object.keys(smtpResult.shape);
-const envelopeFields = Object.keys(smtpEnvelope.shape);
-
 type Dispatch = z.infer<typeof dispatch>;
 type MailOutcome = "accepted" | "unknown";
+type InputReader = (input: unknown) => unknown;
 
 function ownValue(input: object, key: string) {
   const property = Object.getOwnPropertyDescriptor(input, key);
@@ -105,7 +112,11 @@ function ownValue(input: object, key: string) {
     : undefined;
 }
 
-function readRecord(input: unknown, allowed: readonly string[]) {
+// Only bounded primitives and fresh, closed containers reach the schemas.
+function readRecord(
+  input: unknown,
+  fields: Readonly<Record<string, InputReader>>,
+) {
   if (input === null || typeof input !== "object" || types.isProxy(input)) {
     return undefined;
   }
@@ -113,11 +124,12 @@ function readRecord(input: unknown, allowed: readonly string[]) {
   if (prototype !== null && prototype !== Object.prototype) return undefined;
 
   const keys = Reflect.ownKeys(input);
-  if (keys.length > allowed.length) return undefined;
   const record: Record<string, unknown> = Object.create(null);
   for (const key of keys) {
-    if (typeof key !== "string" || !allowed.includes(key)) return undefined;
-    const value = ownValue(input, key);
+    if (typeof key !== "string" || !Object.hasOwn(fields, key)) {
+      return undefined;
+    }
+    const value = fields[key](ownValue(input, key));
     if (value === undefined) return undefined;
     record[key] = value;
   }
@@ -165,26 +177,120 @@ function matchesInvitation(value: string, data: Dispatch) {
   );
 }
 
-function readStringArray(value: unknown, limit: number) {
+function readStringArray(
+  value: unknown,
+  readEntry: (input: unknown) => string | undefined,
+  minLength: number,
+  maxLength: number,
+) {
   if (
     typeof value !== "object" ||
     value === null ||
     types.isProxy(value) ||
     !Array.isArray(value) ||
     Object.getPrototypeOf(value) !== Array.prototype ||
-    value.length > limit ||
+    value.length < minLength ||
+    value.length > maxLength ||
     Reflect.ownKeys(value).length !== value.length + 1
   ) {
     return undefined;
   }
   const array: string[] = [];
   for (let index = 0; index < value.length; index++) {
-    const entry = ownValue(value, String(index));
-    if (typeof entry !== "string") return undefined;
+    const entry = readEntry(ownValue(value, String(index)));
+    if (entry === undefined) return undefined;
     array.push(entry);
   }
   return array;
 }
+
+function readString(maxLength: number, minLength = 0) {
+  return (input: unknown) =>
+    typeof input === "string" &&
+    input.length >= minLength &&
+    input.length <= maxLength
+      ? input
+      : undefined;
+}
+
+function readInteger(min: number, max = Number.MAX_SAFE_INTEGER) {
+  return (input: unknown) =>
+    typeof input === "number" &&
+    Number.isSafeInteger(input) &&
+    input >= min &&
+    input <= max
+      ? input
+      : undefined;
+}
+
+function readEnum(values: readonly string[]) {
+  return (input: unknown) =>
+    typeof input === "string" && values.includes(input) ? input : undefined;
+}
+
+const readId = readString(idLength, idLength);
+const readTime = readInteger(0, timeLimitMs);
+const readKind = readEnum(mailKinds);
+const readMailbox = readString(maxSigningMailboxBytes);
+const readMessageId = readString(messageIdLimit);
+const readEhloLine = readString(smtpLineLimit, 1);
+const readOneMailbox = (input: unknown) =>
+  readStringArray(input, readMailbox, 1, 1);
+
+const scopeFields = {
+  companyId: readId,
+  envelopeId: readId,
+  reviewRevisionId: readId,
+  assignmentId: readId,
+  purpose: readEnum(mailPurposes),
+  attemptId: (input: unknown) => (input === null ? null : readId(input)),
+} satisfies Record<keyof typeof scope.shape, InputReader>;
+
+const custodyIdentityFields = {
+  dispatchId: readId,
+  credentialId: readId,
+  claimFence: readInteger(1),
+  generation: readInteger(1),
+  kind: readKind,
+};
+const dispatchFields = {
+  ...custodyIdentityFields,
+  scope: (input: unknown) => readRecord(input, scopeFields),
+  keyVersion: readInteger(1),
+  origin: readString(originLimit),
+  sender: readMailbox,
+  reviewedRecipient: readMailbox,
+  messageId: readMessageId,
+  issuedAt: readTime,
+  checkedAt: readTime,
+  expiresAt: readTime,
+  authorityEndsAt: readTime,
+  leaseEndsAt: readTime,
+  sendBy: readTime,
+  elapsedUpperBoundMs: readTime,
+  transportBudgetMs: readInteger(1, dispatchLimitMs),
+} satisfies Record<keyof typeof dispatch.shape, InputReader>;
+const custodyFields = {
+  ...custodyIdentityFields,
+  value: readString(credentialLimit),
+} satisfies Record<keyof typeof custody.shape, InputReader>;
+
+const envelopeFields = {
+  from: readMailbox,
+  to: readOneMailbox,
+} satisfies Record<keyof typeof smtpEnvelope.shape, InputReader>;
+const resultFields = {
+  accepted: readOneMailbox,
+  rejected: (input: unknown) => readStringArray(input, readMailbox, 0, 0),
+  response: readString(responseLimit),
+  envelope: (input: unknown) => readRecord(input, envelopeFields),
+  messageId: readMessageId,
+  envelopeTime: readInteger(0),
+  messageTime: readInteger(0),
+  messageSize: readInteger(1),
+  ehlo: (input: unknown) => readStringArray(input, readEhloLine, 1, ehloLimit),
+  serverMessageId: readString(smtpLineLimit, 1),
+} satisfies Record<keyof typeof smtpResult.shape, InputReader>;
 
 function isFinalAcceptance(reply: string, ehlo: readonly string[] | undefined) {
   const requiresStatus = ehlo?.some((line) =>
@@ -195,7 +301,7 @@ function isFinalAcceptance(reply: string, ehlo: readonly string[] | undefined) {
   for (const [index, line] of lines.entries()) {
     const final = index === lines.length - 1;
     const format = final ? /^250(?: [ -~]+)?$/ : /^250-[ -~]*$/;
-    if (line.length > 510 || !format.test(line)) return false;
+    if (line.length > smtpLineLimit || !format.test(line)) return false;
 
     const text = line.slice(4).trimStart();
     const status = enhancedSuccess.exec(text)?.[1];
@@ -214,50 +320,41 @@ function createClassifier(
 ) {
   return (error: unknown, info: unknown): MailOutcome => {
     if (error !== null) return "unknown";
-    const result = readRecord(info, resultFields);
-    // Keep non-string values out of Zod's checked response field.
-    if (!result || typeof result.response !== "string") return "unknown";
-    const envelope = readRecord(result.envelope, envelopeFields);
-    if (!envelope) return "unknown";
+    try {
+      const result = readRecord(info, resultFields);
+      if (!result) return "unknown";
 
-    // An accepted single recipient cannot produce rejectedErrors.
-    // Keep malformed EHLO evidence distinct from an absent field.
-    const parsed = smtpResult.safeParse({
-      ...result,
-      accepted: readStringArray(result.accepted, 1),
-      rejected: readStringArray(result.rejected, 0),
-      envelope: { ...envelope, to: readStringArray(envelope.to, 1) },
-      ehlo:
-        "ehlo" in result
-          ? (readStringArray(result.ehlo, ehloLimit) ?? null)
-          : undefined,
-    });
-    if (!parsed.success) return "unknown";
-    const observed = parsed.data;
-    if (!isFinalAcceptance(observed.response, observed.ehlo)) return "unknown";
+      // An accepted single recipient cannot produce rejectedErrors.
+      const parsed = smtpResult.safeParse(result);
+      if (!parsed.success) return "unknown";
+      const observed = parsed.data;
+      if (!isFinalAcceptance(observed.response, observed.ehlo)) {
+        return "unknown";
+      }
 
-    // Only the pin's Outlook projection is verifiable from the reply alone.
-    // Its SES projection requires the connection hostname.
-    const serverId = outlookMessageId.exec(observed.response.trim())?.[1];
-    return observed.messageId === messageId &&
-      observed.envelope.from === sender &&
-      observed.envelope.to[0] === recipient &&
-      observed.accepted[0] === recipient &&
-      observed.serverMessageId === serverId
-      ? "accepted"
-      : "unknown";
+      // Only the pin's Outlook projection is verifiable from the reply alone.
+      // Its SES projection requires the connection hostname.
+      const serverId = outlookMessageId.exec(observed.response.trim())?.[1];
+      return observed.messageId === messageId &&
+        observed.envelope.from === sender &&
+        observed.envelope.to[0] === recipient &&
+        observed.accepted[0] === recipient &&
+        observed.serverMessageId === serverId
+        ? "accepted"
+        : "unknown";
+    } catch {
+      return "unknown";
+    }
   };
 }
 
-/** Use only a current, committed T98 dispatch snapshot and its exact private custody. */
-export function prepareSigningMail(snapshot: unknown, material: unknown) {
+function buildSigningMail(snapshot: unknown, material: unknown) {
   const record = readRecord(snapshot, dispatchFields);
-  if (!record) return undefined;
-  const parsed = dispatch.safeParse({
-    ...record,
-    scope: readRecord(record.scope, scopeFields),
-  });
-  const held = custody.safeParse(readRecord(material, custodyFields));
+  const heldRecord = readRecord(material, custodyFields);
+  if (!record || !heldRecord) return undefined;
+
+  const parsed = dispatch.safeParse(record);
+  const held = custody.safeParse(heldRecord);
   if (!parsed.success || !held.success) return undefined;
 
   const data = parsed.data;
@@ -319,4 +416,13 @@ export function prepareSigningMail(snapshot: unknown, material: unknown) {
     }),
     classify: createClassifier(sender, recipient, messageId),
   });
+}
+
+/** Use only a current, committed T98 dispatch snapshot and its exact private custody. */
+export function prepareSigningMail(snapshot: unknown, material: unknown) {
+  try {
+    return buildSigningMail(snapshot, material);
+  } catch {
+    return undefined;
+  }
 }

@@ -52,6 +52,12 @@ custom headers, attachments, HTML, document or company details or query
 parameters. Preparation returns `undefined` on denial. Keep the message in
 the original private invocation and discard it after use or cancellation.
 
+Both boundaries inspect only enumerable own data properties of closed records
+and arrays. They reject accessors and proxies without reading their values or
+running traps. They check primitive types and bounds before passing the copied
+inputs to Zod. Malformed inputs and exceptions yield only the boundary's fixed
+result: `undefined` for preparation or `unknown` for classification.
+
 ## Interpreting the SMTP result
 
 Pass the exact successful callback or fulfilled promise result from the
