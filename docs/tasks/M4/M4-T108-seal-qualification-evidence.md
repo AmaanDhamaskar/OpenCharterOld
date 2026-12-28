@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at d9ba912. Fix 1. Address both review findings and independently assert the certificate-set and report commitments. Keep the private qualification builder offline.
 
 - in_review — PR #520 at 22fffac. Hosted run 52269516968 passed. Independent review assigned. Fix 1. Both native targets passed DER controls and CMS checks. Verify revised issuer ordering and time mapping.
+
+- in_review — APPROVE. Hosted run 52269516968 passed. Round 2 approved. Bounded report, exact DER and staged issuer ordering verified on both targets. Private activation remains gated.
