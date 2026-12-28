@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T138-qpdf-native-probe |
 | Base | milestone/M4 |
 | Depends on | T73, T74, T75, T82, T114, T131 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Prove direct qpdf linkage in both native jobs using only bounded synthetic cases. Retain all staging denials.
 
 - in_review — PR #518 at 3b9bb7d. Hosted run 52250843375 passed. Independent review assigned. Both native C++ probes passed after an arm64 cleanup retry. Recheck sandbox cleanup.
+
+- changes_requested — Round 1 on PR #518. Bound and confirm disposable resource cleanup and isolate the AppImage unpacker from host files.
