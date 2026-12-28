@@ -1,9 +1,12 @@
 # 0057 Draw and verify static signing field marks
 
-- Status: proposed
-- Date: 2026-12-28
-- Task: [M4-T86](../tasks/M4/M4-T86-pdf-mark-profile.md)
-- Requirements: [SIG-1, SIG-3, SIG-5 and SIG-6](../PRODUCT.md#8-signing-and-sending)
+| Field | Value |
+| --- | --- |
+| Status | accepted |
+| Date | 2026-12-28 |
+| Decided by | Orchestrator after [M4-T86 review](../reviews/tasks/M4-T86.md) |
+| Task | [M4-T86](../tasks/M4/M4-T86-pdf-mark-profile.md) |
+| Requirements | [SIG-1, SIG-3, SIG-5 and SIG-6](../PRODUCT.md#8-signing-and-sending) |
 
 ## Context
 
