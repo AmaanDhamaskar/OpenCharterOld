@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T155-signing-guest-proofs |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T35, T36, T88, T109, T118, T120 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Implement worker proofs separately from broker admission and durable flow transitions.
 
 - in_progress — Bind the pending worker proof set to its exact tab, stage and command, including the retained continuation verifier.
+
+- in_review — PR #547 at ce94d16. Hosted run 52384649629 passed. Independent review assigned. Round 1 verifies the worker proof checks, command rotations and retained issuance continuation against T120.
