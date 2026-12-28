@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T122-signing-login-acl |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T102, T109 |
@@ -69,3 +69,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 4 on PR #521. The relation-kind filters omit TOAST ACLs from the universal inventory.
 
 - changes_requested — Rewritten task fix 1 assigned at 3d02422. Inspect every non-null relation and column ACL without a relkind filter. Test TOAST permission metadata only on the synthetic table in the disposable rollback fixture.
+
+- in_review — PR #521 at 8fb550d. Hosted run 52296868991 passed. Independent review assigned. Rewritten scope, fix 1. Recheck all relation and column ACLs including TOAST. PDFBox download retry passed.
