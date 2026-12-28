@@ -614,6 +614,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T137](M4/M4-T137-signing-member-lock-races.md) | Race member eligibility against profile changes and sign-out | in_review | `task/M4-T137-signing-member-lock-races` | 0 | PR #519 at 99458d5. Hosted run 52262005128 passed. Independent review assigned. The new isolated race suite passed. Verify the T135 and T111 lock composition and timing evidence. |
 | [M4-T138](M4/M4-T138-qpdf-native-probe.md) | Prove the pinned qpdf public C++ API on both native targets | in_review | `task/M4-T138-qpdf-native-probe` | 2 | PR #518 at 1c49ad0. Hosted run 52262874141 passed. Independent review assigned. Fix 2. Both architectures passed including three arm64 runs. Independently verify daemon cleanup, isolation and native results. |
 | [M4-T139](M4/M4-T139-pdf-independent-preflight.md) | Run standard PDF layout checks without the synthetic wheelhouse | todo | `task/M4-T139-pdf-independent-preflight` | 0 | Reuse the serialized checks without loading the affected synthetic Python dependencies. |
+| [M4-T140](M4/M4-T140-decode-seal-qualification.md) | Verify native qualification reports before comparing staged seal evidence | todo | `task/M4-T140-decode-seal-qualification` | 0 | Connect the private native report to the owner and issuer process checks. Keep revocation evidence separate. |
+| [M4-T141](M4/M4-T141-signing-invitation-eligibility.md) | Share the locked initial invitation eligibility check | todo | `task/M4-T141-signing-invitation-eligibility` | 0 | Share the checks across T129 and T142. Keep the race coverage current. |
+| [M4-T142](M4/M4-T142-signing-invitation-closure.md) | Close an initial invitation claim when its credential commits | todo | `task/M4-T142-signing-invitation-closure` | 0 | Close the T129 preparation path atomically. Activation still requires the private service and audit transaction. |
 
 ## Local verification environment
 
