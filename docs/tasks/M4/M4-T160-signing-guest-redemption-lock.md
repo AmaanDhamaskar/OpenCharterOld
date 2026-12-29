@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T160-signing-guest-redemption-lock |
 | Base | milestone/M4 |
 | Depends on | T34, T42, T51, T77, T87, T88, T95, T98, T118, T120, T124, T141, T142, T147, T148, T155, T156 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #551 at 0a5b201. Hosted run 52412474219 passed. Independent review assigned. Round 2 checks assignment lock order and concurrent changes during redemption.
 
 - in_review — APPROVE. Hosted run 52412474219 passed. Round 2 approved. Rechecked exact initial dispatch and guest start with assignment lock and isolated two-session tests.
+
+- done — PR #551 squash-merged at ed23b92. Round 2 approved. Rechecked exact initial dispatch and guest start with assignment lock and isolated two-session tests.
