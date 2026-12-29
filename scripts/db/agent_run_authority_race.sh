@@ -65,6 +65,10 @@ contender_pid=''
 cleanup() {
   local status=$?
   exec 3>&-
+  if [[ -n "${guest_proof_pid:-}" ]]; then
+    kill "$guest_proof_pid" 2>/dev/null || true
+    wait "$guest_proof_pid" 2>/dev/null || true
+  fi
   if [[ -s "$work/container-id" ]]; then container=$(<"$work/container-id"); fi
   if [[ -n "$container" ]] && ! timeout --kill-after=2s 15s "${local_docker[@]}" rm --force --volumes "$container" >/dev/null 2>&1; then
     echo 'Could not remove the disposable agent run test container.' >&2

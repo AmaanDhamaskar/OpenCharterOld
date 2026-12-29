@@ -86,9 +86,27 @@ with a writer and waiter still active. A rollback-only cleanup role can lock
 one company and retire its expired pending rows without assigned-state,
 admission or code-work access.
 
-These privileged connections exercise the storage commands, clock and
-transaction visibility. The authenticated broker, T155 worker proofs, and
-non-bypass database role still require qualification before activation.
+The same hosted check issues real T155 proofs with a fresh synthetic key in a
+bounded Node 24 process. Two signer tabs contend for their company's final
+slot while a viewer tab commits for an independent company. At the retained
+limit, another worker-issued start waits for retirement and sees the
+committed batch. The harness reloads the exact durable projection from the
+database while holding the company and start locks. The worker checks the
+committed redeem and logout proofs and rejects crossed flows and tabs,
+swapped verifiers, stale key generations and the exclusive expiry boundary.
+The losing flow has no durable row. The pending continue proof cannot stand
+in for redeem, and continuation still requires a committed successor.
+
+The fixture exchanges fixture coordinates, durable projections and fixed
+results over bounded local pipes. The key and bearer proofs stay in the helper
+process. The privileged database connections verify storage and transaction
+visibility.
+Activation still requires the qualified non-bypass worker role, the direct
+driver and session checks, proof-key rotation and binding invalidation, locked
+redemption and continuation, and the authenticated browser and broker tests
+on both supported deployment paths. The fixture uses the existing worker
+configuration in process memory and adds no dependencies. The repository's
+AGPL-3.0-or-later licence applies.
 
 ## First code-entry assignment
 
