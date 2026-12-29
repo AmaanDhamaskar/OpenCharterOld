@@ -643,6 +643,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T166](M4/M4-T166-signing-guest-commands.md) | Validate pending guest requests and select the exact flow cookie | changes_requested | `task/M4-T166-signing-guest-commands` | 1 | Fix 1 assigned at 1d7f22f. Check duplicates separately from flow counts, isolate crossed-tab tests, update documentation and keep assertion failures data-free. |
 | [M4-T167](M4/M4-T167-signing-guest-start-response.md) | Project a committed guest start to its cookie and tab response | todo | `task/M4-T167-signing-guest-start-response` | 0 | Separate start response release from private storage and worker state. |
 | [M4-T168](M4/M4-T168-signing-neutral-shell.md) | Serve the neutral guest landing and clear the invitation fragment | todo | `task/M4-T168-signing-neutral-shell` | 0 | Test the isolated guest landing against synthetic HTTPS responses. |
+| [M4-T169](M4/M4-T169-signing-qpdf-resources.md) | Compare every native PDF resource declaration and page binding | todo | `task/M4-T169-signing-qpdf-resources` | 0 | Check original resources before stream agreement. |
+| [M4-T170](M4/M4-T170-signing-qpdf-streams.md) | Match native content order and all stream payloads to preflight | todo | `task/M4-T170-signing-qpdf-streams` | 0 | Include every declared image and ordered contents occurrence. |
+| [M4-T171](M4/M4-T171-signing-qpdf-syntax.md) | Qualify bounded native page syntax against the independent inspector | todo | `task/M4-T171-signing-qpdf-syntax` | 0 | Finish native syntax qualification and document coverage before release integration. |
 
 ## Local verification environment
 
