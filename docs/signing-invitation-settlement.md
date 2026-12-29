@@ -37,9 +37,11 @@ observation. Unknown remains in the journal after late confirmation or
 definitive refusal. Once a conclusive observation exists, the routine
 rejects every later observation for that attempt. A late fact still
 belongs to its original invocation after revocation, expiry or
-replacement. Settlement changes only historical evidence and the journal
-head. Credential state, send admission and stage transitions require
-their own current authority. Relay acceptance proves only the relay
+replacement. Settlement appends historical evidence and advances the journal head.
+The existing envelope update trigger also refreshes `updated_at` when T10
+moves the head. Credential state, send admission and stage transitions
+require their own current authority. The first code has its own dispatch
+and transport history. [First-code settlement](signing-code-work.md#record-and-recover-first-code-transport-evidence) Relay acceptance proves only the relay
 handoff. Delivery, view and mailbox possession require independent
 evidence.
 
