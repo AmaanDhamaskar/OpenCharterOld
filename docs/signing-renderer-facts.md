@@ -299,14 +299,60 @@ crop near the coordinate limit and integer versus real zero controls. Record the
 compiler, target, rounding mode, contraction and evaluation settings and verify the
 emitted arithmetic for both builds.
 
-Transform and slice replay, clip and allocation checks against the live draw state,
-same-process descriptor and job provenance, grant freshness and native interoperability
-remain release gates. A checked frame confers no draw authority. The v1 frame cannot
-establish freshness for identical source and profile measurements across jobs.
-
 The internal helpers and synthetic tests use AGPL-3.0-or-later. They add no
 configuration, dependencies, bundled code or production call sites.
 [T94 frame](signing-inspector-handoff.md) · [T48 geometry](signing-pdf-geometry.md)
+
+### Draw window and transform replay
+
+[M4-T186](tasks/M4/M4-T186-renderer-draw-replay.md) adds the internal
+`checkPdfRendererDraw` comparison. It takes the original T61 admission, its checked
+review and cancellation signal, the supervisor's pinned renderer profile SHA-256 and
+a complete v1 facts frame. T128 captures the frame and binds each ordered slot to the
+admission's private source copy. T127 and T128 verify the counts, page identities,
+coordinates, source digests, flags, profile and budgets before the draw comparison reads
+any observations. The whole set returns either the detached frozen facts or the fixed
+`processing_unavailable` failure. Cancellation or a mismatch in the last page discards
+the complete comparison. The frame and immutable source snapshots remain reusable by
+their owners subject to the original admission and signal.
+
+The replay uses the signed Debian source ranges above for 144 DPI in both axes, zero
+slice offsets, zero additional rotation, the selected CropBox, top-down drawing and
+binary64 Splash coordinates. The CLI multiplies each checked crop extent by 144 and
+divides by 72 before the rotated slice is rounded up. Its dimensions must agree with the
+exact T48 calculation and limits. The slice advances in half-point steps from the upright
+corner. Each axis retains the source operation at its origin, including adding or
+subtracting positive zero. Gfx translates the resulting corner to the origin and scales
+the rotated axes by two. It derives its floating width and height from the resulting
+window, then Splash adds 0.5, truncates and applies its minimum of one pixel. The replay
+checks each window and matrix word, the pre-integer Splash dimensions and the planned
+integer slice and allocation dimensions. Signed zero is significant in the raw words.
+
+The replay denies an unexpected origin or any window that cuts the selected visible
+rectangle, even when the integer dimensions agree and a clip is present. For either
+exact T48 fractional padding or a binary overrun of a visible edge, the frame must
+supply a separate clip with the post-clamp CropBox's exact replayed words. A shifted
+clip or a different word in the same millionth is denied. For an unpadded window an
+explicit clip is optional and must still match word for word if supplied. This denies
+the stock CLI's unproven visibility for padded slices, including some exact half-point
+extents where the native slice endpoint rounds outward. An endpoint that rounds inward
+is denied even if the CLI and Splash agree on the integer count.
+
+The synthetic tests cover corner and axis selection at all four rotations, negative
+and translated coordinates, a clamped crop, fractional edges, signed zero, adjacent
+binary64 words and both sides of a pixel boundary. One comparison with an exact
+integer allocation records a noninteger Gfx width. The native interoperability and
+live preallocation tests below remain release gates, including separate clip application,
+the actual Splash matrix handoff, white edge handling, initial and resized bitmap failure,
+immutable same-process descriptor and job binding, stale grant rejection and cleanup
+of processes and scratch data. T187 measured the native dispatch and allocation sites on two
+synthetic profiles for both pinned architectures. Full native qualification must also verify
+the fixed opaque white RGB surface profile, including actual storage and raster bounds.
+The v1 frame carries no distinct per-job freshness value for identical measurements.
+The comparison provides no draw grant or production entry point. It introduces no
+settings or dependencies, and the original TypeScript and tests are AGPL-3.0-or-later.
+[T187 native probe](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/575) ·
+[Both native qualification jobs](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52532034767)
 
 ## Licences and distribution
 
