@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Compare exact draw window, visible clip and transform against T128 for every admitted page.
 
 - in_review — PR #577 at 70b95be. Hosted run 52539754199 passed. Independent review assigned. Review exact clip, matrix, window and allocation comparisons. CMS 52539754174 passed.
+
+- in_review — APPROVE. Round 1 on PR #577. Round 1 approved. All four rotations, clipping and allocation inputs checked over the complete set.
