@@ -13,9 +13,11 @@ coproc GUEST_PROOFS {
   exec timeout --kill-after=2s 55s env -u APP_SIGNING_GUEST_PROOF_KEY -u NODE_OPTIONS \
     node packages/signing/src/guest-proofs/start-race-fixture.ts 2>/dev/null
 }
-guest_proof_pid=$GUEST_PROOFS_PID
-guest_proof_read=${GUEST_PROOFS[0]}
-guest_proof_write=${GUEST_PROOFS[1]}
+guest_proof_pid=$!
+guest_proof_read=${GUEST_PROOFS[0]:-}
+guest_proof_write=${GUEST_PROOFS[1]:-}
+[[ -n "$guest_proof_read" && -n "$guest_proof_write" ]] ||
+  fail 'The worker guest start helper pipes were unavailable.'
 declare -A guest_worker_company guest_worker_family guest_worker_flow guest_worker_projection
 
 issue_worker_guest_start() {
@@ -70,6 +72,9 @@ verify_worker_guest_start() {
 }
 
 issue_worker_guest_start first worker-home signer
+if [[ "$suite" == --signing-guest-starts-worker-cleanup ]]; then
+  fail 'Controlled signing guest start worker cleanup probe.'
+fi
 first_result=$(sql guest_start_first_tab 2>/dev/null <<< "$(worker_guest_start_sql first)") ||
   fail 'Could not admit the first worker guest tab.'
 [[ "$first_result" == t ]] || fail 'The first worker guest tab was not admitted.'
@@ -124,7 +129,5 @@ select count(*) = 25 and count(*) filter (where expires_at_ms > signing_guest_st
 from opencharter_private.signing_guest_starts where company_id = '${guest_worker_company[retired]}';"
 verify_worker_guest_start retired
 
-exec {guest_proof_write}>&- {guest_proof_read}<&-
-wait "$guest_proof_pid" || fail 'The worker guest start helper did not finish.'
-guest_proof_pid=''
+finish_guest_proofs || fail 'The worker guest start helper did not finish.'
 echo 'Worker guest start proofs matched locked committed rows across tabs, companies and retirement.'

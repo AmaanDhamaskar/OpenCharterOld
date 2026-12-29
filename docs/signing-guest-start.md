@@ -99,8 +99,11 @@ in for redeem, and continuation still requires a committed successor.
 
 The fixture exchanges fixture coordinates, durable projections and fixed
 results over bounded local pipes. The key and bearer proofs stay in the helper
-process. The privileged database connections verify storage and transaction
-visibility.
+process. Both completion and failure close the pipes and wait for the helper
+within its existing timeout. A controlled failure after the helper issues a
+start checks that it exits after input closure and the runner removes the
+disposable container and temporary files. The privileged database connections
+verify storage and transaction visibility.
 Activation still requires the qualified non-bypass worker role, the direct
 driver and session checks, proof-key rotation and binding invalidation, locked
 redemption and continuation, and the authenticated browser and broker tests
