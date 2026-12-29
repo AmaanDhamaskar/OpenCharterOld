@@ -58,18 +58,25 @@ export const syntheticGuestTarget = Object.freeze({
   workload: "guest-code",
 });
 
+export const syntheticGuestStartTarget = Object.freeze({
+  ...syntheticGuestTarget,
+  workload: "guest-start",
+});
+
+const targetSchema = z.strictObject({
+  host: z.literal(syntheticGuestTarget.host),
+  port: z.literal(syntheticGuestTarget.port),
+  database: z.literal(syntheticGuestTarget.database),
+  login: z.literal(syntheticGuestTarget.login),
+  role: z.literal(syntheticGuestTarget.role),
+  build: z.literal(syntheticGuestTarget.build),
+  configuration: z.literal(syntheticGuestTarget.configuration),
+  workload: z.literal(syntheticGuestTarget.workload),
+});
+
 const qualificationSchema = z.strictObject({
   kind: z.literal("synthetic"),
-  target: z.strictObject({
-    host: z.literal(syntheticGuestTarget.host),
-    port: z.literal(syntheticGuestTarget.port),
-    database: z.literal(syntheticGuestTarget.database),
-    login: z.literal(syntheticGuestTarget.login),
-    role: z.literal(syntheticGuestTarget.role),
-    build: z.literal(syntheticGuestTarget.build),
-    configuration: z.literal(syntheticGuestTarget.configuration),
-    workload: z.literal(syntheticGuestTarget.workload),
-  }),
+  target: targetSchema,
   transport: z.literal("verified-direct-primary-host-and-ca"),
   access: z.literal("verified-signing-acls-and-rls"),
   installedBuild: z.literal("verified-build-and-platform"),
@@ -77,6 +84,16 @@ const qualificationSchema = z.strictObject({
   issuedAt: z.int().nonnegative(),
   expiresAt: z.int().nonnegative(),
 });
+
+const guestStartQualificationSchema = qualificationSchema.extend({
+  target: targetSchema.extend({
+    workload: z.literal(syntheticGuestStartTarget.workload),
+  }),
+});
+
+export type SyntheticGuestStartQualification = Readonly<
+  z.infer<typeof guestStartQualificationSchema>
+>;
 
 export type SyntheticGuestQualification = Readonly<
   z.infer<typeof qualificationSchema>
@@ -100,8 +117,13 @@ const maxQualificationMs = 60_000;
 export function qualificationExpiry(
   evidence: unknown,
   now: number,
+  workload: "guest-code" | "guest-start" = "guest-code",
 ): number | undefined {
-  const qualification = qualificationSchema.safeParse(evidence);
+  const schema =
+    workload === "guest-start"
+      ? guestStartQualificationSchema
+      : qualificationSchema;
+  const qualification = schema.safeParse(evidence);
   if (!qualification.success) return undefined;
 
   const { issuedAt, expiresAt } = qualification.data;

@@ -118,8 +118,16 @@ export class PgFixture extends Duplex {
       return;
     }
 
+    this.#remaining.subarray(0, chunk.length).fill(0);
     this.#remaining = this.#remaining.subarray(chunk.length);
     done();
+  }
+
+  _destroy(error: Error | null, done: (error: Error | null) => void): void {
+    this.#mismatch ||= this.#remaining.length !== 0;
+    this.#remaining.fill(0);
+    this.#remaining = Buffer.alloc(0);
+    done(error);
   }
 
   expectWrite(...frames: Buffer[]): void {
