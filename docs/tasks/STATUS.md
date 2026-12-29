@@ -646,8 +646,10 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T169](M4/M4-T169-signing-qpdf-resources.md) | Compare every native PDF resource declaration and page binding | todo | `task/M4-T169-signing-qpdf-resources` | 0 | Use the verified original T165 handles for the resource walk. |
 | [M4-T170](M4/M4-T170-signing-qpdf-streams.md) | Match native content order and all stream payloads to preflight | todo | `task/M4-T170-signing-qpdf-streams` | 0 | Include every declared image and ordered contents occurrence. |
 | [M4-T171](M4/M4-T171-signing-qpdf-syntax.md) | Qualify bounded native page syntax against the independent inspector | todo | `task/M4-T171-signing-qpdf-syntax` | 0 | Finish native syntax qualification and document coverage before release integration. |
-| [M4-T172](M4/M4-T172-signing-redeem-admission.md) | Authenticate the exact guest start and invitation in the credential worker | todo | `task/M4-T172-signing-redeem-admission` | 0 | Check T160's returned projection before the T162 admission that repeats the locked checks. |
+| [M4-T172](M4/M4-T172-signing-redeem-admission.md) | Authenticate the exact guest start and invitation in the credential worker | todo | `task/M4-T172-signing-redeem-admission` | 0 | Consume T163 prepare directly and keep its exact continuation private to this credential transaction. |
 | [M4-T173](M4/M4-T173-signing-start-projection.md) | Resolve only the pending start for the credential worker | todo | `task/M4-T173-signing-start-projection` | 0 | Resolve the unassigned proof hint before T162 locks the authorized scope. |
+| [M4-T174](M4/M4-T174-signing-code-dispatch.md) | Fence the first guest code dispatch after confirmed issuance | todo | `task/M4-T174-signing-code-dispatch` | 0 | Require a committed issuance and one live original custody owner before the code dispatch marker. |
+| [M4-T175](M4/M4-T175-signing-code-settlement.md) | Journal first code relay outcomes against the exact dispatch | todo | `task/M4-T175-signing-code-settlement` | 0 | Record relay evidence separately from mailbox verification. |
 
 ## Local verification environment
 
