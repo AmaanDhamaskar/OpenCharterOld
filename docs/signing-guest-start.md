@@ -35,6 +35,50 @@ expired material. Deliver only the pending cookie to the component setting the
 HttpOnly cookie and only the tab projection to the initiating document after
 commit. A lookup selector carries no authority.
 
+## Pending hint before invitation authentication
+
+Migration 05600 adds the private invoker function
+`read_signing_guest_start(company_id, origin, active_proof_key_generation, flow_id)`.
+Use the independently configured company UUID, canonical HTTPS origin and
+active proof-key generation, plus the exact flow selector from the admitted
+request. Each Read Committed call reads at most one row by the pending
+table's company and flow primary key. The origin and proof-key generation
+must match exactly. Both stored proof generations must be 1. The database
+samples its wall clock after the read and requires
+`startedAt <= now < expiresAt` within the stored fifteen-minute binding.
+
+The single JSON result matches the closed [T172 pending-start contract](signing-redeem-admission.md).
+It contains the binding, including the stored landing family and the cookie
+and tab verifiers, and the generation-one redeem context with its redeem,
+continue and logout verifiers. Keep this projection in the credential worker.
+Every unavailable start, including a crossed selector, expired retained start,
+retired start or assigned flow, returns the fixed `23514` denial. The function
+also maps contention to `40001` and unsupported isolation to `25000`.
+
+The lookup is a read-only check before T155 proof verification and T13
+invitation authentication. A conversion in progress can leave the pending
+row visible until it commits. Treat every returned hint as provisional.
+The later T163 prepare must lock and recheck the exact flow under the ordered
+locks. T172 compares its fresh times and verifiers with the original hint
+and verifies the same redeem proofs again before the T162 admission. The
+disposable T163 fixture exercises a hint read during a conversion and a
+later locked denial after the competing conversion commits.
+
+Before activation, expose this helper only through a qualified fixed
+[T88 guest entry point](signing-service.md#database-functions-and-physical-sessions).
+Bind scope to the authenticated credential-worker login with a
+deployment-pinned company and the exact selector. Use a dedicated non-bypass
+execution principal with only the needed pending columns and a tenant- and
+selector-scoped read policy. The login must have no direct table privileges,
+and the entry point must exclude browser, Agent, general worker and service
+roles. Use checked extended-protocol binding on the qualified physical
+session with a static command and bounded validated arguments. Apply the
+[T87 diagnostic profile](signing-sql-privacy.md#required-write-boundary) before
+the first private bind, check the one closed result and discard raw driver
+errors, including pre-entry bind errors. Keep selectors and verifiers out
+of SQL text, logs and replies outside the worker. This migration uses the
+existing worker configuration and the repository's AGPL-3.0-or-later licence.
+
 ## Bounds and retirement
 
 The fixed invoker commands `create_signing_guest_start` and
