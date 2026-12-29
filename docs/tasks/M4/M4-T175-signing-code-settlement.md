@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T175-signing-code-settlement |
 | Base | milestone/M4 |
 | Depends on | T10, T87, T88, T98, T115, T119, T148, T161, T174 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Reserve 05620 to record late and uncertain relay outcomes against the original code dispatch.
 
 - in_review — PR #579 at e8d847c. Hosted run 52542265155 passed. Independent review assigned. Check exact observation and receipt linkage, late evidence and conflict handling.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #579. Keep invitation and code journal events, evidence and receipts distinct.
