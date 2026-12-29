@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T188-signing-mark-drawing |
 | Base | milestone/M4 |
 | Depends on | T85, T86, T133, T134, T145, T150 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #580. Detached mask cleanup can fail and a draft replacement during validation can return stale marks.
 
 - changes_requested — Fix 1 assigned at 1ba953f. Use native mask access and cleanup, recheck current binding after draft validation and cover both with regression tests.
+
+- in_review — PR #580 at 1a6f5f3. Hosted run 52558684544 passed. Independent review assigned. Round 2 checks mask cleanup and live binding after validation.
