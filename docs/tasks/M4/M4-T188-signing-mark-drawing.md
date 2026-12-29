@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #580 at 1a6f5f3. Hosted run 52558684544 passed. Independent review assigned. Round 2 checks mask cleanup and live binding after validation.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #580. A draft edit during a later entry snapshot can release earlier stale marks.
+
+- changes_requested — Fix 2 assigned at 1a6f5f3. Use an immutable T17 draft binding or authoritative edit revision, preserving round 1 protections with tests.
