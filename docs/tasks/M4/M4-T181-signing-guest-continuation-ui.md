@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T181-signing-guest-continuation-ui |
 | Base | milestone/M4 |
 | Depends on | T120, T154, T155, T166, T167, T168, T176 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #571 at 38d3032. Hosted run 52514728464 passed. Independent review assigned. Round 3 checks fresh activation for each offer and navigation aborts. CMS 52514728483 passed.
 
 - in_review — APPROVE. Round 3 on PR #571. Round 3 approved. Explicit fresh activation, original tab binding, monotonic expiry and navigation teardown verified.
+
+- done — PR #571 squash-merged at 7224eeb. Round 3 approved. Explicit fresh activation, original tab binding, monotonic expiry and navigation teardown verified.
