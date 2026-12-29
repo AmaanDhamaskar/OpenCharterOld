@@ -54,16 +54,18 @@ and install the T155 code-entry projection. The worker admission check alone
 grants no authority to consume the invitation, issue a code, release browser
 proofs or deliver mail.
 
-Bound the invocation by the worker's five-second monotonic lifetime and the
-qualified T88 database limits. The continuation observes the monotonic
-submission cutoff and the earlier T88 cutoff from arrival of the prepare data
-row. Abort on cancellation, stale time, mismatched state, contention, failed
-continuation or incomplete finish. The adapter rolls back incomplete
-transactions and closes the physical connection on cancellation or uncertain
-rollback. The adapter must confirm the exact commit before release, and recover
-an uncertain commit through the exact durable receipt before retry. The original
-database session and all locks remain held through confirmation of finish and
-the immediate commit.
+The worker's five-second monotonic lifetime begins when it accepts the handoff.
+Expiry discards the snapshot and aborts any in-flight work. The worker checks
+the same deadline before any lookup even if the timer callback is delayed.
+The transaction also observes the qualified T88 database limits. The
+continuation observes the monotonic submission cutoff and the earlier T88
+cutoff from arrival of the prepare data row. Abort on cancellation, stale time,
+mismatched state, contention, failed continuation or incomplete finish. The
+adapter rolls back incomplete transactions and closes the physical connection
+on cancellation or uncertain rollback. The adapter must confirm the exact
+commit before release, and recover an uncertain commit through the exact
+durable receipt before retry. The original database session and all locks
+remain held through confirmation of finish and the immediate commit.
 
 This module adds no transport, database driver, executable grants or activation.
 The deployment still needs qualified T88 and T87 integration, T120 browser

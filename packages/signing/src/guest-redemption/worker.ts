@@ -79,11 +79,9 @@ export function loadGuestRedemptionWorker(
     if (sign && !final) return sign;
   }
 
-  /** Own a single T166 observation from the authenticated broker. */
-  return function beginGuestRedemption(input: unknown) {
-    const handoff = redeemHandoff.safeParse(input);
-    if (!handoff.success || handoff.data.request.origin !== origin) return;
-    let observation: typeof handoff.data | undefined = handoff.data;
+  function ownObservation(
+    observation: ReturnType<typeof redeemHandoff.parse> | undefined,
+  ) {
     let started = false;
     let closed = false;
     const cancellation = new AbortController();
@@ -93,25 +91,31 @@ export function loadGuestRedemptionWorker(
       if (closed) return;
       closed = true;
       observation = undefined;
+      clearTimeout(timeout);
       cancellation.abort();
+    }
+
+    const deadline = performance.now() + operationLimit;
+    const timeout = setTimeout(abort, operationLimit);
+
+    function checkCustody() {
+      if (closed || performance.now() >= deadline) deny();
     }
 
     async function complete() {
       if (started || closed) return unavailable;
       started = true;
-      const deadline = performance.now() + operationLimit;
-      const timeout = setTimeout(abort, operationLimit);
       let completed = false;
 
       try {
+        checkCustody();
         const initial = readActiveState();
         let lastNow = initial.now;
 
         function liveNow(expiresAt = initial.authorityExpiresAt) {
           const state = readActiveState();
+          checkCustody();
           if (
-            closed ||
-            performance.now() >= deadline ||
             state.authorityExpiresAt !== initial.authorityExpiresAt ||
             state.now < lastNow ||
             state.now >= expiresAt
@@ -122,7 +126,8 @@ export function loadGuestRedemptionWorker(
           return state.now;
         }
 
-        if (!observation || closed) deny();
+        checkCustody();
+        if (!observation) deny();
         const selector = Object.freeze({
           companyId,
           flowId: observation.request.flowId,
@@ -177,6 +182,7 @@ export function loadGuestRedemptionWorker(
         let entered = false;
         let finished = false;
         let admittedUntil = maximumAdmission;
+        checkCustody();
         const committed = await runFirstCodeTransaction(async (commands) => {
           try {
             if (entered || !observation) deny();
@@ -263,9 +269,9 @@ export function loadGuestRedemptionWorker(
       } catch {
         return unavailable;
       } finally {
-        clearTimeout(timeout);
         if (completed) {
           closed = true;
+          clearTimeout(timeout);
         } else {
           abort();
         }
@@ -273,5 +279,13 @@ export function loadGuestRedemptionWorker(
     }
 
     return Object.freeze({ complete, abort });
+  }
+
+  /** Own a single T166 observation from the authenticated broker. */
+  return function beginGuestRedemption(input: unknown) {
+    const handoff = redeemHandoff.safeParse(input);
+    if (handoff.success && handoff.data.request.origin === origin) {
+      return ownObservation(handoff.data);
+    }
   };
 }

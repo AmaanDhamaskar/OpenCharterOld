@@ -2,6 +2,7 @@
 
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
+import { performance } from "node:perf_hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadGuestBrowserBoundary } from "../guest-browser/request-admission.ts";
 import {
@@ -251,7 +252,11 @@ beforeEach(() => {
   );
   vi.stubEnv("APP_SIGNING_GUEST_KEY", Buffer.alloc(32, 3).toString("base64"));
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 
 describe("initial guest redemption admission", () => {
   it.each(["signer", "viewer"] as const)(
@@ -459,6 +464,66 @@ describe("initial guest redemption admission", () => {
       return "finished";
     });
     expect(await worker(data.redeem())?.complete()).toBe("completed");
+  });
+
+  it.each(["expiry", "abort"] as const)(
+    "closes an unused handoff on %s",
+    async (reason) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const data = fixture();
+      const { worker, readStart, run } = harness(data);
+      const handle = worker(data.redeem());
+      if (!handle) throw new Error("Fixture handoff rejected.");
+      expect(vi.getTimerCount()).toBe(1);
+
+      if (reason === "expiry") {
+        vi.advanceTimersByTime(5_000);
+      } else {
+        handle.abort();
+      }
+
+      expect(vi.getTimerCount()).toBe(0);
+      expect(await handle.complete()).toBe("unavailable");
+      expect(readStart.mock.calls.length).toBe(0);
+      expect(run.mock.calls.length).toBe(0);
+    },
+  );
+
+  it("rejects completion at the handoff deadline before its timer runs", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const clock = vi.spyOn(performance, "now").mockReturnValue(100);
+    const data = fixture();
+    const { worker, readStart, run } = harness(data);
+    const handle = worker(data.redeem());
+    if (!handle) throw new Error("Fixture handoff rejected.");
+
+    clock.mockReturnValue(5_100);
+    expect(vi.getTimerCount()).toBe(1);
+    expect(await handle.complete()).toBe("unavailable");
+    expect(vi.getTimerCount()).toBe(0);
+    expect(readStart.mock.calls.length).toBe(0);
+    expect(run.mock.calls.length).toBe(0);
+  });
+
+  it("keeps the handoff deadline through the pending start lookup", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const clock = vi.spyOn(performance, "now").mockReturnValue(100);
+    const data = fixture();
+    const { worker, readStart, run } = harness(data);
+    const handle = worker(data.redeem());
+    if (!handle) throw new Error("Fixture handoff rejected.");
+
+    clock.mockReturnValue(4_900);
+    readStart.mockImplementationOnce(async () => {
+      clock.mockReturnValue(5_100);
+      return data.start.durable;
+    });
+
+    expect(await handle.complete()).toBe("unavailable");
+    expect(vi.getTimerCount()).toBe(0);
+    expect(readStart.mock.calls.length).toBe(1);
+    expect(readStart.mock.calls[0]?.[1].aborted).toBe(true);
+    expect(run.mock.calls.length).toBe(0);
   });
 
   it("stops aborted and repeated in-flight calls", async () => {
