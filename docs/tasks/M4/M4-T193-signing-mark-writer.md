@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T193-signing-mark-writer |
 | Base | milestone/M4 |
 | Depends on | T29, T53, T54, T83, T84, T85, T86, T130, T134, T145, T150, T188 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at be0ab22. Require callback-free successful cleanup and enforce the remaining allowances before staging the marks. Preserve T188 custody and cancellation tests.
 
 - in_review — PR #588 at fa655af. Hosted run 52628651073 passed. Independent review assigned. Recheck callback-free cleanup and mask staging limits in addition to full writer scope.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #588. Output checks omit PDF framing before mask and background allocation.
