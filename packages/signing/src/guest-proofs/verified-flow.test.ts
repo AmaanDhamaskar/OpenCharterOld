@@ -310,7 +310,14 @@ describe("verified guest flow", () => {
       { scope, challengeId: randomUUID() },
       { scope: { ...scope, companyId: randomUUID() }, challengeId },
       { scope: { ...scope, assignmentId: randomUUID() }, challengeId },
-      { scope: { ...scope, attemptId: randomUUID() }, challengeId },
+      {
+        scope: {
+          ...scope,
+          purpose: "final-confirmation" as const,
+          attemptId: randomUUID(),
+        },
+        challengeId,
+      },
       {
         scope: { ...scope, purpose: "view" as const, attemptId: null },
         challengeId,
