@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T176-signing-redeem-issuance |
 | Base | milestone/M4 |
 | Depends on | T13, T87, T88, T98, T113, T120, T155, T161, T162, T163, T166, T167, T172 |
@@ -60,3 +60,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #567 at 4a04f50. Hosted run 52493135840 passed. Independent review assigned. Round 3 verifies earlier code disposal after commit. CMS 52493135700 passed.
 
 - in_review — APPROVE. Round 3 on PR #567. Round 3 approved. Confirmed replies omit cookies, pending work cancels and clock samples can only shorten code retention. T174 still gates dispatch.
+
+- done — PR #567 squash-merged at c844d46. Round 3 approved. Confirmed replies omit cookies, pending work cancels and clock samples can only shorten code retention. T174 still gates dispatch.
