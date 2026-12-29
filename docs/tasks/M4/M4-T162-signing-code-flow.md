@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 226b44e. Include protected T88 transaction-local admission around T160 before consumption, with full RLS tests in 05580. Leave T160 itself read-only. Prove crossed flow denial and qualify start races and scoped cleanup through 05580.
 
 - in_review — PR #557 at c894367. Hosted run 52440028455 passed. Independent review assigned. Round 2 checks exact tab admission, incomplete transactions and pending-only cleanup.
+
+- in_review — APPROVE. Hosted run 52440028455 passed. Round 2 binds the original tab and separates cleanup.

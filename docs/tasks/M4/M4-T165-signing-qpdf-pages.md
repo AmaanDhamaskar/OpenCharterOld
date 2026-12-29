@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T165-signing-qpdf-pages |
 | Base | milestone/M4 |
 | Depends on | T48, T75, T94, T99, T131, T146, T149, T157, T158, T164 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Compare the original tree and exact inherited page geometry on both architectures after T164.
 
 - in_review — PR #559 at fcde556. Hosted run 52439362264 passed. Independent review assigned. Check original page traversal and geometry. Inspector 52439362302 and CMS 52439362163 passed.
+
+- changes_requested — Round 1 on PR #559. Add a passing fixture inheriting both crop and rotation.

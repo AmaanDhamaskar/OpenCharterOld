@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T166-signing-guest-commands |
 | Base | milestone/M4 |
 | Depends on | T13, T88, T109, T120, T154, T155 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #558. The rejection helper can pass if it receives the wrong cookie.
 
 - changes_requested — Fix 2 assigned at 19ebd82. Require explicit data-free denial for every invalid cookie set including the seventeenth flow. Preserve positive exact selection.
+
+- in_review — PR #558 at 2cff8d9. Hosted run 52443015801 and CMS 52443015776 passed. Independent review assigned for round 3.
