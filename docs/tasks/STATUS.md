@@ -663,6 +663,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T186](M4/M4-T186-renderer-draw-replay.md) | Compare the actual draw window and transform with each admitted page | todo | `task/M4-T186-renderer-draw-replay` | 0 | Compare every recorded draw operand before allocating a raster. |
 | [M4-T187](M4/M4-T187-poppler-native-probe.md) | Qualify the pinned Poppler interfaces for preallocation and draw checks | in_progress | `task/M4-T187-poppler-native-probe` | 0 | Check pinned Poppler binary64, page planning and allocation observability in both native jobs. |
 | [M4-T188](M4/M4-T188-signing-mark-drawing.md) | Encode the exact clipped drawing for each authorized field stencil | todo | `task/M4-T188-signing-mark-drawing` | 0 | Prepare exact mark operations for the checked preview writer. |
+| [M4-T189](M4/M4-T189-signing-verified-flow.md) | Bind a verified guest session to its original flow and fresh tab proofs | todo | `task/M4-T189-signing-verified-flow` | 0 | Prepare session-stage proofs before the private code verification transaction. |
+| [M4-T190](M4/M4-T190-signing-verify-reply.md) | Deliver the verified guest cookie only on the original confirmed response | todo | `task/M4-T190-signing-verify-reply` | 0 | Bound the browser-visible reply and require positive evidence of an original committed result. |
 
 ## Local verification environment
 
