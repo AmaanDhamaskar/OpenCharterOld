@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T178-signing-qpdf-payloads |
 | Base | milestone/M4 |
 | Depends on | T50, T59, T61, T75, T94, T99, T131, T157, T158, T164, T165, T169 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Verify unique stream bytes before T170 compares every ordered page occurrence.
+
+- in_progress — Check unique stream payloads and include T169's fixed original resource agreement label in the diagnostic allowlist.
