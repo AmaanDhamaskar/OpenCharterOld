@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #553 at 764917d. Hosted run 52408787366 passed. Independent review assigned. Round 1 checks session qualification and the synthetic T113 private bind boundary.
 
 - changes_requested — Round 1 on PR #553. Handle normal PostgreSQL startup, verify strict-parameter diagnostics, validate complete profile frames and use Zod.
+
+- changes_requested — Fix 1 assigned at 764917d. Resolve the four admission findings at the T113 synthetic boundary before any private bind. Keep the live lane disabled.
