@@ -347,6 +347,7 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/migrations/20261201005600_signing_guest_start_projection.sql || exit 1
     cat supabase/tests/signing_guest_start_projection.sql || exit 1
     cat supabase/tests/isolated/signing_guest_start_projection.sql || exit 1
+    cat supabase/tests/isolated/signing_guest_redeem_worker.sql || exit 1
   } | sql redemption_commit_fixture -f - >"$work/redemption_commit_fixture.out" 2>&1; then
     sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Guest redemption fixture input line \1 SQLSTATE \2/p;
       s/^psql:<stdin>:[0-9]+: ERROR:  P0001: (Signing invitation claim assertion failed: [A-Za-z0-9 ,_-]+)$/\1/p' \
@@ -357,6 +358,9 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
   echo 'Pending start projection verified exact signer and viewer hints, scoped denials, expiry and retirement.'
   source scripts/db/signing_guest_redemption_race_cases.sh
   source scripts/db/signing_guest_first_code_race_cases.sh
+  timeout --kill-after=2s 45s env -u APP_SIGNING_GUEST_KEY -u APP_SIGNING_GUEST_PROOF_KEY -u NODE_OPTIONS \
+    node packages/signing/src/guest-redemption/isolated-exchange.ts "$container" ||
+    fail 'The disposable first code worker exchange failed.'
   exit
 elif [[ "$suite" == --signing-member-locks* ]]; then
   source scripts/db/signing_member_lock_race_cases.sh

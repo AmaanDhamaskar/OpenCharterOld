@@ -1,0 +1,751 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { randomBytes, randomUUID } from "node:crypto";
+import { setTimeout as pause } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
+import {
+  makePendingCommand,
+  readPendingBody,
+} from "../guest-browser/pending-command.ts";
+import {
+  loadGuestCredentials,
+  type GuestCredentialScope,
+} from "../guest-credentials.ts";
+import { loadGuestProofs } from "../guest-proofs/worker.ts";
+import { respondToGuestStart } from "../guest-start/response.ts";
+import { loadGuestStartWorker } from "../guest-start/worker.ts";
+import { isolatedAdapter, type Observation } from "./isolated-adapter.ts";
+import {
+  codeEntryReply,
+  pendingStart,
+  redeemHandoff,
+  type RedeemHandoff,
+} from "./contracts.ts";
+import { fixtureSession, requireFixture, values } from "./isolated-session.ts";
+import { respondToGuestRedemption } from "./response.ts";
+import { loadGuestRedemptionWorker } from "./worker.ts";
+
+const origin = "https://signing.example.test";
+const proofKeyGeneration = 7;
+const invitationKeyVersion = 1;
+const startKey = randomBytes(32);
+const invitationKey = randomBytes(32);
+const servicePrincipalId = randomUUID();
+const workerInstanceId = randomUUID();
+
+type Scope = Extract<GuestCredentialScope, { attemptId: null }>;
+type Family = "signer" | "viewer";
+type Intent = {
+  scope: Scope;
+  operationId: string;
+  reviewExpiresAt: number;
+};
+type Invitation = Awaited<ReturnType<typeof deliverInvitation>>;
+type Tab = Awaited<ReturnType<typeof openTab>>;
+
+function configure<T>(load: () => T): T {
+  process.env.APP_SIGNING_GUEST_KEY = invitationKey.toString("base64");
+  process.env.APP_SIGNING_GUEST_PROOF_KEY = startKey.toString("base64");
+  try {
+    return load();
+  } finally {
+    delete process.env.APP_SIGNING_GUEST_KEY;
+    delete process.env.APP_SIGNING_GUEST_PROOF_KEY;
+  }
+}
+
+const container = process.argv[2];
+const observer = fixtureSession(container, "worker_observer");
+const credentials = configure(() => loadGuestCredentials(invitationKeyVersion));
+let phase = "fixture setup";
+
+async function eligible(family: Family) {
+  const company = values("Fictional redeem worker " + family);
+  return observer.row<Intent[]>(`
+    select jsonb_agg(jsonb_build_object('scope', jsonb_build_object(
+      'companyId', i.company_id, 'envelopeId', i.envelope_id, 'reviewRevisionId', i.review_revision_id,
+      'assignmentId', i.assignment_id, 'purpose', i.credential_purpose, 'attemptId', null),
+      'operationId', i.operation_id, 'reviewExpiresAt', floor(extract(epoch from t.expires_at) * 1000)::bigint)
+      order by i.assignment_id)
+    from opencharter_private.signing_invitation_intents as i
+    join public.companies as c on c.id = i.company_id
+    join opencharter_private.signing_review_terms as t on (t.company_id, t.envelope_id, t.review_revision_id)
+      = (i.company_id, i.envelope_id, i.review_revision_id)
+    where c.name = ${company};
+  `);
+}
+
+async function deliverInvitation(intent: Intent, family: Family) {
+  const { companyId, envelopeId, reviewRevisionId, assignmentId, purpose } =
+    intent.scope;
+  const now = Date.now();
+  const expiresAt = now + 20 * 60 * 1000;
+  const invitation = credentials.issueInvitation(intent.scope, expiresAt, now);
+  const claimId = randomUUID();
+  const closureId = randomUUID();
+  const dispatchId = randomUUID();
+  const claim = values(
+    companyId,
+    intent.operationId,
+    claimId,
+    workerInstanceId,
+    1,
+  );
+  await observer.tag("begin;", "BEGIN");
+  await observer.tag(
+    `select opencharter_private.append_signing_invitation_claim(${claim});`,
+    "",
+  );
+  const closure = values(
+    companyId,
+    intent.operationId,
+    claimId,
+    workerInstanceId,
+    1,
+    closureId,
+    "issued",
+    envelopeId,
+    reviewRevisionId,
+    assignmentId,
+    purpose,
+    "standard",
+    family,
+    invitation.verifier,
+    invitationKeyVersion,
+    new Date(expiresAt).toISOString(),
+  );
+  const issuanceId = await observer.row<string>(`
+    select to_jsonb(opencharter_private.close_initial_signing_invitation_claim(${closure}::timestamptz,
+      (select lease_expires_at from opencharter_private.signing_invitation_claims
+        where company_id = ${values(companyId)} and claim_command_id = ${values(claimId)})));
+  `);
+  await observer.tag("commit;", "COMMIT");
+
+  const dispatch = values(
+    companyId,
+    intent.operationId,
+    closureId,
+    issuanceId,
+    claimId,
+    workerInstanceId,
+    1,
+    1,
+  );
+  // The dispatch statement is now a separate committed transaction.
+  await observer.row(`
+    select to_jsonb(opencharter_private.record_initial_signing_invitation_dispatch(
+      ${dispatch}, c.dispatch_deadline, ${values(dispatchId)}))
+    from opencharter_private.signing_invitation_closures as c
+    where (c.company_id, c.closure_command_id) = (${values(companyId, closureId)});
+  `);
+  return { intent, invitation, expiresAt, issuanceId, dispatchId, closureId };
+}
+
+async function openTab(companyId: string, family: Family) {
+  const settings = { companyId, origin, keyGeneration: proofKeyGeneration };
+  const begin = configure(() =>
+    loadGuestStartWorker(settings, Date.now, async (input, signal) => {
+      const bind = values(
+        input.companyId,
+        input.origin,
+        input.family,
+        input.flowId,
+        input.keyGeneration,
+        input.durable,
+      );
+      try {
+        await observer.tag("begin;", "BEGIN");
+        requireFixture(!signal.aborted);
+        await observer.tag(
+          `select opencharter_private.create_signing_guest_start(${bind}::jsonb);`,
+          "",
+        );
+        await observer.tag("commit;", "COMMIT");
+      } catch {
+        await observer.tag("rollback;", "ROLLBACK");
+        throw new Error("Isolated start unavailable.");
+      }
+      return {
+        operationId: input.operationId,
+        flowId: input.flowId,
+        creation: "create_signing_guest_start",
+        outcome: "committed",
+      };
+    }),
+  );
+  const response = await respondToGuestStart(
+    { command: "start", origin, family },
+    Date.now,
+    async (input) => begin(input)?.complete(),
+  );
+  const tab = (await response.json()) as {
+    flowId: string;
+    proof: string;
+    commands: { redeem: string; continue: string; logout: string };
+  };
+  const cookie = response.headers
+    .get("set-cookie")
+    ?.match(
+      /^__Secure-oc-guest-pre-[a-f0-9-]+=([^;]+); Secure; HttpOnly; SameSite=Strict; Path=\/signing\/guest\//,
+    )?.[1];
+  requireFixture(response.status === 200 && cookie);
+  return { ...tab, cookie };
+}
+
+function handoff(tab: Tab, delivered: Invitation, tabProof = tab.proof) {
+  const body = readPendingBody(
+    "redeem",
+    JSON.stringify({
+      flowId: tab.flowId,
+      invitation: delivered.invitation.credential,
+    }),
+  );
+  requireFixture(body);
+  const input = makePendingCommand(
+    body,
+    { origin, tab: tabProof, proof: tab.commands.redeem },
+    tab.cookie,
+  );
+  requireFixture(input.command === "redeem");
+  return redeemHandoff.parse(input);
+}
+
+function operation(
+  name: string,
+  delivered: Invitation,
+  hooks?: Parameters<typeof isolatedAdapter>[4],
+) {
+  const companyId = delivered.intent.scope.companyId;
+  const settings = {
+    origin,
+    companyId,
+    proofKeyGeneration,
+    invitationKeyVersion,
+    servicePrincipalId,
+    workerInstanceId,
+  };
+  const config = {
+    ...settings,
+    authorityExpiresAt: Date.now() + 90_000,
+    reviewExpiresAt: delivered.intent.reviewExpiresAt,
+  };
+  const isolated = isolatedAdapter(container, observer, name, config, hooks);
+  const begin = configure(() =>
+    loadGuestRedemptionWorker(settings, isolated.adapter),
+  );
+  function respond(input: RedeemHandoff) {
+    return respondToGuestRedemption(
+      input,
+      Date.now,
+      async (handoff, signal) => {
+        const handle = begin(handoff);
+        const abort = () => handle?.abort();
+        signal.addEventListener("abort", abort, { once: true });
+        try {
+          return await handle?.complete();
+        } finally {
+          signal.removeEventListener("abort", abort);
+          abort();
+        }
+      },
+      new AbortController().signal,
+    );
+  }
+
+  return {
+    ...isolated,
+    respond,
+    async complete(input: RedeemHandoff) {
+      try {
+        return await respond(input);
+      } finally {
+        await isolated.drain();
+      }
+    },
+  };
+}
+
+async function unavailable(response: Response) {
+  requireFixture(
+    response.status === 400 &&
+      !response.headers.has("set-cookie") &&
+      (await response.text()) === '{"error":"Unable to continue."}',
+  );
+}
+
+function snapshot(companyId: string) {
+  const tables = [
+    "signing_guest_invitations",
+    "signing_guest_starts",
+    "signing_guest_challenges",
+    "signing_guest_limits",
+    "signing_initial_code_work",
+    "signing_guest_code_flows",
+    "signing_guest_first_code_pending",
+    "signing_guest_code_admissions",
+    "signing_guest_sessions",
+    "signing_events",
+  ];
+  const company = values(companyId);
+  const projections = tables.map(
+    (table) => `(
+      select jsonb_agg(to_jsonb(entry) order by to_jsonb(entry)::text)
+      from opencharter_private.${table} as entry where company_id = ${company}
+    )`,
+  );
+  return observer.row<object>(`select jsonb_build_array(${projections});`);
+}
+
+async function committed(delivered: Invitation, tab: Tab, record: Observation) {
+  const { target, issued, durable, verifier, args, hint } = record;
+  requireFixture(target && issued && durable && verifier && args && hint);
+  requireFixture(record.state === "committed");
+  const { identity, transaction } = target;
+  const { companyId, envelopeId, reviewRevisionId, assignmentId, purpose } =
+    delivered.intent.scope;
+  const authenticated = credentials.verifyInvitation(
+    delivered.invitation.credential,
+    companyId,
+    purpose,
+    issued.issuedAt,
+  );
+  requireFixture(
+    authenticated?.verifier === args.invitationVerifier &&
+      authenticated.expiresAt === args.invitationExpiresAt &&
+      isDeepStrictEqual(authenticated.scope, args.scope),
+  );
+
+  const company = values(companyId);
+  const issuance = values(delivered.issuanceId);
+  const { current } = durable;
+  const { binding } = hint;
+  const query = `
+    select jsonb_build_object('flow', to_jsonb(f), 'matched',
+      v.consumed_at is not null
+      and v.verifier = ${values(authenticated.verifier)}
+      and v.purpose = ${values(purpose)}
+      and v.attempt_id is null and v.key_version = ${invitationKeyVersion}
+      and floor(extract(epoch from v.expires_at) * 1000) = ${delivered.expiresAt}
+      and h.verifier = ${values(verifier)}
+      and h.invitation_verifier = v.verifier
+      and floor(extract(epoch from h.issued_at) * 1000) = ${issued.issuedAt}
+      and floor(extract(epoch from h.expires_at) * 1000) = ${issued.challengeExpiresAt}
+      and w.issuance_transaction_id::text = ${values(transaction.xid)}
+      and w.issuance_command_id = ${values(identity.issuanceCommandId)}
+      and w.operation_id = ${values(identity.operationId)}
+      and w.challenge_id = ${values(identity.challengeId)}
+      and w.service_principal_id = ${values(servicePrincipalId)}
+      and w.worker_instance_id = ${values(workerInstanceId)}
+      and w.custody_owner_id = ${values(identity.custodyOwnerId)}
+      and floor(extract(epoch from w.custody_expires_at) * 1000) = ${target.custodyExpiresAt}
+      and w.closure_command_id = ${values(delivered.closureId)}
+      and w.invitation_dispatch_id = ${values(delivered.dispatchId)}
+      and w.issuance_transaction_id <> d.dispatch_transaction_id
+      and w.issuance_transaction_id <> c.issuance_transaction_id
+      and d.dispatch_transaction_id <> c.issuance_transaction_id
+      and i.operation_id = ${values(delivered.intent.operationId)}
+      and (i.envelope_id, i.review_revision_id, i.assignment_id) =
+        (${values(envelopeId, reviewRevisionId, assignmentId)})
+      and (v.envelope_id, v.review_revision_id, v.assignment_id) =
+        (i.envelope_id, i.review_revision_id, i.assignment_id)
+      and m.event_ids = array[w.challenge_id]
+      and f.flow_id = ${values(tab.flowId)}
+      and f.cookie_verifier = ${values(binding.cookieVerifier)}
+      and f.tab_verifier = ${values(binding.tabVerifier)}
+      and f.source_continue_verifier = ${values(hint.current.continue)}
+      and f.started_at_ms = ${binding.startedAt} and f.expires_at_ms = ${binding.expiresAt}
+      and f.command_generation = 2 and f.last_continue_sequence = 0
+      and f.bundle_expires_at_ms = ${issued.bundleExpiresAt}
+      and f.source_expires_at_ms = least(
+        ${delivered.expiresAt}, ${issued.challengeExpiresAt}, ${issued.bundleExpiresAt}
+      )
+      and f.verify_verifier = ${values(current.verify)}
+      and f.resend_verifier = ${values(current.resend)}
+      and f.continue_verifier = ${values(current.continue)}
+      and f.logout_verifier = ${values(current.logout)}
+      and not exists (select from opencharter_private.signing_guest_starts s
+        where (s.company_id, s.flow_id) = (f.company_id, f.flow_id))
+      and not exists (select from opencharter_private.signing_guest_first_code_pending p
+        where p.company_id = w.company_id)
+      and not exists (select from opencharter_private.signing_guest_code_admissions a
+        where a.company_id = w.company_id)
+      and not exists (select from opencharter_private.signing_guest_sessions s
+        where s.company_id = w.company_id))
+    from opencharter_private.signing_guest_invitations v
+    join opencharter_private.signing_initial_code_work w using (company_id, issuance_id)
+    join opencharter_private.signing_guest_code_flows f on (f.company_id, f.code_operation_id, f.challenge_id)
+      = (w.company_id, w.operation_id, w.challenge_id)
+    join opencharter_private.signing_guest_challenges h on (h.company_id, h.initial_code_operation_id, h.id)
+      = (w.company_id, w.operation_id, w.challenge_id)
+    join opencharter_private.signing_invitation_closures c on (c.company_id, c.issuance_id)
+      = (w.company_id, w.issuance_id)
+    join opencharter_private.signing_invitation_dispatch_attempts d on (d.company_id, d.dispatch_id)
+      = (w.company_id, w.invitation_dispatch_id)
+    join opencharter_private.signing_invitation_intents i on (i.company_id, i.operation_id)
+      = (w.company_id, w.intent_operation_id)
+    join opencharter_private.signing_guest_limits m on
+      (m.company_id, m.envelope_id, m.review_revision_id, m.assignment_id, m.budget)
+      = (v.company_id, v.envelope_id, v.review_revision_id, v.assignment_id, 'issuance')
+    where (v.company_id, v.issuance_id) = (${company}, ${issuance});
+  `;
+  const saved = await observer.row<{
+    matched: boolean;
+    flow: {
+      verify_verifier: string;
+      resend_verifier: string;
+      continue_verifier: string;
+      logout_verifier: string;
+    };
+  }>(query);
+  requireFixture(saved.matched);
+  await observer.denied(
+    `select opencharter_private.read_signing_guest_start(${values(
+      companyId,
+      origin,
+      proofKeyGeneration,
+      tab.flowId,
+    )});`,
+  );
+  return {
+    binding,
+    current: {
+      ...current,
+      verify: saved.flow.verify_verifier,
+      resend: saved.flow.resend_verifier,
+      continue: saved.flow.continue_verifier,
+      logout: saved.flow.logout_verifier,
+    },
+  };
+}
+
+async function verifyResponse(
+  response: Response,
+  input: RedeemHandoff,
+  other: Tab,
+  saved: Awaited<ReturnType<typeof committed>>,
+) {
+  requireFixture(
+    response.status === 200 &&
+      response.headers.get("cache-control") === "private, no-store" &&
+      response.headers.get("referrer-policy") === "no-referrer" &&
+      !response.headers.has("set-cookie"),
+  );
+  const { tab } = codeEntryReply.parse({
+    expiresAt: Date.now(),
+    tab: await response.json(),
+  });
+  const { binding, current } = saved;
+  const { context } = current;
+  requireFixture(
+    tab.flowId === binding.flowId &&
+      tab.challengeId === context.challenge.challengeId,
+  );
+  const proofs = configure(() =>
+    loadGuestProofs({
+      companyId: binding.companyId,
+      origin,
+      keyGeneration: proofKeyGeneration,
+    }),
+  );
+  const now = Date.now();
+  const request = { ...input.request, challengeId: tab.challengeId };
+  const live = {
+    expiresAt: context.expiresAt,
+    challenge: { id: tab.challengeId, state: "pending" as const },
+  };
+  for (const command of ["verify", "resend", "logout"] as const) {
+    const proof = tab.commands[command];
+    requireFixture(
+      proofs.verifyCurrent(
+        binding,
+        current,
+        { ...request, proof },
+        command,
+        live,
+        now,
+      ),
+    );
+    requireFixture(
+      !proofs.verifyCurrent(
+        binding,
+        current,
+        { ...request, proof, tab: other.proof },
+        command,
+        live,
+        now,
+      ),
+    );
+  }
+  // Only the proof helper models a successor. No continuation is sent to SQL.
+  const successor = {
+    ...context.challenge,
+    challengeId: randomUUID(),
+    issuedAt: now,
+  };
+  const next = proofs.issueCodeEntry(
+    binding,
+    current,
+    successor,
+    context.expiresAt,
+    now,
+  );
+  const retained = {
+    source: context,
+    verifier: current.continue,
+    resultInvitationId: successor.invitationId,
+    resultChallengeId: successor.challengeId,
+    firstResultGeneration: 3,
+    expiresAt: context.expiresAt,
+  };
+  const continueRequest = { ...request, proof: tab.commands.continue };
+  const nextLive = {
+    ...live,
+    challenge: { ...live.challenge, id: successor.challengeId },
+  };
+  requireFixture(
+    proofs.verifyRetainedContinue(
+      binding,
+      retained,
+      next.durable.current,
+      continueRequest,
+      nextLive,
+      now,
+    ),
+  );
+  requireFixture(
+    !proofs.verifyRetainedContinue(
+      binding,
+      retained,
+      next.durable.current,
+      { ...continueRequest, tab: other.proof },
+      nextLive,
+      now,
+    ),
+  );
+}
+
+async function waitForLoser() {
+  const query = `
+    select to_jsonb(exists (select from pg_stat_activity as loser, pg_stat_activity as winner
+      where loser.application_name = 'worker_loser' and winner.application_name = 'worker_winner'
+      and winner.pid = any(pg_blocking_pids(loser.pid))));
+  `;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (await observer.row(query)) return;
+    await pause(10);
+  }
+  throw new Error("Isolated worker contention was not observed.");
+}
+
+function gate() {
+  let open = () => {};
+  const wait = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { open, wait };
+}
+
+async function run() {
+  const [signer] = await eligible("signer");
+  const [viewer, lost] = await eligible("viewer");
+  requireFixture(signer && viewer && lost);
+  const signing = await deliverInvitation(signer, "signer");
+  const viewing = await deliverInvitation(viewer, "viewer");
+  const lostViewing = await deliverInvitation(lost, "viewer");
+  const signerCompany = signer.scope.companyId;
+  const viewerCompany = viewer.scope.companyId;
+  const first = await openTab(signerCompany, "signer");
+  const second = await openTab(signerCompany, "signer");
+  const viewerTab = await openTab(viewerCompany, "viewer");
+  const lostTab = await openTab(viewerCompany, "viewer");
+  const sign = handoff(first, signing);
+  const view = handoff(viewerTab, viewing);
+  const lostView = handoff(lostTab, lostViewing);
+  const beforeSign = await snapshot(signerCompany);
+  const beforeView = await snapshot(viewerCompany);
+  phase = "exact pending start baseline";
+  const baseline = await observer.row(`
+    select opencharter_private.read_signing_guest_start(
+      ${values(signerCompany, origin, proofKeyGeneration, first.flowId)}
+    );
+  `);
+  pendingStart.parse(baseline);
+
+  phase = "crossed-flow response";
+  const crossedFlow = operation("worker_crossed_flow", signing);
+  await unavailable(
+    await crossedFlow.complete(handoff(first, signing, second.proof)),
+  );
+  phase = "crossed-flow hint and transaction";
+  requireFixture(
+    crossedFlow.observations.length === 0 && crossedFlow.observation.hint,
+  );
+  phase = "crossed-company response";
+  const crossedCompany = operation("worker_crossed_company", signing);
+  await unavailable(await crossedCompany.complete(view));
+  phase = "crossed-company hint and transaction";
+  requireFixture(
+    crossedCompany.observations.length === 0 &&
+      !crossedCompany.observation.hint,
+  );
+  phase = "foreign invitation response";
+  const foreignInvite = operation("worker_foreign_invitation", viewing);
+  const wrongCompany = credentials.issueInvitation(
+    { ...viewing.intent.scope, companyId: signerCompany },
+    viewing.expiresAt,
+    Date.now(),
+  );
+  await unavailable(
+    await foreignInvite.complete(
+      handoff(viewerTab, { ...viewing, invitation: wrongCompany }),
+    ),
+  );
+  phase = "foreign invitation hint and transaction";
+  requireFixture(
+    foreignInvite.observations.length === 0 && foreignInvite.observation.hint,
+  );
+
+  phase = "explicit rollback";
+  const rollback = operation("worker_rollback", signing, {
+    beforeCommit() {
+      throw new Error("Controlled rollback before commit.");
+    },
+  });
+  await unavailable(await rollback.complete(sign));
+  requireFixture(
+    rollback.observation.durable &&
+      rollback.observation.state === "rolled back",
+  );
+  requireFixture(isDeepStrictEqual(await snapshot(signerCompany), beforeSign));
+
+  phase = "exclusive deadline equality";
+  let override: number | undefined;
+  const equal = operation("worker_equal", signing, {
+    now: () => override ?? Date.now(),
+    beforeCommit(target) {
+      override = target.custodyExpiresAt;
+    },
+  });
+  await unavailable(await equal.complete(sign));
+  requireFixture(
+    equal.observation.durable && equal.observation.state === "rolled back",
+  );
+  requireFixture(isDeepStrictEqual(await snapshot(signerCompany), beforeSign));
+  requireFixture(isDeepStrictEqual(await snapshot(viewerCompany), beforeView));
+
+  phase = "observed same-invitation worker race";
+  const ready = gate();
+  const release = gate();
+  const winner = operation("worker_winner", signing, {
+    async beforeCommit() {
+      ready.open();
+      await release.wait;
+    },
+  });
+  const loser = operation("worker_loser", signing, { rejectPrepare: true });
+  let responded = false;
+  const winning = winner.respond(sign).then((response) => {
+    responded = true;
+    return response;
+  });
+  let losing: Promise<Response> | undefined;
+  let settled: Promise<unknown> = Promise.allSettled([winning]);
+  try {
+    phase = "winning worker finish before commit";
+    await Promise.race([ready.wait, winning]);
+    requireFixture(winner.observation.durable && !responded);
+    losing = loser.respond(handoff(second, signing));
+    settled = Promise.allSettled([winning, losing]);
+    phase = "competing worker database wait";
+    await waitForLoser();
+    phase = "uncommitted worker state visibility";
+    requireFixture(
+      isDeepStrictEqual(await snapshot(signerCompany), beforeSign),
+    );
+    phase = "winning worker response before commit";
+    requireFixture(!responded);
+  } finally {
+    release.open();
+    await settled;
+    await Promise.all([winner.drain(), loser.drain()]);
+  }
+  requireFixture(losing);
+  const [winningResponse, losingResponse] = await Promise.all([
+    winning,
+    losing,
+  ]);
+  phase = "competing worker denial after commit";
+  await unavailable(losingResponse);
+  requireFixture(
+    loser.observation.prepareDenied &&
+      loser.observation.state === "rolled back",
+  );
+  requireFixture(!loser.observation.verifier && !loser.observation.durable);
+  phase = "winning worker receipt and meter";
+  const signerResult = await committed(signing, first, winner.observation);
+  phase = "winning worker original tab proof verification";
+  await verifyResponse(winningResponse, sign, second, signerResult);
+  phase = "single committed worker conversion";
+  requireFixture(
+    await observer.row(`
+      select to_jsonb(count(*) = 1 and bool_and(flow_id = ${values(second.flowId)})
+        and (select count(*) from opencharter_private.signing_initial_code_work
+          where company_id = ${values(signerCompany)}) = 1
+        and (select count(*) from opencharter_private.signing_guest_code_flows
+          where company_id = ${values(signerCompany)}) = 1
+        and (select count(*) from opencharter_private.signing_guest_challenges
+          where company_id = ${values(signerCompany)}) = 1
+        and (select count(*) from opencharter_private.signing_guest_limits
+          where company_id = ${values(signerCompany)} and budget = 'issuance') = 1)
+      from opencharter_private.signing_guest_starts where company_id = ${values(signerCompany)};
+    `),
+  );
+
+  phase = "viewer commit";
+  const viewerWorker = operation("worker_viewer", viewing);
+  const viewerReply = await viewerWorker.complete(view);
+  phase = "viewer receipt and meter";
+  const viewerResult = await committed(
+    viewing,
+    viewerTab,
+    viewerWorker.observation,
+  );
+  phase = "viewer original tab proof verification";
+  await verifyResponse(viewerReply, view, lostTab, viewerResult);
+  phase = "viewer commit with lost confirmation";
+  const lostWorker = operation("worker_lost", lostViewing, {
+    loseConfirmation: true,
+  });
+  await unavailable(await lostWorker.complete(lostView));
+  phase = "receipt after lost confirmation";
+  await committed(lostViewing, lostTab, lostWorker.observation);
+  phase = "retry after lost confirmation";
+  const afterLost = await snapshot(viewerCompany);
+  const repeat = operation("worker_repeat", lostViewing);
+  await unavailable(await repeat.complete(lostView));
+  requireFixture(repeat.observations.length === 0);
+  requireFixture(isDeepStrictEqual(await snapshot(viewerCompany), afterLost));
+
+  process.stdout.write(
+    "The isolated signer and viewer workers matched committed code work and original tab proofs. " +
+      "Crossed requests, rollback, deadline equality, the observed race loser and lost confirmation released nothing.\n",
+  );
+}
+
+try {
+  await run();
+} catch (error) {
+  const location =
+    error instanceof Error
+      ? error.stack?.match(/isolated-exchange\.ts:(\d+):\d+/g)?.slice(0, 3)
+      : undefined;
+  process.stderr.write(
+    `Signing invitation claim race: First code worker failed at ${phase}.\n`,
+  );
+  if (location) process.stderr.write(location.join(" ") + "\n");
+  process.exitCode = 1;
+} finally {
+  await observer.close();
+  startKey.fill(0);
+  invitationKey.fill(0);
+}
