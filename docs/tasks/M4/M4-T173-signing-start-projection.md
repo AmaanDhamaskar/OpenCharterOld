@@ -16,7 +16,7 @@ Supply the T172 worker with one live binding hint that can select the landing fa
 
 ## Scope
 
-One invoker-only function migration 20261201005600 under supabase/migrations/, tests under supabase/tests/ and scripts/db/ plus docs/signing-redeem-admission.md. No new tables or grants, credential joins, effects, browser projections or deployment.
+One invoker-only function migration 20261201005600 under supabase/migrations/, tests under supabase/tests/ and scripts/db/ plus docs/signing-guest-start.md. No new tables or grants, credential joins, effects, browser projections or deployment.
 
 ## May touch
 
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Resolve the unassigned proof hint before T162 locks the authorized scope.
+
+- todo — Keep the hint documentation with T156 pending storage, separate from T176 issue and response handling.
