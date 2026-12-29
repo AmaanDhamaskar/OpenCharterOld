@@ -12,6 +12,7 @@ create table opencharter_private.signing_guest_first_code_pending (
   challenge_id uuid not null,
   continuation_id uuid not null default gen_random_uuid(),
   checked_at_ms bigint not null,
+  authority_expires_at_ms bigint not null check (authority_expires_at_ms between 0 and 9007199254740991),
   admission_expires_at_ms bigint not null,
   challenge_expires_at_ms bigint not null,
   backend_pid integer not null default pg_backend_pid(),
@@ -23,7 +24,8 @@ create table opencharter_private.signing_guest_first_code_pending (
     references opencharter_private.signing_envelope_recipients (company_id, envelope_id, review_revision_id, assignment_id),
   foreign key (company_id, issuance_id)
     references opencharter_private.signing_guest_invitations (company_id, issuance_id),
-  check (checked_at_ms < least(admission_expires_at_ms, challenge_expires_at_ms))
+  check (checked_at_ms < least(admission_expires_at_ms, challenge_expires_at_ms)
+    and greatest(admission_expires_at_ms, challenge_expires_at_ms) <= authority_expires_at_ms)
 );
 
 alter table opencharter_private.signing_guest_first_code_pending enable row level security;
@@ -108,6 +110,146 @@ alter table opencharter_private.signing_guest_first_code_pending
 alter table opencharter_private.signing_guest_first_code_pending
   enable always trigger signing_guest_first_code_pending_close;
 
+-- Resolve the worker authority pinned by the matching first-code transaction.
+-- The standalone T162 admission and its original start and review bounds still apply.
+create or replace function opencharter_private.lock_signing_guest_code_flow_inputs(
+  p_company_id uuid, p_operation_id uuid, p_flow_id uuid
+)
+returns table (
+  pending opencharter_private.signing_guest_starts,
+  work opencharter_private.signing_initial_code_work,
+  authenticated_scope jsonb, invitation_verifier text,
+  issued_at_ms bigint, challenge_expires_at_ms bigint, invitation_expires_at_ms bigint,
+  bundle_expires_at_ms bigint, source_expires_at_ms bigint
+)
+language plpgsql
+volatile
+security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  eligible record;
+  invitation opencharter_private.signing_guest_invitations;
+  challenge opencharter_private.signing_guest_challenges;
+  first_code opencharter_private.signing_guest_first_code_pending;
+  dispatched_at timestamptz;
+  checked_at timestamptz;
+  checked_at_ms bigint;
+begin
+  if current_setting('transaction_isolation') <> 'read committed' then
+    raise invalid_transaction_state;
+  end if;
+
+  perform 1 from public.companies as c where c.id = p_company_id for update of c;
+  if not found then
+    raise check_violation;
+  end if;
+  select w.* into strict work
+  from opencharter_private.signing_initial_code_work as w
+  where (w.company_id, w.operation_id) = (p_company_id, p_operation_id)
+    and w.issuance_transaction_id = pg_current_xact_id_if_assigned()
+    and exists (
+      select 1 from opencharter_private.signing_guest_code_admissions as a
+      where (a.company_id, a.flow_id, a.issuance_id, a.operation_id, a.issuance_command_id) =
+        (w.company_id, p_flow_id, w.issuance_id, w.operation_id, w.issuance_command_id)
+        and (a.backend_pid, a.transaction_id, a.login_role) =
+          (pg_backend_pid(), w.issuance_transaction_id, session_user)
+    );
+
+  select * into strict eligible
+  from opencharter_private.lock_initial_signing_invitation_eligibility(p_company_id, work.intent_operation_id);
+  perform 1 from opencharter_private.signing_envelope_recipients as a
+  where (a.company_id, a.envelope_id, a.review_revision_id, a.review_revision_number, a.assignment_id) =
+    (p_company_id, eligible.envelope_id, eligible.review_revision_id, eligible.review_revision_number, eligible.assignment_id)
+  for no key update of a;
+  if not found then
+    raise check_violation;
+  end if;
+
+  select a.attempted_at into strict dispatched_at
+  from opencharter_private.signing_invitation_closures as c
+  join opencharter_private.signing_invitation_dispatch_attempts as a
+    using (company_id, intent_operation_id, closure_command_id, issuance_id)
+  where (c.company_id, c.intent_operation_id, c.closure_command_id, c.issuance_id, a.dispatch_id) =
+    (p_company_id, work.intent_operation_id, work.closure_command_id, work.issuance_id, work.invitation_dispatch_id)
+    and c.outcome = 'issued' and c.issuance_transaction_id <> work.issuance_transaction_id
+    and a.dispatch_transaction_id <> work.issuance_transaction_id
+    and not exists (
+      select 1 from opencharter_private.signing_invitation_observations as o
+      where (o.company_id, o.intent_operation_id, o.dispatch_id) =
+        (a.company_id, a.intent_operation_id, a.dispatch_id) and o.outcome = 'failed'
+    );
+
+  select v.* into strict invitation
+  from opencharter_private.signing_guest_invitations as v
+  where (v.company_id, v.issuance_id) = (p_company_id, work.issuance_id)
+  for update of v;
+  select h.* into strict challenge
+  from opencharter_private.signing_guest_challenges as h
+  where (h.company_id, h.id, h.initial_code_operation_id) = (p_company_id, work.challenge_id, work.operation_id)
+  for update of h;
+  if (invitation.initial_intent_operation_id, invitation.initial_closure_command_id,
+    invitation.envelope_id, invitation.review_revision_id, invitation.assignment_id,
+    invitation.envelope_purpose, invitation.mode, invitation.recipient_role, invitation.purpose, invitation.format_version)
+    is distinct from (work.intent_operation_id, work.closure_command_id, eligible.envelope_id,
+      eligible.review_revision_id, eligible.assignment_id, eligible.purpose, eligible.mode, eligible.recipient_role,
+      case eligible.purpose when 'signing' then 'sign' else 'view' end, 1)
+    or num_nonnulls(invitation.attempt_id, invitation.revoked_at, invitation.superseded_at,
+      challenge.consumed_at, challenge.revoked_at) <> 0
+    or invitation.consumed_at is null or invitation.consumed_at < greatest(invitation.issued_at, dispatched_at)
+    or challenge.invitation_verifier <> invitation.verifier or challenge.failed_attempts <> 0
+    or challenge.issued_at < invitation.consumed_at or work.issued_at < challenge.issued_at
+  then
+    raise check_violation;
+  end if;
+
+  select s.* into strict pending
+  from opencharter_private.signing_guest_starts as s
+  where (s.company_id, s.flow_id) = (p_company_id, p_flow_id)
+  for update of s;
+
+  select p.* into first_code
+  from opencharter_private.signing_guest_first_code_pending as p
+  where (p.company_id, p.operation_id) = (work.company_id, work.operation_id);
+  if found and (first_code.flow_id, first_code.issuance_id, first_code.issuance_command_id,
+      first_code.challenge_id, first_code.envelope_id, first_code.review_revision_id, first_code.assignment_id,
+      first_code.backend_pid, first_code.transaction_id, first_code.login_role)
+    is distinct from (pending.flow_id, work.issuance_id, work.issuance_command_id,
+      challenge.id, invitation.envelope_id, invitation.review_revision_id, invitation.assignment_id,
+      pg_backend_pid(), work.issuance_transaction_id, session_user)
+  then
+    raise check_violation;
+  end if;
+
+  issued_at_ms := floor(extract(epoch from challenge.issued_at) * 1000)::bigint;
+  challenge_expires_at_ms := floor(extract(epoch from challenge.expires_at) * 1000)::bigint;
+  invitation_expires_at_ms := floor(extract(epoch from invitation.expires_at) * 1000)::bigint;
+  bundle_expires_at_ms := least(pending.expires_at_ms,
+    floor(extract(epoch from eligible.expires_at) * 1000)::bigint, first_code.authority_expires_at_ms);
+  source_expires_at_ms := least(bundle_expires_at_ms, challenge_expires_at_ms, invitation_expires_at_ms);
+  checked_at := clock_timestamp();
+  checked_at_ms := floor(extract(epoch from checked_at) * 1000)::bigint;
+
+  if pending.family <> invitation.recipient_role or pending.started_at_ms > issued_at_ms
+    or pending.started_at_ms > floor(extract(epoch from invitation.consumed_at) * 1000)
+    or challenge_expires_at_ms <= issued_at_ms or challenge_expires_at_ms > bundle_expires_at_ms
+    or (first_code.operation_id is not null and challenge_expires_at_ms <> first_code.challenge_expires_at_ms)
+    or checked_at < greatest(eligible.checked_at, work.issued_at) or checked_at_ms >= source_expires_at_ms
+    or checked_at >= work.dispatch_deadline
+    or extract(epoch from work.dispatch_deadline) * 1000 > pending.expires_at_ms
+  then
+    raise check_violation;
+  end if;
+  authenticated_scope := jsonb_build_object(
+    'companyId', invitation.company_id, 'envelopeId', invitation.envelope_id,
+    'reviewRevisionId', invitation.review_revision_id, 'assignmentId', invitation.assignment_id,
+    'purpose', invitation.purpose, 'attemptId', invitation.attempt_id
+  );
+  invitation_verifier := invitation.verifier;
+  return next;
+end;
+$$;
+
 create function opencharter_private.prepare_signing_guest_first_code(
   p_company_id uuid, p_scope_company_id uuid, p_envelope_id uuid, p_review_revision_id uuid,
   p_assignment_id uuid, p_purpose text, p_attempt_id uuid, p_invitation_expires_at_ms bigint,
@@ -145,10 +287,7 @@ begin
     (p_company_id, p_envelope_id, p_review_revision_id);
 
   checked_at_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
-  -- T162 stamps the bundle from the immutable start and review deadlines.
-  -- Deny a shorter worker authority window until conversion can preserve it.
-  if checked_at_ms < projection.checked_at_ms
-    or p_authority_expires_at_ms < least(projection.expires_at_ms, review_expires_at_ms) then
+  if checked_at_ms < projection.checked_at_ms then
     raise check_violation;
   end if;
   admission_expires_at_ms := least(projection.live_expires_at_ms, p_authority_expires_at_ms);
@@ -158,9 +297,11 @@ begin
     review_expires_at_ms, p_authority_expires_at_ms);
   insert into opencharter_private.signing_guest_first_code_pending as p (
     company_id, flow_id, envelope_id, review_revision_id, assignment_id, issuance_id,
-    operation_id, issuance_command_id, challenge_id, checked_at_ms, admission_expires_at_ms, challenge_expires_at_ms
+    operation_id, issuance_command_id, challenge_id, checked_at_ms, authority_expires_at_ms,
+    admission_expires_at_ms, challenge_expires_at_ms
   ) values (p_company_id, p_flow_id, p_envelope_id, p_review_revision_id, p_assignment_id, projection.invitation_id,
-    p_operation_id, p_issuance_command_id, p_challenge_id, checked_at_ms, admission_expires_at_ms, challenge_expires_at_ms)
+    p_operation_id, p_issuance_command_id, p_challenge_id, checked_at_ms, p_authority_expires_at_ms,
+    admission_expires_at_ms, challenge_expires_at_ms)
   returning p.continuation_id into continuation_id;
 
   invitation_id := projection.invitation_id;

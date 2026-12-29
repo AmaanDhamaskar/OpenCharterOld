@@ -74,12 +74,10 @@ through the worker's immediate commit.
 
 1. Call `prepare_signing_guest_first_code` with the authenticated T160 tuple,
    worker-selected operation, command and fresh challenge IDs, and the earliest
-   additional worker authority deadline. Prepare requires that deadline to
-   cover the T162 bundle lifetime, which T162 derives from the start and
-   review deadlines. Supporting shorter worker authority requires a conversion
-   that carries the shorter bound into the T155 bundle. Compare the returned
-   projection with that exact pending request. Verify the T155 current `redeem` command against
-   the locked cookie, tab and redeem verifiers with the pinned proof generation,
+   additional worker authority deadline. Prepare pins that deadline to the
+   exact pending command. Compare the returned projection with that request.
+   Verify the T155 current `redeem` command against the locked cookie, tab and
+   redeem verifiers with the pinned proof generation,
    null challenge and fresh trusted time. Recheck the exact review, mailbox,
    source, release policy and applicable roster under the ordered authority
    locks described above. Only the credential worker supplies the closed
@@ -92,15 +90,20 @@ through the worker's immediate commit.
    assignment meter must admit one issuance against the new challenge UUID.
    After the meter lock, SQL checks time again, consumes that invitation once
    and inserts the T35 challenge and [T161 work](signing-code-work.md) in one
-   statement. The T160 admission expires with the invitation. The challenge
-   has its own expiry, bounded by ten minutes, the flow and live authority.
-   The work dispatch deadline also fits the admission, custody, challenge and
-   30-second windows. SQL returns the challenge issuance and expiry timestamps
-   and the T162 bundle expiry to this worker.
+   statement. Admission ends at the earliest applicable invitation, flow,
+   review or worker authority deadline. The challenge expires within ten
+   minutes and fits the flow, review and worker authority windows. The work
+   dispatch deadline also fits the admission, custody, challenge and 30-second
+   windows. SQL returns the challenge issuance and expiry timestamps and the
+   T162 bundle expiry to this worker.
 3. Use those database stamps and the pinned request to mint the exact T155
-   code-entry bundle. Give only its durable verifier projection to
-   `finish_signing_guest_first_code` on the same connection. T162 checks the
-   bundle and installs the assigned flow in place of the unassigned start.
+   code-entry bundle. Pass the earliest review and worker authority deadline
+   as `liveUntil` to `issueCodeEntry` and use the database-stamped challenge
+   issuance time for the projection. The original start still bounds the
+   bundle. The consumed invitation's expiry caps the retained continuation.
+   Give only the durable verifier projection to `finish_signing_guest_first_code`
+   on the same connection. T162 checks it against the same pinned authority and
+   installs the assigned flow in place of the unassigned start.
    The pending command closes only against the exact assigned flow, immutable
    issuance work and live deadlines. The T161 operation, including its
    tenant-qualified links to the authorized decision, review, assignment,
@@ -138,7 +141,10 @@ assignment lock mode while redemption waits on the invitation, then check
 that the wait rejects a committed revocation. A second race holds a live
 flow until its deadline and verifies rejection after the lock releases.
 First-code probes roll back interrupted effects, test forced RLS and effective
-ACLs, and exercise both redemption families and competing transactions.
+ACLs, and exercise both redemption families and competing transactions. The
+first-code probes also check early worker authority, the independent expiry of
+a code that outlives its invitation, repeated issue and issuance
+command reuse across eligible invitations.
 
 Deployment reuses the existing signing worker keys and configuration. This
 migration adds no dependencies and uses the repository's AGPL-3.0-or-later

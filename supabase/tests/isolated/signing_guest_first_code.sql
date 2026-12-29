@@ -45,10 +45,12 @@ declare
   fault text;
   args jsonb;
   before_state jsonb;
+  issued_state jsonb;
   journal_before jsonb;
   invalid constant text := 'Invalid signing first code';
   effect_sql text;
   bundle_deadline bigint;
+  authority_deadline bigint;
   custody_deadline timestamptz;
 begin
   foreach fixture_name in array array['signing', 'viewer'] loop
@@ -64,8 +66,9 @@ begin
     where (s.company_id, s.flow_id, t.envelope_id, t.review_revision_id) =
       (tenant, (a->>'flow')::uuid, (a->>'envelope')::uuid, (a->>'review')::uuid);
 
-    perform pg_temp.deny_signing_claim(format('select pg_temp.first_code_prepare(%L, %L)', a, bundle_deadline - 1),
-      '23514', 'first code rejects a bundle beyond checked worker authority', invalid);
+    authority_deadline := floor(extract(epoch from clock_timestamp() + interval '90 seconds') * 1000)::bigint;
+    perform pg_temp.assert_signing_claim(authority_deadline < least(bundle_deadline, (a->>'expiry')::bigint),
+      'worker authority fixture expires before the normal bundle and invitation');
 
     perform pg_temp.deny_signing_claim(format('select pg_temp.first_code_prepare(%L)', a ||
       jsonb_build_object('scopeCompany', gen_random_uuid())), '23514', 'first code rejects crossed tenant', invalid);
@@ -92,18 +95,30 @@ begin
     end loop;
 
     begin
-      p := pg_temp.first_code_prepare(a, bundle_deadline);
+      p := pg_temp.first_code_prepare(a, authority_deadline);
       perform pg_temp.deny_signing_claim(format('select pg_temp.first_code_issue(%L, %L, false)', a, p),
         '23514', 'first code requires worker confirmation', invalid);
       perform pg_temp.deny_signing_claim(format('select pg_temp.first_code_finish(%L, %L, %L)', a, p, '{}'),
         '23514', 'first code finish requires issuance', invalid);
       i := pg_temp.first_code_issue(a, p);
-      perform pg_temp.assert_signing_claim(p->'challenge_expires_at_ms' = i->'challenge_expires_at_ms'
-        and (i->>'bundle_expires_at_ms')::bigint = bundle_deadline
+      perform pg_temp.assert_signing_claim(
+        (p->>'admission_expires_at_ms')::bigint = authority_deadline
+        and (p->>'challenge_expires_at_ms')::bigint = authority_deadline
+        and (i->>'challenge_expires_at_ms')::bigint = authority_deadline
+        and (i->>'bundle_expires_at_ms')::bigint = authority_deadline
         and p->'invitation_id' = a->'issuance'
         and (i->>'challenge_expires_at_ms')::bigint - (i->>'issued_at_ms')::bigint between 1 and 600000,
-        'first code worker projection pins the invitation and T35 expiry');
+        'first code worker projection pins the earlier live authority for admission and code entry');
+      issued_state := pg_temp.first_code_snapshot(tenant);
+      perform pg_temp.deny_signing_claim(format('select pg_temp.first_code_issue(%L, %L)', a, p),
+        '23514', 'first code issue is single use before finish', invalid);
+      perform pg_temp.assert_signing_claim(pg_temp.first_code_snapshot(tenant) = issued_state,
+        'repeated first code issue preserves the first charge consumption assignment and work');
+
       bundle := pg_temp.first_code_bundle(a, i);
+      perform pg_temp.deny_signing_claim(format('select pg_temp.first_code_finish(%L, %L, %L)', a, p,
+        jsonb_set(bundle, '{current,context,expiresAt}', to_jsonb(bundle_deadline))),
+        '23514', 'first code finish rejects a bundle beyond checked worker authority', invalid);
       perform pg_temp.deny_signing_claim(format('select pg_temp.first_code_finish(%L, %L, %L)', a, p,
         jsonb_set(bundle, '{current,context,challenge,challengeId}', to_jsonb(gen_random_uuid()))),
         '23514', 'first code finish rejects mismatched challenge', invalid);
@@ -121,7 +136,8 @@ begin
               (v.company_id, v.envelope_id, v.review_revision_id, v.assignment_id, 'issuance')
           where (w.company_id, w.operation_id, w.issuance_command_id, w.challenge_id, f.flow_id) =
             (tenant, (a->>'operation')::uuid, (a->>'command')::uuid, (a->>'challenge')::uuid, (a->>'flow')::uuid)
-            and v.consumed_at is not null and m.event_ids = array[w.challenge_id])
+            and v.consumed_at is not null and m.event_ids = array[w.challenge_id]
+            and f.bundle_expires_at_ms = authority_deadline and f.source_expires_at_ms = authority_deadline)
         and not exists (select 1 from opencharter_private.signing_guest_first_code_pending as pending
           where pending.company_id = tenant)
         and not exists (select 1 from opencharter_private.signing_guest_starts as s
@@ -195,11 +211,11 @@ begin
   for scope in select args from pg_temp.redemption_inputs where name in ('signing', 'viewer') loop
     insert into opencharter_private.signing_guest_first_code_pending
       (company_id, flow_id, envelope_id, review_revision_id, assignment_id, issuance_id,
-        operation_id, issuance_command_id, challenge_id, checked_at_ms, admission_expires_at_ms,
-        challenge_expires_at_ms, backend_pid)
+        operation_id, issuance_command_id, challenge_id, checked_at_ms, authority_expires_at_ms,
+        admission_expires_at_ms, challenge_expires_at_ms, backend_pid)
     select v.company_id, (scope->>'flow')::uuid, v.envelope_id, v.review_revision_id, v.assignment_id,
       v.issuance_id, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
-      1, 2, 2, case v.company_id when home then 1 else 2 end
+      1, 2, 2, 2, case v.company_id when home then 1 else 2 end
     from opencharter_private.signing_guest_invitations as v
     where (v.company_id, v.verifier) = ((scope->>'company')::uuid, scope->>'verifier');
   end loop;
@@ -237,8 +253,8 @@ select pg_temp.assert_signing_claim(:'first_code_unfinished_state' = '23514'
   and (select snapshot = pg_temp.first_code_snapshot((input->>'company')::uuid) from first_code_unfinished_probe),
   'first code bare commit rejects missing finish and rolls back every effect');
 
--- Stage three independent initial deliveries before opening the race sessions.
--- The two older T160 probes still own the original invitation and starts.
+-- Stage the race deliveries and a short invitation for the deadline and
+-- command reuse probes. The older T160 probes still own their fixtures.
 create procedure pg_temp.setup_first_code_races()
 language plpgsql as $$
 declare
@@ -249,6 +265,10 @@ declare
   extra uuid[];
   intent_id uuid;
   verifier text;
+  short_intent opencharter_private.signing_invitation_intents;
+  claim_id uuid := gen_random_uuid();
+  worker_id uuid := gen_random_uuid();
+  lease_end timestamptz;
   issued opencharter_private.signing_invitation_closures;
   position integer := 0;
 begin
@@ -269,10 +289,18 @@ begin
     verifier := rpad('race' || position, 43, 'A');
     perform pg_temp.signing_dispatch_fixture(tenant, intent_id, verifier);
   end loop;
+
+  select i.* into strict short_intent from opencharter_private.signing_invitation_intents as i
+  where (i.company_id, i.operation_id) = (tenant, extra[2]);
+  perform opencharter_private.append_signing_invitation_claim(tenant, extra[2], claim_id, worker_id, 1);
+  select a.lease_expires_at into strict lease_end from opencharter_private.signing_invitation_claims as a
+  where (a.company_id, a.intent_operation_id, a.fence) = (tenant, extra[2], 1);
+  execute pg_temp.issue_signing_claim_sql(short_intent, claim_id, worker_id, gen_random_uuid(),
+    rpad('short-code', 43, 'A'), date_trunc('milliseconds', clock_timestamp() + interval '90 seconds'), lease_end);
   commit;
 
   for issued in select c.* from opencharter_private.signing_invitation_closures as c
-    where c.company_id = tenant and c.intent_operation_id in (intents[1], intents[2], extra[1])
+    where c.company_id = tenant and c.intent_operation_id in (intents[1], intents[2], extra[1], extra[2])
   loop
     execute 'select opencharter_private.record_initial_signing_invitation_dispatch(' ||
       pg_temp.signing_dispatch_args(issued, gen_random_uuid()) || ')';
@@ -281,3 +309,76 @@ begin
 end;
 $$;
 call pg_temp.setup_first_code_races();
+
+-- Commit the first operation so command reuse is tested against durable work.
+begin;
+do $first_code_short_invitation$
+declare
+  tenant uuid := (select (args->>'company')::uuid from pg_temp.redemption_inputs where name = 'signing');
+  flow uuid := pg_temp.redemption_start(tenant, 'signer', 34, floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
+  a jsonb := pg_temp.first_code_input(tenant, rpad('short-code', 43, 'A'), flow);
+  p jsonb;
+  i jsonb;
+  invitation_deadline bigint := (a->>'expiry')::bigint;
+begin
+  p := pg_temp.first_code_prepare(a);
+  i := pg_temp.first_code_issue(a, p);
+  perform pg_temp.assert_signing_claim(
+    (p->>'admission_expires_at_ms')::bigint = invitation_deadline
+    and (i->>'issued_at_ms')::bigint < invitation_deadline
+    and (i->>'challenge_expires_at_ms')::bigint = (p->>'checked_at_ms')::bigint + 600000
+    and (i->>'challenge_expires_at_ms')::bigint > invitation_deadline
+    and i->'bundle_expires_at_ms' = p->'expires_at_ms',
+    'short invitation bounds redemption while the code and bundle keep independent lifetimes');
+  perform pg_temp.first_code_finish(a, p, pg_temp.first_code_bundle(a, i));
+  perform pg_temp.assert_signing_claim(exists (
+    select 1 from opencharter_private.signing_guest_code_flows as f
+    where (f.company_id, f.flow_id) = (tenant, flow)
+      and f.source_expires_at_ms = invitation_deadline
+      and f.bundle_expires_at_ms = (i->>'bundle_expires_at_ms')::bigint
+  ), 'only the retained continuation is capped by the original invitation');
+end;
+$first_code_short_invitation$;
+commit;
+
+begin;
+do $first_code_reused_command$
+declare
+  tenant uuid := (select (args->>'company')::uuid from pg_temp.redemption_inputs where name = 'signing');
+  flow uuid := pg_temp.redemption_start(tenant, 'signer', 35, floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
+  a jsonb := pg_temp.first_code_input(tenant, rpad('race1', 43, 'A'), flow);
+  reused_command uuid;
+  reused jsonb;
+  p jsonb;
+  i jsonb;
+  before_state jsonb := pg_temp.first_code_snapshot(tenant);
+  prepared_state jsonb;
+begin
+  select w.issuance_command_id into strict reused_command
+  from opencharter_private.signing_initial_code_work as w
+  join opencharter_private.signing_guest_invitations as v using (company_id, issuance_id)
+  where v.company_id = tenant and v.verifier = rpad('short-code', 43, 'A')
+    and v.issuance_id <> (a->>'issuance')::uuid and v.assignment_id <> (a->>'assignment')::uuid
+    and w.issuance_transaction_id <> pg_current_xact_id();
+  reused := a || jsonb_build_object('command', reused_command);
+
+  begin
+    p := pg_temp.first_code_prepare(reused);
+    prepared_state := pg_temp.first_code_snapshot(tenant);
+    perform pg_temp.deny_signing_claim(format('select pg_temp.first_code_issue(%L, %L)', reused, p),
+      '23514', 'first code rejects an issuance command reused on a second eligible invitation', 'Invalid signing first code');
+    perform pg_temp.assert_signing_claim(pg_temp.first_code_snapshot(tenant) = prepared_state,
+      'reused first code command creates no meter charge consumption assignment or work');
+    raise exception 'Rollback reused first code preparation' using errcode = 'OC163';
+  exception when sqlstate 'OC163' then null;
+  end;
+  perform pg_temp.assert_signing_claim(pg_temp.first_code_snapshot(tenant) = before_state,
+    'reused first code command leaves the second invitation and start untouched');
+
+  -- A fresh command on the same eligible invitation and start can finish.
+  p := pg_temp.first_code_prepare(a);
+  i := pg_temp.first_code_issue(a, p);
+  perform pg_temp.first_code_finish(a, p, pg_temp.first_code_bundle(a, i));
+end;
+$first_code_reused_command$;
+rollback;

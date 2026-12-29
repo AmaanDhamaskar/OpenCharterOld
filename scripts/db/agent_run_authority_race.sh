@@ -316,11 +316,11 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/tests/isolated/signing_guest_redemption_lock.sql || exit 1
     cat supabase/tests/signing_invitation_code_work.sql || exit 1
     cat supabase/tests/isolated/signing_invitation_code_work.sql || exit 1
-    # Qualify T161 in isolation, then apply T162 before its first-code fixtures.
+    # Qualify T161 in isolation, then exercise T162 with the T163 extension applied.
     cat "$migration" || exit 1
+    cat supabase/migrations/20261201005590_signing_guest_first_code.sql || exit 1
     cat supabase/tests/signing_guest_code_flow.sql || exit 1
     cat supabase/tests/isolated/signing_guest_code_flow.sql || exit 1
-    cat supabase/migrations/20261201005590_signing_guest_first_code.sql || exit 1
     cat supabase/tests/signing_guest_first_code.sql || exit 1
     cat supabase/tests/isolated/signing_guest_first_code_calls.sql || exit 1
     cat supabase/tests/isolated/signing_guest_first_code.sql || exit 1
