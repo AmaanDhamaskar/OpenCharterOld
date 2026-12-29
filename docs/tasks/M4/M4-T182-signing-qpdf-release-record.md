@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T182-signing-qpdf-release-record |
 | Base | milestone/M4 |
 | Depends on | T100, T138, T170 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Address repeated upstream lookup failures without relaxing the official release checks.
 
 - in_progress — Bound and classify metadata retries before T171 shares the qualification wrapper.
+
+- in_review — PR #569 at 194ef85. Hosted run 52490083788 passed. Independent review assigned. Review fixed-source metadata controls and bounded retries. Inspector 52490084365 and CMS 52490083762 passed.
