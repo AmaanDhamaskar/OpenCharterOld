@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T121-signing-field-editor |
 | Base | milestone/M4 |
 | Depends on | T02, T14, T16 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Start the field placement interface with shared draft operations. Keep authority in the service.
+
+- in_progress — Build reversible field placement operations scoped to the assigned document and page.
