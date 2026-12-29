@@ -266,33 +266,37 @@ and digest evidence in the private job and authorized scope.
 ### Private checked drawing projection
 
 [M4-T188](tasks/M4/M4-T188-signing-mark-drawing.md) prepares the page additions
-for one current signer. Use `buildSigningMarkDrawing` with the original T84
-set or complete reopened sealed set. Use `buildStandardReopenedSigningMarkDrawing`
-with the complete reopened standard set. Supply the exact checked review,
-current independently verified assignment, the complete frozen draft returned
-by T17 and the same live job signal as the measured set. The draft, entries
-array and every entry must be frozen before validation. Complete T150
-clearance is recorded in private memory against the exact bound backgrounds.
-If needed, supply the qualified unmarked renderer and remaining T150 budget
-for the full plan check. Unmarked clearance covers every planned field and
-page.
+for one current signer. Create the job with `createSigningMarkDrawingJob` for
+the original T84 set or a complete reopened sealed set. Use
+`createStandardReopenedSigningMarkDrawingJob` for a complete reopened standard
+set. Bind the exact checked review, measured set, independently verified signer
+assignment, frozen T17 draft and originating cancellation signal as fixed own
+data properties. The assignment coordinates, draft, entries array and every
+entry must be immutable. The job holds its own validated signer and ordered
+draft throughout its lifetime.
 
-The job validates the immutable draft against the reviewed plan and
-assignment. Its private `read()` accessor rechecks the live assignment,
-clearance and exact draft reference before returning additions. The projection
-contains authorized document slots in reviewed order and every measured page
-in those slots. Each page holds the reviewed version and page binding through
-its containing slot and its measured page number and object. In reviewed field
-order, it supplies exact mask dictionaries, owned packed bytes and one ASCII
-sequence of drawing operations.
+Call `build()` once. Supply the qualified unmarked renderer and remaining
+T150 budget if the exact background set still needs complete clearance. The
+unmarked check covers every planned field and page. Before making additions
+available and on every `read()`, the job rechecks exact T150 clearance and then
+its cancellation and revocation state. A read during an in-progress release
+check returns no additions.
+
+The projection contains authorized document slots in reviewed order and
+every measured page in those slots. Each page holds the reviewed version
+and page binding through its containing slot and its measured page number
+and object. In reviewed field order, it supplies exact mask dictionaries,
+owned packed bytes and one ASCII sequence of drawing operations.
 A page without marks has an empty mask list and empty operation string.
 Use the page-local resource names and preserve the normalized background.
-The caller invalidates the job on every edit, including an edit reverted before
-a read, and on any change to authority. Validate edited values through T17
-for a new draft and job. Call `discard()` at teardown. A stale read, detached
-mask or job cancellation invalidates the projection and clears the remaining
+
+The caller calls `invalidate()` before every draft edit or authority change
+and at teardown. Validate edited values through T17 before creating a new job.
+Each measured set permits one live drawing job at a time. A stale read,
+detached mask or cancellation invalidates the job and clears the remaining
 owned buffers using native typed-array operations. Retain prior views only
-within the live job.
+within the live job. T150 clearance for the exact background and originating
+signal can be reused by a new drawing job after invalidation.
 
 Before allocating stencils or assembling the page streams, preflight field
 count and fit, padded mask bytes, one object per mask plus one drawing stream

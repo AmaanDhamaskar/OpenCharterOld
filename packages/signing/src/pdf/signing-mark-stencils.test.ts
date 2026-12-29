@@ -15,7 +15,7 @@ import {
   checkSigningFieldClearance,
   type RenderUnmarkedSigningPage,
 } from "./signing-field-clearance.ts";
-import { buildSigningMarkDrawing } from "./signing-mark-drawing.ts";
+import { createSigningMarkDrawingJob } from "./signing-mark-drawing.ts";
 import {
   buildSigningMarkStencils,
   preflightSigningMarkLayout,
@@ -822,8 +822,34 @@ async function drawingFixture(
     budget: clearanceBudget,
     render: async (request: RenderRequest) => whiteRender(request),
   };
-  const draft = drawingDraft(request, request.assignment, request.draft);
-  return { ...request, draft, signal, clearance, controller };
+  const assignment = Object.freeze(request.assignment);
+  const draft = drawingDraft(request, assignment, request.draft);
+  return { ...request, assignment, draft, signal, clearance, controller };
+}
+
+type TestDrawingBinding = Parameters<typeof createSigningMarkDrawingJob>[0];
+type TestDrawingJob = Extract<
+  ReturnType<typeof createSigningMarkDrawingJob>,
+  { success: true }
+>;
+
+function drawingBinding({
+  normalized,
+  review,
+  assignment,
+  draft,
+  signal,
+}: TestDrawingBinding) {
+  return Object.freeze({ normalized, review, assignment, draft, signal });
+}
+
+async function buildDrawing(
+  input: TestDrawingBinding & Parameters<TestDrawingJob["build"]>[0],
+) {
+  const job = createSigningMarkDrawingJob(drawingBinding(input));
+  if (!job.success) return job;
+  const result = await job.build(input);
+  return result.success ? { ...result, discard: job.invalidate } : result;
 }
 
 function editedDrawingDraft(
@@ -869,7 +895,7 @@ describe("exact private signing mark drawing", () => {
     const request = await drawingFixture();
     const source = request.normalized.documents[0].pdf;
     const sourceBefore = await source.arrayBuffer();
-    const result = await buildSigningMarkDrawing({
+    const result = await buildDrawing({
       ...request,
       budget: exactDrawingBudget,
     });
@@ -951,7 +977,7 @@ describe("exact private signing mark drawing", () => {
     expect(await source.arrayBuffer()).toEqual(sourceBefore);
 
     // Complete clearance remains reusable for this exact review and job.
-    const again = await buildSigningMarkDrawing({
+    const again = await buildDrawing({
       ...request,
       clearance: undefined,
     });
@@ -968,12 +994,15 @@ describe("exact private signing mark drawing", () => {
     "projects only the current signer's granted pages with %s routing",
     async (routing) => {
       const request = await drawingFixture(routing);
-      const assignment = { ...request.reviewScope, recipientId: request.other };
+      const assignment = Object.freeze({
+        ...request.reviewScope,
+        recipientId: request.other,
+      });
       const draft = drawingDraft(request, assignment, {
         ...assignment,
         entries: [{ fieldId: id(31), kind: "signature", value: "B" }],
       });
-      const result = await buildSigningMarkDrawing({
+      const result = await buildDrawing({
         ...request,
         assignment,
         draft,
@@ -1008,17 +1037,21 @@ describe("exact private signing mark drawing", () => {
       fields[1].rect = { x: 0, y: 1_000, width: 1_000, height: 1_000 };
       fields[3].rect.height = 1_000;
     });
-    const main = await buildSigningMarkDrawing(request);
+    const main = await buildDrawing(request);
     assert(main.success);
     expect(main.read()?.documents[0].pages[1].operations).toContain(
       "0.0009765625 274.5009765625 68.498046875 30.498046875 re W n\n",
     );
-    const assignment = { ...request.reviewScope, recipientId: request.other };
+    main.discard();
+    const assignment = Object.freeze({
+      ...request.reviewScope,
+      recipientId: request.other,
+    });
     const draft = drawingDraft(request, assignment, {
       ...assignment,
       entries: [{ fieldId: id(31), kind: "signature", value: "B" }],
     });
-    const other = await buildSigningMarkDrawing({
+    const other = await buildDrawing({
       ...request,
       clearance: undefined,
       assignment,
@@ -1029,16 +1062,15 @@ describe("exact private signing mark drawing", () => {
       "q\n0.0009765625 244.0009765625 39.998046875 30.498046875 re W n\n" +
         "0 g\n6 0 0 12 2 260.5 cm\n/M1 Do\nQ\n",
     );
-    main.discard();
     other.discard();
   });
 
   it("requires complete clearance and denies crossed inputs and each budget overflow", async () => {
     const request = await drawingFixture();
     expect(
-      await buildSigningMarkDrawing({ ...request, clearance: undefined }),
+      await buildDrawing({ ...request, clearance: undefined }),
     ).toEqual({ success: false, code: "clearance_required" });
-    const nonwhite = await buildSigningMarkDrawing({
+    const nonwhite = await buildDrawing({
       ...request,
       clearance: {
         ...request.clearance,
@@ -1054,16 +1086,16 @@ describe("exact private signing mark drawing", () => {
     });
     expect(nonwhite).toEqual({ success: false, code: "background_not_white" });
     expect(
-      await buildSigningMarkDrawing({ ...request, clearance: undefined }),
+      await buildDrawing({ ...request, clearance: undefined }),
     ).toEqual({ success: false, code: "clearance_required" });
 
     const good = await drawingFixture();
-    const ready = await buildSigningMarkDrawing(good);
+    const ready = await buildDrawing(good);
     assert(ready.success);
     ready.discard();
     for (const [key, value] of Object.entries(exactDrawingBudget)) {
       expect(
-        await buildSigningMarkDrawing({
+        await buildDrawing({
           ...good,
           clearance: undefined,
           budget: { ...exactDrawingBudget, [key]: value - 1 },
@@ -1076,51 +1108,73 @@ describe("exact private signing mark drawing", () => {
       { ...good, review: structuredClone(good.review) },
       { ...good, signal: request.signal },
     ]) {
-      expect(await buildSigningMarkDrawing(crossed)).toEqual({
+      expect(await buildDrawing(crossed)).toEqual({
         success: false,
         code: "review_mismatch",
       });
     }
     expect(
-      await buildSigningMarkDrawing({
+      await buildDrawing({
         ...good,
-        assignment: { ...good.assignment, reviewRevisionId: id(104) },
+        assignment: Object.freeze({
+          ...good.assignment,
+          reviewRevisionId: id(104),
+        }),
       }),
     ).toEqual({ success: false, code: "invalid_assignment" });
     expect(
-      await buildSigningMarkDrawing({
+      await buildDrawing({
         ...good,
-        assignment: { ...good.assignment, recipientId: good.other },
+        assignment: Object.freeze({
+          ...good.assignment,
+          recipientId: good.other,
+        }),
       }),
     ).toEqual({ success: false, code: "scope_mismatch" });
   });
 
-  it.each(["abort", "draft", "review"] as const)(
+  it.each(["abort", "revoke", "review"] as const)(
     "discards the full drawing after a %s during clearance",
     async (change) => {
       const request = await drawingFixture();
-      const replacement = editedDrawingDraft(request);
-      request.clearance.render = async (source) => {
-        if (source.page.documentSlot === 2) {
-          if (change === "abort") request.controller.abort();
-          if (change === "draft") request.draft = replacement;
-          if (change === "review") {
-            request.review.plan.fields[0].rect.width -= 1;
-          }
-        }
-        return whiteRender(source);
-      };
-      const result = await buildSigningMarkDrawing(request);
+      const job = createSigningMarkDrawingJob(drawingBinding(request));
+      assert(job.success);
+      const observed: Uint8Array[] = [];
+      const result = await job.build({
+        clearance: {
+          budget: request.clearance.budget,
+          async render(source) {
+            if (source.page.documentSlot === 2) {
+              if (change === "abort") request.controller.abort();
+              if (change === "revoke") job.invalidate();
+              if (change === "review") {
+                request.review.plan.fields[0].rect.width -= 1;
+              }
+            }
+            const observation = whiteRender(source);
+            observed.push(observation.rgba);
+            return observation;
+          },
+        },
+      });
+      expect(observed).toHaveLength(3);
+      const cleared = observed.every((rgba) => rgba.every((byte) => byte === 0));
+      expect(cleared).toBe(true);
       expect(result).toEqual({
         success: false,
-        code: change === "abort" ? "processing_unavailable" : "review_mismatch",
+        code:
+          change === "review" ? "review_mismatch" : "processing_unavailable",
+      });
+      expect(await job.build(request)).toEqual({
+        success: false,
+        code: "processing_unavailable",
       });
     },
   );
 
   it("rejects a detached mask with a shadowed length and clears the remaining masks", async () => {
     const request = await drawingFixture();
-    const result = await buildSigningMarkDrawing(request);
+    const result = await buildDrawing(request);
     assert(result.success);
     const drawing = result.read();
     assert(drawing);
@@ -1141,47 +1195,129 @@ describe("exact private signing mark drawing", () => {
     }
   });
 
-  it("rejects a draft replacement during the initial T17 snapshot", async () => {
+  it("rejects writable, configurable and accessor-based job bindings at creation", async () => {
     const request = await drawingFixture();
-    const replacement = editedDrawingDraft(request);
-    request.draft = new Proxy(request.draft, {
-      getPrototypeOf(target) {
-        request.draft = replacement;
-        return Reflect.getPrototypeOf(target);
-      },
-    });
-
-    expect(await buildSigningMarkDrawing(request)).toEqual({
-      success: false,
-      code: "review_mismatch",
-    });
-    expect(request.draft).toBe(replacement);
+    const binding = drawingBinding(request);
+    for (const key of Object.keys(binding)) {
+      const descriptor = Object.getOwnPropertyDescriptor(binding, key);
+      for (const replacement of [
+        { ...descriptor, writable: true },
+        { ...descriptor, configurable: true },
+        {
+          enumerable: true,
+          get: () => assert.fail("Job read a binding accessor"),
+        },
+      ]) {
+        const replacementBinding = Object.create(null, {
+          ...Object.getOwnPropertyDescriptors(binding),
+          [key]: replacement,
+        }) as TestDrawingBinding;
+        expect(createSigningMarkDrawingJob(replacementBinding)).toEqual({
+          success: false,
+          code: "review_mismatch",
+        });
+      }
+    }
+    for (const assignment of [
+      { ...request.assignment },
+      Object.freeze({
+        ...request.assignment,
+        get recipientId() {
+          return assert.fail("Job read a signer accessor");
+        },
+      }),
+    ]) {
+      expect(
+        createSigningMarkDrawingJob(drawingBinding({ ...request, assignment })),
+      ).toEqual({ success: false, code: "invalid_assignment" });
+    }
   });
 
-  it("rejects a draft replacement during assignment revalidation and clears the drawing", async () => {
+  it("cannot switch assignment through a late draft getter", async () => {
     const request = await drawingFixture();
-    const original = request.draft;
-    const replacement = editedDrawingDraft(request);
-    let replaceDraft = false;
-    request.assignment = new Proxy(request.assignment, {
+    let draftReads = 0;
+    const input = new Proxy(drawingBinding(request), {
       get(target, key, receiver) {
-        if (replaceDraft && key === "recipientId") request.draft = replacement;
+        if (key === "draft") {
+          draftReads++;
+          Reflect.set(target, "assignment", {
+            ...request.assignment,
+            recipientId: request.other,
+          });
+        }
         return Reflect.get(target, key, receiver);
       },
     });
+    const job = createSigningMarkDrawingJob(input);
+    assert(job.success);
+    const result = await job.build(request);
+    assert(result.success);
+    expect(result.read()?.documents[0].pages[0].masks.map(maskBase64)).toEqual([
+      masks.sign,
+      masks.text,
+      masks.true,
+    ]);
+    expect(draftReads).toBe(0);
+    expect(input.assignment).toBe(request.assignment);
+    job.invalidate();
+  });
 
-    const result = await buildSigningMarkDrawing(request);
+  it("checks independent revocation after release callbacks and denies reentrant reads", async () => {
+    const request = await drawingFixture();
+    const job = createSigningMarkDrawingJob(drawingBinding(request));
+    assert(job.success);
+    const result = await job.build(request);
     assert(result.success);
     const drawing = result.read();
     assert(drawing);
-    const { bytes } = drawing.documents[0].pages[0].masks[0];
+    const held = drawing.documents.flatMap(({ pages }) =>
+      pages.flatMap(({ masks }) => masks),
+    );
+    const assignment = Object.freeze({
+      ...request.assignment,
+      recipientId: request.other,
+    });
+    const draft = drawingDraft(request, assignment, {
+      ...assignment,
+      entries: [{ fieldId: id(31), kind: "signature", value: "B" }],
+    });
+    const next = drawingBinding({ ...request, assignment, draft });
+    expect(createSigningMarkDrawingJob(next)).toEqual({
+      success: false,
+      code: "review_mismatch",
+    });
 
-    replaceDraft = true;
+    const callback: {
+      switched: boolean;
+      reentrant?: ReturnType<typeof result.read>;
+      replacement?: ReturnType<typeof createSigningMarkDrawingJob>;
+    } = { switched: false };
+    const field = request.review.plan.fields[0];
+    request.review.plan.fields[0] = new Proxy(field, {
+      getOwnPropertyDescriptor(target, key) {
+        if (key === "id" && !callback.switched) {
+          callback.switched = true;
+          callback.reentrant = result.read();
+          job.invalidate();
+          callback.replacement = createSigningMarkDrawingJob(next);
+        }
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+    });
     expect(result.read()).toBeUndefined();
-    expect(request.draft).toBe(replacement);
-    expect(bytes.every((byte) => byte === 0)).toBe(true);
-    request.draft = original;
+    expect(callback.switched).toBe(true);
+    expect(callback.reentrant).toBeUndefined();
+    const cleared = held.every(({ bytes }) => bytes.every((byte) => byte === 0));
+    expect(cleared).toBe(true);
     expect(result.read()).toBeUndefined();
+
+    const { replacement } = callback;
+    assert(replacement?.success);
+    const updated = await replacement.build();
+    assert(updated.success);
+    const nextPage = updated.read()?.documents[0].pages[0];
+    expect(nextPage?.masks.map(maskBase64)).toEqual([masks.other]);
+    replacement.invalidate();
   });
 
   it("rejects mutable draft containers", async () => {
@@ -1190,7 +1326,7 @@ describe("exact private signing mark drawing", () => {
       { ...request.draft },
       Object.freeze({ ...request.draft, entries: [...request.draft.entries] }),
     ]) {
-      expect(await buildSigningMarkDrawing({ ...request, draft })).toEqual({
+      expect(await buildDrawing({ ...request, draft })).toEqual({
         success: false,
         code: "invalid_submission",
       });
@@ -1213,29 +1349,55 @@ describe("exact private signing mark drawing", () => {
       entries: Object.freeze([editable, later, ...rest]),
     });
 
-    expect(await buildSigningMarkDrawing({ ...request, draft })).toEqual({
+    expect(await buildDrawing({ ...request, draft })).toEqual({
       success: false,
       code: "invalid_submission",
     });
     expect(editable.value).toBe(first.value);
   });
 
-  it.each(["abort", "edit"] as const)(
+  it.each(["abort", "edit", "review"] as const)(
     "invalidates an issued drawing on %s and clears its buffers",
     async (change) => {
       const request = await drawingFixture();
-      const result = await buildSigningMarkDrawing(request);
+      const job = createSigningMarkDrawingJob(drawingBinding(request));
+      assert(job.success);
+      const result = await job.build(request);
       assert(result.success);
       const drawing = result.read();
       assert(drawing);
       const { bytes } = drawing.documents[0].pages[0].masks[0];
-      const original = request.draft;
       if (change === "abort") request.controller.abort();
-      else request.draft = editedDrawingDraft(request);
+      if (change === "edit") {
+        job.invalidate();
+        request.draft = editedDrawingDraft(request);
+      }
+      if (change === "review") request.review.plan.fields[0].rect.width -= 1;
       expect(result.read()).toBeUndefined();
       expect(bytes.every((byte) => byte === 0)).toBe(true);
-      request.draft = original;
       expect(result.read()).toBeUndefined();
     },
   );
+
+  it("rejects cancellation before creation and revocation before building", async () => {
+    const request = await drawingFixture();
+    const binding = drawingBinding(request);
+    const job = createSigningMarkDrawingJob(binding);
+    assert(job.success);
+    job.invalidate();
+    expect(
+      await job.build({
+        clearance: {
+          ...request.clearance,
+          render: () => assert.fail("Revoked job started clearance"),
+        },
+      }),
+    ).toEqual({ success: false, code: "processing_unavailable" });
+    request.controller.abort();
+    Object.defineProperty(request.signal, "aborted", { value: false });
+    expect(createSigningMarkDrawingJob(binding)).toEqual({
+      success: false,
+      code: "processing_unavailable",
+    });
+  });
 });

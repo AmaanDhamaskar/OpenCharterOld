@@ -52,8 +52,8 @@ import {
   type RenderUnmarkedSigningPage,
 } from "./signing-field-clearance.ts";
 import {
-  buildSigningMarkDrawing,
-  buildStandardReopenedSigningMarkDrawing,
+  createSigningMarkDrawingJob,
+  createStandardReopenedSigningMarkDrawingJob,
 } from "./signing-mark-drawing.ts";
 import { admitPdfSourceSet } from "./source-admission.ts";
 import {
@@ -551,18 +551,20 @@ describe.each([
         },
       );
       assert(validated.success);
-      const input = {
+      const input = Object.freeze({
         normalized: reopened,
         review: white.review,
         signal,
-        assignment,
+        assignment: Object.freeze(assignment),
         draft: validated.draft,
-      };
-      const build =
+      });
+      const createJob =
         mode === "sealed"
-          ? buildSigningMarkDrawing
-          : buildStandardReopenedSigningMarkDrawing;
-      const result = await build(input);
+          ? createSigningMarkDrawingJob
+          : createStandardReopenedSigningMarkDrawingJob;
+      const job = createJob(input);
+      assert(job.success);
+      const result = await job.build();
       assert(result.success);
       const drawing = result.read();
       assert(drawing);
@@ -576,7 +578,7 @@ describe.each([
         pages.flatMap(({ masks }) => masks.map(({ fieldId }) => fieldId)),
       );
       expect(masks.sort()).toEqual(assigned.map(({ id }) => id).sort());
-      result.discard();
+      job.invalidate();
 
       const inkedSignal = new AbortController().signal;
       const inked = await openSet(setInput(inkedSignal), openFromStore);

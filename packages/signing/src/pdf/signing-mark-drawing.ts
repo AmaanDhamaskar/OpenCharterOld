@@ -9,7 +9,7 @@ import { pdfProcessingLimits } from "./limits.ts";
 import {
   checkSigningFieldClearance,
   checkStandardReopenedSigningFieldClearance,
-  hasSigningFieldClearance,
+  readSigningFieldClearance,
   type RenderUnmarkedSigningPage,
 } from "./signing-field-clearance.ts";
 import {
@@ -43,12 +43,21 @@ const drawingBudget = z.strictObject({
 });
 
 type DrawingBudget = z.output<typeof drawingBudget>;
-type DrawingInput = Readonly<{
+type Assignment = Parameters<typeof validateFieldSubmission>[1];
+type Draft = Extract<
+  ReturnType<typeof validateFieldSubmission>,
+  { success: true }
+>["draft"];
+
+type DrawingBinding = Readonly<{
   normalized: unknown;
   review: unknown;
-  assignment: Parameters<typeof validateFieldSubmission>[1];
+  assignment: Assignment;
   draft: unknown;
   signal: AbortSignal;
+}>;
+
+type DrawingOptions = Readonly<{
   budget?: DrawingBudget;
   clearance?: Readonly<{
     budget: unknown;
@@ -56,6 +65,20 @@ type DrawingInput = Readonly<{
   }>;
 }>;
 
+const bindingKeys = [
+  "normalized",
+  "review",
+  "assignment",
+  "draft",
+  "signal",
+] as const;
+const signerKeys = [
+  "companyId",
+  "envelopeId",
+  "reviewRevisionId",
+  "recipientId",
+] as const;
+const activeJobs = new WeakSet<CheckedSet["normalized"]>();
 const operatorsPerMark = 8;
 const decode = Object.freeze([1, 0] as const);
 
@@ -253,139 +276,216 @@ function clearMasks(stencils: Stencils) {
   }
 }
 
-/** Prepare only the current signer's page additions on a fresh or sealed set. */
-export function buildSigningMarkDrawing(input: DrawingInput) {
-  return buildDrawing(input, "normalized-or-sealed");
-}
-
-export function buildStandardReopenedSigningMarkDrawing(input: DrawingInput) {
-  return buildDrawing(input, "standard");
-}
-
-async function buildDrawing(input: DrawingInput, lane: Lane) {
-  let staged: Stencils = [];
-  let released = false;
-  try {
-    const { normalized, review, assignment, draft, signal, clearance } = input;
-    if (!(signal instanceof AbortSignal)) return failure("review_mismatch");
-    if (signal.aborted) return failure("processing_unavailable");
-    const checked = readPdfFieldSetForReview(normalized, review, lane);
-    if (!checked?.reviewScope) return failure("review_mismatch");
-    const limits = drawingBudget.safeParse(
-      recordData(input.budget ?? defaults, 4),
-    );
-    if (!limits.success) return failure("processing_limit");
-    // T17 returns a deeply frozen draft. Require that shape before T17
-    // snapshots any value, so later entries cannot change earlier ones.
-    if (!isImmutableDraft(draft)) {
-      return failure("invalid_submission");
-    }
-    const scope = { ...checked.reviewScope, plan: checked.review.plan };
-    const original = validateFieldSubmission(scope, assignment, draft);
-    if (!original.success) return Object.freeze(original);
-    const initialDraft = original.draft;
-    const { companyId, envelopeId, reviewRevisionId, recipientId } =
-      initialDraft;
-    const signer = { companyId, envelopeId, reviewRevisionId, recipientId };
-    const bound = { normalized, review, signal };
-
-    function sameBinding() {
-      return (
-        input.normalized === normalized &&
-        input.review === review &&
-        input.assignment === assignment &&
-        input.signal === signal &&
-        input.draft === draft
-      );
-    }
-
-    function isCurrent() {
-      if (!sameBinding() || !hasSigningFieldClearance(bound, lane)) {
-        return false;
-      }
-      // Revalidate the live assignment against T17's private frozen copy.
-      return (
-        validateFieldSubmission(scope, assignment, initialDraft).success &&
-        hasSigningFieldClearance(bound, lane) &&
-        sameBinding() &&
-        !signal.aborted
-      );
-    }
-
-    if (signal.aborted) return failure("processing_unavailable");
-    if (!sameBinding()) return failure("review_mismatch");
-    if (!hasSigningFieldClearance(bound, lane)) {
-      if (!clearance) return failure("clearance_required");
-      const check =
-        lane === "standard"
-          ? checkStandardReopenedSigningFieldClearance
-          : checkSigningFieldClearance;
-      const result = await check(
-        { ...bound, budget: clearance.budget },
-        clearance.render,
-      );
-      if (!result.success) return result;
-    }
-    if (signal.aborted) return failure("processing_unavailable");
-    if (!isCurrent()) return failure("review_mismatch");
-    // Use T17's detached, ordered draft for preflight and rasterization.
-    const build =
-      lane === "standard"
-        ? buildStandardReopenedSigningMarkStencils
-        : buildSigningMarkStencils;
-    const marks = build(
-      {
-        ...bound,
-        assignment: signer,
-        draft: initialDraft,
-        maxMaskBytes: limits.data.remainingMaskBytes,
-      },
-      (geometry) => fitsDrawing(geometry, limits.data),
-    );
-    if (!marks.success) return marks;
-    staged = marks.stencils;
-    let drawing: ReturnType<typeof createDrawing> | undefined = createDrawing(
-      checked,
-      signer.recipientId,
-      staged,
-    );
-    if (!isCurrent()) {
-      return failure(
-        signal.aborted ? "processing_unavailable" : "review_mismatch",
-      );
-    }
-
-    function discard() {
-      if (!drawing) return;
-      drawing = undefined;
-      signal.removeEventListener("abort", discard);
-      clearMasks(staged);
-      staged = [];
-    }
-    function read() {
-      if (!drawing) return undefined;
-      try {
-        if (
-          isCurrent() &&
-          staged.every(
-            ({ bytes, rowBytes, height }) =>
-              maskByteLength(bytes) === rowBytes * height,
-          )
-        ) {
-          return drawing;
-        }
-      } catch {
-        // Keep errors from caller-owned inputs inside the job.
-      }
-      discard();
+function fixedData<K extends string>(input: unknown, keys: readonly K[]) {
+  if (input === null || typeof input !== "object") return undefined;
+  const entries = [];
+  for (const key of keys) {
+    const property = Object.getOwnPropertyDescriptor(input, key);
+    if (
+      !property?.enumerable ||
+      property.configurable ||
+      property.writable !== false
+    ) {
       return undefined;
     }
-    signal.addEventListener("abort", discard, { once: true });
-    released = true;
-    return Object.freeze({ success: true as const, read, discard });
+    entries.push([key, property.value as unknown]);
+  }
+  return Object.fromEntries(entries) as Record<K, unknown>;
+}
+
+function isAborted(signal: AbortSignal) {
+  return Reflect.get(AbortSignal.prototype, "aborted", signal) === true;
+}
+
+/** Bind one signer to a fresh or browser-reopened sealed drawing job. */
+export function createSigningMarkDrawingJob(input: DrawingBinding) {
+  return createDrawingJob(input, "normalized-or-sealed");
+}
+
+export function createStandardReopenedSigningMarkDrawingJob(
+  input: DrawingBinding,
+) {
+  return createDrawingJob(input, "standard");
+}
+
+function createDrawingJob(input: DrawingBinding, lane: Lane) {
+  try {
+    const binding = fixedData(input, bindingKeys);
+    if (!binding) return failure("review_mismatch");
+    const { normalized, review, assignment, draft, signal } = binding;
+    if (!(signal instanceof AbortSignal)) return failure("review_mismatch");
+    const bound = Object.freeze({ normalized, review, signal });
+    if (isAborted(signal)) return failure("processing_unavailable");
+
+    const coordinates = fixedData(assignment, signerKeys);
+    if (
+      !coordinates ||
+      Reflect.ownKeys(assignment as object).length !== signerKeys.length
+    ) {
+      return failure("invalid_assignment");
+    }
+    if (!isImmutableDraft(draft)) return failure("invalid_submission");
+
+    const checked = readPdfFieldSetForReview(normalized, review, lane);
+    if (!checked?.reviewScope) return failure("review_mismatch");
+    const scope = { ...checked.reviewScope, plan: checked.review.plan };
+    const validated = validateFieldSubmission(
+      scope,
+      Object.freeze(coordinates) as Assignment,
+      draft,
+    );
+    if (!validated.success) return Object.freeze(validated);
+    const { companyId, envelopeId, reviewRevisionId, recipientId } =
+      validated.draft;
+    const signer = Object.freeze({
+      companyId,
+      envelopeId,
+      reviewRevisionId,
+      recipientId,
+    });
+
+    const clearance = readSigningFieldClearance(bound, lane);
+    if (isAborted(signal)) return failure("processing_unavailable");
+    if (clearance === undefined || activeJobs.has(checked.normalized)) {
+      return failure("review_mismatch");
+    }
+    return bindDrawingJob(bound, lane, checked, signer, validated.draft);
   } catch {
     return failure("processing_unavailable");
-  } finally {
-    if (!released) clearMasks(staged);
   }
+}
+
+function bindDrawingJob(
+  bound: Pick<DrawingBinding, "normalized" | "review" | "signal">,
+  lane: Lane,
+  checked: CheckedSet,
+  signer: Readonly<Assignment>,
+  draft: Draft,
+) {
+  const { signal } = bound;
+  let invalidated = false;
+  let started = false;
+  let checking = false;
+  let staged: Stencils = [];
+  let drawing: ReturnType<typeof createDrawing> | undefined;
+
+  function active() {
+    return !isAborted(signal) && !invalidated;
+  }
+
+  function invalidate() {
+    drawing = undefined;
+    clearMasks(staged);
+    staged = [];
+    if (invalidated) return;
+    invalidated = true;
+    activeJobs.delete(checked.normalized);
+    try {
+      EventTarget.prototype.removeEventListener.call(
+        signal,
+        "abort",
+        invalidate,
+      );
+    } catch {
+      // The job is already revoked and its owned bytes have been cleared.
+    }
+  }
+
+  function read() {
+    if (!drawing || checking) return undefined;
+    checking = true;
+    try {
+      if (
+        readSigningFieldClearance(bound, lane) === true &&
+        active() &&
+        staged.every(
+          ({ bytes, rowBytes, height }) =>
+            maskByteLength(bytes) === rowBytes * height,
+        )
+      ) {
+        return drawing;
+      }
+    } catch {
+      // Keep errors from caller-owned inputs inside the job.
+    } finally {
+      checking = false;
+    }
+    invalidate();
+    return undefined;
+  }
+
+  async function build(options: DrawingOptions = {}) {
+    if (started) return failure("processing_unavailable");
+    started = true;
+    let released = false;
+    try {
+      if (!active()) return failure("processing_unavailable");
+      const { budget = defaults, clearance } = options;
+      const limits = drawingBudget.safeParse(recordData(budget, 4));
+      if (!limits.success) return failure("processing_limit");
+      const current = readSigningFieldClearance(bound, lane);
+      if (!active()) return failure("processing_unavailable");
+      if (current === undefined) return failure("review_mismatch");
+      if (!current) {
+        if (!clearance) return failure("clearance_required");
+        const check =
+          lane === "standard"
+            ? checkStandardReopenedSigningFieldClearance
+            : checkSigningFieldClearance;
+        const result = await check(
+          { ...bound, budget: clearance.budget },
+          clearance.render,
+        );
+        if (!active()) return failure("processing_unavailable");
+        if (!result.success) return result;
+      }
+
+      // Use only the private signer coordinates and T17's ordered draft.
+      const project =
+        lane === "standard"
+          ? buildStandardReopenedSigningMarkStencils
+          : buildSigningMarkStencils;
+      const marks = project(
+        {
+          ...bound,
+          assignment: signer,
+          draft,
+          maxMaskBytes: limits.data.remainingMaskBytes,
+        },
+        (geometry) => fitsDrawing(geometry, limits.data),
+      );
+      if (!marks.success) return marks;
+      staged = marks.stencils;
+      const candidate = createDrawing(checked, signer.recipientId, staged);
+      const cleared = readSigningFieldClearance(bound, lane);
+      // Clearance may call back through review validation. Revocation is
+      // authoritative after those callbacks and before publishing any marks.
+      if (!active()) return failure("processing_unavailable");
+      if (!cleared) return failure("review_mismatch");
+
+      drawing = candidate;
+      released = true;
+      return Object.freeze({ success: true as const, read });
+    } catch {
+      return failure("processing_unavailable");
+    } finally {
+      // A callback can revoke the job before stencil construction returns.
+      if (!released) invalidate();
+    }
+  }
+
+  activeJobs.add(checked.normalized);
+  try {
+    EventTarget.prototype.addEventListener.call(signal, "abort", invalidate, {
+      once: true,
+    });
+    if (!active()) {
+      invalidate();
+      return failure("processing_unavailable");
+    }
+  } catch {
+    invalidate();
+    return failure("processing_unavailable");
+  }
+  return Object.freeze({ success: true as const, build, invalidate });
 }

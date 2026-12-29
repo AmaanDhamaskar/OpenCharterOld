@@ -213,14 +213,14 @@ function readBackgrounds(
   );
 }
 
-/** Resolve complete clearance only within the exact originating job. */
-export function hasSigningFieldClearance(
+/** Read clearance only within the exact originating background job. */
+export function readSigningFieldClearance(
   { normalized, review, signal }: Omit<ClearanceInput, "budget">,
   lane: Lane,
 ) {
-  if (!(signal instanceof AbortSignal) || signal.aborted) return false;
+  if (!(signal instanceof AbortSignal) || signal.aborted) return undefined;
   const backgrounds = readBackgrounds(normalized, review, signal, lane);
-  return backgrounds !== undefined && cleared.has(backgrounds);
+  return backgrounds && cleared.has(backgrounds);
 }
 
 /** Check every field on the exact fresh or browser-reopened background set. */
