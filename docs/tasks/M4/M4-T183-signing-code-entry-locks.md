@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T183-signing-code-entry-locks |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T120, T141, T155, T161, T162, T163, T174, T175, T176, T179 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Migration 05640 resolves and locks the committed code entry before continuation or verification.
 
 - in_review — PR #584 at edd7e9f. Hosted run 52588409991 passed. Independent review assigned. Check committed issuance, independent deadlines and exact grant retention under contention.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #584. Missing independent code expiry case for all four commands.
