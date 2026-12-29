@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #587 at 795c447. Hosted run 52606666162 passed. Independent review assigned. Check rotation sequence, current-state resolution, expiry after waits and irreversible retirement.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #587. Bound authority invalidation must permanently retire the source. Both reciprocal verifier guards need coverage.
+
+- changes_requested — Fix 1 assigned at 795c447. Retire the source on bound authority invalidation under the existing lock order and prove restoration cannot revive it. Test T156 and T162 inserts against active rotations.
