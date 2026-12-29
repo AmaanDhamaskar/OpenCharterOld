@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T184-signing-code-rotation |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T120, T155, T162, T163, T176, T183 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #587 at fc5753a. Hosted run 52615005147 passed. Independent review assigned. Round 2 checks permanent retirement on bound authority invalidation and reciprocal verifier guards.
 
 - in_review — APPROVE. Round 2 on PR #587. Round 2 approved. Explicit continuation rotates the bundle. The invalidation writer must commit permanent retirement with the bound authority change.
+
+- done — PR #587 squash-merged at c1b33a2. Round 2 approved. Explicit continuation rotates the bundle. The invalidation writer must commit permanent retirement with the bound authority change.
