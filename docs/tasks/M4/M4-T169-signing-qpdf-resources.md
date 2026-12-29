@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T169-signing-qpdf-resources |
 | Base | milestone/M4 |
 | Depends on | T49, T59, T75, T94, T99, T131, T158, T164, T165 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Use the verified original T165 handles for the resource walk.
 
 - in_progress — Verify the native resource graph, aliases, typed bindings and exact budgets against T164 using the original T165 handles.
+
+- in_review — PR #562 at ca2806c. Hosted run 52456435355 passed. Independent review assigned. Review native declarations and effective page resources. Inspector 52456435310 and CMS 52456435301 passed.
