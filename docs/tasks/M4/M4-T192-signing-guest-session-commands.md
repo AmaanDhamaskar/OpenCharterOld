@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Admit only the exact verified-session open-notice and logout requests without changing pending flow behavior.
 
 - in_review — PR #585 at 6a26bb1. Hosted run 52595253394 passed. Independent review assigned. Check exact stage selection, split cookies and both verified commands through T189.
+
+- in_review — APPROVE. Round 1 on PR #585. Round 1 approved. The exact guest body selects the stage and only the matching credential passes to the worker.
