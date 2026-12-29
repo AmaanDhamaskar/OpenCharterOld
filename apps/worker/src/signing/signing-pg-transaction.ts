@@ -218,8 +218,11 @@ const guestStartReplies = {
   rollback: [Buffer.concat([commandFrame("ROLLBACK"), readyFrame("I")])],
 } as const;
 
-function observeExactFrames(expected: readonly Buffer[]): WireEvidence {
-  let candidates = expected;
+function observeStartFrames(
+  command: keyof typeof sql,
+): WireEvidence | undefined {
+  if (command === "prepare" || command === "finish") return undefined;
+  let candidates: readonly Buffer[] = guestStartReplies[command];
   let offset = 0;
   return {
     read(bytes) {
@@ -615,10 +618,7 @@ function openGuestConnection<W extends Workload>(
       }
       if (!extended) admitted = false;
 
-      const wireEvidence =
-        forStart && command !== "prepare" && command !== "finish"
-          ? observeExactFrames(guestStartReplies[command])
-          : undefined;
+      const wireEvidence = forStart ? observeStartFrames(command) : undefined;
       const query = {
         text: sql[command],
         ...(createStart ? { queryMode: "extended" as const } : {}),
