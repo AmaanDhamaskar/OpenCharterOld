@@ -268,6 +268,7 @@ std::unique_ptr<NativePayloads> NativePayloads::check(
         require(source.size() <= 8 * mib && expected.size() <= 2048);
         debit(document_work, layout.size());
 
+        checkpoint();
         auto result = std::unique_ptr<NativePayloads>(new NativePayloads(std::move(resources)));
         result->streams_.reserve(expected.size());
         for (auto const& claim : expected) {
@@ -288,7 +289,8 @@ std::unique_ptr<NativePayloads> NativePayloads::check(
             auto stream = native.pdf_.getObject(object.number, object.generation);
             require(stream.getOwningQPDF() == &native.pdf_ && stream.isStream());
             auto const& shape = projection.values().at(claim.object - 1);
-            bool projected_filter = std::find(shape.keys.begin(), shape.keys.end(), "/Filter") != shape.keys.end();
+            // T157 retains the decoded key octets without qpdf's leading slash.
+            bool projected_filter = std::find(shape.keys.begin(), shape.keys.end(), "Filter") != shape.keys.end();
             auto flate = is_flate(stream, projected_filter, checkpoint);
             auto const& images = result->resources().images();
             auto image = images.find(claim.object);
