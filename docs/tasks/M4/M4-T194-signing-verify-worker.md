@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T194-signing-verify-worker |
 | Base | milestone/M4 |
 | Depends on | T13, T35, T36, T42, T88, T110, T112, T113, T120, T155, T166, T189, T190 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Connect T190 to the actual T110 comparison and T189 worker custody.
+
+- in_progress — Integrate T110 comparison and T189 proof custody with the T190 broker under a closed database adapter.
