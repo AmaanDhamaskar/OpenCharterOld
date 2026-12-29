@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 67b4b42. Restore the neutral landing and test Chromium persisted history after both code entry and verification.
 
 - in_review — PR #583 at 77de8da. Hosted run 52585241633 passed. Independent review assigned. Round 2 checks neutral restoration. Only the two synthetic post-request history fixtures adjust caching to exercise persisted pageshow.
+
+- in_review — APPROVE. Round 2 on PR #583. Round 2 approved. Explicit code verification and neutral history restoration. Two synthetic Chromium history cases use no-cache. Production retains no-store.
