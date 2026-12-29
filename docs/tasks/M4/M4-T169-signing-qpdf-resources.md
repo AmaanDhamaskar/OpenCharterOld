@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #562 at ca2806c. Hosted run 52456435355 passed. Independent review assigned. Review native declarations and effective page resources. Inspector 52456435310 and CMS 52456435301 passed.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #562. Enforce T61 cumulative resource work across all slots.
+
+- changes_requested — Fix 1 assigned at ca2806c. Include shadowed aliases in the remaining set work budget, prove two exact-limit slots accepted and third denied.
