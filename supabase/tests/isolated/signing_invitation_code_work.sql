@@ -158,6 +158,7 @@ declare
   variant record;
   deadline timestamptz;
   legacy_id uuid;
+  legacy_case jsonb;
   prior_snapshot jsonb;
   update_work constant text := 'update opencharter_private.signing_initial_code_work set dispatch_deadline = now()';
   delete_work constant text := 'delete from opencharter_private.signing_initial_code_work';
@@ -237,6 +238,30 @@ begin
   update opencharter_private.signing_guest_challenges set failed_attempts = 1 where (company_id, id) = (home, legacy_id);
   update opencharter_private.signing_guest_challenges set revoked_at = clock_timestamp()
   where (company_id, id) = (home, legacy_id);
+
+  for variant in select * from (values ('consumed', signer), ('revoked', viewer)) as cases(retirement, code_case) loop
+    begin
+      legacy_id := gen_random_uuid();
+      legacy_case := variant.code_case || jsonb_build_object('challenge', legacy_id,
+        'challengeVerifier', replace(legacy_id::text, '-', '') || repeat('B', 10) || 'A');
+      execute pg_temp.initial_code_sql(legacy_case, 'legacy');
+      update opencharter_private.signing_guest_challenges set
+        consumed_at = case when variant.retirement = 'consumed' then clock_timestamp() end,
+        revoked_at = case when variant.retirement = 'revoked' then clock_timestamp() end
+      where (company_id, id) = ((legacy_case->>'company')::uuid, legacy_id);
+      perform pg_temp.assert_signing_claim(found, 'retired unmarked challenge exists on the dispatched invitation');
+      perform pg_temp.deny_signing_claim(pg_temp.initial_code_sql(variant.code_case), '23514',
+        'first code work rejects ' || variant.retirement || ' unmarked challenge history', invalid);
+      perform pg_temp.assert_signing_claim(not exists (
+        select 1 from opencharter_private.signing_initial_code_work
+        where (company_id, operation_id) = ((legacy_case->>'company')::uuid, (legacy_case->>'operation')::uuid)
+      ), 'rejected first code work leaves no receipt');
+      -- T35 still permits an unmarked replacement in the released open slot.
+      execute pg_temp.initial_code_sql(variant.code_case, 'legacy');
+      raise exception 'Roll back retired challenge probe' using errcode = 'OC161';
+    exception when sqlstate 'OC161' then null;
+    end;
+  end loop;
 
   begin
     update opencharter_private.signing_guest_invitations set revoked_at = clock_timestamp()

@@ -160,11 +160,11 @@ begin
           (a.company_id, a.intent_operation_id, a.dispatch_id) and o.outcome = 'failed'
       );
 
-    -- Compare the actual parent inside the credential tables. The work row
-    -- and its indexes carry only opaque references, including for recovery.
+    -- Hold the exact invitation against T35 challenge inserts before reading
+    -- its parent and full challenge history with a fresh snapshot.
     perform 1 from opencharter_private.signing_guest_invitations as v
     where (v.company_id, v.issuance_id) = (work.company_id, work.issuance_id)
-    for share of v;
+    for no key update of v;
     select v.issued_at, v.expires_at, v.consumed_at into strict invitation
     from opencharter_private.signing_guest_invitations as v
     join opencharter_private.signing_guest_challenges as h
@@ -175,7 +175,12 @@ begin
         (eligible.envelope_id, eligible.review_revision_id, eligible.assignment_id, eligible.purpose, eligible.mode,
           eligible.recipient_role, case eligible.purpose when 'signing' then 'sign' else 'view' end)
       and v.consumed_at is not null and num_nonnulls(v.attempt_id, v.superseded_at, v.revoked_at) = 0
-      and (h.id, h.initial_code_operation_id) = (work.challenge_id, work.operation_id);
+      and (h.id, h.initial_code_operation_id) = (work.challenge_id, work.operation_id)
+      and not exists (
+        select 1 from opencharter_private.signing_guest_challenges as prior_challenge
+        where (prior_challenge.company_id, prior_challenge.invitation_verifier) = (v.company_id, v.verifier)
+          and prior_challenge.id <> h.id
+      );
 
     select h.issued_at, h.expires_at into strict challenge
     from opencharter_private.signing_guest_challenges as h

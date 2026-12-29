@@ -21,9 +21,12 @@ T148 dispatch failure blocks the operation. The exact invitation must have been
 consumed after dispatch and still be live, with no revocation or supersession.
 The first challenge must be fresh, unused and open. Its actual invitation parent
 must match the issuance even when both invitations belong to the same company.
+Under the exact invitation lock, generation one requires the new challenge to
+be the only challenge in that invitation's history. Consumed and revoked
+unmarked challenges count as history and retain their usual T35 lifecycle.
 Immediate reciprocal foreign keys require the newly marked challenge and the
 work to be inserted together. One original issuance can only have one first
-code operation. Existing unmarked challenges keep their usual lifecycle.
+code operation.
 
 The immutable dispatch deadline is exclusive and at most 30 seconds from
 challenge and receipt issuance. It must fit within the invitation, challenge,
