@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { randomBytes, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { selectPendingCookie } from "../guest-browser/pending-cookie.ts";
 import { loadGuestBrowserBoundary } from "../guest-browser/request-admission.ts";
@@ -63,14 +64,29 @@ function deferredCommit() {
   return { create, finish };
 }
 
+// Keep private values out of assertion diagnostics, including on regressions.
+function expectMatch(actual: unknown, expected: unknown) {
+  expect(isDeepStrictEqual(actual, expected)).toBe(true);
+}
+
+function readTab(body: string): Tab {
+  try {
+    return JSON.parse(body);
+  } catch {
+    throw new Error("Invalid start response body");
+  }
+}
+
 function headersArePrivate(response: Response) {
-  expect(response.headers.get("cache-control")).toBe("private, no-store");
-  expect(response.headers.get("referrer-policy")).toBe("no-referrer");
-  expect(response.headers.get("content-security-policy")).toBe(
+  expectMatch(response.headers.get("cache-control"), "private, no-store");
+  expectMatch(response.headers.get("referrer-policy"), "no-referrer");
+  expectMatch(
+    response.headers.get("content-security-policy"),
     "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'",
   );
-  expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-  expect(response.headers.get("content-type")).toBe(
+  expectMatch(response.headers.get("x-content-type-options"), "nosniff");
+  expectMatch(
+    response.headers.get("content-type"),
     "application/json; charset=utf-8",
   );
   expect(response.headers.has("location")).toBe(false);
@@ -79,7 +95,7 @@ function headersArePrivate(response: Response) {
 async function expectUnavailable(response: Response) {
   headersArePrivate(response);
   expect(response.status).toBe(400);
-  expect(response.headers.getSetCookie()).toEqual([]);
+  expect(response.headers.getSetCookie().length).toBe(0);
   expect((await response.text()) === '{"error":"Unable to continue."}').toBe(
     true,
   );
@@ -107,26 +123,22 @@ describe("committed guest start response", () => {
         () => now + 1_001,
         dispatch,
       );
-      expect(dispatch).toHaveBeenCalledTimes(1);
-      expect(create).toHaveBeenCalledTimes(1);
+      expect(dispatch.mock.calls.length).toBe(1);
+      expect(create.mock.calls.length).toBe(1);
       headersArePrivate(response);
       expect(response.status).toBe(200);
       const body = await response.text();
-      const tab: Tab = JSON.parse(body);
-      expect(Object.keys(tab)).toEqual(["flowId", "proof", "commands"]);
-      expect(Object.keys(tab.commands)).toEqual([
-        "redeem",
-        "continue",
-        "logout",
-      ]);
+      const tab = readTab(body);
+      expectMatch(Object.keys(tab), ["flowId", "proof", "commands"]);
+      expectMatch(Object.keys(tab.commands), ["redeem", "continue", "logout"]);
 
       const [setCookie] = response.headers.getSetCookie();
-      expect(response.headers.getSetCookie()).toHaveLength(1);
+      expect(response.headers.getSetCookie().length).toBe(1);
       const [pair, ...attributes] = setCookie.split("; ");
       expect(
         pair.startsWith("__Secure-oc-guest-pre-" + tab.flowId + "=gb1."),
       ).toBe(true);
-      expect(attributes).toEqual([
+      expectMatch(attributes, [
         "Secure",
         "HttpOnly",
         "SameSite=Strict",
@@ -139,23 +151,23 @@ describe("committed guest start response", () => {
       const [stored] = create.mock.calls[0];
       const { operationId, durable, ...coordinates } = stored;
       const { binding, current } = durable;
-      expect(Object.keys(durable)).toEqual(["binding", "current"]);
-      expect(coordinates).toEqual({ ...settings, family, flowId: tab.flowId });
+      expectMatch(Object.keys(durable), ["binding", "current"]);
+      expectMatch(coordinates, { ...settings, family, flowId: tab.flowId });
       const { cookieVerifier, tabVerifier, ...bindingFacts } = binding;
-      expect(bindingFacts).toEqual({
+      expectMatch(bindingFacts, {
         ...coordinates,
         bindingGeneration: 1,
         startedAt: now,
         expiresAt,
       });
-      expect(current.context).toEqual({
+      expectMatch(current.context, {
         stage: "redeem",
         generation: 1,
         flowId: tab.flowId,
         issuedAt: now,
         expiresAt,
       });
-      expect(Object.keys(current)).toEqual([
+      expectMatch(Object.keys(current), [
         "context",
         "redeem",
         "continue",
@@ -256,17 +268,17 @@ describe("committed guest start response", () => {
     const start = loadGuestStartWorker(settings, clock, create)(dispatchInput)!;
     const released = vi.fn();
     const first = start.complete().then(released);
-    expect(released).not.toHaveBeenCalled();
-    expect(clock).toHaveBeenCalledTimes(1);
-    expect(await start.complete()).toBeUndefined();
+    expect(released.mock.calls.length).toBe(0);
+    expect(clock.mock.calls.length).toBe(1);
+    expect((await start.complete()) === undefined).toBe(true);
 
     finish(committed(create.mock.calls[0][0]));
     await first;
-    expect(released).toHaveBeenCalledTimes(1);
+    expect(released.mock.calls.length).toBe(1);
     expect(released.mock.calls[0][0] !== undefined).toBe(true);
-    expect(clock).toHaveBeenCalledTimes(2);
-    expect(create).toHaveBeenCalledTimes(1);
-    expect(await start.complete()).toBeUndefined();
+    expect(clock.mock.calls.length).toBe(2);
+    expect(create.mock.calls.length).toBe(1);
+    expect((await start.complete()) === undefined).toBe(true);
   });
 
   it("denies crossed operation and flow confirmations", async () => {
@@ -277,7 +289,7 @@ describe("committed guest start response", () => {
     const second = begin(secondInput)!.complete();
     const [[left], [right]] = create.mock.calls;
     finish(committed(right));
-    expect(await first).toBeUndefined();
+    expect((await first) === undefined).toBe(true);
     expect((await second) !== undefined).toBe(true);
 
     const wrongFlow: Create = async (input) => ({
@@ -286,7 +298,7 @@ describe("committed guest start response", () => {
     });
     const beginCrossed = loadGuestStartWorker(settings, () => now, wrongFlow);
     const crossed = beginCrossed(dispatchInput)!;
-    expect(await crossed.complete()).toBeUndefined();
+    expect((await crossed.complete()) === undefined).toBe(true);
   });
 
   it("discards aborted starts before and during transaction work", async () => {
@@ -294,8 +306,8 @@ describe("committed guest start response", () => {
     const begin = loadGuestStartWorker(settings, () => now, create);
     const before = begin(dispatchInput)!;
     before.abort();
-    expect(await before.complete()).toBeUndefined();
-    expect(create).not.toHaveBeenCalled();
+    expect((await before.complete()) === undefined).toBe(true);
+    expect(create.mock.calls.length).toBe(0);
 
     const during = begin(dispatchInput)!;
     const pending = during.complete();
@@ -305,9 +317,9 @@ describe("committed guest start response", () => {
     during.abort();
     during.abort();
     finish(committed(input));
-    expect(await pending).toBeUndefined();
-    expect(await during.complete()).toBeUndefined();
-    expect(cancelled).toHaveBeenCalledTimes(1);
+    expect((await pending) === undefined).toBe(true);
+    expect((await during.complete()) === undefined).toBe(true);
+    expect(cancelled.mock.calls.length).toBe(1);
   });
 
   it("requires a closed commit and fresh release clock", async () => {
@@ -325,25 +337,27 @@ describe("committed guest start response", () => {
       const rejected: Create = async (input) => finish(input);
       const begin = loadGuestStartWorker(settings, () => now, rejected);
       const operation = begin(dispatchInput)!;
-      expect(await operation.complete()).toBeUndefined();
-      expect(await operation.complete()).toBeUndefined();
+      expect((await operation.complete()) === undefined).toBe(true);
+      expect((await operation.complete()) === undefined).toBe(true);
     }
 
     const create: Create = async (input) => committed(input);
     for (const late of [expiresAt, expiresAt + 1, now - 1, NaN]) {
       const clock = vi.fn(() => late).mockReturnValueOnce(now);
       const begin = loadGuestStartWorker(settings, clock, create);
-      expect(await begin(dispatchInput)?.complete()).toBeUndefined();
+      const result = await begin(dispatchInput)?.complete();
+      expect(result === undefined).toBe(true);
     }
     const begin = loadGuestStartWorker(settings, () => now, create);
-    expect(begin({ ...dispatchInput, origin: origin + "/" })).toBeUndefined();
-    expect(
-      begin({ ...dispatchInput, origin: "https://alt.example.test" }),
-    ).toBeUndefined();
-    expect(
-      begin({ ...dispatchInput, companyId: settings.companyId }),
-    ).toBeUndefined();
-    expect(begin(admission)).toBeUndefined();
+    const denied = [
+      { ...dispatchInput, origin: origin + "/" },
+      { ...dispatchInput, origin: "https://alt.example.test" },
+      { ...dispatchInput, companyId: settings.companyId },
+      admission,
+    ];
+    for (const input of denied) {
+      expect(begin(input) === undefined).toBe(true);
+    }
   });
 
   it("returns one private failure for invalid worker replies", async () => {
@@ -397,6 +411,6 @@ describe("committed guest start response", () => {
     await expectUnavailable(
       await respondToGuestStart(badAdmission, () => now, reject),
     );
-    expect(reject).toHaveBeenCalledTimes(1);
+    expect(reject.mock.calls.length).toBe(1);
   });
 });
