@@ -31,6 +31,14 @@ test.afterAll(() => {
 
 const interrupted = "The reply was interrupted. You can continue this request.";
 const accepted = "Verification request accepted.";
+const proofMarker = String.raw`g[tc]1\.`;
+
+test("detects synthetic tab and command proof markers", () => {
+  const marker = new RegExp(proofMarker);
+  expect(marker.test("gt1.synthetic")).toBe(true);
+  expect(marker.test("gc1.synthetic")).toBe(true);
+  expect(marker.test(String.raw`gc1\x`)).toBe(false);
+});
 
 function holdReply() {
   let release!: () => void;
@@ -319,14 +327,25 @@ for (const family of ["signer", "viewer"] as const) {
           invitation,
           redeem: "lost",
           continuations: ["lost"],
+          observeCodeEntry: true,
         });
         const activate = () =>
           input === "touch" ? tapAction(page) : page.keyboard.press("Enter");
 
         await openLanding(page, path, invitation);
-        if (input === "keyboard") await arm(page);
-        await activate();
+        if (input === "keyboard") {
+          await arm(page);
+          await page.keyboard.down("Enter");
+        } else {
+          await activate();
+        }
         await expectContinuation(page);
+        if (input === "keyboard") {
+          // Playwright sets repeat on another down before the key is released.
+          await page.keyboard.down("Enter");
+          await page.keyboard.up("Enter");
+          expect(await actionEnabled(page)).toBe(true);
+        }
         await page.evaluate(() => document.querySelector("button")?.click());
         expect(events.continuations).toBe(0);
 
@@ -345,18 +364,24 @@ for (const family of ["signer", "viewer"] as const) {
         expect(events.unexpected).toBe(0);
         expect(
           await page.evaluate(
-            (path) =>
+            () =>
+              document.documentElement.dataset.codeEntryInstalled === "true",
+          ),
+        ).toBe(true);
+        expect(
+          await page.evaluate(
+            ({ path, proofMarker }) =>
               location.pathname === path &&
               !location.hash &&
               history.state === null &&
               document.scripts.length === 0 &&
               document.querySelector("input") === null &&
-              !/g[tc]1\\./.test(document.body.textContent ?? "") &&
+              !new RegExp(proofMarker).test(document.body.textContent ?? "") &&
               localStorage.length === 0 &&
               sessionStorage.length === 0 &&
               !document.cookie &&
               document.documentElement.dataset.optionsOk === "true",
-            path,
+            { path, proofMarker },
           ),
         ).toBe(true);
         const cookies = await context.cookies();
@@ -563,6 +588,54 @@ test("ends continuation at the document deadline", async ({
   expect(events.sequences).toEqual([1]);
   expect(events.unexpected).toBe(0);
 });
+
+for (const correction of [0, 10_000]) {
+  const deadline = correction === 0 ? "original" : "shortened";
+  test(`keeps the ${deadline} shell deadline after clock rollback`, async ({
+    context,
+    page,
+  }) => {
+    await page.clock.install();
+    const invitation = makeInvitation("sign");
+    const gate = holdReply();
+    const events = await installBroker(context, {
+      invitation,
+      redeem: "lost",
+      hold: { step: "continue", until: gate.until },
+    });
+    try {
+      await openLanding(page, "/s", invitation);
+      await arm(page);
+      await page.clock.fastForward(290_000 - correction);
+      if (correction > 0) {
+        const wallTime = await page.evaluate(() => Date.now());
+        await page.clock.setSystemTime(wallTime + correction);
+      }
+
+      await page.keyboard.press("Enter");
+      await expectContinuation(page);
+      await page.keyboard.press("Enter");
+      await expect.poll(() => events.continuations).toBe(1);
+
+      const wallTime = await page.evaluate(() => Date.now());
+      await page.clock.setSystemTime(wallTime - 60_000);
+      await page.clock.fastForward(10_001);
+      await assertStatus(page, unavailable);
+      expect(await actionEnabled(page)).toBe(false);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.dataset.continuationAborted === "yes",
+        ),
+      ).toBe(true);
+    } finally {
+      gate.release();
+    }
+    expect(events.starts).toBe(1);
+    expect(events.redeems).toBe(1);
+    expect(events.sequences).toEqual([1]);
+    expect(events.unexpected).toBe(0);
+  });
+}
 
 test("ends the flow after three lost continuation replies", async ({
   context,

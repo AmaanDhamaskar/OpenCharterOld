@@ -3,6 +3,9 @@
 
 // This expression runs inline before the rest of the document is parsed.
 (path, family, shellProof, expiresAt) => {
+  const shellBudget = 300_000;
+  let shellDeadline =
+    performance.now() + Math.min(shellBudget, expiresAt - Date.now());
   let invitation = "";
   try {
     const fragment = window.location.hash;
@@ -195,7 +198,7 @@
   let pending;
   let timer;
   let tab;
-  let flowDeadline;
+  let flowDeadline = Infinity;
   let sequence = 0;
   let ready = isLanding() && isVisible() && isInvitation(invitation);
   if (!ready) {
@@ -224,7 +227,10 @@
   }
 
   function remaining() {
-    return Math.min(expiresAt - Date.now(), flowDeadline - performance.now());
+    const now = performance.now();
+    // A wall-clock correction may shorten the shell's lifetime.
+    shellDeadline = Math.min(shellDeadline, now + (expiresAt - Date.now()));
+    return Math.min(shellDeadline, flowDeadline) - now;
   }
 
   function isLive() {
@@ -397,12 +403,18 @@
     () => {
       action = document.querySelector("button");
       status = document.querySelector("#status");
-      if (!ready || !isVisible() || !isLanding() || Date.now() >= expiresAt) {
+      const budget = remaining();
+      if (!ready || !isVisible() || !isLanding() || budget <= 0) {
         reset();
         return;
       }
-      const remaining = expiresAt - Date.now();
-      timer = window.setTimeout(reset, Math.min(remaining, 300_000));
+      timer = window.setTimeout(reset, budget);
+      action.addEventListener("keydown", (event) => {
+        // Cancel the native click from a key held when Continue gains focus.
+        if (event.repeat && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+        }
+      });
       action.addEventListener("click", activate);
       action.disabled = false;
     },

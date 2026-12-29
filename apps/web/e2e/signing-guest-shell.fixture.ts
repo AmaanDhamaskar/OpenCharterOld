@@ -67,12 +67,51 @@ export async function openLanding(page: Page, path: string, fragment = "") {
   }
 }
 
-async function send(route: Route, response: Response) {
+async function send(
+  route: Route,
+  response: Response,
+  transformBody?: (body: string) => string,
+) {
+  const body = await response.text();
   await route.fulfill({
     status: response.status,
     headers: Object.fromEntries(response.headers),
-    body: await response.text(),
+    body: transformBody?.(body) ?? body,
   });
+}
+
+function observeCodeEntry(html: string) {
+  // Observe the served closure only in this synthetic document. Export one
+  // boolean after the normal acceptance handler has finished.
+  const read = "const reply = await readReply(response, target);";
+  const accept = 'status.textContent = "Verification request accepted.";';
+  return html
+    .replace(
+      read,
+      `${read}
+      const sourceTabProof = tab?.proof;
+      const sourceContinuation = tab?.commands.continue;`,
+    )
+    .replace(
+      accept,
+      `${accept}
+      queueMicrotask(() => {
+        const retained = tab;
+        document.documentElement.dataset.codeEntryInstalled = String(
+          retained?.stage === "code-entry" &&
+          typeof sourceTabProof === "string" &&
+          retained.proof === sourceTabProof &&
+          retained.flowId === reply.flowId &&
+          retained.challengeId === reply.challengeId &&
+          Object.keys(retained.commands).length === 4 &&
+          ["verify", "resend", "continue", "logout"].every(
+            (name) => retained.commands[name] === reply.commands[name],
+          ) &&
+          typeof sourceContinuation === "string" &&
+          !Object.values(retained.commands).includes(sourceContinuation),
+        );
+      });`,
+    );
 }
 
 type ContinueReply =
@@ -94,6 +133,7 @@ type Options = {
   start?: "duplicate" | "oversized" | "redirect" | "lost" | "denied";
   redeem?: "crossed" | "lost";
   continuations?: readonly ContinueReply[] | ContinuePlan;
+  observeCodeEntry?: boolean;
 };
 
 function createFlow() {
@@ -174,7 +214,11 @@ export async function installBroker(
           target,
           redirected: false,
         };
-        await send(route, render(observation, Date.now()));
+        await send(
+          route,
+          render(observation, Date.now()),
+          options.observeCodeEntry ? observeCodeEntry : undefined,
+        );
         return;
       }
       if (method === "GET" && target === "/exit") {
