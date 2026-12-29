@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T190-signing-verify-reply |
 | Base | milestone/M4 |
 | Depends on | T113, T120, T155, T166, T167, T176, T189 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Bound the browser-visible reply and require positive evidence of an original committed result.
+
+- in_progress — Deliver the T189 session cookie and fresh proofs only on the original confirmed verification reply.
