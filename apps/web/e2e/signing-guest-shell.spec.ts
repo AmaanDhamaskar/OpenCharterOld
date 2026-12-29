@@ -28,6 +28,14 @@ test.afterAll(() => {
   }
 });
 
+function holdReply() {
+  let release!: () => void;
+  const until = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { until, release };
+}
+
 async function actionEnabled(page: Page) {
   return page.evaluate(
     () => document.querySelector("button")?.disabled === false,
@@ -97,10 +105,10 @@ test("clears the fragment and submits one signer request", async ({
   page,
 }) => {
   const invitation = makeInvitation("final-confirmation");
-  const gate = Promise.withResolvers<void>();
+  const gate = holdReply();
   const events = await installBroker(context, {
     invitation,
-    hold: { step: "start", until: gate.promise },
+    hold: { step: "start", until: gate.until },
   });
   try {
     await openLanding(page, "/s", invitation);
@@ -126,7 +134,7 @@ test("clears the fragment and submits one signer request", async ({
     await assertStatus(page, "Requesting a verification code…");
     await page.keyboard.press("Enter");
   } finally {
-    gate.resolve();
+    gate.release();
   }
 
   await assertStatus(page, "Verification request accepted.");
@@ -279,10 +287,10 @@ test("restores the neutral page", async ({ context, page }) => {
 for (const step of ["start", "redeem"] as const) {
   test(`aborts ${step} on visibility teardown`, async ({ context, page }) => {
     const invitation = makeInvitation("sign");
-    const gate = Promise.withResolvers<void>();
+    const gate = holdReply();
     const events = await installBroker(context, {
       invitation,
-      hold: { step, until: gate.promise },
+      hold: { step, until: gate.until },
     });
     try {
       await openLanding(page, "/s", invitation);
@@ -297,7 +305,7 @@ for (const step of ["start", "redeem"] as const) {
       });
       await assertStatus(page, unavailable);
     } finally {
-      gate.resolve();
+      gate.release();
     }
     expect(await actionEnabled(page)).toBe(false);
     const aborted = await page.evaluate(
@@ -310,9 +318,9 @@ for (const step of ["start", "redeem"] as const) {
 }
 
 test("aborts a start at its deadline", async ({ context, page }) => {
-  const gate = Promise.withResolvers<void>();
+  const gate = holdReply();
   const events = await installBroker(context, {
-    hold: { step: "start", until: gate.promise },
+    hold: { step: "start", until: gate.until },
   });
   try {
     await page.clock.install();
@@ -323,7 +331,7 @@ test("aborts a start at its deadline", async ({ context, page }) => {
     await page.clock.fastForward(15_001);
     await assertStatus(page, unavailable);
   } finally {
-    gate.resolve();
+    gate.release();
   }
   expect(await actionEnabled(page)).toBe(false);
   expect(events.redeems).toBe(0);
