@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T171-signing-qpdf-syntax |
 | Base | milestone/M4 |
 | Depends on | T60, T61, T75, T131, T164, T165, T169, T170 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #573 at 27de1c5. Hosted run 52517908222 passed. Independent review assigned. Workspace passed after a closure-proposal test retry. Inspector 52517908329 and CMS 52517908336 passed.
 
 - in_review — APPROVE. Round 1 on PR #573. Round 1 approved. Both native targets passed syntax qualification. Full warning equivalence and staging remain gated.
+
+- done — PR #573 squash-merged at 35e5c29. Round 1 approved. Both native targets passed syntax qualification. Full warning equivalence and staging remain gated.
