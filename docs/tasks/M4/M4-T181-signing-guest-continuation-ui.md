@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T181-signing-guest-continuation-ui |
 | Base | milestone/M4 |
 | Depends on | T120, T154, T155, T166, T167, T168, T176 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Keep lost-reply recovery explicit and limited to the original tab and source proof.
+
+- in_progress — Recover lost T176 responses only through explicit continuation in the originating T168 document.
