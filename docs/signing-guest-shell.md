@@ -80,35 +80,82 @@ generic message. The exact reply on the newest pending request replaces
 the source commands in one step and preserves the original tab proof.
 The shell announces acceptance once it installs that bundle. Delivery and
 code arrival remain separate. Teardown aborts the pending work, clears the
-in-memory proof references and disables the action on navigation,
-visibility loss or history restoration.
+in-memory proof references and restores the neutral landing instructions
+and disabled **Send verification code** action on navigation, visibility
+loss or history restoration.
+
+## Enter and verify the code
+
+The accepted code-entry bundle enables a single labeled field and a
+**Verify code** button. The status region announces the next step and
+focus moves to the field. The field supports paste, a numeric keyboard
+and the browser's one-time-code suggestion while entry is active.
+Submit exactly eight ASCII digits, including any leading zeroes. Longer
+values and pasted line breaks are rejected. Typing, pasting and filling
+the field have no network effect.
+
+Each attempt takes a fresh trusted button activation or Enter press in
+the field. While the original request is pending, the shell clears the
+field, turns off the one-time-code hint and disables the controls. The
+request uses the exact T166 body and the current tab and verify proofs
+from the same flow and challenge. It has a 15-second budget capped by
+the local code-entry deadline. The deadline is five monotonic minutes
+from **Send verification code**, including time spent recovering the
+initial reply. It is independent of the existing start and continuation
+deadlines and stays fixed after an eligible denial or a wall-clock
+rollback. The worker's binding, challenge and authority limits can
+end the flow sooner.
+
+The shell accepts only the bounded, exact [T190 reply](signing-verified-flow.md#project-the-original-verification-response)
+for the active request. A confirmed eligible denial replaces all four
+command proofs for the same flow and challenge, retains the original
+tab proof and opens an empty field for another explicit attempt.
+A confirmed success drops every pending proof and retains only the
+new flow selector, tab proof and two session commands in the document's
+closure, up to the same local deadline. The browser handles the HttpOnly
+cookies. A late, lost, crossed, malformed or uncertain verification reply
+ends the local flow and offers help requesting a new link. Verification
+has one request per explicit attempt. Navigation, history restoration,
+visibility loss and expiry cancel work, clear the field and retire local
+proofs.
 
 ## Qualification and remaining gates
 
 The browser checks intercept every request in a dedicated context using a
-reserved synthetic HTTPS origin. They exercise both landing paths, browser
-history, keyboard, touch, exact request spelling, cookie transport, loss and
-cancellation. The Chromium history check requires a persisted `pageshow`
-on the original document. The continuation checks exercise repeated loss,
-out-of-order replies, simultaneous flow cookies, held keyboard and pointer
-presses across successive offers, trusted activation without a pointer,
-clock rollback and teardown. The synthetic browser fixture checks that the winning bundle
-and original tab proof remain in memory after acceptance and that the source
-continuation has been released. The tests retain only data-free assertions
-and disable the snapshot, trace, screenshot and video capture paths. Run
-with transport debugging off.
+reserved synthetic HTTPS origin. They exercise both landing families,
+browser history, keyboard, touch, exact request spelling, cookie transport,
+loss and cancellation. The Chromium history checks require a persisted
+`pageshow` on the original document and the same neutral landing after
+initial entry, unsubmitted code entry or successful verification. For
+the latter two cases, the intercepted synthetic landing uses
+`private, no-cache` to allow a cached history restore after the guest
+requests. Chromium can exclude a `no-store` landing after cookie changes
+or a `no-store` fetch. Playwright routing disables the HTTP cache.
+[Chromium cache behavior](https://developer.chrome.com/docs/web-platform/bfcache-ccns) ·
+[Playwright routing](https://playwright.dev/docs/api/class-browsercontext#browser-context-route)
 
-The shell stages the accepted code-entry proofs in memory. Code input,
-verification, resend, logout and protected document operations require
-their own qualified browser flows. Before deployment, qualify authenticated
-ingress, same-exchange single-dispatch worker transport, and the continuation
-transaction's committed correlation, sequence and proof rotation. Verify the
-response projection and cookie handling on each supported hosting profile
-and exercise the isolated mailbox journey. Prove the guest scope is free of
-controlling service workers, and turn off credential-bearing capture at the
-browser, proxy, broker and worker. See the
-[T120 qualification plan](signing-browser-requests.md#qualification-plan).
+The continuation checks exercise repeated loss, out-of-order replies, simultaneous flow cookies, held
+keyboard and pointer presses across offers, trusted native activation,
+clock rollback and teardown. The verification checks exercise pasted and
+invalid input, leading zeroes, eligible denial, fresh proof rotation, a
+held Enter key, expired and crossed replies, navigation and visibility
+loss. A synthetic fixture observes proof installation through data-free
+booleans. Snapshot, trace, screenshot and video capture are disabled.
+Run with transport debugging off.
 
-This change uses existing platform APIs and Zod. The local assets follow
+Verification ends at the private T189 tab state. A subsequent explicit
+open-notice action needs its own qualified session admission, live
+authorization and committed audit before any protected response. Resend,
+logout and protected document operations require their own qualified
+flows. Before deployment, qualify authenticated ingress, same-exchange
+single dispatch, continuation correlation and proof rotation, and T190
+original transaction and response handling. Verify cookie installation
+and isolation on each supported hosting profile and exercise an isolated
+mailbox journey. Prove the guest scope is free of controlling service
+workers and disable credential-bearing capture at the browser, proxy,
+broker and worker. See the [T120 qualification plan](signing-browser-requests.md#qualification-plan).
+
+The change uses the existing guest shell configuration and adds no
+dependencies. The local assets follow
 [OpenCharter's design roles](DESIGN.md#2-tokens). The repository's
 AGPL-3.0-or-later licence applies.

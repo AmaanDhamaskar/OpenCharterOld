@@ -21,12 +21,14 @@
   const startPath = "/signing/guest/start";
   const redeemPath = "/signing/guest/redeem";
   const continuePath = "/signing/guest/continue";
+  const verifyPath = "/signing/guest/verify";
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab]/;
   const secret = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
   const replyLimit = 512;
   const requestBudget = 15_000;
   const flowBudget = 60_000;
+  const codeBudget = 300_000;
   // This cap keeps the positive uint32 sequence from ever wrapping.
   const maxAttempts = 3;
 
@@ -110,16 +112,35 @@
     );
   }
 
+  function hasFreshCommands(reply, tab, names) {
+    if (!hasCommands(reply.commands, names)) return false;
+    const priorProofs = [tab.proof, ...Object.values(tab.commands)];
+    const prior = priorProofs.map((proof) => proof.slice(4));
+    const next = Object.values(reply.commands).map((proof) => proof.slice(4));
+    if (reply.proof) next.push(reply.proof.slice(4));
+    return (
+      new Set(next).size === next.length &&
+      next.every((proof) => !prior.includes(proof))
+    );
+  }
+
   function isCodeEntry(reply, tab) {
-    const names = ["verify", "resend", "continue", "logout"];
-    const prior = Object.values(tab.commands);
     return (
       hasFields(reply, ["flowId", "challengeId", "commands"]) &&
       reply.flowId === tab.flowId &&
       isUuid(reply.challengeId) &&
       uuidV4.test(reply.challengeId) &&
-      hasCommands(reply.commands, names) &&
-      names.every((name) => !prior.includes(reply.commands[name]))
+      (tab.stage === "redeem" || reply.challengeId === tab.challengeId) &&
+      hasFreshCommands(reply, tab, ["verify", "resend", "continue", "logout"])
+    );
+  }
+
+  function isVerified(reply, tab) {
+    return (
+      hasFields(reply, ["flowId", "proof", "commands"]) &&
+      reply.flowId === tab.flowId &&
+      isProof(reply.proof, "gt1") &&
+      hasFreshCommands(reply, tab, ["open-notice", "logout"])
     );
   }
 
@@ -194,12 +215,16 @@
   const isLanding = () =>
     window.location.href === window.location.origin + path;
   let action;
+  let instructions;
   let pressedPointer;
   let status;
+  let codeEntry;
+  let codeInput;
   let pending;
   let timer;
   let tab;
   let flowDeadline = Infinity;
+  let codeDeadline;
   let sequence = 0;
   let ready = isLanding() && isVisible() && isInvitation(invitation);
   if (!ready) {
@@ -214,6 +239,13 @@
     request?.controller.abort();
   }
 
+  function clearCode() {
+    codeInput.value = "";
+    codeInput.disabled = true;
+    codeInput.autocomplete = "off";
+    codeInput.removeAttribute("aria-invalid");
+  }
+
   function reset() {
     ready = false;
     invitation = "";
@@ -221,15 +253,24 @@
     tab = undefined;
     pressedPointer = undefined;
     stopRequest();
+    if (codeEntry) {
+      clearCode();
+      codeEntry.hidden = true;
+    }
+    if (instructions) instructions.hidden = false;
     if (action) {
       action.disabled = true;
       action.textContent = "Send verification code";
+      action.hidden = false;
     }
     if (status) status.textContent = unavailable;
   }
 
   function remaining() {
     const now = performance.now();
+    if (tab?.stage === "code-entry" || tab?.stage === "verified") {
+      return codeDeadline - now;
+    }
     // A wall-clock correction may shorten the shell's lifetime.
     shellDeadline = Math.min(shellDeadline, now + (expiresAt - Date.now()));
     return Math.min(shellDeadline, flowDeadline) - now;
@@ -239,7 +280,7 @@
     return isVisible() && isLanding() && remaining() > 0;
   }
 
-  function offerContinuation(request) {
+  function handleRequestLoss(request) {
     if (pending !== request) return;
     if (tab?.stage !== "redeem" || sequence >= maxAttempts || !isLive()) {
       reset();
@@ -250,12 +291,7 @@
     timer = window.setTimeout(reset, remaining());
     status.textContent =
       "The reply was interrupted. You can continue this request.";
-    // Give each offer a new activation target before moving focus to it.
-    const nextAction = action.cloneNode();
-    nextAction.textContent = "Continue";
-    action.replaceWith(nextAction);
-    action = nextAction;
-    enableAction();
+    replaceAction("Continue");
     action.focus();
   }
 
@@ -266,7 +302,7 @@
       return false;
     }
     if (performance.now() >= request.deadline) {
-      offerContinuation(request);
+      handleRequestLoss(request);
       return false;
     }
     return true;
@@ -283,7 +319,7 @@
       sequence,
     };
     pending = request;
-    timer = window.setTimeout(() => offerContinuation(request), budget);
+    timer = window.setTimeout(() => handleRequestLoss(request), budget);
     return request;
   }
 
@@ -301,13 +337,89 @@
         return;
       }
 
-      // Replace the source commands together and keep the original tab proof.
-      tab = { stage: "code-entry", proof: tab.proof, ...reply };
-      stopRequest();
-      timer = window.setTimeout(reset, remaining());
-      status.textContent = "Verification request accepted.";
+      offerCodeEntry(reply, "Verification request accepted.");
     } catch {
-      offerContinuation(request);
+      handleRequestLoss(request);
+    }
+  }
+
+  function offerCodeEntry(reply, message) {
+    // Replace the entire command bundle and keep the original tab proof.
+    tab = { stage: "code-entry", proof: tab.proof, ...reply };
+    stopRequest();
+    timer = window.setTimeout(reset, remaining());
+    instructions.hidden = true;
+    codeEntry.hidden = false;
+    codeInput.disabled = false;
+    codeInput.autocomplete = "one-time-code";
+    status.textContent = message;
+    replaceAction("Verify code");
+    codeInput.focus();
+  }
+
+  async function receiveVerification(work, request) {
+    try {
+      const response = await work;
+      if (!current(request)) {
+        discard(response.body);
+        return;
+      }
+      const reply = await readReply(response, verifyPath);
+      if (!current(request)) return;
+      if (isVerified(reply, tab)) {
+        tab = { stage: "verified", ...reply };
+        stopRequest();
+        timer = window.setTimeout(reset, remaining());
+        codeEntry.hidden = true;
+        action.hidden = true;
+        status.textContent = "Code verified.";
+      } else if (isCodeEntry(reply, tab)) {
+        offerCodeEntry(
+          reply,
+          "Check the code from your message and try again.",
+        );
+      } else {
+        reset();
+      }
+    } catch {
+      handleRequestLoss(request);
+    }
+  }
+
+  function showInvalidCode() {
+    codeInput.setAttribute("aria-invalid", "true");
+    status.textContent = "Enter exactly eight digits.";
+    codeInput.focus();
+  }
+
+  function submitCode() {
+    if (tab?.stage !== "code-entry" || codeInput.disabled || pending) return;
+    if (!isLive()) {
+      reset();
+      return;
+    }
+    const code = codeInput.value;
+    if (code.length !== 8 || !/^[0-9]{8}$/.test(code)) {
+      showInvalidCode();
+      return;
+    }
+
+    clearCode();
+    const request = beginRequest("Checking your code…");
+    if (!current(request)) return;
+    try {
+      void receiveVerification(
+        post(
+          verifyPath,
+          request.controller.signal,
+          tab.commands.verify,
+          { flowId: tab.flowId, challengeId: tab.challengeId, code },
+          tab.proof,
+        ),
+        request,
+      );
+    } catch {
+      handleRequestLoss(request);
     }
   }
 
@@ -338,7 +450,7 @@
         request,
       );
     } catch {
-      offerContinuation(request);
+      handleRequestLoss(request);
     }
   }
 
@@ -361,8 +473,17 @@
         request,
       );
     } catch {
-      offerContinuation(request);
+      handleRequestLoss(request);
     }
+  }
+
+  function replaceAction(label) {
+    // Each offer needs a new activation target and a new pointer press.
+    const nextAction = action.cloneNode();
+    nextAction.textContent = label;
+    action.replaceWith(nextAction);
+    action = nextAction;
+    enableAction();
   }
 
   function enableAction() {
@@ -410,12 +531,19 @@
     pressedPointer = undefined;
     if (ready) {
       ready = false;
-      flowDeadline = performance.now() + flowBudget;
+      const now = performance.now();
+      flowDeadline = now + flowBudget;
+      codeDeadline = now + codeBudget;
       if (!isLive()) {
         reset();
         return;
       }
       void sendCodeRequest(beginRequest("Requesting a verification code…"));
+      return;
+    }
+
+    if (tab?.stage === "code-entry") {
+      submitCode();
       return;
     }
 
@@ -469,7 +597,28 @@
     "DOMContentLoaded",
     () => {
       action = document.querySelector("button");
+      instructions = document.querySelector("#request-instructions");
       status = document.querySelector("#status");
+      codeEntry = document.querySelector("#code-entry");
+      codeInput = document.querySelector("#verification-code");
+      codeInput.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" || event.isComposing) return;
+        event.preventDefault();
+        if (event.isTrusted && !event.repeat) submitCode();
+      });
+      codeInput.addEventListener("input", () => {
+        codeInput.removeAttribute("aria-invalid");
+      });
+      codeInput.addEventListener("paste", (event) => {
+        if (!event.isTrusted || codeInput.disabled) return;
+        // A single-line control would otherwise remove pasted line breaks.
+        if (!/[\r\n]/.test(event.clipboardData?.getData("text/plain") ?? "")) {
+          return;
+        }
+        event.preventDefault();
+        codeInput.value = "";
+        showInvalidCode();
+      });
       const budget = remaining();
       if (!ready || !isVisible() || !isLanding() || budget <= 0) {
         reset();
