@@ -604,34 +604,42 @@ std::unique_ptr<NativePayloads> open_payloads(
     return NativePayloads::check(open_resources(fixture, budget, projection), live);
 }
 
-bool compare_original_contents()
+char const* compare_original_contents()
 {
-    auto mixed = NativeContents::check(open_payloads(mixed_payloads), live);
+    auto payloads = open_payloads(mixed_payloads);
+    if (!payloads) {
+        return "mixed content measurements";
+    }
+    auto mixed = NativeContents::check(std::move(payloads), live);
     if (!mixed || mixed->pages().size() != 1 || mixed->pages()[0].decoded_bytes != 8 ||
         mixed->pages()[0].joined_bytes_bound != 10 || mixed->payloads().resources().images().count(7) != 1) {
-        return false;
+        return "mixed content agreement";
     }
 
-    auto forms = NativeContents::check(open_payloads(original_content_forms), live);
+    payloads = open_payloads(original_content_forms);
+    if (!payloads) {
+        return "original content measurements";
+    }
+    auto forms = NativeContents::check(std::move(payloads), live);
     std::vector<std::size_t> const decoded{4, 0, 0, 0, 12, 12, 12};
     std::vector<std::size_t> const joined{4, 0, 0, 0, 14, 14, 14};
     if (!forms || forms->pages().size() != decoded.size() || forms->payloads().resources().images().count(14) != 1) {
-        return false;
+        return "original content forms";
     }
     for (std::size_t i = 0; i < forms->pages().size(); ++i) {
         auto const& page = forms->pages()[i];
         if (page.object != original_content_forms.expected.pages[i].object ||
             page.decoded_bytes != decoded[i] || page.joined_bytes_bound != joined[i]) {
-            return false;
+            return "original content lengths";
         }
     }
     for (auto fixture : {&crossed_content_order, &crossed_content_repeat, &crossed_content_page}) {
-        auto payloads = open_payloads(*fixture);
-        if (!payloads || NativeContents::check(std::move(payloads), live)) {
-            return false;
+        auto alternate = open_payloads(*fixture);
+        if (!alternate || NativeContents::check(std::move(alternate), live)) {
+            return "crossed content claims";
         }
     }
-    return true;
+    return nullptr;
 }
 
 bool compare_admitted_contents()
@@ -775,8 +783,11 @@ bool cancels_and_rejects_late_warnings()
 
 char const* check_native_contents()
 {
-    if (!compare_original_contents() || !compare_admitted_contents()) {
-        return "ordered content agreement";
+    if (auto failure = compare_original_contents()) {
+        return failure;
+    }
+    if (!compare_admitted_contents()) {
+        return "admitted content agreement";
     }
     if (!compare_content_limits()) {
         return "ordered content limits";
