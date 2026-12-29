@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T179-signing-start-frame |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T101, T113, T123, T155, T156, T167, T175 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Keep the T167 start coordinates and T156 durable record in a single bounded binary bind.
+
+- in_progress — Migration 05630 and worker codec for the unassigned guest start. Serialize ahead of T183.
