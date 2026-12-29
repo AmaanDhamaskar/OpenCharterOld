@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T177-signing-redeem-integration |
 | Base | milestone/M4 |
 | Depends on | T93, T155, T159, T163, T166, T167, T172, T173, T176 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #572 at d5dbdc5. Hosted run 52524717816 passed. Independent review assigned. Round 2 checks response timing independently of cleanup. CMS 52524717877 passed.
 
 - in_review — APPROVE. Round 2 on PR #572. Round 2 approved. One committed issuance under contention, no early response and no proof release after lost confirmation.
+
+- done — PR #572 squash-merged at dacadf7. Round 2 approved. One committed issuance under contention, no early response and no proof release after lost confirmation.
