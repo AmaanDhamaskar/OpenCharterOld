@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #568 at daa04da. Hosted run 52479729703 passed. Independent review assigned. Review real worker proofs and bounded pipes in the isolated T156 fixture. CMS 52479729441 passed.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #568. Initialize the proof helper PID before installing shared cleanup.
+
+- changes_requested — Fix 1 assigned at daa04da. Ensure cleanup can only target the proof helper created by this runner. Verify the normal and failure paths.
