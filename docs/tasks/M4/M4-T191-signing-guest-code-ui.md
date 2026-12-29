@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #583 at 67b4b42. Hosted run 52576228406 passed. Independent review assigned. Check explicit verification, tab custody and five-minute local expiry.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #583. History restoration can disclose whether verification succeeded.
+
+- changes_requested — Fix 1 assigned at 67b4b42. Restore the neutral landing and test Chromium persisted history after both code entry and verification.
