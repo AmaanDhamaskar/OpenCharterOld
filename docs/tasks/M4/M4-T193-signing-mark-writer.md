@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T193-signing-mark-writer |
 | Base | milestone/M4 |
 | Depends on | T29, T53, T54, T83, T84, T85, T86, T130, T134, T145, T150, T188 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Use T188 under the checked job before the independent marked PDF reader.
 
 - in_progress — Build one private preview from the checked background and exact T188 masks, with exclusive custody through serialization and cleanup.
+
+- in_review — PR #588 at be0ab22. Hosted run 52620241894 passed. Independent review assigned. Check exact page and stencil bytes, budget enforcement and final writer custody.
