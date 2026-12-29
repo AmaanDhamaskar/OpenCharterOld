@@ -18,12 +18,15 @@
 bool check_native_layout();
 bool check_native_frame();
 bool check_native_pages();
+bool check_native_resources();
 
 namespace {
 constexpr std::string_view version = "12.4.4";
 static_assert(QPDF_VERSION == version);
 
-enum class Failure { identity, objects, xref, structure, stream, syntax, warning, recovery, layout, frame, pages };
+enum class Failure {
+    identity, objects, xref, structure, stream, syntax, warning, recovery, layout, frame, pages, resources,
+};
 
 void require(bool condition, Failure failure)
 {
@@ -255,6 +258,7 @@ char const* message(Failure failure)
     case Failure::layout: return "layout agreement";
     case Failure::frame: return "admitted frame binding";
     case Failure::pages: return "original page agreement";
+    case Failure::resources: return "original resource agreement";
     }
     return "unexpected error";
 }
@@ -271,9 +275,11 @@ int main(int argc, char** argv)
         require(check_native_layout(), Failure::layout);
         require(check_native_frame(), Failure::frame);
         require(check_native_pages(), Failure::pages);
+        require(check_native_resources(), Failure::resources);
         std::puts("Native qpdf 12.4.4 public API and layout agreement controls passed.");
         std::puts("Native admitted frame binding and T99 parity controls passed.");
         std::puts("Native original page order, exact geometry and helper agreement controls passed.");
+        std::puts("Native original resource declaration and typed page binding controls passed.");
         return 0;
     } catch (Failure failure) {
         std::fprintf(stderr, "Native qpdf probe failed (%s).\n", message(failure));

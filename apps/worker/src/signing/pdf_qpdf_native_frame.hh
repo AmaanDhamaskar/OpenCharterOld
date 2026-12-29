@@ -5,8 +5,8 @@
 
 namespace opencharter::signing {
 
-// T99 budgets for work measurable from the frame. Pass the remaining set
-// balances to the next ordinal after disposing of the current result.
+// T99 budgets and the T61 resource work balance. NativeFrame preserves
+// resource_work for NativeResources to charge from the original declarations.
 struct FrameBudget
 {
     std::size_t source_bytes = 32 * 1024 * 1024;
@@ -20,6 +20,7 @@ struct FrameBudget
     std::size_t content_occurrences = 16'384;
     std::size_t content_bytes = 64 * 1024 * 1024;
     std::size_t resource_bindings = 65'536;
+    std::size_t resource_work = 65'536;
 };
 
 struct FrameScope
@@ -102,7 +103,10 @@ class NativeFrame
     NativeProjection const& projection() const { return *projection_; }
 
   private:
+    friend class NativeResources;
+
     NativeFrame() = default;
+    FrameBudget entering_;
     FrameFacts facts_{};
     std::unique_ptr<NativeProjection> projection_;
 };
