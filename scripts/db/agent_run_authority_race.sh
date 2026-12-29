@@ -219,6 +219,9 @@ SQL
     printf '%s\n' 'create role authenticator nologin;'
   fi
   for file in supabase/migrations/*.sql; do
+    if [[ "$suite" == --signing-invitation-claims && "$file" == "$migration" ]]; then
+      break
+    fi
     cat "$file" || exit 1
     printf '\n'
     if [[ "$file" == "$migration" ]]; then break; fi
@@ -238,6 +241,14 @@ values
 SQL
   fi
 } 2>/dev/null | sql setup >/dev/null 2>&1 || fail 'Could not migrate or seed the disposable agent run database.'
+
+if [[ "$suite" == --signing-invitation-claims ]]; then
+  if ! sql setup_guest_code_flow -f - -v VERBOSITY=verbose <"$migration" >"$work/guest_code_flow_migration.out" 2>&1; then
+    sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Guest code flow migration line \1 SQLSTATE \2/p' \
+      "$work/guest_code_flow_migration.out" >&2
+    fail 'Could not apply the guest code flow migration to disposable PostgreSQL.'
+  fi
+fi
 
 start_writer() {
   local writer=$1 setup=$2 message=$3 attempt
