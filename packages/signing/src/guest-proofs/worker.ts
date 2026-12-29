@@ -9,41 +9,17 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import * as contract from "./contracts.ts";
+import { createVerifiedFlowProofs } from "./verified-flow.ts";
 
 const invalidIssue = "Unable to issue guest proof.";
 const invalidKey = "Invalid guest proof configuration.";
 
-type Anchor = Omit<contract.Binding, "cookieVerifier" | "tabVerifier">;
 type Command = contract.OrdinaryCommand | "continue";
-
-function invitationFields(value: contract.Challenge) {
-  const { scope } = value;
-  return [
-    scope.companyId,
-    scope.envelopeId,
-    scope.reviewRevisionId,
-    scope.assignmentId,
-    scope.purpose,
-    scope.attemptId,
-    value.invitationId,
-    value.invitationVerifier,
-    value.invitationExpiresAt,
-  ];
-}
-
-function challengeFields(value: contract.Challenge) {
-  return [
-    ...invitationFields(value),
-    value.challengeId,
-    value.issuedAt,
-    value.expiresAt,
-  ];
-}
 
 function sameInvitation(left: contract.Challenge, right: contract.Challenge) {
   return (
-    JSON.stringify(invitationFields(left)) ===
-    JSON.stringify(invitationFields(right))
+    JSON.stringify(contract.invitationFields(left)) ===
+    JSON.stringify(contract.invitationFields(right))
   );
 }
 
@@ -94,7 +70,7 @@ export function loadGuestProofs(settings: contract.Configuration) {
 
   function mac(
     domain: "binding" | "tab" | "command",
-    binding: Anchor,
+    binding: contract.Anchor,
     ...fields: unknown[]
   ) {
     const input = [
@@ -138,7 +114,7 @@ export function loadGuestProofs(settings: contract.Configuration) {
           ? "redeem"
           : "resend"
         : null,
-      stage.stage === "code" ? challengeFields(stage.challenge) : null,
+      stage.stage === "code" ? contract.challengeFields(stage.challenge) : null,
       secret,
     );
   }
@@ -233,7 +209,7 @@ export function loadGuestProofs(settings: contract.Configuration) {
     issueStart(family: contract.Family, now: number) {
       try {
         const startedAt = contract.time.parse(now);
-        const anchor: Anchor = {
+        const anchor: contract.Anchor = {
           ...configuration,
           family: contract.family.parse(family),
           flowId: randomUUID(),
@@ -332,8 +308,8 @@ export function loadGuestProofs(settings: contract.Configuration) {
           source.challenge.challengeId === challenge.challengeId
         ) {
           if (
-            JSON.stringify(challengeFields(source.challenge)) !==
-            JSON.stringify(challengeFields(challenge))
+            JSON.stringify(contract.challengeFields(source.challenge)) !==
+            JSON.stringify(contract.challengeFields(challenge))
           ) {
             throw new Error(invalidIssue);
           }
@@ -485,5 +461,16 @@ export function loadGuestProofs(settings: contract.Configuration) {
       }
     },
   };
-  return worker;
+  return {
+    ...worker,
+    verifiedFlow(credentialKeyVersion: number) {
+      return createVerifiedFlowProofs(
+        configuration,
+        credentialKeyVersion,
+        mac,
+        matches,
+        worker.verifyCurrent,
+      );
+    },
+  };
 }

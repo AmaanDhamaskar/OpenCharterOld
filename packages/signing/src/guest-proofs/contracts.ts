@@ -8,7 +8,7 @@ export const bindingWindow = 15 * 60 * 1000;
 export const verificationWindow = 10 * 60 * 1000;
 export const secretBytes = 32;
 
-function closed<Shape extends z.ZodRawShape>(shape: Shape) {
+export function closed<Shape extends z.ZodRawShape>(shape: Shape) {
   const keys = Object.keys(shape);
   return z.preprocess((value) => {
     if (value === null || typeof value !== "object" || types.isProxy(value)) {
@@ -33,15 +33,15 @@ function closed<Shape extends z.ZodRawShape>(shape: Shape) {
   }, z.strictObject(shape));
 }
 
-const id = z
+export const id = z
   .string()
   .length(36)
   .regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
-const flowId = id.regex(
+export const flowId = id.regex(
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-/,
 );
 export const time = z.int().nonnegative();
-const generation = z.int().min(1).max(0xffff_ffff);
+export const generation = z.int().min(1).max(0xffff_ffff);
 export const family = z.enum(["signer", "viewer"]);
 
 export const digest = z
@@ -55,7 +55,7 @@ export const digest = z
     );
   });
 
-const origin = z
+export const origin = z
   .string()
   .max(512)
   .refine((value) => {
@@ -73,7 +73,7 @@ export const configuration = closed({
   keyGeneration: generation,
 });
 
-export const binding = closed({
+const anchorShape = {
   companyId: id,
   origin,
   family,
@@ -82,9 +82,19 @@ export const binding = closed({
   bindingGeneration: z.literal(1),
   startedAt: time,
   expiresAt: time,
+};
+
+function hasBindingLifetime(value: { startedAt: number; expiresAt: number }) {
+  return value.expiresAt - value.startedAt === bindingWindow;
+}
+
+export const anchor = closed(anchorShape).refine(hasBindingLifetime);
+
+export const binding = closed({
+  ...anchorShape,
   cookieVerifier: digest,
   tabVerifier: digest,
-}).refine((value) => value.expiresAt - value.startedAt === bindingWindow);
+}).refine(hasBindingLifetime);
 
 const scope = closed({
   companyId: id,
@@ -120,7 +130,7 @@ const initial = closed({
   expiresAt: time,
 });
 
-const codeEntry = closed({
+export const codeEntry = closed({
   stage: z.literal("code"),
   flowId,
   generation: generation.min(2),
@@ -175,6 +185,7 @@ export const request = closed({
 
 export const ordinaryCommand = z.enum(["redeem", "verify", "resend", "logout"]);
 
+export type Anchor = z.output<typeof anchor>;
 export type Binding = z.output<typeof binding>;
 export type Configuration = z.output<typeof configuration>;
 export type Family = z.output<typeof family>;
@@ -200,4 +211,28 @@ export function readProof(value: string, prefix: "gt1" | "gc1") {
     if (digest.safeParse(secret).success) return secret;
   }
   return undefined;
+}
+
+export function invitationFields(value: Challenge) {
+  const { scope } = value;
+  return [
+    scope.companyId,
+    scope.envelopeId,
+    scope.reviewRevisionId,
+    scope.assignmentId,
+    scope.purpose,
+    scope.attemptId,
+    value.invitationId,
+    value.invitationVerifier,
+    value.invitationExpiresAt,
+  ];
+}
+
+export function challengeFields(value: Challenge) {
+  return [
+    ...invitationFields(value),
+    value.challengeId,
+    value.issuedAt,
+    value.expiresAt,
+  ];
 }
