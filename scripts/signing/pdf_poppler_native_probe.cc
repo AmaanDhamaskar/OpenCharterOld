@@ -1,0 +1,456 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Synthetic, process-local instrumentation for the pinned Debian Poppler ABI.
+#include <array>
+#include <bit>
+#include <cerrno>
+#include <cfenv>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstdint>
+#include <cstring>
+#include <dlfcn.h>
+#include <limits>
+#include <link.h>
+#include <string>
+#include <string_view>
+#include <sys/auxv.h>
+#include <type_traits>
+#include <unistd.h>
+
+#include <poppler/Error.h>
+#include <poppler/Gfx.h>
+#include <poppler/GfxState.h>
+#include <poppler/GlobalParams.h>
+#include <poppler/PDFDoc.h>
+#include <poppler/Page.h>
+#include <poppler/SplashOutputDev.h>
+#include <poppler/Stream.h>
+#include <poppler/splash/Splash.h>
+#include <poppler/splash/SplashBitmap.h>
+
+namespace {
+using namespace std::literals;
+using Bits = std::uint64_t;
+using Box = std::array<double, 4>;
+using Matrix = std::array<double, 6>;
+using Separations = std::vector<std::unique_ptr<GfxSeparationColorSpace>>;
+using BitmapConstructor = void (*)(SplashBitmap *, int, int, int, SplashColorMode, bool, bool, const Separations *);
+
+static_assert(POPPLER_VERSION == "25.03.0"sv);
+static_assert(std::is_same_v<SplashCoord, double> && sizeof(SplashCoord) == 8);
+static_assert(std::numeric_limits<double>::is_iec559 && std::numeric_limits<double>::digits == 53);
+static_assert(__FLT_EVAL_METHOD__ == 0);
+#ifdef __FAST_MATH__
+#error The probe requires strict floating-point comparisons.
+#endif
+
+enum class Mode { Draw, Clip, Deny, InitialFailure, ResizeFailure, IdentityMismatch };
+Mode qualificationMode = Mode::Draw;
+BitmapConstructor realBitmap = nullptr;
+int rgbBitmaps = 0;
+bool initialMask = false;
+int allocations = 0;
+size_t expectedBytes[2]{};
+bool insideBitmap = false;
+bool injected = false;
+bool rgbFailed = false;
+
+[[noreturn]] void result(const char *message, int status)
+{
+    // Only fixed strings are passed here. No parser or loader diagnostics are forwarded.
+    if (write(STDOUT_FILENO, message, std::strlen(message)) < 0) {
+        _Exit(1);
+    }
+    _Exit(status);
+}
+
+void require(bool ok, const char *message)
+{
+    if (!ok) {
+        result(message, 1);
+    }
+}
+
+template <std::size_t N>
+bool equalBits(const std::array<double, N> &a, const std::array<double, N> &b)
+{
+    return std::bit_cast<std::array<Bits, N>>(a) == std::bit_cast<std::array<Bits, N>>(b);
+}
+
+struct Loaded {
+    std::array<std::array<char, 128>, 96> names{};
+    std::array<bool, 96> seen{};
+    size_t count = 0;
+    bool loader = false;
+};
+
+int loadedObject(dl_phdr_info *info, size_t, void *opaque)
+{
+    auto &loaded = *static_cast<Loaded *>(opaque);
+    std::string_view name(info->dlpi_name);
+    if (name.empty() || name == "linux-vdso.so.1") {
+        return 0;
+    }
+    for (size_t i = 0; i < loaded.count; ++i) {
+        if (name == loaded.names[i].data() && !loaded.seen[i]) {
+            loaded.seen[i] = true;
+            if (name == "/runtime/" PROBE_LOADER) {
+                loaded.loader = info->dlpi_addr == getauxval(AT_BASE);
+            }
+            return 0;
+        }
+    }
+    return 1;
+}
+
+bool linkage()
+{
+    Loaded loaded;
+    FILE *manifest = std::fopen("/closure", "r");
+    if (!manifest) {
+        return false;
+    }
+    while (loaded.count < loaded.names.size()) {
+        auto &entry = loaded.names[loaded.count];
+        if (!std::fgets(entry.data(), entry.size(), manifest)) {
+            break;
+        }
+        char *end = std::strchr(entry.data(), '\n');
+        if (!end || !std::string_view(entry.data()).starts_with("/runtime/")) {
+            std::fclose(manifest);
+            return false;
+        }
+        *end = '\0';
+        ++loaded.count;
+    }
+    bool complete = std::feof(manifest) && !std::ferror(manifest);
+    std::fclose(manifest);
+    if (!complete || dl_iterate_phdr(loadedObject, &loaded) != 0 || !loaded.loader) {
+        return false;
+    }
+    for (size_t i = 0; i < loaded.count; ++i) {
+        if (!loaded.seen[i]) {
+            return false;
+        }
+    }
+    void *symbol = dlvsym(RTLD_NEXT, REAL_BITMAP_CTOR, "POPPLER_147");
+    Dl_info library{};
+    if (!symbol || !dladdr(symbol, &library) || std::string_view(library.dli_fname) != "/runtime/libpoppler.so.147") {
+        return false;
+    }
+    realBitmap = reinterpret_cast<BitmapConstructor>(symbol);
+    return true;
+}
+
+void checkFloatingPoint()
+{
+    volatile double subnormal = std::numeric_limits<double>::denorm_min();
+    double doubled = subnormal + subnormal;
+    require(std::fegetround() == FE_TONEAREST && std::bit_cast<Bits>(doubled) == 2,
+            "Poppler floating-point environment rejected.\n");
+}
+
+// Page tree order is different from xref order. The first page inherits a translated,
+// partially out-of-media crop and rotation. The second requests a single RGB pixel.
+std::string fixture()
+{
+    const std::array<std::string_view, 6> objects{
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [4 1 R 3 0 R] /Count 2 /MediaBox [-0.000001 0 12 10]"
+        " /CropBox [4.25 0.25 13 7.25] /Rotate 90 /Resources << >> >>",
+        "<< /Type /Page /Parent 2 0 R /CropBox [1.125 2.125 1.5 2.5] /Rotate 0 /Contents 6 0 R >>",
+        "<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>",
+        "<< /Length 20 >>\nstream\n4.25 .25 8 7 re f\n \nendstream",
+        "<< /Length 22 >>\nstream\n1.125 2 .5 .5 re f\n  \nendstream",
+    };
+    std::string pdf = "%PDF-1.4\n";
+    std::string xref = "xref\n0 7\n0000000000 65535 f \n";
+    for (size_t i = 0; i < objects.size(); ++i) {
+        const int generation = i == 3 ? 1 : 0;
+        char entry[32];
+        std::snprintf(entry, sizeof(entry), "%010zu %05d n \n", pdf.size(), generation);
+        xref += entry;
+        pdf += std::to_string(i + 1) + " " + std::to_string(generation) + " obj\n";
+        pdf += objects[i];
+        pdf += "\nendobj\n";
+    }
+    return pdf + xref + "trailer\n<< /Root 1 0 R /Size 7 >>\nstartxref\n" + std::to_string(pdf.size()) + "\n%%EOF\n";
+}
+
+struct Expected {
+    int ordinal;
+    Ref reference;
+    int rotation;
+    Box crop;
+    Box window;
+    Matrix matrix;
+    int width, height;
+};
+
+constexpr std::array<Expected, 2> expectations{{
+    {1, {4, 1}, 90, {4.25, .25, 12, 7.25}, {4.25, .25, 12.25, 7.25}, {0, 2, 2, 0, -.5, -8.5}, 14, 16},
+    {2, {3, 0}, 0, {1.125, 2.125, 1.5, 2.5}, {1.125, 2, 1.625, 2.5}, {2, 0, 0, -2, -2.25, 5}, 1, 1},
+}};
+
+Box box(const PDFRectangle *r)
+{
+    return {r->x1, r->y1, r->x2, r->y2};
+}
+
+bool checkSlice(const Expected &e, Page *page, double h, double v, int rotate, bool media, int x, int y, int w, int height, bool printing)
+{
+    // The pinned lexer repeatedly multiplies the digit scale by binary64 0.1.
+    constexpr double small = -0x1.0c6f7a0b5ed8fp-20;
+    return page->getNum() == e.ordinal && page->getRef() == e.reference && page->getRotate() == e.rotation
+        && equalBits(box(page->getMediaBox()), Box{small, 0, 12, 10}) && equalBits(box(page->getCropBox()), e.crop)
+        && h == 144 && v == 144 && rotate == 0 && !media && x == 0 && y == 0
+        && w == e.width && height == e.height && !printing;
+}
+
+void checkState(const Expected &e, const GfxState *state)
+{
+    Matrix matrix;
+    std::memcpy(matrix.data(), state->getCTM(), sizeof(matrix));
+    require(equalBits(matrix, e.matrix)
+            && equalBits(Box{state->getX1(), state->getY1(), state->getX2(), state->getY2()}, e.window)
+            && state->getHDPI() == 144 && state->getVDPI() == 144 && state->getRotate() == e.rotation
+            && state->getPageWidth() == e.width && state->getPageHeight() == e.height,
+            "Poppler live Gfx state disagreed.\n");
+}
+
+void checkClip(const Expected &e, GfxState *state)
+{
+    const auto *path = state->getPath();
+    require(path->getNumSubpaths() == 1, "Poppler crop path disagreed.\n");
+    const auto *subpath = path->getSubpath(0);
+    require(subpath->getNumPoints() == 5 && subpath->isClosed(), "Poppler crop path disagreed.\n");
+    constexpr std::array<int, 5> xs{0, 2, 2, 0, 0}, ys{1, 1, 3, 3, 1};
+    for (size_t point = 0; point < xs.size(); ++point) {
+        require(equalBits(std::array{subpath->getX(point), subpath->getY(point)}, std::array{e.crop[xs[point]], e.crop[ys[point]]}),
+                "Poppler crop path disagreed.\n");
+    }
+}
+
+class Plan final : public OutputDev {
+public:
+    explicit Plan(const Expected &expected) : expected(expected) {}
+    bool upsideDown() override { return true; }
+    bool useDrawChar() override { return false; }
+    bool interpretType3Chars() override { return false; }
+
+    bool checkPageSlice(Page *page, double h, double v, int rotate, bool media, bool crop, int x, int y, int w, int height,
+                        bool printing, bool (*abort)(void *), void *data, bool (*)(Annot *, void *), void *) override
+    {
+        require(!checked && crop == (qualificationMode == Mode::Clip), "Poppler plan dispatch disagreed.\n");
+        checked = checkSlice(expected, page, h, v, rotate, media, x, y, w, height, printing);
+        if (checked) {
+            // This is Poppler's real Gfx construction path. Do not interpret page operators.
+            page->createGfx(this, h, v, rotate, media, crop, x, y, w, height, abort, data);
+        }
+        return false;
+    }
+
+    void startPage(int ordinal, GfxState *state, XRef *) override
+    {
+        require(ordinal == expected.ordinal && ++starts == 1 && rgbBitmaps == 0 && !initialMask, "Poppler planned with a bitmap.\n");
+        checkState(expected, state);
+    }
+
+    void clip(GfxState *state) override
+    {
+        ++clips;
+        checkClip(expected, state);
+    }
+
+    void fill(GfxState *) override { result("Poppler planning interpreted a page operator.\n", 1); }
+
+    const Expected &expected;
+    bool checked = false;
+    int starts = 0;
+    int clips = 0;
+};
+
+class Draw final : public SplashOutputDev {
+public:
+    Draw(const Expected &expected, SplashColorPtr paper)
+        : SplashOutputDev(splashModeRGB8, 4, false, paper, true), expected(expected)
+    {
+        setFontAntialias(false);
+        setVectorAntialias(false);
+    }
+
+    bool checkPageSlice(Page *page, double h, double v, int rotate, bool media, bool crop, int x, int y, int w, int height,
+                        bool printing, bool (*)(void *), void *, bool (*)(Annot *, void *), void *) override
+    {
+        require(!checked && crop == (qualificationMode == Mode::Clip) && checkSlice(expected, page, h, v, rotate, media, x, y, w, height, printing),
+                "Poppler draw dispatch disagreed.\n");
+        checked = true;
+        return true;
+    }
+
+    void startPage(int ordinal, GfxState *state, XRef *xref) override
+    {
+        require(checked && ordinal == expected.ordinal && ++starts == 1 && rgbBitmaps == 1 && initialMask, "Poppler draw initialization disagreed.\n");
+        checkState(expected, state);
+        SplashOutputDev::startPage(ordinal, state, xref);
+        if (qualificationMode == Mode::ResizeFailure) {
+            require(injected && rgbBitmaps == 3 && getBitmapWidth() == 1 && getBitmapHeight() == 1, "Poppler fallback observation disagreed.\n");
+            result("Poppler resize allocation failed and its 1x1 fallback was denied.\n", 23);
+        }
+        Matrix matrix;
+        std::memcpy(matrix.data(), getSplash()->getMatrix(), sizeof(matrix));
+        require(equalBits(matrix, expected.matrix) && getBitmapWidth() == expected.width && getBitmapHeight() == expected.height
+                && rgbBitmaps == (expected.width == 1 ? 1 : 2), "Poppler live Splash state disagreed.\n");
+    }
+
+    void clip(GfxState *state) override
+    {
+        ++clips;
+        checkClip(expected, state);
+        SplashOutputDev::clip(state);
+    }
+
+    void fill(GfxState *state) override
+    {
+        require(starts == 1 && !injected && ++fills == 1, "Poppler draw operator was unexpected.\n");
+        SplashOutputDev::fill(state);
+    }
+
+    const Expected &expected;
+    bool checked = false;
+    int starts = 0;
+    int clips = 0;
+    int fills = 0;
+};
+
+void display(Page *page, OutputDev *output, const Expected &e)
+{
+    const int width = static_cast<int>(std::ceil(2 * page->getCropWidth()));
+    const int height = static_cast<int>(std::ceil(2 * page->getCropHeight()));
+    const bool turned = page->getRotate() == 90;
+    const int sliceWidth = turned ? height : width;
+    const int sliceHeight = turned ? width : height;
+    require(sliceWidth == e.width && sliceHeight == e.height, "Poppler synthetic slice bounds disagreed.\n");
+    page->displaySlice(output, 144, 144, 0, false, qualificationMode == Mode::Clip, 0, 0, sliceWidth, sliceHeight, false, nullptr, nullptr,
+                       [](Annot *, void *) { return false; });
+}
+} // namespace
+
+// Resolve both constructor entry points to the real pinned allocator; the complete
+// and base constructor are aliases in this library. The malloc hook is active only
+// during the real bitmap constructor's RGB and alpha storage calls.
+extern "C" void *__libc_malloc(size_t) noexcept;
+extern "C" void *malloc(size_t size) noexcept
+{
+    if (insideBitmap && !rgbFailed && allocations < 2) {
+        require(size == expectedBytes[allocations], "Poppler bitmap allocation order disagreed.\n");
+        ++allocations;
+        if (allocations == 1 && ((qualificationMode == Mode::InitialFailure && rgbBitmaps == 1) || (qualificationMode == Mode::ResizeFailure && rgbBitmaps == 2))) {
+            injected = true;
+            rgbFailed = true;
+            errno = ENOMEM;
+            return nullptr;
+        }
+    }
+    return __libc_malloc(size);
+}
+
+SplashBitmap::SplashBitmap(int w, int h, int pad, SplashColorMode color, bool alpha, bool topDown, const Separations *separations)
+{
+    require(realBitmap && !insideBitmap && topDown && !separations, "Poppler bitmap constructor disagreed.\n");
+    if (color == splashModeMono1) {
+        // The original Splash constructor starts with vector antialiasing enabled.
+        require(rgbBitmaps == 1 && !initialMask && w == splashAASize && h == splashAASize && pad == 1 && !alpha,
+                "Poppler initial antialias mask disagreed.\n");
+        realBitmap(this, w, h, pad, color, alpha, topDown, separations);
+        require(getDataPtr() && !getAlphaPtr(), "Poppler initial antialias mask disagreed.\n");
+        initialMask = true;
+        return;
+    }
+    require(w >= 1 && w <= 16 && h >= 1 && h <= 16
+            && pad == 4 && color == splashModeRGB8 && alpha
+            && ++rgbBitmaps <= 3 && (rgbBitmaps == 2 ? (w == 14 && h == 16) : (w == 1 && h == 1)),
+            "Poppler bitmap constructor disagreed.\n");
+    const size_t rgb = ((3 * w + 3) / 4) * 4 * h;
+    expectedBytes[0] = rgb;
+    expectedBytes[1] = w * h;
+    allocations = 0;
+    rgbFailed = false;
+    insideBitmap = true;
+    realBitmap(this, w, h, pad, color, alpha, topDown, separations);
+    insideBitmap = false;
+    if (!getDataPtr()) {
+        require(rgbFailed && allocations == 1 && !getAlphaPtr() && ((qualificationMode == Mode::InitialFailure && rgbBitmaps == 1) || (qualificationMode == Mode::ResizeFailure && rgbBitmaps == 2)),
+                "Poppler bitmap returned no RGB storage.\n");
+        // With no RGB storage the next malloc is for an empty separation vector.
+        if (qualificationMode == Mode::InitialFailure) {
+            require(!initialMask, "Poppler initial antialias mask disagreed.\n");
+            result("Poppler initial 1x1 RGB allocation failed and was denied.\n", 22);
+        }
+        return;
+    }
+    require(allocations == 2 && getAlphaPtr() && getRowSize() * h == static_cast<int>(rgb), "Poppler bitmap storage disagreed.\n");
+}
+
+int main(int argc, char **argv)
+{
+    require(argc == 2, "Poppler qualification role rejected.\n");
+    const std::string_view role(argv[1]);
+    if (role == "clip") {
+        qualificationMode = Mode::Clip;
+    } else if (role == "deny") {
+        qualificationMode = Mode::Deny;
+    } else if (role == "initial-failure") {
+        qualificationMode = Mode::InitialFailure;
+    } else if (role == "resize-failure") {
+        qualificationMode = Mode::ResizeFailure;
+    } else if (role == "linkage-deny") {
+        qualificationMode = Mode::IdentityMismatch;
+    } else {
+        require(role == "draw", "Poppler qualification role rejected.\n");
+    }
+    if (!linkage()) {
+        result("Poppler runtime linkage rejected.\n", 24);
+    }
+    require(qualificationMode != Mode::IdentityMismatch, "Poppler accepted alternate linkage.\n");
+    checkFloatingPoint();
+    setErrorCallback([](ErrorCategory, Goffset, const char *) { result("Poppler reported a diagnostic.\n", 1); });
+    globalParams = std::make_unique<GlobalParams>();
+
+    const std::string pdf = fixture();
+    PDFDoc doc(new MemStream(pdf.data(), 0, pdf.size(), Object(objNull)), {}, {},
+               [] { result("Poppler reconstructed the xref.\n", 1); });
+    require(doc.isOk() && doc.getNumPages() == 2, "Poppler synthetic PDF rejected.\n");
+    for (const auto &e : expectations) {
+        Page *page = doc.getPage(e.ordinal);
+        require(page && page->isOk(), "Poppler synthetic page rejected.\n");
+        Expected expected = e;
+        if (qualificationMode == Mode::Deny && e.ordinal == 2) {
+            expected.reference.num += 1;
+        }
+        Plan plan(expected);
+        display(page, &plan, e);
+        if (!plan.checked) {
+            require(qualificationMode == Mode::Deny && page->getNum() == 2 && plan.starts == 0 && rgbBitmaps == 0 && !initialMask,
+                    "Poppler rejected an unexpected plan.\n");
+            result("Poppler changed expectation denied with zero bitmap allocations.\n", 21);
+        }
+        require(plan.starts == 1 && plan.clips == (qualificationMode == Mode::Clip ? 1 : 0), "Poppler planned crop decision disagreed.\n");
+    }
+    require(qualificationMode != Mode::Deny && rgbBitmaps == 0 && !initialMask && !doc.getPage(3), "Poppler complete plan check disagreed.\n");
+
+    const auto &e = expectations[qualificationMode == Mode::Clip || qualificationMode == Mode::ResizeFailure ? 0 : 1];
+    SplashColor paper{255, 255, 255};
+    Draw draw(e, paper);
+    draw.startDoc(&doc);
+    display(doc.getPage(e.ordinal), &draw, e);
+    require(draw.starts == 1 && draw.fills == 1 && draw.clips == (qualificationMode == Mode::Clip ? 1 : 0)
+            && !injected && (qualificationMode == Mode::Draw || qualificationMode == Mode::Clip), "Poppler draw completion disagreed.\n");
+    SplashColor pixel{};
+    const int marker = qualificationMode == Mode::Clip ? 1 : 0;
+    draw.getBitmap()->getPixel(marker, marker, pixel);
+    require(pixel[0] == 0 && pixel[1] == 0 && pixel[2] == 0, "Poppler synthetic RGB marker disagreed.\n");
+    result(qualificationMode == Mode::Clip ? "Poppler live crop path, Splash matrix and resize allocation passed.\n"
+                             : "Poppler live page plan and 1x1 initial allocation reuse passed.\n", 0);
+}
