@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T194-signing-verify-worker |
 | Base | milestone/M4 |
 | Depends on | T13, T35, T36, T42, T88, T110, T112, T113, T120, T155, T166, T189, T190 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Integrate T110 comparison and T189 proof custody with the T190 broker under a closed database adapter.
 
 - in_review — PR #586 at bcee1b2. Hosted run 52605240106 passed. Independent review assigned. Check one comparison per admission and release only against the confirmed original receipt and projection.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #586. Denial responses can be lost on long-lived challenges and when earlier failures age out.
