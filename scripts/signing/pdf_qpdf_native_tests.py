@@ -1,6 +1,7 @@
 """Regression controls for native qpdf staging and disposable runtime cleanup."""
 
 import io
+import json
 from pathlib import Path
 import signal
 import subprocess
@@ -8,13 +9,14 @@ import sys
 import tarfile
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pdf_inspector_qualification import QualificationFailure
 from pdf_qpdf_native_qualification import (
     APPIMAGE_MEMBERS, APPIMAGE_MOUNTS, QPDF_LINK, QPDF_TARGET, docker_check, read_appimage_members,
 )
+import pdf_qpdf_native_qualification as native
 import pdf_qpdf_native_sandbox as runtime
 
 
@@ -33,6 +35,221 @@ class Clock:
 
     def sleep(self, seconds):
         self.now += seconds
+
+
+class ReleaseRecordTests(unittest.TestCase):
+    def setUp(self):
+        self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.clock = Clock()
+        self.attempts = []
+        self.reply = []
+        self.enterContext(patch.object(native, "time", self.clock))
+        self.enterContext(patch.object(native, "record_attempt", side_effect=self.transfer))
+        self.enterContext(patch.object(native, "require_bounded_curl"))
+
+    def transfer(self, work, output, limit, deadline):
+        self.assertEqual(work, self.work)
+        self.assertEqual(deadline, native.RECORD_SECONDS)
+        self.assertTrue(all(not previous[0].exists() for previous in self.attempts))
+        self.attempts.append((output, limit, self.clock.now))
+        reply = self.reply.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        code, status, body, headers, elapsed = reply
+        if body:
+            output.write_bytes(body)
+        self.clock.sleep(elapsed)
+        return code, f"{status:03d} {len(body)}\n".encode() + json.dumps(headers).encode()
+
+    def denied(self, message):
+        with self.assertRaises(QualificationFailure) as failure:
+            native.download_release_record(self.work)
+        self.assertEqual(str(failure.exception), message)
+        self.assertEqual(list(self.work.iterdir()), [])
+
+    def test_recovers_a_connection_failure_and_discards_a_partial_body(self):
+        complete = b'{"synthetic":true}'
+        self.reply = [
+            (7, 0, b"", {}, 0),
+            (18, 200, b"partial", {"content-length": [str(len(complete))]}, 0),
+            (0, 200, complete, {"content-length": [str(len(complete))]}, 0),
+        ]
+        self.assertEqual(native.download_release_record(self.work), complete)
+        self.assertEqual([attempt[2] for attempt in self.attempts], [0, 1, 3])
+        self.assertEqual(list(self.work.iterdir()), [])
+
+    def test_retry_count_is_bounded(self):
+        self.reply = [(28, 0, b"", {}, 0)] * 4
+        self.denied(native.RECORD_EXHAUSTED)
+        self.assertEqual(len(self.attempts), 3)
+        self.assertEqual(len(self.reply), 1)
+
+    def test_attempt_cannot_succeed_at_the_shared_deadline(self):
+        self.reply = [
+            (28, 0, b"", {}, 8),
+            (28, 200, b"partial", {}, 8),
+            (0, 200, b"too late", {}, 3),
+        ]
+        self.denied(native.RECORD_DEADLINE)
+        self.assertEqual([attempt[2] for attempt in self.attempts], [0, 9, 19])
+
+    def test_body_budget_charges_discarded_attempts_and_shrinks_the_next_cap(self):
+        self.reply = [
+            (28, 200, b"x" * native.MIB, {}, 0),
+            (28, 200, b"x" * (native.MIB // 2), {}, 0),
+            (28, 200, b"x" * (native.MIB // 2), {}, 0),
+        ]
+        self.denied(native.RECORD_SIZE)
+        self.assertEqual([attempt[1] for attempt in self.attempts], [native.MIB, native.MIB, native.MIB // 2])
+
+    def test_server_retry_windows_override_backoff(self):
+        self.reply = [
+            (22, 503, b"", {"retry-after": ["5"]}, 0),
+            (22, 403, b"", {
+                "retry-after": ["Thu, 01 Jan 1970 00:01:49 GMT"],
+                "x-ratelimit-remaining": ["0"],
+                "x-ratelimit-reset": ["111"],
+            }, 0),
+            (0, 200, b"complete", {}, 0),
+        ]
+        self.assertEqual(native.download_release_record(self.work), b"complete")
+        self.assertEqual([attempt[2] for attempt in self.attempts], [0, 5, 11])
+
+    def test_no_attempt_when_server_window_outlasts_deadline(self):
+        for status, headers in (
+            (503, {"retry-after": ["22"]}),
+            (429, {}),
+            (403, {"x-ratelimit-remaining": ["0"], "x-ratelimit-reset": ["130"]}),
+        ):
+            with self.subTest(status=status):
+                self.attempts.clear()
+                self.reply = [(22, status, b"", headers, 0)]
+                self.denied(native.RECORD_RETRY_WINDOW)
+                self.assertEqual(len(self.attempts), 1)
+                self.assertEqual(self.clock.now, 0)
+
+    def test_cancellation_during_backoff_does_not_start_another_attempt(self):
+        self.reply = [(28, 200, b"partial", {}, 0)]
+        with patch.object(self.clock, "sleep", side_effect=[None, QualificationFailure("Synthetic cancellation.")]):
+            self.denied("Synthetic cancellation.")
+        self.assertEqual(len(self.attempts), 1)
+
+    def test_rejects_permanent_or_incompatible_outcomes_and_local_failures(self):
+        for reply, expected in (
+            ((22, 403, b"", {}, 0), native.RECORD_REJECTED),
+            ((22, 404, b"", {}, 0), native.RECORD_REJECTED),
+            ((0, 302, b"", {"location": ["synthetic"]}, 0), native.RECORD_REJECTED),
+            ((60, 0, b"", {}, 0), native.RECORD_REJECTED),
+            ((56, 200, b"ambiguous", {}, 0), native.RECORD_REJECTED),
+            ((7, 200, b"", {}, 0), native.RECORD_REJECTED),
+            ((63, 200, b"", {}, 0), native.RECORD_SIZE),
+            ((18, 200, b"partial", {"content-length": [str(native.MIB + 1)]}, 0), native.RECORD_SIZE),
+            ((23, 200, b"", {}, 0), native.RECORD_LOCAL),
+            (OSError("private synthetic detail"), native.RECORD_LOCAL),
+        ):
+            with self.subTest(reply=reply):
+                self.attempts.clear()
+                self.reply = [reply]
+                self.denied(expected)
+                self.assertEqual(len(self.attempts), 1)
+
+    def test_rejects_malformed_transfer_and_retry_headers(self):
+        for reply in (
+            (22, 503, b"", {"retry-after": ["1", "2"]}, 0),
+            (22, 429, b"", {"retry-after": ["invalid synthetic date"]}, 0),
+            (22, 403, b"", {"x-ratelimit-remaining": ["0"]}, 0),
+            (0, 200, b"short", {"content-length": ["10"]}, 0),
+            (18, 200, b"partial", {"content-length": ["1"]}, 0),
+        ):
+            with self.subTest(reply=reply):
+                self.attempts.clear()
+                self.reply = [reply]
+                self.denied(native.RECORD_TRANSFER)
+                self.assertEqual(len(self.attempts), 1)
+
+    def record_fixture(self, architecture):
+        assets = []
+        for name, (size, digest) in (
+            ("qpdf-12.4.4.tar.gz", native.TARBALL),
+            (f"qpdf-12.4.4-bin-linux-{architecture}.zip", native.QPDF_CLI[architecture]),
+            (f"qpdf-12.4.4-{architecture}.AppImage", native.QPDF_APPIMAGE[architecture]),
+        ):
+            assets.append({
+                "name": name, "size": size, "digest": f"sha256:{digest}",
+                "browser_download_url": f"{native.RELEASE}/{name}",
+            })
+        return {"tag_name": "v12.4.4", "draft": False, "prerelease": False, "assets": assets}
+
+    def test_all_pinned_assets_are_fetched_after_successful_metadata_retry(self):
+        for architecture in native.QPDF_CLI:
+            with self.subTest(architecture=architecture), patch.object(native, "fetch") as fetch:
+                self.attempts.clear()
+                self.clock.now = 0
+                record = self.record_fixture(architecture)
+                self.reply = [(22, 502, b"", {}, 0), (0, 200, json.dumps(record).encode(), {}, 0)]
+                outputs = [self.work / asset["name"] for asset in record["assets"]]
+                self.assertEqual(native.verified_release(self.work, architecture), tuple(outputs))
+                self.assertEqual(fetch.call_args_list, [
+                    call(asset["browser_download_url"], output, asset["size"], asset["digest"][7:], release=True)
+                    for output, asset in zip(outputs, record["assets"], strict=True)
+                ])
+                self.assertEqual(len(self.attempts), 2)
+
+    def test_invalid_successful_metadata_and_late_pin_mismatch_are_terminal(self):
+        architecture = "x86_64"
+        record = self.record_fixture(architecture)
+        record["assets"][-1]["digest"] = "synthetic incorrect digest"
+        for body, expected in (
+            (b'{"synthetic":', native.RECORD_INVALID),
+            (b'{"duplicate":1,"duplicate":2}', native.RECORD_INVALID),
+            (b'{"tag_name":"v12.4.4","draft":0,"prerelease":false}', "Unexpected official qpdf release identity."),
+            (json.dumps(record).encode(), "Pinned qpdf assets did not match the official release record."),
+        ):
+            with self.subTest(body=body), patch.object(native, "fetch") as fetch:
+                self.attempts.clear()
+                self.clock.now = 0
+                self.reply = [(28, 0, b"", {}, 0), (0, 200, body, {}, 0)]
+                with self.assertRaises(QualificationFailure) as failure:
+                    native.verified_release(self.work, architecture)
+                self.assertEqual(str(failure.exception), expected)
+                self.assertEqual(len(self.attempts), 2)
+                self.assertEqual(list(self.work.iterdir()), [])
+                fetch.assert_not_called()
+
+
+class ReleaseRecordProcessTests(unittest.TestCase):
+    def test_fixed_transport_and_oversize_writeout_reap_the_child(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            tool = work / "synthetic-curl"
+            tool.write_text("#!/bin/sh\nexec /usr/bin/head -c 32768 /dev/zero\n", encoding="utf-8")
+            tool.chmod(0o700)
+            commands = []
+            children = []
+            popen = subprocess.Popen
+
+            def launch(command, **kwargs):
+                commands.append(command)
+                child = popen(command, **kwargs)
+                children.append(child)
+                return child
+
+            with patch.object(native, "CURL", str(tool)), patch.object(native.subprocess, "Popen", side_effect=launch):
+                with self.assertRaises(QualificationFailure) as failure:
+                    native.download_release_record(work)
+            self.assertEqual(str(failure.exception), native.RECORD_OUTPUT)
+            self.assertEqual(len(commands), 1)
+            self.assertEqual(commands[0][:11], [
+                str(tool), "-q", "--fail", "--silent", "--proto", "=https", "--noproxy", "*",
+                "--connect-timeout", "5", "--max-time",
+            ])
+            self.assertEqual(commands[0][11:14], ["8.000", "--max-filesize", str(native.MIB)])
+            self.assertEqual(commands[0][-1], native.RECORD)
+            self.assertNotIn("--location", commands[0])
+            self.assertNotIn("--insecure", commands[0])
+            self.assertIsNotNone(children[0].poll())
+            self.assertTrue(children[0].stdout.closed)
+            self.assertEqual(list(work.iterdir()), [tool])
 
 
 class DockerClientTests(unittest.TestCase):

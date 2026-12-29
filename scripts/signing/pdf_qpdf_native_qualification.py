@@ -1,11 +1,13 @@
 """Qualify qpdf linkage, layout agreement and admitted frame binding with synthetic PDFs."""
 
 import argparse
+from email.utils import format_datetime, parsedate_to_datetime
 import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import select
 import shutil
 import signal
 import stat
@@ -13,12 +15,14 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pdf_inspector_pins import ARCHITECTURES, QPDF
 from pdf_inspector_qualification import (
-    CURL, MIB, READELF, QualificationFailure, check_host, interrupted, require_bounded_curl, run,
+    CURL, MIB, READELF, QualificationFailure, check_host, interrupted, require_bounded_curl,
+    restrict_child, run,
 )
 from pdf_qpdf_native_fixtures import stage_admitted_frames, stage_fixtures, stage_page_frames
 from pdf_qpdf_native_resource_fixtures import stage_resource_frames
@@ -34,6 +38,22 @@ SOURCE = Path(__file__).resolve().parent
 ADAPTER = SOURCE.parents[1] / "apps/worker/src/signing"
 RELEASE = "https://github.com/qpdf/qpdf/releases/download/v12.4.4"
 RECORD = "https://api.github.com/repos/qpdf/qpdf/releases/tags/v12.4.4"
+RECORD_SECONDS = 22
+RECORD_ATTEMPT_SECONDS = 8
+RECORD_BODY_LIMIT = MIB
+RECORD_TOTAL_BYTES = 2 * MIB
+RECORD_OUTPUT_LIMIT = 16 * 1024
+RECORD_BACKOFF = (1, 2)
+RECORD_TRANSIENT_HTTP = {408, 429, 500, 502, 503, 504}
+RECORD_DEADLINE = "Official qpdf release metadata deadline exceeded."
+RECORD_SIZE = "Official qpdf release metadata byte limit exceeded."
+RECORD_OUTPUT = "Official qpdf release metadata output limit exceeded."
+RECORD_LOCAL = "Official qpdf release metadata local operation failed."
+RECORD_TRANSFER = "Official qpdf release metadata transfer information invalid."
+RECORD_REJECTED = "Official qpdf release metadata request rejected."
+RECORD_RETRY_WINDOW = "Official qpdf release metadata retry window exceeds the deadline."
+RECORD_EXHAUSTED = "Official qpdf release metadata transient attempts exhausted."
+RECORD_INVALID = "Official qpdf release metadata invalid."
 TARBALL = (19774164, "a01a144904e591f075ffb9e9e559efb52996279badd88ac46d662d3bbc5e36ef")
 COMPILER = Path("/usr/bin/g++-13")
 ELF_MACHINE = {"x86_64": b"Advanced Micro Devices X86-64", "aarch64": b"AArch64"}
@@ -49,33 +69,210 @@ def require(condition, reason):
     if not condition:
         raise QualificationFailure(reason)
 
+def unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError
+        result[key] = value
+    return result
+
+
+def invalid_json_constant(_value):
+    raise ValueError
+
+
+def record_json(raw, message):
+    try:
+        return json.loads(
+            raw.decode("utf-8"), object_pairs_hook=unique_json_object, parse_constant=invalid_json_constant,
+        )
+    except (ValueError, RecursionError):
+        raise QualificationFailure(message) from None
+
+
+def record_seconds_left(deadline):
+    remaining = deadline - time.monotonic()
+    require(remaining > 0, RECORD_DEADLINE)
+    return remaining
+
+
+def record_attempt(work, output, limit, deadline):
+    # curl bounds the body; consume its separate write-out pipe under a smaller cap.
+    milliseconds = min(RECORD_ATTEMPT_SECONDS * 1000, int(record_seconds_left(deadline) * 1000))
+    require(milliseconds > 0, RECORD_DEADLINE)
+    command = [
+        CURL, "-q", "--fail", "--silent", "--proto", "=https", "--noproxy", "*",
+        "--connect-timeout", "5", "--max-time", f"{milliseconds // 1000}.{milliseconds % 1000:03d}",
+        "--max-filesize", str(limit), "--output", output, "--write-out",
+        "%{response_code} %{size_download}\n%{header_json}\n", RECORD,
+    ]
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(work), "TMPDIR": str(work), "LC_ALL": "C", "TZ": "UTC"}
+    with subprocess.Popen(
+        command, cwd=work, env=env, close_fds=True, start_new_session=True,
+        stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        preexec_fn=lambda: restrict_child(False),
+    ) as child:
+        try:
+            metadata = bytearray()
+            while True:
+                ready, _, _ = select.select([child.stdout], [], [], record_seconds_left(deadline))
+                require(ready, RECORD_DEADLINE)
+                chunk = os.read(child.stdout.fileno(), RECORD_OUTPUT_LIMIT + 1 - len(metadata))
+                if not chunk:
+                    break
+                metadata.extend(chunk)
+                require(len(metadata) <= RECORD_OUTPUT_LIMIT, RECORD_OUTPUT)
+            code = child.wait(timeout=record_seconds_left(deadline))
+            record_seconds_left(deadline)
+            return code, bytes(metadata)
+        except subprocess.TimeoutExpired:
+            raise QualificationFailure(RECORD_DEADLINE) from None
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+
+
+def header_value(headers, name):
+    if name not in headers:
+        return None
+    values = headers[name]
+    require(
+        isinstance(values, list) and len(values) == 1 and isinstance(values[0], str),
+        RECORD_TRANSFER,
+    )
+    return values[0]
+
+
+def header_number(value):
+    require(value is not None and re.fullmatch(r"[0-9]{1,12}", value), RECORD_TRANSFER)
+    return int(value)
+
+
+def transfer_record(metadata, output, limit):
+    line, _, payload = metadata.partition(b"\n")
+    fields = re.fullmatch(rb"([0-9]{3}) ([0-9]{1,9})", line)
+    require(fields, RECORD_TRANSFER)
+    status, received = map(int, fields.groups())
+    headers = record_json(payload, RECORD_TRANSFER)
+    require(isinstance(headers, dict) and (status != 0 or not headers), RECORD_TRANSFER)
+    try:
+        info = output.lstat()
+    except FileNotFoundError:
+        written = 0
+    else:
+        require(stat.S_ISREG(info.st_mode), RECORD_LOCAL)
+        written = info.st_size
+    require(received <= limit and written <= limit, RECORD_SIZE)
+    require(received == written, RECORD_TRANSFER)
+    length = header_value(headers, "content-length") if status == 200 else None
+    if length is not None:
+        length = header_number(length)
+        require(length <= limit, RECORD_SIZE)
+        require(received <= length, RECORD_TRANSFER)
+    return status, received, length, headers
+
+
+def retry_record_after(status, headers):
+    retry_after = header_value(headers, "retry-after")
+    remaining = header_value(headers, "x-ratelimit-remaining")
+    limited = remaining is not None and header_number(remaining) == 0
+    wait = 0
+    if retry_after is not None:
+        if re.fullmatch(r"[0-9]{1,12}", retry_after):
+            wait = int(retry_after)
+        else:
+            try:
+                date = parsedate_to_datetime(retry_after)
+                require(format_datetime(date, usegmt=True) == retry_after, RECORD_TRANSFER)
+                wait = max(0, date.timestamp() - time.time())
+            except (ValueError, TypeError, OverflowError, OSError):
+                raise QualificationFailure(RECORD_TRANSFER) from None
+    if limited:
+        reset = header_number(header_value(headers, "x-ratelimit-reset"))
+        wait = max(wait, reset - time.time())
+    if status == 403:
+        require(limited or retry_after is not None, RECORD_REJECTED)
+    if status == 429 and not limited and retry_after is None:
+        return 60  # GitHub's minimum for a secondary limit without a retry window.
+    return wait
+
+
+def download_release_record(work):
+    deadline = time.monotonic() + RECORD_SECONDS
+    bytes_left = RECORD_TOTAL_BYTES
+    try:
+        for attempt in range(len(RECORD_BACKOFF) + 1):
+            with tempfile.TemporaryDirectory(dir=work, prefix="qpdf-release-") as temporary:
+                output = Path(temporary) / "record.json"
+                limit = min(RECORD_BODY_LIMIT, bytes_left)
+                code, metadata = record_attempt(work, output, limit, deadline)
+                record_seconds_left(deadline)
+                require(code != 63, RECORD_SIZE)  # curl's maximum transfer size
+                require(code != 23, RECORD_LOCAL)  # curl's local write failure
+                status, received, length, headers = transfer_record(metadata, output, limit)
+                bytes_left -= received
+                if code == 0:
+                    require(status == 200 and received > 0, RECORD_REJECTED)
+                    require(length is None or length == received, RECORD_TRANSFER)
+                    with output.open("rb") as data:
+                        body = data.read(received + 1)
+                    require(len(body) == received, RECORD_LOCAL)
+                    record_seconds_left(deadline)
+                    return body
+                # Generic send/receive and TLS failures can look alike. Retry only these pairs.
+                require(
+                    (code == 22 and status in RECORD_TRANSIENT_HTTP | {403} and received == 0)
+                    or (code in (7, 28) and status == 0 and received == 0)
+                    or (code in (18, 28) and status == 200),
+                    RECORD_REJECTED,
+                )
+                server_delay = retry_record_after(status, headers)
+                require(bytes_left > 0, RECORD_SIZE)
+            require(attempt < len(RECORD_BACKOFF), RECORD_EXHAUSTED)
+            delay = max(RECORD_BACKOFF[attempt], server_delay)
+            remaining = record_seconds_left(deadline)
+            require(server_delay < remaining, RECORD_RETRY_WINDOW)
+            require(delay < remaining, RECORD_DEADLINE)
+            time.sleep(delay)
+    except (OSError, subprocess.SubprocessError):
+        raise QualificationFailure(RECORD_LOCAL) from None
+
+
 def verified_release(work, architecture):
     require(QPDF == "12.4.4", "Native qpdf release pin differs from T74.")
+    require(architecture in QPDF_CLI and architecture in QPDF_APPIMAGE, "Unexpected native qpdf architecture.")
     require_bounded_curl(work)
     source, archive, appimage = (
         f"qpdf-{QPDF}.tar.gz", f"qpdf-{QPDF}-bin-linux-{architecture}.zip",
         f"qpdf-{QPDF}-{architecture}.AppImage",
     )
-    record = json.loads(run([
-        CURL, "-q", "--fail", "--silent", "--proto", "=https", "--noproxy", "*",
-        "--connect-timeout", "5", "--max-time", "20", "--max-filesize", str(MIB), RECORD,
-    ], work, "Official qpdf asset record unavailable.", offline=False, capture=True, seconds=22))
+    record = record_json(download_release_record(work), RECORD_INVALID)
+    require(isinstance(record, dict), RECORD_INVALID)
     require(
-        record["tag_name"] == "v12.4.4" and not record["draft"] and not record["prerelease"],
+        record.get("tag_name") == "v12.4.4" and record.get("draft") is False and record.get("prerelease") is False,
         "Unexpected official qpdf release identity.",
     )
-    for name, (size, digest) in zip(
+    assets = record.get("assets")
+    require(
+        isinstance(assets, list) and all(isinstance(a, dict) and isinstance(a.get("name"), str) for a in assets),
+        RECORD_INVALID,
+    )
+    pinned = tuple(zip(
         (source, archive, appimage), (TARBALL, QPDF_CLI[architecture], QPDF_APPIMAGE[architecture]), strict=True,
-    ):
-        matches = [a for a in record["assets"] if a["name"] == name]
+    ))
+    for name, (size, digest) in pinned:
+        matches = [asset for asset in assets if asset["name"] == name]
         url = f"{RELEASE}/{name}"
         require(
-            len(matches) == 1 and
-            (matches[0]["size"], matches[0]["digest"], matches[0]["browser_download_url"])
+            len(matches) == 1 and type(matches[0].get("size")) is int
+            and (matches[0]["size"], matches[0].get("digest"), matches[0].get("browser_download_url"))
             == (size, f"sha256:{digest}", url),
             "Pinned qpdf assets did not match the official release record.",
         )
-        fetch(url, work / name, size, digest, release=True)
+    for name, (size, digest) in pinned:
+        fetch(f"{RELEASE}/{name}", work / name, size, digest, release=True)
     return work / source, work / archive, work / appimage
 
 def stage_headers(tarball, work):
