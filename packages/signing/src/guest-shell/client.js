@@ -215,6 +215,7 @@
   const isLanding = () =>
     window.location.href === window.location.origin + path;
   let action;
+  let instructions;
   let pressedPointer;
   let status;
   let codeEntry;
@@ -256,9 +257,11 @@
       clearCode();
       codeEntry.hidden = true;
     }
+    if (instructions) instructions.hidden = false;
     if (action) {
       action.disabled = true;
       action.textContent = "Send verification code";
+      action.hidden = false;
     }
     if (status) status.textContent = unavailable;
   }
@@ -345,7 +348,7 @@
     tab = { stage: "code-entry", proof: tab.proof, ...reply };
     stopRequest();
     timer = window.setTimeout(reset, remaining());
-    document.querySelector("#request-instructions").hidden = true;
+    instructions.hidden = true;
     codeEntry.hidden = false;
     codeInput.disabled = false;
     codeInput.autocomplete = "one-time-code";
@@ -594,6 +597,7 @@
     "DOMContentLoaded",
     () => {
       action = document.querySelector("button");
+      instructions = document.querySelector("#request-instructions");
       status = document.querySelector("#status");
       codeEntry = document.querySelector("#code-entry");
       codeInput = document.querySelector("#verification-code");

@@ -927,58 +927,88 @@ test("keeps ordinary history traversal and reload inert", async ({
   expect(events.starts + events.redeems + events.unexpected).toBe(0);
 });
 
-test("keeps the original landing inert when restored", async () => {
-  const browser = await chromium.launch({
-    channel: "chromium",
-    ignoreDefaultArgs: ["--disable-back-forward-cache"],
-  });
-  try {
-    const context = await browser.newContext({ serviceWorkers: "block" });
-    const page = await context.newPage();
-    const events = await installBroker(context);
-    await openLanding(page, "/s", makeInvitation("sign"));
-    expect(await actionEnabled(page)).toBe(true);
-    await page.evaluate(() => {
-      window.addEventListener("pageshow", (event) => {
-        if (event.isTrusted && event.persisted) {
-          document.documentElement.dataset.persisted = "yes";
-        }
-      });
+for (const stage of ["landing", "code entry", "verification"] as const) {
+  test(`restores the same neutral landing after ${stage}`, async () => {
+    const browser = await chromium.launch({
+      channel: "chromium",
+      ignoreDefaultArgs: ["--disable-back-forward-cache"],
     });
-    await openLanding(page, "/exit");
+    try {
+      const context = await browser.newContext({ serviceWorkers: "block" });
+      const page = await context.newPage();
+      const invitation = makeInvitation("sign");
+      const events = await installBroker(context, { invitation });
+      if (stage === "landing") {
+        await openLanding(page, "/s", invitation);
+        expect(await actionEnabled(page)).toBe(true);
+      } else {
+        await requestVerificationCode(page, invitation);
+        await fillVerification(page);
+        if (stage === "verification") {
+          await page.keyboard.press("Enter");
+          await assertStatus(page, checked);
+        }
+      }
 
-    // A cached restore skips the load events Playwright's goBack waits for.
-    const session = await context.newCDPSession(page);
-    await session.send("Runtime.evaluate", { expression: "history.back()" });
-    await expect
-      .poll(async () => {
-        const reply = await session
-          .send("Runtime.evaluate", {
-            expression: `({
-              persisted: document.documentElement?.dataset.persisted === "yes",
-              cleared: location.pathname === "/s" && !location.hash &&
-                history.state === null,
-              disabled: document.querySelector("button")?.disabled === true,
-              denied:
-                document.querySelector('[role="status"]')?.textContent ===
-                ${JSON.stringify(unavailable)}
-            })`,
-            returnByValue: true,
-          })
-          .catch(() => undefined);
-        return reply?.result.value;
-      })
-      .toEqual({
-        persisted: true,
-        cleared: true,
-        disabled: true,
-        denied: true,
+      await page.evaluate(() => {
+        window.addEventListener("pageshow", (event) => {
+          if (event.isTrusted && event.persisted) {
+            document.documentElement.dataset.persisted = "yes";
+          }
+        });
       });
-    expect(events.starts + events.redeems + events.unexpected).toBe(0);
-  } finally {
-    await browser.close();
-  }
-});
+      await openLanding(page, "/exit");
+
+      // A cached restore skips the load events Playwright's goBack waits for.
+      const session = await context.newCDPSession(page);
+      await session.send("Runtime.evaluate", { expression: "history.back()" });
+      await expect
+        .poll(async () => {
+          const reply = await session
+            .send("Runtime.evaluate", {
+              expression: `(() => {
+                const instructions = document.querySelector("#request-instructions");
+                const action = document.querySelector("button");
+                const entry = document.querySelector("#code-entry");
+                const input = document.querySelector("#verification-code");
+                return {
+                  persisted: document.documentElement?.dataset.persisted === "yes",
+                  cleared: location.pathname === "/s" && !location.hash &&
+                    history.state === null,
+                  instructionsVisible: instructions?.hidden === false,
+                  neutralAction: action?.hidden === false && action.disabled &&
+                    action.textContent === "Send verification code",
+                  codeCleared: entry?.hidden === true && input?.value === "" &&
+                    input.disabled && input.autocomplete === "off" &&
+                    !input.hasAttribute("aria-invalid"),
+                  denied: document.querySelector('[role="status"]')?.textContent ===
+                    ${JSON.stringify(unavailable)}
+                };
+              })()`,
+              returnByValue: true,
+            })
+            .catch(() => undefined);
+          return reply?.result.value;
+        })
+        .toEqual({
+          persisted: true,
+          cleared: true,
+          instructionsVisible: true,
+          neutralAction: true,
+          codeCleared: true,
+          denied: true,
+        });
+      const started = stage === "landing" ? 0 : 1;
+      expect(events.starts).toBe(started);
+      expect(events.redeems).toBe(started);
+      expect(events.verifications).toBe(stage === "verification" ? 1 : 0);
+      expect(events.verificationsValid).toBe(true);
+      expect(events.continuations + events.unexpected).toBe(0);
+    } finally {
+      await browser.close();
+    }
+  });
+}
 
 for (const step of ["start", "redeem", "continue", "verify"] as const) {
   const fields = {

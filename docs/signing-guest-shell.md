@@ -80,8 +80,9 @@ generic message. The exact reply on the newest pending request replaces
 the source commands in one step and preserves the original tab proof.
 The shell announces acceptance once it installs that bundle. Delivery and
 code arrival remain separate. Teardown aborts the pending work, clears the
-in-memory proof references and disables the action on navigation,
-visibility loss or history restoration.
+in-memory proof references and restores the neutral landing instructions
+and disabled **Send verification code** action on navigation, visibility
+loss or history restoration.
 
 ## Enter and verify the code
 
@@ -123,9 +124,10 @@ proofs.
 The browser checks intercept every request in a dedicated context using a
 reserved synthetic HTTPS origin. They exercise both landing families,
 browser history, keyboard, touch, exact request spelling, cookie transport,
-loss and cancellation. The Chromium history check requires a persisted
-`pageshow` on the original document. The continuation checks exercise
-repeated loss, out-of-order replies, simultaneous flow cookies, held
+loss and cancellation. The Chromium history checks require a persisted
+`pageshow` on the original document and the same neutral landing after
+initial entry, unsubmitted code entry or successful verification. The
+continuation checks exercise repeated loss, out-of-order replies, simultaneous flow cookies, held
 keyboard and pointer presses across offers, trusted native activation,
 clock rollback and teardown. The verification checks exercise pasted and
 invalid input, leading zeroes, eligible denial, fresh proof rotation, a
