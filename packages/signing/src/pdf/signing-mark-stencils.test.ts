@@ -797,13 +797,11 @@ describe("exact private signing field clearance", () => {
 });
 
 function drawingDraft(
-  { review, reviewScope }: Pick<
-    Awaited<ReturnType<typeof fixture>>,
-    "review" | "reviewScope"
-  >,
+  request: Pick<Awaited<ReturnType<typeof fixture>>, "review" | "reviewScope">,
   assignment: Parameters<typeof validateFieldSubmission>[1],
   draft: unknown,
 ) {
+  const { review, reviewScope } = request;
   const result = validateFieldSubmission(
     { ...reviewScope, plan: review.plan },
     assignment,
@@ -1106,7 +1104,9 @@ describe("exact private signing mark drawing", () => {
         if (source.page.documentSlot === 2) {
           if (change === "abort") request.controller.abort();
           if (change === "draft") request.draft = replacement;
-          if (change === "review") request.review.plan.fields[0].rect.width -= 1;
+          if (change === "review") {
+            request.review.plan.fields[0].rect.width -= 1;
+          }
         }
         return whiteRender(source);
       };
