@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 99d9644. Require both readers to deny a changed binary comment with the original digest. Prove the alternate synthetic input is otherwise valid.
 
 - in_review — PR #556 at 6ffbf62. Hosted run 52433119424 passed. Independent review assigned. Round 2 checks the alternate input with unchanged PDF layout. Inspector 52433119337 and CMS 52433119362 passed.
+
+- in_review — APPROVE. Hosted run 52433119424 passed. Round 2 approved. Frame and source digest bound before qpdf, including one-byte control on both architectures.
