@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 260a7e1. Test actual persisted browser restoration and abort of an in-flight request on exit, and make every rejected HEAD response bodyless.
 
 - in_review — PR #563 at 7b8f867. Hosted run 52472779519 passed. Independent review assigned. Round 2 covers persisted restoration, navigation abort and HEAD denials. CMS 52472779593 passed.
+
+- in_review — APPROVE. Round 2 on PR #563. Round 2 approved. Verified bodyless HEAD denials, persisted browser restoration and cancellation on navigation.
