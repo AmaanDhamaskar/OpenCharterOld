@@ -645,10 +645,13 @@ async function run() {
   });
   let losing: Promise<Response> | undefined;
   try {
+    phase = "winning worker finish before commit";
     await Promise.race([ready.wait, winning]);
     requireFixture(winner.observation.durable && !responded);
     losing = loser.complete(handoff(second, signing));
+    phase = "competing worker database wait";
     await waitForLoser();
+    phase = "uncommitted worker state visibility";
     requireFixture(!responded);
     requireFixture(
       isDeepStrictEqual(await snapshot(signerCompany), beforeSign),
@@ -664,14 +667,18 @@ async function run() {
     winning,
     losing,
   ]);
+  phase = "competing worker denial after commit";
   await unavailable(losingResponse);
   requireFixture(
     loser.observation.prepareDenied &&
       loser.observation.state === "rolled back",
   );
   requireFixture(!loser.observation.verifier && !loser.observation.durable);
+  phase = "winning worker receipt and meter";
   const signerResult = await committed(signing, first, winner.observation);
+  phase = "winning worker original tab proof verification";
   await verifyResponse(winningResponse, sign, second, signerResult);
+  phase = "single committed worker conversion";
   requireFixture(
     await observer.row(`
       select count(*) = 1 and bool_and(flow_id = ${values(second.flowId)})
@@ -687,20 +694,25 @@ async function run() {
     `),
   );
 
-  phase = "viewer commit and lost confirmation";
+  phase = "viewer commit";
   const viewerWorker = operation("worker_viewer", viewing);
   const viewerReply = await viewerWorker.complete(view);
+  phase = "viewer receipt and meter";
   const viewerResult = await committed(
     viewing,
     viewerTab,
     viewerWorker.observation,
   );
+  phase = "viewer original tab proof verification";
   await verifyResponse(viewerReply, view, lostTab, viewerResult);
+  phase = "viewer commit with lost confirmation";
   const lostWorker = operation("worker_lost", lostViewing, {
     loseConfirmation: true,
   });
   await unavailable(await lostWorker.complete(lostView));
+  phase = "receipt after lost confirmation";
   await committed(lostViewing, lostTab, lostWorker.observation);
+  phase = "retry after lost confirmation";
   const afterLost = await snapshot(viewerCompany);
   const repeat = operation("worker_repeat", lostViewing);
   await unavailable(await repeat.complete(lostView));
@@ -715,10 +727,15 @@ async function run() {
 
 try {
   await run();
-} catch {
+} catch (error) {
+  const location =
+    error instanceof Error
+      ? error.stack?.match(/isolated-exchange\.ts:(\d+):\d+/g)?.slice(0, 3)
+      : undefined;
   process.stderr.write(
     `Signing invitation claim race: First code worker failed at ${phase}.\n`,
   );
+  if (location) process.stderr.write(location.join(" ") + "\n");
   process.exitCode = 1;
 } finally {
   await observer.close();
