@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T173-signing-start-projection |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T120, T155, T156, T162, T163, T172 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Migration 05600 assigned. Supply exactly the pending T156 projection for the T172 worker before any invitation lookup.
 
 - in_review — PR #570 at 7a67b79. Hosted run 52499650685 passed. Independent review assigned. Review nonlocking tenant-scoped hints and the T163 stale-hint race.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #570. Missing coverage of fixed 40001 contention diagnostics.
