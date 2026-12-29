@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T192-signing-guest-session-commands |
 | Base | milestone/M4 |
 | Depends on | T13, T109, T120, T154, T166, T189 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Extend T166 admission for the two initial T189 session commands.
+
+- in_progress — Admit only the exact verified-session open-notice and logout requests without changing pending flow behavior.
