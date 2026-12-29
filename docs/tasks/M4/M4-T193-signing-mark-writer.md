@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T193-signing-mark-writer |
 | Base | milestone/M4 |
 | Depends on | T29, T53, T54, T83, T84, T85, T86, T130, T134, T145, T150, T188 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Use T188 under the checked job before the independent marked PDF reader.
+
+- in_progress — Build one private preview from the checked background and exact T188 masks, with exclusive custody through serialization and cleanup.
