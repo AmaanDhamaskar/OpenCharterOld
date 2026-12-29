@@ -501,7 +501,7 @@ resource, image and drawing limits. Preserve T75's page tree depth of 32,
 structure budgets. Apply equivalent bounds before allocation or resolving
 another object.
 [Pipeline API](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/Pipeline.hh) ·
-[Filter return semantics](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFObjectHandle.hh#L1015-L1040) ·
+[Filter return semantics](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFObjectHandle.hh#L1023-L1040) ·
 [T50 stream framing](signing-pdf-streams.md)
 
 The native page-content parser buffers joined content before its callbacks.
@@ -598,9 +598,8 @@ and bounded synthetic controls for inheritance, typed aliases, warnings and
 budget boundaries. The ordered work control accepts two 32,768-unit slots
 whose aliases are all shadowed, then rejects a third at resource agreement.
 CI continues to require the T75 baseline and the T82 staging denial. T178
-consumes the resource owner to verify every unique stream. Ordered content
-occurrences, syntax and warning parity, T114 rendering, packaging and
-deployed sandbox review remain release gates. Staging stays disabled. This stage uses the existing qpdf and toolchain
+consumes the resource owner to verify every unique stream. T170 then checks
+ordered content occurrences. This stage uses the existing qpdf and toolchain
 licences and adds no dependency or configuration.
 
 ### Native unique stream payload agreement
@@ -616,7 +615,8 @@ The public qpdf calls use zero encode flags and disabled retry. Generalized
 decoding must report success and attempted filtering. Image measurements
 retain the independently checked dimensions and exact RGB sample count.
 
-The adapter retains only measured metadata with the T169 owner. T164
+The adapter retains measured metadata and the corresponding original native
+stream and dictionary handles with the T169 owner. T164
 reserves the unique stream counts and raw and decoded bytes once. T178 then
 charges one work unit per object, stream setup and logical 1 KiB input
 chunk, one per raw byte and two per decoded byte. Each stream is capped at
@@ -638,16 +638,46 @@ The adapter and tests carry AGPL-3.0-or-later. The existing runtime zlib
 carries the Zlib licence and the package notices govern the included files.
 There is no new runtime dependency or setting.
 [Zlib streaming API and licence](https://github.com/madler/zlib/blob/v1.3.1/zlib.h) ·
-[Qpdf stream API](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFObjectHandle.hh#L1015-L1040)
+[Qpdf stream API](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFObjectHandle.hh#L1023-L1040)
 
 Both native jobs exercise the actual T61→T94 and T139→T164 path and fixed
 controls for empty and mixed streams, shadowed images, crossed evidence,
 exact bounds, ordered set overflow, cancellation, failed pipes and late
-warnings. T75 and T82 continue to run independently. T170 will compare
-each ordered content occurrence and charge repeated decoded bytes and
-separators before the syntax gate. Warning parity, T114 renderer agreement,
+warnings. T75 and T82 continue to run independently.
+
+### Native ordered content agreement
+
+[T170](tasks/M4/M4-T170-signing-qpdf-streams.md) uses the original T165 pages
+after T169 resource agreement and T178 payload measurements. It checks missing
+contents, single stream references and direct or indirect arrays, including
+empty arrays. It resolves every occurrence in the original order, preserving
+repeats and matching the exact frame claim and measurement under the same
+native owner. T169's role checks apply to every stream, including fully
+shadowed images. Only after resolving every page does T170 compare qpdf's
+`getPageContents()` output to those same occurrence and identity checks. It
+rechecks the original handles, stream dictionaries, layout, serialized values
+and warning state before handing off the owner.
+
+T170 independently adds the measured decoded lengths for each occurrence.
+The 8,192 occurrences and 32 MiB per source are subject to the remaining
+T99 set balances of 16,384 occurrences and 64 MiB. T170 reconciles those
+reservations from T164 and preserves T178's unique payload and work totals.
+For a page with multiple occurrences, it reserves up to one separator byte
+per boundary against separate limits of 8,191 per source and 16,383 per set.
+The syntax stage receives the measured decoded lengths and conservative
+joined length bounds in original page order. Failure or cancellation
+discards the slot owner.
+
+The existing native lanes run the actual T61→T94 and T139→T164 frames and
+synthetic controls for the original forms, repetitions, shadowed images,
+crossed claims, remaining set budgets, invalid records and late warnings.
+The adapter and fixtures carry AGPL-3.0-or-later and use the existing qpdf
+and toolchain. There are no new settings or dependencies. T171 must still
+qualify bounded syntax and warning parity. T114 renderer agreement,
 package qualification and the deployed sandbox remain release requirements.
 Staging stays disabled.
+[Native page content helper](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFPageObjectHelper.hh#L213-L217) ·
+[Native content joining](https://github.com/qpdf/qpdf/blob/v12.4.4/libqpdf/QPDFObjectHandle.cc#L1698-L1721)
 
 ## Independent alternative
 

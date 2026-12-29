@@ -20,8 +20,8 @@ def payload(number, raw, *, filter="", decoded=None, claim=None):
     return body, (number << 16, 0, len(raw), length, 0, 0, digest)
 
 
-def slot(name, streams, *, hidden=None, ordinal=0, count=1):
-    ids = tuple(record[0] >> 16 for _, record in streams)
+def slot(name, streams, *, hidden=None, ordinal=0, count=1, occurrences=None):
+    ids = tuple(record[0] >> 16 for _, record in streams) if occurrences is None else occurrences
     references = " ".join(f"{identity} 0 R" for identity in ids)
     leaf = LEAF + f" /Resources << >> /Contents [{references}] >>"
     branch = BRANCH if hidden is None else BRANCH + " /Resources << /XObject << /Hidden 7 0 R >> >>"
@@ -50,10 +50,44 @@ def repeated_content(size):
     return b"".join(parts), digest.digest()
 
 
+def content_forms():
+    page_numbers = tuple(range(3, 10))
+    kids = " ".join(f"{number} 0 R" for number in page_numbers)
+    root = BRANCH.replace("[3 0 R] /Count 1", f"[{kids}] /Count 7")
+    root += " /Resources << /XObject << /Hidden 14 0 R >> >> >>"
+    leaf = LEAF + " /Resources << >>"
+    plain, plain_record = payload(10, PLAIN)
+    flate, flate_record = payload(11, FLATE, filter="/Filter /FlateDecode", decoded=PLAIN)
+    hidden, image_record = rgb(14, compressed=True)
+    bodies = [
+        CATALOG, root,
+        leaf + " /Contents 10 0 R >>",
+        leaf + " >>",
+        leaf + " /Contents [] >>",
+        leaf + " /Contents 12 0 R >>",
+        leaf + " /Contents [10 0 R 11 0 R 10 0 R] >>",
+        leaf + " /Contents 13 0 R >>",
+        leaf + " /Contents 13 0 R >>",
+        plain, flate, "[]", "[11 0 R 10 0 R 11 0 R]", hidden,
+    ]
+    ordered = {3: (10,), 7: (10, 11, 10), 8: (11, 10, 11), 9: (11, 10, 11)}
+    for name, claims in (
+        ("original_content_forms", ordered),
+        ("crossed_content_order", {**ordered, 8: (10, 11, 11)}),
+        ("crossed_content_repeat", {**ordered, 9: (11, 10, 10)}),
+        ("crossed_content_page", {**ordered, 3: (), 4: (10,)}),
+    ):
+        preflight, projection, wire = page_frame(
+            bodies, [page_row(number) for number in page_numbers],
+            streams=(plain_record, flate_record, image_record), contents=claims,
+        )
+        yield decoded_fixture(name, preflight.frame, projection, wire, preflight, FrameBudget())
+
+
 def stage_payload_frames(destination):
     direct_filter = "/Filter /FlateDecode"
     array_filter = "/Filter [/FlateDecode]"
-    controls = []
+    controls = list(content_forms())
 
     def add(name, streams, **kwargs):
         controls.append(slot(name, streams, **kwargs))
@@ -102,6 +136,7 @@ def stage_payload_frames(destination):
     at_limit = (16 * MIB, digest)
     first = payload(4, raw, filter=direct_filter, claim=at_limit)
     second = payload(5, raw, filter=array_filter, claim=at_limit)
+    add("repeated_decode_limit", (first,), occurrences=(4, 4))
     for ordinal in range(3):
         add(f"decoded_limit_slot_{ordinal}", (first, second), ordinal=ordinal, count=3)
     excess, _ = repeated_content(16 * MIB + 1)

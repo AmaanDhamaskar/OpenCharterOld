@@ -65,6 +65,7 @@ class NativeProjection
     friend class NativePages;
     friend class NativeResources;
     friend class NativePayloads;
+    friend class NativeContents;
 
     NativeProjection() = default;
     static std::unique_ptr<NativeProjection> read(

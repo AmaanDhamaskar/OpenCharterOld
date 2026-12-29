@@ -14,7 +14,7 @@ constexpr std::int64_t max_coordinate = 32'768'000'000;
 constexpr std::size_t max_side = 4096;
 constexpr FrameBudget document_limits{
     8 * mib, 128, 128'000'000, 2048, 8 * mib, 32 * mib,
-    16'000'000, 32'000'000, 8192, 32 * mib, 32'768,
+    16'000'000, 32'000'000, max_document_content_occurrences, max_document_content_bytes, 32'768,
 };
 
 struct Rejected {};

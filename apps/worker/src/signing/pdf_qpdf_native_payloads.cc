@@ -199,7 +199,7 @@ bool is_flate(QPDFObjectHandle const& stream, bool projected, Checkpoint const& 
     return true;
 }
 
-FrameStream measure(
+MeasuredStream measure(
     QPDFObjectHandle& stream, std::string_view raw, FrameStream const& expected,
     OriginalImage const* image, bool flate, Checkpoint const& checkpoint)
 {
@@ -215,6 +215,7 @@ FrameStream measure(
                        expected.decoded_length == 3 * pixels));
     require(flate ? raw.size() >= 6 : raw.size() == expected.decoded_length);
 
+    auto dictionary = stream.getDict();
     RawBytes compared(raw, checkpoint);
     bool attempted = false;
     checkpoint();
@@ -232,8 +233,9 @@ FrameStream measure(
     checkpoint();
     require(attempted);
     auto digest = decoded.digest();
-    require(digest == strict);
-    return {id.getObj(), role, raw.size(), decoded.size(), width, height, digest};
+    require(digest == strict && stream.getDict().isSameObjectAs(dictionary));
+    checkpoint();
+    return {{id.getObj(), role, raw.size(), decoded.size(), width, height, digest}, stream, dictionary};
 }
 
 } // namespace

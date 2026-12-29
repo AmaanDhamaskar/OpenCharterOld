@@ -5,8 +5,15 @@
 
 namespace opencharter::signing {
 
+struct MeasuredStream
+{
+    FrameStream facts;
+    QPDFObjectHandle stream;
+    QPDFObjectHandle dictionary;
+};
+
 // This owner keeps the original frame, resource declarations and parser alive.
-// The result contains only measured metadata, in object number order.
+// The result retains measured metadata and original handles in object number order.
 class NativePayloads
 {
   public:
@@ -14,7 +21,7 @@ class NativePayloads
         std::unique_ptr<NativeResources> resources, NativeLayout::Cancelled const& cancelled) noexcept;
 
     NativeResources const& resources() const { return *resources_; }
-    std::vector<FrameStream> const& streams() const { return streams_; }
+    std::vector<MeasuredStream> const& streams() const { return streams_; }
     FrameBudget const& remaining() const { return remaining_; }
 
   private:
@@ -24,7 +31,7 @@ class NativePayloads
     }
 
     std::unique_ptr<NativeResources> resources_;
-    std::vector<FrameStream> streams_;
+    std::vector<MeasuredStream> streams_;
     FrameBudget remaining_;
 };
 

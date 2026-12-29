@@ -379,7 +379,7 @@ def stage_runtime(work, architecture, libraries, headers, node):
         ADAPTER / "pdf_qpdf_native_layout.cc", ADAPTER / "pdf_qpdf_native_projection.cc",
         SOURCE / "pdf_qpdf_native_frame_tests.cc", ADAPTER / "pdf_qpdf_native_frame.cc",
         ADAPTER / "pdf_qpdf_native_pages.cc", ADAPTER / "pdf_qpdf_native_resources.cc",
-        ADAPTER / "pdf_qpdf_native_payloads.cc",
+        ADAPTER / "pdf_qpdf_native_payloads.cc", ADAPTER / "pdf_qpdf_native_contents.cc",
     ):
         deps = work / (source.stem + ".d")
         obj = work / (source.stem + ".o")
@@ -458,7 +458,8 @@ def docker_check(sandbox, role, expected, *, control=None, mount=None, library_p
                 rb"admitted frame binding|original page agreement|original resource agreement|"
                 rb"payload control resources|payload measurements|payload denial control resources|"
                 rb"payload denial controls|ordered payload work budget|ordered decoded byte budget|"
-                rb"payload pipeline controls|payload cancellation controls|unexpected error)\)\.\n", output,
+                rb"payload pipeline controls|payload cancellation controls|ordered content agreement|"
+                rb"ordered content limits|ordered content denial controls|unexpected error)\)\.\n", output,
         ):
             raise QualificationFailure(output.decode("ascii").strip())
         raise QualificationFailure(failure)
@@ -476,6 +477,7 @@ def exercise(work, runtime, executable):
         b"Native original page order, exact geometry and helper agreement controls passed.\n"
         b"Native original resource declaration and typed page binding controls passed.\n"
         b"Native unique stream payload and ordered set budget controls passed.\n"
+        b"Native original content occurrences and joined byte bounds passed.\n"
     )
     with disposable_sandbox(work, archive) as sandbox:
         docker_check(sandbox, "API", (0, success))
