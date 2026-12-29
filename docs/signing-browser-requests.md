@@ -1,6 +1,6 @@
 # Guest signing browser requests
 
-[Proposed ADR 0074](decisions/0074-signing-browser-binding.md) defines the browser boundary
+[Accepted ADR 0074](decisions/0074-signing-browser-binding.md) defines the browser boundary
 for signing, viewing and sealed final confirmation. This is an implementation and qualification
 contract for the [same-origin broker](signing-deployment.md#routing-and-process-boundaries).
 Enable the guest lane only after the controls and tests below are qualified.
@@ -87,6 +87,72 @@ budgets when a guest operation carries document bytes. Protected reads, includin
 and download, use POST and pass the same checks before the exact release audit. The shell and
 static assets are the only guest GET/HEAD surface.
 
+
+### Broker admission primitives
+
+The private signing package can issue a neutral shell proof and classify an admitted
+POST. Enable the shell only after the ingress, browser and worker integrations pass
+qualification.
+
+The shell proof is `gl1.<key-version>.<family>.<expiry-ms>.<nonce>.<tag>`.
+Use `signer` for `/s` and `viewer` for `/v`. The positive key version and
+nonnegative UTC epoch milliseconds are canonical decimal safe integers. The 32-byte
+random nonce and HMAC tag each use 43 characters of canonical unpadded base64url.
+The proof is at most 132 ASCII bytes. Issue and verify only when the exclusive
+expiry is in the next 300,000 milliseconds according to the trusted broker clock.
+The HMAC-SHA-256 input is this UTF-8 JSON array with fixed positions and no
+inter-element whitespace:
+
+```text
+["opencharter:signing:guest-landing","gl1",keyVersion,origin,"start",family,expiryMs,nonce]
+```
+
+Use numeric values for `keyVersion` and `expiryMs`. The configured `origin` is the
+exact serialized HTTPS origin from `APP_URL`, at most 512 characters, with any
+non-default port and without a path or trailing slash. Provision an independent
+32-byte random key as canonical padded base64 in the broker's
+`APP_SIGNING_GUEST_LANDING_KEY` secret. Configure the active key version with the
+origin. Give the broker only its own key, and give the worker separate T13 and
+flow-proof keys. Rotate the key and its version together across the broker fleet
+and stop accepting the retired version. The expired or retired shell requires a
+fresh neutral landing. Keep proofs, keys and inputs out of diagnostics.
+
+The adapter calls the gate only after authenticating the ingress hop and checking
+the original TLS hostname and HTTP authority, including Host and any HTTP/2 or
+HTTP/3 authority. Construct the observation on that hop, independently of
+browser-supplied forwarding or identity. Supply the validated effective authority,
+the original request method and target, and whether a redirect occurred. Preserve
+the original path spelling before any URL parse or route rewrite. Reject duplicate
+pseudo-headers, Host and ambiguous framing before reconciliation. Provide the
+selected header values as arrays of their original occurrences under lowercase
+names before any comma joining or duplicate removal. For HTTP/2 and HTTP/3 the
+effective authority may come from `:authority` alone. Host, if present, must match
+it exactly. Reject direct upstream requests and any ambiguity that prevents building
+this observation. Monitor only bounded, data-free outcomes.
+
+The gate matches the six literal guest command paths. It requires POST and one
+exact Origin, checks optional Fetch Metadata against the shipped fetch settings,
+and denies navigation and speculation indicators. The start request must carry
+one `X-OpenCharter-CSRF` shell proof and a body with one literal JSON field,
+`{"family":"signer"}` or `{"family":"viewer"}`, with optional JSON whitespace.
+Use one exact `Content-Type: application/json` field. Cap the uncompressed start
+body at 64 bytes and pass its raw text for inspection before JSON parsing. No tab
+proof belongs on start. Do not forward guest cookies on start. The other commands
+require the canonical `gc1` and `gt1` header spellings and pass their bodies
+through separate bounds and schema checks before dispatch.
+
+Enforce the T109 64 KiB metadata-only ceiling on counted bytes, plus finite header,
+connection, time and concurrency limits at ingress. Apply independent request and
+start-abuse limits even when a shell proof is repeated. The proof grants admission
+only and is reusable within its narrow window. A successful gate returns only the
+command and, for start, the landing family. The worker must still establish the
+unassigned flow under its separate quotas, verify the cookie and tab binding and
+command proofs, and check live authority, assignment budgets and release policy
+under the T88 locks. The browser must still clear the fragment, dispatch only on
+explicit activation and tear down sensitive state. Each admitted request can be
+dispatched only once. Qualify the real HTTPS ingress and browser fetch behavior
+before enabling the lane.
+
 | Proof or credential | Format and custody                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Shell proof         | `gl1.<key-version>.<family>.<expiry-ms>.<nonce>.<tag>`. Only the broker signs the fixed version, configured origin, `start` command, landing family and exclusive expiry, using a fresh 256-bit nonce and a domain-separated HMAC-SHA-256 tag. Embed it in the neutral response, keep it in memory and accept it only for start for at most five minutes. Start has no guest authority even if its shell proof is repeated. |
@@ -101,14 +167,17 @@ deployment secret and active generation for the shell proof in the broker and fo
 and request proof verifiers in the guest lane. Keep these keys outside database dumps and
 outside the browser, distinct from `APP_SIGNING_GUEST_KEY` and provider keys. Use a closed
 canonical MAC encoding. Validate proof versions and bind their metadata to the stored scope.
-Store no raw proof, nonce secret, invitation, code or session bearer in persistent browser
-storage or private flow records. The worker's bounded, private in-memory request state can
-retain only the material needed for an admitted in-flight request. Expire it at the earliest
-applicable deadline. Discard the transient code on completion, failure or uncertainty.
+Keep raw proofs, nonce secrets, invitations, codes and session bearers out of private flow
+records. The worker's bounded, private in-memory request state can retain only the material
+needed for an admitted in-flight request. Expire it at the earliest applicable deadline.
+Discard the transient code on completion, failure or uncertainty.
 
 For both cookies require `Secure; HttpOnly; SameSite=Strict; Path=/signing/guest/`, omit
 `Domain`, and cap `Max-Age` by the corresponding server deadline. Clear with the same
-name and path and zero lifetime. Limit flow and header counts, reject duplicate credential
+name and path and zero lifetime. Only the named HttpOnly pending cookie can retain its
+binding bearer, and only the named HttpOnly session cookie can retain its session bearer.
+The browser can persist each cookie for its bounded lifetime. Keep all other proofs,
+invitations and codes transient. Limit flow and header counts, reject duplicate credential
 cookie names and match the cookie name, body flow selector and authenticated flow before use.
 Treat the cookie path as a delivery constraint and verify the proof set on every
 use. A domain cookie supplied by a sibling host has no matching verifier and tab
@@ -458,9 +527,7 @@ until these checks pass.
   and worker restart. Assert that each transition commits once, with no second charge,
   session, mail, effect or release, and that T42 stays independent of ingress throttles.
 
-This specification changes no executable code, settings or dependencies. Future activation
-uses the T109 canonical `APP_URL` and qualified broker and ingress settings, the existing
-T13 key, and separately provisioned shell and flow proof keys. The repository's
-AGPL-3.0-or-later licence applies. No guest browser, mailbox or broker implementation is
-available to exercise in this documentation change. Existing hosted checks cover the
-baseline database, browser and isolated signing races.
+The broker primitives use Node's built-in cryptography and the existing Zod dependency
+under the repository's AGPL-3.0-or-later licence. Synthetic tests cover the fixed route
+and proof boundary. The deployed ingress, neutral shell, worker dispatch and isolated
+mailbox journey still require integration and qualification.
