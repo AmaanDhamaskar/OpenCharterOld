@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at fa655af. Include object framing, xref and trailer in the preflight allowance. Test one-byte-short denial before staging.
 
 - in_review — PR #588 at 59ffdc4. Hosted run 52635449548 passed. Independent review assigned. Verify exact framed sizing before payload allocations alongside prior fixes.
+
+- in_review — APPROVE. Round 3 on PR #588. Round 3 approved. Writer checks the exact framed size before mask or background allocation and performs callback-free cleanup.
