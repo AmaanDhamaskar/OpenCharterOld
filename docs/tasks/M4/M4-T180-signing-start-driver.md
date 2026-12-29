@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T180-signing-start-driver |
 | Base | milestone/M4 |
 | Depends on | T113, T123, T156, T167, T179 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Run the exact T167 confirmation path on the pinned driver before live role qualification.
 
 - in_progress — Run the T167 start operation over T123 with real driver framing and independent T113 commit evidence.
+
+- in_review — PR #589 at 246f471. Hosted run 52622813620 passed. Independent review assigned. Check workload-specific profile validation, fixed wire frames, deadlines and the original confirmation.
