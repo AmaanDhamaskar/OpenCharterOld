@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T196-signing-verify-prepare |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T112, T163, T183, T184, T194, T195 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Prepare after separate admission and retain the locks through comparison.
+
+- in_progress — Migration 05670. Use the T195 committed slot and lock the exact T42 budget for one T194 comparison. Reject bare commit.
