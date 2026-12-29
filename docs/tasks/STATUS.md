@@ -670,6 +670,10 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T193](M4/M4-T193-signing-mark-writer.md) | Author a fresh marked PDF from the exact reviewed background | todo | `task/M4-T193-signing-mark-writer` | 0 | Use T188 under the checked job before the independent marked PDF reader. |
 | [M4-T194](M4/M4-T194-signing-verify-worker.md) | Compare a guest code and release the exact confirmed result | todo | `task/M4-T194-signing-verify-worker` | 0 | Connect T190 to the actual T110 comparison and T189 worker custody. |
 | [M4-T195](M4/M4-T195-signing-verify-admission.md) | Reserve an exclusive verification slot before comparing a code | todo | `task/M4-T195-signing-verify-admission` | 0 | Follow T184 with a committed one-use verification admission. |
+| [M4-T196](M4/M4-T196-signing-verify-prepare.md) | Prepare one admitted verification on the locked connection | todo | `task/M4-T196-signing-verify-prepare` | 0 | Prepare after separate admission and retain the locks through comparison. |
+| [M4-T197](M4/M4-T197-signing-verified-storage.md) | Bind the verified flow to one committed guest session | todo | `task/M4-T197-signing-verified-storage` | 0 | Store the successful flow binding separately from both T36 and the outcome receipt. |
+| [M4-T198](M4/M4-T198-signing-verify-finish.md) | Finish a metered denial or create one verified guest session | todo | `task/M4-T198-signing-verify-finish` | 0 | Complete both terminal paths under the verification locks. |
+| [M4-T199](M4/M4-T199-signing-verify-integration.md) | Exercise a guest verification from command through confirmed reply | todo | `task/M4-T199-signing-verify-integration` | 0 | Run the complete synthetic verification exchange against isolated PostgreSQL. |
 
 ## Local verification environment
 
