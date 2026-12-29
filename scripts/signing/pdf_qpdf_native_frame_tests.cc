@@ -844,7 +844,143 @@ bool cancels_and_rejects_late_warnings()
     return !NativeContents::check(std::move(owner), late_warning) && calls == checkpoints;
 }
 
+bool compare_syntax_differential()
+{
+    for (auto const& item : syntax_cases) {
+        auto owner = open_payloads(*item.first);
+        if (!owner || static_cast<bool>(NativeContents::qualify(std::move(owner), live)) != item.second) {
+            return false;
+        }
+    }
+    auto owner = open_payloads(syntax_ordered);
+    if (!owner || !owner->streams().at(1).lexemes) {
+        return false;
+    }
+    auto& lexemes = const_cast<ContentLexemes&>(*owner->streams().at(1).lexemes);
+    if (lexemes.tokens.empty()) {
+        return false;
+    }
+    ++lexemes.tokens.front().offset;
+    if (NativeContents::qualify(std::move(owner), live)) {
+        return false;
+    }
+    // T170 admits this 32 MiB joined page. The syntax heap cap stops it.
+    auto large = open_payloads(repeated_decode_limit);
+    return large && !NativeContents::qualify(std::move(large), live);
+}
+
+bool compare_ordered_syntax()
+{
+    auto first = open_payloads(slot_0);
+    if (!first) {
+        return false;
+    }
+    auto projection = first->resources().pages().frame().projection().remaining();
+    auto admitted = NativeContents::qualify(std::move(first), live);
+    if (!admitted || NativeContents::qualify(open_payloads(slot_1, *admitted, projection), live) ||
+        !NativeContents::qualify(open_payloads(ordered_shadowed_slot, *admitted, projection), live)) {
+        return false;
+    }
+
+    FrameBudget budget;
+    auto repeated = NativeContents::qualify(open_payloads(original_content_forms), live);
+    if (!repeated || repeated->syntax_callbacks != budget.syntax_callbacks - 20 ||
+        repeated->syntax_operators != budget.syntax_operators - 20) {
+        return false;
+    }
+    auto owner = open_payloads(content_limit_slot_0, budget);
+    if (!owner) {
+        return false;
+    }
+    projection = owner->resources().pages().frame().projection().remaining();
+    auto result = NativeContents::qualify(std::move(owner), live);
+    if (!result || result->syntax_callbacks != budget.syntax_callbacks - 4 ||
+        result->syntax_operators != budget.syntax_operators - 4 || result->syntax_work >= budget.syntax_work) {
+        return false;
+    }
+    auto exact = result.value();
+    exact.syntax_callbacks = 4;
+    exact.syntax_operators = 4;
+    exact.syntax_work = budget.syntax_work - result->syntax_work;
+    for (auto limit : {&FrameBudget::syntax_callbacks, &FrameBudget::syntax_operators, &FrameBudget::syntax_work}) {
+        auto insufficient = exact;
+        --(insufficient.*limit);
+        auto later = open_payloads(content_limit_slot_1, insufficient, projection);
+        if (!later || NativeContents::qualify(std::move(later), live)) {
+            return false;
+        }
+    }
+    auto later = NativeContents::qualify(open_payloads(content_limit_slot_1, exact, projection), live);
+    return later && later->syntax_callbacks == 0 && later->syntax_operators == 0 && later->syntax_work == 0;
+}
+
+bool cancels_syntax_and_releases_owner()
+{
+    std::size_t checkpoints = 0;
+    auto count = [&] { ++checkpoints; return false; };
+    if (!NativeContents::qualify(open_payloads(syntax_ordered), count)) {
+        return false;
+    }
+    for (auto cut : {std::size_t{1}, checkpoints / 2, checkpoints}) {
+        std::size_t calls = 0;
+        if (NativeContents::qualify(open_payloads(syntax_ordered), [&] { return ++calls >= cut; }) ||
+            calls != cut) {
+            return false;
+        }
+    }
+
+    enum class Control { clean, cancel_during_parse, warning_after_parse };
+    for (auto control : {Control::clean, Control::cancel_during_parse, Control::warning_after_parse}) {
+        auto owner = open_payloads(syntax_ordered);
+        if (!owner) {
+            return false;
+        }
+        auto sentinel = std::make_shared<int>();
+        std::weak_ptr<int> alive = sentinel;
+        auto page = owner->resources().pages().nodes().front().object;
+        auto stream = owner->streams().at(1).stream;
+        unsigned passes = 0;
+        stream.replaceStreamData([sentinel, &passes](Pipeline* pipe) {
+            (void)sentinel;
+            ++passes;
+            unsigned char const bytes[] = {'q', '\n', 'Q', '\n'};
+            pipe->write(bytes, sizeof bytes);
+            pipe->finish();
+        }, {}, {});
+        stream.getDict().replaceKey("/Length", QPDFObjectHandle::newInteger(4));
+        stream = QPDFObjectHandle();
+        sentinel.reset();
+        auto interrupt = [&] {
+            if (passes == 3 && control == Control::warning_after_parse) {
+                page.getKey("/Type").getIntValue();
+            }
+            return passes == 2 && control == Control::cancel_during_parse;
+        };
+        auto accepted = NativeContents::qualify(std::move(owner), interrupt);
+        auto expected_passes = control == Control::cancel_during_parse ? 2U : 3U;
+        if (static_cast<bool>(accepted) != (control == Control::clean) ||
+            passes != expected_passes || !alive.expired()) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
+
+char const* check_native_syntax()
+{
+    if (!compare_syntax_differential()) {
+        return "native syntax differential";
+    }
+    if (!compare_ordered_syntax()) {
+        return "native syntax ordered budget";
+    }
+    if (!cancels_syntax_and_releases_owner()) {
+        return "native syntax callback controls";
+    }
+    return nullptr;
+}
 
 char const* check_native_contents()
 {

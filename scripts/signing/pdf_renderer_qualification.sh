@@ -86,6 +86,7 @@ run_probe() {
 run_probe "$scratch/probe.log" "$scratch/cid" no
 grep -Ex 'Debian package (poppler-utils|poppler-data|fontconfig|fonts-urw-base35) [0-9A-Za-z.+:~-]+\.' "$scratch/probe.log"
 grep -Fx 'Offline renderer identity, limits, strict inspection, Base 14 glyph masks, wrong-raster denials and RGB image control passed.' "$scratch/probe.log"
+grep -Fx 'Pinned independent PDF syntax differential controls passed.' "$scratch/probe.log"
 printf 'Qualified the offline renderer on native Linux %s.\n' "$architecture"
 
 if [[ -n "$node" ]]; then

@@ -113,7 +113,7 @@ jobs:
         run: |
           env -i PATH=/usr/bin:/bin bash scripts/signing/pdf_renderer_qualification.sh \
             "$CPYTHON" "$ARCHITECTURE" "$RUNNER_TEMP" "$(command -v node)"
-      - name: Qualify native qpdf stream payloads and ordered contents in a private sandbox
+      - name: Qualify native qpdf payloads, ordered contents and page syntax in a private sandbox
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         timeout-minutes: 8
         env:

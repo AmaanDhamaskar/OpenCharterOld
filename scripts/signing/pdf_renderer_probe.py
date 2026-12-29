@@ -338,6 +338,20 @@ def check_text(document, work):
     rejects("text_pixels", check_text_pixels, block)
 
 
+def check_native_syntax_differential(pikepdf, work):
+    from pdf_qpdf_native_syntax_fixtures import classic_pdf, syntax_bodies, syntax_cases
+
+    document = work / "native-syntax-control.pdf"
+    for _, streams, _, cli_status in syntax_cases():
+        source = classic_pdf(syntax_bodies(streams))
+        require(inspect(pikepdf, source) == (WARNINGS if cli_status == 3 else 0), "native_syntax_pikepdf")
+        document.write_bytes(source)
+        run_tool([QPDF_CLI, "--suppress-recovery", "--check", document],
+                 work, expected=cli_status, allow_stderr=cli_status == 3)
+    document.unlink()
+    print("Pinned independent PDF syntax differential controls passed.")
+
+
 def check_pdfs(pikepdf, work):
     document = work / "control.pdf"
     for kind, status, cli_status in (("malformed", MALFORMED, 2), ("warning", WARNINGS, 3)):
@@ -398,6 +412,7 @@ def main():
             pikepdf = check_versions(work)
             check_limits(work)
             check_pdfs(pikepdf, work)
+            check_native_syntax_differential(pikepdf, work)
     except ProbeFailure as error:
         print(f"Renderer check failed ({error}).", file=sys.stderr)
         return 1

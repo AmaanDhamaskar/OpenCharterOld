@@ -680,13 +680,74 @@ crossed claims, remaining set budgets, invalid records, equal-length
 replacement of plain and Flate contents and shadowed images, raw pipe
 callback bounds and late warnings.
 The adapter and fixtures carry AGPL-3.0-or-later and use the existing qpdf
-and toolchain. There are no new settings or dependencies. T171 must still
-qualify bounded syntax and warning parity. T114 renderer agreement,
+and toolchain. There are no new settings or dependencies. T114 renderer agreement,
 package qualification and the deployed sandbox remain release requirements.
 Staging stays disabled.
 [Native page content helper](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFPageObjectHelper.hh#L213-L217) ·
 [Native content joining](https://github.com/qpdf/qpdf/blob/v12.4.4/libqpdf/QPDFObjectHandle.cc#L1698-L1721)
 
+
+### Native page syntax
+
+[T171](tasks/M4/M4-T171-signing-qpdf-syntax.md) calls the pinned public
+`QPDFPageObjectHelper::parseContents` on original page handles. It first
+completes T165, T169, T178 and T170 agreement, rechecks the original payloads
+and reserves the syntax cost for all pages. T60's operand, rendering and
+per-stream checks and T61's ordered admission remain mandatory.
+
+The T178 decoded-byte pass also records bounded token offsets, widths and
+kinds for unique content streams. The lexical guard excludes container
+values, inline images and operators outside the T60 profile. It bounds
+words to 64 bytes excluding the name prefix, literal strings to 4,098
+serialized bytes and depth 16, and hex strings to 16 KiB. Each page has an
+8 MiB joined upper bound including possible linefeeds. The pinned parser
+uses a per-stream buffer and a second joined buffer. The lexical guard,
+page cap and the existing 128 MiB T138 sandbox bound parser heap use.
+T178 checks plain bytes or exact RFC 1950 framing and the decoded digest
+before the parser can decode again. Syntax reserves the serialized input
+and its logical 1 KiB chunks for each occurrence and twice the conservative
+joined bytes for decoding and parsing. It charges setups, callbacks,
+operators and the final raw comparison. Each source is limited to 128 Mi
+work units, 700,000 callbacks and 100,000 operators, subject to the
+remaining set balance of 256 Mi work units, 1.4 million callbacks and
+200,000 operators. The checker preserves repeats, empty streams and original
+order. It requires the exact joined length, callback positions, token kinds,
+operator identities and EOF. After parsing it compares the original and
+helper page, stream, layout and serialized facts again. Warning, cancellation
+or disagreement discards the owner and yields an empty result. The
+synchronous qpdf portions are also subject to the private sandbox limits.
+
+Both native lanes run the exact T61→T94 and T139→T164 controls and the
+shared synthetic syntax cases. The pinned T75 pikepdf and suppress-recovery
+qpdf CLI comparison runs on identical synthetic bytes in the separate
+offline qualification image. Both accept the ordered and empty cases and
+flag the lazy invalid-name warning. The syntactically valid general PDF
+operator and the split-word control are outside the native admission
+profile. Native checks have the narrower T60 profile and the extra heap
+cap. These comparisons qualify only the covered cases.
+
+The pinned pikepdf and CLI checks also inspect linearization, require at
+least one page, load document helpers and write to a discard pipeline
+with broad stream decoding. The classic serialized layout excludes
+linearized files and encryption. The native page tree requires at least
+one page. The closed catalog and value profiles exclude AcroForm,
+embedded files, page labels, outlines and named destinations. The CLI
+also reports version, extension and encryption details. Native opening
+checks the allowed header and trailer and denies extensions and encrypted
+input. T178 measures every admitted plain or Flate stream, including
+shadowed images. This covers the admitted decode profiles but does not
+establish parity with the writer's traversal, lazy document-helper
+warnings, specialized decode handling or pikepdf's dependency fallback.
+Full warning equivalence remains unqualified. Keep T73 wheels and all
+comparison tools in synthetic qualification and keep T82 staging disabled
+pending independent equivalence and the remaining renderer and deployment
+gates. The new code and controls carry AGPL-3.0-or-later and reuse qpdf under
+Apache-2.0 and the existing qualification toolchains. There is no new
+runtime dependency or setting.
+
+[Qpdf page syntax API](https://github.com/qpdf/qpdf/blob/v12.4.4/libqpdf/QPDFPageObjectHelper.cc#L485-L493) ·
+[Qpdf CLI checks](https://github.com/qpdf/qpdf/blob/v12.4.4/libqpdf/QPDFJob.cc#L736-L807) ·
+[Pikepdf syntax checks](https://github.com/pikepdf/pikepdf/blob/v10.19.0/src/pikepdf/_methods.py#L389-L435)
 
 ### Official qpdf release record
 
@@ -702,8 +763,8 @@ to match its pinned size and SHA-256.
 Metadata lookup has one 22-second monotonic deadline. It allows three
 attempts total, with up to 5 seconds to connect and 8 seconds per transfer,
 shortened to the time remaining. Backoffs are 1 and 2 seconds, extended when
-a valid server retry window requires it. A rate-limit reset and Retry-After
-both apply when present. An unqualified 403 stops the lookup. A 429 without
+a valid server retry window requires it. Retry-After applies when present.
+The rate-limit reset also applies when GitHub reports zero remaining requests. An unqualified 403 stops the lookup. A 429 without
 a retry window calls for a minimum 60-second wait, so the lookup stops
 within the shared deadline. Each response body is limited to 1 MiB and all
 attempts share 2 MiB of body data, including incomplete responses. Curl's

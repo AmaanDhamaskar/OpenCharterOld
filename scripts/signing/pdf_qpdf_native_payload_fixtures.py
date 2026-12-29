@@ -6,6 +6,7 @@ from zlib import compress, compressobj
 
 from pdf_qpdf_native_fixtures import FrameBudget, decoded_fixture, page_frame, page_row
 from pdf_qpdf_native_resource_fixtures import BRANCH, CATALOG, LEAF, rgb, shadowed_maps
+from pdf_qpdf_native_syntax_fixtures import syntax_bodies, syntax_cases
 
 MIB = 1024 * 1024
 PLAIN = b"q\nQ\n"
@@ -152,4 +153,15 @@ def stage_payload_frames(destination):
         "ordered_shadowed_slot", preflight.frame, projection, wire, preflight, FrameBudget(),
     ))
 
+    syntax_rows = []
+    for name, streams, accepted, _ in syntax_cases():
+        records = tuple((i << 16, 0, len(raw), len(decoded), 0, 0, sha256(decoded).digest())
+                        for i, (raw, decoded) in enumerate(streams, 4))
+        ids = tuple(range(4, 4 + len(streams)))
+        preflight, projection, wire = page_frame(
+            syntax_bodies(streams), [page_row(3)], streams=records, contents={3: ids},
+        )
+        controls.append(decoded_fixture(name, preflight.frame, projection, wire, preflight, FrameBudget()))
+        syntax_rows.append(f"    {{&{name}, {'true' if accepted else 'false'}}},")
+    controls.extend(("std::pair<FrameFixture const*, bool> const syntax_cases[] = {", *syntax_rows, "};"))
     destination.write_text("\n".join(controls), encoding="ascii")

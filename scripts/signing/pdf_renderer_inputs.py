@@ -222,6 +222,7 @@ def stage(work, architecture):
         "pdf_renderer_probe.py",
         "pdf_renderer_controls.py",
         "pdf_renderer_qpdf.py",
+        "pdf_qpdf_native_syntax_fixtures.py",
         "pdf_inspector_pins.py",
         "pdf_inspector_probe.py",
         "pdf_inspector_frame_controls.py",

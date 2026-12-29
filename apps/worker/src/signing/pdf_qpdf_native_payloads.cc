@@ -74,8 +74,10 @@ class DecodedBytes final: public Pipeline
 {
   public:
     DecodedBytes(
-        std::size_t limit, std::optional<std::string_view> plain, Checkpoint const& checkpoint):
-        Pipeline("private decoded bytes", nullptr), limit_(limit), plain_(plain), checkpoint_(checkpoint)
+        std::size_t limit, std::optional<std::string_view> plain, Checkpoint const& checkpoint,
+        ContentScan* scan = nullptr):
+        Pipeline("private decoded bytes", nullptr), limit_(limit), plain_(plain), checkpoint_(checkpoint),
+        scan_(scan)
     {
         checkpoint_();
         hash_ = QPDFCryptoProvider::getImpl();
@@ -92,6 +94,10 @@ class DecodedBytes final: public Pipeline
         }
         if (size) {
             hash_->SHA2_update(data, size);
+            if (scan_) {
+                scan_->write(data, size);
+                checkpoint_();
+            }
         }
         size_ += size;
     }
@@ -122,6 +128,7 @@ class DecodedBytes final: public Pipeline
     std::size_t limit_;
     std::optional<std::string_view> plain_;
     Checkpoint const& checkpoint_;
+    ContentScan* scan_;
     std::shared_ptr<QPDFCryptoImpl> hash_;
     std::size_t size_ = 0;
     std::size_t writes_ = max_output_chunks;
@@ -204,7 +211,8 @@ bool is_flate(QPDFObjectHandle const& stream, bool projected, Checkpoint const& 
 
 MeasuredStream measure(
     QPDFObjectHandle& stream, std::string_view raw, FrameStream const& expected,
-    OriginalImage const* image, bool flate, Checkpoint const& checkpoint)
+    OriginalImage const* image, bool flate, std::size_t& syntax_tokens, std::size_t& syntax_operators,
+    Checkpoint const& checkpoint)
 {
     checkpoint();
     auto id = stream.getObjGen();
@@ -223,7 +231,9 @@ MeasuredStream measure(
 
     auto strict = flate ? strict_flate(raw, expected.decoded_length, checkpoint) : expected.digest;
     require(strict == expected.digest);
-    DecodedBytes decoded(expected.decoded_length, flate ? std::nullopt : std::optional{raw}, checkpoint);
+    ContentScan scan(syntax_tokens, syntax_operators);
+    DecodedBytes decoded(expected.decoded_length, flate ? std::nullopt : std::optional{raw}, checkpoint,
+                         !image && expected.decoded_length <= syntax_page_bytes ? &scan : nullptr);
     bool attempted = false;
     checkpoint();
     require(stream.pipeStreamData(&decoded, &attempted, 0, qpdf_dl_generalized, false, false));
@@ -232,7 +242,9 @@ MeasuredStream measure(
     auto digest = decoded.digest();
     require(digest == strict && stream.getDict().isSameObjectAs(dictionary));
     checkpoint();
-    return {{id.getObj(), role, raw.size(), decoded.size(), width, height, digest}, stream, dictionary};
+    auto lexemes = !image && expected.decoded_length <= syntax_page_bytes ? scan.finish() : std::nullopt;
+    return {{id.getObj(), role, raw.size(), decoded.size(), width, height, digest}, stream, dictionary,
+            std::move(lexemes)};
 }
 
 } // namespace
@@ -282,6 +294,8 @@ std::unique_ptr<NativePayloads> NativePayloads::check(
         checkpoint();
         auto result = std::unique_ptr<NativePayloads>(new NativePayloads(std::move(resources)));
         result->streams_.reserve(expected.size());
+        auto syntax_tokens = syntax_document_callbacks;
+        auto syntax_operators = syntax_document_operators;
         for (auto const& claim : expected) {
             checkpoint();
             auto const& object = layout.at(claim.object - 1);
@@ -306,7 +320,8 @@ std::unique_ptr<NativePayloads> NativePayloads::check(
             auto const& images = result->resources().images();
             auto image = images.find(claim.object);
             result->streams_.push_back(measure(
-                stream, raw, claim, image == images.end() ? nullptr : &image->second, flate, checkpoint));
+                stream, raw, claim, image == images.end() ? nullptr : &image->second, flate,
+                syntax_tokens, syntax_operators, checkpoint));
         }
         checkpoint();
         remaining.stream_work -= entering_work - document_work;

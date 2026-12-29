@@ -17,7 +17,13 @@ struct NativePageContents
 class NativeContents
 {
   public:
+    // Partial T170 agreement for the synthetic controls.
     static std::unique_ptr<NativeContents> check(
+        std::unique_ptr<NativePayloads> payloads, NativeLayout::Cancelled const& cancelled) noexcept;
+
+    // Runs all agreement stages and consumes the owner before returning the
+    // remaining set balance. A successful slot is provisional.
+    static std::optional<FrameBudget> qualify(
         std::unique_ptr<NativePayloads> payloads, NativeLayout::Cancelled const& cancelled) noexcept;
 
     NativePayloads const& payloads() const { return *payloads_; }
@@ -25,6 +31,10 @@ class NativeContents
     FrameBudget const& remaining() const { return remaining_; }
 
   private:
+    static std::unique_ptr<NativeContents> check_slot(
+        std::unique_ptr<NativePayloads> payloads, NativeLayout::Cancelled const& cancelled,
+        bool syntax) noexcept;
+
     explicit NativeContents(std::unique_ptr<NativePayloads> payloads): payloads_(std::move(payloads)) {}
 
     std::unique_ptr<NativePayloads> payloads_;

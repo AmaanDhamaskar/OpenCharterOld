@@ -10,6 +10,7 @@ import sys
 
 from pdf_inspector_qualification import QualificationFailure, disable_network
 from pdf_qpdf_native_sandbox import client_command
+from pdf_qpdf_native_syntax_fixtures import classic_pdf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "apps/worker/src/signing"))
 from pdf_inspector_frame import (
@@ -421,14 +422,7 @@ def stage_admitted_frames(destination, node, work):
 
 def page_frame(bodies, pages, *, streams=(), bindings=None, contents=None, ordinal=0, document_count=1):
     """Build independent synthetic claims and run the actual T139 and T149 readers."""
-    source = bytearray(b"%PDF-1.4\n")
-    offsets = ["0000000000 65535 f "]
-    for number, body in enumerate(bodies, 1):
-        offsets.append(f"{len(source):010d} 00000 n ")
-        source.extend(f"{number} 0 obj\n{body}\nendobj\n".encode("latin1"))
-    lines = ["xref", f"0 {len(offsets)}", *offsets, "trailer",
-             f"<< /Size {len(offsets)} /Root 1 0 R >>", "startxref", str(len(source)), "%%EOF", ""]
-    source.extend("\n".join(lines).encode("ascii"))
+    source = classic_pdf(bodies)
     digest = sha256(source).digest()
     bindings = {} if bindings is None else bindings
     contents = {} if contents is None else contents
@@ -437,7 +431,7 @@ def page_frame(bodies, pages, *, streams=(), bindings=None, contents=None, ordin
     facts = bytearray(_PREFIX.pack(
         ordinal, document_count, digest, 1 << 16, len(bodies), len(names), len(streams), len(pages),
     ))
-    for number in range(1, len(offsets)):
+    for number in range(1, 1 + len(bodies)):
         facts.extend(_ID.pack(number << 16))
     for name in names:
         facts.extend(_NAME_LENGTH.pack(len(name)) + name)
