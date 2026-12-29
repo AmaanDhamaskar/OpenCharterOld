@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 034f873. Check the exact single-column description and all fixed profile reply frames. Test fragmentation and malformed replies before any private bind.
 
 - in_review — PR #553 at fe631cb. Hosted run 52420894427 passed. Independent review assigned. Round 3 checks all four PostgreSQL profile packets and fragmented responses.
+
+- in_review — APPROVE. Hosted run 52420894427 passed. Round 3 approved. Synthetic private binds require complete response validation on the same qualified backend.
