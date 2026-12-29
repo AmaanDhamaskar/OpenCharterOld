@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T154-signing-guest-landing |
 | Base | milestone/M4 |
 | Depends on | T13, T88, T109, T120 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #555 at 88e4eeb. Hosted run 52426201082 passed. Independent review assigned. Round 2 checks tab-header denials on each post-start route. Native CMS run 52426201076 passed.
 
 - in_review — APPROVE. Hosted run 52426201082 passed. Round 2 approved. Five-minute gl1 and six fixed guest requests require the configured origin. All post-start commands require the tab header.
+
+- done — PR #555 squash-merged at 5a03d5a. Round 2 approved. Five-minute gl1 and six fixed guest requests require the configured origin. All post-start commands require the tab header.
