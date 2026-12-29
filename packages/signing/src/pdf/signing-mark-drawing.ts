@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { z } from "zod";
+import { envelopePlanLimits } from "../envelope-plan.ts";
 import { validateFieldSubmission } from "../field-submissions.ts";
 import { recordData } from "../sealed/browser-data.ts";
 import { readPdfFieldSetForReview } from "./field-coordinates.ts";
@@ -20,10 +21,6 @@ import { pdfStreamLimits } from "./streams.ts";
 
 type Lane = NonNullable<Parameters<typeof readPdfFieldSetForReview>[2]>;
 type CheckedSet = NonNullable<ReturnType<typeof readPdfFieldSetForReview>>;
-type Draft = Extract<
-  ReturnType<typeof validateFieldSubmission>,
-  { success: true }
->["draft"];
 type Preflight = NonNullable<Parameters<typeof buildSigningMarkStencils>[1]>;
 type Geometry = Parameters<Preflight>[0][number];
 type Stencils = Extract<
@@ -67,7 +64,8 @@ function failure(
     | "review_mismatch"
     | "processing_limit"
     | "processing_unavailable"
-    | "clearance_required",
+    | "clearance_required"
+    | "invalid_submission",
 ) {
   return Object.freeze({ success: false as const, code });
 }
@@ -211,22 +209,37 @@ function createDrawing(
   });
 }
 
-function sameDraft(before: Draft, after: Draft) {
-  return (
-    before.companyId === after.companyId &&
-    before.envelopeId === after.envelopeId &&
-    before.reviewRevisionId === after.reviewRevisionId &&
-    before.recipientId === after.recipientId &&
-    before.entries.length === after.entries.length &&
-    before.entries.every(({ fieldId, kind, value }, index) => {
-      const entry = after.entries[index];
-      return (
-        fieldId === entry.fieldId &&
-        kind === entry.kind &&
-        value === entry.value
-      );
-    })
-  );
+function isFrozenRecord(value: unknown): value is object {
+  return value !== null && typeof value === "object" && Object.isFrozen(value);
+}
+
+function isImmutableDraft(value: unknown) {
+  if (!isFrozenRecord(value)) return false;
+  // Read fixed own data properties so proxy getters cannot substitute entries.
+  const entries: unknown = Object.getOwnPropertyDescriptor(
+    value,
+    "entries",
+  )?.value;
+  if (!Array.isArray(entries)) return false;
+  const length = Object.getOwnPropertyDescriptor(entries, "length");
+  const count: unknown = length?.value;
+  if (
+    length?.writable !== false ||
+    typeof count !== "number" ||
+    count < 1 ||
+    count > envelopePlanLimits.fields ||
+    !Object.isFrozen(entries)
+  ) {
+    return false;
+  }
+  for (let index = 0; index < count; index++) {
+    const entry: unknown = Object.getOwnPropertyDescriptor(
+      entries,
+      String(index),
+    )?.value;
+    if (!isFrozenRecord(entry)) return false;
+  }
+  return true;
 }
 
 function maskByteLength(bytes: Uint8Array) {
@@ -262,6 +275,11 @@ async function buildDrawing(input: DrawingInput, lane: Lane) {
       recordData(input.budget ?? defaults, 4),
     );
     if (!limits.success) return failure("processing_limit");
+    // T17 returns a deeply frozen draft. Require that shape before T17
+    // snapshots any value, so later entries cannot change earlier ones.
+    if (!isImmutableDraft(draft)) {
+      return failure("invalid_submission");
+    }
     const scope = { ...checked.reviewScope, plan: checked.review.plan };
     const original = validateFieldSubmission(scope, assignment, draft);
     if (!original.success) return Object.freeze(original);
@@ -276,8 +294,8 @@ async function buildDrawing(input: DrawingInput, lane: Lane) {
         input.normalized === normalized &&
         input.review === review &&
         input.assignment === assignment &&
-        input.draft === draft &&
-        input.signal === signal
+        input.signal === signal &&
+        input.draft === draft
       );
     }
 
@@ -285,16 +303,17 @@ async function buildDrawing(input: DrawingInput, lane: Lane) {
       if (!sameBinding() || !hasSigningFieldClearance(bound, lane)) {
         return false;
       }
-      const current = validateFieldSubmission(scope, assignment, draft);
-      // Draft snapshotting can invoke property-descriptor traps.
+      // Revalidate the live assignment against T17's private frozen copy.
       return (
-        current.success &&
-        sameDraft(initialDraft, current.draft) &&
+        validateFieldSubmission(scope, assignment, initialDraft).success &&
         hasSigningFieldClearance(bound, lane) &&
-        sameBinding()
+        sameBinding() &&
+        !signal.aborted
       );
     }
 
+    if (signal.aborted) return failure("processing_unavailable");
+    if (!sameBinding()) return failure("review_mismatch");
     if (!hasSigningFieldClearance(bound, lane)) {
       if (!clearance) return failure("clearance_required");
       const check =

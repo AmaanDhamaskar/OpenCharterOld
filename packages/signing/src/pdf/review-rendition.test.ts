@@ -538,12 +538,10 @@ describe.each([
       const assigned = white.review.plan.fields.filter(
         (field) => field.recipientId === recipientId,
       );
-      const input = {
-        normalized: reopened,
-        review: white.review,
-        signal,
+      const validated = validateFieldSubmission(
+        { companyId, envelopeId, reviewRevisionId, plan: white.review.plan },
         assignment,
-        draft: {
+        {
           ...assignment,
           entries: assigned.map(({ id: fieldId, kind }) => ({
             fieldId,
@@ -551,6 +549,14 @@ describe.each([
             value: values[kind],
           })),
         },
+      );
+      assert(validated.success);
+      const input = {
+        normalized: reopened,
+        review: white.review,
+        signal,
+        assignment,
+        draft: validated.draft,
       };
       const build =
         mode === "sealed"

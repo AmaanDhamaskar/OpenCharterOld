@@ -796,6 +796,23 @@ describe("exact private signing field clearance", () => {
   );
 });
 
+function drawingDraft(
+  { review, reviewScope }: Pick<
+    Awaited<ReturnType<typeof fixture>>,
+    "review" | "reviewScope"
+  >,
+  assignment: Parameters<typeof validateFieldSubmission>[1],
+  draft: unknown,
+) {
+  const result = validateFieldSubmission(
+    { ...reviewScope, plan: review.plan },
+    assignment,
+    draft,
+  );
+  assert(result.success);
+  return result.draft;
+}
+
 async function drawingFixture(
   routing: "serial" | "parallel" = "parallel",
   edit?: Parameters<typeof fixture>[1],
@@ -807,7 +824,19 @@ async function drawingFixture(
     budget: clearanceBudget,
     render: async (request: RenderRequest) => whiteRender(request),
   };
-  return { ...request, signal, clearance, controller };
+  const draft = drawingDraft(request, request.assignment, request.draft);
+  return { ...request, draft, signal, clearance, controller };
+}
+
+function editedDrawingDraft(
+  request: Awaited<ReturnType<typeof drawingFixture>>,
+) {
+  return drawingDraft(request, request.assignment, {
+    ...request.draft,
+    entries: request.draft.entries.map((entry) =>
+      entry.fieldId === id(36) ? { ...entry, value: false } : entry,
+    ),
+  });
 }
 
 const expectedPageOne =
@@ -942,13 +971,14 @@ describe("exact private signing mark drawing", () => {
     async (routing) => {
       const request = await drawingFixture(routing);
       const assignment = { ...request.reviewScope, recipientId: request.other };
+      const draft = drawingDraft(request, assignment, {
+        ...assignment,
+        entries: [{ fieldId: id(31), kind: "signature", value: "B" }],
+      });
       const result = await buildSigningMarkDrawing({
         ...request,
         assignment,
-        draft: {
-          ...assignment,
-          entries: [{ fieldId: id(31), kind: "signature", value: "B" }],
-        },
+        draft,
       });
       assert(result.success);
       const drawing = result.read();
@@ -986,14 +1016,15 @@ describe("exact private signing mark drawing", () => {
       "0.0009765625 274.5009765625 68.498046875 30.498046875 re W n\n",
     );
     const assignment = { ...request.reviewScope, recipientId: request.other };
+    const draft = drawingDraft(request, assignment, {
+      ...assignment,
+      entries: [{ fieldId: id(31), kind: "signature", value: "B" }],
+    });
     const other = await buildSigningMarkDrawing({
       ...request,
       clearance: undefined,
       assignment,
-      draft: {
-        ...assignment,
-        entries: [{ fieldId: id(31), kind: "signature", value: "B" }],
-      },
+      draft,
     });
     assert(other.success);
     expect(other.read()?.documents[0].pages[1].operations).toBe(
@@ -1070,22 +1101,16 @@ describe("exact private signing mark drawing", () => {
     "discards the full drawing after a %s during clearance",
     async (change) => {
       const request = await drawingFixture();
-      const result = await buildSigningMarkDrawing({
-        ...request,
-        clearance: {
-          ...request.clearance,
-          async render(source) {
-            if (source.page.documentSlot === 2) {
-              if (change === "abort") request.controller.abort();
-              if (change === "draft") request.draft.entries[0].value = false;
-              if (change === "review") {
-                request.review.plan.fields[0].rect.width -= 1;
-              }
-            }
-            return whiteRender(source);
-          },
-        },
-      });
+      const replacement = editedDrawingDraft(request);
+      request.clearance.render = async (source) => {
+        if (source.page.documentSlot === 2) {
+          if (change === "abort") request.controller.abort();
+          if (change === "draft") request.draft = replacement;
+          if (change === "review") request.review.plan.fields[0].rect.width -= 1;
+        }
+        return whiteRender(source);
+      };
+      const result = await buildSigningMarkDrawing(request);
       expect(result).toEqual({
         success: false,
         code: change === "abort" ? "processing_unavailable" : "review_mismatch",
@@ -1116,18 +1141,34 @@ describe("exact private signing mark drawing", () => {
     }
   });
 
-  it("rejects a draft replacement during validation and clears the drawing", async () => {
+  it("rejects a draft replacement during the initial T17 snapshot", async () => {
     const request = await drawingFixture();
-    const replacement = structuredClone(request.draft);
-    replacement.entries[0].value = false;
-    let replaceDraft = false;
-    const original = new Proxy(request.draft, {
-      getOwnPropertyDescriptor(target, key) {
-        if (replaceDraft && key === "entries") request.draft = replacement;
-        return Reflect.getOwnPropertyDescriptor(target, key);
+    const replacement = editedDrawingDraft(request);
+    request.draft = new Proxy(request.draft, {
+      getPrototypeOf(target) {
+        request.draft = replacement;
+        return Reflect.getPrototypeOf(target);
       },
     });
-    request.draft = original;
+
+    expect(await buildSigningMarkDrawing(request)).toEqual({
+      success: false,
+      code: "review_mismatch",
+    });
+    expect(request.draft).toBe(replacement);
+  });
+
+  it("rejects a draft replacement during assignment revalidation and clears the drawing", async () => {
+    const request = await drawingFixture();
+    const original = request.draft;
+    const replacement = editedDrawingDraft(request);
+    let replaceDraft = false;
+    request.assignment = new Proxy(request.assignment, {
+      get(target, key, receiver) {
+        if (replaceDraft && key === "recipientId") request.draft = replacement;
+        return Reflect.get(target, key, receiver);
+      },
+    });
 
     const result = await buildSigningMarkDrawing(request);
     assert(result.success);
@@ -1143,6 +1184,42 @@ describe("exact private signing mark drawing", () => {
     expect(result.read()).toBeUndefined();
   });
 
+  it("rejects mutable draft containers", async () => {
+    const request = await drawingFixture();
+    for (const draft of [
+      { ...request.draft },
+      Object.freeze({ ...request.draft, entries: [...request.draft.entries] }),
+    ]) {
+      expect(await buildSigningMarkDrawing({ ...request, draft })).toEqual({
+        success: false,
+        code: "invalid_submission",
+      });
+    }
+  });
+
+  it("rejects an earlier editable row before snapshotting a later row", async () => {
+    const request = await drawingFixture();
+    const [first, second, ...rest] = request.draft.entries;
+    assert(first.kind === "signature");
+    const editable = { ...first };
+    const later = new Proxy(second, {
+      getOwnPropertyDescriptor(target, key) {
+        if (key === "value") editable.value = "B";
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+    });
+    const draft = Object.freeze({
+      ...request.draft,
+      entries: Object.freeze([editable, later, ...rest]),
+    });
+
+    expect(await buildSigningMarkDrawing({ ...request, draft })).toEqual({
+      success: false,
+      code: "invalid_submission",
+    });
+    expect(editable.value).toBe(first.value);
+  });
+
   it.each(["abort", "edit"] as const)(
     "invalidates an issued drawing on %s and clears its buffers",
     async (change) => {
@@ -1152,11 +1229,12 @@ describe("exact private signing mark drawing", () => {
       const drawing = result.read();
       assert(drawing);
       const { bytes } = drawing.documents[0].pages[0].masks[0];
+      const original = request.draft;
       if (change === "abort") request.controller.abort();
-      else request.draft.entries[0].value = false;
+      else request.draft = editedDrawingDraft(request);
       expect(result.read()).toBeUndefined();
       expect(bytes.every((byte) => byte === 0)).toBe(true);
-      request.draft.entries[0].value = true;
+      request.draft = original;
       expect(result.read()).toBeUndefined();
     },
   );
