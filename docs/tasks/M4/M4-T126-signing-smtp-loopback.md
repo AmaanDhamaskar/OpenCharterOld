@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T126-signing-smtp-loopback |
 | Base | milestone/M4 |
 | Depends on | T98, T119, T125, T153 |
@@ -61,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #552 at 61dc594. Hosted run 52414197666 passed. Independent review assigned. Round 2 checks the reply that begins during AUTH and partial inputs on closure.
 
 - in_review — APPROVE. Hosted run 52414197666 passed. Round 2 approved. Isolated peer tests cover implicit TLS and STARTTLS, split replies and partial command counts. Live delivery is disabled.
+
+- done — PR #552 squash-merged at ce3e6ba. Round 2 approved. Isolated peer tests cover implicit TLS and STARTTLS, split replies and partial command counts. Live delivery is disabled.
