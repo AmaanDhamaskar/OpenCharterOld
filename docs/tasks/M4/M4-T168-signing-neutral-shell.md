@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #563 at 260a7e1. Hosted run 52465687323 passed. Independent review assigned. 16 intercepted browser cases and CMS run 52465687326 passed. Independent check of both landings and lifecycle assigned.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #563. Prove same-document restoration and abort on navigation. Suppress the body on a rejected HEAD.
+
+- changes_requested — Fix 1 assigned at 260a7e1. Test actual persisted browser restoration and abort of an in-flight request on exit, and make every rejected HEAD response bodyless.
