@@ -23,7 +23,7 @@ export const maxSigningGuestStartFrameBytes =
   version.length + 2 * coordinatesBytes + 2 + 4 * 16 + 6 + 36 + 5 * 43 + 23;
 
 export const signingGuestStartSuccess = "created";
-const text =
+export const signingGuestStartStatement =
   "SELECT opencharter_private.create_signing_guest_start_frame($1::bytea) AS outcome";
 
 const creation = closed({
@@ -69,13 +69,20 @@ const creation = closed({
   );
 });
 
-/** Build the private bind. The adapter owns the returned buffer and its teardown. */
-export function createSigningGuestStartQuery(input: unknown) {
+/** Own the exact confirmation coordinates and the private bind together. */
+export function createSigningGuestStartCommand(input: unknown) {
   const checked = creation.safeParse(input);
   if (!checked.success) return undefined;
 
-  const { companyId, origin, family, flowId, keyGeneration, durable } =
-    checked.data;
+  const {
+    operationId,
+    companyId,
+    origin,
+    family,
+    flowId,
+    keyGeneration,
+    durable,
+  } = checked.data;
   const { binding, current } = durable;
   const { context } = current;
   const frame = Buffer.from(
@@ -114,9 +121,20 @@ export function createSigningGuestStartQuery(input: unknown) {
   }
 
   return {
-    text,
-    values: [frame] satisfies [Buffer],
-    rowMode: "array" as const,
-    queryMode: "extended" as const,
+    operationId,
+    flowId,
+    startedAt: binding.startedAt,
+    expiresAt: binding.expiresAt,
+    query: {
+      text: signingGuestStartStatement,
+      values: [frame] satisfies [Buffer],
+      rowMode: "array" as const,
+      queryMode: "extended" as const,
+    },
   };
+}
+
+/** Build the private bind. The caller owns the returned buffer and its teardown. */
+export function createSigningGuestStartQuery(input: unknown) {
+  return createSigningGuestStartCommand(input)?.query;
 }

@@ -1,13 +1,27 @@
 import { Client } from "pg";
 import type { QueryArrayResult } from "pg";
-import { PgFixture } from "./pg-driver.fixture.ts";
+import {
+  maxSigningGuestStartFrameBytes,
+  signingGuestStartStatement,
+  signingGuestStartSuccess,
+} from "./guest-start-frame.ts";
+import {
+  PgFixture,
+  command as commandFrame,
+  frame,
+  projectedText,
+  ready as readyFrame,
+} from "./pg-driver.fixture.ts";
 import {
   matchesSigningSession,
   qualificationExpiry,
   signingSessionProbe,
   syntheticGuestTarget,
 } from "./signing-session-profile.ts";
-import type { SyntheticGuestQualification } from "./signing-session-profile.ts";
+import type {
+  SyntheticGuestQualification,
+  SyntheticGuestStartQualification,
+} from "./signing-session-profile.ts";
 
 const sql = {
   begin: "BEGIN ISOLATION LEVEL READ COMMITTED",
@@ -15,11 +29,22 @@ const sql = {
     "SELECT pg_catalog.replace(pg_catalog.encode(signing_private.prepare_guest_code($1::bytea), 'base64'), pg_catalog.chr(10), '')::text AS frame",
   finish:
     "SELECT pg_catalog.replace(pg_catalog.encode(signing_private.finish_guest_code($1::bytea), 'base64'), pg_catalog.chr(10), '')::text AS frame",
+  createStart: signingGuestStartStatement,
   commit: "COMMIT",
   rollback: "ROLLBACK",
 } as const;
 
-type Command = keyof typeof sql;
+type Workload = "guest-code" | "guest-start";
+type Command<W extends Workload> =
+  | "begin"
+  | "commit"
+  | "rollback"
+  | (W extends "guest-start" ? "createStart" : "prepare" | "finish");
+
+type WireEvidence = {
+  read: (bytes: Buffer) => void;
+  complete: () => boolean;
+};
 type WireMessage = {
   name: string;
   length: number;
@@ -37,7 +62,7 @@ type Exchange = {
   backendPid?: number;
   sawNotice?: boolean;
   projectionReceivedAt?: number;
-  profileFrames?: ReturnType<typeof observeProfileFrames>;
+  wireEvidence?: WireEvidence;
   ready: () => void;
 };
 
@@ -54,6 +79,13 @@ export type SyntheticGuestConnection = Readonly<{
   startup: "qualified-synthetic";
   role: "qualified-guest-code";
   qualification: SyntheticGuestQualification;
+}>;
+
+export type SyntheticGuestStartConnection = Readonly<{
+  transport: SyntheticGuestTransport;
+  startup: "qualified-synthetic";
+  role: "qualified-guest-start";
+  qualification: SyntheticGuestStartQualification;
 }>;
 
 const availableTransports = new WeakMap<SyntheticGuestTransport, PgFixture>();
@@ -166,6 +198,40 @@ function observeProfileFrames(state: "I" | "T") {
   };
 }
 
+// Check raw bytes as well as the parsed sequence. The parser can ignore
+// trailing bytes in frames whose normalized result otherwise looks valid.
+const guestStartReplies = {
+  begin: [Buffer.concat([commandFrame("BEGIN"), readyFrame("T")])],
+  createStart: [
+    Buffer.concat([
+      frame("1"),
+      frame("2"),
+      ...projectedText(signingGuestStartSuccess, "outcome"),
+      commandFrame("SELECT 1"),
+      readyFrame("T"),
+    ]),
+  ],
+  commit: [
+    Buffer.concat([commandFrame("COMMIT"), readyFrame("I")]),
+    Buffer.concat([commandFrame("ROLLBACK"), readyFrame("I")]),
+  ],
+  rollback: [Buffer.concat([commandFrame("ROLLBACK"), readyFrame("I")])],
+} as const;
+
+function observeExactFrames(expected: readonly Buffer[]): WireEvidence {
+  let candidates = expected;
+  let offset = 0;
+  return {
+    read(bytes) {
+      candidates = candidates.filter((candidate) =>
+        bytes.equals(candidate.subarray(offset, offset + bytes.length)),
+      );
+      offset += bytes.length;
+    },
+    complete: () => candidates.some((candidate) => offset === candidate.length),
+  };
+}
+
 function closeTransport(stream: PgFixture) {
   try {
     stream.destroy();
@@ -205,6 +271,19 @@ function singleField(
 export function openSyntheticGuestConnection(
   supplied: SyntheticGuestConnection,
 ) {
+  return openGuestConnection(supplied, "guest-code");
+}
+
+export function openSyntheticGuestStartConnection(
+  supplied: SyntheticGuestStartConnection,
+) {
+  return openGuestConnection(supplied, "guest-start");
+}
+
+function openGuestConnection<W extends Workload>(
+  supplied: SyntheticGuestConnection | SyntheticGuestStartConnection,
+  workload: W,
+) {
   let owned: PgFixture | undefined;
   try {
     const handle = supplied.transport;
@@ -213,9 +292,11 @@ export function openSyntheticGuestConnection(
     const transport = owned;
     availableTransports.delete(handle);
 
+    const forStart = workload === "guest-start";
+    const role = forStart ? "qualified-guest-start" : "qualified-guest-code";
     if (
       supplied.startup !== "qualified-synthetic" ||
-      supplied.role !== "qualified-guest-code" ||
+      supplied.role !== role ||
       transport.destroyed
     ) {
       closeTransport(transport);
@@ -223,13 +304,13 @@ export function openSyntheticGuestConnection(
     }
 
     const now = Date.now();
-    const expiry = qualificationExpiry(supplied.qualification, now);
+    const expiry = qualificationExpiry(supplied.qualification, now, workload);
     if (expiry === undefined) {
       closeTransport(transport);
       return undefined;
     }
     const expiresAt = expiry;
-    const qualificationDeadline = performance.now() + expiresAt - now;
+    const qualificationDeadline = performance.now() + (expiresAt - now);
 
     function qualificationCurrent() {
       return (
@@ -260,6 +341,8 @@ export function openSyntheticGuestConnection(
     let interrupt: (() => void) | undefined;
     let backendPid: number | undefined;
     let admitted = false;
+    let startDispatched = false;
+    let startAccepted = false;
 
     function lost() {
       unusable = true;
@@ -271,7 +354,7 @@ export function openSyntheticGuestConnection(
     client.on("notice", () => {});
     transport.on("close", lost);
     transport.on("data", (bytes: Buffer) =>
-      exchange?.profileFrames?.read(bytes),
+      exchange?.wireEvidence?.read(bytes),
     );
 
     // The pinned driver truncates command tags when deriving Result.command.
@@ -378,16 +461,16 @@ export function openSyntheticGuestConnection(
       start: () => Promise<T>,
       {
         dispatchDeadline = deadline,
-        profileFrames,
+        wireEvidence,
       }: {
         dispatchDeadline?: number;
-        profileFrames?: ReturnType<typeof observeProfileFrames>;
+        wireEvidence?: WireEvidence;
       } = {},
     ) {
       const sequence: string[] = [];
       const finished = await until(deadline, signal, async () => {
         const ready = new Promise<void>((resolve) => {
-          exchange = { sequence, ready: resolve, profileFrames };
+          exchange = { sequence, ready: resolve, wireEvidence };
         });
         if (
           signal?.aborted ||
@@ -443,7 +526,7 @@ export function openSyntheticGuestConnection(
         Math.min(deadline, qualificationDeadline),
         signal,
         () => client.query<unknown[]>(query),
-        { profileFrames },
+        { wireEvidence: profileFrames },
       );
       const result = checked?.value;
       const row = result?.rows[0];
@@ -494,7 +577,7 @@ export function openSyntheticGuestConnection(
     }
 
     async function run(
-      command: Command,
+      command: Command<W>,
       deadline: number,
       {
         signal,
@@ -508,11 +591,23 @@ export function openSyntheticGuestConnection(
         dispatchDeadline?: number;
       } = {},
     ) {
-      const extended = command === "prepare" || command === "finish";
+      const createStart = command === "createStart";
+      const extended =
+        createStart || command === "prepare" || command === "finish";
+      const requireCurrent = extended || (forStart && command !== "rollback");
       if (
         !synchronized ||
         extended !== (bind !== undefined) ||
-        (extended && (!admitted || !qualificationCurrent())) ||
+        (requireCurrent && !qualificationCurrent()) ||
+        (extended &&
+          (!admitted ||
+            createStart !== forStart ||
+            (createStart &&
+              (startDispatched ||
+                !bind?.length ||
+                bind.length > maxSigningGuestStartFrameBytes ||
+                client.getTransactionStatus() !== "T")))) ||
+        (forStart && command === "commit" && !startAccepted) ||
         (command === "begin" &&
           (backendPid === undefined || client.getTransactionStatus() !== "I"))
       ) {
@@ -520,25 +615,38 @@ export function openSyntheticGuestConnection(
       }
       if (!extended) admitted = false;
 
+      const wireEvidence =
+        forStart && command !== "prepare" && command !== "finish"
+          ? observeExactFrames(guestStartReplies[command])
+          : undefined;
       const query = {
         text: sql[command],
+        ...(createStart ? { queryMode: "extended" as const } : {}),
         ...(bind ? { values: [bind] as [Buffer] } : {}),
         rowMode: "array" as const,
         // Use the checked text column without global parser overrides.
         types: { getTypeParser: () => (value: string) => value },
       };
       const completed = await observe(
-        extended ? Math.min(deadline, qualificationDeadline) : deadline,
+        requireCurrent ? Math.min(deadline, qualificationDeadline) : deadline,
         signal,
         () => {
+          if (createStart) startDispatched = true;
           onDispatch?.();
           return client.query<unknown[], [Buffer]>(query);
         },
-        { dispatchDeadline },
+        { dispatchDeadline, wireEvidence },
       );
       const result = completed?.value;
       const objectId: unknown = result?.oid;
-      if (!completed || !result || Array.isArray(result) || objectId !== null) {
+      if (
+        !completed ||
+        !result ||
+        Array.isArray(result) ||
+        objectId !== null ||
+        (wireEvidence && !wireEvidence.complete()) ||
+        (forStart && requireCurrent && !qualificationCurrent())
+      ) {
         return undefined;
       }
 
@@ -552,11 +660,13 @@ export function openSyntheticGuestConnection(
           result.rowCount === 1 &&
           result.rows.length === 1 &&
           row?.length === 1 &&
-          singleField(result, "frame") &&
+          singleField(result, createStart ? "outcome" : "frame") &&
           client.getTransactionStatus() === "T" &&
           typeof row[0] === "string" &&
+          (!createStart || row[0] === signingGuestStartSuccess) &&
           completed.projectionReceivedAt !== undefined
         ) {
+          if (createStart) startAccepted = true;
           return { text: row[0], receivedAt: completed.projectionReceivedAt };
         }
         return undefined;
@@ -581,7 +691,9 @@ export function openSyntheticGuestConnection(
       start,
       run,
       admitTransaction,
+      qualificationCurrent,
       canRollback: () =>
+        !unusable &&
         synchronized &&
         ["T", "E"].includes(client.getTransactionStatus() ?? ""),
       close: () => closeTransport(transport),

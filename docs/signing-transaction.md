@@ -1,4 +1,4 @@
-# Private guest code transaction
+# Private guest signing transactions
 
 [M4-T113](tasks/M4/M4-T113-signing-driver-transaction.md) exercises one
 guest code operation on the [pinned JavaScript driver](signing-driver.md).
@@ -81,6 +81,40 @@ reply never authorizes release of a session. The runner exposes only
 fixed statuses and outcomes. It discards notices, raw error causes,
 wire results and tentative data under the [T87 rules](signing-sql-privacy.md#required-write-boundary).
 
+## Guest start commit adapter
+
+[M4-T180](tasks/M4/M4-T180-signing-start-driver.md) supplies a single-use
+adapter for the [T167 worker](signing-guest-start-response.md). It requires
+its own synthetic guest-start qualification and the T123 identity and
+session checks before and inside Read Committed on one physical fixture
+connection. Its only private command is the [T179 unnamed extended
+query](signing-guest-start-response.md#private-postgresql-frame) with one
+binary parameter of at most 1,563 bytes. The private operation UUID stays
+with the adapter.
+
+The pinned driver must observe the exact parse, bind, outcome column,
+single `created` row, `SELECT 1` command tag and in-transaction readiness.
+The adapter checks the full wire frames alongside the decoded result.
+The exact `COMMIT` tag and idle readiness establish the commit. The
+adapter closes the connection before returning the original operation
+and flow in the T167 confirmation. The worker and broker then apply
+their existing release checks before returning the cookie and tab proof.
+
+Startup, probes, command and commit use the five-second monotonic limit,
+two-second round-trip ceilings, a rollback reserve of up to 100 ms and
+the earlier guest binding deadline. Cancellation, a changed profile or
+a failed statement prevents commit. The adapter rolls back at a safe
+protocol boundary and otherwise abandons the transaction by closing its
+connection. It clears the owned bind and the fixture clears its
+expected writes. Driver and runtime copies follow their own lifetimes.
+
+If commit may have been sent without valid confirmation, the adapter
+returns only a fixed unknown classification. An exact `ROLLBACK` with
+idle readiness confirms that the commit request rolled back. Neither
+path releases a cookie or tab reply. There is no retry or recovery
+cookie. Any persisted binding retires under T156. A later start
+requires fresh admission.
+
 ## Activation gates
 
 The synthetic qualification is only a prerequisite for exercising the
@@ -101,3 +135,14 @@ rollback and real commit loss with atomic receipt recovery. The
 [service qualification plan](signing-service.md#qualification-before-activation)
 covers those gates before serving requests. The worker keeps its
 existing `pg` and declaration development pins and licences.
+
+Guest start also requires isolated qualification of the T179 helper
+under the execute-only guest login, the protected company and operation
+context, forced RLS and the independent origin, family, flow and
+generation bindings. Verify real wire projections and all diagnostic
+sinks, then test deadline, rollback, cancellation and commit-loss
+behavior on disposable PostgreSQL. Exercise cookie attributes and
+tab isolation over the admitted HTTPS and authenticated private hop
+before activation. The synthetic adapter adds no configuration or
+dependency. The existing driver pin and its licence remain in force
+and this code uses the repository's AGPL-3.0-or-later licence.
