@@ -7,7 +7,13 @@ returns jsonb language sql stable as $$
       where (e.company_id, e.id) = ((a->>'company')::uuid, (a->>'envelope')::uuid)),
     (select jsonb_agg(to_jsonb(o) order by o.event_sequence)
       from opencharter_private.signing_code_observations as o
-      where (o.company_id, o.operation_id) = ((a->>'company')::uuid, (a->>'operation')::uuid))
+      where (o.company_id, o.operation_id) = ((a->>'company')::uuid, (a->>'operation')::uuid)),
+    (select jsonb_agg(to_jsonb(o) order by o.event_sequence)
+      from opencharter_private.signing_invitation_observations as o
+      where (o.company_id, o.envelope_id) = ((a->>'company')::uuid, (a->>'envelope')::uuid)),
+    (select jsonb_agg(to_jsonb(b) order by b.event_sequence)
+      from opencharter_private.signing_observation_bindings as b
+      where (b.company_id, b.envelope_id) = ((a->>'company')::uuid, (a->>'envelope')::uuid))
   )
 $$;
 
@@ -96,6 +102,82 @@ begin
 end;
 $marker_commit$;
 commit;
+
+-- The legacy acceptance was committed after both dispatches on the same
+-- envelope. All journal fields except the new kind binding suit either path.
+begin;
+do $cross_kind$
+declare
+  legacy pg_temp.code_settlement_legacy_invitation;
+  invitation_event opencharter_private.signing_invitation_observations;
+  signer jsonb := (select f.args from pg_temp.code_dispatch_fixture as f where name = 'signer');
+  viewer jsonb := (select f.args from pg_temp.code_dispatch_fixture as f where name = 'viewer');
+  signer_code jsonb := pg_temp.code_settlement_input(signer, 'accepted');
+  viewer_code jsonb := pg_temp.code_settlement_input(viewer, 'accepted');
+  viewer_invitation jsonb := pg_temp.invitation_settlement_input('viewer', 'accepted');
+  before_state jsonb;
+  variant text;
+  recovered timestamptz;
+begin
+  select * into strict legacy from pg_temp.code_settlement_legacy_invitation;
+  select * into strict invitation_event from opencharter_private.signing_invitation_observations
+    where (company_id, command_id) = ((legacy.args->>'company')::uuid, (legacy.args->>'observation')::uuid);
+  execute pg_temp.invitation_settlement_call(legacy.args, true) into strict recovered;
+  perform pg_temp.assert_code_settlement(recovered = legacy.recorded_at
+    and exists (
+      select 1 from opencharter_private.signing_observation_bindings as b
+      where (b.company_id, b.envelope_id, b.event_sequence, b.event_digest, b.dispatch_id,
+        b.intent_operation_id, b.command_id, b.evidence_id, b.handoff_receipt_id) =
+        (invitation_event.company_id, invitation_event.envelope_id, invitation_event.event_sequence,
+          invitation_event.event_digest, invitation_event.dispatch_id, invitation_event.intent_operation_id,
+          invitation_event.command_id, invitation_event.evidence_id, invitation_event.handoff_receipt_id)
+        and b.code_operation_id is null
+    ), 'migration preserves the committed invitation receipt and binds its exact event');
+
+  before_state := pg_temp.code_settlement_snapshot(signer);
+  perform pg_temp.deny_code_dispatch(format('insert into opencharter_private.signing_code_observations (
+    company_id, operation_id, issuance_command_id, dispatch_id, worker_instance_id, fence, generation,
+    command_id, service_principal_id, outcome, evidence_id, handoff_receipt_id,
+    envelope_id, event_sequence, event_digest
+  ) values (%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L,%L)',
+    signer->>'company', signer->>'operation', signer->>'command', signer->>'dispatch', signer->>'worker',
+    signer->>'fence', signer->>'generation', signer_code->>'observation', invitation_event.service_principal_id,
+    invitation_event.outcome, invitation_event.evidence_id, signer_code->>'receipt',
+    invitation_event.envelope_id, invitation_event.event_sequence, invitation_event.event_digest),
+    '23514', 'owner cannot attach a code receipt to a committed invitation event');
+
+  foreach variant in array array['evidence', 'receipt'] loop
+    perform pg_temp.deny_code_dispatch(pg_temp.code_settlement_call(signer_code ||
+      jsonb_build_object(variant, legacy.args->variant)),
+      '23505', 'code rejects a reserved invitation identity', 'Signing code observation identity already used');
+  end loop;
+  perform pg_temp.assert_code_settlement(pg_temp.code_settlement_snapshot(signer) = before_state,
+    'invitation-first rejections preserve the journal and observation history');
+  execute pg_temp.code_settlement_call(signer_code);
+
+  execute pg_temp.code_settlement_call(viewer_code);
+  before_state := pg_temp.code_settlement_snapshot(viewer);
+  foreach variant in array array['evidence', 'receipt'] loop
+    perform pg_temp.deny_code_dispatch(pg_temp.invitation_settlement_call(viewer_invitation ||
+      jsonb_build_object(variant, viewer_code->variant)),
+      '23505', 'invitation rejects a reserved code identity', 'Signing invitation observation identity already used');
+  end loop;
+  perform pg_temp.assert_code_settlement(pg_temp.code_settlement_snapshot(viewer) = before_state,
+    'code-first rejections preserve the journal and observation history');
+  execute pg_temp.invitation_settlement_call(viewer_invitation);
+
+  perform pg_temp.assert_code_settlement((
+    select count(*) = 2 and count(b.handoff_receipt_id) = 2
+      and count(*) filter (where b.intent_operation_id = (viewer_invitation->>'operation')::uuid
+        and b.dispatch_id = (viewer_invitation->>'dispatch')::uuid) = 1
+      and count(*) filter (where b.code_operation_id = (viewer_code->>'operation')::uuid
+        and b.dispatch_id = (viewer_code->>'dispatch')::uuid) = 1
+    from opencharter_private.signing_observation_bindings as b
+    where (b.company_id, b.envelope_id) = ((viewer->>'company')::uuid, (viewer->>'envelope')::uuid)
+  ), 'distinct observations bind separate events and receipts to their own dispatches');
+end;
+$cross_kind$;
+rollback;
 
 -- The main fixture already holds one committed marker for each initial family.
 create temporary table code_settlement_results (
@@ -311,12 +393,18 @@ declare
   browser uuid;
   db_role text;
   item opencharter_private.signing_code_observations;
+  binding opencharter_private.signing_observation_bindings;
+  bindings constant text := 'opencharter_private.signing_observation_bindings';
+  binding_denial constant text := 'new row violates row-level security policy for table "signing_observation_bindings"';
+  binding_inserts text[] := '{}';
   inserts text[] := '{}';
   reads text[] := '{}';
   insert_sql text;
   read_sql text;
   change_sql constant text := 'update opencharter_private.signing_code_observations set fence = 2';
   delete_sql constant text := 'delete from opencharter_private.signing_code_observations';
+  binding_update constant text := 'update opencharter_private.signing_observation_bindings set event_sequence = 1';
+  binding_delete constant text := 'delete from opencharter_private.signing_observation_bindings';
   affected bigint;
 begin
   select m.user_id into strict browser
@@ -338,10 +426,24 @@ begin
       item.fence, item.generation, item.command_id, item.service_principal_id, item.outcome, item.evidence_id,
       item.handoff_receipt_id, item.envelope_id, item.event_sequence, item.event_digest));
   end loop;
-  perform pg_temp.assert_code_settlement(cardinality(inserts) = 2 and (home->>'company') <> (away->>'company'),
-    'owner can read populated observation rows from both tenants');
+  for binding in select * from opencharter_private.signing_observation_bindings
+    where command_id in ((home->>'observation')::uuid, (away->>'observation')::uuid)
+  loop
+    reads := array_append(reads, format('select count(*) from %s where company_id = %L', bindings, binding.company_id));
+    binding_inserts := array_append(binding_inserts, format('insert into %s (
+      company_id, envelope_id, event_sequence, event_digest, dispatch_id,
+      intent_operation_id, code_operation_id, command_id, evidence_id, handoff_receipt_id
+    ) values (%L,%L,%L,%L,%L,%L,%L,%L,%L,%L)', bindings,
+      binding.company_id, binding.envelope_id, binding.event_sequence, binding.event_digest, binding.dispatch_id,
+      binding.intent_operation_id, binding.code_operation_id, binding.command_id, binding.evidence_id,
+      binding.handoff_receipt_id));
+  end loop;
+  perform pg_temp.assert_code_settlement(cardinality(inserts) = 2 and cardinality(binding_inserts) = 2
+    and (home->>'company') <> (away->>'company'), 'owner can read populated observations and bindings from both tenants');
   perform pg_temp.deny_code_dispatch(change_sql, '55000', 'owner cannot update code observation history');
   perform pg_temp.deny_code_dispatch(delete_sql, '55000', 'owner cannot delete code observation history');
+  perform pg_temp.deny_code_dispatch(binding_update, '55000', 'owner cannot update settlement bindings');
+  perform pg_temp.deny_code_dispatch(binding_delete, '55000', 'owner cannot delete settlement bindings');
 
   grant usage on schema opencharter_private to anon, authenticated, service_role, authenticator;
   foreach db_role in array array['anon', 'authenticated', 'service_role', 'authenticator'] loop
@@ -355,17 +457,20 @@ begin
     foreach read_sql in array reads loop
       perform pg_temp.deny_code_dispatch(read_sql, '42501', 'code observation ACL excludes both tenants');
     end loop;
-    foreach insert_sql in array inserts loop
-      perform pg_temp.deny_code_dispatch(insert_sql, '42501', 'code observation ACL rejects both tenant inserts');
+    foreach insert_sql in array (inserts || binding_inserts) loop
+      perform pg_temp.deny_code_dispatch(insert_sql, '42501', 'settlement ACL rejects both tenant inserts');
     end loop;
     perform pg_temp.deny_code_dispatch(change_sql, '42501', 'code observation ACL rejects update');
     perform pg_temp.deny_code_dispatch(delete_sql, '42501', 'code observation ACL rejects delete');
+    perform pg_temp.deny_code_dispatch(binding_update, '42501', 'binding ACL rejects update');
+    perform pg_temp.deny_code_dispatch(binding_delete, '42501', 'binding ACL rejects delete');
     perform pg_temp.deny_code_dispatch(pg_temp.code_settlement_call(home), '42501', 'application role cannot settle');
     perform pg_temp.deny_code_dispatch(pg_temp.code_settlement_call(home, true), '42501', 'application role cannot recover');
     set local role none;
   end loop;
 
-  grant select, insert, update, delete on opencharter_private.signing_code_observations to anon, authenticated, authenticator;
+  grant select, insert, update, delete on opencharter_private.signing_code_observations,
+    opencharter_private.signing_observation_bindings to anon, authenticated, authenticator;
   foreach db_role in array array['anon', 'authenticated', 'authenticator'] loop
     perform pg_temp.assert_code_settlement(not (select r.rolbypassrls from pg_roles as r where r.rolname = db_role),
       'RLS probes use non bypass roles');
@@ -378,12 +483,21 @@ begin
     foreach insert_sql in array inserts loop
       perform pg_temp.deny_code_dispatch(insert_sql, '42501', 'RLS rejects both tenant inserts', denial);
     end loop;
+    foreach insert_sql in array binding_inserts loop
+      perform pg_temp.deny_code_dispatch(insert_sql, '42501', 'binding RLS rejects both tenant inserts', binding_denial);
+    end loop;
     execute change_sql;
     get diagnostics affected = row_count;
     perform pg_temp.assert_code_settlement(affected = 0, 'RLS excludes rows from constant update');
     execute delete_sql;
     get diagnostics affected = row_count;
     perform pg_temp.assert_code_settlement(affected = 0, 'RLS excludes rows from unconditional delete');
+    execute binding_update;
+    get diagnostics affected = row_count;
+    perform pg_temp.assert_code_settlement(affected = 0, 'binding RLS excludes rows from constant update');
+    execute binding_delete;
+    get diagnostics affected = row_count;
+    perform pg_temp.assert_code_settlement(affected = 0, 'binding RLS excludes rows from unconditional delete');
     set local role none;
   end loop;
 end;
@@ -391,5 +505,6 @@ $code_settlement_rls$;
 rollback;
 
 select pg_temp.assert_code_settlement(not has_table_privilege('authenticated',
-  'opencharter_private.signing_code_observations', 'SELECT, INSERT, UPDATE, DELETE'),
+  'opencharter_private.signing_code_observations', 'SELECT, INSERT, UPDATE, DELETE')
+  and not has_table_privilege('authenticated', 'opencharter_private.signing_observation_bindings', 'SELECT, INSERT, UPDATE, DELETE'),
   'the isolated role grants were rolled back');

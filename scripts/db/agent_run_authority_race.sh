@@ -352,6 +352,7 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/tests/signing_initial_code_dispatch.sql || exit 1
     cat supabase/tests/isolated/signing_initial_code_dispatch_calls.sql || exit 1
     cat supabase/tests/isolated/signing_initial_code_dispatch.sql || exit 1
+    cat supabase/tests/isolated/signing_initial_code_settlement_legacy.sql || exit 1
     cat supabase/migrations/20261201005620_signing_initial_code_settlement.sql || exit 1
     cat supabase/tests/signing_initial_code_settlement.sql || exit 1
     cat supabase/tests/isolated/signing_initial_code_settlement_calls.sql || exit 1

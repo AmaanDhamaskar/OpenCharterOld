@@ -58,6 +58,122 @@ alter table opencharter_private.signing_code_observations
 alter table opencharter_private.signing_code_observations
   enable always trigger signing_code_observations_keep_history_on_truncate;
 
+-- Reserve journal, evidence and receipt identities across both observation kinds.
+create table opencharter_private.signing_observation_bindings (
+  company_id uuid not null,
+  envelope_id uuid not null,
+  event_sequence integer not null,
+  event_digest bytea not null,
+  dispatch_id uuid not null,
+  intent_operation_id uuid,
+  code_operation_id uuid,
+  command_id uuid not null,
+  evidence_id uuid not null unique,
+  handoff_receipt_id uuid unique,
+  primary key (company_id, envelope_id, event_sequence),
+  check (num_nonnulls(intent_operation_id, code_operation_id) = 1),
+  foreign key (company_id, envelope_id, event_sequence, event_digest)
+    references opencharter_private.signing_events (company_id, envelope_id, sequence, event_digest),
+  foreign key (company_id, intent_operation_id, dispatch_id)
+    references opencharter_private.signing_invitation_dispatch_attempts (company_id, intent_operation_id, dispatch_id),
+  foreign key (company_id, code_operation_id, dispatch_id)
+    references opencharter_private.signing_code_dispatch_attempts (company_id, operation_id, dispatch_id)
+);
+
+alter table opencharter_private.signing_observation_bindings enable row level security;
+alter table opencharter_private.signing_observation_bindings force row level security;
+revoke all on opencharter_private.signing_observation_bindings
+  from public, anon, authenticated, service_role, authenticator;
+
+create policy signing_observation_bindings_read on opencharter_private.signing_observation_bindings
+  for select using (false);
+create policy signing_observation_bindings_create on opencharter_private.signing_observation_bindings
+  for insert with check (false);
+create policy signing_observation_bindings_change on opencharter_private.signing_observation_bindings
+  for update using (false) with check (false);
+create policy signing_observation_bindings_remove on opencharter_private.signing_observation_bindings
+  for delete using (false);
+
+create trigger signing_observation_bindings_keep_history
+  before update or delete on opencharter_private.signing_observation_bindings
+  for each row execute function opencharter_private.reject_history_mutation();
+create trigger signing_observation_bindings_keep_history_on_truncate
+  before truncate on opencharter_private.signing_observation_bindings
+  for each statement execute function opencharter_private.reject_history_mutation();
+alter table opencharter_private.signing_observation_bindings
+  enable always trigger signing_observation_bindings_keep_history;
+alter table opencharter_private.signing_observation_bindings
+  enable always trigger signing_observation_bindings_keep_history_on_truncate;
+
+-- Both fixed commands hold the company lock before appending and reserving.
+-- The unique indexes also arbitrate identity collisions across companies.
+create function opencharter_private.append_signing_observation_event(
+  p_company_id uuid, p_envelope_id uuid, p_review_revision_id uuid,
+  p_outcome text, p_service_principal_id uuid, p_review_commitment bytea,
+  p_dispatch_id uuid, p_intent_operation_id uuid, p_code_operation_id uuid,
+  p_command_id uuid, p_evidence_id uuid, p_handoff_receipt_id uuid
+)
+returns table (event_count integer, head_digest bytea)
+language plpgsql volatile security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  journal record;
+begin
+  select * into strict journal from opencharter_private.append_signing_event(
+    p_company_id, p_envelope_id, p_review_revision_id, 'delivery_' || p_outcome,
+    'service', p_service_principal_id, p_review_commitment, p_evidence_id
+  );
+  insert into opencharter_private.signing_observation_bindings (
+    company_id, envelope_id, event_sequence, event_digest, dispatch_id,
+    intent_operation_id, code_operation_id, command_id, evidence_id, handoff_receipt_id
+  ) values (
+    p_company_id, p_envelope_id, journal.event_count, journal.head_digest, p_dispatch_id,
+    p_intent_operation_id, p_code_operation_id, p_command_id, p_evidence_id, p_handoff_receipt_id
+  );
+  return query select journal.event_count, journal.head_digest;
+end;
+$$;
+
+create function opencharter_private.require_signing_observation_binding()
+returns trigger
+language plpgsql volatile security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  intent_id uuid;
+  code_id uuid;
+begin
+  -- The prepare trigger runs first. Without origin rights it skips stamping
+  -- so table-only probes reach the deny policy.
+  if new.observation_transaction_id is null then
+    return new;
+  end if;
+  if tg_relid = 'opencharter_private.signing_invitation_observations'::regclass then
+    intent_id := new.intent_operation_id;
+  else
+    code_id := new.operation_id;
+  end if;
+  if not exists (
+    select 1 from opencharter_private.signing_observation_bindings as b
+    where (b.company_id, b.envelope_id, b.event_sequence, b.event_digest, b.dispatch_id, b.command_id, b.evidence_id) =
+      (new.company_id, new.envelope_id, new.event_sequence, new.event_digest, new.dispatch_id, new.command_id, new.evidence_id)
+      and b.intent_operation_id is not distinct from intent_id
+      and b.code_operation_id is not distinct from code_id
+      and b.handoff_receipt_id is not distinct from new.handoff_receipt_id
+  ) then
+    raise check_violation;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger signing_code_observations_require_binding
+  before insert on opencharter_private.signing_code_observations
+  for each row execute function opencharter_private.require_signing_observation_binding();
+alter table opencharter_private.signing_code_observations
+  enable always trigger signing_code_observations_require_binding;
+
 create function opencharter_private.lock_signing_code_observation_origin(
   p_company_id uuid, p_operation_id uuid, p_issuance_command_id uuid,
   p_dispatch_id uuid, p_worker_instance_id uuid, p_fence bigint, p_generation integer
@@ -190,11 +306,12 @@ begin
     p_company_id, p_operation_id, p_issuance_command_id, p_dispatch_id, p_worker_instance_id, p_fence, p_generation
   );
 
-  -- This fixed command appends under the T10 envelope lock, then inserts
-  -- exactly one observation. Any insert failure rolls back the append.
-  select * into strict journal from opencharter_private.append_signing_event(
-    p_company_id, origin.envelope_id, origin.review_revision_id, 'delivery_' || p_outcome,
-    'service', p_service_principal_id, origin.review_commitment, p_evidence_id
+  -- Append and bind the event before the insert guard checks ownership.
+  -- An insert failure rolls back the journal and all identity reservations.
+  select * into strict journal from opencharter_private.append_signing_observation_event(
+    p_company_id, origin.envelope_id, origin.review_revision_id, p_outcome, p_service_principal_id,
+    origin.review_commitment, p_dispatch_id, null, p_operation_id,
+    p_command_id, p_evidence_id, p_handoff_receipt_id
   );
 
   insert into opencharter_private.signing_code_observations (
@@ -264,7 +381,90 @@ exception
 end;
 $$;
 
-revoke all on function opencharter_private.prepare_signing_code_observation(),
+-- Exclude legacy writers from the backfill through installation of the new
+-- invitation command and guard. History keeps its original timestamps and IDs.
+do $backfill$
+begin
+  lock table opencharter_private.signing_invitation_observations in share row exclusive mode;
+  insert into opencharter_private.signing_observation_bindings (
+    company_id, envelope_id, event_sequence, event_digest, dispatch_id,
+    intent_operation_id, command_id, evidence_id, handoff_receipt_id
+  )
+  select company_id, envelope_id, event_sequence, event_digest, dispatch_id,
+    intent_operation_id, command_id, evidence_id, handoff_receipt_id
+  from opencharter_private.signing_invitation_observations;
+
+  create trigger signing_invitation_observations_require_binding
+    before insert on opencharter_private.signing_invitation_observations
+    for each row execute function opencharter_private.require_signing_observation_binding();
+  alter table opencharter_private.signing_invitation_observations
+    enable always trigger signing_invitation_observations_require_binding;
+
+  create or replace function opencharter_private.record_initial_signing_invitation_observation(
+    p_company_id uuid, p_intent_operation_id uuid, p_dispatch_id uuid, p_worker_instance_id uuid,
+    p_fence bigint, p_generation integer, p_command_id uuid, p_service_principal_id uuid,
+    p_outcome text, p_evidence_id uuid, p_handoff_receipt_id uuid
+  )
+  returns timestamptz
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = pg_catalog, pg_temp
+  as $$
+  declare
+    recorded_at timestamptz;
+    origin record;
+    journal record;
+  begin
+    if p_outcome is null or p_outcome collate "C" not in ('unknown', 'failed', 'accepted')
+      or num_nulls(p_command_id, p_service_principal_id, p_evidence_id) <> 0
+      or (p_handoff_receipt_id is not null) <> (p_outcome = 'accepted')
+    then
+      raise check_violation;
+    end if;
+
+    select * into strict origin from opencharter_private.lock_signing_invitation_observation_origin(
+      p_company_id, p_intent_operation_id, p_dispatch_id, p_worker_instance_id, p_fence, p_generation
+    );
+
+    -- Append and bind the event before the insert guard checks ownership.
+    -- An insert failure rolls back the journal and all identity reservations.
+    select * into strict journal from opencharter_private.append_signing_observation_event(
+      p_company_id, origin.envelope_id, origin.review_revision_id, p_outcome, p_service_principal_id,
+      origin.review_commitment, p_dispatch_id, p_intent_operation_id, null,
+      p_command_id, p_evidence_id, p_handoff_receipt_id
+    );
+
+    insert into opencharter_private.signing_invitation_observations (
+      company_id, intent_operation_id, dispatch_id, worker_instance_id, fence, generation,
+      command_id, service_principal_id, outcome, evidence_id, handoff_receipt_id,
+      envelope_id, event_sequence, event_digest
+    ) values (
+      p_company_id, p_intent_operation_id, p_dispatch_id, p_worker_instance_id, p_fence, p_generation,
+      p_command_id, p_service_principal_id, p_outcome, p_evidence_id, p_handoff_receipt_id,
+      origin.envelope_id, journal.event_count, journal.head_digest
+    )
+    returning observed_at into strict recorded_at;
+    return recorded_at;
+  exception
+    when lock_not_available or deadlock_detected or serialization_failure then
+      raise exception 'Signing invitation observation contention' using errcode = '40001';
+    when invalid_transaction_state then
+      raise exception 'Signing invitation observation requires Read Committed' using errcode = '25000';
+    when unique_violation then
+      raise exception 'Signing invitation observation identity already used' using errcode = '23505';
+    when others then
+      raise exception 'Invalid signing invitation observation' using errcode = '23514';
+  end;
+  $$;
+end;
+$backfill$;
+
+revoke all on function opencharter_private.require_signing_observation_binding(),
+  opencharter_private.append_signing_observation_event(
+    uuid, uuid, uuid, text, uuid, bytea, uuid, uuid, uuid, uuid, uuid, uuid
+  ),
+  opencharter_private.prepare_signing_code_observation(),
   opencharter_private.lock_signing_code_observation_origin(uuid, uuid, uuid, uuid, uuid, bigint, integer),
   opencharter_private.record_initial_signing_code_observation(
     uuid, uuid, uuid, uuid, uuid, bigint, integer, uuid, uuid, text, uuid, uuid

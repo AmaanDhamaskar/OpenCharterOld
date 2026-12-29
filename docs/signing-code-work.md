@@ -134,7 +134,10 @@ The observing service principal and a unique opaque protected-evidence
 reference identify one fixed outcome. In the same transaction the command
 appends a T10 `delivery_unknown`, `delivery_accepted` or `delivery_failed`
 event and binds its T95 review commitment, sequence, digest and
-database-stamped time. One unknown may precede one conclusive outcome.
+database-stamped time. A shared binding reserves the event for that exact
+dispatch and kind. Both settlement commands reserve protected-evidence and
+receipt UUIDs through shared unique keys. The binding, event and observation
+commit together. One unknown may precede one conclusive outcome.
 Only acceptance reserves a local handoff receipt UUID. The observation
 stores opaque references, the closed outcome and journal coordinates.
 Keep credentials, mailbox data, message content, relay identifiers,
@@ -169,9 +172,11 @@ operation and principal under current read authority. SMTP invocation
 requires its own live single-use slot.
 [T115 provider](tasks/M4/M4-T115-signing-builtin-provider.md)
 
-The observation table uses forced RLS, append-only guards and explicit
-application-role revokes. The network-free T174 suite verifies both
-initial families, cross-kind and crossed invocation denials, independent
-recovery, rollback, RLS and competing observations. The migration adds
+The observation and binding tables use forced RLS, append-only guards and
+explicit application-role revokes. Apply migration 05620 with signing traffic
+idle while it binds existing invitation observations. The network-free T174 suite verifies both
+initial families, rejection of invitation journal events on the code path,
+cross-kind identity collisions in both orders, independent recovery, rollback,
+RLS and competing observations. The migration adds
 no settings or dependencies and uses the repository's AGPL-3.0-or-later
 licence.
