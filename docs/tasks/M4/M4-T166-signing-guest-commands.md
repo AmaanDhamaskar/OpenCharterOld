@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #558 at 19ebd82. Hosted run 52437973032 passed. Independent review assigned. Round 2 checks unselected cookie pairs, distinct flow limits and private assertion failures. CMS 52437972953 passed.
 
 - changes_requested — Round 2 on PR #558. The rejection helper can pass if it receives the wrong cookie.
+
+- changes_requested — Fix 2 assigned at 19ebd82. Require explicit data-free denial for every invalid cookie set including the seventeenth flow. Preserve positive exact selection.
