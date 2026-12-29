@@ -657,6 +657,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T180](M4/M4-T180-signing-start-driver.md) | Run a guest start through the checked PostgreSQL transaction | todo | `task/M4-T180-signing-start-driver` | 0 | Run the exact T167 confirmation path on the pinned driver before live role qualification. |
 | [M4-T181](M4/M4-T181-signing-guest-continuation-ui.md) | Recover a lost code-entry reply in the initiating document | in_progress | `task/M4-T181-signing-guest-continuation-ui` | 0 | Recover lost T176 responses only through explicit continuation in the originating T168 document. |
 | [M4-T182](M4/M4-T182-signing-qpdf-release-record.md) | Classify intermittent official qpdf metadata failures | in_review | `task/M4-T182-signing-qpdf-release-record` | 1 | PR #569 at 472e43e. Hosted run 52496487430 passed. Independent review assigned. Round 2 covers transport selection and length validation. Inspector 52496487329 and CMS 52496487311 passed. |
+| [M4-T183](M4/M4-T183-signing-code-entry-locks.md) | Resolve the original committed code entry under current authority | todo | `task/M4-T183-signing-code-entry-locks` | 0 | Resolve the assigned flow for proof verification under the original issuance and current authority. |
+| [M4-T184](M4/M4-T184-signing-code-rotation.md) | Rotate the code-entry proofs for an explicit redemption continuation | todo | `task/M4-T184-signing-code-rotation` | 0 | Install fresh code-entry proofs and a monotonic continuation sequence against the committed assignment. |
+| [M4-T185](M4/M4-T185-signing-code-continue.md) | Recover the current code-entry step for the original tab | todo | `task/M4-T185-signing-code-continue` | 0 | Use the retained proof to recover a confirmed entry bundle without sending a second code. |
 
 ## Local verification environment
 
