@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T167-signing-guest-start-response |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T109, T120, T154, T155, T156 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate start response release from private storage and worker state.
 
 - in_progress — Release the exact T155 cookie and initiating tab proofs only after a confirmed T156 commit.
+
+- in_review — PR #561 at 09f1aaa. Hosted run 52455631681 passed. Independent review assigned. Review the one-shot worker, confirmed commit and private response. CMS 52455631695 passed.
