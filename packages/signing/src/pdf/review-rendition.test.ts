@@ -27,7 +27,10 @@ import { encodeSealedPdfFrame } from "../sealed/shared-pdf-frame.ts";
 import { encodeStandardPdfFrame } from "../standard-pdf-frame.ts";
 import * as fieldCoordinates from "./field-coordinates.ts";
 import { mapNormalizedPdfFields } from "./field-coordinates.ts";
-import { createPdfDrawingCancellation } from "./job-cancellation.ts";
+import {
+  createPdfDrawingCancellation,
+  isPdfJobAborted,
+} from "./job-cancellation.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import {
   freezeNormalizedPdfSet,
@@ -620,6 +623,8 @@ describe.each([
       expect(result.read()).toBeUndefined();
 
       const previewOwner = createPdfDrawingCancellation();
+      const abortPreview = vi.fn();
+      previewOwner.signal.addEventListener("abort", abortPreview);
       const previewSet = await openSet(
         {
           review: white.review,
@@ -687,7 +692,9 @@ describe.each([
         documentSlot,
         documentVersionId: granted[0].documentVersionId,
       });
-      expect(previewOwner.signal.aborted).toBe(true);
+      expect(isPdfJobAborted(previewOwner.signal)).toBe(true);
+      expect(previewOwner.signal.aborted).toBe(false);
+      expect(abortPreview).not.toHaveBeenCalled();
 
       const inkedSignal = new AbortController().signal;
       const inked = await openSet(setInput(inkedSignal), openFromStore);
