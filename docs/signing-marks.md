@@ -308,15 +308,15 @@ A page without marks has an empty mask list and empty operation string.
 Use the page-local resource names and preserve the normalized background.
 
 Call the owner's `revoke()` or the drawing job's `invalidate()` before every
-draft edit, review replacement or authority change. The writer must invalidate
-in a `finally` block at the end of custody, including when serialization fails.
-Revocation clears staged or issued masks with native typed-array operations
-before aborting the renderer and public platform signals. Stopped propagation
-and throwing public dispatch cannot delay cleanup. A failed first read also
-revokes the owner. Keep mask views inside the live writer job and clear any
-temporary copies at teardown. Use a fresh owner and measured set for each new
-drawing job. Validate edited values through T17 and obtain complete clearance
-under that new binding.
+draft edit, review replacement or authority change. A failed first read or
+failed write also revokes the owner. Revocation clears staged or issued masks
+with native typed-array operations before aborting the renderer and public
+platform signals. Stopped propagation and throwing public dispatch cannot
+delay cleanup. Successful writing clears the masks before the final live
+check and closes the owner without dispatching abort events. Keep mask views
+inside the live writer job and clear any temporary copies at teardown. Use a
+fresh owner and measured set for each new drawing job. Validate edited values
+through T17 and obtain complete clearance under that new binding.
 
 Before allocating stencils or assembling the page streams, preflight field
 count and fit, padded mask bytes, one object per mask plus one drawing stream
@@ -358,15 +358,21 @@ background operators. It adds the page-local mask resources and executes
 the reviewed mark operations in a separate stream after the background.
 A page without the signer's marks keeps its unmarked content stream.
 
-The writer charges the complete T188 staging payload and the selected slot's
-copies before authoring. It measures the classic serialization, including
-object framing, xref and trailer, before allocating the output and its
-immutable copy. Pass the remaining allowances after any previously charged
-work. The job checks the live review and clearance across waits and before
-releasing the private PDF. Revocation clears mutable copies through private
-cancellation. Completion and failures also invalidate T188 and clear
-writer buffers. The handoff returns the private PDF and its slot identity
-or a fixed failure code.
+During T188 geometry preflight, the writer checks the selected slot's page,
+object, stream, stream-byte and operator counts against the remaining set
+allowances. The working-byte check includes the selected background and
+command copies, the complete T188 staging payload across all granted slots,
+and room for the output and its immutable copy. These checks run before
+packing any masks. The writer measures the classic serialization, including
+object framing, xref and trailer, before allocating the output. Pass the
+remaining allowances after any previously charged work.
+
+The job checks the live review and clearance across waits. On success it
+clears writer buffers and marks, checks the binding once more, and retires
+the owner without abort dispatch before returning the private PDF and slot
+identity. The completed owner cannot be reused. Revocation still clears
+mutable copies through private cancellation, and a failed write invalidates
+the owner and returns a fixed failure code.
 
 Independent readback still needs to check every reachable page, box,
 background descriptor and byte, mask dictionary and byte, and command on

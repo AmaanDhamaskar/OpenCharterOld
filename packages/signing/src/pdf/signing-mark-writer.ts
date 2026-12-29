@@ -2,7 +2,6 @@
 
 import { readPdfFieldSetForReview } from "./field-coordinates.ts";
 import { readPdfDrawingCancellation } from "./job-cancellation.ts";
-import { pdfProcessingLimits } from "./limits.ts";
 import {
   readSigningFieldBackgrounds,
   readSigningFieldClearance,
@@ -12,14 +11,12 @@ import {
   createStandardReopenedSigningMarkDrawingJob,
 } from "./signing-mark-drawing.ts";
 import {
-  projectMarkWriter,
+  prepareMarkWriter,
   readMarkWriterBudget,
   serializeMarkWriter,
   SigningMarkWriterError,
   type SigningMarkWriter,
 } from "./signing-mark-writer-document.ts";
-import { pdfSourceOperatorLimits } from "./source-operators.ts";
-import { pdfStreamLimits } from "./streams.ts";
 
 type Binding = Parameters<typeof createSigningMarkDrawingJob>[0];
 type DrawingJob = Extract<
@@ -111,6 +108,7 @@ function bindWriter(
   async function write(options: Options) {
     if (started) return failure("processing_unavailable");
     started = true;
+    let completed = false;
     const buffers: Uint8Array<ArrayBuffer>[] = [];
     const own = (bytes: Uint8Array<ArrayBuffer>) => {
       buffers.push(bytes);
@@ -141,37 +139,51 @@ function bindWriter(
       if (
         !Number.isSafeInteger(documentSlot) ||
         documentSlot < 1 ||
-        documentSlot > checked.normalized.documents.length
+        !drawing.grantsSlot(documentSlot)
       ) {
         return failure("ungranted_slot");
       }
 
-      const { remainingWorkingBytes } = limits.data;
-      const staged = await drawing.build({
-        clearance,
-        budget: {
-          remainingMaskBytes: Math.min(
-            pdfProcessingLimits.bytesPerSet,
-            remainingWorkingBytes,
-          ),
-          remainingObjects: 2 * pdfStreamLimits.streams,
-          remainingOperators: 2 * pdfSourceOperatorLimits.operators,
-          remainingStreamBytes: Math.min(
-            2 * pdfStreamLimits.rawBytes,
-            Math.floor(remainingWorkingBytes / 2),
-          ),
+      const background = backgrounds[documentSlot - 1];
+      const measure = prepareMarkWriter(
+        checked.normalized,
+        background,
+        documentSlot,
+        limits.data,
+      );
+      if (!measure(undefined, 0)) return failure("processing_limit");
+
+      let sizing: ReturnType<typeof measure>;
+      const staged = await drawing.build(
+        { clearance },
+        (documents, stagedBytes) => {
+          sizing = measure(documents.get(documentSlot - 1), stagedBytes);
+          return sizing !== undefined;
         },
-      });
+      );
       if (!staged.success) return staged;
       requireActive();
+      if (!sizing) return failure("verification_failed");
 
       const projection = staged.read();
       requireActive();
-      if (!projection) return failure("review_mismatch");
-      const slot = projection.documents.find(
+      const slot = projection?.documents.find(
         (doc) => doc.documentSlot === documentSlot,
       );
-      if (!slot) return failure("ungranted_slot");
+      const { measured } = sizing;
+      if (
+        !slot ||
+        slot.documentId !== measured.documentId ||
+        slot.documentVersionId !== measured.documentVersionId ||
+        slot.pages.length !== measured.pageCount ||
+        slot.pages.some(
+          (page, index) =>
+            page.pageNumber !== index + 1 ||
+            page.pageObjectNumber !== measured.pages[index].objectNumber,
+        )
+      ) {
+        return failure("review_mismatch");
+      }
 
       const guard = () => {
         const current = readSigningFieldClearance(bound, lane);
@@ -180,14 +192,6 @@ function bindWriter(
           throw new SigningMarkWriterError("review_mismatch");
         }
       };
-      const background = backgrounds[documentSlot - 1];
-      const sizing = projectMarkWriter(
-        checked.normalized,
-        background,
-        projection,
-        slot,
-        limits.data,
-      );
       // This signal is private to the job. Revocation releases writer copies
       // even while the writer is suspended. T188 clears the issued masks.
       workSignal.addEventListener("abort", clearBuffers, { once: true });
@@ -200,8 +204,7 @@ function bindWriter(
         guard,
         own,
       );
-      guard();
-      return Object.freeze({
+      const result = Object.freeze({
         success: true as const,
         mode: checked.normalized.mode,
         documentSlot,
@@ -210,6 +213,11 @@ function bindWriter(
         pageCount: slot.pages.length,
         pdf,
       });
+      workSignal.removeEventListener("abort", clearBuffers);
+      clearBuffers();
+      completed = owner.complete(guard);
+      if (!completed) return failure("processing_unavailable");
+      return result;
     } catch (error) {
       if (owner.isRevoked()) return failure("processing_unavailable");
       return failure(
@@ -218,9 +226,11 @@ function bindWriter(
           : "processing_unavailable",
       );
     } finally {
-      workSignal.removeEventListener("abort", clearBuffers);
-      clearBuffers();
-      drawing.invalidate();
+      if (!completed) {
+        workSignal.removeEventListener("abort", clearBuffers);
+        clearBuffers();
+        drawing.invalidate();
+      }
     }
   }
 

@@ -7,7 +7,10 @@ import type { readPdfFieldSetForReview } from "./field-coordinates.ts";
 import { PDF_LAYOUT_MAX_XREF_ENTRIES } from "./layout.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import type { readSigningFieldBackgrounds } from "./signing-field-clearance.ts";
-import type { createSigningMarkDrawingJob } from "./signing-mark-drawing.ts";
+import type {
+  createSigningMarkDrawingJob,
+  SigningMarkDrawingUsage,
+} from "./signing-mark-drawing.ts";
 import { pdfSourceOperatorLimits } from "./source-operators.ts";
 import { pdfStreamLimits } from "./streams.ts";
 
@@ -74,92 +77,72 @@ export class SigningMarkWriterError extends Error {
   }
 }
 
-function countMaskBytes(page: DocumentPage) {
-  return page.masks.reduce((sum, { bytes }) => sum + bytes.byteLength, 0);
-}
+type WriterSizing = {
+  measured: Document;
+  objects: number;
+  streamBytes: number;
+  outputBytes: number;
+};
 
-export function projectMarkWriter(
+export function prepareMarkWriter(
   set: Set,
   background: Background,
-  drawing: Drawing,
-  slot: DocumentDrawing,
+  documentSlot: number,
   budget: Budget,
 ) {
-  const measured = set.documents[slot.documentSlot - 1];
+  const measured = set.documents[documentSlot - 1];
   if (
     !measured ||
-    slot.documentId !== measured.documentId ||
-    slot.documentVersionId !== measured.documentVersionId ||
     measured.byteLength !== background.pdf.size ||
-    slot.pages.length !== measured.pageCount ||
     background.images.length !== measured.pageCount ||
     background.drawings.length !== measured.pageCount
   ) {
     throw new SigningMarkWriterError("review_mismatch");
   }
 
-  let backgroundBytes = 0;
-  let maskBytes = 0;
-  let operationBytes = 0;
-  let streams = 0;
-  let operators = 0;
-  for (const [index, page] of slot.pages.entries()) {
-    if (
-      page.pageNumber !== index + 1 ||
-      page.pageObjectNumber !== measured.pages[index].objectNumber
-    ) {
-      throw new SigningMarkWriterError("review_mismatch");
-    }
-    const image = background.images[index];
-    const commands = background.drawings[index];
-    backgroundBytes += image.size + commands.size;
-    maskBytes += countMaskBytes(page);
-    operationBytes += page.operations.length;
-    streams += 2 + page.masks.length + Number(page.masks.length > 0);
-    operators += 7 + 8 * page.masks.length;
-  }
-
-  // Include the complete T188 projection held in custody while authoring
-  // this slot. Charge two bytes per ASCII code unit for the staged strings.
-  const stagedBytes = drawing.documents.reduce(
-    (sum, document) =>
-      sum +
-      document.pages.reduce(
-        (size, page) =>
-          size + 2 * page.operations.length + countMaskBytes(page),
-        0,
-      ),
+  const { images, drawings } = background;
+  const backgroundBytes = images.reduce(
+    (size, image, index) => size + image.size + drawings[index].size,
     0,
   );
-  const objects = 2 + measured.pageCount + streams;
-  const streamBytes = backgroundBytes + maskBytes + operationBytes;
-  const workingBytes = stagedBytes + backgroundBytes + operationBytes;
   const artifactBytes =
     set.mode === "sealed"
       ? pdfProcessingLimits.sealedBytesPerArtifact
       : pdfProcessingLimits.standardBytesPerArtifact;
-  const outputBytes = Math.min(
-    artifactBytes,
-    budget.remainingSetBytes,
-    Math.floor((budget.remainingWorkingBytes - workingBytes) / 2),
-  );
 
-  if (
-    measured.pageCount > budget.remainingSetPages ||
-    objects > budget.remainingSetObjects ||
-    objects + 1 > PDF_LAYOUT_MAX_XREF_ENTRIES ||
-    streams > budget.remainingSetStreams ||
-    streams > pdfStreamLimits.streams ||
-    streamBytes > budget.remainingSetStreamBytes ||
-    operators > budget.remainingSetOperators ||
-    operators > pdfSourceOperatorLimits.operators ||
-    // Even the unframed streams must fit before copying any background.
-    streamBytes >= outputBytes
-  ) {
-    throw new SigningMarkWriterError("processing_limit");
-  }
+  return function measure(
+    marks: SigningMarkDrawingUsage | undefined,
+    stagedBytes: number,
+  ): WriterSizing | undefined {
+    const streams = 2 * measured.pageCount + (marks?.streams ?? 0);
+    const objects = 2 + measured.pageCount + streams;
+    const operators = 7 * measured.pageCount + (marks?.operators ?? 0);
+    const streamBytes = backgroundBytes + (marks?.streamBytes ?? 0);
+    const workingBytes =
+      stagedBytes + backgroundBytes + (marks?.operationBytes ?? 0);
+    const outputBytes = Math.min(
+      artifactBytes,
+      budget.remainingSetBytes,
+      Math.floor((budget.remainingWorkingBytes - workingBytes) / 2),
+    );
 
-  return { measured, objects, streamBytes, outputBytes };
+    if (
+      measured.pageCount > budget.remainingSetPages ||
+      objects > budget.remainingSetObjects ||
+      objects + 1 > PDF_LAYOUT_MAX_XREF_ENTRIES ||
+      streams > budget.remainingSetStreams ||
+      streams > pdfStreamLimits.streams ||
+      streamBytes > budget.remainingSetStreamBytes ||
+      operators > budget.remainingSetOperators ||
+      operators > pdfSourceOperatorLimits.operators ||
+      // Even the unframed streams must fit before allocating any payload.
+      streamBytes >= outputBytes
+    ) {
+      return undefined;
+    }
+
+    return { measured, objects, streamBytes, outputBytes };
+  };
 }
 
 const encoder = new TextEncoder();
@@ -220,12 +203,7 @@ function appendPage(
 
 export async function serializeMarkWriter(
   writer: SigningMarkWriter,
-  {
-    measured,
-    objects,
-    streamBytes,
-    outputBytes,
-  }: ReturnType<typeof projectMarkWriter>,
+  { measured, objects, streamBytes, outputBytes }: WriterSizing,
   slot: DocumentDrawing,
   background: Background,
   guard: () => void,

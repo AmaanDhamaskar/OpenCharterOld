@@ -4,9 +4,13 @@ import assert from "node:assert/strict";
 import type * as CantooPdfLib from "@cantoo/pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import { freezePdfBlankCandidate } from "./blank-candidate.ts";
-import { createPdfDrawingCancellation } from "./job-cancellation.ts";
+import {
+  createPdfDrawingCancellation,
+  isPdfJobAborted,
+} from "./job-cancellation.ts";
 import { readPdfLayout } from "./layout.ts";
 import { pdfProcessingLimits } from "./limits.ts";
+import { checkSigningFieldClearance } from "./signing-field-clearance.ts";
 import {
   drawingDraft,
   drawingFixture,
@@ -161,7 +165,8 @@ async function writeFixture(request: Fixture, documentSlot = 1) {
     success: false,
     code: "processing_unavailable",
   });
-  expect(request.signal.aborted).toBe(true);
+  expect(isPdfJobAborted(request.signal)).toBe(true);
+  expect(request.signal.aborted).toBe(false);
   return result;
 }
 
@@ -233,6 +238,20 @@ describe("exact private marked PDF writer", () => {
     const repeat = await writeFixture(await drawingFixture());
     const repeatedBytes = await repeat.pdf.arrayBuffer();
     expect(repeatedBytes).toEqual(await result.pdf.arrayBuffer());
+  });
+
+  it("hands off without dispatching an authority change", async () => {
+    const request = await drawingFixture();
+    const changeAuthority = vi.fn(() => request.cancellation.revoke());
+    request.signal.addEventListener("abort", changeAuthority);
+
+    await writeFixture(request);
+
+    expect(changeAuthority).not.toHaveBeenCalled();
+    expect(createSigningMarkPreviewWriter(writer, binding(request))).toEqual({
+      success: false,
+      code: "processing_unavailable",
+    });
   });
 
   it("keeps other fields and pages blank", async () => {
@@ -334,6 +353,60 @@ describe("exact private marked PDF writer", () => {
         expect(request.signal.aborted).toBe(true);
       } finally {
         create.mockRestore();
+      }
+    },
+  );
+
+  it.each(["stream", "working"] as const)(
+    "denies a one-byte %s deficit before allocating the packed masks",
+    async (limit) => {
+      const request = await drawingFixture();
+      const original = await inspect(request.normalized.documents[0].pdf);
+      const background = original.pages.reduce((size, page) => {
+        const imageBytes = page.images.Bg.payload.length;
+        return size + imageBytes + page.commands[0].payload.length;
+      }, 0);
+      const maskLengths = [120, 120, 72, 408, 96, 72];
+      const selected = maskLengths.slice(0, -1).reduce((a, b) => a + b, 0);
+      const commands = expectedPageOne.length + expectedPageTwo.length;
+      const streams = background + selected + commands;
+      const staged =
+        selected +
+        2 * commands +
+        maskLengths[5] +
+        2 * expectedOtherDocument.length;
+      const working = staged + background + commands + 2 * (streams + 1);
+      const remaining =
+        limit === "stream"
+          ? { ...budget, remainingSetStreamBytes: streams - 1 }
+          : { ...budget, remainingWorkingBytes: working - 1 };
+
+      const clearance = await checkSigningFieldClearance(
+        { ...binding(request), budget: request.clearance.budget },
+        request.clearance.render,
+      );
+      assert(clearance.success);
+      const job = createSigningMarkPreviewWriter(writer, binding(request));
+      assert(job.success);
+      const packedAllocations: number[] = [];
+      vi.stubGlobal(
+        "Uint8Array",
+        new Proxy(Uint8Array, {
+          construct(target, args, newTarget) {
+            const length: unknown = args[0];
+            if (typeof length === "number" && maskLengths.includes(length)) {
+              packedAllocations.push(length);
+            }
+            return Reflect.construct(target, args, newTarget) as Uint8Array;
+          },
+        }),
+      );
+      try {
+        const result = await job.write({ documentSlot: 1, budget: remaining });
+        expect(result).toEqual({ success: false, code: "processing_limit" });
+        expect(packedAllocations).toEqual([]);
+      } finally {
+        vi.unstubAllGlobals();
       }
     },
   );
