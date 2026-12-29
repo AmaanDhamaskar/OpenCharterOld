@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T162-signing-code-flow |
 | Base | milestone/M4 |
 | Depends on | T35, T87, T88, T120, T155, T156, T160, T161 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Preserve a single tab binding and retained source proof on assignment.
+
+- in_progress — Move the exact T156 start to a single assigned T155 code-entry flow for T161. Keep all worker grants closed.
