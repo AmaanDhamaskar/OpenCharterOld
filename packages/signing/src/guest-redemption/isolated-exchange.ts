@@ -216,19 +216,22 @@ function operation(
   hooks?: Parameters<typeof isolatedAdapter>[4],
 ) {
   const companyId = delivered.intent.scope.companyId;
-  const config = {
+  const settings = {
     origin,
     companyId,
     proofKeyGeneration,
     invitationKeyVersion,
     servicePrincipalId,
     workerInstanceId,
+  };
+  const config = {
+    ...settings,
     authorityExpiresAt: Date.now() + 90_000,
     reviewExpiresAt: delivered.intent.reviewExpiresAt,
   };
   const isolated = isolatedAdapter(container, observer, name, config, hooks);
   const begin = configure(() =>
-    loadGuestRedemptionWorker(config, isolated.adapter),
+    loadGuestRedemptionWorker(settings, isolated.adapter),
   );
   return {
     ...isolated,
