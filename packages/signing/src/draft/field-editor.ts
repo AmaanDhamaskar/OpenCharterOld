@@ -206,6 +206,10 @@ export function openSigningFieldEditor(
         return failure("stale_edit");
       }
       const command = readFieldEditorCommand(input);
+      // Inspecting a Proxy can change the editor state during validation.
+      if (expectedRevision !== revision) {
+        return failure("stale_edit");
+      }
       if (!command) {
         return failure("invalid_shape");
       }

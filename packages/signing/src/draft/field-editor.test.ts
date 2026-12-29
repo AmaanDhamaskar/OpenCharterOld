@@ -301,6 +301,32 @@ describe("signing field editor", () => {
     expect(editor.read()).toEqual(before);
   });
 
+  it("rejects a move when command validation changes the selection", () => {
+    const editor = open(fixture());
+    editor.edit({ kind: "add", field: field(100) });
+    editor.edit({ kind: "add", field: field(101, "text", firstSigner, 300) });
+    editor.edit({ kind: "select-field", fieldId: id(100) });
+    const before = editor.read();
+    const move = new Proxy(
+      { kind: "move", x: 25, y: 0 },
+      {
+        getPrototypeOf(target) {
+          editor.edit({ kind: "select-field", fieldId: id(101) });
+          return Reflect.getPrototypeOf(target);
+        },
+      },
+    );
+
+    expect(editor.apply(before.revision, move)).toEqual({
+      success: false,
+      code: "stale_edit",
+    });
+    const after = editor.read();
+    expect(after.revision).not.toBe(before.revision);
+    expect(after.selectedFieldId).toBe(id(101));
+    expect(after.draft).toEqual(before.draft);
+  });
+
   it("bounds the live field count and undo history", () => {
     const draft = fixture();
     draft.plan.fields = Array.from(
