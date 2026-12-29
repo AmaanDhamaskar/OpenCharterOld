@@ -70,12 +70,16 @@ describe("guest command admission", () => {
     "checks the fixed %s command and returns only its classification",
     (command) => {
       const { boundary } = startFixture();
-      const headers = {
+      const tabProof = "gt1." + secret;
+      const headersWithoutTab = {
         host: [authority],
         origin: [origin],
         "x-opencharter-csrf": ["gc1." + secret],
-        "x-opencharter-guest-tab": ["gt1." + secret],
         "sec-fetch-site": ["same-origin"],
+      };
+      const headers = {
+        ...headersWithoutTab,
+        "x-opencharter-guest-tab": [tabProof],
       };
       const observation = {
         method: "POST",
@@ -85,6 +89,33 @@ describe("guest command admission", () => {
         headers,
       };
       expect(boundary.admitGuestCommand(observation, now)).toEqual({ command });
+
+      const invalidTabHeaders = {
+        absent: headersWithoutTab,
+        duplicate: {
+          ...headers,
+          "x-opencharter-guest-tab": [tabProof, tabProof],
+        },
+        wrongPrefix: {
+          ...headers,
+          "x-opencharter-guest-tab": ["gc1." + secret],
+        },
+        noncanonical: {
+          ...headers,
+          // A canonical 32-byte base64url value cannot end in "_".
+          "x-opencharter-guest-tab": [tabProof.slice(0, -1) + "_"],
+        },
+      };
+      for (const [variant, invalidHeaders] of Object.entries(invalidTabHeaders)) {
+        expect(
+          boundary.admitGuestCommand(
+            { ...observation, headers: invalidHeaders },
+            now,
+          ),
+          variant,
+        ).toBeUndefined();
+      }
+
       expect(
         boundary.admitGuestCommand(
           { ...observation, headers: { ...headers, origin: ["null"] } },
