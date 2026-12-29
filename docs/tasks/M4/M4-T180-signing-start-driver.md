@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T180-signing-start-driver |
 | Base | milestone/M4 |
 | Depends on | T113, T123, T156, T167, T179 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Run the exact T167 confirmation path on the pinned driver before live role qualification.
+
+- in_progress — Run the T167 start operation over T123 with real driver framing and independent T113 commit evidence.
