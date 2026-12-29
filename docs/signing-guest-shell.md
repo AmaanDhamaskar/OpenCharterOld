@@ -47,17 +47,41 @@ invitation body with the T167 tab and redeem proofs. The browser releases
 its invitation reference at redeem dispatch. The pending HttpOnly cookie
 travels under the browser's cookie rules.
 
-A single 15-second deadline bounds the two requests. The document accepts
-bounded, strict UTF-8 compact JSON from the original requests only. It checks
-the closed T167 start shape, proof spellings and distinct commands. A
-successful initial redeem reply for future integration uses the T155
-code-entry tab shape with the same flow, a challenge and fresh verify,
-resend, continue and logout proofs. This is the expected browser projection
-for qualification. The shell discards it after validation and shows that
-the verification request was accepted. Delivery and code arrival are
-separate. Failures show the same generic message and the document does not
-retry. Teardown aborts the request signal and ignores late responses. A
-committed binding or issuance still follows its server-side lifecycle.
+## Interrupted redemption
+
+The initial start and redeem share a 15-second request budget. A valid
+[T176](tasks/M4/M4-T176-signing-redeem-issuance.md) response installs the
+exact T155 code-entry bundle in the initiating document. The shell accepts
+only the fixed JSON media type and bounded, strict UTF-8 compact JSON on
+the same-origin request that produced it. It checks the exact flow, UUIDv4
+challenge, and four distinct canonical verify, resend, continue and logout
+proofs that differ from the source commands. The signer and viewer landing
+families stay bound to their own document and start request. The worker
+authenticates the invitation and determines its scope.
+
+If the redeem reply is interrupted or times out, the shell announces the
+interruption and focuses a new **Continue** button for each offer. A fresh
+trusted activation sends only the [T166 continuation](signing-browser-requests.md#private-pending-command-handoff).
+Mouse and touch presses must begin on the enabled button. Enter auto-repeat
+and a Space release from an earlier press leave the offer idle. The button
+also accepts trusted native activation without a pointer. The request
+reuses the original flow, tab proof and source continue proof with a null
+source challenge. Sequences start at one and increase with each attempt. The
+shell allows up to three explicit continuation attempts, each with at most
+15 seconds. The action and proof state expire 60 seconds after the initial
+activation or at the earlier shell expiry. The shell sets its monotonic
+deadline when the document starts. Later wall-clock samples can only
+shorten that deadline. Worker deadlines can end eligibility sooner.
+
+While waiting for a reply, the shell disables the action. It discards late
+and superseded responses, including the original redemption reply after
+its request ends. A complete invalid response ends the flow with the
+generic message. The exact reply on the newest pending request replaces
+the source commands in one step and preserves the original tab proof.
+The shell announces acceptance once it installs that bundle. Delivery and
+code arrival remain separate. Teardown aborts the pending work, clears the
+in-memory proof references and disables the action on navigation,
+visibility loss or history restoration.
 
 ## Qualification and remaining gates
 
@@ -65,20 +89,25 @@ The browser checks intercept every request in a dedicated context using a
 reserved synthetic HTTPS origin. They exercise both landing paths, browser
 history, keyboard, touch, exact request spelling, cookie transport, loss and
 cancellation. The Chromium history check requires a persisted `pageshow`
-on the original document. The navigation checks leave while each broker
-reply is held and verify both the abort signal and request cancellation.
-The tests retain only data-free assertions and disable the snapshot, trace,
-screenshot and video capture paths. Run with transport debugging off.
+on the original document. The continuation checks exercise repeated loss,
+out-of-order replies, simultaneous flow cookies, held keyboard and pointer
+presses across successive offers, trusted activation without a pointer,
+clock rollback and teardown. The synthetic browser fixture checks that the winning bundle
+and original tab proof remain in memory after acceptance and that the source
+continuation has been released. The tests retain only data-free assertions
+and disable the snapshot, trace, screenshot and video capture paths. Run
+with transport debugging off.
 
-The shell ends at the private redemption boundary. Code-entry rendering,
-explicit continuation after loss, verification, resend, logout and protected
-document operations require their own qualified browser flows. Before
-deployment, qualify authenticated ingress and single-dispatch worker
-transport, database commit evidence, the response projection and cookie
-handling on each supported hosting profile, and the isolated mailbox
-journey. Prove the guest scope is free of controlling service workers, and
-turn off credential-bearing capture at the browser, proxy, broker and
-worker. See the [T120 qualification plan](signing-browser-requests.md#qualification-plan).
+The shell stages the accepted code-entry proofs in memory. Code input,
+verification, resend, logout and protected document operations require
+their own qualified browser flows. Before deployment, qualify authenticated
+ingress, same-exchange single-dispatch worker transport, and the continuation
+transaction's committed correlation, sequence and proof rotation. Verify the
+response projection and cookie handling on each supported hosting profile
+and exercise the isolated mailbox journey. Prove the guest scope is free of
+controlling service workers, and turn off credential-bearing capture at the
+browser, proxy, broker and worker. See the
+[T120 qualification plan](signing-browser-requests.md#qualification-plan).
 
 This change uses existing platform APIs and Zod. The local assets follow
 [OpenCharter's design roles](DESIGN.md#2-tokens). The repository's
