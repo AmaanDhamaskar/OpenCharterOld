@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #571 at 0121e41. Hosted run 52507863098 passed. Independent review assigned. Round 2 checks held Enter, expiry and retained tab proofs. CMS 52507864586 passed.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #571. Require a new pointer press and prove continuation-specific teardown.
+
+- changes_requested — Fix 2 assigned at 0121e41. Bind each offer to fresh activation across input modes and check its own cancellation on navigation.
