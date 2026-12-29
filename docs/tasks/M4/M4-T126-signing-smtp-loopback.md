@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T126-signing-smtp-loopback |
 | Base | milestone/M4 |
 | Depends on | T98, T119, T125, T153 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #552. Exercise reply ordering during an incomplete write and detect partial input at shutdown.
 
 - changes_requested — Fix 1 assigned at dc4258b. Prove denial in the armed observation window and check for partial SMTP commands on the disposable peer.
+
+- in_review — PR #552 at 61dc594. Hosted run 52414197666 passed. Independent review assigned. Round 2 checks the reply that begins during AUTH and partial inputs on closure.
