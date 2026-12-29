@@ -54,12 +54,24 @@ class NativeProjection
         ProjectionScope const& scope,
         NativeLayout::Cancelled const& cancelled) noexcept;
 
+    std::string_view source() const { return native_->source_; }
+    ProjectionBudget const& remaining() const { return remaining_; }
     LayoutExpectations const& layout() const { return layout_; }
     ProjectedValue const& trailer() const { return trailer_; }
     std::vector<ProjectedValue> const& values() const { return values_; }
 
   private:
+    friend class NativeFrame;
+
     NativeProjection() = default;
+    static std::unique_ptr<NativeProjection> read(
+        std::string_view projection,
+        ProjectionScope const& scope,
+        NativeLayout::Cancelled const& cancelled);
+    void open_native(
+        std::string source, ProjectionScope const& scope, NativeLayout::Cancelled const& cancelled);
+
+    ProjectionBudget remaining_{};
     LayoutExpectations layout_{};
     ProjectedValue trailer_{};
     std::vector<ProjectedValue> values_;

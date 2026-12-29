@@ -13,6 +13,7 @@ on:
       - 'apps/worker/src/signing/pdf_qpdf_native_*'
       - 'apps/worker/src/signing/pdf_standard_renderer.py'
       - 'packages/signing/src/pdf/inspector-*.ts'
+      - 'packages/signing/src/pdf/source-admission*.ts'
       - 'docs/signing-inspector-handoff.md'
       - 'scripts/signing/pdf_renderer*'
       - 'scripts/signing/pdf_qpdf_native_*'
@@ -37,6 +38,7 @@ on:
       - 'apps/worker/src/signing/pdf_qpdf_native_*'
       - 'apps/worker/src/signing/pdf_standard_renderer.py'
       - 'packages/signing/src/pdf/inspector-*.ts'
+      - 'packages/signing/src/pdf/source-admission*.ts'
       - 'docs/signing-inspector-handoff.md'
       - 'scripts/signing/pdf_renderer*'
       - 'scripts/signing/pdf_qpdf_native_*'
@@ -113,5 +115,6 @@ jobs:
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
           env -i PATH=/usr/bin:/bin "$CPYTHON" -IB scripts/signing/pdf_qpdf_native_tests.py
-          exec env -i PATH=/usr/bin:/bin "$CPYTHON" -IB scripts/signing/pdf_qpdf_native_qualification.py \
+          exec env -i PATH=/usr/bin:/bin PDF_QPDF_FIXTURE_NODE="$(command -v node)" \
+            "$CPYTHON" -IBS scripts/signing/pdf_qpdf_native_qualification.py \
             --work-parent "$RUNNER_TEMP" --expected-architecture "$ARCHITECTURE"

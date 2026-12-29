@@ -16,12 +16,13 @@
 #include "native_objects.hh"
 
 bool check_native_layout();
+bool check_native_frame();
 
 namespace {
 constexpr std::string_view version = "12.4.4";
 static_assert(QPDF_VERSION == version);
 
-enum class Failure { identity, objects, xref, structure, stream, syntax, warning, recovery, layout };
+enum class Failure { identity, objects, xref, structure, stream, syntax, warning, recovery, layout, frame };
 
 void require(bool condition, Failure failure)
 {
@@ -251,6 +252,7 @@ char const* message(Failure failure)
     case Failure::warning: return "warning control";
     case Failure::recovery: return "recovery control";
     case Failure::layout: return "layout agreement";
+    case Failure::frame: return "admitted frame binding";
     }
     return "unexpected error";
 }
@@ -265,7 +267,9 @@ int main(int argc, char** argv)
         check_identity(control == "wrong-version");
         check_api(control == "wrong-offset", std::make_shared<PrivateLog>());
         require(check_native_layout(), Failure::layout);
+        require(check_native_frame(), Failure::frame);
         std::puts("Native qpdf 12.4.4 public API and layout agreement controls passed.");
+        std::puts("Native admitted frame binding and T99 parity controls passed.");
         return 0;
     } catch (Failure failure) {
         std::fprintf(stderr, "Native qpdf probe failed (%s).\n", message(failure));

@@ -4,6 +4,7 @@
 #include <qpdf/QPDFLogger.hh>
 
 #include <algorithm>
+#include <utility>
 
 namespace opencharter::signing {
 namespace {
@@ -472,8 +473,8 @@ class NativeLayout::PrivateLog: public Pipeline
     bool wrote = false;
 };
 
-NativeLayout::NativeLayout(std::string_view source):
-    source_(source),
+NativeLayout::NativeLayout(std::string source):
+    source_(std::move(source)),
     diagnostics_(std::make_shared<PrivateLog>()),
     save_(std::make_shared<PrivateLog>()),
     logger_(QPDFLogger::create())
@@ -528,18 +529,27 @@ std::unique_ptr<NativeLayout> NativeLayout::open(
         require(
             !cancelled() && source.size() > 8 && source.size() == expected.source_size &&
             source.size() <= std::min(scope.remaining_source_bytes, max_source));
-        require(QPDF::QPDFVersion() == qpdf_version);
-        check_layout(source, expected, scope, cancelled);
-        require(!cancelled());
-        auto result = std::unique_ptr<NativeLayout>(new NativeLayout(source));
-        require(!cancelled());
-        result->pdf_.processMemoryFile("private", result->source_.data(), result->source_.size());
-        result->compare(expected, cancelled);
-        result->check_clean(cancelled);
-        return result;
+        return open_owned(std::string(source), expected, scope, cancelled);
     } catch (...) {
         return nullptr;
     }
+}
+
+std::unique_ptr<NativeLayout> NativeLayout::open_owned(
+    std::string source,
+    LayoutExpectations const& expected,
+    LayoutScope const& scope,
+    Cancelled const& cancelled)
+{
+    require(QPDF::QPDFVersion() == qpdf_version);
+    check_layout(source, expected, scope, cancelled);
+    require(!cancelled());
+    auto result = std::unique_ptr<NativeLayout>(new NativeLayout(std::move(source)));
+    require(!cancelled());
+    result->pdf_.processMemoryFile("private", result->source_.data(), result->source_.size());
+    result->compare(expected, cancelled);
+    result->check_clean(cancelled);
+    return result;
 }
 
 } // namespace opencharter::signing

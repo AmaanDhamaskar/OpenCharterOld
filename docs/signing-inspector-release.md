@@ -137,11 +137,14 @@ filesystem. Preserve T82's existing negative preflight independently.
 linkage in both existing native inspector jobs. Run the same check outside
 the repository scratch tree on an unprivileged Ubuntu 24.04 glibc runner with
 the pinned T73 CPython, GCC 13, Docker, curl/libcurl 8.4 or newer, binutils,
-unzip and dpkg-deb. Select `x86_64` or `aarch64` for the actual host.
+unzip and dpkg-deb. Install the frozen signing dependencies and use the
+pinned Node 24.23.0 executable for synthetic T61 admission and T94 encoding.
+Select `x86_64` or `aarch64` for the actual host.
 
 ~~~sh
-env -i PATH=/usr/bin:/bin /absolute/path/to/python3.14 -IB \
-  scripts/signing/pdf_qpdf_native_qualification.py \
+pnpm --filter @opencharter/signing install --frozen-lockfile
+env -i PATH=/usr/bin:/bin PDF_QPDF_FIXTURE_NODE=/absolute/path/to/node \
+  /absolute/path/to/python3.14 -IBS scripts/signing/pdf_qpdf_native_qualification.py \
   --work-parent /tmp --expected-architecture x86_64
 ~~~
 
@@ -254,11 +257,11 @@ mismatches, open-time and lazy warnings, cancellation and source limits. The
 separate T138 drift, isolation and cleanup controls and T82 staging denials
 still run in both lanes.
 
-The private handoff must still bind the preflight to the same authenticated
-slot and immutable source for each document. Direct values, bounded tree and
-resource traversal, geometry, raw and decoded stream agreement, content syntax
-and warning equivalence, and the T114 renderer checks still need
-qualification. A layout result grants no PDF acceptance or release authority.
+The T158 qualification below covers the original native values. T164 binds
+layout and value expectations to the exact source in the slot's T94 frame.
+The authenticated service handoff, bounded tree and resource traversal,
+geometry, raw and decoded stream agreement, content syntax and warning
+equivalence, and the T114 renderer checks still need qualification.
 
 ### Serialized value projection
 
@@ -387,6 +390,45 @@ AGPL-3.0-or-later and uses the existing configuration, command and dependency
 licence inventory. Authenticated descriptor handoff, page and resource
 agreement, raw and decoded stream checks, content syntax, renderer evidence
 and release qualification still apply.
+
+### Native admitted frame binding
+
+[T164](tasks/M4/M4-T164-signing-qpdf-frame.md) reads one complete version 1
+[T94 frame](signing-inspector-handoff.md#version-1) in private memory. The
+job supplies the expected ordinal, document count, source length, SHA-256
+digest and remaining T99 and T157 budgets. The reader verifies the canonical
+header, exact section boundaries, complete ordered identities, byte names,
+roles, references, page geometry and all measurable T99 limits. It debits
+document and set balances with checked subtraction. Repeated contents and
+resource aliases are charged for each occurrence. The two name namespaces
+stay separate and shadowed image streams stay in the stream table.
+
+The adapter decodes the full T157 projection and checks root, ordered
+objects and the identity and raw length of every stream against the frame
+before opening qpdf. It hashes an owned copy of the exact source section
+against the trusted digest that both inputs claim. The same bytes move to the
+T146 parser and stay owned with the original tree, T158 values and frame
+facts. Successful opens expose the remaining frame and projection budgets to
+the private caller. A mismatch, exhaustion or cancellation returns the
+existing data-free failure. Discard partial set results on failure and
+release each slot before opening the next.
+
+Both native lanes generate the two T61 to T94 synthetic slots with pinned
+Node, use the pinned site-free Python interpreter for T99, T139 and T149,
+and run the C++17 binding controls in the existing T138 sandbox. The controls
+check exact parity with T99 across every decoded field and all frame budget
+balances, including binary names, inherited aliases, repeated contents and
+an unmapped image. They also check corrupt records, source changes, crossed
+slots and projection claims, missing and trailing data, budget shortfalls
+and cancellation. The separate T75 baseline and the T82 staging denials
+continue to run on both architectures.
+
+The frame remains a collection of expected facts. Native page, resource,
+raw and decoded stream and content interpretation, T114 renderer evidence,
+authenticated service handoff and release qualification remain required.
+The binding is AGPL-3.0-or-later and uses the existing qpdf build and licence
+inventory. `PDF_QPDF_FIXTURE_NODE` selects the pinned fixture generator
+solely for qualification.
 
 ## Agreement on the exact input
 
