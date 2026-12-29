@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T123-signing-session-profile |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T101, T109, T113 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #553 at fe631cb. Hosted run 52420894427 passed. Independent review assigned. Round 3 checks all four PostgreSQL profile packets and fragmented responses.
 
 - in_review — APPROVE. Hosted run 52420894427 passed. Round 3 approved. Synthetic private binds require complete response validation on the same qualified backend.
+
+- done — PR #553 squash-merged at 7b77390. Round 3 approved. Synthetic private binds require complete response validation on the same qualified backend.
