@@ -113,7 +113,7 @@ jobs:
         run: |
           env -i PATH=/usr/bin:/bin bash scripts/signing/pdf_renderer_qualification.sh \
             "$CPYTHON" "$ARCHITECTURE" "$RUNNER_TEMP" "$(command -v node)"
-      - name: Qualify the qpdf public C++ API in a private native sandbox
+      - name: Qualify the qpdf public C++ API and stream payloads in a private native sandbox
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         timeout-minutes: 8
         env:

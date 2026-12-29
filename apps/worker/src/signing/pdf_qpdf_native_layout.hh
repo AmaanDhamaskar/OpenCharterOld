@@ -72,6 +72,7 @@ class NativeLayout
     friend class NativeProjection;
     friend class NativePages;
     friend class NativeResources;
+    friend class NativePayloads;
     class PrivateLog;
 
     explicit NativeLayout(std::string source);

@@ -597,11 +597,57 @@ Both native inspector jobs exercise the real T61→T94 and T139→T164 pipeline
 and bounded synthetic controls for inheritance, typed aliases, warnings and
 budget boundaries. The ordered work control accepts two 32,768-unit slots
 whose aliases are all shadowed, then rejects a third at resource agreement.
-CI continues to require the T75 baseline and the T82 staging denial. Raw and
-decoded stream comparison, ordered content occurrences, syntax and warning
-parity, T114 rendering, packaging and deployed sandbox review remain release
-gates. Staging stays disabled. This stage uses the existing qpdf and toolchain
+CI continues to require the T75 baseline and the T82 staging denial. T178
+consumes the resource owner to verify every unique stream. Ordered content
+occurrences, syntax and warning parity, T114 rendering, packaging and
+deployed sandbox review remain release gates. Staging stays disabled. This stage uses the existing qpdf and toolchain
 licences and adds no dependency or configuration.
+
+### Native unique stream payload agreement
+
+[T178](tasks/M4/M4-T178-signing-qpdf-payloads.md) verifies every original
+generation-zero stream claimed by T169, including fully shadowed RGB images.
+The adapter compares the raw qpdf pipeline byte for byte with the T157
+serialized span. Plain streams must also produce those exact decoded bytes.
+For Flate streams, the already loaded zlib checks the T50 header, checksum,
+exact end and output bounds before generalized qpdf decoding. Both decodes
+must yield the same length and full SHA-256 digest as the admitted frame.
+The public qpdf calls use zero encode flags and disabled retry. Generalized
+decoding must report success and attempted filtering. Image measurements
+retain the independently checked dimensions and exact RGB sample count.
+
+The adapter retains only measured metadata with the T169 owner. T164
+reserves the unique stream counts and raw and decoded bytes once. T178 then
+charges one work unit per object, stream setup and logical 1 KiB input
+chunk, one per raw byte and two per decoded byte. Each stream is capped at
+8 MiB raw, 16 MiB decoded, 40 Mi work units and 32,768 decoder output
+chunks. Each document is capped at 2,048 streams, 8 MiB raw, 32 MiB decoded
+and 80 Mi work units, subject to the smaller remaining T61 set balance.
+The next slot uses the updated set balance, with the T169 resource work and
+the T164 occurrence reservations already applied. The adapter checks
+cancellation and private warnings throughout and discards the owner on
+any disagreement. The T138 sandbox bounds synchronous native work.
+
+The probe compiles with the runner's `zlib1g-dev` headers. It checks the
+installed development and runtime packages against their package file
+inventories and matching architecture and source revision, records header
+and runtime digests, and verifies the compiler's resolved headers. Both
+qpdf and the probe use the same mapped `libz.so.1` from the existing native
+closure. The probe requires the compiled and loaded zlib versions to agree.
+The adapter and tests carry AGPL-3.0-or-later. The existing runtime zlib
+carries the Zlib licence and the package notices govern the included files.
+There is no new runtime dependency or setting.
+[Zlib streaming API and licence](https://github.com/madler/zlib/blob/v1.3.1/zlib.h) ·
+[Qpdf stream API](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFObjectHandle.hh#L1015-L1040)
+
+Both native jobs exercise the actual T61→T94 and T139→T164 path and fixed
+controls for empty and mixed streams, shadowed images, crossed evidence,
+exact bounds, ordered set overflow, cancellation, failed pipes and late
+warnings. T75 and T82 continue to run independently. T170 will compare
+each ordered content occurrence and charge repeated decoded bytes and
+separators before the syntax gate. Warning parity, T114 renderer agreement,
+package qualification and the deployed sandbox remain release requirements.
+Staging stays disabled.
 
 ## Independent alternative
 

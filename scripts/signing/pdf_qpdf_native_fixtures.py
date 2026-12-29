@@ -419,7 +419,7 @@ def stage_admitted_frames(destination, node, work):
     destination.write_text("\n".join(controls), encoding="ascii")
 
 
-def page_frame(bodies, pages, *, streams=(), bindings=None, ordinal=0, document_count=1):
+def page_frame(bodies, pages, *, streams=(), bindings=None, contents=None, ordinal=0, document_count=1):
     """Build independent synthetic claims and run the actual T139 and T149 readers."""
     source = bytearray(b"%PDF-1.4\n")
     offsets = ["0000000000 65535 f "]
@@ -431,6 +431,7 @@ def page_frame(bodies, pages, *, streams=(), bindings=None, ordinal=0, document_
     source.extend("\n".join(lines).encode("ascii"))
     digest = sha256(source).digest()
     bindings = {} if bindings is None else bindings
+    contents = {} if contents is None else contents
     names = sorted({name for fonts, images in bindings.values() for name in fonts.keys() | images.keys()})
     indices = {name: i for i, name in enumerate(names)}
     facts = bytearray(_PREFIX.pack(
@@ -444,9 +445,12 @@ def page_frame(bodies, pages, *, streams=(), bindings=None, ordinal=0, document_
         facts.extend(_STREAM.pack(*record))
     for number, media, crop, visible, rotation, width, height in pages:
         fonts, images = bindings.get(number, ({}, {}))
+        ordered = contents.get(number, ())
         facts.extend(_PAGE.pack(
-            number << 16, *media, *crop, *visible, rotation, width, height, 0, len(fonts), len(images),
+            number << 16, *media, *crop, *visible, rotation, width, height, len(ordered), len(fonts), len(images),
         ))
+        for identity in ordered:
+            facts.extend(_ID.pack(identity << 16))
         for name, (identity, font) in sorted(fonts.items()):
             facts.extend(_FONT.pack(indices[name], identity << 16, font))
         for name, identity in sorted(images.items()):

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "pdf_qpdf_native_resources.hh"
+#include "pdf_qpdf_native_payloads.hh"
 
 #include <algorithm>
 #include <tuple>
@@ -42,6 +42,7 @@ struct ResourceControl
 };
 
 #include "native_resource_fixtures.hh"
+#include "native_payload_fixtures.hh"
 
 constexpr std::size_t mib = 1024 * 1024;
 constexpr ProjectionBudget set_projection{32 * mib, 36 * mib, 30'000, 4096, 16 * mib, 200'000};
@@ -443,7 +444,159 @@ bool cancels_resource_agreement()
     return true;
 }
 
+std::unique_ptr<NativeResources> open_resources(
+    FrameFixture const& fixture, FrameBudget budget = {}, ProjectionBudget projection = set_projection)
+{
+    auto frame = NativeFrame::open(fixture.wire, fixture.projection, scope_for(fixture, budget, projection), live);
+    return NativeResources::check(NativePages::check(std::move(frame), live), live);
+}
+
+std::size_t stream_work(FrameFixture const& fixture)
+{
+    auto work = fixture.expected.objects.size();
+    for (auto const& stream : fixture.expected.streams) {
+        work += 1 + stream.raw_length + (stream.raw_length + 1023) / 1024 + 2 * stream.decoded_length;
+    }
+    return work;
+}
+
+bool compare_payload_controls()
+{
+    for (auto fixture : {&mixed_payloads, &empty_flate, &valid_payload_claims, &alias_work_limit}) {
+        auto resources = open_resources(*fixture);
+        if (!resources) {
+            return false;
+        }
+        auto entering = resources->remaining();
+        auto result = NativePayloads::check(std::move(resources), live);
+        auto const& claims = fixture->expected.streams;
+        if (!result || !std::equal(
+                result->streams().begin(), result->streams().end(), claims.begin(), claims.end(), same_stream) ||
+            result->remaining().stream_work != entering.stream_work - stream_work(*fixture) ||
+            result->remaining().resource_work != entering.resource_work ||
+            result->remaining().streams != entering.streams ||
+            result->remaining().raw_bytes != entering.raw_bytes ||
+            result->remaining().decoded_bytes != entering.decoded_bytes ||
+            result->remaining().content_bytes != entering.content_bytes ||
+            result->remaining().image_pixels != entering.image_pixels) {
+            return false;
+        }
+    }
+    for (auto fixture : {
+            &changed_serialized_data, &changed_digest_tail, &crossed_payload_claims, &changed_shadowed_digest,
+            &flate_missing_frame, &flate_bad_header, &flate_smaller_history, &flate_preset_dictionary,
+            &flate_bad_checksum, &flate_truncated, &flate_trailing, &flate_second_member, &flate_trailing_chunk,
+            &flate_output_excess, &flate_output_short, &decoded_stream_overflow,
+        }) {
+        auto resources = open_resources(*fixture);
+        if (!resources || NativePayloads::check(std::move(resources), live)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool compare_ordered_admitted_payloads()
+{
+    FrameBudget exact;
+    exact.stream_work = stream_work(slot_0) + stream_work(slot_1);
+    auto first = NativePayloads::check(open_resources(slot_0, exact), live);
+    if (!first || first->streams().size() != 3 || first->remaining().stream_work != stream_work(slot_1)) {
+        return false;
+    }
+    auto remaining = first->remaining();
+    auto projection = first->resources().pages().frame().projection().remaining();
+    first.reset();
+    auto second = NativePayloads::check(open_resources(slot_1, remaining, projection), live);
+    if (!second || second->streams().size() != 1 || second->remaining().stream_work != 0 ||
+        second->resources().images().count(4) != 1) {
+        return false;
+    }
+    second.reset();
+    --remaining.stream_work;
+    auto final = open_resources(slot_1, remaining, projection);
+    return final && !NativePayloads::check(std::move(final), live);
+}
+
+bool compare_ordered_decoded_limits()
+{
+    // The real T50 byte ceilings admit two 16 MiB streams per document and
+    // 64 MiB across both slots. The next valid standalone slot is denied.
+    FrameBudget budget;
+    auto projection = set_projection;
+    for (auto fixture : {&decoded_limit_slot_0, &decoded_limit_slot_1}) {
+        auto result = NativePayloads::check(open_resources(*fixture, budget, projection), live);
+        if (!result || result->streams().size() != 2 || result->streams()[0].decoded_length != 16 * mib ||
+            result->streams()[1].decoded_length != 16 * mib ||
+            result->remaining().decoded_bytes != budget.decoded_bytes - 32 * mib) {
+            return false;
+        }
+        budget = result->remaining();
+        projection = result->resources().pages().frame().projection().remaining();
+    }
+    return budget.decoded_bytes == 0 && !open_resources(decoded_limit_slot_2, budget, projection);
+}
+
+enum class PipeControl { raw_mismatch, decoded_mismatch, failure, late_warning };
+
+bool denies_pipeline_disagreement()
+{
+    for (auto control : {
+            PipeControl::raw_mismatch, PipeControl::decoded_mismatch, PipeControl::failure, PipeControl::late_warning,
+        }) {
+        auto resources = open_resources(mixed_payloads);
+        if (!resources) {
+            return false;
+        }
+        auto root = resources->pages().nodes().front().object;
+        auto stream = root.getOwningQPDF()->getObject(4, 0);
+        unsigned calls = 0;
+        bool flags = true;
+        // Instrument only the private synthetic owner after T169. The valid
+        // frame and serialized source remain in place for the independent check.
+        stream.replaceStreamData([&](Pipeline* pipe, bool suppress, bool retry) {
+            flags = flags && !suppress && !retry;
+            ++calls;
+            bool wrong = control == PipeControl::raw_mismatch ||
+                (control == PipeControl::decoded_mismatch && calls == 2);
+            auto bytes = wrong ? "q\nq\n" : "q\nQ\n";
+            pipe->write(reinterpret_cast<unsigned char const*>(bytes), 4);
+            pipe->finish();
+            if (control == PipeControl::late_warning && calls == 2) {
+                root.getKey("/Type").getIntValue();
+            }
+            return control != PipeControl::failure || calls == 1;
+        }, {}, {});
+        if (NativePayloads::check(std::move(resources), live) || !flags ||
+            calls != (control == PipeControl::raw_mismatch ? 1U : 2U)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool cancels_payload_agreement()
+{
+    std::size_t checkpoints = 0;
+    if (!NativePayloads::check(open_resources(mixed_payloads), [&] { ++checkpoints; return false; })) {
+        return false;
+    }
+    for (auto cut : {std::size_t{1}, checkpoints / 4, checkpoints / 2, checkpoints}) {
+        std::size_t calls = 0;
+        if (NativePayloads::check(open_resources(mixed_payloads), [&] { return ++calls >= cut; }) || calls != cut) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
+
+bool check_native_payloads()
+{
+    return compare_payload_controls() && compare_ordered_admitted_payloads() &&
+        compare_ordered_decoded_limits() && denies_pipeline_disagreement() && cancels_payload_agreement();
+}
 
 bool check_native_resources()
 {

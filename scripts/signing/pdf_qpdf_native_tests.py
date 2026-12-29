@@ -13,7 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pdf_inspector_qualification import QualificationFailure
 from pdf_qpdf_native_qualification import (
-    APPIMAGE_MEMBERS, APPIMAGE_MOUNTS, QPDF_LINK, QPDF_TARGET, read_appimage_members,
+    APPIMAGE_MEMBERS, APPIMAGE_MOUNTS, QPDF_LINK, QPDF_TARGET, docker_check, read_appimage_members,
 )
 import pdf_qpdf_native_sandbox as runtime
 
@@ -53,6 +53,26 @@ class DockerClientTests(unittest.TestCase):
                 Path(directory), "Synthetic control failed.", seconds=3, capture=True,
             )
         self.assertEqual(output, b"2 256MiB " + str(runtime.CLIENT_ADDRESS_SPACE // 1024).encode() + b"\n")
+
+
+class ProbeDiagnosticTests(unittest.TestCase):
+    def test_preserves_fixed_labels_and_denies_other_diagnostics(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            sandbox = runtime.Sandbox(work)
+            output = work / "runtime.log"
+            with patch.object(sandbox, "execute", return_value=1):
+                for label in (b"original resource agreement", b"unique stream payload agreement"):
+                    diagnostic = b"Native qpdf probe failed (" + label + b").\n"
+                    output.write_bytes(diagnostic)
+                    with self.assertRaises(QualificationFailure) as failure:
+                        docker_check(sandbox, "API", (0, b""))
+                    self.assertEqual(str(failure.exception), diagnostic.decode().strip())
+
+                output.write_bytes(b"Native qpdf probe failed (original resource agreement).\nsynthetic detail\n")
+                with self.assertRaises(QualificationFailure) as failure:
+                    docker_check(sandbox, "API", (0, b""))
+                self.assertEqual(str(failure.exception), "Native qpdf API control failed.")
 
 
 class SandboxCleanupTests(unittest.TestCase):
