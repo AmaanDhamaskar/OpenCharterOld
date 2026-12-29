@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at b3847ce. Match all installed proofs before one-use release and prove rejection consumes a detached holder for the same session.
 
 - in_review — PR #578 at 75a8fec. Hosted run 52548796372 passed. Independent review assigned. Round 2 checks release against all three committed verifiers.
+
+- in_review — APPROVE. Round 2 on PR #578. Round 2 approved. One-use release verifies all three proofs against the independently committed session projection.
