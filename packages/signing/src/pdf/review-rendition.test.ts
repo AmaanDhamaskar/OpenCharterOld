@@ -674,12 +674,13 @@ describe.each([
             const { width, height } = request.page;
             return {
               request,
-              observed: request.page,
+              observed: { ...request.page },
               rgba: new Uint8Array(4 * width * height).fill(255),
             };
           },
         },
       });
+      assert(marked.success, marked.success ? undefined : marked.code);
       expect(marked).toMatchObject({
         success: true,
         mode,
