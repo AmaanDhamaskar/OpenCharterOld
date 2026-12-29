@@ -105,7 +105,8 @@ coordinates with the durable copy and calls T156 once. T156 still controls
 company-first locking, fresh database time, duplicate and capacity denials,
 and the exact row written. Both layers keep fixed diagnostics for invalid
 frames, contention, isolation, duplicate identity and capacity. The helper
-has no application execute grant.
+has no application execute grant. Dollar-quoted origin patterns preserve
+backslashes with `standard_conforming_strings` set to either `on` or `off`.
 
 Before enabling any caller, T88 still requires an execute-only guest login
 and a narrowly scoped, non-bypass executor under forced RLS. The fixed

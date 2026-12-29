@@ -367,6 +367,11 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
   sql signing_guest_start_frame_bounds <supabase/tests/isolated/signing_guest_start_frame.sql >/dev/null 2>&1 ||
     fail 'The disposable guest start frame boundary fixture failed.'
   echo 'Guest start frame verified the 1563-byte T156 handoff and 1564-byte denial in a rolled-back Repeatable Read transaction.'
+  # Use a fresh backend so the helper first compiles with this setting off.
+  sql signing_guest_start_frame_bounds_strings_off -c 'set standard_conforming_strings = off' -f - \
+    <supabase/tests/isolated/signing_guest_start_frame.sql >/dev/null 2>&1 ||
+    fail 'The disposable guest start frame boundary fixture failed with standard_conforming_strings off.'
+  echo 'Guest start frame boundary checks passed in a fresh rollback-only session with standard_conforming_strings off.'
   echo 'Guest redemption, first code work and flow assignment verified both invitation families, rollback and prior commits.'
   echo 'Pending start projection verified exact signer and viewer hints, scoped denials, expiry and retirement.'
   source scripts/db/signing_guest_redemption_race_cases.sh

@@ -6,7 +6,7 @@ language plpgsql
 volatile
 security invoker
 set search_path = pg_catalog, pg_temp
-as $$
+as $guest_start_frame$
 declare
   fields pg_catalog.text[] collate pg_catalog."C";
   origin_parts pg_catalog.text[] collate pg_catalog."C";
@@ -51,11 +51,11 @@ begin
 
   -- The T155 worker validates the configured WHATWG origin. Here require
   -- its ASCII HTTPS representation with host and canonical optional port.
-  if pg_catalog.octet_length(fields[3]) > 512 or fields[3] !~ '^https://[!-~]+$' then
+  if pg_catalog.octet_length(fields[3]) > 512 or fields[3] !~ $origin$^https://[!-~]+$$origin$ then
     raise check_violation;
   end if;
   origin_parts := pg_catalog.regexp_match(fields[3],
-    '^https://(\[[0-9a-f:]+\]|[^#%/:<>?@\[\]^\|]+)(:([1-9][0-9]{0,4}|0))?$');
+    $origin$^https://(\[[0-9a-f:]+\]|[^#%/:<>?@\[\]^\|]+)(:([1-9][0-9]{0,4}|0))?$$origin$);
   origin_host := origin_parts[1];
   origin_port := origin_parts[3];
   if origin_host is null or origin_host <> pg_catalog.lower(origin_host)
@@ -71,7 +71,7 @@ begin
     end if;
     rendered_host := pg_catalog.host(ipv6);
     -- PostgreSQL can render a dotted IPv4 tail where WHATWG uses two hextets.
-    dotted_tail := pg_catalog.regexp_match(rendered_host, '^(.*:)([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)$');
+    dotted_tail := pg_catalog.regexp_match(rendered_host, $origin$^(.*:)([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)$$origin$);
     if dotted_tail is not null then
       rendered_host := dotted_tail[1] ||
         pg_catalog.to_hex(256 * dotted_tail[2]::pg_catalog.int4 + dotted_tail[3]::pg_catalog.int4) || ':' ||
@@ -80,8 +80,8 @@ begin
     if origin_host <> '[' || rendered_host || ']' then
       raise check_violation;
     end if;
-  elsif origin_host ~ '(^|\.)([0-9]+|0x[0-9a-f]*)\.?$' then
-    if origin_host !~ '^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$' then
+  elsif origin_host ~ $origin$(^|\.)([0-9]+|0x[0-9a-f]*)\.?$$origin$ then
+    if origin_host !~ $origin$^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$$origin$ then
       raise check_violation;
     end if;
     perform origin_host::pg_catalog.inet;
@@ -138,7 +138,7 @@ exception
   when assert_failure or others then
     raise exception 'Invalid signing guest start' using errcode = '23514';
 end;
-$$;
+$guest_start_frame$;
 
 revoke all on function opencharter_private.create_signing_guest_start_frame(pg_catalog.bytea)
   from public, anon, authenticated, service_role, authenticator;
