@@ -202,16 +202,21 @@ function paintText({ bytes, rowBytes }: Stencil, value: string) {
 }
 
 /** Build one exact private projection for a trusted current signer assignment. */
-export function buildSigningMarkStencils(request: MarkRequest) {
-  return buildCheckedSigningMarkStencils(request, "normalized-or-sealed");
+export function buildSigningMarkStencils(
+  request: MarkRequest,
+  preflight?: Preflight,
+) {
+  return buildStencils(request, "normalized-or-sealed", preflight);
 }
 
-export function buildStandardReopenedSigningMarkStencils(request: MarkRequest) {
-  return buildCheckedSigningMarkStencils(request, "standard");
+export function buildStandardReopenedSigningMarkStencils(
+  request: MarkRequest,
+  preflight?: Preflight,
+) {
+  return buildStencils(request, "standard", preflight);
 }
 
-/** Apply drawing budgets before allocating any of the stencil buffers. */
-export function buildCheckedSigningMarkStencils(
+function buildStencils(
   {
     normalized,
     review,

@@ -11,7 +11,10 @@ import {
   hasSigningFieldClearance,
   type RenderUnmarkedSigningPage,
 } from "./signing-field-clearance.ts";
-import { buildCheckedSigningMarkStencils } from "./signing-mark-stencils.ts";
+import {
+  buildSigningMarkStencils,
+  buildStandardReopenedSigningMarkStencils,
+} from "./signing-mark-stencils.ts";
 import { pdfSourceOperatorLimits } from "./source-operators.ts";
 import { pdfStreamLimits } from "./streams.ts";
 
@@ -21,12 +24,10 @@ type Draft = Extract<
   ReturnType<typeof validateFieldSubmission>,
   { success: true }
 >["draft"];
-type Preflight = NonNullable<
-  Parameters<typeof buildCheckedSigningMarkStencils>[2]
->;
+type Preflight = NonNullable<Parameters<typeof buildSigningMarkStencils>[1]>;
 type Geometry = Parameters<Preflight>[0][number];
 type Stencils = Extract<
-  ReturnType<typeof buildCheckedSigningMarkStencils>,
+  ReturnType<typeof buildSigningMarkStencils>,
   { success: true }
 >["stencils"];
 
@@ -299,14 +300,17 @@ async function buildDrawing(input: DrawingInput, lane: Lane) {
     if (signal.aborted) return failure("processing_unavailable");
     if (!isCurrent()) return failure("review_mismatch");
     // Use T17's detached, ordered draft for preflight and rasterization.
-    const marks = buildCheckedSigningMarkStencils(
+    const build =
+      lane === "standard"
+        ? buildStandardReopenedSigningMarkStencils
+        : buildSigningMarkStencils;
+    const marks = build(
       {
         ...bound,
         assignment: signer,
         draft: initialDraft,
         maxMaskBytes: limits.data.remainingMaskBytes,
       },
-      lane,
       (geometry) => fitsDrawing(geometry, limits.data),
     );
     if (!marks.success) return marks;
