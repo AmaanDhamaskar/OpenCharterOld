@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T189-signing-verified-flow |
 | Base | milestone/M4 |
 | Depends on | T13, T36, T88, T110, T112, T120, T155, T166, T176 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #578 at 75a8fec. Hosted run 52548796372 passed. Independent review assigned. Round 2 checks release against all three committed verifiers.
 
 - in_review — APPROVE. Round 2 on PR #578. Round 2 approved. One-use release verifies all three proofs against the independently committed session projection.
+
+- done — PR #578 squash-merged at a6f5d8a. Round 2 approved. One-use release verifies all three proofs against the independently committed session projection.
