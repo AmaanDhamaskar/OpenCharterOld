@@ -6,6 +6,7 @@ import {
   makeInvitation,
   openLanding,
   origin,
+  syntheticCode,
   unavailable,
 } from "./signing-guest-shell.fixture.ts";
 
@@ -31,6 +32,10 @@ test.afterAll(() => {
 
 const interrupted = "The reply was interrupted. You can continue this request.";
 const accepted = "Verification request accepted.";
+const checked = "Code verified.";
+const checking = "Checking your code…";
+const retryCode = "Check the code from your message and try again.";
+const invalidCode = "Enter exactly eight digits.";
 const proofMarker = String.raw`g[tc]1\.`;
 
 test("detects synthetic tab and command proof markers", () => {
@@ -109,6 +114,9 @@ test.beforeEach(async ({ page }) => {
         if (target === "/signing/guest/continue") {
           fields.continuationAborted = "yes";
         }
+        if (target === "/signing/guest/verify") {
+          fields.verificationAborted = "yes";
+        }
       });
       return send(target, options);
     };
@@ -142,6 +150,73 @@ async function expectContinuation(page: Page) {
       );
     }),
   ).toBe(true);
+}
+
+function verificationInput(page: Page) {
+  return page.getByRole("textbox", { name: "Verification code" });
+}
+
+async function fillVerification(page: Page, code = syntheticCode) {
+  try {
+    await verificationInput(page).fill(code);
+  } catch {
+    throw new Error("Synthetic code entry failed.");
+  }
+}
+
+async function pasteVerification(page: Page, code: string) {
+  try {
+    await page.evaluate((value) => navigator.clipboard.writeText(value), code);
+    await verificationInput(page).focus();
+    const modifier = process.platform === "darwin" ? "Meta" : "Control";
+    await page.keyboard.press(modifier + "+a");
+    await page.keyboard.press(modifier + "+v");
+  } catch {
+    throw new Error("Synthetic clipboard entry failed.");
+  }
+}
+
+async function expectCodeEntry(page: Page, message = accepted) {
+  await assertStatus(page, message);
+  expect(await verificationInput(page).count()).toBe(1);
+  expect(
+    await page.evaluate(() => {
+      const input =
+        document.querySelector<HTMLInputElement>("#verification-code");
+      const button = document.querySelector("button");
+      return (
+        input !== null &&
+        input.value === "" &&
+        input.inputMode === "numeric" &&
+        input.autocomplete === "one-time-code" &&
+        !input.hasAttribute("maxlength") &&
+        document.activeElement === input &&
+        input.getBoundingClientRect().height >= 44 &&
+        button?.textContent === "Verify code" &&
+        button.getBoundingClientRect().height >= 44 &&
+        !button.disabled
+      );
+    }),
+  ).toBe(true);
+}
+
+async function expectCodeCleared(page: Page) {
+  expect(
+    await page.evaluate(() => {
+      const input =
+        document.querySelector<HTMLInputElement>("#verification-code");
+      return (
+        input?.value === "" && input.disabled && input.autocomplete === "off"
+      );
+    }),
+  ).toBe(true);
+}
+
+async function requestVerificationCode(page: Page, invitation: string) {
+  await openLanding(page, "/s", invitation);
+  await arm(page);
+  await page.keyboard.press("Enter");
+  await expectCodeEntry(page);
 }
 
 test("clears the fragment and submits one signer request", async ({
@@ -181,8 +256,7 @@ test("clears the fragment and submits one signer request", async ({
     gate.release();
   }
 
-  await assertStatus(page, "Verification request accepted.");
-  expect(await actionEnabled(page)).toBe(false);
+  await expectCodeEntry(page);
   expect(events.starts).toBe(1);
   expect(events.redeems).toBe(1);
   expect(events.startValid && events.redeemValid).toBe(true);
@@ -224,7 +298,14 @@ test.describe("compact viewer landing", () => {
     ).toBe(true);
     expect(events.starts + events.redeems + events.unexpected).toBe(0);
     await tapAction(page);
-    await assertStatus(page, "Verification request accepted.");
+    await expectCodeEntry(page);
+    expect(events.verifications).toBe(0);
+    await fillVerification(page);
+    await tapAction(page);
+    await assertStatus(page, checked);
+    await expectCodeCleared(page);
+    expect(events.verifications).toBe(1);
+    expect(events.verificationsValid).toBe(true);
     expect(events.starts).toBe(1);
     expect(events.redeems).toBe(1);
     expect(events.startValid && events.redeemValid).toBe(true);
@@ -366,8 +447,7 @@ for (const family of ["signer", "viewer"] as const) {
         }
         expect(events.continuations).toBe(1);
         await activate();
-        await assertStatus(page, accepted);
-        expect(await actionEnabled(page)).toBe(false);
+        await expectCodeEntry(page);
         expect(events.starts).toBe(1);
         expect(events.redeems).toBe(1);
         expect(events.continuations).toBe(2);
@@ -388,7 +468,7 @@ for (const family of ["signer", "viewer"] as const) {
               !location.hash &&
               history.state === null &&
               document.scripts.length === 0 &&
-              document.querySelector("input") === null &&
+              document.querySelector<HTMLInputElement>("input")?.value === "" &&
               !new RegExp(proofMarker).test(document.body.textContent ?? "") &&
               localStorage.length === 0 &&
               sessionStorage.length === 0 &&
@@ -402,6 +482,15 @@ for (const family of ["signer", "viewer"] as const) {
         const [cookie] = cookies;
         expect(cookie.httpOnly && cookie.secure).toBe(true);
         expect(cookie.sameSite === "Strict").toBe(true);
+
+        expect(events.verifications).toBe(0);
+        await fillVerification(page);
+        await activate();
+        await assertStatus(page, checked);
+        await expectCodeCleared(page);
+        expect(events.verifications).toBe(1);
+        expect(events.verificationsValid).toBe(true);
+        expect(events.unexpected).toBe(0);
       });
     });
   }
@@ -611,7 +700,7 @@ test("rejects a crossed reply when two tabs share the same origin", async ({
     await expectContinuation(initiator);
     await initiator.keyboard.press("Enter");
     await assertStatus(initiator, expected);
-    expect(await actionEnabled(initiator)).toBe(false);
+    expect(await actionEnabled(initiator)).toBe(expected === accepted);
   }
 
   await requestCode(page, accepted);
@@ -891,13 +980,21 @@ test("keeps the original landing inert when restored", async () => {
   }
 });
 
-for (const step of ["start", "redeem", "continue"] as const) {
+for (const step of ["start", "redeem", "continue", "verify"] as const) {
+  const fields = {
+    start: "starts",
+    redeem: "redeems",
+    continue: "continuations",
+    verify: "verifications",
+  } as const;
   const count = (events: Awaited<ReturnType<typeof installBroker>>) =>
-    step === "start"
-      ? events.starts
-      : step === "redeem"
-        ? events.redeems
-        : events.continuations;
+    events[fields[step]];
+  const marker =
+    step === "continue"
+      ? "continuationAborted"
+      : step === "verify"
+        ? "verificationAborted"
+        : "aborted";
   test(`aborts ${step} on document navigation`, async ({ context, page }) => {
     const invitation = makeInvitation("sign");
     const gate = holdReply();
@@ -916,7 +1013,6 @@ for (const step of ["start", "redeem", "continue"] as const) {
     try {
       await openLanding(page, "/s", invitation);
       await arm(page);
-      const marker = step === "continue" ? "continuationAborted" : "aborted";
       await page.evaluate((marker) => {
         window.addEventListener("pagehide", (event) => {
           const aborted = document.documentElement.dataset[marker] === "yes";
@@ -929,6 +1025,11 @@ for (const step of ["start", "redeem", "continue"] as const) {
       await page.keyboard.press("Enter");
       if (step === "continue") {
         await expectContinuation(page);
+        await page.keyboard.press("Enter");
+      }
+      if (step === "verify") {
+        await expectCodeEntry(page);
+        await fillVerification(page);
         await page.keyboard.press("Enter");
       }
       await expect.poll(() => count(events)).toBe(1);
@@ -951,6 +1052,7 @@ for (const step of ["start", "redeem", "continue"] as const) {
     expect(events.starts).toBe(1);
     expect(events.redeems).toBe(step === "start" ? 0 : 1);
     expect(events.continuations).toBe(step === "continue" ? 1 : 0);
+    expect(events.verifications).toBe(step === "verify" ? 1 : 0);
     expect(events.unexpected).toBe(0);
   });
 
@@ -970,6 +1072,11 @@ for (const step of ["start", "redeem", "continue"] as const) {
         await expectContinuation(page);
         await page.keyboard.press("Enter");
       }
+      if (step === "verify") {
+        await expectCodeEntry(page);
+        await fillVerification(page);
+        await page.keyboard.press("Enter");
+      }
       await expect.poll(() => count(events)).toBe(1);
       await page.evaluate(() => {
         Object.defineProperty(document, "visibilityState", { value: "hidden" });
@@ -981,16 +1088,15 @@ for (const step of ["start", "redeem", "continue"] as const) {
     }
     expect(await actionEnabled(page)).toBe(false);
     const aborted = await page.evaluate(
-      (step) =>
-        document.documentElement.dataset[
-          step === "continue" ? "continuationAborted" : "aborted"
-        ] === "yes",
-      step,
+      (field) => document.documentElement.dataset[field] === "yes",
+      marker,
     );
+    if (step === "verify") await expectCodeCleared(page);
     expect(aborted).toBe(true);
     expect(events.starts).toBe(1);
     expect(events.redeems).toBe(step === "start" ? 0 : 1);
     expect(events.continuations).toBe(step === "continue" ? 1 : 0);
+    expect(events.verifications).toBe(step === "verify" ? 1 : 0);
   });
 }
 
@@ -1012,4 +1118,308 @@ test("aborts a start at its deadline", async ({ context, page }) => {
   }
   expect(await actionEnabled(page)).toBe(false);
   expect(events.redeems).toBe(0);
+});
+
+
+test("verifies an exact code and keeps the result private", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    observeVerified: true,
+  });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+    origin,
+  });
+  const privateMarker = /g[lbitcs]1\./;
+  let consolePrivate = false;
+  page.on("console", (message) => {
+    const output = message.text();
+    consolePrivate ||=
+      privateMarker.test(output) || output.includes(syntheticCode);
+  });
+  await requestVerificationCode(page, invitation);
+  expect(events.verifications).toBe(0);
+
+  for (const invalid of ["", "1234567", "１２３４５６７８", "12 345678"]) {
+    await fillVerification(page, invalid);
+    await page.keyboard.press("Enter");
+    await assertStatus(page, invalidCode);
+  }
+  await pasteVerification(page, syntheticCode + "9");
+  expect(
+    await page.evaluate(
+      (length) =>
+        document.querySelector<HTMLInputElement>("input")?.value.length ===
+        length,
+      syntheticCode.length + 1,
+    ),
+  ).toBe(true);
+  await page.keyboard.press("Enter");
+  await assertStatus(page, invalidCode);
+
+  await pasteVerification(page, syntheticCode + "\n");
+  await assertStatus(page, invalidCode);
+  expect(
+    await page.evaluate(
+      () => document.querySelector<HTMLInputElement>("input")?.value === "",
+    ),
+  ).toBe(true);
+  await pasteVerification(page, syntheticCode);
+  await page.evaluate(() => {
+    document.querySelector("button")?.click();
+    document
+      .querySelector("input")
+      ?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+  });
+  expect(events.verifications).toBe(0);
+  await page.keyboard.press("Enter");
+  await assertStatus(page, checked);
+  await expectCodeCleared(page);
+  await page.keyboard.press("Enter");
+
+  expect(events.verifications).toBe(1);
+  expect(events.verificationsValid).toBe(true);
+  expect(events.continuations + events.unexpected).toBe(0);
+  expect(consolePrivate).toBe(false);
+  expect(
+    await page.evaluate(
+      async ({ marker, code }) => {
+        const fields = document.documentElement.dataset;
+        const visible = document.body.textContent ?? "";
+        return (
+          fields.verifiedInstalled === "true" &&
+          fields.optionsOk === "true" &&
+          location.href === location.origin + "/s" &&
+          history.state === null &&
+          document.scripts.length === 0 &&
+          document.querySelector("button")?.hidden === true &&
+          !new RegExp(marker).test(visible) &&
+          !visible.includes(code) &&
+          !document.cookie &&
+          localStorage.length === 0 &&
+          sessionStorage.length === 0 &&
+          (await indexedDB.databases()).length === 0 &&
+          (await caches.keys()).length === 0
+        );
+      },
+      { marker: privateMarker.source, code: syntheticCode },
+    ),
+  ).toBe(true);
+  const cookies = await context.cookies();
+  expect(cookies.length).toBe(1);
+  const [cookie] = cookies;
+  expect(
+    cookie.name.startsWith("__Secure-oc-guest-session-") &&
+      cookie.httpOnly &&
+      cookie.secure &&
+      cookie.sameSite === "Strict" &&
+      cookie.path === "/signing/guest/",
+  ).toBe(true);
+});
+
+test("rotates denied code entry and requires a new key press", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const hold = holdReply();
+  const deniedCode = "00123457";
+  const events = await installBroker(context, {
+    invitation,
+    hold: { verify: hold.until },
+    verifications: ["retry", "success"],
+    codes: [deniedCode, syntheticCode],
+  });
+  try {
+    await requestVerificationCode(page, invitation);
+    await fillVerification(page, deniedCode);
+    await page.keyboard.down("Enter");
+    await expect.poll(() => events.verifications).toBe(1);
+    await assertStatus(page, checking);
+    await expectCodeCleared(page);
+    expect(await actionEnabled(page)).toBe(false);
+    await page.keyboard.down("Enter");
+    expect(events.verifications).toBe(1);
+
+    hold.release();
+    await expectCodeEntry(page, retryCode);
+    expect((await context.cookies()).length).toBe(1);
+    await fillVerification(page);
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await assertStatus(page, retryCode);
+    expect(events.verifications).toBe(1);
+
+    await page.keyboard.press("Enter");
+    await assertStatus(page, checked);
+    expect(events.verifications).toBe(2);
+    expect(events.verificationsValid).toBe(true);
+    expect(events.continuations + events.unexpected).toBe(0);
+  } finally {
+    hold.release();
+  }
+});
+
+for (const kind of [
+  "lost",
+  "denied",
+  "crossed-flow",
+  "crossed-challenge",
+  "old-proof",
+  "old-tab",
+  "extra-field",
+  "duplicate",
+  "oversized",
+  "wrong-type",
+] as const) {
+  test(`ends verification on a ${kind} reply`, async ({ context, page }) => {
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, {
+      invitation,
+      verifications: [kind],
+    });
+    await requestVerificationCode(page, invitation);
+    await fillVerification(page);
+    await page.keyboard.press("Enter");
+    await assertStatus(page, unavailable);
+    await expectCodeCleared(page);
+    await page.keyboard.press("Enter");
+    expect(await actionEnabled(page)).toBe(false);
+    expect(events.verifications).toBe(1);
+    expect(events.verificationsValid).toBe(true);
+    expect(events.continuations + events.unexpected).toBe(0);
+  });
+}
+
+test("discards a verification reply released after its deadline", async ({
+  context,
+  page,
+}) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const send = window.fetch.bind(window);
+    window.fetch = async (target, options) => {
+      const response = await send(target, options);
+      if (target !== "/signing/guest/verify") return response;
+
+      // Hold a complete synthetic reply even when the local request aborts.
+      const delayed = new Response(await response.arrayBuffer(), {
+        headers: response.headers,
+        status: response.status,
+      });
+      Object.defineProperty(delayed, "url", { value: response.url });
+      const fields = document.documentElement.dataset;
+      fields.delayedVerification = "held";
+      await new Promise<void>((release) => {
+        window.addEventListener(
+          "synthetic-release-verification",
+          () => release(),
+          { once: true },
+        );
+      });
+      fields.delayedVerification = "released";
+      return delayed;
+    };
+  });
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    observeVerified: true,
+  });
+  await requestVerificationCode(page, invitation);
+  await fillVerification(page);
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.dataset.delayedVerification),
+    )
+    .toBe("held");
+  await page.clock.fastForward(15_001);
+  await assertStatus(page, unavailable);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("synthetic-release-verification"));
+  });
+  expect(
+    await page.evaluate(() => {
+      const fields = document.documentElement.dataset;
+      return (
+        fields.delayedVerification === "released" &&
+        fields.verificationAborted === "yes" &&
+        fields.verifiedInstalled === undefined
+      );
+    }),
+  ).toBe(true);
+  await assertStatus(page, unavailable);
+  await expectCodeCleared(page);
+  expect(events.verifications).toBe(1);
+  expect(events.verificationsValid).toBe(true);
+  expect(events.continuations + events.unexpected).toBe(0);
+});
+
+test("keeps the original code deadline after denial and rollback", async ({
+  context,
+  page,
+}) => {
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 2_000);
+  const invitation = makeInvitation("sign");
+  const gate = holdReply();
+  const events = await installBroker(context, {
+    invitation,
+    hold: { redeem: gate.until },
+    verifications: ["retry"],
+  });
+  try {
+    await openLanding(page, "/s", invitation);
+    await arm(page);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => events.redeems).toBe(1);
+    await page.clock.fastForward(10_000);
+    gate.release();
+    await expectCodeEntry(page);
+
+    // Code entry survives the independent initial flow budget.
+    await page.clock.fastForward(70_000);
+    await fillVerification(page);
+    await page.keyboard.press("Enter");
+    await expectCodeEntry(page, retryCode);
+    const wallTime = await page.evaluate(() => Date.now());
+    await page.clock.setSystemTime(wallTime - 360_000);
+
+    await page.clock.fastForward(215_000);
+    expect(await actionEnabled(page)).toBe(true);
+    await fillVerification(page);
+    await page.clock.fastForward(5_001);
+    await assertStatus(page, unavailable);
+    await expectCodeCleared(page);
+    await page.keyboard.press("Enter");
+    expect(events.verifications).toBe(1);
+    expect(events.verificationsValid).toBe(true);
+    expect(events.continuations + events.unexpected).toBe(0);
+  } finally {
+    gate.release();
+  }
+});
+
+test("clears unsubmitted code on navigation and history return", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, { invitation });
+  await requestVerificationCode(page, invitation);
+  await fillVerification(page);
+  await openLanding(page, "/exit");
+  await page.goBack();
+  await assertStatus(page, unavailable);
+  await expectCodeCleared(page);
+  expect(await actionEnabled(page)).toBe(false);
+  expect(events.verifications + events.continuations + events.unexpected).toBe(
+    0,
+  );
 });

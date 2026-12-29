@@ -2,6 +2,7 @@
 
 import { randomBytes, randomUUID } from "node:crypto";
 import type { BrowserContext, Page, Route } from "@playwright/test";
+import type { VerificationResult } from "../../../packages/signing/src/guest-verification/contracts.ts";
 
 const authority = "guest-shell.example.test";
 export const origin = `https://${authority}`;
@@ -10,6 +11,8 @@ export const unavailable =
 const startPath = "/signing/guest/start";
 const redeemPath = "/signing/guest/redeem";
 const continuePath = "/signing/guest/continue";
+const verifyPath = "/signing/guest/verify";
+export const syntheticCode = "00123456";
 const json = "application/json; charset=utf-8";
 const secret = () => randomBytes(32).toString("base64url");
 
@@ -33,13 +36,16 @@ export function makeInvitation(purpose: Purpose) {
 
 async function broker() {
   // Load the complete signing module graph through Playwright's ESM loader.
-  const [shell, landing, pending, start, redeem] = await Promise.all([
-    import("../../../packages/signing/src/guest-shell/landing.ts"),
-    import("../../../packages/signing/src/guest-browser/landing-proof.ts"),
-    import("../../../packages/signing/src/guest-browser/pending-command.ts"),
-    import("../../../packages/signing/src/guest-start/response.ts"),
-    import("../../../packages/signing/src/guest-redemption/response.ts"),
-  ]);
+  const [shell, landing, pending, start, redeem, verify, verification] =
+    await Promise.all([
+      import("../../../packages/signing/src/guest-shell/landing.ts"),
+      import("../../../packages/signing/src/guest-browser/landing-proof.ts"),
+      import("../../../packages/signing/src/guest-browser/pending-command.ts"),
+      import("../../../packages/signing/src/guest-start/response.ts"),
+      import("../../../packages/signing/src/guest-redemption/response.ts"),
+      import("../../../packages/signing/src/guest-verification/response.ts"),
+      import("../../../packages/signing/src/guest-verification/contracts.ts"),
+    ]);
   const name = "APP_SIGNING_GUEST_LANDING_KEY";
   const previous = process.env[name];
   process.env[name] = randomBytes(32).toString("base64");
@@ -52,6 +58,8 @@ async function broker() {
       makePendingCommand: pending.makePendingCommand,
       respondToGuestStart: start.respondToGuestStart,
       respondToGuestRedemption: redeem.respondToGuestRedemption,
+      respondToGuestVerification: verify.respondToGuestVerification,
+      verificationResultDigest: verification.verificationResultDigest,
     };
   } finally {
     if (previous === undefined) delete process.env[name];
@@ -73,9 +81,12 @@ async function send(
   transformBody?: (body: string) => string,
 ) {
   const body = await response.text();
+  const headers = Object.fromEntries(response.headers);
+  const cookies = response.headers.getSetCookie();
+  if (cookies.length) headers["set-cookie"] = cookies.join("\n");
   await route.fulfill({
     status: response.status,
-    headers: Object.fromEntries(response.headers),
+    headers,
     body: transformBody?.(body) ?? body,
   });
 }
@@ -84,7 +95,7 @@ function observeCodeEntry(html: string) {
   // Observe the served closure only in this synthetic document. Export one
   // boolean after the normal acceptance handler has finished.
   const read = "const reply = await readReply(response, target);";
-  const accept = 'status.textContent = "Verification request accepted.";';
+  const accept = 'offerCodeEntry(reply, "Verification request accepted.");';
   return html
     .replace(
       read,
@@ -114,6 +125,27 @@ function observeCodeEntry(html: string) {
     );
 }
 
+function observeVerified(html: string) {
+  const install = 'tab = { stage: "verified", ...reply };';
+  return html.replace(
+    install,
+    `const pendingTab = tab;
+        ${install}
+        document.documentElement.dataset.verifiedInstalled = String(
+          Object.keys(tab).length === 4 &&
+          tab.stage === "verified" &&
+          tab.flowId === pendingTab.flowId &&
+          tab.proof === reply.proof &&
+          tab.proof !== pendingTab.proof &&
+          Object.keys(tab.commands).length === 2 &&
+          ["open-notice", "logout"].every((name) =>
+            tab.commands[name] === reply.commands[name] &&
+            !Object.values(pendingTab.commands).includes(tab.commands[name]),
+          ),
+        );`,
+  );
+}
+
 type ContinueReply =
   | "lost"
   | "crossed"
@@ -126,14 +158,33 @@ type ContinueReply =
 
 type ContinuePlan = (page: Page) => readonly ContinueReply[];
 
+type VerifyReply =
+  | "success"
+  | "retry"
+  | "lost"
+  | "denied"
+  | "crossed-flow"
+  | "crossed-challenge"
+  | "old-proof"
+  | "old-tab"
+  | "extra-field"
+  | "duplicate"
+  | "oversized"
+  | "wrong-type";
+
 type Options = {
   family?: "signer" | "viewer";
   invitation?: string | ((page: Page) => string | undefined);
-  hold?: Partial<Record<"start" | "redeem" | "continue", Promise<void>>>;
+  hold?: Partial<
+    Record<"start" | "redeem" | "continue" | "verify", Promise<void>>
+  >;
   start?: "duplicate" | "oversized" | "redirect" | "lost" | "denied";
   redeem?: "crossed" | "lost";
   continuations?: readonly ContinueReply[] | ContinuePlan;
   observeCodeEntry?: boolean;
+  observeVerified?: boolean;
+  verifications?: readonly VerifyReply[];
+  codes?: readonly string[];
 };
 
 function createFlow() {
@@ -152,10 +203,12 @@ function createFlow() {
     challengeId: randomUUID(),
     redeemed: false,
     sequence: 0,
+    entry: undefined as ReturnType<typeof codeEntry> | undefined,
+    verifications: 0,
   };
 }
 
-function codeEntry(flow: ReturnType<typeof createFlow>) {
+function codeEntry(flow: { tab: { flowId: string }; challengeId: string }) {
   return {
     flowId: flow.tab.flowId,
     challengeId: flow.challengeId,
@@ -164,6 +217,37 @@ function codeEntry(flow: ReturnType<typeof createFlow>) {
       resend: "gc1." + secret(),
       continue: "gc1." + secret(),
       logout: "gc1." + secret(),
+    },
+  };
+}
+
+function verificationResult(
+  flow: ReturnType<typeof createFlow>,
+  retry: boolean,
+  now: number,
+): VerificationResult {
+  if (retry) {
+    const tab = codeEntry(flow);
+    flow.entry = tab;
+    return {
+      outcome: "metered_denial",
+      eligible: true,
+      codeEntry: { tab, expiresAt: now + 10_000 },
+    };
+  }
+  const sessionId = randomUUID();
+  return {
+    outcome: "session_created",
+    sessionId,
+    cookie: "gs1." + sessionId + "." + secret(),
+    expiresAt: now + 60_000,
+    tab: {
+      flowId: flow.tab.flowId,
+      proof: "gt1." + secret(),
+      commands: {
+        "open-notice": "gc1." + secret(),
+        logout: "gc1." + secret(),
+      },
     },
   };
 }
@@ -179,6 +263,8 @@ export async function installBroker(
     makePendingCommand,
     respondToGuestStart,
     respondToGuestRedemption,
+    respondToGuestVerification,
+    verificationResultDigest,
   } = await broker();
   const family = options.family ?? "signer";
   const flows = new WeakMap<Page, ReturnType<typeof createFlow>>();
@@ -187,11 +273,13 @@ export async function installBroker(
     starts: 0,
     redeems: 0,
     continuations: 0,
+    verifications: 0,
     unexpected: 0,
     exits: 0,
     startValid: false,
     redeemValid: false,
     continuationsValid: true,
+    verificationsValid: true,
     sequences: [] as number[],
   };
 
@@ -217,7 +305,14 @@ export async function installBroker(
         await send(
           route,
           render(observation, Date.now()),
-          options.observeCodeEntry ? observeCodeEntry : undefined,
+          (body) => {
+            const observed = options.observeCodeEntry
+              ? observeCodeEntry(body)
+              : body;
+            return options.observeVerified
+              ? observeVerified(observed)
+              : observed;
+          },
         );
         return;
       }
@@ -229,7 +324,9 @@ export async function installBroker(
         });
         return;
       }
-      const command = [startPath, redeemPath, continuePath].includes(target);
+      const command = [startPath, redeemPath, continuePath, verifyPath].includes(
+        target,
+      );
       if (method !== "POST" || !command) {
         events.unexpected++;
         await route.abort();
@@ -351,6 +448,8 @@ export async function installBroker(
           });
           return;
         }
+        const entry = codeEntry(flow);
+        flow.entry = entry;
         const reply = await respondToGuestRedemption(
           makePendingCommand(
             normalized,
@@ -359,12 +458,101 @@ export async function installBroker(
           ),
           Date.now,
           async () => ({
-            tab: codeEntry(flow),
+            tab: entry,
             expiresAt: Date.now() + 10_000,
           }),
           new AbortController().signal,
         );
         await send(route, reply);
+        return;
+      }
+
+      if (target === verifyPath) {
+        events.verifications++;
+        const index = flow.verifications++;
+        const normalized = readPendingBody("verify", body);
+        const entry = flow.entry;
+        const expectedCode = options.codes?.[index] ?? syntheticCode;
+        const valid =
+          bound &&
+          flow.redeemed &&
+          entry !== undefined &&
+          normalized?.command === "verify" &&
+          normalized.flowId === flowId &&
+          normalized.challengeId === entry.challengeId &&
+          normalized.code === expectedCode &&
+          proof === entry.commands.verify;
+        events.verificationsValid &&= valid;
+        if (!valid || normalized?.command !== "verify") {
+          await route.abort();
+          return;
+        }
+
+        if (options.hold?.verify) await options.hold.verify;
+        const kind = options.verifications?.[index] ?? "success";
+        if (kind === "lost") {
+          await route.abort();
+          return;
+        }
+
+        const now = Date.now();
+        const requestExpiresAt = now + 10_000;
+        const reply = await respondToGuestVerification(
+          makePendingCommand(
+            normalized,
+            { origin, tab: tabProof, proof },
+            cookie,
+          ),
+          {
+            trustedNow: Date.now,
+            requestExpiresAt,
+            signal: new AbortController().signal,
+          },
+          async ({ requestId }, exchange) => {
+            const loginRole = "signing_guest";
+            const operation = {
+              requestId,
+              origin,
+              flowId,
+              target: {
+                command: "verify_code",
+                operationId: randomUUID(),
+                companyId: randomUUID(),
+                envelopeId: randomUUID(),
+                reviewRevisionId: randomUUID(),
+                assignmentId: randomUUID(),
+                purpose: family === "viewer" ? "view" : "sign",
+                attemptId: null,
+                challengeId: flow.challengeId,
+                loginRole,
+              },
+              transaction: { backendPid: 1234, xid: "4294967312", loginRole },
+            };
+            exchange.pin({ ...operation, expiresAt: requestExpiresAt });
+            const result = verificationResult(flow, kind !== "success", now);
+            if (kind !== "denied") {
+              exchange.confirm({
+                ...operation,
+                source: "original",
+                commandTag: "COMMIT",
+                readyStatus: "I",
+                outcome: result.outcome,
+                resultDigest: verificationResultDigest(result),
+              });
+            }
+            return { requestId, origin, flowId, result };
+          },
+        );
+        if (kind === "success" || kind === "retry" || kind === "denied") {
+          await send(route, reply);
+          return;
+        }
+
+        // Alter one synthetic response after the real projector has run.
+        await route.fulfill({
+          contentType: kind === "wrong-type" ? "text/plain" : json,
+          body: await malformedVerification(reply, kind, flow, proof),
+        });
         return;
       }
 
@@ -393,6 +581,7 @@ export async function installBroker(
           : options.continuations;
       const failure = continuations?.[flow.sequence - 1];
       const entry = codeEntry(flow);
+      flow.entry = entry;
       switch (failure) {
         case "lost":
           await route.abort();
@@ -429,4 +618,43 @@ export async function installBroker(
     }
   });
   return events;
+}
+
+async function malformedVerification(
+  response: Response,
+  kind: VerifyReply,
+  flow: ReturnType<typeof createFlow>,
+  sourceVerifyProof: string,
+) {
+  const reply = (await response.json()) as ReturnType<typeof codeEntry>;
+  switch (kind) {
+    case "crossed-flow":
+      reply.flowId = randomUUID();
+      break;
+    case "crossed-challenge":
+      reply.challengeId = randomUUID();
+      break;
+    case "old-proof":
+      reply.commands.verify = sourceVerifyProof;
+      break;
+    case "old-tab":
+      return JSON.stringify({
+        flowId: reply.flowId,
+        proof: flow.tab.proof,
+        commands: {
+          "open-notice": "gc1." + secret(),
+          logout: "gc1." + secret(),
+        },
+      });
+    case "extra-field":
+      return JSON.stringify({ ...reply, unexpected: "synthetic" });
+    case "duplicate":
+      return JSON.stringify(reply).replace(
+        '{"flowId"',
+        '{"flowId":null,"flowId"',
+      );
+    case "oversized":
+      return JSON.stringify(reply) + " ".repeat(513);
+  }
+  return JSON.stringify(reply);
 }

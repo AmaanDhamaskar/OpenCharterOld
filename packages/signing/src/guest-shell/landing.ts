@@ -96,7 +96,13 @@ export function loadGuestShell(config: unknown) {
   <p class="wordmark">OpenCharter</p>
   <section aria-labelledby="title">
     <h1 id="title">Verify your access</h1>
-    <p>Request a verification code using the link from your message.</p>
+    <p id="request-instructions">Request a verification code using the link from your message.</p>
+    <div id="code-entry" hidden>
+      <label for="verification-code">Verification code</label>
+      <input id="verification-code" type="text" inputmode="numeric" autocomplete="off"
+        autocapitalize="off" spellcheck="false" aria-describedby="code-hint" disabled>
+      <p id="code-hint">Enter the eight digits from your message.</p>
+    </div>
     <button type="button" disabled>Send verification code</button>
     <p id="status" role="status" aria-atomic="true"></p>
     <noscript><p>${unavailable}</p></noscript>
