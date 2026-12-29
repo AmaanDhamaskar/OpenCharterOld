@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T159-signing-guest-start-race |
 | Base | milestone/M4 |
 | Depends on | T88, T93, T120, T137, T155, T156 |
@@ -61,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #568 at 2394c6b. Hosted run 52492124306 passed. Independent review assigned. Round 3 covers owned pipes and bounded helper cleanup. Both controlled teardown probes and CMS 52492124314 passed.
 
 - in_review — APPROVE. Round 3 on PR #568. Round 3 approved. Locked reads, company limits and both cleanup probes passed with T155 worker proofs.
+
+- done — PR #568 squash-merged at 3d5449a. Round 3 approved. Locked reads, company limits and both cleanup probes passed with T155 worker proofs.
