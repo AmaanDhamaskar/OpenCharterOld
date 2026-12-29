@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T169-signing-qpdf-resources |
 | Base | milestone/M4 |
 | Depends on | T49, T59, T75, T94, T99, T131, T158, T164, T165 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check original resources before stream agreement.
 
 - todo — Use the verified original T165 handles for the resource walk.
+
+- in_progress — Verify the native resource graph, aliases, typed bindings and exact budgets against T164 using the original T165 handles.
