@@ -90,7 +90,7 @@ describe("guest command admission", () => {
       };
       expect(boundary.admitGuestCommand(observation, now)).toEqual({ command });
 
-      const invalidTabHeaders = {
+      const tabHeaderCases = {
         absent: headersWithoutTab,
         duplicate: {
           ...headers,
@@ -106,14 +106,10 @@ describe("guest command admission", () => {
           "x-opencharter-guest-tab": [tabProof.slice(0, -1) + "_"],
         },
       };
-      for (const [variant, invalidHeaders] of Object.entries(invalidTabHeaders)) {
-        expect(
-          boundary.admitGuestCommand(
-            { ...observation, headers: invalidHeaders },
-            now,
-          ),
-          variant,
-        ).toBeUndefined();
+      for (const [variant, invalidHeaders] of Object.entries(tabHeaderCases)) {
+        const request = { ...observation, headers: invalidHeaders };
+        const admission = boundary.admitGuestCommand(request, now);
+        expect(admission, variant).toBeUndefined();
       }
 
       expect(
