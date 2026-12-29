@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #570 at 7a67b79. Hosted run 52499650685 passed. Independent review assigned. Review nonlocking tenant-scoped hints and the T163 stale-hint race.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #570. Missing coverage of fixed 40001 contention diagnostics.
+
+- changes_requested — Fix 1 assigned at 7a67b79. Prove a relation lock timeout maps to the exact data-free contention result in the disposable two-session harness.
