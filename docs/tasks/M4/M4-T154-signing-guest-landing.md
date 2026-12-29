@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T154-signing-guest-landing |
 | Base | milestone/M4 |
 | Depends on | T13, T88, T109, T120 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Implement T120 broker checks and clarify bounded cookie storage from the T120 review.
 
 - in_progress — Check the T120 guest request origin and landing proof. Keep the broker and browser disabled pending worker integration.
+
+- in_review — PR #555 at 151010d. Hosted run 52420443299 passed. Independent review assigned. Round 1 checks gl1 issuance, trusted origin and fixed route admission. CMS qualification 52420443295 passed.
