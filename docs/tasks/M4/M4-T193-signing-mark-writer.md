@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T193-signing-mark-writer |
 | Base | milestone/M4 |
 | Depends on | T29, T53, T54, T83, T84, T85, T86, T130, T134, T145, T150, T188 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #588. Output checks omit PDF framing before mask and background allocation.
 
 - changes_requested — Fix 2 assigned at fa655af. Include object framing, xref and trailer in the preflight allowance. Test one-byte-short denial before staging.
+
+- in_review — PR #588 at 59ffdc4. Hosted run 52635449548 passed. Independent review assigned. Verify exact framed sizing before payload allocations alongside prior fixes.
