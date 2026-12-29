@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T181-signing-guest-continuation-ui |
 | Base | milestone/M4 |
 | Depends on | T120, T154, T155, T166, T167, T168, T176 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Recover lost T176 responses only through explicit continuation in the originating T168 document.
 
 - in_review — PR #571 at 842b4f5. Hosted run 52501166747 passed. Independent review assigned. Review tab isolation, late responses, explicit continuation and teardown. CMS 52501166668 passed.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #571. Require fresh activation and monotonic expiry. Prove winning bundle retention and correct the marker check.
