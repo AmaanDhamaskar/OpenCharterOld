@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T188-signing-mark-drawing |
 | Base | milestone/M4 |
 | Depends on | T85, T86, T133, T134, T145, T150 |
@@ -82,3 +82,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 5 on PR #580. Revocation during clearance, cancellation across supported runtimes and canonicalized IDs require changes.
 
 - changes_requested — Rewrite assigned at c904e2b on PR #580. Use a trusted cancellation owner for the entire drawing lifecycle. I confirmed that the T150 loop can outlive the drawing job, that the current API depends on signal dispatch and that the immutability comparison conflates original and normalized values. Change the ownership contract to cover the whole pass. Preserve earlier safeguards and obtain fresh independent approval.
+
+- in_review — PR #580 at 23b55b1. Hosted run 52594997608 passed. Independent review assigned. Round 6 checks cancellation across the whole job, both Node versions and canonical review identity.
