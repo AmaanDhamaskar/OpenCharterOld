@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T121-signing-field-editor |
 | Base | milestone/M4 |
 | Depends on | T02, T14, T16 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #574. A selection change during command validation can invalidate the revision.
 
 - changes_requested — Fix 1 assigned at a9a7ff1. Check revision again after validation and cover selection changes during validation with a regression test.
+
+- in_review — PR #574 at d632bbd. Hosted run 52531117627 passed. Independent review assigned. Round 2 checks the revision after command validation. CMS 52531117668 passed.
