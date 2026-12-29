@@ -521,9 +521,9 @@ async function verifyResponse(
 
 async function waitForLoser() {
   const query = `
-    select exists (select from pg_stat_activity as loser, pg_stat_activity as winner
+    select to_jsonb(exists (select from pg_stat_activity as loser, pg_stat_activity as winner
       where loser.application_name = 'worker_loser' and winner.application_name = 'worker_winner'
-      and winner.pid = any(pg_blocking_pids(loser.pid)));
+      and winner.pid = any(pg_blocking_pids(loser.pid))));
   `;
   for (let attempt = 0; attempt < 100; attempt++) {
     if (await observer.row(query)) return;
@@ -681,7 +681,7 @@ async function run() {
   phase = "single committed worker conversion";
   requireFixture(
     await observer.row(`
-      select count(*) = 1 and bool_and(flow_id = ${values(second.flowId)})
+      select to_jsonb(count(*) = 1 and bool_and(flow_id = ${values(second.flowId)})
         and (select count(*) from opencharter_private.signing_initial_code_work
           where company_id = ${values(signerCompany)}) = 1
         and (select count(*) from opencharter_private.signing_guest_code_flows
@@ -689,7 +689,7 @@ async function run() {
         and (select count(*) from opencharter_private.signing_guest_challenges
           where company_id = ${values(signerCompany)}) = 1
         and (select count(*) from opencharter_private.signing_guest_limits
-          where company_id = ${values(signerCompany)} and budget = 'issuance') = 1
+          where company_id = ${values(signerCompany)} and budget = 'issuance') = 1)
       from opencharter_private.signing_guest_starts where company_id = ${values(signerCompany)};
     `),
   );

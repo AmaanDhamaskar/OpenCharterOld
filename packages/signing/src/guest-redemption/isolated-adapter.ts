@@ -235,8 +235,8 @@ export function isolatedAdapter(
             throw new Error("Controlled confirmation loss.");
           requireFixture(
             await observer.row(`
-              select exists (select from pg_stat_activity
-                where pid = ${pinned.backendPid} and state = 'idle' and backend_xid is null);
+              select to_jsonb(exists (select from pg_stat_activity
+                where pid = ${pinned.backendPid} and state = 'idle' and backend_xid is null));
             `),
           );
           return { target, commandTag: "COMMIT", readyStatus: "I" };
