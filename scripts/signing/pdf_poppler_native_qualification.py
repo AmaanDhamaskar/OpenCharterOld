@@ -82,12 +82,15 @@ COPY --from=build /out/ /
             raise QualificationFailure("Pinned Poppler build client failed or timed out.") from error
         if outcome.returncode:
             diagnostics.seek(0)
+            raw = diagnostics.read(2 * 1024 * 1024)
             phases = re.findall(
                 rb"(?m)^#[0-9]+ [0-9.]+ Poppler build phase failed \((packages|elf|symbols|compile|loader|closure|inventory)\)\.$",
-                diagnostics.read(2 * 1024 * 1024),
+                raw,
             )
             phase = phases[-1].decode("ascii") if phases else "snapshot or export"
-            raise QualificationFailure(f"Pinned Poppler build failed ({phase}).")
+            source = re.search(rb"(?m)^#[0-9]+ [0-9.]+ Poppler compiler rejected source line ([0-9]{1,3})\.$", raw)
+            detail = f" Compiler source line {int(source[1])}." if source else ""
+            raise QualificationFailure(f"Pinned Poppler build failed ({phase}).{detail}")
     require(set(p.name for p in exported.iterdir()) == {"runtime", "closure", "probe", "identity"},
             "Poppler build export was unexpected.")
     return exported
