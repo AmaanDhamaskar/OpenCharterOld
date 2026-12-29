@@ -81,7 +81,7 @@ create function opencharter_private.reserve_signing_dispatch_identity()
 returns trigger
 language plpgsql volatile security invoker
 set search_path = pg_catalog, pg_temp
-as $
+as $$
 declare
   checked_at timestamptz;
 begin
