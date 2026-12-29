@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T184-signing-code-rotation |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T120, T155, T162, T163, T176, T183 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Install fresh code-entry proofs and a monotonic continuation sequence against the committed assignment.
 
 - in_progress — Migration 05650 rotates the exact command bundle after explicit redemption continuation and enforces irreversible retirement.
+
+- in_review — PR #587 at 795c447. Hosted run 52606666162 passed. Independent review assigned. Check rotation sequence, current-state resolution, expiry after waits and irreversible retirement.
