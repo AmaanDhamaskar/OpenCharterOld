@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #572 at 7cc6795. Hosted run 52518187868 passed. Independent review assigned. Review the isolated first code exchange, observed contention and commit evidence. CMS 52518187998 passed.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #572. The transaction drain masks early response delivery in the race fixture.
+
+- changes_requested — Fix 1 assigned at 7cc6795. Observe the actual redemption response while commit is held, and drain separately on every exit.
