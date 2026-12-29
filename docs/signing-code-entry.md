@@ -145,7 +145,8 @@ sequence. Verify the exact current T155 command under lock. Finish with
 the checked verdict and null durable payload. The finish records an
 irreversible retirement and fences any new T174 first dispatch while
 preserving the latest command bundle and the historical dispatch lookup.
-Ordinary commands retain their independent eligibility after retirement.
+Resend and logout retirement leave the ordinary command deadlines in place.
+Verification retirement also consumes the generation as described below.
 Commit successor admission and retirement before doing subsequent work.
 A later failure must occur in a separate transaction so it cannot roll
 back the committed retirement. Retirement alone confers no permission to
@@ -163,14 +164,66 @@ invalidation evidence.
 
 For a change that invalidates bound authority, the qualified writer records
 retirement for each affected source under the same lock order and commits
-it with the invalidation. Restoring the authority later leaves the source
-retired and the latest bundle in place. T183 rechecks the live authority
+it with the invalidation. An existing verification admission for the exact
+current generation is invalidated in that transaction, including when its
+source is already retired. The invalidation preserves the original claim
+and is irreversible. Restoring the authority later leaves the source
+retired and the admission invalidated. T183 rechecks the live authority
 required by each ordinary command separately.
 
-[T195](tasks/M4/M4-T195-signing-verify-admission.md) will reserve the
-exclusive verification slot in the same committed admission as
-retirement. It must confirm that exact admission before code comparison
-and carry the original correlation only into the paired prepare and
-finish. The production wrapper, role qualification and browser activation
+Expiry of the retained source alone ends continuation. The consumed
+invitation's deadline can pass while the challenge, flow and admitted
+verification are still live. In that case the retirement command
+leaves the verification eligible until its own exclusive deadline.
+
+## Reserve and confirm an exclusive verification slot
+
+Migration 05660 implements [T195](tasks/M4/M4-T195-signing-verify-admission.md)
+for both initial signer and viewer assignments. Use the same T184
+prepare and finish for command `verify`, with a fresh version 4 operation
+UUID and a null sequence and durable payload. Bind the workload deadline
+to the independently calculated T194 claim expiry. Match each coordinate
+and check the fresh cookie, tab and verify command proofs against the
+locked slot before submitting the positive verdict. All of these steps
+run under the same company, membership, review, assignment, credential
+and flow locks.
+
+A successful finish returns only a tentative claim for the exact origin,
+company, flow, challenge, command generation, operation and deadline.
+It reserves the generation, binds the authenticated database login, and
+retires the retained source in one transaction. The exclusive deadline
+is the earliest live bound under the locks. Compare the tentative claim
+to the worker's original T194 claim, recheck the worker deadline, and
+require the original admission transaction's confirmed commit before
+proceeding. An uncertain commit gives no permission to compare or resume
+the verification. A rollback removes the tentative admission and its
+retirement.
+
+In a separate Read Committed transaction, reload the independent trusted
+context and call `confirm_signing_code_verification_admission` with the
+original claim coordinates and the prepared entry with `retained` set to
+JSON null. It returns T194's closed committed admission and checks the
+same login, tenant, generation, proof projection, initial challenge and
+live workload under the existing locks. Confirmation has no comparison
+inputs. The ordinary hint cannot resolve an admitted generation. The
+future paired prepare and finish use `lock_admitted_signing_code_verification`
+to recheck the same claim and its durable invalidation state, resolve
+the original correlation under live locks and retain those locks
+through commit. T196 adds the one-use comparison preparation and the T42
+budget check.
+
+The consumed generation stays unavailable to ordinary pending commands
+and first dispatch even after cancellation, invalidation or expiry.
+A failure after admission leaves the slot and retained-source retirement
+committed. Admission and confirmation leave the T42 meter, T112 receipts,
+guest sessions and signing journal intact.
+T198 will finish with either one metered denial or one verified binding.
+An eligible denial may install a fresh command generation for the same
+challenge. That transition must preserve the retired source, the fixed
+original correlation and the admission history. An exhausted, revoked or
+expired operation cannot return to its old generation. Historical
+recovery provides no authority to compare, charge, or release a reply.
+
+The production wrapper, role qualification and browser activation
 remain separate work. Existing worker configuration and key custody
 apply. This migration adds no dependencies or licence changes.
