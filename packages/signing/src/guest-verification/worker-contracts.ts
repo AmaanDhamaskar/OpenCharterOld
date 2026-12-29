@@ -169,6 +169,8 @@ export type Finish = Readonly<{
       }
     | {
         verdict: "unequal";
+        // Install this candidate only if fresh T42 eligibility remains after
+        // recording the exact failure in the same transaction.
         rotation: z.output<typeof current> | null;
       };
 }>;

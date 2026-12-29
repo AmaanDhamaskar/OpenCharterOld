@@ -35,12 +35,14 @@ bindings.
    projected-row arrival and submission limits remain adapter obligations.
 4. The worker runs T110 once under lock. A rejected comparison closes the
    operation. Only unequal can charge the individual challenge and shared
-   assignment budget, each once. It prepares a new T155 command generation
-   for the identical challenge if both budgets remain eligible. An equal
-   comparison prepares a T13 session and T189 verifiers. The independent
-   live session deadline and the fifteen-minute T13 maximum bound the
-   exclusive session expiry. The pending proof and challenge deadlines
-   govern the original verification exchange.
+   assignment budget, each once. The worker prepares a candidate T155 command
+   generation for the same challenge while the challenge budget permits a
+   retry. Finish installs it only if both budgets remain eligible after the
+   charge. Read T42 at fresh database time because older failures can age out
+   after prepare. An equal comparison prepares a T13 session and T189
+   verifiers. The independent live session deadline and the fifteen-minute
+   T13 maximum bound the exclusive session expiry. The pending proof and
+   challenge deadlines govern the original verification exchange.
 5. Call the finish guard at the actual submission boundary. In the same
    transaction, consume the continuation once and recheck current authority,
    scope, key versions and both limits at fresh database time. Apply the
@@ -54,10 +56,14 @@ bindings.
    qualified primary. Source this projection from the committed rows and
    contemporaneous authority checks. Match the original operation and
    transaction and the receipt's complete scope and outcome. For a
-   denial, require current eligibility for the same challenge and match
-   the binding, exact new generation, dates and all four command verifiers.
-   For a session, match the session ID, expiry, key version and verifier,
-   and all three installed T189 proof verifiers. Reauthenticate the held
+   denial, use the exact committed T112 receipt as evidence of the charge.
+   Check current T42 eligibility independently of the locked count because
+   older failures can age out before observation. Match the binding, exact
+   new generation, dates and all four command verifiers for the same
+   challenge. Bound the private reply expiry to the T190 30-second custody
+   window and the live deadlines. The installed T155 generation keeps its
+   own lifetime. For a session, match the session ID, expiry, key version and
+   verifier, and all three installed T189 proof verifiers. Reauthenticate the held
    bearer against the committed session and consume the T189 holder once.
    Confirm the precise presentation through the original T190 callbacks.
 

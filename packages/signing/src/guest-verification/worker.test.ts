@@ -37,9 +37,9 @@ vi.mock(import("../guest-credentials.ts"), async (load) => {
 
 const authority = "guest.example.test:8443";
 const origin = "https://" + authority;
-const startedAt = 1_000_000;
+const startedAt = 10_000_000;
 const checkedAt = startedAt + 1200;
-const authorityExpiresAt = checkedAt + 15_000;
+const assignmentWindow = 30 * 60 * 1000;
 const sessionExpiresAt = checkedAt + 899_000;
 
 type Fault =
@@ -66,6 +66,7 @@ type Fault =
   | "crossed verifier"
   | "crossed session proof"
   | "crossed denial proof"
+  | "crossed observed receipt"
   | "expired before compare"
   | "expired before finish"
   | "expired before commit"
@@ -75,9 +76,19 @@ type Fault =
 function fixture(
   purpose: "sign" | "view",
   fault?: Fault,
-  challengeFailures = 0,
-  assignmentFailures = 0,
+  {
+    challengeFailures = 0,
+    assignmentFailures = 0,
+    challengeLifetime = 8_000,
+    priorFailureAgesOut,
+  }: {
+    challengeFailures?: number;
+    assignmentFailures?: number;
+    challengeLifetime?: number;
+    priorFailureAgesOut?: "finish" | "observation";
+  } = {},
 ) {
+  const authorityExpiresAt = checkedAt + challengeLifetime + 7_000;
   const scope = {
     companyId: randomUUID(),
     envelopeId: randomUUID(),
@@ -120,7 +131,7 @@ function fixture(
     invitationVerifier: invitation.verifier,
     challengeId,
     issuedAt: startedAt + 1000,
-    expiresAt: checkedAt + 8_000,
+    expiresAt: checkedAt + challengeLifetime,
   };
   const issued = credentials.issueCode(
     {
@@ -163,6 +174,19 @@ function fixture(
     minted: 0,
     observed: 0,
   };
+  const failureTimes = new Array<number>(assignmentFailures).fill(checkedAt);
+  if (priorFailureAgesOut && failureTimes.length > 0) {
+    failureTimes[0] = checkedAt - assignmentWindow + 1;
+  }
+  function refreshEligibility(at: number) {
+    const { live } = stored;
+    live.assignmentFailures = failureTimes.filter(
+      (timestamp) => at - timestamp < assignmentWindow,
+    ).length;
+    live.verificationAllowed =
+      live.challengeFailures < 5 && live.assignmentFailures < 10;
+  }
+
   const usedGenerations = new Set<number>();
   const operations = new Set<string>();
   let retained = true;
@@ -178,7 +202,7 @@ function fixture(
     loginRole: config.loginRole,
     xid: "4294967419",
   };
-  let observation: unknown;
+  let readObservation: (() => unknown) | undefined;
   let sessionState: unknown;
   let durableSession: unknown;
   let redactedBinds = true;
@@ -230,6 +254,8 @@ function fixture(
       if (fault === "wrong login") connection.loginRole = "other_fixture";
       const commands: LockedCommands = {
         async prepare() {
+          const preparedAt = now;
+          refreshEligibility(preparedAt);
           const pending = structuredClone(stored);
           const transaction = structuredClone(physical);
           const code = {
@@ -256,8 +282,8 @@ function fixture(
             claim,
             transaction,
             continuationId,
-            checkedAt,
-            finishBefore: checkedAt + 500,
+            checkedAt: preparedAt,
+            finishBefore: preparedAt + 500,
             pending,
             code,
           };
@@ -265,6 +291,7 @@ function fixture(
         async finish(input, beforeSubmit) {
           checkBind(input);
           if (fault === "expired before finish") now = checkedAt + 500;
+          if (priorFailureAgesOut === "finish") now++;
           beforeSubmit();
           if (fault === "duplicate finish") beforeSubmit();
           counts.finished++;
@@ -324,18 +351,29 @@ function fixture(
               if (fault === "crossed session proof") {
                 durable.logout = durable.tabVerifier;
               }
-              observation = structuredClone({ ...base, state, durable });
+              readObservation = () =>
+                structuredClone({ ...base, state, durable });
             } else {
               counts.charged++;
               stored.live.challengeFailures++;
-              stored.live.assignmentFailures++;
-              if (result.rotation) stored.current = result.rotation;
-              stored.live.verificationAllowed = result.rotation !== null;
-              const state = structuredClone(stored);
-              if (fault === "crossed denial proof") {
-                state.current.continue = state.current.resend;
+              failureTimes.push(now);
+              refreshEligibility(now);
+              if (result.rotation && stored.live.verificationAllowed) {
+                stored.current = result.rotation;
               }
-              observation = structuredClone({ ...base, state });
+              readObservation = () => {
+                if (priorFailureAgesOut === "observation") now++;
+                refreshEligibility(now);
+                const state = structuredClone(stored);
+                if (fault === "crossed denial proof") {
+                  state.current.continue = state.current.resend;
+                }
+                const snapshot = structuredClone({ ...base, state });
+                if (fault === "crossed observed receipt") {
+                  snapshot.receipt.target.operationId = randomUUID();
+                }
+                return snapshot;
+              };
             }
           };
           return {
@@ -376,7 +414,7 @@ function fixture(
       counts.observed++;
       if (fault === "expired before release") now = options.requestExpiresAt;
       if (fault === "canceled before release") controller.abort();
-      return structuredClone(observation);
+      return readObservation?.();
     },
   };
 
@@ -428,6 +466,10 @@ function fixture(
     counts,
     operations,
     handoff,
+    advanceTo(at: number) {
+      now = at;
+      options.requestExpiresAt = at + 10_000;
+    },
     request: (...inputs: [] | [ReturnType<typeof handoff>]) =>
       respondToGuestVerification(
         inputs.length === 0 ? handoff() : inputs[0],
@@ -505,18 +547,19 @@ describe("guest verification worker", () => {
     },
   );
 
-  it("reopens only the rotated slot after charging once", async () => {
-    const f = fixture("sign");
+  it("keeps the rotated proof alive past reply custody", async () => {
+    const f = fixture("sign", undefined, { challengeLifetime: 60_000 });
     const first = await f.request(f.handoff({ equal: false }));
     expect(first.status).toBe(200);
     expect(first.headers.getSetCookie().length).toBe(0);
     const bundle = codeEntryReply.parse({
-      expiresAt: authorityExpiresAt,
+      expiresAt: checkedAt,
       tab: await first.json(),
     }).tab;
     expect(bundle.challengeId === f.challengeId).toBe(true);
     await refused(await f.request());
     expect(comparisons.count).toBe(1);
+    f.advanceTo(checkedAt + 31_000);
     const second = await f.request(f.handoff({ bundle }));
     expect(second.status).toBe(200);
     expect(f.operations.size).toBe(2);
@@ -606,7 +649,10 @@ describe("guest verification worker", () => {
     [5, 0],
     [0, 10],
   ])("rejects an exhausted budget (%i, %i)", async (challenge, assignment) => {
-    const f = fixture("view", undefined, challenge, assignment);
+    const f = fixture("view", undefined, {
+      challengeFailures: challenge,
+      assignmentFailures: assignment,
+    });
     await refused(await f.request());
     expect(comparisons.count).toBe(0);
     expect(f.counts.charged).toBe(0);
@@ -616,12 +662,54 @@ describe("guest verification worker", () => {
     [4, 0],
     [0, 9],
   ])("charges the last failure (%i, %i)", async (challenge, assignment) => {
-    const f = fixture("view", undefined, challenge, assignment);
+    const f = fixture("view", undefined, {
+      challengeFailures: challenge,
+      assignmentFailures: assignment,
+    });
     await refused(await f.request(f.handoff({ equal: false })));
     await refused(await f.request());
     expect(comparisons.count).toBe(1);
     expect(f.counts.charged).toBe(1);
-    expect(f.counts.observed).toBe(0);
+    expect(f.counts.observed).toBe(challenge === 4 ? 0 : 1);
+  });
+
+  it.each([
+    ["finish", 9],
+    ["observation", 8],
+  ] as const)(
+    "releases a retry when an earlier assignment failure ages out at %s",
+    async (priorFailureAgesOut, assignmentFailures) => {
+      const f = fixture("view", undefined, {
+        assignmentFailures,
+        priorFailureAgesOut,
+      });
+      const response = await f.request(f.handoff({ equal: false }));
+      expect(response.status).toBe(200);
+      expect(response.headers.getSetCookie().length).toBe(0);
+      const bundle = codeEntryReply.parse({
+        expiresAt: checkedAt,
+        tab: await response.json(),
+      }).tab;
+      await refused(await f.request());
+      expect(comparisons.count).toBe(1);
+      expect(f.counts.charged).toBe(1);
+      expect((await f.request(f.handoff({ bundle }))).status).toBe(200);
+      expect(comparisons.count).toBe(2);
+      expect(f.counts.charged).toBe(1);
+      expect(f.counts.minted).toBe(1);
+    },
+  );
+
+  it("keeps the slot retired after exhaustion at finish", async () => {
+    const f = fixture("view", undefined, {
+      assignmentFailures: 9,
+      priorFailureAgesOut: "observation",
+    });
+    await refused(await f.request(f.handoff({ equal: false })));
+    await refused(await f.request());
+    expect(comparisons.count).toBe(1);
+    expect(f.counts.charged).toBe(1);
+    expect(f.counts.observed).toBe(1);
   });
 
   it.each([
@@ -644,10 +732,13 @@ describe("guest verification worker", () => {
     expect(f.counts.minted).toBe(1);
   });
 
-  it("drops a denial whose committed proof bundle differs", async () => {
-    const f = fixture("view", "crossed denial proof");
-    await refused(await f.request(f.handoff({ equal: false })));
-    expect(comparisons.count).toBe(1);
-    expect(f.counts.charged).toBe(1);
-  });
+  it.each(["crossed denial proof", "crossed observed receipt"] as const)(
+    "drops a denial on %s",
+    async (fault) => {
+      const f = fixture("view", fault);
+      await refused(await f.request(f.handoff({ equal: false })));
+      expect(comparisons.count).toBe(1);
+      expect(f.counts.charged).toBe(1);
+    },
+  );
 });

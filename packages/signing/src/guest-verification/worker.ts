@@ -10,7 +10,7 @@ import {
 } from "../guest-proofs/contracts.ts";
 import type { Slot } from "../guest-proofs/verified-contracts.ts";
 import { loadGuestProofs } from "../guest-proofs/worker.ts";
-import { transaction } from "../guest-redemption/contracts.ts";
+import { custodyWindow, transaction } from "../guest-redemption/contracts.ts";
 import {
   verificationResultDigest,
   verifyHandoff,
@@ -33,13 +33,17 @@ import {
 } from "./worker-contracts.ts";
 
 const comparisonWindow = 500;
+const challengeFailureLimit = 5;
 
 function requireEvidence(condition: unknown): asserts condition {
   if (!condition) throw new Error("Guest verification unavailable.");
 }
 
 function remainingFailures(live: Pending["live"]) {
-  return live.challengeFailures < 5 && live.assignmentFailures < 10;
+  return (
+    live.challengeFailures < challengeFailureLimit &&
+    live.assignmentFailures < 10
+  );
 }
 
 function checkPending(
@@ -341,20 +345,17 @@ export function loadGuestVerificationWorker(
               };
               write = { verdict, session, durable: holder.durable };
             } else {
-              const afterCharge = {
-                ...locked.live,
-                challengeFailures: locked.live.challengeFailures + 1,
-                assignmentFailures: locked.live.assignmentFailures + 1,
-              };
-              const rotation = remainingFailures(afterCharge)
-                ? proofs.issueCodeEntry(
-                    binding,
-                    locked.current,
-                    locked.live.challenge,
-                    live.expiresAt,
-                    comparisonAt,
-                  )
-                : undefined;
+              // T42 events can age out before finish takes its fresh count.
+              const rotation =
+                locked.live.challengeFailures + 1 < challengeFailureLimit
+                  ? proofs.issueCodeEntry(
+                      binding,
+                      locked.current,
+                      locked.live.challenge,
+                      live.expiresAt,
+                      comparisonAt,
+                    )
+                  : undefined;
               custody.candidate = { outcome: "metered_denial", rotation };
               write = { verdict, rotation: rotation?.durable.current ?? null };
             }
@@ -475,17 +476,19 @@ export function loadGuestVerificationWorker(
         requireEvidence(
           same(state.binding, initial.binding) &&
             same(state.current, rotation.durable.current) &&
-            state.live.challengeFailures ===
-              locked.live.challengeFailures + 1 &&
-            state.live.assignmentFailures ===
-              locked.live.assignmentFailures + 1,
+            state.live.challengeFailures === locked.live.challengeFailures + 1,
         );
         result = {
           outcome: observed.outcome,
           eligible: true,
           codeEntry: {
             tab: rotation.tab,
-            expiresAt: Math.min(claim.expiresAt, state.live.authorityExpiresAt),
+            expiresAt: Math.min(
+              claim.expiresAt,
+              state.current.context.expiresAt,
+              state.live.authorityExpiresAt,
+              releasedAt + custodyWindow,
+            ),
           },
         };
       }
