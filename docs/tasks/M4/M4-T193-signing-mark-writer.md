@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #588 at be0ab22. Hosted run 52620241894 passed. Independent review assigned. Check exact page and stencil bytes, budget enforcement and final writer custody.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #588. Teardown may trigger callbacks after the live check. Remaining budgets do not bound stencil allocation.
+
+- changes_requested — Fix 1 assigned at be0ab22. Require callback-free successful cleanup and enforce the remaining allowances before staging the marks. Preserve T188 custody and cancellation tests.
