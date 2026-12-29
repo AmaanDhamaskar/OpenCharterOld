@@ -17,11 +17,15 @@
     "We couldn't continue. Check your message or ask the sender for a new link.";
   const startPath = "/signing/guest/start";
   const redeemPath = "/signing/guest/redeem";
+  const continuePath = "/signing/guest/continue";
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab]/;
   const secret = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
   const replyLimit = 512;
   const requestBudget = 15_000;
+  const flowBudget = 60_000;
+  // This cap keeps the positive uint32 sequence from ever wrapping.
+  const maxAttempts = 3;
 
   function isUuid(value) {
     return typeof value === "string" && value.length === 36 && uuid.test(value);
@@ -58,8 +62,9 @@
       isDecimal(key, 1) &&
       [company, envelope, review, assignment].every(isUuid) &&
       (purpose === "final-confirmation"
-        ? isUuid(attempt)
-        : (purpose === "sign" || purpose === "view") && attempt === "-") &&
+        ? family === "signer" && isUuid(attempt)
+        : purpose === (family === "signer" ? "sign" : "view") &&
+          attempt === "-") &&
       isDecimal(expiry, 0) &&
       isSecret(nonce) &&
       isSecret(tag)
@@ -102,13 +107,14 @@
     );
   }
 
-  function isRedemption(reply, tab) {
+  function isCodeEntry(reply, tab) {
     const names = ["verify", "resend", "continue", "logout"];
     const prior = Object.values(tab.commands);
     return (
       hasFields(reply, ["flowId", "challengeId", "commands"]) &&
       reply.flowId === tab.flowId &&
       isUuid(reply.challengeId) &&
+      uuidV4.test(reply.challengeId) &&
       hasCommands(reply.commands, names) &&
       names.every((name) => !prior.includes(reply.commands[name]))
     );
@@ -133,6 +139,10 @@
     });
   }
 
+  function discard(stream) {
+    void stream?.cancel().catch(() => {});
+  }
+
   async function readReply(response, target) {
     const mediaType = response.headers.get("content-type");
     if (
@@ -142,30 +152,37 @@
       mediaType !== "application/json; charset=utf-8" ||
       !response.body
     ) {
-      throw new Error();
+      discard(response.body);
+      return;
     }
 
     const reader = response.body.getReader();
     const bytes = new Uint8Array(replyLimit);
     let size = 0;
+    let complete = false;
     try {
-      for (;;) {
+      while (!complete) {
         const { done, value } = await reader.read();
-        if (done) break;
-        if (size + value.length > bytes.length) throw new Error();
+        complete = done;
+        if (complete) break;
+        if (size + value.length > bytes.length) return;
         bytes.set(value, size);
         size += value.length;
       }
-      const text = new TextDecoder("utf-8", {
-        fatal: true,
-        ignoreBOM: true,
-      }).decode(bytes.subarray(0, size));
-      const reply = JSON.parse(text);
-      // The broker emits compact JSON. This also rejects duplicate and escaped fields.
-      if (JSON.stringify(reply) !== text) throw new Error();
-      return reply;
+      try {
+        const text = new TextDecoder("utf-8", {
+          fatal: true,
+          ignoreBOM: true,
+        }).decode(bytes.subarray(0, size));
+        const reply = JSON.parse(text);
+        // Compact JSON also rejects duplicate and escaped fields.
+        if (JSON.stringify(reply) === text) return reply;
+      } catch {
+        // A complete malformed reply is a refusal, not a transport loss.
+      }
     } finally {
       bytes.fill(0);
+      if (!complete) discard(reader);
       reader.releaseLock();
     }
   }
@@ -177,68 +194,184 @@
   let status;
   let pending;
   let timer;
+  let tab;
+  let flowDeadline;
+  let sequence = 0;
   let ready = isLanding() && isVisible() && isInvitation(invitation);
   if (!ready) {
     invitation = "";
     shellProof = "";
   }
 
-  function reset(message = unavailable) {
+  function stopRequest() {
+    const request = pending;
+    pending = undefined;
+    window.clearTimeout(timer);
+    request?.controller.abort();
+  }
+
+  function reset() {
     ready = false;
     invitation = "";
     shellProof = "";
-    window.clearTimeout(timer);
-    pending?.abort();
-    pending = undefined;
-    if (action) action.disabled = true;
-    if (status) status.textContent = message;
+    tab = undefined;
+    stopRequest();
+    if (action) {
+      action.disabled = true;
+      action.textContent = "Send verification code";
+    }
+    if (status) status.textContent = unavailable;
   }
 
-  async function activate(event) {
-    if (!event.isTrusted || !ready) return;
-    if (!isVisible() || !isLanding() || Date.now() >= expiresAt) {
+  function remaining() {
+    return Math.min(expiresAt - Date.now(), flowDeadline - performance.now());
+  }
+
+  function isLive() {
+    return isVisible() && isLanding() && remaining() > 0;
+  }
+
+  function offerContinuation(request) {
+    if (pending !== request) return;
+    if (tab?.stage !== "redeem" || sequence >= maxAttempts || !isLive()) {
       reset();
       return;
     }
 
-    ready = false;
-    action.disabled = true;
-    status.textContent = "Requesting a verification code…";
+    stopRequest();
+    timer = window.setTimeout(reset, remaining());
+    status.textContent =
+      "The reply was interrupted. You can continue this request.";
+    action.textContent = "Continue";
+    action.disabled = false;
+    action.focus();
+  }
+
+  function current(request) {
+    if (pending !== request || request.sequence !== sequence) return false;
+    if (!isLive()) {
+      reset();
+      return false;
+    }
+    if (performance.now() >= request.deadline) {
+      offerContinuation(request);
+      return false;
+    }
+    return true;
+  }
+
+  function beginRequest(message) {
     window.clearTimeout(timer);
-    const controller = new AbortController();
-    pending = controller;
-    const deadline = performance.now() + requestBudget;
-    timer = window.setTimeout(reset, requestBudget);
+    action.disabled = true;
+    status.textContent = message;
+    const budget = Math.min(requestBudget, remaining());
+    const request = {
+      controller: new AbortController(),
+      deadline: performance.now() + budget,
+      sequence,
+    };
+    pending = request;
+    timer = window.setTimeout(() => offerContinuation(request), budget);
+    return request;
+  }
 
-    function stillActive() {
-      return (
-        pending === controller &&
-        isVisible() &&
-        isLanding() &&
-        performance.now() < deadline
-      );
-    }
-
+  async function receiveCodeEntry(work, target, request) {
     try {
-      const start = post(startPath, controller.signal, shellProof, { family });
-      shellProof = "";
-      const tab = await readReply(await start, startPath);
-      if (!stillActive() || !isStart(tab)) throw new Error();
+      const response = await work;
+      if (!current(request)) {
+        discard(response.body);
+        return;
+      }
+      const reply = await readReply(response, target);
+      if (!current(request)) return;
+      if (tab?.stage !== "redeem" || !isCodeEntry(reply, tab)) {
+        reset();
+        return;
+      }
 
-      const redeem = post(
-        redeemPath,
-        controller.signal,
-        tab.commands.redeem,
-        { flowId: tab.flowId, invitation },
-        tab.proof,
-      );
-      invitation = "";
-      const reply = await readReply(await redeem, redeemPath);
-      if (!stillActive() || !isRedemption(reply, tab)) throw new Error();
-      reset("Verification request accepted.");
+      // Replace the source commands together and keep the original tab proof.
+      tab = { stage: "code-entry", proof: tab.proof, ...reply };
+      stopRequest();
+      timer = window.setTimeout(reset, remaining());
+      status.textContent = "Verification request accepted.";
     } catch {
-      if (pending === controller) reset();
+      offerContinuation(request);
     }
+  }
+
+  async function sendCodeRequest(request) {
+    if (!current(request)) return;
+    const { signal } = request.controller;
+    try {
+      const start = post(startPath, signal, shellProof, { family });
+      shellProof = "";
+      const response = await start;
+      if (!current(request)) {
+        discard(response.body);
+        return;
+      }
+      const startTab = await readReply(response, startPath);
+      if (!current(request)) return;
+      if (!isStart(startTab)) {
+        reset();
+        return;
+      }
+
+      const body = { flowId: startTab.flowId, invitation };
+      invitation = "";
+      tab = { stage: "redeem", ...startTab };
+      void receiveCodeEntry(
+        post(redeemPath, signal, tab.commands.redeem, body, tab.proof),
+        redeemPath,
+        request,
+      );
+    } catch {
+      offerContinuation(request);
+    }
+  }
+
+  function continueCodeRequest(request) {
+    if (!current(request)) return;
+    try {
+      void receiveCodeEntry(
+        post(
+          continuePath,
+          request.controller.signal,
+          tab.commands.continue,
+          {
+            flowId: tab.flowId,
+            sourceChallengeId: null,
+            sequence: request.sequence,
+          },
+          tab.proof,
+        ),
+        continuePath,
+        request,
+      );
+    } catch {
+      offerContinuation(request);
+    }
+  }
+
+  function activate(event) {
+    if (!event.isTrusted || action.disabled || pending) return;
+    if (ready) {
+      ready = false;
+      flowDeadline = performance.now() + flowBudget;
+      if (!isLive()) {
+        reset();
+        return;
+      }
+      void sendCodeRequest(beginRequest("Requesting a verification code…"));
+      return;
+    }
+
+    if (tab?.stage !== "redeem" || sequence >= maxAttempts || !isLive()) {
+      reset();
+      return;
+    }
+    sequence++;
+    continueCodeRequest(beginRequest("Continuing your verification request…"));
   }
 
   window.addEventListener("pagehide", () => reset());

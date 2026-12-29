@@ -29,6 +29,10 @@ test.afterAll(() => {
   }
 });
 
+const interrupted =
+  "The reply was interrupted. You can continue this request.";
+const accepted = "Verification request accepted.";
+
 function holdReply() {
   let release!: () => void;
   const until = new Promise<void>((resolve) => {
@@ -100,6 +104,31 @@ test.beforeEach(async ({ page }) => {
     };
   });
 });
+
+async function tapAction(page: Page) {
+  const center = await page.evaluate(() => {
+    const bounds = document.querySelector("button")?.getBoundingClientRect();
+    return bounds
+      ? [bounds.x + bounds.width / 2, bounds.y + bounds.height / 2]
+      : [0, 0];
+  });
+  await page.touchscreen.tap(center[0], center[1]);
+}
+
+async function expectContinuation(page: Page) {
+  await assertStatus(page, interrupted);
+  expect(
+    await page.evaluate(() => {
+      const button = document.querySelector("button");
+      return (
+        button?.textContent === "Continue" &&
+        button.disabled === false &&
+        document.activeElement === button &&
+        button.getBoundingClientRect().height >= 44
+      );
+    }),
+  ).toBe(true);
+}
 
 test("clears the fragment and submits one signer request", async ({
   context,
@@ -180,13 +209,7 @@ test.describe("compact viewer landing", () => {
       }),
     ).toBe(true);
     expect(events.starts + events.redeems + events.unexpected).toBe(0);
-    const center = await page.evaluate(() => {
-      const bounds = document.querySelector("button")?.getBoundingClientRect();
-      return bounds
-        ? [bounds.x + bounds.width / 2, bounds.y + bounds.height / 2]
-        : [0, 0];
-    });
-    await page.touchscreen.tap(center[0], center[1]);
+    await tapAction(page);
     await assertStatus(page, "Verification request accepted.");
     expect(events.starts).toBe(1);
     expect(events.redeems).toBe(1);
@@ -252,20 +275,317 @@ for (const start of failures) {
   });
 }
 
-for (const redeem of ["crossed", "lost"] as const) {
-  test(`ends a ${redeem} redemption`, async ({ context, page }) => {
+test("ends a crossed redemption", async ({ context, page }) => {
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, { invitation, redeem: "crossed" });
+  await openLanding(page, "/s", invitation);
+  await arm(page);
+  await page.keyboard.press("Enter");
+  await assertStatus(page, unavailable);
+  expect(await actionEnabled(page)).toBe(false);
+  expect(events.starts).toBe(1);
+  expect(events.redeems).toBe(1);
+  expect(events.startValid && events.redeemValid).toBe(true);
+  expect(events.continuations).toBe(0);
+});
+
+for (const family of ["signer", "viewer"] as const) {
+  for (const input of ["keyboard", "touch"] as const) {
+    test.describe(`${family} ${input} continuation`, () => {
+      if (input === "touch") {
+        test.use({
+          hasTouch: true,
+          isMobile: true,
+          viewport: { width: 360, height: 640 },
+        });
+      }
+
+      test("recovers two lost replies only on explicit action", async ({
+        context,
+        page,
+      }) => {
+        const viewer = family === "viewer";
+        const path = viewer ? "/v" : "/s";
+        const invitation = makeInvitation(
+          viewer ? "view" : "final-confirmation",
+        );
+        const events = await installBroker(context, {
+          family,
+          invitation,
+          redeem: "lost",
+          continuations: ["lost"],
+        });
+        const activate = () =>
+          input === "touch" ? tapAction(page) : page.keyboard.press("Enter");
+
+        await openLanding(page, path, invitation);
+        if (input === "keyboard") await arm(page);
+        await activate();
+        await expectContinuation(page);
+        await page.evaluate(() => document.querySelector("button")?.click());
+        expect(events.continuations).toBe(0);
+
+        await activate();
+        await expectContinuation(page);
+        expect(events.continuations).toBe(1);
+        await activate();
+        await assertStatus(page, accepted);
+        expect(await actionEnabled(page)).toBe(false);
+        expect(events.starts).toBe(1);
+        expect(events.redeems).toBe(1);
+        expect(events.continuations).toBe(2);
+        expect(events.startValid && events.redeemValid).toBe(true);
+        expect(events.continuationsValid).toBe(true);
+        expect(events.sequences).toEqual([1, 2]);
+        expect(events.unexpected).toBe(0);
+        expect(
+          await page.evaluate(
+            (path) =>
+              location.pathname === path &&
+              !location.hash &&
+              history.state === null &&
+              document.scripts.length === 0 &&
+              document.querySelector("input") === null &&
+              !/g[tc]1\\./.test(document.body.textContent ?? "") &&
+              localStorage.length === 0 &&
+              sessionStorage.length === 0 &&
+              !document.cookie &&
+              document.documentElement.dataset.optionsOk === "true",
+            path,
+          ),
+        ).toBe(true);
+        const cookies = await context.cookies();
+        expect(
+          cookies.length === 1 &&
+            cookies.every(
+              (cookie) =>
+                cookie.httpOnly && cookie.secure && cookie.sameSite === "Strict",
+            ),
+        ).toBe(true);
+      });
+    });
+  }
+}
+
+test("keeps invitations for another landing family inert", async ({
+  context,
+  page,
+}) => {
+  const events = await installBroker(context);
+  await openLanding(page, "/s", makeInvitation("view"));
+  await assertStatus(page, unavailable);
+  expect(await actionEnabled(page)).toBe(false);
+  await openLanding(page, "/exit");
+  await openLanding(page, "/v", makeInvitation("sign"));
+  await assertStatus(page, unavailable);
+  expect(await actionEnabled(page)).toBe(false);
+  expect(events.starts + events.redeems + events.continuations).toBe(0);
+});
+
+for (const failure of [
+  "duplicate",
+  "oversized",
+  "wrong-type",
+  "denied",
+  "old-proof",
+  "invalid-challenge",
+] as const) {
+  test(`rejects a ${failure} continuation reply`, async ({ context, page }) => {
     const invitation = makeInvitation("sign");
-    const events = await installBroker(context, { invitation, redeem });
+    const events = await installBroker(context, {
+      invitation,
+      redeem: "lost",
+      continuations: [failure],
+    });
     await openLanding(page, "/s", invitation);
     await arm(page);
     await page.keyboard.press("Enter");
+    await expectContinuation(page);
+    await page.keyboard.press("Enter");
     await assertStatus(page, unavailable);
     expect(await actionEnabled(page)).toBe(false);
+    expect(events.continuationsValid).toBe(true);
+    expect(events.sequences).toEqual([1]);
     expect(events.starts).toBe(1);
     expect(events.redeems).toBe(1);
-    expect(events.startValid && events.redeemValid).toBe(true);
+    expect(events.unexpected).toBe(0);
   });
 }
+
+test("rejects a crossed reply when two tabs share the same origin", async ({
+  context,
+  page,
+}) => {
+  const invitationByTab = new WeakMap<Page, string>();
+  const events = await installBroker(context, {
+    invitation: (initiator) => invitationByTab.get(initiator),
+    redeem: "lost",
+    continuations: (initiator) => (initiator === page ? [] : ["crossed"]),
+  });
+
+  for (const initiator of [page, await context.newPage()]) {
+    const invitation = makeInvitation("sign");
+    invitationByTab.set(initiator, invitation);
+    await openLanding(initiator, "/s", invitation);
+    await arm(initiator);
+    await initiator.keyboard.press("Enter");
+    await expectContinuation(initiator);
+    await initiator.keyboard.press("Enter");
+    await assertStatus(initiator, initiator === page ? accepted : unavailable);
+    expect(await actionEnabled(initiator)).toBe(false);
+  }
+
+  expect(events.starts).toBe(2);
+  expect(events.redeems).toBe(2);
+  expect(events.continuations).toBe(2);
+  expect(events.continuationsValid).toBe(true);
+  expect(events.sequences).toEqual([1, 1]);
+  expect((await context.cookies()).length).toBe(2);
+  expect(events.unexpected).toBe(0);
+});
+
+test("ignores delayed redemption and older continuation replies", async ({
+  context,
+  page,
+}) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const send = window.fetch.bind(window);
+    let continuations = 0;
+    window.fetch = async (target, options) => {
+      const response = await send(target, options);
+      const step =
+        target === "/signing/guest/redeem"
+          ? "redeem"
+          : target === "/signing/guest/continue"
+            ? `continue${++continuations}`
+            : "";
+      if (!step) return response;
+
+      // Hold a fully received synthetic reply beyond abort in this document.
+      const delayed = new Response(await response.arrayBuffer(), {
+        headers: response.headers,
+        status: response.status,
+      });
+      Object.defineProperty(delayed, "url", { value: response.url });
+      const fields = document.documentElement.dataset;
+      fields[step] = "held";
+      await new Promise<void>((release) => {
+        window.addEventListener(`synthetic-release-${step}`, () => release(), {
+          once: true,
+        });
+      });
+      fields[step] = "released";
+      return delayed;
+    };
+  });
+
+  async function awaitHeld(step: string) {
+    await expect
+      .poll(() =>
+        page.evaluate((step) => document.documentElement.dataset[step], step),
+      )
+      .toBe("held");
+  }
+
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, { invitation });
+  await openLanding(page, "/s", invitation);
+  await arm(page);
+  await page.keyboard.press("Enter");
+  await awaitHeld("redeem");
+  await page.clock.fastForward(15_001);
+  await expectContinuation(page);
+
+  await page.keyboard.press("Enter");
+  await awaitHeld("continue1");
+  await page.clock.fastForward(15_001);
+  await expectContinuation(page);
+
+  await page.keyboard.press("Enter");
+  await awaitHeld("continue2");
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("synthetic-release-continue1"));
+    window.dispatchEvent(new Event("synthetic-release-redeem"));
+  });
+  await assertStatus(page, "Continuing your verification request…");
+  expect(await actionEnabled(page)).toBe(false);
+
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("synthetic-release-continue2"));
+  });
+  await assertStatus(page, accepted);
+  expect(events.starts).toBe(1);
+  expect(events.redeems).toBe(1);
+  expect(events.continuations).toBe(2);
+  expect(events.continuationsValid).toBe(true);
+  expect(events.sequences).toEqual([1, 2]);
+  expect(events.unexpected).toBe(0);
+});
+
+test("ends continuation at the document deadline", async ({
+  context,
+  page,
+}) => {
+  await page.clock.install();
+  const invitation = makeInvitation("sign");
+  const gate = holdReply();
+  const events = await installBroker(context, {
+    invitation,
+    redeem: "lost",
+    hold: { step: "continue", until: gate.until },
+  });
+  try {
+    await openLanding(page, "/s", invitation);
+    await arm(page);
+    await page.keyboard.press("Enter");
+    await expectContinuation(page);
+    await page.clock.fastForward(55_000);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => events.continuations).toBe(1);
+    await page.clock.fastForward(5_001);
+    await assertStatus(page, unavailable);
+    expect(await actionEnabled(page)).toBe(false);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.dataset.aborted === "yes",
+      ),
+    ).toBe(true);
+  } finally {
+    gate.release();
+  }
+  expect(events.starts).toBe(1);
+  expect(events.redeems).toBe(1);
+  expect(events.sequences).toEqual([1]);
+  expect(events.unexpected).toBe(0);
+});
+
+test("ends the flow after three lost continuation replies", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    redeem: "lost",
+    continuations: ["lost", "lost", "lost"],
+  });
+  await openLanding(page, "/s", invitation);
+  await arm(page);
+  await page.keyboard.press("Enter");
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await expectContinuation(page);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => events.continuations).toBe(attempt);
+  }
+  await assertStatus(page, unavailable);
+  expect(await actionEnabled(page)).toBe(false);
+  expect(events.starts).toBe(1);
+  expect(events.redeems).toBe(1);
+  expect(events.sequences).toEqual([1, 2, 3]);
+  expect(events.continuationsValid).toBe(true);
+  expect(events.unexpected).toBe(0);
+});
 
 test("keeps ordinary history traversal and reload inert", async ({
   context,
@@ -342,13 +662,20 @@ test("keeps the original landing inert when restored", async () => {
   }
 });
 
-for (const step of ["start", "redeem"] as const) {
+for (const step of ["start", "redeem", "continue"] as const) {
+  const count = (events: Awaited<ReturnType<typeof installBroker>>) =>
+    step === "start"
+      ? events.starts
+      : step === "redeem"
+        ? events.redeems
+        : events.continuations;
   test(`aborts ${step} on document navigation`, async ({ context, page }) => {
     const invitation = makeInvitation("sign");
     const gate = holdReply();
     const events = await installBroker(context, {
       invitation,
       hold: { step, until: gate.until },
+      redeem: step === "continue" ? "lost" : undefined,
     });
     let cancelled = false;
     page.on("requestfailed", (request) => {
@@ -370,9 +697,11 @@ for (const step of ["start", "redeem"] as const) {
         });
       });
       await page.keyboard.press("Enter");
-      await expect
-        .poll(() => (step === "start" ? events.starts : events.redeems))
-        .toBe(1);
+      if (step === "continue") {
+        await expectContinuation(page);
+        await page.keyboard.press("Enter");
+      }
+      await expect.poll(() => count(events)).toBe(1);
       await openLanding(page, "/exit");
       await expect.poll(() => cancelled).toBe(true);
       expect(
@@ -385,6 +714,7 @@ for (const step of ["start", "redeem"] as const) {
     }
     expect(events.starts).toBe(1);
     expect(events.redeems).toBe(step === "start" ? 0 : 1);
+    expect(events.continuations).toBe(step === "continue" ? 1 : 0);
     expect(events.unexpected).toBe(0);
   });
 
@@ -394,14 +724,17 @@ for (const step of ["start", "redeem"] as const) {
     const events = await installBroker(context, {
       invitation,
       hold: { step, until: gate.until },
+      redeem: step === "continue" ? "lost" : undefined,
     });
     try {
       await openLanding(page, "/s", invitation);
       await arm(page);
       await page.keyboard.press("Enter");
-      await expect
-        .poll(() => (step === "start" ? events.starts : events.redeems))
-        .toBe(1);
+      if (step === "continue") {
+        await expectContinuation(page);
+        await page.keyboard.press("Enter");
+      }
+      await expect.poll(() => count(events)).toBe(1);
       await page.evaluate(() => {
         Object.defineProperty(document, "visibilityState", { value: "hidden" });
         document.dispatchEvent(new Event("visibilitychange"));
@@ -417,6 +750,7 @@ for (const step of ["start", "redeem"] as const) {
     expect(aborted).toBe(true);
     expect(events.starts).toBe(1);
     expect(events.redeems).toBe(step === "start" ? 0 : 1);
+    expect(events.continuations).toBe(step === "continue" ? 1 : 0);
   });
 }
 
