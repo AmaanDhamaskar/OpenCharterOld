@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #557 at 226b44e. Hosted run 52432337788 passed. Independent review assigned. Round 1 checks conversion, verifier uniqueness, exact issuance and retained proof expiry.
 
 - changes_requested — Round 1 on PR #557. Pin T160 admission to the exact tab before issuance and preserve pending-only expiry cleanup.
+
+- changes_requested — Fix 1 assigned at 226b44e. Include protected T88 transaction-local admission around T160 before consumption, with full RLS tests in 05580. Leave T160 itself read-only. Prove crossed flow denial and qualify start races and scoped cleanup through 05580.
