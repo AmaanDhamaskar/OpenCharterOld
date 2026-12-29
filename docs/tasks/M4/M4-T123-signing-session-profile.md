@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T123-signing-session-profile |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T101, T109, T113 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #553. Require complete RowDescription framing in both admission probes.
 
 - changes_requested — Fix 2 assigned at 034f873. Check the exact single-column description and all fixed profile reply frames. Test fragmentation and malformed replies before any private bind.
+
+- in_review — PR #553 at fe631cb. Hosted run 52420894427 passed. Independent review assigned. Round 3 checks all four PostgreSQL profile packets and fragmented responses.
