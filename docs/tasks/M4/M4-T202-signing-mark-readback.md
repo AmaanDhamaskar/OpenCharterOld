@@ -1,0 +1,43 @@
+# M4-T202 Independently check the marked preview against its reviewed PDF
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T202-signing-mark-readback |
+| Base | milestone/M4 |
+| Depends on | T54, T85, T86, T130, T145, T150, T188, T193 |
+| Requirements | SIG-1, SIG-3, SIG-4, SIG-5, SIG-6 |
+| Security-sensitive | yes |
+
+## Goal
+
+Validate the actual serialized T193 preview before any renderer or confirmation sees it.
+
+## Scope
+
+Internal browser-compatible modules and synthetic tests in packages/signing/src/pdf/ and docs/signing-marks.md. No public exports, new dependencies, UI, deployment, document release or signing authority.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the strict reader on the exact owned bytes. Resolve the actual page tree and account for every object, span and reference under the closed writer profile including the T54 reservation where applicable. Require the exact authorized slot, page order, physical dimensions, encoded RGB bytes and placement from the authenticated background. Deny hidden structures, unexpected resources or operations and omissions.
+- [ ] Check the T86 mask profiles, resource and field order, complete clipped drawing, matrix operands and exact stencil bytes against the independent checked assignment and draft. Require the live T188 owner and T150 clearance. Reject stale or revoked jobs. Bound work and output and issue only a private checked result for T203. No raw private content in diagnostics.
+- [ ] Exercise real serialized T193 examples and independent fixtures covering both lanes, fractional dimensions, every field, no-mark pages and multiple signers. Test agreement failures for background, geometry, object graph, masks, padding, placement, repeated or omitted operations, crossed scope and cancellation. Document the independent render gate.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Check the serialized drawing independently of the writer.
