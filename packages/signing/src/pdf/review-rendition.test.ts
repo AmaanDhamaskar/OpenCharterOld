@@ -51,6 +51,10 @@ import {
   checkStandardReopenedSigningFieldClearance,
   type RenderUnmarkedSigningPage,
 } from "./signing-field-clearance.ts";
+import {
+  buildSigningMarkDrawing,
+  buildStandardReopenedSigningMarkDrawing,
+} from "./signing-mark-drawing.ts";
 import { admitPdfSourceSet } from "./source-admission.ts";
 import {
   openStandardReviewRendition,
@@ -393,6 +397,7 @@ it("resolves sealed stencils and clearance without Node dependencies", async () 
   const urls = [
     new URL("./signing-mark-stencils.ts", importer).href,
     new URL("./signing-field-clearance.ts", importer).href,
+    new URL("./signing-mark-drawing.ts", importer).href,
   ];
   execFileSync(process.execPath, [
     "--input-type=module",
@@ -515,11 +520,68 @@ describe.each([
     ]);
 
     if (purpose === "signing") {
-      const { signal } = new AbortController();
-      const inked = await openSet(setInput(signal), openFromStore);
+      const { companyId, envelopeId, reviewRevisionId } = white.context;
+      const { recipientId } = white.review.plan.fields[0];
+      const assignment = {
+        companyId,
+        envelopeId,
+        reviewRevisionId,
+        recipientId,
+      };
+      const values = {
+        signature: "A",
+        initials: "EE",
+        date: "2032-02-29",
+        text: " A ",
+        checkbox: false,
+      };
+      const assigned = white.review.plan.fields.filter(
+        (field) => field.recipientId === recipientId,
+      );
+      const input = {
+        normalized: reopened,
+        review: white.review,
+        signal,
+        assignment,
+        draft: {
+          ...assignment,
+          entries: assigned.map(({ id: fieldId, kind }) => ({
+            fieldId,
+            kind,
+            value: values[kind],
+          })),
+        },
+      };
+      const build =
+        mode === "sealed"
+          ? buildSigningMarkDrawing
+          : buildStandardReopenedSigningMarkDrawing;
+      const result = await build(input);
+      assert(result.success);
+      const drawing = result.read();
+      assert(drawing);
+      const granted = white.review.grants.filter(
+        (grant) => grant.recipientId === recipientId,
+      );
+      expect(
+        drawing.documents.map(({ documentVersionId }) => documentVersionId),
+      ).toEqual(granted.map(({ documentVersionId }) => documentVersionId));
+      const masks = drawing.documents.flatMap(({ pages }) =>
+        pages.flatMap(({ masks }) => masks.map(({ fieldId }) => fieldId)),
+      );
+      expect(masks.sort()).toEqual(assigned.map(({ id }) => id).sort());
+      result.discard();
+
+      const inkedSignal = new AbortController().signal;
+      const inked = await openSet(setInput(inkedSignal), openFromStore);
       expect(
         await clearance(
-          { normalized: inked, budget, review: reviewed.review, signal },
+          {
+            normalized: inked,
+            budget,
+            review: reviewed.review,
+            signal: inkedSignal,
+          },
           renderer,
         ),
       ).toEqual({ success: false, code: "background_not_white" });

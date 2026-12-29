@@ -1,0 +1,358 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { z } from "zod";
+import { validateFieldSubmission } from "../field-submissions.ts";
+import { recordData } from "../sealed/browser-data.ts";
+import { readPdfFieldSetForReview } from "./field-coordinates.ts";
+import { pdfProcessingLimits } from "./limits.ts";
+import {
+  checkSigningFieldClearance,
+  checkStandardReopenedSigningFieldClearance,
+  hasSigningFieldClearance,
+  type RenderUnmarkedSigningPage,
+} from "./signing-field-clearance.ts";
+import { buildCheckedSigningMarkStencils } from "./signing-mark-stencils.ts";
+import { pdfSourceOperatorLimits } from "./source-operators.ts";
+import { pdfStreamLimits } from "./streams.ts";
+
+type Lane = NonNullable<Parameters<typeof readPdfFieldSetForReview>[2]>;
+type CheckedSet = NonNullable<ReturnType<typeof readPdfFieldSetForReview>>;
+type Draft = Extract<
+  ReturnType<typeof validateFieldSubmission>,
+  { success: true }
+>["draft"];
+type Preflight = NonNullable<
+  Parameters<typeof buildCheckedSigningMarkStencils>[2]
+>;
+type Geometry = Parameters<Preflight>[0][number];
+type Stencils = Extract<
+  ReturnType<typeof buildCheckedSigningMarkStencils>,
+  { success: true }
+>["stencils"];
+
+const drawingBudget = z.strictObject({
+  remainingMaskBytes: z.int().min(0).max(pdfProcessingLimits.bytesPerSet),
+  remainingObjects: z.int().min(0).max(2 * pdfStreamLimits.streams),
+  remainingOperators: z.int().min(0).max(2 * pdfSourceOperatorLimits.operators),
+  remainingStreamBytes: z.int().min(0).max(2 * pdfStreamLimits.rawBytes),
+});
+
+const defaults = Object.freeze({
+  remainingMaskBytes: pdfProcessingLimits.bytesPerSet,
+  remainingObjects: 2 * pdfStreamLimits.streams,
+  remainingOperators: 2 * pdfSourceOperatorLimits.operators,
+  remainingStreamBytes: 2 * pdfStreamLimits.rawBytes,
+});
+
+type DrawingBudget = z.output<typeof drawingBudget>;
+type DrawingInput = Readonly<{
+  normalized: unknown;
+  review: unknown;
+  assignment: Parameters<typeof validateFieldSubmission>[1];
+  draft: unknown;
+  signal: AbortSignal;
+  budget?: DrawingBudget;
+  clearance?: Readonly<{
+    budget: unknown;
+    render: RenderUnmarkedSigningPage;
+  }>;
+}>;
+
+const operatorsPerMark = 8;
+const decode = Object.freeze([1, 0] as const);
+
+function failure(
+  code:
+    | "review_mismatch"
+    | "processing_limit"
+    | "processing_unavailable"
+    | "clearance_required",
+) {
+  return Object.freeze({ success: false as const, code });
+}
+
+function maskName({ reviewedOrdinal }: Geometry) {
+  return `/M${reviewedOrdinal}`;
+}
+
+function drawingParts(stencil: Geometry) {
+  const { x, y, width, height } = stencil.pdfClip;
+  return [
+    "q\n",
+    x,
+    " ",
+    y,
+    " ",
+    width,
+    " ",
+    height,
+    " re W n\n0 g\n",
+    stencil.pdfMatrix.join(" "),
+    " cm\n",
+    maskName(stencil),
+    " Do\nQ\n",
+  ];
+}
+
+function fitsDrawing(geometry: readonly Geometry[], budget: DrawingBudget) {
+  const documents = new Map<
+    number,
+    {
+      objects: number;
+      operators: number;
+      bytes: number;
+      pages: Map<number, number>;
+    }
+  >();
+  let objects = 0;
+  let operators = 0;
+  let streamBytes = 0;
+  for (const field of geometry) {
+    let document = documents.get(field.documentIndex);
+    if (!document) {
+      document = { objects: 0, operators: 0, bytes: 0, pages: new Map() };
+      documents.set(field.documentIndex, document);
+    }
+    const previous = document.pages.get(field.page);
+    const bytes = drawingParts(field).reduce(
+      (sum, part) => sum + part.length,
+      0,
+    );
+    const pageBytes = (previous ?? 0) + bytes;
+    const newObjects = previous === undefined ? 2 : 1;
+    const maskBytes = field.rowBytes * field.height;
+    document.objects += newObjects;
+    document.operators += operatorsPerMark;
+    document.bytes += bytes + maskBytes;
+    document.pages.set(field.page, pageBytes);
+    objects += newObjects;
+    operators += operatorsPerMark;
+    streamBytes += bytes + maskBytes;
+
+    if (
+      maskBytes > pdfStreamLimits.rawBytesPerStream ||
+      pageBytes > pdfStreamLimits.rawBytesPerStream ||
+      document.objects > pdfStreamLimits.streams ||
+      document.operators > pdfSourceOperatorLimits.operators ||
+      document.bytes > pdfStreamLimits.rawBytes ||
+      objects > budget.remainingObjects ||
+      operators > budget.remainingOperators ||
+      streamBytes > budget.remainingStreamBytes
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function createDrawing(
+  checked: CheckedSet,
+  recipientId: string,
+  stencils: Stencils,
+) {
+  const grants = new Set(
+    checked.review.grants
+      .filter((grant) => grant.recipientId === recipientId)
+      .map(({ documentId }) => documentId),
+  );
+  const byPage = new Map<string, Stencils[number][]>();
+  for (const stencil of stencils) {
+    const key = `${stencil.documentIndex}:${stencil.page}`;
+    const page = byPage.get(key) ?? [];
+    page.push(stencil);
+    byPage.set(key, page);
+  }
+  const documents = checked.normalized.documents.flatMap((document, index) => {
+    const { documentId, documentVersionId } = document;
+    if (!grants.has(documentId)) return [];
+    const pages = document.pages.map(({ objectNumber }, pageIndex) => {
+      const pageNumber = pageIndex + 1;
+      const fields = byPage.get(`${index}:${pageNumber}`) ?? [];
+      return Object.freeze({
+        pageNumber,
+        pageObjectNumber: objectNumber,
+        operations: fields.flatMap(drawingParts).join(""),
+        masks: Object.freeze(
+          fields.map((field) =>
+            Object.freeze({
+              reviewedOrdinal: field.reviewedOrdinal,
+              fieldId: field.fieldId,
+              name: maskName(field),
+              dictionary: Object.freeze({
+                Type: "/XObject",
+                Subtype: "/Image",
+                ImageMask: true,
+                BitsPerComponent: 1,
+                Decode: decode,
+                Interpolate: false,
+                Width: field.width,
+                Height: field.height,
+                Length: field.bytes.byteLength,
+              }),
+              bytes: field.bytes,
+            }),
+          ),
+        ),
+      });
+    });
+    return [
+      Object.freeze({
+        documentId,
+        documentVersionId,
+        documentSlot: index + 1,
+        pages: Object.freeze(pages),
+      }),
+    ];
+  });
+  return Object.freeze({
+    profile: "static-mark-v1" as const,
+    documents: Object.freeze(documents),
+  });
+}
+
+function sameDraft(before: Draft, after: Draft) {
+  return (
+    before.companyId === after.companyId &&
+    before.envelopeId === after.envelopeId &&
+    before.reviewRevisionId === after.reviewRevisionId &&
+    before.recipientId === after.recipientId &&
+    before.entries.length === after.entries.length &&
+    before.entries.every(({ fieldId, kind, value }, index) => {
+      const entry = after.entries[index];
+      return (
+        fieldId === entry.fieldId &&
+        kind === entry.kind &&
+        value === entry.value
+      );
+    })
+  );
+}
+
+function clearMasks(stencils: Stencils) {
+  for (const { bytes } of stencils) {
+    if (bytes.byteLength) bytes.fill(0);
+  }
+}
+
+/** Prepare only the current signer's page additions on a fresh or sealed set. */
+export function buildSigningMarkDrawing(input: DrawingInput) {
+  return buildDrawing(input, "normalized-or-sealed");
+}
+
+export function buildStandardReopenedSigningMarkDrawing(input: DrawingInput) {
+  return buildDrawing(input, "standard");
+}
+
+async function buildDrawing(input: DrawingInput, lane: Lane) {
+  let staged: Stencils = [];
+  let released = false;
+  try {
+    const { normalized, review, assignment, draft, signal, clearance } = input;
+    if (!(signal instanceof AbortSignal)) return failure("review_mismatch");
+    if (signal.aborted) return failure("processing_unavailable");
+    const checked = readPdfFieldSetForReview(normalized, review, lane);
+    if (!checked?.reviewScope) return failure("review_mismatch");
+    const limits = drawingBudget.safeParse(
+      recordData(input.budget ?? defaults, 4),
+    );
+    if (!limits.success) return failure("processing_limit");
+    const scope = { ...checked.reviewScope, plan: checked.review.plan };
+    const original = validateFieldSubmission(scope, assignment, draft);
+    if (!original.success) return Object.freeze(original);
+    const initialDraft = original.draft;
+    const { companyId, envelopeId, reviewRevisionId, recipientId } =
+      initialDraft;
+    const signer = { companyId, envelopeId, reviewRevisionId, recipientId };
+    const bound = { normalized, review, signal };
+
+    function isCurrent() {
+      if (
+        input.normalized !== normalized ||
+        input.review !== review ||
+        input.assignment !== assignment ||
+        input.draft !== draft ||
+        input.signal !== signal ||
+        !hasSigningFieldClearance(bound, lane)
+      ) {
+        return false;
+      }
+      const current = validateFieldSubmission(scope, assignment, draft);
+      return (
+        current.success &&
+        sameDraft(initialDraft, current.draft) &&
+        hasSigningFieldClearance(bound, lane)
+      );
+    }
+
+    if (!hasSigningFieldClearance(bound, lane)) {
+      if (!clearance) return failure("clearance_required");
+      const check =
+        lane === "standard"
+          ? checkStandardReopenedSigningFieldClearance
+          : checkSigningFieldClearance;
+      const result = await check(
+        { ...bound, budget: clearance.budget },
+        clearance.render,
+      );
+      if (!result.success) return result;
+    }
+    if (signal.aborted) return failure("processing_unavailable");
+    if (!isCurrent()) return failure("review_mismatch");
+    // Use T17's detached, ordered draft for preflight and rasterization.
+    const marks = buildCheckedSigningMarkStencils(
+      {
+        ...bound,
+        assignment: signer,
+        draft: initialDraft,
+        maxMaskBytes: limits.data.remainingMaskBytes,
+      },
+      lane,
+      (geometry) => fitsDrawing(geometry, limits.data),
+    );
+    if (!marks.success) return marks;
+    staged = marks.stencils;
+    let drawing: ReturnType<typeof createDrawing> | undefined = createDrawing(
+      checked,
+      signer.recipientId,
+      staged,
+    );
+    if (!isCurrent()) {
+      return failure(
+        signal.aborted ? "processing_unavailable" : "review_mismatch",
+      );
+    }
+
+    function discard() {
+      if (!drawing) return;
+      drawing = undefined;
+      signal.removeEventListener("abort", discard);
+      clearMasks(staged);
+      staged = [];
+    }
+    function read() {
+      if (!drawing) return undefined;
+      try {
+        if (
+          isCurrent() &&
+          staged.every(
+            ({ bytes, rowBytes, height }) =>
+              bytes.byteLength === rowBytes * height,
+          )
+        ) {
+          return drawing;
+        }
+      } catch {
+        // Keep errors from caller-owned inputs inside the job.
+      }
+      discard();
+      return undefined;
+    }
+    signal.addEventListener("abort", discard, { once: true });
+    released = true;
+    return Object.freeze({ success: true as const, read, discard });
+  } catch {
+    return failure("processing_unavailable");
+  } finally {
+    if (!released) clearMasks(staged);
+  }
+}

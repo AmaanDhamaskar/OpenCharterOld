@@ -75,6 +75,7 @@ class ClearanceError extends Error {
 }
 
 const attempted = new WeakSet<Backgrounds>();
+const cleared = new WeakSet<Backgrounds>();
 
 function failure(code: FailureCode) {
   return Object.freeze({ success: false as const, code });
@@ -190,6 +191,38 @@ function takeRender(input: unknown, request: RenderRequest, length: number) {
   }
 }
 
+function readBackgrounds(
+  normalized: unknown,
+  review: unknown,
+  signal: AbortSignal,
+  lane: Lane,
+) {
+  if (lane !== "standard") {
+    const fresh = readNormalizedPdfBackgroundsForReview(
+      normalized,
+      review,
+      signal,
+    );
+    if (fresh) return fresh;
+  }
+  return readReopenedPdfBackgroundsForReview(
+    normalized,
+    review,
+    lane === "standard" ? "standard" : "sealed",
+    signal,
+  );
+}
+
+/** Resolve complete clearance only within the exact originating job. */
+export function hasSigningFieldClearance(
+  { normalized, review, signal }: Omit<ClearanceInput, "budget">,
+  lane: Lane,
+) {
+  if (!(signal instanceof AbortSignal) || signal.aborted) return false;
+  const backgrounds = readBackgrounds(normalized, review, signal, lane);
+  return backgrounds !== undefined && cleared.has(backgrounds);
+}
+
 /** Check every field on the exact fresh or browser-reopened background set. */
 export function checkSigningFieldClearance(
   input: ClearanceInput,
@@ -213,23 +246,7 @@ async function checkClearance(
   try {
     if (!(signal instanceof AbortSignal)) return failure("review_mismatch");
     if (signal.aborted) return failure("processing_unavailable");
-    function readBackgrounds() {
-      if (lane !== "standard") {
-        const fresh = readNormalizedPdfBackgroundsForReview(
-          normalized,
-          review,
-          signal,
-        );
-        if (fresh) return fresh;
-      }
-      return readReopenedPdfBackgroundsForReview(
-        normalized,
-        review,
-        lane === "standard" ? "standard" : "sealed",
-        signal,
-      );
-    }
-    const backgrounds = readBackgrounds();
+    const backgrounds = readBackgrounds(normalized, review, signal, lane);
     if (!backgrounds) {
       return failure("review_mismatch");
     }
@@ -250,7 +267,7 @@ async function checkClearance(
 
     function requireCurrent() {
       if (signal.aborted) throw new ClearanceError("processing_unavailable");
-      if (readBackgrounds() !== backgrounds) {
+      if (readBackgrounds(normalized, review, signal, lane) !== backgrounds) {
         throw new ClearanceError("review_mismatch");
       }
     }
@@ -285,6 +302,7 @@ async function checkClearance(
       }
     }
     requireCurrent();
+    cleared.add(backgrounds);
     return Object.freeze({ success: true as const });
   } catch (error) {
     if (signal.aborted) return failure("processing_unavailable");

@@ -118,7 +118,7 @@ function pointsToken(millionths: number) {
   return fraction ? `${whole}.${fraction}` : String(whole);
 }
 
-function createStencil(
+function stencilGeometry(
   field: MappedField,
   reviewedOrdinal: number,
   width: number,
@@ -150,11 +150,12 @@ function createStencil(
       pointsToken(x * 500_000),
       pointsToken(pageHeightMillionths - (y + height) * 500_000),
     ] as const),
-    bytes: new Uint8Array(rowBytes * height),
   });
 }
 
-type Stencil = ReturnType<typeof createStencil>;
+type Geometry = ReturnType<typeof stencilGeometry>;
+type Stencil = Readonly<Geometry & { bytes: Uint8Array<ArrayBuffer> }>;
+type Preflight = (geometry: readonly Geometry[]) => boolean;
 
 function paintCheckbox({ bytes, rowBytes }: Stencil, checked: boolean) {
   // The first and last two pixels of each interior row are the vertical edges.
@@ -202,14 +203,15 @@ function paintText({ bytes, rowBytes }: Stencil, value: string) {
 
 /** Build one exact private projection for a trusted current signer assignment. */
 export function buildSigningMarkStencils(request: MarkRequest) {
-  return buildStencils(request, "normalized-or-sealed");
+  return buildCheckedSigningMarkStencils(request, "normalized-or-sealed");
 }
 
 export function buildStandardReopenedSigningMarkStencils(request: MarkRequest) {
-  return buildStencils(request, "standard");
+  return buildCheckedSigningMarkStencils(request, "standard");
 }
 
-function buildStencils(
+/** Apply drawing budgets before allocating any of the stencil buffers. */
+export function buildCheckedSigningMarkStencils(
   {
     normalized,
     review,
@@ -219,6 +221,7 @@ function buildStencils(
     signal,
   }: MarkRequest,
   lane: Lane,
+  preflight?: Preflight,
 ) {
   const stencils: Stencil[] = [];
   let released = false;
@@ -280,23 +283,31 @@ function buildStencils(
       ) {
         return failure("processing_limit");
       }
-      pending.push({ field, reviewedOrdinal, width, rowBytes, value });
-    }
-    if (pending.length !== entries.size) return failure("review_mismatch");
-
-    // Field count and text lengths were bounded by T14 and T17. Fit bounds
-    // dimensions, and the complete padded byte count bounds raster work.
-    for (const { field, reviewedOrdinal, width, rowBytes, value } of pending) {
-      if (signal?.aborted) return failure("processing_unavailable");
       const page =
         checked.normalized.documents[field.documentIndex].pages[field.page - 1];
-      const stencil = createStencil(
+      const geometry = stencilGeometry(
         field,
         reviewedOrdinal,
         width,
         rowBytes,
         page.heightMillionths,
       );
+      pending.push({ geometry, value });
+    }
+    if (pending.length !== entries.size) return failure("review_mismatch");
+
+    if (preflight && !preflight(pending.map(({ geometry }) => geometry))) {
+      return failure("processing_limit");
+    }
+
+    // T14 and T17 bound field count and text lengths. Fit bounds dimensions,
+    // and the complete padded byte count bounds raster work.
+    for (const { geometry, value } of pending) {
+      if (signal?.aborted) return failure("processing_unavailable");
+      const stencil = Object.freeze({
+        ...geometry,
+        bytes: new Uint8Array(geometry.rowBytes * geometry.height),
+      });
       stencils.push(stencil);
       if (typeof value === "boolean") paintCheckbox(stencil, value);
       else paintText(stencil, value);

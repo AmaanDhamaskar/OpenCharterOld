@@ -15,6 +15,7 @@ import {
   checkSigningFieldClearance,
   type RenderUnmarkedSigningPage,
 } from "./signing-field-clearance.ts";
+import { buildSigningMarkDrawing } from "./signing-mark-drawing.ts";
 import {
   buildSigningMarkStencils,
   preflightSigningMarkLayout,
@@ -77,6 +78,11 @@ async function fixture(
   if (routing === "serial") {
     projection.mode = review.mode = "standard";
     plan.routing = { kind: "serial", recipientIds: [other, recipientId] };
+    review.grants = review.grants.filter(
+      (grant) =>
+        grant.recipientId !== other ||
+        grant.documentId === plan.documents[0].id,
+    );
   }
   function field(
     number: number,
@@ -786,6 +792,322 @@ describe("exact private signing field clearance", () => {
         success: false,
         code: fault === "abort" ? "processing_unavailable" : "review_mismatch",
       });
+    },
+  );
+});
+
+async function drawingFixture(
+  routing: "serial" | "parallel" = "parallel",
+  edit?: Parameters<typeof fixture>[1],
+) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const request = await fixture(routing, edit, signal);
+  const clearance = {
+    budget: clearanceBudget,
+    render: async (request: RenderRequest) => whiteRender(request),
+  };
+  return { ...request, signal, clearance, controller };
+}
+
+const expectedPageOne =
+  "q\n0.0009765625 284.5009765625 22.998046875 15.9990234375 re W n\n" +
+  "0 g\n19 0 0 12 2 286.500001 cm\n/M0 Do\nQ\n" +
+  "q\n0.0009765625 264.5009765625 26.998046875 17.4990234375 re W n\n" +
+  "0 g\n19 0 0 12 2 268.000001 cm\n/M4 Do\nQ\n" +
+  "q\n75.0009765625 282.5009765625 24.498046875 17.9990234375 re W n\n" +
+  "0 g\n12 0 0 12 77 286.500001 cm\n/M6 Do\nQ\n";
+const expectedPageTwo =
+  "q\n0.0009765625 289.0009765625 68.498046875 15.998046875 re W n\n" +
+  "0 g\n64.5 0 0 12 2 291 cm\n/M3 Do\nQ\n" +
+  "q\n80.5009765625 134.5009765625 39.498046875 17.998046875 re W n\n" +
+  "0 g\n12.5 0 0 12 82.5 138.5 cm\n/M5 Do\nQ\n";
+const expectedOtherDocument =
+  "q\n0.0009765625 4.0009765625 15.998046875 15.998046875 re W n\n" +
+  "0 g\n12 0 0 12 2 6 cm\n/M2 Do\nQ\n";
+
+const exactDrawingBudget = {
+  remainingMaskBytes: 888,
+  remainingObjects: 9,
+  remainingOperators: 48,
+  remainingStreamBytes:
+    888 +
+    expectedPageOne.length +
+    expectedPageTwo.length +
+    expectedOtherDocument.length,
+};
+
+describe("exact private signing mark drawing", () => {
+  it("projects all five kinds as exact stencil dictionaries and operations", async () => {
+    const request = await drawingFixture();
+    const source = request.normalized.documents[0].pdf;
+    const sourceBefore = await source.arrayBuffer();
+    const result = await buildSigningMarkDrawing({
+      ...request,
+      budget: exactDrawingBudget,
+    });
+    assert(result.success);
+    const drawing = result.read();
+    assert(drawing);
+    expect(drawing.profile).toBe("static-mark-v1");
+    expect(
+      drawing.documents.map(
+        ({ documentSlot, documentId, documentVersionId }) => [
+          documentSlot,
+          documentId,
+          documentVersionId,
+        ],
+      ),
+    ).toEqual([
+      [1, id(0), id(10)],
+      [2, id(1), id(11)],
+    ]);
+    const pages = drawing.documents.flatMap(({ pages }) => pages);
+    expect(pages.map(({ operations }) => operations)).toEqual([
+      expectedPageOne,
+      expectedPageTwo,
+      expectedOtherDocument,
+    ]);
+    expect(pages.map(({ pageNumber }) => pageNumber)).toEqual([1, 2, 1]);
+    expect(pages.map(({ pageObjectNumber }) => pageObjectNumber)).toEqual(
+      request.normalized.documents.flatMap(({ pages }) =>
+        pages.map(({ objectNumber }) => objectNumber),
+      ),
+    );
+    expect(pages.map(({ masks }) => masks.map(({ name }) => name))).toEqual([
+      ["/M0", "/M4", "/M6"],
+      ["/M3", "/M5"],
+      ["/M2"],
+    ]);
+    const projected = pages.flatMap(({ masks }) => masks);
+    const vectors = [
+      [0, 38, 120, masks.sign],
+      [4, 38, 120, masks.text],
+      [6, 24, 72, masks.true],
+      [3, 129, 408, masks.date],
+      [5, 25, 96, masks.initials],
+      [2, 24, 72, masks.false],
+    ] as const;
+    for (const [index, vector] of vectors.entries()) {
+      const [ordinal, width, length, expected] = vector;
+      const mask = projected[index];
+      expect(Object.keys(mask)).toEqual([
+        "reviewedOrdinal",
+        "fieldId",
+        "name",
+        "dictionary",
+        "bytes",
+      ]);
+      expect(mask.reviewedOrdinal).toBe(ordinal);
+      expect(mask.fieldId).toBe(id(30 + ordinal));
+      expect(mask.dictionary).toEqual({
+        Type: "/XObject",
+        Subtype: "/Image",
+        ImageMask: true,
+        BitsPerComponent: 1,
+        Decode: [1, 0],
+        Interpolate: false,
+        Width: width,
+        Height: 24,
+        Length: length,
+      });
+      expect(maskBase64(mask)).toBe(expected);
+    }
+
+    // A transfer invalidates the held projection without altering any source.
+    const transferred = structuredClone(projected[0].bytes, {
+      transfer: [projected[0].bytes.buffer],
+    });
+    expect(maskBase64({ bytes: transferred })).toBe(masks.sign);
+    expect(result.read()).toBeUndefined();
+    expect(projected[1].bytes.every((byte) => byte === 0)).toBe(true);
+    expect(await source.arrayBuffer()).toEqual(sourceBefore);
+
+    // Complete clearance remains reusable for this exact review and job.
+    const again = await buildSigningMarkDrawing({
+      ...request,
+      clearance: undefined,
+    });
+    assert(again.success);
+    expect(again.read()?.documents[0].pages[0].masks.map(maskBase64)).toEqual([
+      masks.sign,
+      masks.text,
+      masks.true,
+    ]);
+    again.discard();
+  });
+
+  it.each(["parallel", "serial"] as const)(
+    "projects only the current signer's granted pages with %s routing",
+    async (routing) => {
+      const request = await drawingFixture(routing);
+      const assignment = { ...request.reviewScope, recipientId: request.other };
+      const result = await buildSigningMarkDrawing({
+        ...request,
+        assignment,
+        draft: {
+          ...assignment,
+          entries: [{ fieldId: id(31), kind: "signature", value: "B" }],
+        },
+      });
+      assert(result.success);
+      const drawing = result.read();
+      assert(drawing);
+      const documents = drawing.documents;
+      expect(documents.map(({ documentSlot }) => documentSlot)).toEqual(
+        routing === "serial" ? [1] : [1, 2],
+      );
+      const first = documents[0].pages[0];
+      expect(first.operations).toBe(
+        "q\n23.5009765625 284.5009765625 24.498046875 15.9990234375 re W n\n" +
+          "0 g\n6 0 0 12 25.5 286.500001 cm\n/M1 Do\nQ\n",
+      );
+      expect(first.masks.map(maskBase64)).toEqual([masks.other]);
+      for (const page of [
+        ...documents[0].pages.slice(1),
+        ...(documents[1]?.pages ?? []),
+      ]) {
+        expect(page.operations).toBe("");
+        expect(page.masks).toEqual([]);
+      }
+      result.discard();
+    },
+  );
+
+  it("clips strictly within exactly touching whole-pixel rectangles", async () => {
+    const request = await drawingFixture("parallel", (fields) => {
+      fields[1].page = 2;
+      fields[1].rect = { x: 0, y: 1_000, width: 1_000, height: 1_000 };
+      fields[3].rect.height = 1_000;
+    });
+    const main = await buildSigningMarkDrawing(request);
+    assert(main.success);
+    expect(main.read()?.documents[0].pages[1].operations).toContain(
+      "0.0009765625 274.5009765625 68.498046875 30.498046875 re W n\n",
+    );
+    const assignment = { ...request.reviewScope, recipientId: request.other };
+    const other = await buildSigningMarkDrawing({
+      ...request,
+      clearance: undefined,
+      assignment,
+      draft: {
+        ...assignment,
+        entries: [{ fieldId: id(31), kind: "signature", value: "B" }],
+      },
+    });
+    assert(other.success);
+    expect(other.read()?.documents[0].pages[1].operations).toBe(
+      "q\n0.0009765625 244.0009765625 39.998046875 30.498046875 re W n\n" +
+        "0 g\n6 0 0 12 2 260.5 cm\n/M1 Do\nQ\n",
+    );
+    main.discard();
+    other.discard();
+  });
+
+  it("requires complete clearance and denies crossed inputs and each budget overflow", async () => {
+    const request = await drawingFixture();
+    expect(
+      await buildSigningMarkDrawing({ ...request, clearance: undefined }),
+    ).toEqual({ success: false, code: "clearance_required" });
+    const nonwhite = await buildSigningMarkDrawing({
+      ...request,
+      clearance: {
+        ...request.clearance,
+        async render(source) {
+          const result = whiteRender(source);
+          // The current signer has no mark in this region of the page.
+          if (source.page.documentSlot === 1 && source.page.pageNumber === 1) {
+            result.rgba[4 * (10 * source.page.width + 50)] = 254;
+          }
+          return result;
+        },
+      },
+    });
+    expect(nonwhite).toEqual({ success: false, code: "background_not_white" });
+    expect(
+      await buildSigningMarkDrawing({ ...request, clearance: undefined }),
+    ).toEqual({ success: false, code: "clearance_required" });
+
+    const good = await drawingFixture();
+    const ready = await buildSigningMarkDrawing(good);
+    assert(ready.success);
+    ready.discard();
+    for (const [key, value] of Object.entries(exactDrawingBudget)) {
+      expect(
+        await buildSigningMarkDrawing({
+          ...good,
+          clearance: undefined,
+          budget: { ...exactDrawingBudget, [key]: value - 1 },
+        }),
+      ).toEqual({ success: false, code: "processing_limit" });
+    }
+
+    for (const crossed of [
+      { ...good, normalized: request.normalized },
+      { ...good, review: structuredClone(good.review) },
+      { ...good, signal: request.signal },
+    ]) {
+      expect(await buildSigningMarkDrawing(crossed)).toEqual({
+        success: false,
+        code: "review_mismatch",
+      });
+    }
+    expect(
+      await buildSigningMarkDrawing({
+        ...good,
+        assignment: { ...good.assignment, reviewRevisionId: id(104) },
+      }),
+    ).toEqual({ success: false, code: "invalid_assignment" });
+    expect(
+      await buildSigningMarkDrawing({
+        ...good,
+        assignment: { ...good.assignment, recipientId: good.other },
+      }),
+    ).toEqual({ success: false, code: "scope_mismatch" });
+  });
+
+  it.each(["abort", "draft", "review"] as const)(
+    "discards the full drawing after a %s during clearance",
+    async (change) => {
+      const request = await drawingFixture();
+      const result = await buildSigningMarkDrawing({
+        ...request,
+        clearance: {
+          ...request.clearance,
+          async render(source) {
+            if (source.page.documentSlot === 2) {
+              if (change === "abort") request.controller.abort();
+              if (change === "draft") request.draft.entries[0].value = false;
+              if (change === "review") {
+                request.review.plan.fields[0].rect.width -= 1;
+              }
+            }
+            return whiteRender(source);
+          },
+        },
+      });
+      expect(result).toEqual({
+        success: false,
+        code: change === "abort" ? "processing_unavailable" : "review_mismatch",
+      });
+    },
+  );
+
+  it.each(["abort", "edit"] as const)(
+    "invalidates an issued drawing on %s and clears its buffers",
+    async (change) => {
+      const request = await drawingFixture();
+      const result = await buildSigningMarkDrawing(request);
+      assert(result.success);
+      const drawing = result.read();
+      assert(drawing);
+      const { bytes } = drawing.documents[0].pages[0].masks[0];
+      if (change === "abort") request.controller.abort();
+      else request.draft.entries[0].value = false;
+      expect(result.read()).toBeUndefined();
+      expect(bytes.every((byte) => byte === 0)).toBe(true);
+      request.draft.entries[0].value = true;
+      expect(result.read()).toBeUndefined();
     },
   );
 });

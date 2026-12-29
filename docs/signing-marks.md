@@ -263,6 +263,45 @@ an acceptable exact value or the signing flow stops. Expose only scoped fixed
 failure codes under the existing protocols. Keep the page, stencil, field
 and digest evidence in the private job and authorized scope.
 
+### Private checked drawing projection
+
+[M4-T188](tasks/M4/M4-T188-signing-mark-drawing.md) prepares the page additions
+for one current signer. Use `buildSigningMarkDrawing` with the original T84
+set or complete reopened sealed set. Use `buildStandardReopenedSigningMarkDrawing`
+with the complete reopened standard set. Supply the exact checked review,
+current independently verified assignment, complete T17 draft and the same
+live job signal as the measured set. Complete T150 clearance is recorded in
+private memory against the exact bound backgrounds. If needed, supply the
+qualified unmarked renderer and remaining T150 budget for the full plan
+check. Unmarked clearance covers every planned field and page.
+
+The result's private `read()` accessor checks the live binding before returning
+the current additions. The projection contains authorized document slots in
+reviewed order and every measured page in those slots. Each page holds the
+reviewed version and page binding through its containing slot and its measured
+page number and object. In reviewed field order, it supplies exact mask
+dictionaries, owned packed bytes and one ASCII sequence of drawing operations.
+A page without marks has an empty mask list and empty operation string.
+Use the page-local resource names and preserve the normalized background.
+The caller invalidates the job on every edit, including an edit reverted before
+a read, and on any change to authority. Call `discard()` at teardown. A stale
+read, detached mask or job cancellation invalidates the projection and clears
+the remaining owned buffers. Retain prior views only within the live job.
+
+Before allocating stencils or assembling the page streams, preflight field
+count and fit, padded mask bytes, one object per mask plus one drawing stream
+object per marked page, eight operators per mark, and exact ASCII stream
+lengths. Give the projection the remaining job caps if other work has used part
+of the budget. The later writer must include the background and its resources,
+object framing, cross-reference data and seal reservation when projecting
+complete artifact sizes. Serialize the exact operations after the background,
+and independently read the serialized objects, dictionary values, clips and
+mask bytes back through each actual page. The marked and displayed pixel checks
+above still apply before confirmation. The projection grants no authority.
+
+This adds no deployment settings or dependencies. The code and tests are
+AGPL-3.0-or-later and the existing Spleen BSD-2-Clause notice obligations apply.
+
 ## Preview, finalization and export
 
 - **Individual preview.** In standard mode use the isolated qualified authoring
