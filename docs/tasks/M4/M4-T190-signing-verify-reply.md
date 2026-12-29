@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 23f4d5c. Bind the checked transaction and full response to committed evidence. Keep all credentials, verifiers and secrets within their assigned custody.
 
 - in_review — PR #581 at 25b2df7. Hosted run 52566351616 passed. Independent review assigned. Round 2 checks the original transaction and full response against the worker confirmation.
+
+- in_review — APPROVE. Round 2 on PR #581. Round 2 approved. Require original transaction and independently confirmed full result before the verification reply.
