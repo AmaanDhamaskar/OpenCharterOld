@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T163-signing-first-code |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T35, T42, T87, T88, T98, T120, T155, T156, T160, T161, T162 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate private issuance evidence from later delivery events and require an exact T162 admission.
 
 - todo — Require the worker-confirmed T160 projection and T162 protected admission on one physical transaction.
+
+- in_progress — Compose T160, protected T162 admission, T42 meter, T35 challenge and T161 receipt with exact conversion in one transaction.
