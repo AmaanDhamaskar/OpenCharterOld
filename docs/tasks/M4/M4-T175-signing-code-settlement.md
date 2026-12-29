@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T175-signing-code-settlement |
 | Base | milestone/M4 |
 | Depends on | T10, T87, T88, T98, T115, T119, T148, T161, T174 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #579 at caaa977. Hosted run 52549801961 passed. Independent review assigned. Round 2 checks shared event, evidence and receipt reservations across both delivery kinds.
 
 - in_review — APPROVE. Round 2 on PR #579. Round 2 approved. Migration 05620 binds journal events, evidence and receipts to one delivery across both kinds.
+
+- done — PR #579 squash-merged at 3c3e18a. Round 2 approved. Migration 05620 binds journal events, evidence and receipts to one delivery across both kinds.
