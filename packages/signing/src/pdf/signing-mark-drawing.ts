@@ -49,11 +49,20 @@ const drawingBudget = z.strictObject({
 });
 
 type DrawingBudget = z.output<typeof drawingBudget>;
+type MaskFraming = Readonly<{
+  name: string;
+  dictionary: ReturnType<typeof maskDictionary>;
+}>;
+type PageUsage = Readonly<{
+  masks: readonly MaskFraming[];
+  operationBytes: number;
+}>;
 export type SigningMarkDrawingUsage = Readonly<{
   streams: number;
   operators: number;
   streamBytes: number;
   operationBytes: number;
+  pages: ReadonlyMap<number, PageUsage>;
 }>;
 type CheckUsage = (
   documents: ReadonlyMap<number, SigningMarkDrawingUsage>,
@@ -113,6 +122,20 @@ function maskName({ reviewedOrdinal }: Geometry) {
   return `/M${reviewedOrdinal}`;
 }
 
+function maskDictionary({ width, height }: Geometry, length: number) {
+  return Object.freeze({
+    Type: "/XObject",
+    Subtype: "/Image",
+    ImageMask: true,
+    BitsPerComponent: 1,
+    Decode: decode,
+    Interpolate: false,
+    Width: width,
+    Height: height,
+    Length: length,
+  });
+}
+
 function drawingParts(stencil: Geometry) {
   const { x, y, width, height } = stencil.pdfClip;
   return [
@@ -144,7 +167,7 @@ function fitsDrawing(
       operators: number;
       streamBytes: number;
       operationBytes: number;
-      pages: Map<number, number>;
+      pages: Map<number, { masks: MaskFraming[]; operationBytes: number }>;
     }
   >();
   let objects = 0;
@@ -163,19 +186,26 @@ function fitsDrawing(
       };
       documents.set(field.documentIndex, document);
     }
-    const previous = document.pages.get(field.page);
+    const page = document.pages.get(field.page) ?? {
+      masks: [],
+      operationBytes: 0,
+    };
     const bytes = drawingParts(field).reduce(
       (sum, part) => sum + part.length,
       0,
     );
-    const pageBytes = (previous ?? 0) + bytes;
-    const newObjects = previous === undefined ? 2 : 1;
+    const newObjects = page.masks.length === 0 ? 2 : 1;
+    page.operationBytes += bytes;
     const maskBytes = field.rowBytes * field.height;
     document.streams += newObjects;
     document.operators += operatorsPerMark;
     document.streamBytes += bytes + maskBytes;
     document.operationBytes += bytes;
-    document.pages.set(field.page, pageBytes);
+    page.masks.push({
+      name: maskName(field),
+      dictionary: maskDictionary(field, maskBytes),
+    });
+    document.pages.set(field.page, page);
     objects += newObjects;
     operators += operatorsPerMark;
     streamBytes += bytes + maskBytes;
@@ -183,7 +213,7 @@ function fitsDrawing(
 
     if (
       maskBytes > pdfStreamLimits.rawBytesPerStream ||
-      pageBytes > pdfStreamLimits.rawBytesPerStream ||
+      page.operationBytes > pdfStreamLimits.rawBytesPerStream ||
       document.streams > pdfStreamLimits.streams ||
       document.operators > pdfSourceOperatorLimits.operators ||
       document.streamBytes > pdfStreamLimits.rawBytes ||
@@ -227,17 +257,7 @@ function createDrawing(
               reviewedOrdinal: field.reviewedOrdinal,
               fieldId: field.fieldId,
               name: maskName(field),
-              dictionary: Object.freeze({
-                Type: "/XObject",
-                Subtype: "/Image",
-                ImageMask: true,
-                BitsPerComponent: 1,
-                Decode: decode,
-                Interpolate: false,
-                Width: field.width,
-                Height: field.height,
-                Length: maskByteLength(field.bytes),
-              }),
+              dictionary: maskDictionary(field, maskByteLength(field.bytes)),
               bytes: field.bytes,
             }),
           ),

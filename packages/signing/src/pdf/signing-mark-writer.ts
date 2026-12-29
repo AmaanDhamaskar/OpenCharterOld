@@ -146,6 +146,7 @@ function bindWriter(
 
       const background = backgrounds[documentSlot - 1];
       const measure = prepareMarkWriter(
+        writer,
         checked.normalized,
         background,
         documentSlot,

@@ -360,12 +360,14 @@ A page without the signer's marks keeps its unmarked content stream.
 
 During T188 geometry preflight, the writer checks the selected slot's page,
 object, stream, stream-byte and operator counts against the remaining set
-allowances. The working-byte check includes the selected background and
-command copies, the complete T188 staging payload across all granted slots,
-and room for the output and its immutable copy. These checks run before
-packing any masks. The writer measures the classic serialization, including
-object framing, xref and trailer, before allocating the output. Pass the
-remaining allowances after any previously charged work.
+allowances. Lengths and PDF dictionary metadata give the exact byte count for
+the classic serialization, including object framing, xref and trailer.
+The working-byte check includes the selected background and command copies,
+the complete T188 staging payload across all granted slots, and room for the
+framed output and its immutable copy. These checks run before packing masks
+or copying background streams. The writer verifies the predicted byte count
+again before allocating the output. Pass the remaining allowances after any
+previously charged work.
 
 The job checks the live review and clearance across waits. On success it
 clears writer buffers and marks, checks the binding once more, and retires

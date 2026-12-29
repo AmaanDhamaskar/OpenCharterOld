@@ -16,7 +16,14 @@ import { pdfStreamLimits } from "./streams.ts";
 
 export type SigningMarkWriter = Pick<
   typeof CantooPdfLib,
-  "PDFDocument" | "PDFName" | "PDFWriter" | "defaultDocumentSnapshot"
+  | "PDFContext"
+  | "PDFCrossRefSection"
+  | "PDFDocument"
+  | "PDFName"
+  | "PDFTrailer"
+  | "PDFTrailerDict"
+  | "PDFWriter"
+  | "defaultDocumentSnapshot"
 >;
 
 type DrawingJob = Extract<
@@ -80,11 +87,11 @@ export class SigningMarkWriterError extends Error {
 type WriterSizing = {
   measured: Document;
   objects: number;
-  streamBytes: number;
-  outputBytes: number;
+  exactBytes: number;
 };
 
 export function prepareMarkWriter(
+  writer: SigningMarkWriter,
   set: Set,
   background: Background,
   documentSlot: number,
@@ -120,7 +127,7 @@ export function prepareMarkWriter(
     const streamBytes = backgroundBytes + (marks?.streamBytes ?? 0);
     const workingBytes =
       stagedBytes + backgroundBytes + (marks?.operationBytes ?? 0);
-    const outputBytes = Math.min(
+    const outputLimit = Math.min(
       artifactBytes,
       budget.remainingSetBytes,
       Math.floor((budget.remainingWorkingBytes - workingBytes) / 2),
@@ -135,75 +142,160 @@ export function prepareMarkWriter(
       streamBytes > budget.remainingSetStreamBytes ||
       operators > budget.remainingSetOperators ||
       operators > pdfSourceOperatorLimits.operators ||
-      // Even the unframed streams must fit before allocating any payload.
-      streamBytes >= outputBytes
+      streamBytes >= outputLimit
     ) {
       return undefined;
     }
 
-    return { measured, objects, streamBytes, outputBytes };
+    const exactBytes = measureClassicPreview(
+      writer,
+      measured,
+      background,
+      marks,
+    );
+    return exactBytes <= outputLimit
+      ? { measured, objects, exactBytes }
+      : undefined;
   };
+}
+
+type StreamDictionary = Parameters<CantooPdfLib.PDFContext["stream"]>[1];
+type PageStreams<Payload> = {
+  image: Payload;
+  background: Payload;
+  masks: readonly {
+    name: string;
+    dictionary: DocumentPage["masks"][number]["dictionary"];
+    payload: Payload;
+  }[];
+  operations?: Payload;
+};
+
+function pageBox(page: Document["pages"][number]): [number, number] {
+  return [page.widthMillionths / 1_000_000, page.heightMillionths / 1_000_000];
+}
+
+function setPageStreams<Payload>(
+  writer: SigningMarkWriter,
+  context: CantooPdfLib.PDFContext,
+  node: CantooPdfLib.PDFDict,
+  page: Document["pages"][number],
+  { image, background, masks, operations }: PageStreams<Payload>,
+  register: (
+    payload: Payload,
+    dictionary?: StreamDictionary,
+  ) => CantooPdfLib.PDFRef,
+) {
+  const imageRef = register(image, {
+    Type: "XObject",
+    Subtype: "Image",
+    Width: page.pixelWidth,
+    Height: page.pixelHeight,
+    ColorSpace: "DeviceRGB",
+    BitsPerComponent: 8,
+    Interpolate: false,
+    Filter: "FlateDecode",
+  });
+  const xObjects = context.obj({ Bg: imageRef });
+  const backgroundRef = register(background);
+  for (const { name, dictionary, payload } of masks) {
+    const { Type, Subtype, Decode, ...data } = dictionary;
+    const mask = register(payload, {
+      ...data,
+      Type: Type.slice(1),
+      Subtype: Subtype.slice(1),
+      Decode: [...Decode],
+    });
+    xObjects.set(writer.PDFName.of(name.slice(1)), mask);
+  }
+  const contents =
+    operations === undefined
+      ? backgroundRef
+      : context.obj([backgroundRef, register(operations)]);
+  node.set(writer.PDFName.of("Resources"), context.obj({ XObject: xObjects }));
+  node.set(writer.PDFName.of("Contents"), contents);
+}
+
+function measureClassicPreview(
+  writer: SigningMarkWriter,
+  measured: Document,
+  background: Background,
+  marks: SigningMarkDrawingUsage | undefined,
+) {
+  // Reproduce the pinned classic writer's fresh object layout with dictionary
+  // metadata only. Each stream reserves its real length without a payload.
+  const context = writer.PDFContext.create();
+  const kids = context.obj([]);
+  const tree = context.register(
+    context.obj({ Type: "Pages", Kids: kids, Count: measured.pageCount }),
+  );
+  const root = context.register(context.obj({ Type: "Catalog", Pages: tree }));
+  const streamSizes = new Map<CantooPdfLib.PDFRef, number>();
+  const register = (length: number, dictionary?: StreamDictionary) => {
+    const ref = context.register(
+      context.obj({ ...dictionary, Length: length }),
+    );
+    streamSizes.set(ref, length + "\nstream\n\nendstream".length);
+    return ref;
+  };
+  for (const [index, page] of measured.pages.entries()) {
+    const box = context.obj([0, 0, ...pageBox(page)]);
+    const node = context.obj({
+      Type: "Page",
+      Parent: tree,
+      MediaBox: box,
+      CropBox: box,
+    });
+    kids.push(context.register(node));
+    const additions = marks?.pages.get(index + 1);
+    setPageStreams(
+      writer,
+      context,
+      node,
+      page,
+      {
+        image: background.images[index].size,
+        background: background.drawings[index].size,
+        masks:
+          additions?.masks.map(({ name, dictionary }) => ({
+            name,
+            dictionary,
+            payload: dictionary.Length,
+          })) ?? [],
+        operations: additions?.operationBytes,
+      },
+      register,
+    );
+  }
+
+  const xref = writer.PDFCrossRefSection.create();
+  let offset = context.header.sizeInBytes() + 2;
+  for (const [ref, body] of context.enumerateIndirectObjects()) {
+    xref.addEntry(ref, offset);
+    // Replace the reference's final R with obj and a newline.
+    offset += ref.sizeInBytes() - 1 + "obj\n".length;
+    offset +=
+      body.sizeInBytes() + (streamSizes.get(ref) ?? 0) + "\nendobj\n\n".length;
+  }
+  const trailerDict = writer.PDFTrailerDict.of(
+    context.obj({ Size: context.largestObjectNumber + 1, Root: root }),
+  );
+  const trailer = writer.PDFTrailer.forLastCrossRefSectionOffset(offset);
+  return (
+    offset +
+    xref.sizeInBytes() +
+    1 +
+    trailerDict.sizeInBytes() +
+    2 +
+    trailer.sizeInBytes()
+  );
 }
 
 const encoder = new TextEncoder();
 
-function appendPage(
-  writer: SigningMarkWriter,
-  document: CantooPdfLib.PDFDocument,
-  page: Document["pages"][number],
-  marks: DocumentPage,
-  image: Uint8Array<ArrayBuffer>,
-  background: Uint8Array<ArrayBuffer>,
-  own: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer>,
-) {
-  const { context } = document;
-  const width = page.widthMillionths / 1_000_000;
-  const height = page.heightMillionths / 1_000_000;
-  const output = document.addPage([width, height]);
-  output.setCropBox(0, 0, width, height);
-
-  const imageRef = context.register(
-    context.stream(image, {
-      Type: "XObject",
-      Subtype: "Image",
-      Width: page.pixelWidth,
-      Height: page.pixelHeight,
-      ColorSpace: "DeviceRGB",
-      BitsPerComponent: 8,
-      Interpolate: false,
-      Filter: "FlateDecode",
-    }),
-  );
-  const xObjects = context.obj({ Bg: imageRef });
-  const backgroundRef = context.register(context.stream(background));
-  let contents: CantooPdfLib.PDFRef | CantooPdfLib.PDFArray = backgroundRef;
-  for (const { name, dictionary, bytes } of marks.masks) {
-    const { Type, Subtype, Decode, ...data } = dictionary;
-    const mask = context.register(
-      context.stream(bytes, {
-        ...data,
-        Type: Type.slice(1),
-        Subtype: Subtype.slice(1),
-        Decode: [...Decode],
-      }),
-    );
-    xObjects.set(writer.PDFName.of(name.slice(1)), mask);
-  }
-  if (marks.masks.length !== 0) {
-    const commands = own(encoder.encode(marks.operations));
-    const markRef = context.register(context.stream(commands));
-    contents = context.obj([backgroundRef, markRef]);
-  }
-  output.node.set(
-    writer.PDFName.of("Resources"),
-    context.obj({ XObject: xObjects }),
-  );
-  output.node.set(writer.PDFName.of("Contents"), contents);
-}
-
 export async function serializeMarkWriter(
   writer: SigningMarkWriter,
-  { measured, objects, streamBytes, outputBytes }: WriterSizing,
+  { measured, objects, exactBytes }: WriterSizing,
   slot: DocumentDrawing,
   background: Background,
   guard: () => void,
@@ -233,7 +325,30 @@ export async function serializeMarkWriter(
     );
     guard();
     const additions = slot.pages[index];
-    appendPage(writer, document, page, additions, image, drawing, own);
+    const [width, height] = pageBox(page);
+    const output = document.addPage([width, height]);
+    output.setCropBox(0, 0, width, height);
+    setPageStreams(
+      writer,
+      context,
+      output.node,
+      page,
+      {
+        image,
+        background: drawing,
+        masks: additions.masks.map(({ name, dictionary, bytes }) => ({
+          name,
+          dictionary,
+          payload: bytes,
+        })),
+        operations:
+          additions.masks.length === 0
+            ? undefined
+            : own(encoder.encode(additions.operations)),
+      },
+      (payload, dictionary) =>
+        context.register(context.stream(payload, dictionary)),
+    );
   }
 
   let checkedLength = 0;
@@ -250,14 +365,10 @@ export async function serializeMarkWriter(
       const serialization = await super.computeBufferSize(incremental);
       guard();
       if (
-        !Number.isSafeInteger(serialization.size) ||
-        serialization.size <= streamBytes ||
+        serialization.size !== exactBytes ||
         serialization.indirectObjects.length !== objects
       ) {
         throw new SigningMarkWriterError("verification_failed");
-      }
-      if (serialization.size > outputBytes) {
-        throw new SigningMarkWriterError("processing_limit");
       }
       checkedLength = serialization.size;
       return serialization;

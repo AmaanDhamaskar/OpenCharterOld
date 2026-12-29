@@ -152,12 +152,16 @@ function exactOperations(text: string) {
   };
 }
 
-async function writeFixture(request: Fixture, documentSlot = 1) {
+async function writeFixture(
+  request: Fixture,
+  documentSlot = 1,
+  remaining = budget,
+) {
   const job = createSigningMarkPreviewWriter(writer, binding(request));
   assert(job.success);
   const result = await job.write({
     documentSlot,
-    budget,
+    budget: remaining,
     clearance: request.clearance,
   });
   assert(result.success, result.success ? undefined : result.code);
@@ -360,9 +364,15 @@ describe("exact private marked PDF writer", () => {
     },
   );
 
-  it.each(["stream", "working"] as const)(
-    "denies a one-byte %s deficit before allocating the packed masks",
+  it.each([
+    "remainingSetStreamBytes",
+    "remainingSetBytes",
+    "remainingWorkingBytes",
+  ] as const)(
+    "enforces the exact %s boundary before allocating payloads",
     async (limit) => {
+      const reference = await writeFixture(await drawingFixture());
+      const exact = reference.pdf.size;
       const request = await drawingFixture();
       const original = await inspect(request.normalized.documents[0].pdf);
       const background = original.pages.reduce((size, page) => {
@@ -378,11 +388,14 @@ describe("exact private marked PDF writer", () => {
         2 * commands +
         maskLengths[5] +
         2 * expectedOtherDocument.length;
-      const working = staged + background + commands + 2 * (streams + 1);
-      const remaining =
-        limit === "stream"
-          ? { ...budget, remainingSetStreamBytes: streams - 1 }
-          : { ...budget, remainingWorkingBytes: working - 1 };
+      // The allowance includes object framing, xref and trailer, and working
+      // memory holds both the serialized output and its immutable copy.
+      expect(exact - 1).toBeGreaterThan(streams);
+      const minimum = {
+        remainingSetStreamBytes: streams,
+        remainingSetBytes: exact,
+        remainingWorkingBytes: staged + background + commands + 2 * exact,
+      }[limit];
 
       const clearance = await checkSigningFieldClearance(
         { ...binding(request), budget: request.clearance.budget },
@@ -392,6 +405,8 @@ describe("exact private marked PDF writer", () => {
       const job = createSigningMarkPreviewWriter(writer, binding(request));
       assert(job.success);
       const packedAllocations: number[] = [];
+      const copyBackground = vi.spyOn(Blob.prototype, "arrayBuffer");
+      const create = vi.spyOn(writer.PDFDocument, "create");
       vi.stubGlobal(
         "Uint8Array",
         new Proxy(Uint8Array, {
@@ -405,28 +420,30 @@ describe("exact private marked PDF writer", () => {
         }),
       );
       try {
-        const result = await job.write({ documentSlot: 1, budget: remaining });
+        const result = await job.write({
+          documentSlot: 1,
+          budget: { ...budget, [limit]: minimum - 1 },
+        });
         expect(result).toEqual({ success: false, code: "processing_limit" });
         expect(packedAllocations).toEqual([]);
+        expect(copyBackground).not.toHaveBeenCalled();
+        expect(create).not.toHaveBeenCalled();
+        expect(request.signal.aborted).toBe(true);
       } finally {
         vi.unstubAllGlobals();
+        copyBackground.mockRestore();
+        create.mockRestore();
       }
+
+      const admitted = await writeFixture(await drawingFixture(), 1, {
+        ...budget,
+        [limit]: minimum,
+      });
+      expect(await admitted.pdf.arrayBuffer()).toEqual(
+        await reference.pdf.arrayBuffer(),
+      );
     },
   );
-
-  it("charges object framing, xref and trailer before allocation", async () => {
-    const exact = (await writeFixture(await drawingFixture())).pdf.size;
-    const request = await drawingFixture();
-    const job = createSigningMarkPreviewWriter(writer, binding(request));
-    assert(job.success);
-    expect(
-      await job.write({
-        documentSlot: 1,
-        budget: { ...budget, remainingSetBytes: exact - 1 },
-        clearance: request.clearance,
-      }),
-    ).toEqual({ success: false, code: "processing_limit" });
-  });
 
   it("clears owned streams when cancelled during serialization", async () => {
     const request = await drawingFixture();
