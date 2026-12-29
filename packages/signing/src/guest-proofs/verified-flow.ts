@@ -183,6 +183,22 @@ export function createVerifiedFlowProofs(
     );
   }
 
+  function matchesCommand(
+    identity: Identity,
+    durable: verified.Durable,
+    command: verified.Command,
+    proof: string,
+  ) {
+    const secret = pendingProofs.readProof(proof, "gc1");
+    return (
+      secret !== undefined &&
+      matches(
+        commandMac(identity, durable.tabVerifier, command, secret),
+        durable[command],
+      )
+    );
+  }
+
   function holdTab(
     tab: TabProofs | undefined,
     durable: Readonly<verified.Durable>,
@@ -190,17 +206,25 @@ export function createVerifiedFlowProofs(
   ) {
     return Object.freeze({
       durable,
-      // The caller separately confirms the exact original commit and receipt.
-      takeTransient(live: unknown, now: number) {
+      // The caller confirms the original commit and receipt, then loads its verifiers.
+      takeTransient(stored: unknown, live: unknown, now: number) {
         const next = tab;
         tab = undefined;
         if (!next) return undefined;
         try {
-          const state = currentState(live, durable, now);
+          const committed = verified.durable.parse(stored);
+          const state = currentState(live, committed, now);
           if (
             state &&
             now < expiresAt &&
-            matchesTab(state, durable, next.proof)
+            matchesTab(state, committed, next.proof) &&
+            matchesCommand(
+              state,
+              committed,
+              "open-notice",
+              next.commands["open-notice"],
+            ) &&
+            matchesCommand(state, committed, "logout", next.commands.logout)
           ) {
             return next;
           }
@@ -305,18 +329,13 @@ export function createVerifiedFlowProofs(
         const state = currentState(live, durable, now);
         const request = verified.sessionRequest.parse(input);
         const operation = verified.command.parse(command);
-        const proof = pendingProofs.readProof(request.proof, "gc1");
         return (
           state !== undefined &&
           request.origin === state.slot.anchor.origin &&
           request.flowId === state.slot.anchor.flowId &&
-          proof !== undefined &&
           matchesSession(state, request.cookie, now) &&
           matchesTab(state, durable, request.tab) &&
-          matches(
-            commandMac(state, durable.tabVerifier, operation, proof),
-            durable[operation],
-          )
+          matchesCommand(state, durable, operation, request.proof)
         );
       } catch {
         return false;

@@ -159,8 +159,9 @@ function fixture(purpose: GuestCredentialScope["purpose"] = "sign") {
 
 function installed(f: ReturnType<typeof fixture>) {
   const prepared = f.verified.prepare(f.pending, f.credential, verifiedAt);
-  const tab = prepared?.takeTransient(f.live, issuedAt);
-  if (!prepared || !tab) throw new Error("Synthetic session was rejected.");
+  if (!prepared) throw new Error("Synthetic preparation failed.");
+  const tab = prepared.takeTransient({ ...prepared.durable }, f.live, issuedAt);
+  if (!tab) throw new Error("Synthetic session was rejected.");
   return {
     prepared,
     tab,
@@ -211,7 +212,9 @@ describe("verified guest flow", () => {
         proof.slice(4),
       );
       expect(new Set(secrets).size).toBe(3);
-      expect(prepared.takeTransient(f.live, issuedAt) === undefined).toBe(true);
+      expect(
+        prepared.takeTransient(durable, f.live, issuedAt) === undefined,
+      ).toBe(true);
       // Both commands can authenticate beyond the original pending deadlines.
       for (const command of ["open-notice", "logout"] as const) {
         expect(
@@ -351,29 +354,73 @@ describe("verified guest flow", () => {
 
   it("discards detached, expired and cancelled transient results", () => {
     const f = fixture();
-    const prepare = () =>
-      f.verified.prepare(f.pending, f.credential, verifiedAt);
     const { live } = f;
+    function prepare() {
+      const prepared = f.verified.prepare(f.pending, f.credential, verifiedAt);
+      if (!prepared) throw new Error("Synthetic preparation failed.");
+      return prepared;
+    }
     for (const changed of [
       { ...live, slot: { ...live.slot, operationId: randomUUID() } },
       { ...live, session: f.issueSession().session },
       { ...live, generation: live.generation + 1 },
     ]) {
       const prepared = prepare();
-      if (!prepared) throw new Error("Synthetic preparation failed.");
-      expect(prepared.takeTransient(changed, issuedAt) === undefined).toBe(
-        true,
-      );
-      expect(prepared.takeTransient(live, issuedAt) === undefined).toBe(true);
+      const committed = { ...prepared.durable };
+      expect(
+        prepared.takeTransient(committed, changed, issuedAt) === undefined,
+      ).toBe(true);
+      expect(
+        prepared.takeTransient(committed, live, issuedAt) === undefined,
+      ).toBe(true);
     }
     const cancelled = prepare();
-    if (!cancelled) throw new Error("Synthetic preparation failed.");
     cancelled.discard();
-    expect(cancelled.takeTransient(live, issuedAt) === undefined).toBe(true);
     expect(
-      prepare()?.takeTransient(live, f.challenge.expiresAt) === undefined,
+      cancelled.takeTransient(cancelled.durable, live, issuedAt) === undefined,
+    ).toBe(true);
+    const expired = prepare();
+    expect(
+      expired.takeTransient(expired.durable, live, f.challenge.expiresAt) ===
+        undefined,
     ).toBe(true);
   });
+
+  it("consumes a detached holder for the same operation and session", () => {
+    const { verified, pending, credential, live } = fixture();
+    const installed = verified.prepare(pending, credential, verifiedAt);
+    const detached = verified.prepare(pending, credential, verifiedAt);
+    if (!installed || !detached) {
+      throw new Error("Synthetic preparation failed.");
+    }
+    const committed = { ...installed.durable };
+    expect(
+      detached.takeTransient(committed, live, issuedAt) === undefined,
+    ).toBe(true);
+    expect(
+      detached.takeTransient(detached.durable, live, issuedAt) === undefined,
+    ).toBe(true);
+    expect(
+      installed.takeTransient(committed, live, issuedAt) !== undefined,
+    ).toBe(true);
+  });
+
+  it.each(["tabVerifier", "open-notice", "logout"] as const)(
+    "requires the independently committed %s verifier at release",
+    (field) => {
+      const { verified, pending, credential, live } = fixture();
+      const prepared = verified.prepare(pending, credential, verifiedAt);
+      const other = verified.prepare(pending, credential, verifiedAt);
+      if (!prepared || !other) throw new Error("Synthetic preparation failed.");
+      const committed = { ...prepared.durable, [field]: other.durable[field] };
+      expect(
+        prepared.takeTransient(committed, live, issuedAt) === undefined,
+      ).toBe(true);
+      expect(
+        prepared.takeTransient(prepared.durable, live, issuedAt) === undefined,
+      ).toBe(true);
+    },
+  );
 
   it("checks live parents, deadlines, keys and command bindings", () => {
     const f = fixture();

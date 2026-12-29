@@ -53,14 +53,16 @@ T36 session and the verified flow state, retire every pending verifier
 including any retained continuation, and insert the exact T112
 `session_created` receipt. Apply the fixed T88 and T113 connection, lock
 and commit checks. A separately qualified receipt from the confirmed
-original transaction is required before taking the tab result. Use
-`takeTransient` once with that exact current verified state and trusted
-time, before the original verification slot deadline. A mismatched or
-expired take consumes the held material. Keep the separate T13 bearer in
-credential custody until the original committed response. Send the
-session cookie through the dedicated HttpOnly cookie path and give only the
-tab result to the initiating document. Discard the pending browser proof
-material. Never serialize the complete worker result.
+original transaction is required before taking the tab result. Independently
+load the committed proof verifier projection and current verified state for
+that operation and session. Pass both to `takeTransient` with the trusted
+time before the original verification slot deadline. The one-use holder
+authenticates its tab proof and both command proofs against the committed
+verifiers. A mismatched or expired take consumes the held material. Keep
+the separate T13 bearer in credential custody until the original committed
+response. Send the session cookie through the dedicated HttpOnly cookie path
+and give only the tab result to the initiating document. Discard the pending
+browser proof material. Never serialize the complete worker result.
 
 Call `discard` when the operation ends without handing off the result,
 including cancellation, expiry, rollback, uncertainty and lost correlation.
