@@ -164,9 +164,17 @@ invalidation evidence.
 
 For a change that invalidates bound authority, the qualified writer records
 retirement for each affected source under the same lock order and commits
-it with the invalidation. Restoring the authority later leaves the source
-retired and the latest bundle in place. T183 rechecks the live authority
+it with the invalidation. An existing verification admission for the exact
+current generation is invalidated in that transaction, including when its
+source is already retired. The invalidation preserves the original claim
+and is irreversible. Restoring the authority later leaves the source
+retired and the admission invalidated. T183 rechecks the live authority
 required by each ordinary command separately.
+
+Expiry of the retained source alone ends continuation. The consumed
+invitation's deadline can pass while the challenge, flow and admitted
+verification are still live. In that case the retirement command
+leaves the verification eligible until its own exclusive deadline.
 
 ## Reserve and confirm an exclusive verification slot
 
@@ -197,16 +205,18 @@ original claim coordinates and the prepared entry with `retained` set to
 JSON null. It returns T194's closed committed admission and checks the
 same login, tenant, generation, proof projection, initial challenge and
 live workload under the existing locks. Confirmation has no comparison
-inputs. The future paired prepare and finish use
-`lock_admitted_signing_code_verification` to recheck the same claim,
-resolve the original correlation under live locks and retain those locks
+inputs. The ordinary hint cannot resolve an admitted generation. The
+future paired prepare and finish use `lock_admitted_signing_code_verification`
+to recheck the same claim and its durable invalidation state, resolve
+the original correlation under live locks and retain those locks
 through commit. T196 adds the one-use comparison preparation and the T42
 budget check.
 
 The consumed generation stays unavailable to ordinary pending commands
 and first dispatch even after cancellation, invalidation or expiry.
-Invalidation still applies under the existing lock order. A failure
-after admission leaves the slot and retained-source retirement committed.
+A failure after admission leaves the slot and retained-source retirement
+committed. Admission and confirmation leave the T42 meter, T112 receipts,
+guest sessions and signing journal intact.
 T198 will finish with either one metered denial or one verified binding.
 An eligible denial may install a fresh command generation for the same
 challenge. That transition must preserve the retired source, the fixed
