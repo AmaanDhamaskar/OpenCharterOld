@@ -46,7 +46,7 @@ static_assert(__FLT_EVAL_METHOD__ == 0);
 #endif
 
 enum class Mode { Draw, Clip, Deny, InitialFailure, ResizeFailure, IdentityMismatch };
-Mode mode = Mode::Draw;
+Mode qualificationMode = Mode::Draw;
 BitmapConstructor realBitmap = nullptr;
 int bitmaps = 0;
 int allocations = 0;
@@ -241,7 +241,7 @@ public:
     bool checkPageSlice(Page *page, double h, double v, int rotate, bool media, bool crop, int x, int y, int w, int height,
                         bool printing, bool (*abort)(void *), void *data, bool (*)(Annot *, void *), void *) override
     {
-        require(!checked && crop == (mode == Mode::Clip), "Poppler plan dispatch disagreed.\n");
+        require(!checked && crop == (qualificationMode == Mode::Clip), "Poppler plan dispatch disagreed.\n");
         checked = checkSlice(expected, page, h, v, rotate, media, x, y, w, height, printing);
         if (checked) {
             // This is Poppler's real Gfx construction path. Do not interpret page operators.
@@ -282,7 +282,7 @@ public:
     bool checkPageSlice(Page *page, double h, double v, int rotate, bool media, bool crop, int x, int y, int w, int height,
                         bool printing, bool (*)(void *), void *, bool (*)(Annot *, void *), void *) override
     {
-        require(!checked && crop == (mode == Mode::Clip) && checkSlice(expected, page, h, v, rotate, media, x, y, w, height, printing),
+        require(!checked && crop == (qualificationMode == Mode::Clip) && checkSlice(expected, page, h, v, rotate, media, x, y, w, height, printing),
                 "Poppler draw dispatch disagreed.\n");
         checked = true;
         return true;
@@ -293,7 +293,7 @@ public:
         require(checked && ordinal == expected.ordinal && ++starts == 1 && bitmaps == 1, "Poppler draw initialization disagreed.\n");
         checkState(expected, state);
         SplashOutputDev::startPage(ordinal, state, xref);
-        if (mode == Mode::ResizeFailure) {
+        if (qualificationMode == Mode::ResizeFailure) {
             require(injected && bitmaps == 3 && getBitmapWidth() == 1 && getBitmapHeight() == 1, "Poppler fallback observation disagreed.\n");
             result("Poppler resize allocation failed and its 1x1 fallback was denied.\n", 23);
         }
@@ -331,7 +331,7 @@ void display(Page *page, OutputDev *output, const Expected &e)
     const int sliceWidth = turned ? height : width;
     const int sliceHeight = turned ? width : height;
     require(sliceWidth == e.width && sliceHeight == e.height, "Poppler synthetic slice bounds disagreed.\n");
-    page->displaySlice(output, 144, 144, 0, false, mode == Mode::Clip, 0, 0, sliceWidth, sliceHeight, false, nullptr, nullptr,
+    page->displaySlice(output, 144, 144, 0, false, qualificationMode == Mode::Clip, 0, 0, sliceWidth, sliceHeight, false, nullptr, nullptr,
                        [](Annot *, void *) { return false; });
 }
 } // namespace
@@ -345,7 +345,7 @@ extern "C" void *malloc(size_t size) noexcept
     if (insideBitmap && !rgbFailed && allocations < 2) {
         require(size == expectedBytes[allocations], "Poppler bitmap allocation order disagreed.\n");
         ++allocations;
-        if (allocations == 1 && ((mode == Mode::InitialFailure && bitmaps == 1) || (mode == Mode::ResizeFailure && bitmaps == 2))) {
+        if (allocations == 1 && ((qualificationMode == Mode::InitialFailure && bitmaps == 1) || (qualificationMode == Mode::ResizeFailure && bitmaps == 2))) {
             injected = true;
             rgbFailed = true;
             errno = ENOMEM;
@@ -370,10 +370,10 @@ SplashBitmap::SplashBitmap(int w, int h, int pad, SplashColorMode color, bool al
     realBitmap(this, w, h, pad, color, alpha, topDown, separations);
     insideBitmap = false;
     if (!getDataPtr()) {
-        require(rgbFailed && allocations == 1 && !getAlphaPtr() && ((mode == Mode::InitialFailure && bitmaps == 1) || (mode == Mode::ResizeFailure && bitmaps == 2)),
+        require(rgbFailed && allocations == 1 && !getAlphaPtr() && ((qualificationMode == Mode::InitialFailure && bitmaps == 1) || (qualificationMode == Mode::ResizeFailure && bitmaps == 2)),
                 "Poppler bitmap returned no RGB storage.\n");
         // With no RGB storage the next malloc is for an empty separation vector.
-        if (mode == Mode::InitialFailure) {
+        if (qualificationMode == Mode::InitialFailure) {
             result("Poppler initial 1x1 RGB allocation failed and was denied.\n", 22);
         }
         return;
@@ -386,22 +386,22 @@ int main(int argc, char **argv)
     require(argc == 2, "Poppler qualification role rejected.\n");
     const std::string_view role(argv[1]);
     if (role == "clip") {
-        mode = Mode::Clip;
+        qualificationMode = Mode::Clip;
     } else if (role == "deny") {
-        mode = Mode::Deny;
+        qualificationMode = Mode::Deny;
     } else if (role == "initial-failure") {
-        mode = Mode::InitialFailure;
+        qualificationMode = Mode::InitialFailure;
     } else if (role == "resize-failure") {
-        mode = Mode::ResizeFailure;
+        qualificationMode = Mode::ResizeFailure;
     } else if (role == "linkage-deny") {
-        mode = Mode::IdentityMismatch;
+        qualificationMode = Mode::IdentityMismatch;
     } else {
         require(role == "draw", "Poppler qualification role rejected.\n");
     }
     if (!linkage()) {
         result("Poppler runtime linkage rejected.\n", 24);
     }
-    require(mode != Mode::IdentityMismatch, "Poppler accepted alternate linkage.\n");
+    require(qualificationMode != Mode::IdentityMismatch, "Poppler accepted alternate linkage.\n");
     checkFloatingPoint();
     setErrorCallback([](ErrorCategory, Goffset, const char *) { result("Poppler reported a diagnostic.\n", 1); });
     globalParams = std::make_unique<GlobalParams>();
@@ -414,31 +414,31 @@ int main(int argc, char **argv)
         Page *page = doc.getPage(e.ordinal);
         require(page && page->isOk(), "Poppler synthetic page rejected.\n");
         Expected expected = e;
-        if (mode == Mode::Deny && e.ordinal == 2) {
+        if (qualificationMode == Mode::Deny && e.ordinal == 2) {
             expected.reference.num += 1;
         }
         Plan plan(expected);
         display(page, &plan, e);
         if (!plan.checked) {
-            require(mode == Mode::Deny && page->getNum() == 2 && plan.starts == 0 && bitmaps == 0,
+            require(qualificationMode == Mode::Deny && page->getNum() == 2 && plan.starts == 0 && bitmaps == 0,
                     "Poppler rejected an unexpected plan.\n");
             result("Poppler changed expectation denied with zero bitmap allocations.\n", 21);
         }
-        require(plan.starts == 1 && plan.clips == (mode == Mode::Clip ? 1 : 0), "Poppler planned crop decision disagreed.\n");
+        require(plan.starts == 1 && plan.clips == (qualificationMode == Mode::Clip ? 1 : 0), "Poppler planned crop decision disagreed.\n");
     }
-    require(mode != Mode::Deny && bitmaps == 0 && !doc.getPage(3), "Poppler complete plan check disagreed.\n");
+    require(qualificationMode != Mode::Deny && bitmaps == 0 && !doc.getPage(3), "Poppler complete plan check disagreed.\n");
 
-    const auto &e = expectations[mode == Mode::Clip || mode == Mode::ResizeFailure ? 0 : 1];
+    const auto &e = expectations[qualificationMode == Mode::Clip || qualificationMode == Mode::ResizeFailure ? 0 : 1];
     SplashColor paper{255, 255, 255};
     Draw draw(e, paper);
     draw.startDoc(&doc);
     display(doc.getPage(e.ordinal), &draw, e);
-    require(draw.starts == 1 && draw.fills == 1 && draw.clips == (mode == Mode::Clip ? 1 : 0)
-            && !injected && (mode == Mode::Draw || mode == Mode::Clip), "Poppler draw completion disagreed.\n");
+    require(draw.starts == 1 && draw.fills == 1 && draw.clips == (qualificationMode == Mode::Clip ? 1 : 0)
+            && !injected && (qualificationMode == Mode::Draw || qualificationMode == Mode::Clip), "Poppler draw completion disagreed.\n");
     SplashColor pixel{};
-    const int marker = mode == Mode::Clip ? 1 : 0;
+    const int marker = qualificationMode == Mode::Clip ? 1 : 0;
     draw.getBitmap()->getPixel(marker, marker, pixel);
     require(pixel[0] == 0 && pixel[1] == 0 && pixel[2] == 0, "Poppler synthetic RGB marker disagreed.\n");
-    result(mode == Mode::Clip ? "Poppler live crop path, Splash matrix and resize allocation passed.\n"
+    result(qualificationMode == Mode::Clip ? "Poppler live crop path, Splash matrix and resize allocation passed.\n"
                              : "Poppler live page plan and 1x1 initial allocation reuse passed.\n", 0);
 }

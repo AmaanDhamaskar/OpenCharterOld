@@ -30,6 +30,34 @@ CONTROLS = (
     ("resize-failure", 23, b"Poppler resize allocation failed and its 1x1 fallback was denied."),
     ("linkage-deny", 24, b"Poppler runtime linkage rejected."),
 )
+PROBE_FAILURES = frozenset((
+    b"Poppler floating-point environment rejected.",
+    b"Poppler bitmap allocation order disagreed.",
+    b"Poppler bitmap constructor disagreed.",
+    b"Poppler bitmap returned no RGB storage.",
+    b"Poppler bitmap storage disagreed.",
+    b"Poppler complete plan check disagreed.",
+    b"Poppler crop path disagreed.",
+    b"Poppler draw completion disagreed.",
+    b"Poppler draw dispatch disagreed.",
+    b"Poppler draw initialization disagreed.",
+    b"Poppler draw operator was unexpected.",
+    b"Poppler fallback observation disagreed.",
+    b"Poppler live Gfx state disagreed.",
+    b"Poppler live Splash state disagreed.",
+    b"Poppler plan dispatch disagreed.",
+    b"Poppler planned crop decision disagreed.",
+    b"Poppler planned with a bitmap.",
+    b"Poppler planning interpreted a page operator.",
+    b"Poppler reconstructed the xref.",
+    b"Poppler rejected an unexpected plan.",
+    b"Poppler reported a diagnostic.",
+    b"Poppler runtime linkage rejected.",
+    b"Poppler synthetic PDF rejected.",
+    b"Poppler synthetic page rejected.",
+    b"Poppler synthetic RGB marker disagreed.",
+    b"Poppler synthetic slice bounds disagreed.",
+))
 
 
 def require(condition, message):
@@ -140,6 +168,10 @@ def exercise(work, exported):
                 allowed.append(b"Out of memory")
             with output.open("rb") as report:
                 diagnostics = report.read(4097)
+            if len(diagnostics) <= 4096:
+                failures = PROBE_FAILURES.intersection(diagnostics.splitlines())
+                if len(failures) == 1 and observed == 1:
+                    raise QualificationFailure(f"{message} {next(iter(failures)).decode('ascii')}")
             require(observed == status and len(diagnostics) <= 4096
                     and diagnostics.endswith(b"\n") and sorted(diagnostics.splitlines()) == sorted(allowed), message)
             print(expected.decode("ascii"))
