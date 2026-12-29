@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 7cc6795. Observe the actual redemption response while commit is held, and drain separately on every exit.
 
 - in_review — PR #572 at d5dbdc5. Hosted run 52524717816 passed. Independent review assigned. Round 2 checks response timing independently of cleanup. CMS 52524717877 passed.
+
+- in_review — APPROVE. Round 2 on PR #572. Round 2 approved. One committed issuance under contention, no early response and no proof release after lost confirmation.
