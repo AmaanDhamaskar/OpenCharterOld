@@ -669,7 +669,7 @@ begin
 
   checked_at := clock_timestamp();
   checked_at_ms := floor(extract(epoch from checked_at) * 1000)::bigint;
-  select (num_nonnulls(v.revoked_at, v.superseded_at, h.consumed_at, h.revoked_at) > 0
+  select num_nonnulls(v.revoked_at, v.superseded_at, h.consumed_at, h.revoked_at) > 0
       or h.failed_attempts >= 5
       or checked_at_ms >= floor(extract(epoch from h.expires_at) * 1000)::bigint
       or checked_at_ms >= f.bundle_expires_at_ms
