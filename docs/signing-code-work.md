@@ -55,7 +55,7 @@ deadlines again at the final boundary. The paired command must apply
 transaction and commit failures before returning any result. Keep the exact
 database-stamped evidence inside the qualified lane until commit is confirmed.
 
-A later [T98 dispatch](signing-delivery.md) needs its own committed attempt,
+A [T98 dispatch](signing-delivery.md) needs its own committed attempt,
 fresh locked eligibility, the exact receipt, and the original live worker
 instance, custody and unused invocation slot. On uncertain issuance commit,
 recover the exact receipt in a new qualified session using the same company,
@@ -65,7 +65,53 @@ its independent live checks, including custody and exclusive deadlines.
 Only the original live holder of the in-memory code can use a confirmed
 receipt to proceed to that gate. There is no custody takeover or reissue.
 
-This migration adds storage only. It requires no configuration or additional
-dependencies and uses the repository's AGPL-3.0-or-later licence. The
-network-free PostgreSQL fixture uses synthetic invitation commits and rolls
-back the code work, challenge and temporary role grants.
+## Mark and recover the first code dispatch
+
+Migration 05610 adds the private invoker commands
+`record_initial_signing_code_dispatch` and
+`find_initial_signing_code_dispatch`. The caller pins the tenant, code
+operation, issuance command, challenge, assigned flow, authenticated service
+principal, original worker instance, custody owner, fence, generation, exact
+dispatch deadline and a fresh opaque dispatch UUID. The first command
+requires a T161 issuance committed in an earlier top-level transaction and
+matches the T162 assigned flow. Issuing within a savepoint still belongs
+to the enclosing transaction.
+
+In Read Committed, the command locks the company, then uses T141 to hold the
+exact grants in ascending membership order and recheck their versions, Auth
+accounts, current review and assignment. It locks the invitation, challenge
+and assigned flow and reads their mutable eligibility in fresh statements.
+It requires the consumed original invitation with its prior dispatch and
+no definite failure. It requires an active, unconsumed and unrevoked code
+challenge below its failure limit. The database stamps the attempt time and
+top-level transaction ID. The exclusive deadline is bounded by the review,
+invitation, challenge, assigned flow and original custody windows, and the
+database checks it after the shared identity write and its waits.
+
+The immutable registry reserves each dispatch UUID once per company across
+both invitations and codes. Existing invitation dispatches reserve their
+identities during migration. The code command rejects duplicate marks.
+After uncertain commit, the original workload uses a fresh qualified T88
+primary session with exact read authority to look up the original tuple.
+The lookup only confirms a prior committed marker and returns its database
+time and transaction identity. Lifecycle changes preserve that history.
+
+Before opening the approved mailbox and again before SMTP, the worker uses
+independently qualified T88 and T98 authority. Recompute the T79 review
+commitment and recheck T117's roster and both delivery copies when applicable.
+Check the exact mailbox version, authoritative source, release policy,
+authenticated workload, original live instance and custody, exclusive
+deadline and still-unused in-memory invocation slot. Do this after a
+confirmed marker commit, including confirmation by exact recovery, with the
+fresh locked eligibility checks required by T98. Release the database locks
+before the one permitted invocation. A restarted worker or successor has
+no invocation slot. The marker records an attempted dispatch. Send authority,
+relay acceptance, journal success, code verification and session issuance
+each require their own evidence and checks.
+
+These migrations add no configuration or dependencies and use the repository's
+AGPL-3.0-or-later licence. Both private tables use forced RLS and deny ordinary
+API roles. Provisioning a delivery lane requires separate T88 qualification
+of the commands, the registry write and the T87 driver and diagnostic
+boundary. The network-free PostgreSQL tests use synthetic commits and
+independently roll back temporary role grants.
