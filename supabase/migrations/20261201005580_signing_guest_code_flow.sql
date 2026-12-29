@@ -179,7 +179,7 @@ begin
   invitation_verifier := invitation.verifier;
   return next;
 end;
-$;
+$$;
 
 -- Gate deletion on the exact same-transaction replacement. The old identity,
 -- expiry and history checks also continue to apply to ordinary start writes.
