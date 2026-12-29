@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T188-signing-mark-drawing |
 | Base | milestone/M4 |
 | Depends on | T85, T86, T133, T134, T145, T150 |
@@ -103,3 +103,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #580 at b7f7616. Hosted run 52611058491 passed. Independent review assigned. Round 8 checks private cancellation on every owned path and all earlier drawing requirements.
 
 - in_review — APPROVE. Round 8 on PR #580. Round 8 approved. Immutable review and draft, private cancellation and one handoff of exact clipped masks. T193 must invalidate after writer custody.
+
+- done — PR #580 squash-merged at 797fcc6. Round 8 approved. Immutable review and draft, private cancellation and one handoff of exact clipped masks. T193 must invalidate after writer custody.
