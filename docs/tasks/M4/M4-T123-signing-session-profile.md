@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T123-signing-session-profile |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T101, T109, T113 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #553. Handle normal PostgreSQL startup, verify strict-parameter diagnostics, validate complete profile frames and use Zod.
 
 - changes_requested — Fix 1 assigned at 764917d. Resolve the four admission findings at the T113 synthetic boundary before any private bind. Keep the live lane disabled.
+
+- in_review — PR #553 at 034f873. Hosted run 52414893465 passed. Independent review assigned. Round 2 checks startup, strict-parameter printing, the complete profile row and schema validation.
