@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T166-signing-guest-commands |
 | Base | milestone/M4 |
 | Depends on | T13, T88, T109, T120, T154, T155 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #558 at 2cff8d9. Hosted run 52443015801 and CMS 52443015776 passed. Independent review assigned for round 3.
 
 - in_review — APPROVE. Round 3 on PR #558. Round 3 approved. Bind the pending cookie to one exact admitted request and reject all invalid cookie sets.
+
+- done — PR #558 squash-merged at 1ca413c. Round 3 approved. Bind the pending cookie to one exact admitted request and reject all invalid cookie sets.
