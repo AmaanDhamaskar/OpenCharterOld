@@ -2,9 +2,6 @@
 
 import { randomBytes, randomUUID } from "node:crypto";
 import type { BrowserContext, Page, Route } from "@playwright/test";
-import { loadGuestLandingProofs } from "../../../packages/signing/src/guest-browser/landing-proof.ts";
-import { readPendingBody } from "../../../packages/signing/src/guest-browser/pending-command.ts";
-import { respondToGuestStart } from "../../../packages/signing/src/guest-start/response.ts";
 
 const authority = "guest-shell.example.test";
 export const origin = `https://${authority}`;
@@ -34,16 +31,23 @@ export function makeInvitation(purpose: Purpose) {
 }
 
 async function broker() {
-  const { loadGuestShell } =
-    await import("../../../packages/signing/src/guest-shell/landing.ts");
+  // Load the complete signing module graph through Playwright's ESM loader.
+  const [shell, landing, pending, start] = await Promise.all([
+    import("../../../packages/signing/src/guest-shell/landing.ts"),
+    import("../../../packages/signing/src/guest-browser/landing-proof.ts"),
+    import("../../../packages/signing/src/guest-browser/pending-command.ts"),
+    import("../../../packages/signing/src/guest-start/response.ts"),
+  ]);
   const name = "APP_SIGNING_GUEST_LANDING_KEY";
   const previous = process.env[name];
   process.env[name] = randomBytes(32).toString("base64");
   try {
     const config = { origin, keyVersion: 1 };
     return {
-      render: loadGuestShell(config),
-      verifier: loadGuestLandingProofs(config),
+      render: shell.loadGuestShell(config),
+      verifier: landing.loadGuestLandingProofs(config),
+      readPendingBody: pending.readPendingBody,
+      respondToGuestStart: start.respondToGuestStart,
     };
   } finally {
     if (previous === undefined) delete process.env[name];
@@ -79,7 +83,8 @@ export async function installBroker(
   context: BrowserContext,
   options: Options = {},
 ) {
-  const { render, verifier } = await broker();
+  const { render, verifier, readPendingBody, respondToGuestStart } =
+    await broker();
   const family = options.family ?? "signer";
   const flowId = randomUUID();
   const cookie = "gb1." + flowId + "." + secret();
