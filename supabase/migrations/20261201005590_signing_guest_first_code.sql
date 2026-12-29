@@ -3,6 +3,9 @@
 create table opencharter_private.signing_guest_first_code_pending (
   company_id uuid not null,
   flow_id uuid not null,
+  envelope_id uuid not null,
+  review_revision_id uuid not null,
+  assignment_id uuid not null,
   issuance_id uuid not null,
   operation_id uuid not null,
   issuance_command_id uuid not null,
@@ -16,8 +19,8 @@ create table opencharter_private.signing_guest_first_code_pending (
   login_role name not null default session_user,
   primary key (company_id, operation_id),
   unique (backend_pid, transaction_id, login_role),
-  foreign key (company_id, flow_id)
-    references opencharter_private.signing_guest_starts (company_id, flow_id) deferrable initially deferred,
+  foreign key (company_id, envelope_id, review_revision_id, assignment_id)
+    references opencharter_private.signing_envelope_recipients (company_id, envelope_id, review_revision_id, assignment_id),
   foreign key (company_id, issuance_id)
     references opencharter_private.signing_guest_invitations (company_id, issuance_id),
   check (checked_at_ms < least(admission_expires_at_ms, challenge_expires_at_ms))
@@ -64,10 +67,17 @@ begin
       select 1 from opencharter_private.signing_initial_code_work as w
       join opencharter_private.signing_guest_code_flows as f
         on (f.company_id, f.code_operation_id, f.challenge_id) = (w.company_id, w.operation_id, w.challenge_id)
+      join opencharter_private.signing_guest_invitations as v on (v.company_id, v.issuance_id) = (w.company_id, w.issuance_id)
+      join opencharter_private.signing_guest_limits as m
+        on (m.company_id, m.envelope_id, m.review_revision_id, m.assignment_id, m.budget) =
+          (v.company_id, v.envelope_id, v.review_revision_id, v.assignment_id, 'issuance')
       where (w.company_id, w.operation_id, w.issuance_id, w.issuance_command_id, w.challenge_id,
         w.issuance_transaction_id, f.flow_id) =
         (old.company_id, old.operation_id, old.issuance_id, old.issuance_command_id, old.challenge_id,
           old.transaction_id, old.flow_id)
+        and (v.envelope_id, v.review_revision_id, v.assignment_id) =
+          (old.envelope_id, old.review_revision_id, old.assignment_id)
+        and v.consumed_at is not null and w.challenge_id = any(m.event_ids)
         and w.dispatch_deadline > clock_timestamp()
         and floor(extract(epoch from clock_timestamp()) * 1000) < old.admission_expires_at_ms
     )
@@ -147,10 +157,10 @@ begin
   challenge_expires_at_ms := least(checked_at_ms + 600000, projection.expires_at_ms,
     review_expires_at_ms, p_authority_expires_at_ms);
   insert into opencharter_private.signing_guest_first_code_pending as p (
-    company_id, flow_id, issuance_id, operation_id, issuance_command_id, challenge_id,
-    checked_at_ms, admission_expires_at_ms, challenge_expires_at_ms
-  ) values (p_company_id, p_flow_id, projection.invitation_id, p_operation_id, p_issuance_command_id,
-    p_challenge_id, checked_at_ms, admission_expires_at_ms, challenge_expires_at_ms)
+    company_id, flow_id, envelope_id, review_revision_id, assignment_id, issuance_id,
+    operation_id, issuance_command_id, challenge_id, checked_at_ms, admission_expires_at_ms, challenge_expires_at_ms
+  ) values (p_company_id, p_flow_id, p_envelope_id, p_review_revision_id, p_assignment_id, projection.invitation_id,
+    p_operation_id, p_issuance_command_id, p_challenge_id, checked_at_ms, admission_expires_at_ms, challenge_expires_at_ms)
   returning p.continuation_id into continuation_id;
 
   invitation_id := projection.invitation_id;
@@ -208,7 +218,8 @@ begin
     (p_company_id, p_operation_id, p_continuation_id, pg_backend_pid(), pg_current_xact_id_if_assigned(), session_user);
 
   select v.* into strict invitation from opencharter_private.signing_guest_invitations as v
-  where (v.company_id, v.issuance_id) = (pending.company_id, pending.issuance_id);
+  where (v.company_id, v.issuance_id, v.envelope_id, v.review_revision_id, v.assignment_id) =
+    (pending.company_id, pending.issuance_id, pending.envelope_id, pending.review_revision_id, pending.assignment_id);
   select s.* into strict start_row from opencharter_private.signing_guest_starts as s
   where (s.company_id, s.flow_id) = (pending.company_id, pending.flow_id);
 

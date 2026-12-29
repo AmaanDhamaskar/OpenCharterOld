@@ -10,8 +10,8 @@ begin
   if not exists (select 1 from pg_class where oid = target and relrowsecurity and relforcerowsecurity)
     or (select array_agg(polcmd::text order by polcmd::text) from pg_policy where polrelid = target)
       is distinct from array['a', 'd', 'r', 'w']
-    or (select count(*) from pg_constraint where conrelid = target and contype = 'f'
-      and array_length(conkey, 1) = 2 and array_length(confkey, 1) = 2) <> 2
+    or (select array_agg(cardinality(conkey) order by cardinality(conkey))
+      from pg_constraint where conrelid = target and contype = 'f') is distinct from array[2, 4]
   then
     raise exception 'Unexpected signing first code table metadata';
   end if;

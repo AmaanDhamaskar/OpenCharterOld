@@ -194,9 +194,11 @@ begin
   select (args->>'company')::uuid into strict away from pg_temp.redemption_inputs where name = 'viewer';
   for scope in select args from pg_temp.redemption_inputs where name in ('signing', 'viewer') loop
     insert into opencharter_private.signing_guest_first_code_pending
-      (company_id, flow_id, issuance_id, operation_id, issuance_command_id, challenge_id,
-        checked_at_ms, admission_expires_at_ms, challenge_expires_at_ms, backend_pid)
-    select v.company_id, (scope->>'flow')::uuid, v.issuance_id, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
+      (company_id, flow_id, envelope_id, review_revision_id, assignment_id, issuance_id,
+        operation_id, issuance_command_id, challenge_id, checked_at_ms, admission_expires_at_ms,
+        challenge_expires_at_ms, backend_pid)
+    select v.company_id, (scope->>'flow')::uuid, v.envelope_id, v.review_revision_id, v.assignment_id,
+      v.issuance_id, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
       1, 2, 2, case v.company_id when home then 1 else 2 end
     from opencharter_private.signing_guest_invitations as v
     where (v.company_id, v.verifier) = ((scope->>'company')::uuid, scope->>'verifier');
