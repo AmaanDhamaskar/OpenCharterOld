@@ -182,6 +182,7 @@ type Options = {
   start?: "duplicate" | "oversized" | "redirect" | "lost" | "denied";
   redeem?: "crossed" | "lost";
   continuations?: readonly ContinueReply[] | ContinuePlan;
+  allowHistoryRestore?: boolean;
   observeCodeEntry?: boolean;
   observeVerified?: boolean;
   verifications?: readonly VerifyReply[];
@@ -304,6 +305,11 @@ export async function installBroker(
           redirected: false,
         };
         const rendered = render(observation, Date.now());
+        if (options.allowHistoryRestore) {
+          // Chromium excludes no-store landings after the guest POSTs.
+          // Context routing keeps the HTTP cache disabled.
+          rendered.headers.set("cache-control", "private, no-cache");
+        }
         await send(route, rendered, (body) => {
           const observed = options.observeCodeEntry
             ? observeCodeEntry(body)

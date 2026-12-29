@@ -937,7 +937,10 @@ for (const stage of ["landing", "code entry", "verification"] as const) {
       const context = await browser.newContext({ serviceWorkers: "block" });
       const page = await context.newPage();
       const invitation = makeInvitation("sign");
-      const events = await installBroker(context, { invitation });
+      const events = await installBroker(context, {
+        invitation,
+        allowHistoryRestore: stage !== "landing",
+      });
       if (stage === "landing") {
         await openLanding(page, "/s", invitation);
         expect(await actionEnabled(page)).toBe(true);

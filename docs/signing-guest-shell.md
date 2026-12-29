@@ -126,8 +126,15 @@ reserved synthetic HTTPS origin. They exercise both landing families,
 browser history, keyboard, touch, exact request spelling, cookie transport,
 loss and cancellation. The Chromium history checks require a persisted
 `pageshow` on the original document and the same neutral landing after
-initial entry, unsubmitted code entry or successful verification. The
-continuation checks exercise repeated loss, out-of-order replies, simultaneous flow cookies, held
+initial entry, unsubmitted code entry or successful verification. For
+the latter two cases, the intercepted synthetic landing uses
+`private, no-cache` to allow a cached history restore after the guest
+requests. Chromium can exclude a `no-store` landing after cookie changes
+or a `no-store` fetch. Playwright routing disables the HTTP cache.
+[Chromium cache behavior](https://developer.chrome.com/docs/web-platform/bfcache-ccns) ·
+[Playwright routing](https://playwright.dev/docs/api/class-browsercontext#browser-context-route)
+
+The continuation checks exercise repeated loss, out-of-order replies, simultaneous flow cookies, held
 keyboard and pointer presses across offers, trusted native activation,
 clock rollback and teardown. The verification checks exercise pasted and
 invalid input, leading zeroes, eligible denial, fresh proof rotation, a
