@@ -28,6 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Replace the final-header-only input with a bounded observation of the complete header sequence at the curl output boundary. For any HTTP response accept only a single complete HTTP/1.1 final header block with consistent status and unambiguous framing. Refuse interim blocks, other versions, extra or partial blocks and malformed fields before success or retry. Retain the narrow no-response transport cases and all existing limits. Prove first-attempt denial of the round 3 examples with offline boundary fixtures, plus valid success and service retry controls.
+
 - [ ] Apply the T100 approach to the single fixed official release metadata request. Allow bounded backoff and at most two retries for identified transient transport or service errors. Respect server retry windows and stop when unavailable within a shared monotonic deadline. Keep explicit aggregate byte, time and output limits and the single-response size cap. Preserve verified TLS, approved URL, no redirect or proxy, pinned architecture and every identity, length and digest check.
 - [ ] Use fixed, data-free failure categories. Reject permanent, unknown, malformed, oversized, local, TLS and integrity failures without further retries. Discard partial results. Never fall back to another source or retry verification of a downloaded record. Cover successful retry, deadline and size exhaustion, server limits, cancellation, permanent failures, invalid metadata and late integrity failure with offline deterministic tests.
 - [ ] Confirm native qualification, T75 and T82 on x86-64 and arm64. Record actual time and size bounds, test evidence and unchanged release gates. Keep staging disabled.
@@ -59,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #569 at c8aa5ea. Hosted run 52502763556 passed. Independent review assigned. Round 3 checks framing on success and failure. Inspector 52502763422 and CMS 52502763444 passed.
 
 - changes_requested — REQUEST_CHANGES. Round 3 on PR #569. Final curl metadata cannot establish the response version or the full header sequence.
+
+- changes_requested — Rewrite assigned at c8aa5ea after two fixes. Require a single bounded HTTP/1.1 header block on PR #569. I checked the implementation and confirmed that the final header summary discards information needed for the promised decision. The input contract must change. The rewritten task keeps every existing check, PR and review record and will need fresh approval before merge.
