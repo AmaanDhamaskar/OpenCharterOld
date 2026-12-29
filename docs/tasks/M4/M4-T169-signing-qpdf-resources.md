@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T169-signing-qpdf-resources |
 | Base | milestone/M4 |
 | Depends on | T49, T59, T75, T94, T99, T131, T158, T164, T165 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #562 at e4f43c8. Hosted run 52461262900 passed. Independent review assigned. Round 2 checks cumulative resource work over ordered slots. Inspector 52461263194 and CMS 52461262893 passed.
 
 - in_review — APPROVE. Round 2 on PR #562. Round 2 approved. Cumulative 65,536-unit resource limit verified on both architectures. Carry fixed diagnostic label to T178.
+
+- done — PR #562 squash-merged at 21531f3. Round 2 approved. Cumulative 65,536-unit resource limit verified on both architectures. Carry fixed diagnostic label to T178.
