@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T191-signing-guest-code-ui |
 | Base | milestone/M4 |
 | Depends on | T120, T166, T168, T176, T181, T189, T190 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Connect explicit mobile and keyboard code submission to T190 with bounded, memory-only proofs.
 
 - in_review — PR #583 at 67b4b42. Hosted run 52576228406 passed. Independent review assigned. Check explicit verification, tab custody and five-minute local expiry.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #583. History restoration can disclose whether verification succeeded.
