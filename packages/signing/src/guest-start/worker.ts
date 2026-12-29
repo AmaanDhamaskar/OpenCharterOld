@@ -45,8 +45,9 @@ export function loadGuestStartWorker(
 
   /** Accept one dispatch from the authenticated broker. */
   return function beginGuestStart(input: unknown) {
-    const request = startDispatch.safeParse(input).data;
-    if (!request || request.origin !== configured.origin) return;
+    const parsed = startDispatch.safeParse(input);
+    if (!parsed.success || parsed.data.origin !== configured.origin) return;
+    const request: StartDispatch = parsed.data;
 
     const cancellation = new AbortController();
     let started = false;
