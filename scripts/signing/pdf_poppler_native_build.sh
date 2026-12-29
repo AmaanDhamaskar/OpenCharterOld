@@ -1,8 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
-set -euo pipefail
+set -Eeuo pipefail
 export LC_ALL=C
 umask 022
+phase=packages
+trap 'printf "Poppler build phase failed (%s).\n" "$phase" >&2' ERR
 
 version=25.03.0-5+deb13u4
 architecture=$(dpkg --print-architecture)
@@ -22,6 +24,7 @@ test "$(dpkg-query -S "$compiler" | wc -l)" = 1
 test -f /usr/include/poppler/SplashOutputDev.h
 test -f /usr/include/poppler/splash/SplashTypes.h
 
+phase=abi
 library=$(realpath "/usr/lib/$triplet/libpoppler.so")
 interpreter=$(realpath "/lib/$loader" 2>/dev/null || true)
 if [[ ! -f "$interpreter" ]]; then
@@ -38,6 +41,7 @@ read -r address constructor < <(awk '$3 ~ /^_ZN12SplashBitmapC1E/ { print $1, $3
 test "$(awk '$3 ~ /^_ZN12SplashBitmapC[12]E/ { print $1 }' /tmp/poppler-symbols)" = "$(printf '%s\n%s' "$address" "$address")"
 grep -Eq ' T _ZN6Splash9setMatrixEPd$' /tmp/poppler-symbols
 
+phase=compile
 mkdir -p /out/runtime
 g++ -std=c++20 -O2 -fno-fast-math -ffp-contract=off -frounding-math -fPIE -pie \
   -Wall -Wextra -Werror -isystem /usr/include/poppler \
@@ -45,6 +49,7 @@ g++ -std=c++20 -O2 -fno-fast-math -ffp-contract=off -frounding-math -fPIE -pie \
   "-Wl,--dynamic-linker=/runtime/$loader" -Wl,-z,now -Wl,--export-dynamic \
   /probe.cc -lpoppler -o /out/probe
 
+phase=loader
 readelf -h /out/probe | grep -F "Machine:                           $machine" >/dev/null
 readelf -l /out/probe | grep -F "[Requesting program interpreter: /runtime/$loader]" >/dev/null
 readelf -d /out/probe | grep -F 'Shared library: [libpoppler.so.147]' >/dev/null
@@ -73,6 +78,7 @@ record_library() {
   printf '/runtime/%s\n' "$soname" >> /out/closure
 }
 
+phase=closure
 record_library "$loader" "$interpreter"
 while read -r name arrow source address; do
   case "$name" in
@@ -88,6 +94,7 @@ grep -Fxq "/runtime/libstdc++.so.6" /out/closure
 test "$(realpath "$(g++ -print-file-name=libstdc++.so.6)")" = "$(realpath "/usr/lib/$triplet/libstdc++.so.6")"
 cmp -s "/usr/lib/$triplet/libstdc++.so.6" /out/runtime/libstdc++.so.6
 
+phase=inventory
 cd /out
 {
   printf 'Debian Poppler %s %s; GNU C++ %s.\n' "$version" "$architecture" "$(g++ -dumpfullversion)"

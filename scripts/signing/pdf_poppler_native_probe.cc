@@ -157,10 +157,10 @@ std::string fixture()
     const std::array<std::string_view, 6> objects{
         "<< /Type /Catalog /Pages 2 0 R >>",
         "<< /Type /Pages /Kids [4 1 R 3 0 R] /Count 2 /MediaBox [-0.000001 0 12 10]"
-        " /CropBox [4.125 0.25 13 7.125] /Rotate 90 /Resources << >> >>",
+        " /CropBox [4.25 0.25 13 7.25] /Rotate 90 /Resources << >> >>",
         "<< /Type /Page /Parent 2 0 R /CropBox [1.125 2.125 1.5 2.5] /Rotate 0 /Contents 6 0 R >>",
         "<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>",
-        "<< /Length 21 >>\nstream\n4.125 .25 8 7 re f\n \nendstream",
+        "<< /Length 20 >>\nstream\n4.25 .25 8 7 re f\n \nendstream",
         "<< /Length 22 >>\nstream\n1.125 2 .5 .5 re f\n  \nendstream",
     };
     std::string pdf = "%PDF-1.4\n";
@@ -188,7 +188,7 @@ struct Expected {
 };
 
 constexpr std::array<Expected, 2> expectations{{
-    {1, {4, 1}, 90, {4.125, .25, 12, 7.125}, {4.125, .25, 12.125, 7.25}, {0, 2, 2, 0, -.5, -8.25}, 14, 16},
+    {1, {4, 1}, 90, {4.25, .25, 12, 7.25}, {4.25, .25, 12.25, 7.25}, {0, 2, 2, 0, -.5, -8.5}, 14, 16},
     {2, {3, 0}, 0, {1.125, 2.125, 1.5, 2.5}, {1.125, 2, 1.625, 2.5}, {2, 0, 0, -2, -2.25, 5}, 1, 1},
 }};
 

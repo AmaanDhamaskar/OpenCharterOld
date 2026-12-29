@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -14,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pdf_inspector_qualification import (
     QualificationFailure, check_host, interrupted, require_bounded_curl,
 )
-from pdf_qpdf_native_sandbox import DOCKER, bind_readonly, disposable_sandbox, run
+from pdf_qpdf_native_sandbox import DOCKER, bind_readonly, client_command, client_environment, disposable_sandbox
 from pdf_renderer_inputs import DEBIAN, fetch
 
 
@@ -69,9 +70,24 @@ COPY --from=build /out/ /
     for name in ("pdf_poppler_native_probe.cc", "pdf_poppler_native_build.sh"):
         shutil.copyfile(SOURCE / name, context / name)
     exported = work / "exported"
-    run([DOCKER, "buildx", "build", "--network=default", "--no-cache", "--output",
-         f"type=local,dest={exported}", context],
-        work, "Pinned Poppler qualification build failed.", seconds=280)
+    with tempfile.TemporaryFile(dir=work) as diagnostics:
+        try:
+            outcome = subprocess.run(
+                client_command([DOCKER, "buildx", "build", "--progress=plain", "--network=default",
+                                "--no-cache", "--output", f"type=local,dest={exported}", context], 2 * 1024 * 1024),
+                cwd=work, env=client_environment(work), stdin=subprocess.DEVNULL, stdout=diagnostics,
+                stderr=subprocess.STDOUT, start_new_session=True, timeout=280, check=False,
+            )
+        except subprocess.SubprocessError as error:
+            raise QualificationFailure("Pinned Poppler build client failed or timed out.") from error
+        if outcome.returncode:
+            diagnostics.seek(0)
+            phases = re.findall(
+                rb"(?m)^#[0-9]+ [0-9.]+ Poppler build phase failed \((packages|abi|compile|loader|closure|inventory)\)\.$",
+                diagnostics.read(2 * 1024 * 1024),
+            )
+            phase = phases[-1].decode("ascii") if phases else "snapshot or export"
+            raise QualificationFailure(f"Pinned Poppler build failed ({phase}).")
     require(set(p.name for p in exported.iterdir()) == {"runtime", "closure", "probe", "identity"},
             "Poppler build export was unexpected.")
     return exported
