@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { isPdfJobAborted } from "./job-cancellation.ts";
 import type { PdfLayout } from "./layout.ts";
 import { readPdfSourceResources } from "./source-resources.ts";
 import { pdfStreamLimits } from "./streams.ts";
@@ -434,7 +435,7 @@ export async function readPdfSourceOperators(
   };
 
   const source = await readPdfSourceResources(reader, layout, streamOptions);
-  if (streamOptions.signal?.aborted) {
+  if (isPdfJobAborted(streamOptions.signal)) {
     throw new PdfSourceOperatorError("processing_unavailable");
   }
   for (const page of source.pages) {

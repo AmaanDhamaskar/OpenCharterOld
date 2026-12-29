@@ -1103,10 +1103,11 @@ describe("exact private signing mark drawing", () => {
     });
 
     const good = await drawingFixture();
+    const other = await drawingFixture();
     for (const crossed of [
-      { ...good, normalized: request.normalized },
+      { ...good, normalized: other.normalized },
       { ...good, review: structuredClone(good.review) },
-      { ...good, signal: request.signal },
+      { ...good, signal: other.signal },
     ]) {
       expect(await buildDrawing(crossed)).toEqual({
         success: false,
@@ -1426,16 +1427,8 @@ describe("exact private signing mark drawing", () => {
     "clears held masks before abort observers with %s",
     async (mode) => {
       const request = await drawingFixture();
-      const result = await buildDrawing(request);
-      assert(result.success);
-      const drawing = result.read();
-      assert(drawing);
-      const held = drawing.documents.flatMap(({ pages }) =>
-        pages.flatMap(({ masks }) => masks),
-      );
-      const allCleared = () =>
-        held.every(({ bytes }) => bytes.every((byte) => byte === 0));
-      expect(allCleared()).toBe(false);
+      let held: Uint8Array[] = [];
+      const allCleared = () => held.every((bytes) => !bytes.some(Boolean));
       Object.defineProperty(request.signal, "aborted", { value: false });
 
       let clearedOnDispatch: boolean | undefined;
@@ -1452,6 +1445,15 @@ describe("exact private signing mark drawing", () => {
           },
         });
       }
+
+      const result = await buildDrawing(request);
+      assert(result.success);
+      const drawing = result.read();
+      assert(drawing);
+      held = drawing.documents.flatMap(({ pages }) =>
+        pages.flatMap(({ masks }) => masks.map(({ bytes }) => bytes)),
+      );
+      expect(allCleared()).toBe(false);
 
       request.cancellation.revoke();
       expect(clearedOnDispatch).toBe(true);

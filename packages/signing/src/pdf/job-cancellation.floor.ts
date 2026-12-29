@@ -40,15 +40,6 @@ for (const fault of ["stopped propagation", "throwing dispatch"]) {
     assert(job);
     const held = Uint8Array.of(255);
     let cleanups = 0;
-    assert.equal(
-      job.claim(() => {
-        cleanups++;
-        held.fill(0);
-      }),
-      true,
-    );
-    assert.equal(job.claim(() => assert.fail("Duplicate job claimed")), false);
-
     const observed: [number, boolean][] = [];
     job.workSignal.addEventListener("abort", () => {
       observed.push([held[0], isPdfJobAborted(owner.signal)]);
@@ -66,6 +57,15 @@ for (const fault of ["stopped propagation", "throwing dispatch"]) {
         },
       });
     }
+
+    assert.equal(
+      job.claim(() => {
+        cleanups++;
+        held.fill(0);
+      }),
+      true,
+    );
+    assert.equal(job.claim(() => assert.fail("Duplicate job claimed")), false);
 
     owner.revoke();
     owner.revoke();
