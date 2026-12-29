@@ -28,7 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Visit every original resource declaration before normalizing helpers, including unused and fully shadowed entries. Require the positive T49 and T59 profile for exact keys, direct and indirect forms, font, encoding, ProcSet and RGB image properties. Use bounded original dictionaries preserving explicit nulls. Compare decoded names by unsigned octets. Enforce exact reference identities, object roles, reachability and no ambiguous aliases. Preserve shadowed image stream identities for the stream comparison.
+- [ ] Use T165's saved original declarations and the checked, unchanged native projection. Visit every resource declaration before any resource normalization, including unused and fully shadowed entries. Require the positive T49 and T59 profile for exact keys, direct and indirect forms, font, encoding, ProcSet and RGB image properties. Use bounded original dictionaries preserving explicit nulls. Compare decoded names by unsigned octets. Enforce exact reference identities, object roles, reachability and no ambiguous aliases. Preserve shadowed image stream identities for the stream comparison.
 - [ ] Inherit the nearest complete dictionary. Compare every ordered page's effective typed bindings against T164 including inline font sentinels and indirect identities, dimensions, encoding, base font and all image stream roles. Bound work and allocation before each step with cancellation checks. Account for shared definitions, each alias, each distinct image and all visible image bindings under the documented per-source and remaining set limits. Require checked RGB sample sizes against expected decoded lengths. Actual payload comparison follows separately.
 - [ ] Test inherited overrides and empty replacements, shared objects, high octets and escaped names, typed reuse, exact boundary counts, pixel budgets, unused malformed definitions and a changed frame for a valid native page. Reject warnings, contradictory roles, cycles, excess and missing bindings. Use only bounded synthetic data in the T138 sandbox with fixed private diagnostics. Exercise the actual T61 to T94 and T139 to T164 pipeline on x86-64 and arm64. Keep the existing T75 baseline and T82 release denials. Document remaining gates and keep staging disabled.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Check original resources before stream agreement.
+
+- todo — Use the verified original T165 handles for the resource walk.
