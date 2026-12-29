@@ -14,6 +14,50 @@ then
   fail 'Could not commit the first code race starts.'
 fi
 
+# Resolve the live fixture before locking its relation so only the function's read waits.
+start_projection_flow=$(sql start_projection_fixture 2>/dev/null <<SQL
+select s.flow_id from opencharter_private.signing_guest_starts as s
+where s.company_id = $redemption_company and s.cookie_verifier = rpad(to_hex(45 * 5 + 1), 43, 'A');
+SQL
+) || fail 'Could not select the pending start for the contention test.'
+[[ -n "$start_projection_flow" ]] || fail 'Missing pending start for the contention test.'
+
+start_writer start_projection_locker \
+  'lock table opencharter_private.signing_guest_starts in access exclusive mode;' \
+  'Could not lock the pending start relation.'
+# The writer holds the incompatible relation lock until the reader finishes.
+if ! sql start_projection_reader 3>&- >/dev/null 2>&1 <<SQL
+begin isolation level read committed read only;
+set local lock_timeout = '1s';
+do \$start_projection_contention\$
+declare
+  tenant constant uuid := $redemption_company;
+  message text;
+  detail text;
+  hint text;
+begin
+  perform opencharter_private.read_signing_guest_start(
+    tenant, 'https://signing.example.test', 7, '$start_projection_flow'
+  );
+  raise exception 'Pending start projection unexpectedly returned under the relation lock';
+exception when serialization_failure then
+  get stacked diagnostics message = message_text, detail = pg_exception_detail, hint = pg_exception_hint;
+  if (message, detail, hint) is distinct from ('Signing guest start contention', '', '') then
+    raise exception 'Pending start contention exposed unexpected diagnostics';
+  end if;
+end;
+\$start_projection_contention\$;
+rollback;
+SQL
+then
+  fail 'Pending start relation lock timeout did not produce fixed SQLSTATE 40001 diagnostics.'
+fi
+printf '%s\n' 'rollback;' '\q' >&3
+exec 3>&-
+wait "$writer_pid" || fail 'Could not release the pending start relation lock.'
+writer_pid=''
+echo 'Pending start relation lock timeout returned fixed SQLSTATE 40001 with empty detail and hint.'
+
 first_code_calls=$(cat supabase/tests/isolated/signing_guest_first_code_calls.sql)
 
 first_code_run() {

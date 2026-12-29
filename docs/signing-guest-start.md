@@ -54,6 +54,10 @@ continue and logout verifiers. Keep this projection in the credential worker.
 Every unavailable start, including a crossed selector, expired retained start,
 retired start or assigned flow, returns the fixed `23514` denial. The function
 also maps contention to `40001` and unsupported isolation to `25000`.
+The disposable T163 harness holds an exclusive relation lock in one session
+while a second session calls the function with a bounded lock timeout. It
+checks SQLSTATE `40001`, the fixed message `Signing guest start contention`
+and empty detail and hint.
 
 The lookup is a read-only check before T155 proof verification and T13
 invitation authentication. A conversion in progress can leave the pending
