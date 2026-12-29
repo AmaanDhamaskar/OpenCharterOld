@@ -4,7 +4,6 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { BrowserContext, Page, Route } from "@playwright/test";
 import { loadGuestLandingProofs } from "../../../packages/signing/src/guest-browser/landing-proof.ts";
 import { readPendingBody } from "../../../packages/signing/src/guest-browser/pending-command.ts";
-import { loadGuestShell } from "../../../packages/signing/src/guest-shell/landing.ts";
 import { respondToGuestStart } from "../../../packages/signing/src/guest-start/response.ts";
 
 const authority = "guest-shell.example.test";
@@ -34,7 +33,9 @@ export function makeInvitation(purpose: Purpose) {
   ].join(".");
 }
 
-function broker() {
+async function broker() {
+  const { loadGuestShell } =
+    await import("../../../packages/signing/src/guest-shell/landing.ts");
   const name = "APP_SIGNING_GUEST_LANDING_KEY";
   const previous = process.env[name];
   process.env[name] = randomBytes(32).toString("base64");
@@ -78,7 +79,7 @@ export async function installBroker(
   context: BrowserContext,
   options: Options = {},
 ) {
-  const { render, verifier } = broker();
+  const { render, verifier } = await broker();
   const family = options.family ?? "signer";
   const flowId = randomUUID();
   const cookie = "gb1." + flowId + "." + secret();

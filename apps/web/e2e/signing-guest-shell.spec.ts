@@ -197,6 +197,7 @@ test.describe("compact viewer landing", () => {
 test("keeps invalid fragments inert", async ({ context, page }) => {
   const events = await installBroker(context);
   for (const fragment of ["", "malformed", "x".repeat(512)]) {
+    await openLanding(page, "/exit");
     await openLanding(page, "/s", fragment);
     await assertStatus(page, unavailable);
     expect(await actionEnabled(page)).toBe(false);
