@@ -17,6 +17,7 @@ import { loadGuestStartWorker } from "../guest-start/worker.ts";
 import { isolatedAdapter, type Observation } from "./isolated-adapter.ts";
 import {
   codeEntryReply,
+  pendingStart,
   redeemHandoff,
   type RedeemHandoff,
 } from "./contracts.ts";
@@ -554,21 +555,32 @@ async function run() {
   const lostView = handoff(lostTab, lostViewing);
   const beforeSign = await snapshot(signerCompany);
   const beforeView = await snapshot(viewerCompany);
+  phase = "exact pending start baseline";
+  const baseline = await observer.row(`
+    select opencharter_private.read_signing_guest_start(
+      ${values(signerCompany, origin, proofKeyGeneration, first.flowId)}
+    );
+  `);
+  pendingStart.parse(baseline);
 
-  phase = "crossed flow and company";
+  phase = "crossed-flow response";
   const crossedFlow = operation("worker_crossed_flow", signing);
   await unavailable(
     await crossedFlow.complete(handoff(first, signing, second.proof)),
   );
+  phase = "crossed-flow hint and transaction";
   requireFixture(
     crossedFlow.observations.length === 0 && crossedFlow.observation.hint,
   );
+  phase = "crossed-company response";
   const crossedCompany = operation("worker_crossed_company", signing);
   await unavailable(await crossedCompany.complete(view));
+  phase = "crossed-company hint and transaction";
   requireFixture(
     crossedCompany.observations.length === 0 &&
       !crossedCompany.observation.hint,
   );
+  phase = "foreign invitation response";
   const foreignInvite = operation("worker_foreign_invitation", viewing);
   const wrongCompany = credentials.issueInvitation(
     { ...viewing.intent.scope, companyId: signerCompany },
@@ -580,6 +592,7 @@ async function run() {
       handoff(viewerTab, { ...viewing, invitation: wrongCompany }),
     ),
   );
+  phase = "foreign invitation hint and transaction";
   requireFixture(
     foreignInvite.observations.length === 0 && foreignInvite.observation.hint,
   );
