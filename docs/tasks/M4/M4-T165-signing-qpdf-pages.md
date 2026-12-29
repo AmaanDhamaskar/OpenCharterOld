@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T165-signing-qpdf-pages |
 | Base | milestone/M4 |
 | Depends on | T48, T75, T94, T99, T131, T146, T149, T157, T158, T164 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #559 at 49358f2. Hosted run 52450426389 passed. Independent review assigned. Round 2 checks inherited fractional crop and rotation. Inspector 52450426388 and CMS 52450426416 passed.
 
 - in_review — APPROVE. Round 2 on PR #559. Round 2 approved. Check native page order, exact inherited geometry and retained ancestor handles.
+
+- done — PR #559 squash-merged at 302bd9a. Round 2 approved. Check native page order, exact inherited geometry and retained ancestor handles.
