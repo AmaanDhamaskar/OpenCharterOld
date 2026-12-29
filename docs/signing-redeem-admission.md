@@ -113,8 +113,11 @@ The worker retains the code at most once after confirmed commit, in the
 private custody slot for the exact operation, challenge, original worker
 and owner. The exclusive custody deadline is at most 30 seconds from the
 locked prepare timestamp and is also bounded by the original admission and
-challenge deadlines. Start the custody timer when the code is staged.
-Custody expiry also aborts any active work through commit confirmation.
+challenge deadlines. Start the monotonic custody timer when the code is
+staged. Later trusted UTC samples can only shorten that timer, including
+the sample taken at confirmed commit. The timer stays armed after the
+transaction ends. Custody expiry also aborts any active work through
+commit confirmation.
 Cancellation, failure, uncertainty, timeout or explicit disposal drops the reference.
 Drain active handles before rotation or shutdown. Strings and adapter-owned
 copies require reference disposal in their own components.

@@ -156,7 +156,7 @@ export function loadGuestRedemptionWorker(
         limitDeadline(sampledAt + (initial.authorityExpiresAt - initial.now));
         let lastNow = initial.now;
 
-        function liveNow(expiresAt = initial.authorityExpiresAt) {
+        function sampleLiveClock(expiresAt: number) {
           checkDeadline();
           const sampledAt = performance.now();
           const state = readActiveState();
@@ -167,8 +167,13 @@ export function loadGuestRedemptionWorker(
             deny();
           }
           limitDeadline(sampledAt + (expiresAt - state.now));
+          custody?.observeClock(state.now, sampledAt);
           lastNow = state.now;
-          return state.now;
+          return { now: state.now, sampledAt };
+        }
+
+        function liveNow(expiresAt: number) {
+          return sampleLiveClock(expiresAt).now;
         }
 
         if (!observation) deny();
@@ -304,9 +309,11 @@ export function loadGuestRedemptionWorker(
                 finishedSubmitting,
                 signal,
                 hold(target, code) {
-                  const now = liveNow(target.custodyExpiresAt);
+                  const { now, sampledAt } = sampleLiveClock(
+                    target.custodyExpiresAt,
+                  );
                   if (custody) deny();
-                  custody = holdCode(target, code, now);
+                  custody = holdCode(target, code, now, sampledAt);
                 },
               });
               const { target } = resultOfIssue;

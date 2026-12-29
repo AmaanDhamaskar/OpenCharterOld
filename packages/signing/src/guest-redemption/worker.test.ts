@@ -1105,6 +1105,46 @@ describe("initial guest redemption admission", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("shortens confirmed code custody when UTC advances during commit", async () => {
+    useDeadlineTimers();
+    const data = fixture();
+    const subject = harness(data);
+    subject.run.mockImplementationOnce(async (use) => {
+      const { target, requireLive } = await use(subject);
+      requireLive();
+      subject.state.now = target.custodyExpiresAt - 100;
+      return committed(target);
+    });
+
+    const handle = subject.worker(data.redeem());
+    expect(typeof (await handle?.complete())).toBe("object");
+    vi.advanceTimersByTime(99);
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("keeps an earlier custody deadline when confirmation projects a later one", async () => {
+    useDeadlineTimers();
+    const data = fixture();
+    const subject = harness(data);
+    subject.run.mockImplementationOnce(async (use) => {
+      const { target, requireLive } = await use(subject);
+      subject.state.now = target.custodyExpiresAt - 100;
+      requireLive();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return committed(target);
+    });
+
+    const pending = subject.worker(data.redeem())?.complete();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(typeof (await pending)).toBe("object");
+    vi.advanceTimersByTime(49);
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("returns one private error for invalid broker replies", async () => {
     const data = fixture();
     const { worker } = harness(data);
