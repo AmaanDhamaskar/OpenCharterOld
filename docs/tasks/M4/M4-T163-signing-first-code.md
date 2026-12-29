@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T163-signing-first-code |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T35, T42, T87, T88, T98, T120, T155, T156, T160, T161, T162 |
@@ -58,3 +58,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #560 at cc6b489. Hosted run 52459563890 passed. Independent review assigned. Round 2 checks shorter live authority, independent challenge expiry and duplicate command denial.
 
 - in_review — APPROVE. Round 2 on PR #560. Round 2 approved. First issuance and flow assignment share one transaction with independent authority deadlines and no duplicate charge.
+
+- done — PR #560 squash-merged at b5518ff. Round 2 approved. First issuance and flow assignment share one transaction with independent authority deadlines and no duplicate charge.
