@@ -102,7 +102,7 @@ declare
   live record;
   prepared_xid xid8;
   prepared_backend integer := pg_backend_pid();
-  prepared_continuation uuid := gen_random_uuid();
+  prepared_continuation uuid;
   checked_at timestamptz;
   checked_at_ms bigint;
   authority_expires_at_ms bigint;
@@ -193,10 +193,15 @@ begin
   if checked_at_ms < (locked->>'checkedAt')::bigint or checked_at_ms >= finish_before_ms
     or live.failed_attempts >= 5 or assignment_failures >= 10
     or locked #> '{entry,current,context,challenge}' is distinct from live_challenge
+    or exists (
+      select 1 from opencharter_private.signing_guest_code_receipts as r
+      where (r.company_id, r.operation_id) = (p_company_id, p_operation_id)
+    )
   then
     raise check_violation;
   end if;
 
+  prepared_continuation := gen_random_uuid();
   insert into opencharter_private.signing_code_verification_preparations (
     company_id, flow_id, challenge_id, generation, operation_id, login_role, backend_pid, transaction_id,
     continuation_id, envelope_id, review_revision_id, assignment_id, invitation_id, service_principal_id,

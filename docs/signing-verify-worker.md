@@ -84,7 +84,8 @@ admission and T183/T184 projection on a Read Committed connection under
 the admission's authenticated `session_user`. It locks the company and
 applicable membership versions before locking the credential rows, then
 takes the exact T42 failure budget lock. It rechecks authority, credential
-state, both failure limits and independent deadlines after the waits.
+state, both failure limits and independent deadlines after the waits. An
+existing T112 receipt for the exact operation prevents another prepare.
 The reply matches T194's prepared contract. The worker receives the locked
 binding, current generation, independently resolved live scope, stored
 challenge verifier and database time. The finish cutoff is exclusive and
@@ -113,7 +114,8 @@ admission shutdown and proof retirement. The worker uses Node platform
 crypto and utilities and the existing MIT-licensed Zod dependency.
 AGPL-3.0-or-later applies and there are no new dependencies. T196 adds no
 configuration or runtime grants. Before activation, qualify the T88
-non-bypass lock, meter, finish and guard roles and their exact row access.
+non-bypass lock, meter, finish and guard roles and their exact row access,
+including a receipt existence check scoped to the exact operation.
 Require the paired finish and the authenticated worker connection with
 T87 logging protections, and test the deferred guard under the final roles.
 

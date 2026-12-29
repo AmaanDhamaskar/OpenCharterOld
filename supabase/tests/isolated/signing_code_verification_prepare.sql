@@ -48,6 +48,8 @@ begin
     perform pg_temp.deny_signing_claim(pg_temp.verification_prepare_call(f.args, f.hint,
       f.claim || jsonb_build_object('operationId', gen_random_uuid())),
       '23514', 'prepare refuses an unadmitted operation', rejected);
+    perform pg_temp.deny_signing_claim(pg_temp.verification_prepare_call(f.args,
+      f.hint #- '{binding,cookieVerifier}', f.claim), '23514', 'prepare rejects a changed binding projection', rejected);
     perform pg_temp.deny_signing_claim(pg_temp.verification_prepare_call(f.args, f.hint,
       f.claim || jsonb_build_object('generation', 2)), '23514', 'prepare refuses a consumed generation', rejected);
 
@@ -161,6 +163,27 @@ begin
   end;
 
   begin
+    update opencharter_private.signing_guest_challenges as h set failed_attempts = 1
+    where (h.company_id, h.id) = ((f.args->>'company')::uuid, (f.args->>'challenge')::uuid);
+    perform pg_temp.assert_signing_claim(opencharter_private.meter_signing_guest_limit(
+      (f.args->>'company')::uuid, (f.args->>'envelope')::uuid, (f.args->>'review')::uuid,
+      (f.args->>'assignment')::uuid, 'record_failure', (f.claim->>'operationId')::uuid
+    ) = 'allowed', 'the receipt fixture recorded the exact failure');
+    insert into opencharter_private.signing_guest_code_receipts (
+      company_id, envelope_id, review_revision_id, assignment_id, purpose, challenge_id,
+      command, operation_id, guest_login, outcome
+    ) values (
+      (f.args->>'company')::uuid, (f.args->>'envelope')::uuid, (f.args->>'review')::uuid,
+      (f.args->>'assignment')::uuid, f.args->>'purpose', (f.args->>'challenge')::uuid,
+      'verify_code', (f.claim->>'operationId')::uuid, session_user, 'metered_denial'
+    );
+    perform pg_temp.deny_signing_claim(pg_temp.verification_prepare_call(f.args, f.hint, f.claim),
+      '23514', 'prepare cannot replay an operation with a T112 receipt', rejected);
+    raise exception 'Roll back receipt fixture' using errcode = 'OC200';
+  exception when sqlstate 'OC200' then null;
+  end;
+
+  begin
     update opencharter_private.signing_guest_challenges as h set revoked_at = clock_timestamp()
     where (h.company_id, h.id) = ((f.args->>'company')::uuid, (f.args->>'challenge')::uuid);
     perform pg_temp.deny_signing_claim(pg_temp.verification_prepare_call(f.args, f.hint, f.claim),
@@ -245,7 +268,10 @@ begin
   for f in select * from pg_temp.code_verify_fixture where name in ('prepare-signing', 'prepare-viewer') order by name loop
     begin
       perform pg_temp.verification_prepare(f.args, f.hint, f.claim);
-      select p.* into strict prepared from opencharter_private.signing_code_verification_preparations as p;
+      select p.* into strict prepared
+      from opencharter_private.signing_code_verification_preparations as p
+      where (p.company_id, p.operation_id, p.transaction_id) =
+        ((f.args->>'company')::uuid, (f.claim->>'operationId')::uuid, pg_current_xact_id());
       raise exception 'Roll back real prepare before installing table control' using errcode = 'OC200';
     exception when sqlstate 'OC200' then null;
     end;

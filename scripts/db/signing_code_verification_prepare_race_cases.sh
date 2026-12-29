@@ -38,32 +38,45 @@ declare
   entry record;
   projection jsonb;
   args jsonb;
-  deadline timestamptz := date_trunc('milliseconds', clock_timestamp()) + interval '6 seconds';
   claim jsonb;
 begin
-$prepare_load
-  -- Give the synthetic challenge its own short deadline before admission.
-  alter table opencharter_private.signing_guest_challenges disable trigger signing_guest_challenges_guard;
-  update opencharter_private.signing_guest_challenges as h set expires_at = deadline
-  where (h.company_id, h.id) = (entry.company_id, entry.challenge_id) and h.expires_at > deadline;
-  if not found then raise exception 'Verification race fixture challenge is unavailable'; end if;
-  alter table opencharter_private.signing_guest_challenges enable trigger signing_guest_challenges_guard;
-  alter table opencharter_private.signing_guest_code_flows disable trigger signing_guest_code_flows_keep_history;
-  update opencharter_private.signing_guest_code_flows as f
-  set source_expires_at_ms = least(f.source_expires_at_ms, floor(extract(epoch from deadline) * 1000)::bigint)
-  where (f.company_id, f.flow_id) = (entry.company_id, entry.flow_id);
-  alter table opencharter_private.signing_guest_code_flows enable trigger signing_guest_code_flows_keep_history;
 $prepare_load
   args := jsonb_build_object('company', entry.company_id, 'origin', entry.origin,
     'proofKeyGeneration', entry.key_generation, 'flow', entry.flow_id, 'keyVersion', entry.key_version,
     'principal', entry.service_principal_id, 'purpose', entry.purpose, 'challenge', entry.challenge_id);
   claim := pg_temp.verification_admission_finish(args, projection, gen_random_uuid());
-  if (claim->>'expiresAt')::bigint is distinct from floor(extract(epoch from deadline) * 1000)::bigint then
-    raise exception 'Verification race claim did not match the challenge deadline';
-  end if;
   insert into pg_temp.prepare_race_context values (args, projection || '{"retained":null}'::jsonb, claim);
 end;
 \$admit_race\$;
+commit;
+
+begin;
+do \$shorten_challenge\$
+declare
+  f record;
+  deadline timestamptz := date_trunc('milliseconds', clock_timestamp()) + interval '6 seconds';
+  deadline_ms bigint := floor(extract(epoch from deadline) * 1000)::bigint;
+begin
+  select * into strict f from pg_temp.prepare_race_context;
+  if deadline_ms + 6000 >= (f.claim->>'expiresAt')::bigint then
+    raise exception 'Verification race requires a longer independent admission';
+  end if;
+  -- Isolate challenge expiry from the original admission deadline.
+  alter table opencharter_private.signing_guest_challenges disable trigger signing_guest_challenges_guard;
+  update opencharter_private.signing_guest_challenges as h set expires_at = deadline
+  where (h.company_id, h.id) = ((f.args->>'company')::uuid, (f.args->>'challenge')::uuid)
+    and h.expires_at > deadline;
+  if not found then raise exception 'Verification race fixture challenge is unavailable'; end if;
+  alter table opencharter_private.signing_guest_challenges enable trigger signing_guest_challenges_guard;
+  alter table opencharter_private.signing_guest_code_flows disable trigger signing_guest_code_flows_keep_history;
+  update opencharter_private.signing_guest_code_flows as g
+  set source_expires_at_ms = least(g.source_expires_at_ms, deadline_ms)
+  where (g.company_id, g.flow_id) = ((f.args->>'company')::uuid, (f.args->>'flow')::uuid);
+  alter table opencharter_private.signing_guest_code_flows enable always trigger signing_guest_code_flows_keep_history;
+  update pg_temp.prepare_race_context as c
+  set hint = jsonb_set(c.hint, '{current,context,challenge,expiresAt}', to_jsonb(deadline_ms));
+end;
+\$shorten_challenge\$;
 commit;
 
 begin;
@@ -75,7 +88,7 @@ declare
   hint text;
 begin
   select * into strict f from pg_temp.prepare_race_context;
-  if floor(extract(epoch from clock_timestamp()) * 1000) >= (f.claim->>'expiresAt')::bigint then
+  if floor(extract(epoch from clock_timestamp()) * 1000) >= (f.hint #>> '{current,context,challenge,expiresAt}')::bigint then
     raise exception 'Verification race started with a stale challenge';
   end if;
   begin
@@ -98,6 +111,8 @@ begin
         (v.company_id, v.envelope_id, v.review_revision_id, v.assignment_id)
     where (a.company_id, a.operation_id) = ((f.args->>'company')::uuid, (f.claim->>'operationId')::uuid)
       and c.retired_at is not null and c.pending is null and h.failed_attempts = 0 and h.consumed_at is null
+      and h.expires_at <= clock_timestamp()
+      and a.expires_at_ms > floor(extract(epoch from clock_timestamp()) * 1000)
       and m.budget = 'failure' and cardinality(m.event_ids) = 0
   ) or exists (
     select 1 from opencharter_private.signing_guest_code_receipts as r
