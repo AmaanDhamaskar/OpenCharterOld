@@ -1284,11 +1284,11 @@ describe("exact private signing mark drawing", () => {
   });
 
   it("checks independent revocation after release callbacks and denies reentrant reads", async () => {
-    let onReviewRead: (() => void) | undefined;
+    const reviewProbe: { onRead?: () => void } = {};
     const request = await drawingFixture("parallel", undefined, (review) => {
       review.plan.fields[0] = new Proxy(review.plan.fields[0], {
         getOwnPropertyDescriptor(target, key) {
-          if (key === "id") onReviewRead?.();
+          if (key === "id") reviewProbe.onRead?.();
           return Reflect.getOwnPropertyDescriptor(target, key);
         },
       });
@@ -1322,7 +1322,7 @@ describe("exact private signing mark drawing", () => {
       reentrant?: ReturnType<typeof result.read>;
       replacement?: ReturnType<typeof createSigningMarkDrawingJob>;
     } = { switched: false };
-    onReviewRead = () => {
+    reviewProbe.onRead = () => {
       if (callback.switched) return;
       callback.switched = true;
       callback.reentrant = result.read();
