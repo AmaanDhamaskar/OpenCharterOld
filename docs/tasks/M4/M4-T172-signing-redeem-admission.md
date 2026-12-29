@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T172-signing-redeem-admission |
 | Base | milestone/M4 |
 | Depends on | T13, T87, T88, T120, T155, T156, T160, T162, T163, T166 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #564 at 366e4b3. Hosted run 52471716046 passed. Independent review assigned. Round 2 covers the single custody deadline from handoff. CMS run 52471716057 passed.
 
 - in_review — APPROVE. Round 2 on PR #564. Round 2 approved. One five-second deadline covers the entire handoff. Signer and viewer admissions verified.
+
+- done — PR #564 squash-merged at 52466b3. Round 2 approved. One five-second deadline covers the entire handoff. Signer and viewer admissions verified.
