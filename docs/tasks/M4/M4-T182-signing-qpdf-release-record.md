@@ -1,0 +1,43 @@
+# M4-T182 Classify intermittent official qpdf metadata failures
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T182-signing-qpdf-release-record |
+| Base | milestone/M4 |
+| Depends on | T100, T138, T170 |
+| Requirements | SIG-1, SIG-6, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+The x86-64 Inspector needed same-head retries for the official release record in [run 52477221954](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52477221954) and [run 52483372200](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52483372200). Keep the release identity check mandatory and distinguish temporary interruptions from a rejected record.
+
+## Scope
+
+Only scripts/signing/pdf_qpdf_native_qualification.py, scripts/signing/pdf_qpdf_native_tests.py, directly related synthetic controls under scripts/signing/pdf_qpdf_native_* and docs/signing-inspector-release.md. Keep both native architectures and existing job limits. No permissions, workflow, sandbox, production or package changes. No extra endpoints, credentials, tokens or caches.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Apply the T100 approach to the single fixed official release metadata request. Allow bounded backoff and at most two retries for identified transient transport or service errors. Respect server retry windows and stop when unavailable within a shared monotonic deadline. Keep explicit aggregate byte, time and output limits and the single-response size cap. Preserve verified TLS, approved URL, no redirect or proxy, pinned architecture and every identity, length and digest check.
+- [ ] Use fixed, data-free failure categories. Reject permanent, unknown, malformed, oversized, local, TLS and integrity failures without further retries. Discard partial results. Never fall back to another source or retry verification of a downloaded record. Cover successful retry, deadline and size exhaustion, server limits, cancellation, permanent failures, invalid metadata and late integrity failure with offline deterministic tests.
+- [ ] Confirm native qualification, T75 and T82 on x86-64 and arm64. Record actual time and size bounds, test evidence and unchanged release gates. Keep staging disabled.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Address repeated upstream lookup failures without relaxing the official release checks.
