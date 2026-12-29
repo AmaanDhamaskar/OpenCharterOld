@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 462c0a6. Check full history under the exact invitation lock. Test both consumed and revoked legacy challenges on valid dispatched invitations.
 
 - in_review — PR #554 at 123dcad. Hosted run 52425207623 passed. Independent review assigned. Round 2 checks the full history of first-code challenges under the invitation lock.
+
+- in_review — APPROVE. Hosted run 52425207623 passed. Round 2 approved. The initial code operation requires an exact dispatched parent with no earlier challenge history.
