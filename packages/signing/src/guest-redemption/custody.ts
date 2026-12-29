@@ -6,30 +6,33 @@ import type { ScheduledTarget } from "./contracts.ts";
 export function createCodeCustody() {
   const slots = new Map<
     string,
-    Readonly<{ target: ScheduledTarget; code: string }>
+    { target: ScheduledTarget; code: string; retained: boolean }
   >();
 
-  return function hold(target: ScheduledTarget, code: string) {
+  return function hold(target: ScheduledTarget, code: string, now: number) {
     const { operationId } = target.identity;
-    if (slots.has(operationId)) throw new Error("Code custody unavailable.");
-    slots.set(operationId, { target, code });
-    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const remaining = target.custodyExpiresAt - now;
+    if (remaining <= 0 || slots.has(operationId)) {
+      throw new Error("Code custody unavailable.");
+    }
+    slots.set(operationId, { target, code, retained: false });
+    const timeout = setTimeout(dispose, remaining);
+    timeout.unref();
+    let disposed = false;
 
     function dispose() {
+      if (disposed) return;
+      disposed = true;
       clearTimeout(timeout);
       slots.delete(operationId);
     }
 
     function retain(now: number) {
-      if (
-        timeout ||
-        !slots.has(operationId) ||
-        now >= target.custodyExpiresAt
-      ) {
+      const slot = slots.get(operationId);
+      if (!slot || slot.retained || now >= target.custodyExpiresAt) {
         throw new Error("Code custody unavailable.");
       }
-      timeout = setTimeout(dispose, target.custodyExpiresAt - now);
-      timeout.unref();
+      slot.retained = true;
     }
 
     return Object.freeze({ dispose, retain });

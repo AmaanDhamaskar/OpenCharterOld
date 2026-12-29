@@ -276,9 +276,9 @@ export function loadGuestRedemptionWorker(
                 submitBy,
                 signal,
                 hold(target, code) {
-                  liveNow(target.custodyExpiresAt);
+                  const now = liveNow(target.custodyExpiresAt);
                   if (custody) deny();
-                  custody = holdCode(target, code);
+                  custody = holdCode(target, code, now);
                 },
               });
               const { target } = resultOfIssue;

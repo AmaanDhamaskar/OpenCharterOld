@@ -924,6 +924,35 @@ describe("initial guest redemption admission", () => {
     handle?.abort();
   });
 
+  it("discards staged code during an expired issue", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const data = fixture();
+    const { worker, state, prepared, issue } = harness(data);
+    const deadline = now + 100;
+    state.authorityExpiresAt = deadline;
+    prepared.admissionExpiresAt = deadline;
+    prepared.challengeExpiresAt = deadline;
+    let submitted!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      submitted = resolve;
+    });
+    issue.mockImplementationOnce((_target, _request, requireLive) => {
+      requireLive();
+      submitted();
+      return new Promise(() => {});
+    });
+
+    const handle = worker(data.redeem());
+    const pending = handle?.complete();
+    await waiting;
+    expect(vi.getTimerCount()).toBe(2);
+    vi.advanceTimersByTime(100);
+    expect(vi.getTimerCount()).toBe(1);
+    handle?.abort();
+    expect(await pending).toBe("unavailable");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("disposes confirmed code custody independently of the reply", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const data = fixture();
