@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T189-signing-verified-flow |
 | Base | milestone/M4 |
 | Depends on | T13, T36, T88, T110, T112, T120, T155, T166, T176 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Prepare session-stage proofs before the private code verification transaction.
 
 - in_progress — Bind session-stage tab and command proofs to the original verified challenge, flow and exact T13 session.
+
+- in_review — PR #578 at b3847ce. Hosted run 52541123814 passed. Independent review assigned. Verify session-stage proof scope, lifetime and transient handling. CMS 52541123813 passed.
