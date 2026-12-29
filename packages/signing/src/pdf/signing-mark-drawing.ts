@@ -188,7 +188,7 @@ function createDrawing(
                 Interpolate: false,
                 Width: field.width,
                 Height: field.height,
-                Length: field.bytes.byteLength,
+                Length: maskByteLength(field.bytes),
               }),
               bytes: field.bytes,
             }),
@@ -229,9 +229,14 @@ function sameDraft(before: Draft, after: Draft) {
   );
 }
 
+function maskByteLength(bytes: Uint8Array) {
+  return Reflect.get(Uint8Array.prototype, "byteLength", bytes) as number;
+}
+
 function clearMasks(stencils: Stencils) {
   for (const { bytes } of stencils) {
-    if (bytes.byteLength) bytes.fill(0);
+    // A detached mask has no bytes left to clear.
+    if (maskByteLength(bytes) > 0) Uint8Array.prototype.fill.call(bytes, 0);
   }
 }
 
@@ -266,22 +271,27 @@ async function buildDrawing(input: DrawingInput, lane: Lane) {
     const signer = { companyId, envelopeId, reviewRevisionId, recipientId };
     const bound = { normalized, review, signal };
 
+    function sameBinding() {
+      return (
+        input.normalized === normalized &&
+        input.review === review &&
+        input.assignment === assignment &&
+        input.draft === draft &&
+        input.signal === signal
+      );
+    }
+
     function isCurrent() {
-      if (
-        input.normalized !== normalized ||
-        input.review !== review ||
-        input.assignment !== assignment ||
-        input.draft !== draft ||
-        input.signal !== signal ||
-        !hasSigningFieldClearance(bound, lane)
-      ) {
+      if (!sameBinding() || !hasSigningFieldClearance(bound, lane)) {
         return false;
       }
       const current = validateFieldSubmission(scope, assignment, draft);
+      // Draft snapshotting can invoke property-descriptor traps.
       return (
         current.success &&
         sameDraft(initialDraft, current.draft) &&
-        hasSigningFieldClearance(bound, lane)
+        hasSigningFieldClearance(bound, lane) &&
+        sameBinding()
       );
     }
 
@@ -340,7 +350,7 @@ async function buildDrawing(input: DrawingInput, lane: Lane) {
           isCurrent() &&
           staged.every(
             ({ bytes, rowBytes, height }) =>
-              bytes.byteLength === rowBytes * height,
+              maskByteLength(bytes) === rowBytes * height,
           )
         ) {
           return drawing;

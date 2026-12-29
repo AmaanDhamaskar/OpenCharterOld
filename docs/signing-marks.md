@@ -275,18 +275,20 @@ private memory against the exact bound backgrounds. If needed, supply the
 qualified unmarked renderer and remaining T150 budget for the full plan
 check. Unmarked clearance covers every planned field and page.
 
-The result's private `read()` accessor checks the live binding before returning
-the current additions. The projection contains authorized document slots in
-reviewed order and every measured page in those slots. Each page holds the
-reviewed version and page binding through its containing slot and its measured
-page number and object. In reviewed field order, it supplies exact mask
-dictionaries, owned packed bytes and one ASCII sequence of drawing operations.
+The result's private `read()` accessor validates the T17 draft and rechecks
+the live binding before returning the current additions. The projection
+contains authorized document slots in reviewed order and every measured page
+in those slots. Each page holds the reviewed version and page binding through
+its containing slot and its measured page number and object. In reviewed field
+order, it supplies exact mask dictionaries, owned packed bytes and one ASCII
+sequence of drawing operations.
 A page without marks has an empty mask list and empty operation string.
 Use the page-local resource names and preserve the normalized background.
 The caller invalidates the job on every edit, including an edit reverted before
 a read, and on any change to authority. Call `discard()` at teardown. A stale
 read, detached mask or job cancellation invalidates the projection and clears
-the remaining owned buffers. Retain prior views only within the live job.
+the remaining owned buffers using native typed-array operations. Retain prior
+views only within the live job.
 
 Before allocating stencils or assembling the page streams, preflight field
 count and fit, padded mask bytes, one object per mask plus one drawing stream

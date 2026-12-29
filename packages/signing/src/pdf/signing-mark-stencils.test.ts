@@ -1093,6 +1093,56 @@ describe("exact private signing mark drawing", () => {
     },
   );
 
+  it("rejects a detached mask with a shadowed length and clears the remaining masks", async () => {
+    const request = await drawingFixture();
+    const result = await buildSigningMarkDrawing(request);
+    assert(result.success);
+    const drawing = result.read();
+    assert(drawing);
+    const [first, ...remaining] = drawing.documents.flatMap(({ pages }) =>
+      pages.flatMap(({ masks }) => masks),
+    );
+    Object.defineProperty(first.bytes, "byteLength", {
+      value: first.dictionary.Length,
+    });
+    structuredClone(first.bytes, { transfer: [first.bytes.buffer] });
+    Object.defineProperty(remaining[0].bytes, "fill", {
+      value: () => assert.fail("Mask cleanup called a shadowed method"),
+    });
+
+    expect(result.read()).toBeUndefined();
+    for (const { bytes } of remaining) {
+      expect(bytes.every((byte) => byte === 0)).toBe(true);
+    }
+  });
+
+  it("rejects a draft replacement during validation and clears the drawing", async () => {
+    const request = await drawingFixture();
+    const replacement = structuredClone(request.draft);
+    replacement.entries[0].value = false;
+    let replaceDraft = false;
+    const original = new Proxy(request.draft, {
+      getOwnPropertyDescriptor(target, key) {
+        if (replaceDraft && key === "entries") request.draft = replacement;
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+    });
+    request.draft = original;
+
+    const result = await buildSigningMarkDrawing(request);
+    assert(result.success);
+    const drawing = result.read();
+    assert(drawing);
+    const { bytes } = drawing.documents[0].pages[0].masks[0];
+
+    replaceDraft = true;
+    expect(result.read()).toBeUndefined();
+    expect(request.draft).toBe(replacement);
+    expect(bytes.every((byte) => byte === 0)).toBe(true);
+    request.draft = original;
+    expect(result.read()).toBeUndefined();
+  });
+
   it.each(["abort", "edit"] as const)(
     "invalidates an issued drawing on %s and clears its buffers",
     async (change) => {
