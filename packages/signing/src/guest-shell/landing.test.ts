@@ -77,6 +77,25 @@ describe("guest shell responses", () => {
     expect((await head.text()).length).toBe(0);
   });
 
+  it("suppresses the body on rejected HEAD observations", async () => {
+    const render = loadGuestShell(config);
+    const rejected = [
+      render({ ...request, method: "HEAD", target: "/s?" }, now),
+      render({ ...request, method: "HEAD", redirected: true }, now),
+      render({ ...request, method: "HEAD", cookie: "unexpected" }, now),
+      render({ ...request, method: "HEAD" }, Number.MAX_SAFE_INTEGER),
+    ];
+
+    for (const response of rejected) {
+      expect(response.status).toBe(400);
+      expect(response.body).toBeNull();
+      expect((await response.text()).length).toBe(0);
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
+      expect(response.headers.has("Set-Cookie")).toBe(false);
+    }
+  });
+
   it("denies invalid ingress observations", async () => {
     const render = loadGuestShell(config);
     for (const change of [

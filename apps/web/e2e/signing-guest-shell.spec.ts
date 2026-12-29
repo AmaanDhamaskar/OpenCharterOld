@@ -5,6 +5,7 @@ import {
   installBroker,
   makeInvitation,
   openLanding,
+  origin,
   unavailable,
 } from "./signing-guest-shell.fixture.ts";
 
@@ -266,7 +267,10 @@ for (const redeem of ["crossed", "lost"] as const) {
   });
 }
 
-test("restores the neutral page", async ({ context, page }) => {
+test("keeps ordinary history traversal and reload inert", async ({
+  context,
+  page,
+}) => {
   const events = await installBroker(context);
   await openLanding(page, "/s", makeInvitation("sign"));
   expect(await actionEnabled(page)).toBe(true);
@@ -285,7 +289,105 @@ test("restores the neutral page", async ({ context, page }) => {
   expect(events.starts + events.redeems + events.unexpected).toBe(0);
 });
 
+test.describe("Chromium back-forward cache", () => {
+  test.use({
+    channel: "chromium",
+    launchOptions: { ignoreDefaultArgs: ["--disable-back-forward-cache"] },
+  });
+
+  test("keeps the original landing inert when restored", async ({
+    context,
+    page,
+  }) => {
+    const events = await installBroker(context);
+    await openLanding(page, "/s", makeInvitation("sign"));
+    expect(await actionEnabled(page)).toBe(true);
+    await page.evaluate(() => {
+      window.addEventListener("pageshow", (event) => {
+        if (event.isTrusted && event.persisted) {
+          document.documentElement.dataset.persisted = "yes";
+        }
+      });
+    });
+    await openLanding(page, "/exit");
+
+    // A cached restore skips the load events Playwright's goBack waits for.
+    const session = await context.newCDPSession(page);
+    await session.send("Runtime.evaluate", { expression: "history.back()" });
+    await expect
+      .poll(async () => {
+        const reply = await session
+          .send("Runtime.evaluate", {
+            expression: `({
+              persisted: document.documentElement?.dataset.persisted === "yes",
+              cleared: location.pathname === "/s" && !location.hash &&
+                history.state === null,
+              disabled: document.querySelector("button")?.disabled === true,
+              denied:
+                document.querySelector('[role="status"]')?.textContent ===
+                ${JSON.stringify(unavailable)}
+            })`,
+            returnByValue: true,
+          })
+          .catch(() => undefined);
+        return reply?.result.value;
+      })
+      .toEqual({
+        persisted: true,
+        cleared: true,
+        disabled: true,
+        denied: true,
+      });
+    expect(events.starts + events.redeems + events.unexpected).toBe(0);
+  });
+});
+
 for (const step of ["start", "redeem"] as const) {
+  test(`aborts ${step} on document navigation`, async ({ context, page }) => {
+    const invitation = makeInvitation("sign");
+    const gate = holdReply();
+    const events = await installBroker(context, {
+      invitation,
+      hold: { step, until: gate.until },
+    });
+    let cancelled = false;
+    page.on("requestfailed", (request) => {
+      if (request.url() === `${origin}/signing/guest/${step}`) {
+        cancelled = request.failure()?.errorText === "net::ERR_ABORTED";
+      }
+    });
+
+    try {
+      await openLanding(page, "/s", invitation);
+      await arm(page);
+      await page.evaluate(() => {
+        window.addEventListener("pagehide", (event) => {
+          const aborted = document.documentElement.dataset.aborted === "yes";
+          if (event.isTrusted && aborted) {
+            // Expose only a test marker to the same-origin exit document.
+            sessionStorage.setItem("synthetic-navigation-abort", "yes");
+          }
+        });
+      });
+      await page.keyboard.press("Enter");
+      await expect
+        .poll(() => (step === "start" ? events.starts : events.redeems))
+        .toBe(1);
+      await openLanding(page, "/exit");
+      await expect.poll(() => cancelled).toBe(true);
+      expect(
+        await page.evaluate(
+          () => sessionStorage.getItem("synthetic-navigation-abort") === "yes",
+        ),
+      ).toBe(true);
+    } finally {
+      gate.release();
+    }
+    expect(events.starts).toBe(1);
+    expect(events.redeems).toBe(step === "start" ? 0 : 1);
+    expect(events.unexpected).toBe(0);
+  });
+
   test(`aborts ${step} on visibility teardown`, async ({ context, page }) => {
     const invitation = makeInvitation("sign");
     const gate = holdReply();

@@ -19,11 +19,11 @@ authority before calling it. In particular the observed origin comes from
 that ingress check. Navigation can omit the browser's Origin header.
 
 Serve the same neutral page for the exact `/s` and `/v` targets. HEAD sends
-headers with a fresh CSP nonce and no body. GET embeds an independent
-five-minute T154 start proof in the nonce-bearing script and returns no
-cookie. Both use private no-store caching and no referrer. CSP permits only
-the nonce-bearing script and style, same-origin connections, and the blank
-data favicon. Frames, workers, forms and CSP reporting are disabled. The
+headers with a fresh CSP nonce and no body. Rejected HEAD observations
+also have no body. GET embeds an independent five-minute T154 start proof
+in the nonce-bearing script and returns no cookie. Both use private no-store
+caching and no referrer. CSP permits only the nonce-bearing script and style,
+same-origin connections, and the blank data favicon. Frames, workers, forms and CSP reporting are disabled. The
 shell has no external fonts, images or scripts.
 
 ## Document lifetime
@@ -64,8 +64,11 @@ committed binding or issuance still follows its server-side lifecycle.
 The browser checks intercept every request in a dedicated context using a
 reserved synthetic HTTPS origin. They exercise both landing paths, browser
 history, keyboard, touch, exact request spelling, cookie transport, loss and
-cancellation. They retain only data-free assertions and disable the snapshot,
-trace, screenshot and video capture paths. Run with transport debugging off.
+cancellation. The Chromium history check requires a persisted `pageshow`
+on the original document. The navigation checks leave while each broker
+reply is held and verify both the abort signal and request cancellation.
+The tests retain only data-free assertions and disable the snapshot, trace,
+screenshot and video capture paths. Run with transport debugging off.
 
 The shell ends at the private redemption boundary. Code-entry rendering,
 explicit continuation after loss, verification, resend, logout and protected

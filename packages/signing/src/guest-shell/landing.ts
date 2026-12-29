@@ -2,6 +2,7 @@
 
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { types } from "node:util";
 import { z } from "zod";
 import { canonicalOrigin, closed, time } from "../guest-browser/contracts.ts";
 import { loadGuestLandingProofs } from "../guest-browser/landing-proof.ts";
@@ -31,8 +32,13 @@ export function loadGuestShell(config: unknown) {
   const proofs = loadGuestLandingProofs(config);
 
   return function render(input: unknown, now: number) {
+    // Preserve HEAD semantics even when other observation fields are rejected.
+    const head =
+      input !== null &&
+      typeof input === "object" &&
+      !types.isProxy(input) &&
+      Object.getOwnPropertyDescriptor(input, "method")?.value === "HEAD";
     const request = observation.safeParse(input);
-    const head = request.data?.method === "HEAD";
     const expiresAt = now + shellLifetime;
     if (
       !request.success ||
