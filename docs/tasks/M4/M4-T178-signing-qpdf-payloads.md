@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T178-signing-qpdf-payloads |
 | Base | milestone/M4 |
 | Depends on | T50, T59, T61, T75, T94, T99, T131, T157, T158, T164, T165, T169 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #565 at 4312ffe. Hosted run 52469648201 passed. Independent review assigned. Inspector 52469648076 and CMS 52469648071 passed. Review native payload agreement and cumulative work limits.
 
 - in_review — APPROVE. Round 1 on PR #565. Round 1 approved. Native stream checks passed on both architectures after one x86-64 retry at the same head. T170 to correct the qpdf documentation link.
+
+- done — PR #565 squash-merged at b2bbc44. Round 1 approved. Native stream checks passed on both architectures after one x86-64 retry at the same head. T170 to correct the qpdf documentation link.
