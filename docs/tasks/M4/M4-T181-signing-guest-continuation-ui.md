@@ -1,0 +1,43 @@
+# M4-T181 Recover a lost code-entry reply in the initiating document
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T181-signing-guest-continuation-ui |
+| Base | milestone/M4 |
+| Depends on | T120, T154, T155, T166, T167, T168, T176 |
+| Requirements | SIG-2, SIG-5, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Preserve the explicit request flow across a lost redemption response. Install only the current tab’s exact code-entry proof set for the next operation.
+
+## Scope
+
+Extend packages/signing/src/guest-shell/, corresponding intercepted HTTPS tests in apps/web/e2e/ and guest shell documentation. No production endpoints, SQL, service activation, code verification, resend or credential storage.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the shipped T168 shell and exact T176 reply. Keep the original tab proof and source continuation in memory until the current bundle is installed or the flow ends. Clear the invitation at dispatch. Never submit redemption again with the same action. A lost reply can offer an explicit, accessible Continue action without a delivery claim. Never infer success from transport or issue requests passively.
+- [ ] Use only T166 continue with the original flow, tab and source proof, null redemption source challenge and an increasing nonwrapping sequence starting at one. Preserve source authority only for that pending operation. Discard stale, delayed, out-of-order, crossed or invalid replies. Check exact T155 projection, response bounds, type and family context. A local timeout or disconnect cannot authorize verification. Bound pending state, attempts and lifetime. Clear all proof references and cancel jobs on exit, visibility loss or history restore.
+- [ ] Exercise keyboard and compact touch flows for both families. Lose the original and first continuation response, prove the next accepted bundle matches the correct tab and no extra start or redeem occurs. Check stale and late responses, multiple tabs, deadline, teardown, storage and capture protections with synthetic traffic. Document the later code input and server qualification gates.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Keep lost-reply recovery explicit and limited to the original tab and source proof.
