@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T175-signing-code-settlement |
 | Base | milestone/M4 |
 | Depends on | T10, T87, T88, T98, T115, T119, T148, T161, T174 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #579. Keep invitation and code journal events, evidence and receipts distinct.
 
 - changes_requested — Fix 1 assigned at e8d847c. Bind each event to one dispatch and kind. Reserve evidence and receipt identities across kinds and test both orders with rollback.
+
+- in_review — PR #579 at caaa977. Hosted run 52549801961 passed. Independent review assigned. Round 2 checks shared event, evidence and receipt reservations across both delivery kinds.
