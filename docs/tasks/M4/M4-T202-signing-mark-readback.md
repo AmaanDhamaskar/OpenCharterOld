@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T202-signing-mark-readback |
 | Base | milestone/M4 |
 | Depends on | T54, T85, T86, T130, T145, T150, T188, T193 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check the serialized drawing independently of the writer.
 
 - todo — Use a fresh independent readback job after the T193 writer clears its buffers.
+
+- in_progress — Use a fresh T188 job and independent strict PDF reader to compare the serialized preview against the checked review and draft.
