@@ -5,8 +5,8 @@
 
 namespace opencharter::signing {
 
-// T99 budgets and the T61 resource work balance. NativeFrame preserves
-// resource_work for NativeResources to charge from the original declarations.
+// T99 budgets and the T61 work balances. NativeResources and NativePayloads
+// charge their own work after NativeFrame reserves the frame's byte and count limits.
 struct FrameBudget
 {
     std::size_t source_bytes = 32 * 1024 * 1024;
@@ -21,6 +21,7 @@ struct FrameBudget
     std::size_t content_bytes = 64 * 1024 * 1024;
     std::size_t resource_bindings = 65'536;
     std::size_t resource_work = 65'536;
+    std::size_t stream_work = 160 * 1024 * 1024;
 };
 
 struct FrameScope

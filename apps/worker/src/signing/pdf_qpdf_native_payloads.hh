@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+
+#include "pdf_qpdf_native_resources.hh"
+
+namespace opencharter::signing {
+
+// This owner keeps the original frame, resource declarations and parser alive.
+// The result contains only measured metadata, in object number order.
+class NativePayloads
+{
+  public:
+    static std::unique_ptr<NativePayloads> check(
+        std::unique_ptr<NativeResources> resources, NativeLayout::Cancelled const& cancelled) noexcept;
+
+    NativeResources const& resources() const { return *resources_; }
+    std::vector<FrameStream> const& streams() const { return streams_; }
+    FrameBudget const& remaining() const { return remaining_; }
+
+  private:
+    explicit NativePayloads(std::unique_ptr<NativeResources> resources):
+        resources_(std::move(resources))
+    {
+    }
+
+    std::unique_ptr<NativeResources> resources_;
+    std::vector<FrameStream> streams_;
+    FrameBudget remaining_;
+};
+
+} // namespace opencharter::signing

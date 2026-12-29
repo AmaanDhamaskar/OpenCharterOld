@@ -22,6 +22,7 @@ from pdf_inspector_qualification import (
 )
 from pdf_qpdf_native_fixtures import stage_admitted_frames, stage_fixtures, stage_page_frames
 from pdf_qpdf_native_resource_fixtures import stage_resource_frames
+from pdf_qpdf_native_payload_fixtures import stage_payload_frames
 from pdf_qpdf_native_sandbox import SIGNALS, bind_readonly, disposable_sandbox
 from pdf_renderer_inputs import DEBIAN, QPDF_APPIMAGE, QPDF_CLI, fetch, stage_ubuntu_notices
 from pdf_renderer_qpdf import (
@@ -278,6 +279,41 @@ def digest(path):
     with path.open("rb") as source:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
+def qualify_zlib(work, architecture, library):
+    failure = "Native zlib package provenance check failed."
+    debian_arch = "amd64" if architecture == "x86_64" else "arm64"
+    packages = [f"zlib1g:{debian_arch}", f"zlib1g-dev:{debian_arch}"]
+    identity = run([
+        "/usr/bin/dpkg-query", "-W", "-f=${source:Package} ${source:Version} ${Architecture}\\n", *packages,
+    ], work, failure, capture=True).splitlines()
+    require(
+        len(identity) == 2 and identity[0] == identity[1]
+        and re.fullmatch(rb"zlib [0-9A-Za-z.+:~-]{1,64} " + debian_arch.encode(), identity[0]),
+        failure,
+    )
+
+    def files(package):
+        output = run(["/usr/bin/dpkg-query", "-L", package], work, failure, capture=True)
+        return {Path(os.fsdecode(line)) for line in output.splitlines()}
+
+    headers = {
+        path.resolve(strict=True) for path in files(packages[1])
+        if path.is_absolute() and path.name in {"zlib.h", "zconf.h"}
+    }
+    require({path.name for path in headers} == {"zlib.h", "zconf.h"} and len(headers) == 2
+            and all(path.is_file() and path.is_relative_to("/usr/include") for path in headers), failure)
+    linked = {path.resolve(strict=True) for path in files(packages[0]) if path.name == library.name}
+    require(linked == {library.resolve(strict=True)}, failure)
+    require(not run(["/usr/bin/dpkg", "--verify", *packages], work, failure, capture=True), failure)
+    for package in ("zlib1g", "zlib1g-dev"):
+        notice = Path("/usr/share/doc") / package / "copyright"
+        require(notice.is_file() and notice.stat().st_size > 0, failure)
+    print(f"Native zlib development and runtime source {identity[0].decode()}.")
+    for path in sorted(headers):
+        print(f"Native zlib header {path.name} SHA-256 {digest(path)}.")
+    return headers
+
+
 def stage_runtime(work, architecture, libraries, headers, node):
     compiler = COMPILER.resolve(strict=True)
     target = f"{architecture}-linux-gnu"
@@ -325,6 +361,9 @@ def stage_runtime(work, architecture, libraries, headers, node):
         shutil.copyfile(source, runtime / name)
         (runtime / name).chmod(0o555 if name == loader else 0o444)
 
+    require("libz.so.1" in resolved[qpdf], "Expected qpdf to use the qualified zlib runtime.")
+    zlib_headers = qualify_zlib(work, architecture, candidates["libz.so.1"])
+
     (work / "native_objects.hh").write_text(
         "constexpr char const* native_objects[] = {\n" +
         "".join(f'    "/runtime/{name}",\n' for name in sorted(resolved)) + "};\n", encoding="ascii",
@@ -333,12 +372,14 @@ def stage_runtime(work, architecture, libraries, headers, node):
     stage_admitted_frames(work / "native_frame_fixtures.hh", node, work)
     stage_page_frames(work / "native_page_fixtures.hh")
     stage_resource_frames(work / "native_resource_fixtures.hh")
+    stage_payload_frames(work / "native_payload_fixtures.hh")
     objects = []
     for source in (
         SOURCE / "pdf_qpdf_native_probe.cc", SOURCE / "pdf_qpdf_native_layout_tests.cc",
         ADAPTER / "pdf_qpdf_native_layout.cc", ADAPTER / "pdf_qpdf_native_projection.cc",
         SOURCE / "pdf_qpdf_native_frame_tests.cc", ADAPTER / "pdf_qpdf_native_frame.cc",
         ADAPTER / "pdf_qpdf_native_pages.cc", ADAPTER / "pdf_qpdf_native_resources.cc",
+        ADAPTER / "pdf_qpdf_native_payloads.cc",
     ):
         deps = work / (source.stem + ".d")
         obj = work / (source.stem + ".o")
@@ -346,22 +387,28 @@ def stage_runtime(work, architecture, libraries, headers, node):
             COMPILER, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wformat=2",
             "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2", "-fPIE", "-I", headers, "-I", work,
             "-I", ADAPTER, "-MD", "-MF", deps, "-c", source, "-o", obj,
-        ], work, "Native qpdf C++17 compilation failed.")
-        used_headers = [Path(word) for word in deps.read_text(encoding="ascii").split() if "/qpdf/" in word]
+        ], work, f"Native qpdf C++17 compilation failed for {source.name}.")
+        dependencies = deps.read_text(encoding="ascii").split()
+        used_headers = [Path(word) for word in dependencies if "/qpdf/" in word]
         require(
             used_headers and all(header.parent == headers / "qpdf" and header.is_file() for header in used_headers)
             and headers / "qpdf/DLL.h" in used_headers,
             "Unexpected qpdf header dependency.",
         )
+        if source.name == "pdf_qpdf_native_payloads.cc":
+            used_zlib = {Path(word).resolve(strict=True) for word in dependencies
+                         if Path(word).name in {"zlib.h", "zconf.h"}}
+            require(used_zlib == zlib_headers, "Unexpected native zlib header dependency.")
         objects.append(obj)
     run([
-        COMPILER, "-pie", *objects, runtime / qpdf,
+        COMPILER, "-pie", *objects, runtime / qpdf, runtime / "libz.so.1",
         f"-Wl,-rpath-link,{runtime}", f"-Wl,--dynamic-linker=/runtime/{loader}",
         "-Wl,-z,relro,-z,now", "-o", executable,
     ], work, "Native qpdf probe linking failed.")
     needed, _, metadata = elf(executable, architecture, work)
     require(
-        qpdf in needed and f"[Requesting program interpreter: /runtime/{loader}]".encode() in metadata,
+        {qpdf, "libz.so.1"} <= needed and
+        f"[Requesting program interpreter: /runtime/{loader}]".encode() in metadata,
         "Unexpected native probe linkage.",
     )
     closure = needed | {loader}
@@ -408,7 +455,10 @@ def docker_check(sandbox, role, expected, *, control=None, mount=None, library_p
         if role == "API" and code == 1 and re.fullmatch(
             rb"Native qpdf probe failed \((?:identity|loaded objects|xref comparison|structure|"
                 rb"stream comparison|syntax|warning control|recovery control|layout agreement|"
-                rb"admitted frame binding|original page agreement|unexpected error)\)\.\n", output,
+                rb"admitted frame binding|original page agreement|original resource agreement|"
+                rb"payload control resources|payload measurements|payload denial control resources|"
+                rb"payload denial controls|ordered payload work budget|ordered decoded byte budget|"
+                rb"payload pipeline controls|payload cancellation controls|unexpected error)\)\.\n", output,
         ):
             raise QualificationFailure(output.decode("ascii").strip())
         raise QualificationFailure(failure)
@@ -425,6 +475,7 @@ def exercise(work, runtime, executable):
         b"Native admitted frame binding and T99 parity controls passed.\n"
         b"Native original page order, exact geometry and helper agreement controls passed.\n"
         b"Native original resource declaration and typed page binding controls passed.\n"
+        b"Native unique stream payload and ordered set budget controls passed.\n"
     )
     with disposable_sandbox(work, archive) as sandbox:
         docker_check(sandbox, "API", (0, success))
