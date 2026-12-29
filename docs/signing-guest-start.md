@@ -69,7 +69,7 @@ browser errors and operational logs.
 
 The workspace CI step runs `bash scripts/db/signing_guest_start_races.sh` on the
 content-pinned T93 PostgreSQL image with networking disabled. It applies the
-real migrations through T156 and admits synthetic T155-shaped projections.
+real migrations through 05580 and admits synthetic T155-shaped projections.
 The harness waits for PostgreSQL to report the writer in the contender's
 `pg_blocking_pids` result before releasing it. The expiry case verifies that
 the candidate is still live after that wait is observed, then waits for the
@@ -82,7 +82,9 @@ verify admission after committed retirement and the fixed capacity denial
 after rolled-back retirement. Two queued retirements check the batch size,
 expiry and flow ordering, preservation of live starts and company scope. The
 runner verifies teardown both after success and after a controlled failure
-with a writer and waiter still active.
+with a writer and waiter still active. A rollback-only cleanup role can lock
+one company and retire its expired pending rows without assigned-state,
+admission or code-work access.
 
 These privileged connections exercise the storage commands, clock and
 transaction visibility. The authenticated broker, T155 worker proofs, and
@@ -97,19 +99,24 @@ controls. The company cap is independent of those controls and of the
 [T42 assignment meter](signing-guest-storage.md). A storage result alone
 cannot choose an invitation, authorize a guest operation, or release a proof.
 
-Migration 05580 adds private assigned storage and the invoker helper
-`assign_initial_signing_guest_code_flow`. Before issuance, the credential
-worker must use [T160](signing-guest-redemption.md) on its qualified Read
-Committed session, keep the ordered company, authority, assignment,
-invitation and start locks, and authenticate the exact T155 redeem request.
-The caller pins the configured origin, family, proof generation and flow ID,
-and the exact invitation issuance returned by T160. [T163](tasks/M4/M4-T163-signing-first-code.md)
-will compose this preflight, meter, credential changes, conversion and audit
-in one transaction.
+Migration 05580 adds private admission and assigned storage. Before issuance,
+the credential worker uses [T160](signing-guest-redemption.md) on its qualified
+Read Committed session, keeps the ordered company, authority, assignment,
+invitation and start locks, and authenticates the exact T155 redeem request.
+The private invoker helper `admit_initial_signing_guest_code_flow` repeats
+read-only T160 under those locks and records the exact locked flow, invitation
+issuance, worker-selected operation and issuance command. The private record
+carries those opaque coordinates and the T88 backend, top-level transaction and
+login identity. Keep direct context writes behind the fixed worker command.
+[T163](tasks/M4/M4-T163-signing-first-code.md) will compose this preflight,
+meter, credential changes, conversion and audit in one transaction.
 
-The helper requires the exact [T161](signing-code-work.md) operation issued
-in the current top-level transaction. The independently pinned issuance,
-command, principal, worker and custody owner must match. It rechecks the live
+Consumption of an initial invitation and creation of its first work require
+the protected admission. The invoker helper
+`assign_initial_signing_guest_code_flow` requires the exact admitted flow and
+[T161](signing-code-work.md) operation issued on that session in the current
+top-level transaction. The independently pinned issuance, command, principal,
+worker and custody owner must match. It rechecks the live
 authorities, prior committed dispatch, consumed invitation, open initial
 challenge and selected start under the company lock. It joins their opaque
 identities within the company. The supplied input is the complete closed
@@ -137,10 +144,13 @@ Reconstruct the remaining T155 credential and scope facts from the linked
 rows. The assigned row has no raw proofs, addresses, codes, invitation
 verifiers or bearer material.
 
-The replacement and removal of the exact start happen in one write. The
-T156 delete guard permits removal of a live row only alongside that exact
-same-transaction replacement. The original expiry retirement command
-continues to retire batches of unassigned starts. The company lock covers
+The replacement and removal of the exact admission and start happen in one
+write. The admission can only clear against the matching assigned row and
+receipt. An unfinished admission rejects commit, rolling back consumption,
+the challenge and initial work together. The T156 delete guard permits
+removal of a live row only alongside that exact same-transaction replacement.
+The original expiry retirement command retires batches of unassigned starts
+using pending privileges. The company lock covers
 both stores and prevents duplicate assignment and proof reuse while the
 identities are retained. Each assigned flow has one identity and one
 operation key, with seven fixed-size entries in its verifier index. The
@@ -163,12 +173,13 @@ must preserve the exact assignment history and prevent reuse of an assigned
 flow ID. T162 stores only first code-entry state. Updates, assigned removal
 and continuation require separately reviewed commands.
 
-Both tables enforce forced RLS and have explicit deny policies. The assigned
-table and helper have no application grants. The isolated T160 harness
-checks populated owner controls, ACL and isolated RLS denials, exact
-projection and scope, expiry, rollback, post-commit rejection and reuse
-across stores. Apply the T87 session and diagnostic profile before granting
-access to an integrating role.
+The admission and assigned tables enforce forced RLS and four explicit deny
+policies. The tables and helpers have no application grants. The isolated
+T160 harness checks populated owner controls, ACL and isolated RLS denials,
+a coherent second-tab denial before assignment, exact projection and scope,
+expiry, early-commit rejection, rollback and verifier reuse across stores.
+Apply the T87 session and diagnostic profile before granting access to an
+integrating role.
 
 Before activation, use disposable fixtures on both supported hosting paths to
 check same-origin admission, duplicate and crossed headers, cookie attributes

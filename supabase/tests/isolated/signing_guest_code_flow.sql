@@ -43,15 +43,24 @@ language sql immutable as $$
     p_code->>'principal', p_code->>'worker', p_code->>'custody', p_durable);
 $$;
 
+create function pg_temp.code_admission_call(p_name text, p_code jsonb, p_patch jsonb default '{}')
+returns text
+language sql stable as $$
+  select format('select opencharter_private.admit_initial_signing_guest_code_flow(
+    %L, %L, %L, %L, %L, %L, %L, %L, %L, %L, %L, %L, %L, %L, %L, %L, %L, %L, %L)',
+    a->>'company', a->>'scopeCompany', a->>'envelope', a->>'review', a->>'assignment',
+    a->>'purpose', a->>'attempt', a->>'expiry', a->>'verifier', a->>'keyVersion',
+    a->>'origin', a->>'family', a->>'flow', a->>'proofKeyGeneration', a->>'bindingGeneration', a->>'commandGeneration',
+    p_code->>'issuance', p_code->>'operation', p_code->>'command')
+  from pg_temp.redemption_inputs as i cross join lateral (select i.args || p_patch as a) as input
+  where i.name = p_name;
+$$;
+
 create function pg_temp.stage_code_flow(p_name text, p_code jsonb, p_patch jsonb default '{}')
 returns void
 language plpgsql as $$
-declare
-  admitted record;
 begin
-  execute pg_temp.redemption_call(p_name, p_patch) into strict admitted;
-  perform pg_temp.assert_signing_claim(admitted.invitation_id = (p_code->>'issuance')::uuid,
-    'T160 locks the same invitation as the code flow fixture');
+  execute pg_temp.code_admission_call(p_name, p_code, p_patch);
   perform pg_temp.consume_initial_code_parent(p_code);
   execute pg_temp.initial_code_sql(p_code);
 end;
@@ -78,6 +87,89 @@ end;
 $code_flow_isolation$;
 rollback;
 
+-- Prove ACL and RLS independently with populated rows in both companies.
+create function pg_temp.check_code_flow_rls(table_name text, update_flow text, helper_call text, home uuid, away uuid)
+returns void
+language plpgsql as $$
+declare
+  browser uuid := gen_random_uuid();
+  role_name text;
+  app_role text;
+  affected integer;
+  delete_flow text := format('delete from %s', table_name);
+  rls_denial text := format('new row violates row-level security policy for table "%s"', split_part(table_name, '.', 2));
+begin
+  execute format('select count(distinct company_id) from %s where company_id in (%L, %L)', table_name, home, away)
+    into affected;
+  perform pg_temp.assert_signing_claim(affected = 2, 'owner sees protected rows in both companies');
+  begin
+    grant usage on schema opencharter_private to anon, authenticated, service_role, authenticator;
+    insert into auth.users (id, email, email_confirmed_at, is_anonymous)
+    values (browser, browser::text || '@example.test', clock_timestamp(), false);
+    foreach role_name in array array['anon', 'authenticated', 'service_role', 'authenticator'] loop
+      perform set_config('request.jwt.claims', jsonb_build_object('role', role_name, 'sub', browser)::text, true);
+      execute format('set local role %I', role_name);
+      perform pg_temp.deny_signing_claim(format('select * from %s where company_id in (%L, %L)', table_name, home, away),
+        '42501', role_name || ' ACL select in both tenants');
+      perform pg_temp.deny_signing_claim(format('insert into %s (company_id) values (%L)', table_name, home),
+        '42501', role_name || ' ACL insert');
+      perform pg_temp.deny_signing_claim(update_flow, '42501', role_name || ' ACL update');
+      perform pg_temp.deny_signing_claim(delete_flow, '42501', role_name || ' ACL delete');
+      perform pg_temp.deny_signing_claim(helper_call,
+        '42501', role_name || ' ACL helper');
+      set local role none;
+    end loop;
+
+    execute format('grant select, insert, update, delete on %s to anon, authenticated, authenticator', table_name);
+    foreach role_name in array array['anon', 'authenticated', 'authenticator'] loop
+      for app_role in select unnest(case when role_name = 'authenticated'
+        then array['admin', 'member', 'counsel', 'finance', 'advisor', 'nonmember'] else array[role_name] end)
+      loop
+        if role_name = 'authenticated' and app_role <> 'nonmember' then
+          insert into public.memberships (company_id, user_id, role) values (home, browser, app_role)
+          on conflict (company_id, user_id) do update set role = excluded.role;
+        elsif app_role = 'nonmember' then
+          delete from public.memberships where (company_id, user_id) = (home, browser);
+        end if;
+        perform set_config('request.jwt.claims', jsonb_build_object('role', role_name, 'sub', browser)::text, true);
+        execute format('set local role %I', role_name);
+        perform pg_temp.assert_signing_claim(row_security_active(table_name::regclass)
+          and has_table_privilege(table_name, 'SELECT') and has_table_privilege(table_name, 'INSERT')
+          and has_table_privilege(table_name, 'UPDATE') and has_table_privilege(table_name, 'DELETE'),
+          app_role || ' has temporary code flow grants under RLS');
+        if role_name = 'authenticated' then
+          perform pg_temp.assert_signing_claim(opencharter_private.has_role(home, array[app_role]) = (app_role <> 'nonmember')
+            and not exists (select 1 from public.companies where id = away), app_role || ' code flow membership control');
+        end if;
+        execute format('select count(*) from %s where company_id in (%L, %L)', table_name, home, away) into affected;
+        perform pg_temp.assert_signing_claim(affected = 0, app_role || ' code flow RLS hides both tenants');
+        perform pg_temp.deny_signing_claim(format('insert into %s (company_id) values (%L)', table_name, home),
+          '42501', app_role || ' code flow RLS same tenant insert', rls_denial);
+        perform pg_temp.deny_signing_claim(format('insert into %s (company_id) values (%L)', table_name, away),
+          '42501', app_role || ' code flow RLS other tenant insert', rls_denial);
+        execute update_flow;
+        get diagnostics affected = row_count;
+        perform pg_temp.assert_signing_claim(affected = 0, app_role || ' code flow constant RLS update');
+        execute delete_flow;
+        get diagnostics affected = row_count;
+        perform pg_temp.assert_signing_claim(affected = 0, app_role || ' code flow unconditional RLS delete');
+        set local role none;
+      end loop;
+    end loop;
+    raise exception 'Roll back code flow ACL fixture' using errcode = 'OC162';
+  exception when sqlstate 'OC162' then null;
+  end;
+
+  execute format('select count(distinct company_id) from %s where company_id in (%L, %L)', table_name, home, away)
+    into affected;
+  perform pg_temp.assert_signing_claim(affected = 2 and not exists (select 1 from auth.users where id = browser)
+    and not has_table_privilege('anon', table_name, 'SELECT, INSERT, UPDATE, DELETE')
+    and not has_table_privilege('authenticated', table_name, 'SELECT, INSERT, UPDATE, DELETE')
+    and not has_table_privilege('authenticator', table_name, 'SELECT, INSERT, UPDATE, DELETE'),
+    'code flow ACL block rolls back independently of both populated owner controls');
+end;
+$$;
+
 begin;
 do $code_flow$
 declare
@@ -101,16 +193,14 @@ declare
   deadline timestamptz;
   short_flow uuid;
   short_ms bigint;
-  browser uuid := gen_random_uuid();
-  role_name text;
-  app_role text;
-  affected integer;
-  table_name constant text := 'opencharter_private.signing_guest_code_flows';
   update_flow constant text := 'update opencharter_private.signing_guest_code_flows set last_continue_sequence = 1';
+  update_admission constant text := 'update opencharter_private.signing_guest_code_admissions set backend_pid = 1';
+  delete_admission constant text := 'delete from opencharter_private.signing_guest_code_admissions';
   delete_flow constant text := 'delete from opencharter_private.signing_guest_code_flows';
   invalid constant text := 'Invalid signing guest code flow';
   duplicate constant text := 'Signing guest code flow identity already used';
-  rls_denial constant text := 'new row violates row-level security policy for table "signing_guest_code_flows"';
+  crossed_durable jsonb;
+  admitted record;
 begin
   before_conversion := pg_temp.redemption_snapshot(array[home, away]);
   select * into strict original from opencharter_private.signing_guest_starts
@@ -120,6 +210,15 @@ begin
     'arbitrary live start deletes remain denied', 'Invalid signing guest start');
   perform pg_temp.deny_signing_claim(pg_temp.code_flow_call(signer, signer_start, '{}'),
     '23514', 'a live start cannot convert without a receipt', invalid);
+  execute pg_temp.redemption_call('signing') into strict admitted;
+  perform pg_temp.assert_signing_claim(admitted.invitation_id = (signer->>'issuance')::uuid
+    and not exists (select 1 from opencharter_private.signing_guest_code_admissions),
+    'read only T160 does not grant admission');
+  perform pg_temp.deny_signing_claim(format('select pg_temp.consume_initial_code_parent(%L)', signer),
+    '23514', 'consumption requires protected admission', invalid);
+  perform pg_temp.deny_signing_claim(pg_temp.code_admission_call('signing', signer ||
+    jsonb_build_object('issuance', viewer->'issuance')),
+    '23514', 'admission rejects a crossed issuance', invalid);
 
   begin
     deadline := date_trunc('milliseconds', clock_timestamp()) + interval '900 milliseconds';
@@ -150,7 +249,16 @@ begin
   sibling_flow := pg_temp.redemption_start(home, 'signer', 26,
     floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
   sibling_start := sibling_start || jsonb_build_object('flow', sibling_flow);
-  perform pg_temp.stage_code_flow('signing', signer);
+  execute pg_temp.code_admission_call('signing', signer);
+  perform pg_temp.deny_signing_claim(pg_temp.code_admission_call('signing', signer ||
+    jsonb_build_object('operation', gen_random_uuid()), jsonb_build_object('flow', sibling_flow)),
+    '23514', 'one issuance cannot admit another tab', invalid);
+  perform pg_temp.consume_initial_code_parent(signer);
+  perform pg_temp.deny_signing_claim(pg_temp.initial_code_sql(signer ||
+    jsonb_build_object('command', gen_random_uuid())), '23514', 'issuance requires the admitted operation command', invalid);
+  perform pg_temp.deny_signing_claim(pg_temp.code_admission_call('signing', signer),
+    '23514', 'a consumed invitation cannot admit another flow', invalid);
+  execute pg_temp.initial_code_sql(signer);
   perform pg_temp.stage_code_flow('viewer', viewer);
   perform pg_temp.stage_code_flow('code-sibling', sibling, jsonb_build_object('flow', sibling_flow));
   signed_durable := pg_temp.code_flow_projection(signer, home_flow);
@@ -158,6 +266,22 @@ begin
   sibling_durable := pg_temp.code_flow_projection(sibling, sibling_flow);
   perform pg_temp.assert_signing_claim(signed_durable is not null and viewed_durable is not null and sibling_durable is not null,
     'all code flow projections resolve to exact stored credentials');
+
+  perform pg_temp.deny_signing_claim(update_admission, '55000', 'owner cannot rewrite admission coordinates');
+  perform pg_temp.deny_signing_claim(delete_admission, '23514', 'owner cannot clear unfinished admission', invalid);
+  perform pg_temp.check_code_flow_rls('opencharter_private.signing_guest_code_admissions', update_admission,
+    pg_temp.code_admission_call('signing', signer), home, away);
+  perform pg_temp.assert_signing_claim((select count(*) = 3 from opencharter_private.signing_guest_code_admissions as a
+    where (a.backend_pid, a.transaction_id, a.login_role) = (pg_backend_pid(), pg_current_xact_id_if_assigned(), session_user)),
+    'all admissions are bound to the current physical session and transaction');
+
+  crossed_durable := pg_temp.code_flow_projection(signer, sibling_flow);
+  perform pg_temp.assert_signing_claim(crossed_durable is not null
+    and (crossed_durable#>>'{current,context,flowId}')::uuid = sibling_flow
+    and crossed_durable#>'{current,context,challenge}' = signed_durable#>'{current,context,challenge}',
+    'crossed projection coherently combines the second live tab and first issuance');
+  perform pg_temp.deny_signing_claim(pg_temp.code_flow_call(signer, sibling_start, crossed_durable),
+    '23514', 'a coherent second tab cannot replace the first admitted tab before assignment', invalid);
 
   for variant in select * from (values
     ('tenant', signer, viewer_start, viewed_durable),
@@ -251,78 +375,15 @@ begin
     '23514', 'the assigned start cannot convert twice', invalid);
   -- Keep the same source work and construct a valid alternate projection.
   perform pg_temp.deny_signing_claim(pg_temp.code_flow_call(signer, sibling_start,
-    pg_temp.code_flow_projection(signer, sibling_flow)), '23505', 'a receipt can assign only one flow', duplicate);
+    pg_temp.code_flow_projection(signer, sibling_flow)), '23514', 'a receipt can assign only the admitted flow', invalid);
   perform pg_temp.deny_signing_claim(pg_temp.code_flow_call(sibling, sibling_start,
     jsonb_set(sibling_durable, '{current,resend}', signed_durable#>'{current,verify}')),
     '23505', 'conversion rejects assigned proof reused across slots', duplicate);
   perform pg_temp.deny_signing_claim(update_flow, '55000', 'owner cannot update assigned code flow');
   perform pg_temp.deny_signing_claim(delete_flow, '55000', 'owner cannot delete assigned code flow');
 
-  begin
-    grant usage on schema opencharter_private to anon, authenticated, service_role, authenticator;
-    insert into auth.users (id, email, email_confirmed_at, is_anonymous)
-    values (browser, browser::text || '@example.test', clock_timestamp(), false);
-    foreach role_name in array array['anon', 'authenticated', 'service_role', 'authenticator'] loop
-      perform set_config('request.jwt.claims', jsonb_build_object('role', role_name, 'sub', browser)::text, true);
-      execute format('set local role %I', role_name);
-      perform pg_temp.deny_signing_claim(format('select * from %s where company_id in (%L, %L)', table_name, home, away),
-        '42501', role_name || ' ACL select in both tenants');
-      perform pg_temp.deny_signing_claim(format('insert into %s (company_id) values (%L)', table_name, home),
-        '42501', role_name || ' ACL insert');
-      perform pg_temp.deny_signing_claim(update_flow, '42501', role_name || ' ACL update');
-      perform pg_temp.deny_signing_claim(delete_flow, '42501', role_name || ' ACL delete');
-      perform pg_temp.deny_signing_claim(pg_temp.code_flow_call(signer, signer_start, signed_durable),
-        '42501', role_name || ' ACL helper');
-      set local role none;
-    end loop;
-
-    grant select, insert, update, delete on opencharter_private.signing_guest_code_flows
-      to anon, authenticated, authenticator;
-    foreach role_name in array array['anon', 'authenticated', 'authenticator'] loop
-      for app_role in select unnest(case when role_name = 'authenticated'
-        then array['admin', 'member', 'counsel', 'finance', 'advisor', 'nonmember'] else array[role_name] end)
-      loop
-        if role_name = 'authenticated' and app_role <> 'nonmember' then
-          insert into public.memberships (company_id, user_id, role) values (home, browser, app_role)
-          on conflict (company_id, user_id) do update set role = excluded.role;
-        elsif app_role = 'nonmember' then
-          delete from public.memberships where (company_id, user_id) = (home, browser);
-        end if;
-        perform set_config('request.jwt.claims', jsonb_build_object('role', role_name, 'sub', browser)::text, true);
-        execute format('set local role %I', role_name);
-        perform pg_temp.assert_signing_claim(row_security_active(table_name::regclass)
-          and has_table_privilege(table_name, 'SELECT') and has_table_privilege(table_name, 'INSERT')
-          and has_table_privilege(table_name, 'UPDATE') and has_table_privilege(table_name, 'DELETE'),
-          app_role || ' has temporary code flow grants under RLS');
-        if role_name = 'authenticated' then
-          perform pg_temp.assert_signing_claim(opencharter_private.has_role(home, array[app_role]) = (app_role <> 'nonmember')
-            and not exists (select 1 from public.companies where id = away), app_role || ' code flow membership control');
-        end if;
-        execute format('select count(*) from %s where company_id in (%L, %L)', table_name, home, away) into affected;
-        perform pg_temp.assert_signing_claim(affected = 0, app_role || ' code flow RLS hides both tenants');
-        perform pg_temp.deny_signing_claim(format('insert into %s (company_id) values (%L)', table_name, home),
-          '42501', app_role || ' code flow RLS same tenant insert', rls_denial);
-        perform pg_temp.deny_signing_claim(format('insert into %s (company_id) values (%L)', table_name, away),
-          '42501', app_role || ' code flow RLS other tenant insert', rls_denial);
-        execute update_flow;
-        get diagnostics affected = row_count;
-        perform pg_temp.assert_signing_claim(affected = 0, app_role || ' code flow constant RLS update');
-        execute delete_flow;
-        get diagnostics affected = row_count;
-        perform pg_temp.assert_signing_claim(affected = 0, app_role || ' code flow unconditional RLS delete');
-        set local role none;
-      end loop;
-    end loop;
-    raise exception 'Roll back code flow ACL fixture' using errcode = 'OC162';
-  exception when sqlstate 'OC162' then null;
-  end;
-
-  perform pg_temp.assert_signing_claim((select count(*) = 2 from opencharter_private.signing_guest_code_flows)
-    and not exists (select 1 from auth.users where id = browser)
-    and not has_table_privilege('anon', table_name, 'SELECT, INSERT, UPDATE, DELETE')
-    and not has_table_privilege('authenticated', table_name, 'SELECT, INSERT, UPDATE, DELETE')
-    and not has_table_privilege('authenticator', table_name, 'SELECT, INSERT, UPDATE, DELETE'),
-    'code flow ACL block rolls back independently of both assigned owner controls');
+  perform pg_temp.check_code_flow_rls('opencharter_private.signing_guest_code_flows', update_flow,
+    pg_temp.code_flow_call(signer, signer_start, signed_durable), home, away);
 end;
 $code_flow$;
 rollback;
@@ -332,6 +393,7 @@ begin
   perform pg_temp.assert_signing_claim(
     (select count(*) = 3 from opencharter_private.signing_guest_starts)
     and not exists (select 1 from opencharter_private.signing_guest_code_flows)
+    and not exists (select 1 from opencharter_private.signing_guest_code_admissions)
     and not exists (select 1 from opencharter_private.signing_initial_code_work)
     and not exists (select 1 from opencharter_private.signing_guest_challenges)
     and not exists (select 1 from opencharter_private.signing_guest_invitations where consumed_at is not null),
@@ -349,12 +411,9 @@ do $code_flow_commits$
 declare
   sibling jsonb := pg_temp.initial_code_case('code-sibling') || jsonb_build_object(
     'challengeExpiry', date_trunc('milliseconds', clock_timestamp() + interval '100 seconds'));
-  viewer jsonb := pg_temp.initial_code_case('viewer');
   sibling_start jsonb := (select args from pg_temp.redemption_inputs where name = 'code-sibling');
-  viewer_start jsonb := (select args from pg_temp.redemption_inputs where name = 'viewer');
   tenant uuid := (sibling->>'company')::uuid;
   flow uuid := pg_temp.redemption_start(tenant, 'signer', 27, floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
-  viewer_flow uuid := (viewer_start->>'flow')::uuid;
   durable jsonb;
 begin
   sibling_start := sibling_start || jsonb_build_object('flow', flow);
@@ -372,15 +431,33 @@ begin
       and (durable#>>'{current,context,challenge,expiresAt}')::bigint > f.source_expires_at_ms
   ), 'source expiry is capped by invitation independently of code entry');
 
-  perform pg_temp.stage_code_flow('viewer', viewer);
-  durable := pg_temp.code_flow_projection(viewer, viewer_flow);
-  insert into pg_temp.code_flow_commit_cases
-  select 'unassigned', pg_temp.code_flow_call(viewer, viewer_start, durable), to_jsonb(s), durable#>>'{current,verify}'
-  from opencharter_private.signing_guest_starts as s
-  where (s.company_id, s.flow_id) = ((viewer->>'company')::uuid, viewer_flow);
 end;
 $code_flow_commits$;
 commit;
+
+-- A bare commit cannot keep an admitted invitation consumption, challenge or
+-- work receipt. Keep only test input in the temporary fixture across rollback.
+begin;
+do $code_flow_unfinished_input$
+declare
+  viewer jsonb := pg_temp.initial_code_case('viewer');
+  viewer_start jsonb := (select args from pg_temp.redemption_inputs where name = 'viewer');
+begin
+  insert into pg_temp.code_flow_commit_cases
+  select 'unassigned', pg_temp.code_flow_call(viewer, viewer_start, '{}'), to_jsonb(s), ''
+  from opencharter_private.signing_guest_starts as s
+  where (s.company_id, s.flow_id) = ((viewer_start->>'company')::uuid, (viewer_start->>'flow')::uuid);
+end;
+$code_flow_unfinished_input$;
+commit;
+
+begin;
+select pg_temp.stage_code_flow('viewer', pg_temp.initial_code_case('viewer'));
+\set ON_ERROR_STOP off
+commit;
+\set early_commit_state :SQLSTATE
+\set ON_ERROR_STOP on
+select pg_temp.assert_signing_claim(:'early_commit_state' = '23514', 'bare commit rejects an unfinished admission');
 
 begin;
 do $code_flow_postcommit$
@@ -396,7 +473,7 @@ begin
   perform pg_temp.deny_signing_claim(assigned.call_sql, '23514',
     'postcommit assignment cannot be repeated', 'Invalid signing guest code flow');
   perform pg_temp.deny_signing_claim(unassigned.call_sql, '23514',
-    'a committed code receipt cannot convert later', 'Invalid signing guest code flow');
+    'an unfinished admission cannot convert in a later transaction', 'Invalid signing guest code flow');
 
   perform pg_temp.assert_signing_claim(exists (select 1 from opencharter_private.signing_guest_code_flows as f
     where (f.company_id, f.flow_id) = ((assigned.pending->>'company_id')::uuid, (assigned.pending->>'flow_id')::uuid))
@@ -405,6 +482,15 @@ begin
     and exists (select 1 from opencharter_private.signing_guest_starts as s
       where (s.company_id, s.flow_id) = ((unassigned.pending->>'company_id')::uuid, (unassigned.pending->>'flow_id')::uuid)),
     'confirmed commit preserves only the exact assigned replacement');
+  perform pg_temp.assert_signing_claim(
+    not exists (select 1 from opencharter_private.signing_guest_code_admissions)
+    and not exists (select 1 from opencharter_private.signing_initial_code_work as w
+      where w.company_id = (unassigned.pending->>'company_id')::uuid)
+    and not exists (select 1 from opencharter_private.signing_guest_challenges as h
+      where h.company_id = (unassigned.pending->>'company_id')::uuid)
+    and not exists (select 1 from opencharter_private.signing_guest_invitations as v
+      where v.company_id = (unassigned.pending->>'company_id')::uuid and v.consumed_at is not null),
+    'unfinished commit rolls back admission, work, challenge and consumption');
   perform pg_temp.deny_signing_claim(pg_temp.redemption_call('code-sibling',
     jsonb_build_object('flow', assigned.pending->'flow_id')), '23514',
     'T160 cannot look up a committed assigned start', 'Invalid signing guest redemption');

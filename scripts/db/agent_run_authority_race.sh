@@ -47,7 +47,7 @@ elif [[ $# -eq 1 && "$suite" == --signing-invitation-claims ]]; then
   migration=supabase/migrations/20261201005580_signing_guest_code_flow.sql
 elif [[ $# -eq 1 && ( "$suite" == --signing-guest-starts || "$suite" == --signing-guest-starts-cleanup ) ]]; then
   diagnostic_prefix='Signing guest start race: '
-  migration=supabase/migrations/20261201005550_signing_guest_start.sql
+  migration=supabase/migrations/20261201005580_signing_guest_code_flow.sql
   race_labels=(--label "opencharter.signing-guest-start-race=${TMPDIR:-/tmp}")
 else
   fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering|--signing-journal|--signing-journal-cleanup|--signing-guest-limits|--signing-guest-limits-cleanup|--signing-role-qualification|--signing-invitation-claims|--signing-member-locks|--signing-member-locks-cleanup|--signing-guest-starts|--signing-guest-starts-cleanup]'
@@ -242,14 +242,6 @@ SQL
   fi
 } 2>/dev/null | sql setup >/dev/null 2>&1 || fail 'Could not migrate or seed the disposable agent run database.'
 
-if [[ "$suite" == --signing-invitation-claims ]]; then
-  if ! sql setup_guest_code_flow -f - -v VERBOSITY=verbose <"$migration" >"$work/guest_code_flow_migration.out" 2>&1; then
-    sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Guest code flow migration line \1 SQLSTATE \2/p' \
-      "$work/guest_code_flow_migration.out" >&2
-    fail 'Could not apply the guest code flow migration to disposable PostgreSQL.'
-  fi
-fi
-
 start_writer() {
   local writer=$1 setup=$2 message=$3 attempt
   mkfifo "$work/$writer.in"
@@ -324,6 +316,8 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/tests/isolated/signing_guest_redemption_lock.sql || exit 1
     cat supabase/tests/signing_invitation_code_work.sql || exit 1
     cat supabase/tests/isolated/signing_invitation_code_work.sql || exit 1
+    # Qualify T161 in isolation, then apply T162 before its first-code fixtures.
+    cat "$migration" || exit 1
     cat supabase/tests/signing_guest_code_flow.sql || exit 1
     cat supabase/tests/isolated/signing_guest_code_flow.sql || exit 1
   } | sql redemption_commit_fixture >"$work/redemption_commit_fixture.out" 2>&1; then

@@ -1,3 +1,139 @@
+-- Pin only opaque coordinates between authenticated T160 admission and T161
+-- issuance. T88 scopes the record to the physical backend, transaction and
+-- authenticated login. The deferred guard forbids leaving it behind at commit.
+create table opencharter_private.signing_guest_code_admissions (
+  company_id uuid not null,
+  flow_id uuid not null,
+  issuance_id uuid not null,
+  operation_id uuid not null,
+  issuance_command_id uuid not null,
+  backend_pid integer not null default pg_backend_pid(),
+  transaction_id xid8 not null default pg_current_xact_id(),
+  login_role name not null default session_user,
+  primary key (company_id, flow_id),
+  unique (company_id, issuance_id),
+  foreign key (company_id, flow_id)
+    references opencharter_private.signing_guest_starts (company_id, flow_id),
+  foreign key (company_id, issuance_id)
+    references opencharter_private.signing_guest_invitations (company_id, issuance_id)
+);
+
+alter table opencharter_private.signing_guest_code_admissions enable row level security;
+alter table opencharter_private.signing_guest_code_admissions force row level security;
+revoke all on opencharter_private.signing_guest_code_admissions
+  from public, anon, authenticated, service_role, authenticator;
+
+create policy signing_guest_code_admissions_read on opencharter_private.signing_guest_code_admissions
+  for select using (false);
+create policy signing_guest_code_admissions_create on opencharter_private.signing_guest_code_admissions
+  for insert with check (false);
+create policy signing_guest_code_admissions_change on opencharter_private.signing_guest_code_admissions
+  for update using (false) with check (false);
+create policy signing_guest_code_admissions_remove on opencharter_private.signing_guest_code_admissions
+  for delete using (false);
+
+create trigger signing_guest_code_admissions_keep_coordinates
+  before update on opencharter_private.signing_guest_code_admissions
+  for each row execute function opencharter_private.reject_history_mutation();
+create trigger signing_guest_code_admissions_keep_on_truncate
+  before truncate on opencharter_private.signing_guest_code_admissions
+  for each statement execute function opencharter_private.reject_history_mutation();
+alter table opencharter_private.signing_guest_code_admissions
+  enable always trigger signing_guest_code_admissions_keep_coordinates;
+alter table opencharter_private.signing_guest_code_admissions
+  enable always trigger signing_guest_code_admissions_keep_on_truncate;
+
+-- This fixed pre-consumption entry follows the credential worker's T155
+-- verification of the locked projection. Rerun read-only T160 under those
+-- same locks before installing the exact expected issuance and work identity.
+create function opencharter_private.admit_initial_signing_guest_code_flow(
+  p_company_id uuid, p_scope_company_id uuid, p_envelope_id uuid, p_review_revision_id uuid,
+  p_assignment_id uuid, p_purpose text, p_attempt_id uuid, p_invitation_expires_at_ms bigint,
+  p_invitation_verifier text, p_active_invitation_key_version bigint,
+  p_origin text, p_family text, p_flow_id uuid, p_active_proof_key_generation bigint,
+  p_binding_generation integer, p_command_generation integer,
+  p_issuance_id uuid, p_operation_id uuid, p_issuance_command_id uuid
+)
+returns void
+language plpgsql
+volatile
+security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  admitted_issuance_id uuid;
+begin
+  select r.invitation_id into strict admitted_issuance_id
+  from opencharter_private.lock_initial_signing_guest_redemption(
+    p_company_id, p_scope_company_id, p_envelope_id, p_review_revision_id, p_assignment_id,
+    p_purpose, p_attempt_id, p_invitation_expires_at_ms, p_invitation_verifier, p_active_invitation_key_version,
+    p_origin, p_family, p_flow_id, p_active_proof_key_generation, p_binding_generation, p_command_generation
+  ) as r;
+  if admitted_issuance_id is distinct from p_issuance_id then
+    raise check_violation;
+  end if;
+
+  insert into opencharter_private.signing_guest_code_admissions (
+    company_id, flow_id, issuance_id, operation_id, issuance_command_id
+  ) values (p_company_id, p_flow_id, admitted_issuance_id, p_operation_id, p_issuance_command_id);
+exception
+  when lock_not_available or deadlock_detected or serialization_failure or query_canceled then
+    raise exception 'Signing guest code flow contention' using errcode = '40001';
+  when invalid_transaction_state then
+    raise exception 'Signing guest code flow requires Read Committed' using errcode = '25000';
+  when others then
+    raise exception 'Invalid signing guest code flow' using errcode = '23514';
+end;
+$$;
+
+-- Guard newly consumed initial invitations and their T161 receipts. Legacy
+-- invitations follow their existing lifecycle. A receipt cannot be created for
+-- a parent that was consumed without the current admission.
+create function opencharter_private.check_signing_guest_code_admission()
+returns trigger
+language plpgsql
+volatile
+security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  admission opencharter_private.signing_guest_code_admissions;
+begin
+  select a.* into strict admission
+  from opencharter_private.signing_guest_code_admissions as a
+  where (a.company_id, a.issuance_id) = (new.company_id, new.issuance_id)
+    and (a.backend_pid, a.transaction_id, a.login_role) =
+      (pg_backend_pid(), pg_current_xact_id_if_assigned(), session_user);
+
+  if tg_relid = 'opencharter_private.signing_initial_code_work'::regclass then
+    if (new.operation_id, new.issuance_command_id, new.issuance_transaction_id) is distinct from
+      (admission.operation_id, admission.issuance_command_id, admission.transaction_id)
+    then
+      raise check_violation;
+    end if;
+  end if;
+  return null;
+exception
+  when lock_not_available or deadlock_detected or serialization_failure or query_canceled then
+    raise exception 'Signing guest code flow contention' using errcode = '40001';
+  when others then
+    raise exception 'Invalid signing guest code flow' using errcode = '23514';
+end;
+$$;
+
+create trigger signing_guest_invitations_code_admission
+  after update of consumed_at on opencharter_private.signing_guest_invitations
+  for each row when (old.consumed_at is null and new.consumed_at is not null and new.initial_intent_operation_id is not null)
+  execute function opencharter_private.check_signing_guest_code_admission();
+alter table opencharter_private.signing_guest_invitations
+  enable always trigger signing_guest_invitations_code_admission;
+
+create trigger signing_initial_code_work_admission
+  after insert on opencharter_private.signing_initial_code_work
+  for each row execute function opencharter_private.check_signing_guest_code_admission();
+alter table opencharter_private.signing_initial_code_work
+  enable always trigger signing_initial_code_work_admission;
+
 -- The first assigned state keeps one binding and one continuation source.
 -- T161 owns the correlation to the authenticated invitation and challenge.
 create table opencharter_private.signing_guest_code_flows (
@@ -62,10 +198,62 @@ alter table opencharter_private.signing_guest_code_flows enable always trigger s
 alter table opencharter_private.signing_guest_code_flows
   enable always trigger signing_guest_code_flows_keep_history_on_truncate;
 
--- The caller pins the exact T160 result and authenticates the tab before
--- issuance. T161's same-transaction receipt permits checking the now-consumed
--- parent. Acquire the same company and authority locks before the credential
--- and flow locks, even when this helper is reached through an INSERT guard.
+-- The admission can leave the transaction only as part of the exact assigned
+-- replacement. An unfinished admission also rejects a bare COMMIT under T88.
+create function opencharter_private.close_signing_guest_code_admission()
+returns trigger
+language plpgsql
+volatile
+security invoker
+set search_path = pg_catalog, pg_temp
+as $
+begin
+  if tg_op = 'INSERT' then
+    if exists (
+      select 1 from opencharter_private.signing_guest_code_admissions as a
+      where (a.company_id, a.flow_id) = (new.company_id, new.flow_id)
+    ) then
+      raise check_violation;
+    end if;
+    return null;
+  end if;
+
+  if (old.backend_pid, old.transaction_id, old.login_role) is distinct from
+    (pg_backend_pid(), pg_current_xact_id_if_assigned(), session_user)
+    or not exists (
+      select 1
+      from opencharter_private.signing_guest_code_flows as f
+      join opencharter_private.signing_initial_code_work as w
+        on (w.company_id, w.challenge_id, w.operation_id) = (f.company_id, f.challenge_id, f.code_operation_id)
+      where (f.company_id, f.flow_id, f.code_operation_id, w.issuance_id, w.issuance_command_id, w.issuance_transaction_id)
+        = (old.company_id, old.flow_id, old.operation_id, old.issuance_id, old.issuance_command_id, old.transaction_id)
+    )
+  then
+    raise check_violation;
+  end if;
+  return old;
+exception
+  when lock_not_available or deadlock_detected or serialization_failure or query_canceled then
+    raise exception 'Signing guest code flow contention' using errcode = '40001';
+  when others then
+    raise exception 'Invalid signing guest code flow' using errcode = '23514';
+end;
+$;
+
+create constraint trigger signing_guest_code_admissions_no_pending_commit
+  after insert on opencharter_private.signing_guest_code_admissions
+  deferrable initially deferred for each row execute function opencharter_private.close_signing_guest_code_admission();
+create trigger signing_guest_code_admissions_close
+  before delete on opencharter_private.signing_guest_code_admissions
+  for each row execute function opencharter_private.close_signing_guest_code_admission();
+alter table opencharter_private.signing_guest_code_admissions
+  enable always trigger signing_guest_code_admissions_no_pending_commit;
+alter table opencharter_private.signing_guest_code_admissions
+  enable always trigger signing_guest_code_admissions_close;
+
+-- T161's same-transaction receipt permits checking the now-consumed parent.
+-- Acquire the same company and authority locks before credential and start
+-- locks, even when this helper is reached through an INSERT guard.
 create function opencharter_private.lock_signing_guest_code_flow_inputs(
   p_company_id uuid, p_operation_id uuid, p_flow_id uuid
 )
@@ -100,7 +288,14 @@ begin
   select w.* into strict work
   from opencharter_private.signing_initial_code_work as w
   where (w.company_id, w.operation_id) = (p_company_id, p_operation_id)
-    and w.issuance_transaction_id = pg_current_xact_id_if_assigned();
+    and w.issuance_transaction_id = pg_current_xact_id_if_assigned()
+    and exists (
+      select 1 from opencharter_private.signing_guest_code_admissions as a
+      where (a.company_id, a.flow_id, a.issuance_id, a.operation_id, a.issuance_command_id) =
+        (w.company_id, p_flow_id, w.issuance_id, w.operation_id, w.issuance_command_id)
+        and (a.backend_pid, a.transaction_id, a.login_role) =
+          (pg_backend_pid(), w.issuance_transaction_id, session_user)
+    );
 
   select * into strict eligible
   from opencharter_private.lock_initial_signing_invitation_eligibility(p_company_id, work.intent_operation_id);
@@ -197,8 +392,13 @@ declare
   live_count integer;
 begin
   if tg_op = 'DELETE' then
-    if old.expires_at_ms > floor(extract(epoch from clock_timestamp()) * 1000)
-      and not exists (
+    -- Expiry retirement requires only pending-start privileges. Keep the
+    -- assigned-flow and work lookup out of this branch entirely.
+    if old.expires_at_ms <= floor(extract(epoch from clock_timestamp()) * 1000) then
+      return old;
+    end if;
+    begin
+      if not exists (
         select 1 from opencharter_private.signing_guest_code_flows as f
         join opencharter_private.signing_initial_code_work as w
           on (w.company_id, w.challenge_id, w.operation_id) = (f.company_id, f.challenge_id, f.code_operation_id)
@@ -207,10 +407,12 @@ begin
           (old.company_id, old.flow_id, old.origin, old.family, old.key_generation, old.binding_generation,
             old.started_at_ms, old.expires_at_ms, old.cookie_verifier, old.tab_verifier, old.continue_verifier)
           and w.issuance_transaction_id = pg_current_xact_id_if_assigned()
-      )
-    then
+      ) then
+        raise check_violation;
+      end if;
+    exception when check_violation or insufficient_privilege then
       raise exception 'Invalid signing guest start' using errcode = '23514';
-    end if;
+    end;
     return old;
   end if;
 
@@ -328,6 +530,11 @@ begin
   then
     raise check_violation;
   end if;
+  delete from opencharter_private.signing_guest_code_admissions as a
+  where (a.company_id, a.flow_id) = (new.company_id, new.flow_id);
+  if not found then
+    raise check_violation;
+  end if;
   delete from opencharter_private.signing_guest_starts as s
   where (s.company_id, s.flow_id) = (new.company_id, new.flow_id);
   if not found then
@@ -351,8 +558,8 @@ create trigger signing_guest_code_flows_install
   for each row execute function opencharter_private.install_signing_guest_code_flow();
 alter table opencharter_private.signing_guest_code_flows enable always trigger signing_guest_code_flows_install;
 
--- The independently supplied coordinates are pinned by the credential worker
--- before issuance. Only the closed issueCodeEntry(...).durable value is bound.
+-- Resolve the protected admission before accepting the worker's closed
+-- issueCodeEntry(...).durable value for that exact flow.
 create function opencharter_private.assign_initial_signing_guest_code_flow(
   p_company_id uuid, p_origin text, p_family text, p_flow_id uuid, p_key_generation bigint,
   p_invitation_id uuid, p_operation_id uuid, p_issuance_command_id uuid,
@@ -436,7 +643,11 @@ exception
 end;
 $$;
 
-revoke all on function opencharter_private.guard_signing_guest_start(),
+revoke all on function opencharter_private.admit_initial_signing_guest_code_flow(
+    uuid, uuid, uuid, uuid, uuid, text, uuid, bigint, text, bigint, text, text, uuid, bigint, integer, integer, uuid, uuid, uuid),
+  opencharter_private.check_signing_guest_code_admission(),
+  opencharter_private.close_signing_guest_code_admission(),
+  opencharter_private.guard_signing_guest_start(),
   opencharter_private.lock_signing_guest_code_flow_inputs(uuid, uuid, uuid),
   opencharter_private.install_signing_guest_code_flow(),
   opencharter_private.assign_initial_signing_guest_code_flow(uuid, text, text, uuid, bigint,
