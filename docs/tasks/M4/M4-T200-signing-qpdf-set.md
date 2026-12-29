@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T200-signing-qpdf-set |
 | Base | milestone/M4 |
 | Depends on | T61, T94, T99, T131, T138, T139, T149, T164, T165, T169, T170, T171, T178 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Integrate the native checks before external descriptor and deployment qualification.
+
+- in_progress — Check the complete ordered set through the native qpdf inspector on both architectures. Keep staging closed.
