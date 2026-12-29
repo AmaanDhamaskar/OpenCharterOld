@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T160-signing-guest-redemption-lock |
 | Base | milestone/M4 |
 | Depends on | T34, T42, T51, T77, T87, T88, T95, T98, T118, T120, T124, T141, T142, T147, T148, T155, T156 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #551. Upgrade the assignment lock and test waits, same-company family and legacy identity.
 
 - changes_requested — Fix 1 assigned at 9fa303d. Take the exact assignment FOR NO KEY UPDATE before credentials. Cover all three findings. Scope includes scripts/db/ synthetic redemption fixtures and coordination on disposable PostgreSQL.
+
+- in_review — PR #551 at 0a5b201. Hosted run 52412474219 passed. Independent review assigned. Round 2 checks assignment lock order and concurrent changes during redemption.
