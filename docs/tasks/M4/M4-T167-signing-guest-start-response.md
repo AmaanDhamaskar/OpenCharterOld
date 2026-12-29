@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T167-signing-guest-start-response |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T109, T120, T154, T155, T156 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #561 at 09f1aaa. Hosted run 52455631681 passed. Independent review assigned. Review the one-shot worker, confirmed commit and private response. CMS 52455631695 passed.
 
 - in_review — APPROVE. Round 1 on PR #561. Round 1 approved. Release cookie and tab proofs after confirmed commit. Qualify the single bytea adapter before activation.
+
+- done — PR #561 squash-merged at e82946e. Round 1 approved. Release cookie and tab proofs after confirmed commit. Qualify the single bytea adapter before activation.
