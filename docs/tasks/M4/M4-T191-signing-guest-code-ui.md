@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T191-signing-guest-code-ui |
 | Base | milestone/M4 |
 | Depends on | T120, T166, T168, T176, T181, T189, T190 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #583. History restoration can disclose whether verification succeeded.
 
 - changes_requested — Fix 1 assigned at 67b4b42. Restore the neutral landing and test Chromium persisted history after both code entry and verification.
+
+- in_review — PR #583 at 77de8da. Hosted run 52585241633 passed. Independent review assigned. Round 2 checks neutral restoration. Only the two synthetic post-request history fixtures adjust caching to exercise persisted pageshow.
