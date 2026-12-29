@@ -28,6 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Bind the job to immutable reviewed data as well as immutable signer inputs. Reject mutable review data before authoring or use the exact privately held immutable review version with a trusted invalidation boundary. Preserve T84 and T145 review identity and T150 clearance. Use native cancellation reads throughout release, including the fresh and reopened clearance paths. Require prompt cleanup of previously returned masks on cancellation even when another listener stops propagation. Cover both round 4 findings and keep the earlier denial and cleanup guarantees.
+
 - [ ] Create a single immutable job binding. Require fixed own data properties for the exact assignment, draft, review, normalized set and signal. Reject replaceable or accessor-based bindings before producing a drawing. Keep the independently verified signer coordinates immutable too. Capture the validated inputs in private job state and keep T17 draft immutability. Further edits or authority changes require invalidation before any new job. Never change signers on an existing job.
 - [ ] On every release enforce T150 clearance and the job's independent cancellation or revocation state after all caller callbacks have finished. No final dependency on mutable request properties or caller-supplied accessors. Demonstrate that a callback trying to change the assignment during the final check cannot obtain stale marks. Cover denial before creation as applicable, invalidation during clearance and release, detached buffers and cleanup. Preserve the checks from both earlier fixes.
 
@@ -68,3 +70,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #580 at 81a6263. Hosted run 52576245651 passed. Independent review assigned. Round 4 reviews the rewritten job contract and release checks.
 
 - changes_requested — REQUEST_CHANGES. Round 4 on PR #580. Review data can still change during clearance. Stopped abort propagation can leave masks uncleared.
+
+- changes_requested — Revised job contract assigned at 81a6263 on PR #580. Require immutable review data and independent cancellation. I inspected the release path through both review readers. Their cancellation reads follow the review snapshot, and the shared listener can miss an abort. Extend the rewrite to cover both. Keep the complete review history and require fresh approval before merge.
