@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T154-signing-guest-landing |
 | Base | milestone/M4 |
 | Depends on | T13, T88, T109, T120 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Implement the T120 broker boundary before the guest shell.
 
 - todo — Implement T120 broker checks and clarify bounded cookie storage from the T120 review.
+
+- in_progress — Check the T120 guest request origin and landing proof. Keep the broker and browser disabled pending worker integration.
