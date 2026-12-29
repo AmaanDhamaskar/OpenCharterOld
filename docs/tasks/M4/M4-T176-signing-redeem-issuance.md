@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T176-signing-redeem-issuance |
 | Base | milestone/M4 |
 | Depends on | T13, T87, T88, T98, T113, T120, T155, T161, T162, T163, T166, T167, T172 |
@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #567. The disposal timer can outlast a shortened deadline after commit.
 
 - changes_requested — Fix 2 assigned at 0263758. Keep a separate monotonic code disposal deadline shortened by later trusted clock samples. Test shortening on confirmed commit and no extension.
+
+- in_review — PR #567 at 4a04f50. Hosted run 52493135840 passed. Independent review assigned. Round 3 verifies earlier code disposal after commit. CMS 52493135700 passed.
