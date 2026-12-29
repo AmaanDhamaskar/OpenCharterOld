@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T180-signing-start-driver |
 | Base | milestone/M4 |
 | Depends on | T113, T123, T156, T167, T179 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #589 at 246f471. Hosted run 52622813620 passed. Independent review assigned. Check workload-specific profile validation, fixed wire frames, deadlines and the original confirmation.
 
 - in_review — APPROVE. Round 1 on PR #589. Round 1 approved. The checked driver confirms an original start only after COMMIT and idle readiness on the qualified synthetic connection.
+
+- done — PR #589 squash-merged at a596aca. Round 1 approved. The checked driver confirms an original start only after COMMIT and idle readiness on the qualified synthetic connection.
