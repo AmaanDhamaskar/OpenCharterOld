@@ -8,6 +8,7 @@ import { loadGuestProofs } from "../guest-proofs/worker.ts";
 import {
   codeEntryReply,
   configuration,
+  observeAbort,
   pendingStart,
   prepareReply,
   redeemHandoff,
@@ -118,18 +119,8 @@ export function loadGuestRedemptionWorker(
       if (closed || performance.now() >= deadline) deny();
     }
 
-    async function observe<Value>(work: Promise<Value>) {
-      let cancel: (() => void) | undefined;
-      const interrupted = new Promise<never>((_, reject) => {
-        cancel = () => reject(new Error("Guest redemption unavailable."));
-        signal.addEventListener("abort", cancel, { once: true });
-        if (signal.aborted) cancel();
-      });
-      try {
-        return await Promise.race([work, interrupted]);
-      } finally {
-        if (cancel) signal.removeEventListener("abort", cancel);
-      }
+    function observe<Value>(work: Promise<Value>) {
+      return observeAbort(work, signal);
     }
 
     async function complete() {

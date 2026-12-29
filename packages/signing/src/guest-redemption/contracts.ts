@@ -131,7 +131,11 @@ export const transaction = closed({
     .string()
     .regex(/^[1-9][0-9]{0,19}$/)
     .refine((value) => value.length < 20 || value <= "18446744073709551615"),
-  loginRole: z.string().min(1).max(63).regex(/^[a-z_][a-z0-9_]*$/),
+  loginRole: z
+    .string()
+    .min(1)
+    .max(63)
+    .regex(/^[a-z_][a-z0-9_]*$/),
 });
 
 export const prepareReply = closed({
@@ -275,3 +279,20 @@ export type RedemptionAdapter = Readonly<{
 
 export type CodeEntryReply = z.output<typeof codeEntryReply>;
 export type RedeemHandoff = z.output<typeof redeemHandoff>;
+
+export async function observeAbort<Value>(
+  work: Promise<Value>,
+  signal: AbortSignal,
+) {
+  let cancel: (() => void) | undefined;
+  const interrupted = new Promise<never>((_, reject) => {
+    cancel = () => reject(new Error("Guest redemption unavailable."));
+    signal.addEventListener("abort", cancel, { once: true });
+    if (signal.aborted) cancel();
+  });
+  try {
+    return await Promise.race([work, interrupted]);
+  } finally {
+    if (cancel) signal.removeEventListener("abort", cancel);
+  }
+}

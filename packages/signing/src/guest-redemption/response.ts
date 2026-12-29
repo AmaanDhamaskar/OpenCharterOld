@@ -4,6 +4,7 @@ import { time } from "../guest-browser/contracts.ts";
 import {
   codeEntryReply,
   custodyWindow,
+  observeAbort,
   redeemHandoff,
   type RedeemHandoff,
 } from "./contracts.ts";
@@ -35,7 +36,9 @@ export async function respondToGuestRedemption(
   if (!admitted.success || signal.aborted) return unavailable();
 
   try {
-    const result = codeEntryReply.safeParse(await dispatch(admitted.data, signal));
+    const result = codeEntryReply.safeParse(
+      await observeAbort(dispatch(admitted.data, signal), signal),
+    );
     const now = time.parse(trustedNow());
     if (
       signal.aborted ||

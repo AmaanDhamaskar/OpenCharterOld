@@ -792,7 +792,7 @@ describe("initial guest redemption admission", () => {
     },
   );
 
-  it("starts the submission clock at the data row, even when readiness is delayed", async () => {
+  it("keeps the data row cutoff through delayed readiness", async () => {
     const clock = vi.spyOn(performance, "now").mockReturnValue(100);
     const data = fixture();
     const { worker, prepare, issue } = harness(data);
@@ -812,7 +812,7 @@ describe("initial guest redemption admission", () => {
     "expiry",
     "bundle",
     "surplus",
-  ] as const)("rejects malformed or crossed %s issue evidence", async (field) => {
+  ] as const)("rejects %s issue evidence", async (field) => {
     const data = fixture();
     const { worker, issue, finish, state } = harness(data);
     issue.mockImplementationOnce(async (target, _request, requireLive) => {
@@ -924,7 +924,7 @@ describe("initial guest redemption admission", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("maps late, crossed or expanded broker replies to the same private error", async () => {
+  it("returns one private error for invalid broker replies", async () => {
     const data = fixture();
     const { worker } = harness(data);
     const handle = worker(data.redeem());
@@ -952,6 +952,24 @@ describe("initial guest redemption admission", () => {
       );
     }
     handle?.abort();
+  });
+
+  it("withholds the broker response on a cancelled dispatch", async () => {
+    const data = fixture();
+    const cancellation = new AbortController();
+    let dispatched = false;
+    const pending = respondToGuestRedemption(
+      data.redeem(),
+      () => now,
+      () => {
+        dispatched = true;
+        return new Promise(() => {});
+      },
+      cancellation.signal,
+    );
+    cancellation.abort();
+    expect(dispatched).toBe(true);
+    expect((await pending).status).toBe(400);
   });
 
   it("requires one transaction callback", async () => {

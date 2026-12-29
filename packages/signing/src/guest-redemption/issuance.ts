@@ -18,7 +18,6 @@ import {
   type prepareReply,
 } from "./contracts.ts";
 
-
 export function deny(): never {
   throw new Error("Guest redemption unavailable.");
 }
