@@ -356,7 +356,7 @@ def changed_source_fixture(wire, preflight, remaining):
     digest_start = _HEADER.size + 4  # The ordinal and document count are two bytes each.
     digest_end = digest_start + len(digest)
     rebound = changed_wire[:digest_start] + digest + changed_wire[digest_end:]
-    alternate_frame = replace(frame, source=source, source_digest=digest)
+    alternate_frame = frame._replace(source=source, source_digest=digest)
     alternate = _read_preflight(BytesIO(rebound), **scope)
     if alternate != replace(preflight, frame=alternate_frame):
         raise QualificationFailure("Synthetic alternate source changed the preflight facts.")
