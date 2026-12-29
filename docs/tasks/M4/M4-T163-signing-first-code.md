@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #560 at 1b2c950. Hosted run 52454386889 passed. Independent review assigned. Check exact worker confirmation, atomic metering, conversion and both races.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #560. Support shorter live authority and prove command deduplication.
+
+- changes_requested — Fix 1 assigned at 1b2c950. Use migration 05590 to extend T162 conversion for earlier worker bounds, preserve the independent invitation cutoff and prove repeated issue and command reuse denials.
