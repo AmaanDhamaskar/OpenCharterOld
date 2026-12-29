@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T159-signing-guest-start-race |
 | Base | milestone/M4 |
 | Depends on | T88, T93, T120, T137, T155, T156 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Race creation and retirement on isolated PostgreSQL before guest integration.
 
 - todo — Use real T155 worker proofs with T156 contention tests. The SQL-only race moved into T156 round 2.
+
+- in_progress — Exercise real synthetic worker-generated tab proofs through T156 under isolated PostgreSQL contention.
