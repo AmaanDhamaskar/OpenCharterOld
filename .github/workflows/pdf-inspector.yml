@@ -20,6 +20,8 @@ on:
       - 'docs/signing-inspector-handoff.md'
       - 'scripts/signing/pdf_renderer*'
       - 'scripts/signing/pdf_qpdf_native_*'
+      - 'scripts/signing/pdf_poppler_native_*'
+      - 'docs/signing-poppler-probe.md'
       - 'docs/signing-inspector-release.md'
       - 'docs/signing-renderer-runtime.md'
       - 'docs/signing-renderer.md'
@@ -48,6 +50,8 @@ on:
       - 'docs/signing-inspector-handoff.md'
       - 'scripts/signing/pdf_renderer*'
       - 'scripts/signing/pdf_qpdf_native_*'
+      - 'scripts/signing/pdf_poppler_native_*'
+      - 'docs/signing-poppler-probe.md'
       - 'docs/signing-inspector-release.md'
       - 'docs/signing-renderer-runtime.md'
       - 'docs/signing-renderer.md'
@@ -72,7 +76,7 @@ jobs:
             architecture: aarch64
     name: Inspector (${{ matrix.architecture }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 33
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,4 +127,13 @@ jobs:
           env -i PATH=/usr/bin:/bin "$CPYTHON" -IB scripts/signing/pdf_qpdf_native_tests.py
           exec env -i PATH=/usr/bin:/bin PDF_QPDF_FIXTURE_NODE="$(command -v node)" \
             "$CPYTHON" -IBS scripts/signing/pdf_qpdf_native_qualification.py \
+            --work-parent "$RUNNER_TEMP" --expected-architecture "$ARCHITECTURE"
+      - name: Qualify the pinned Poppler plan and draw interfaces in a private sandbox
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        timeout-minutes: 8
+        env:
+          CPYTHON: ${{ steps.python.outputs.python-path }}
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          exec env -i PATH=/usr/bin:/bin "$CPYTHON" -IBS scripts/signing/pdf_poppler_native_qualification.py \
             --work-parent "$RUNNER_TEMP" --expected-architecture "$ARCHITECTURE"
