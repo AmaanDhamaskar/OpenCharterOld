@@ -157,7 +157,12 @@ def transfer_record(metadata, output, limit):
     require(fields, RECORD_TRANSFER)
     status, received = map(int, fields.groups())
     headers = record_json(payload, RECORD_TRANSFER)
-    require(isinstance(headers, dict) and (status != 0 or not headers), RECORD_TRANSFER)
+    # curl write-out lowercases names and groups repeated fields into arrays.
+    require(
+        isinstance(headers, dict) and all(re.fullmatch(r"[!#$%&'*+.^_`|~0-9a-z-]+", name) for name in headers),
+        RECORD_TRANSFER,
+    )
+    require(status != 0 or (not headers and received == 0), RECORD_TRANSFER)
     try:
         info = output.lstat()
     except FileNotFoundError:
@@ -168,6 +173,16 @@ def transfer_record(metadata, output, limit):
     require(received <= limit and written <= limit, RECORD_SIZE)
     require(received == written, RECORD_TRANSFER)
     length = header_value(headers, "content-length")
+    encoding = header_value(headers, "transfer-encoding")
+    # Accept one decimal length, a single chunked coding, or close-delimited framing.
+    require(
+        encoding is None or (length is None and re.fullmatch(r"chunked", encoding, re.IGNORECASE | re.ASCII)),
+        RECORD_TRANSFER,
+    )
+    if 100 <= status < 200 or status == 204:
+        require(length is None and encoding is None, RECORD_TRANSFER)
+    if 100 <= status < 200 or status in (204, 304):
+        require(received == 0, RECORD_TRANSFER)
     if length is not None:
         length = header_number(length)
         require(length <= limit, RECORD_SIZE)

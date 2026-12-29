@@ -115,6 +115,15 @@ class ReleaseRecordTests(unittest.TestCase):
         self.assertEqual(native.download_release_record(self.work), b"complete")
         self.assertEqual([attempt[2] for attempt in self.attempts], [0, 5, 11])
 
+    def test_chunked_framing_is_accepted_for_retryable_and_successful_responses(self):
+        self.reply = [
+            (22, 503, b"", {"transfer-encoding": ["chunked"]}, 0),
+            (0, 200, b"complete", {"transfer-encoding": ["Chunked"]}, 0),
+        ]
+        self.assertEqual(native.download_release_record(self.work), b"complete")
+        self.assertEqual([attempt[2] for attempt in self.attempts], [0, 1])
+        self.assertEqual(list(self.work.iterdir()), [])
+
     def test_no_attempt_when_server_window_outlasts_deadline(self):
         for status, headers in (
             (503, {"retry-after": ["22"]}),
@@ -168,6 +177,56 @@ class ReleaseRecordTests(unittest.TestCase):
             with self.subTest(reply=reply):
                 self.attempts.clear()
                 self.reply = [reply]
+                self.denied(native.RECORD_TRANSFER)
+                self.assertEqual(len(self.attempts), 1)
+
+    def test_rejects_conflicting_framing_before_accepting_or_retrying(self):
+        for code, status, body in (
+            (0, 200, b"complete"),
+            (18, 200, b"partial"),
+            (22, 503, b""),
+            (22, 404, b""),
+            (0, 302, b""),
+        ):
+            with self.subTest(code=code, status=status):
+                self.attempts.clear()
+                headers = {
+                    "content-length": ["8"], "transfer-encoding": ["chunked"], "retry-after": ["5"],
+                }
+                self.reply = [(code, status, body, headers, 0), (0, 200, b"unused", {}, 0)]
+                self.denied(native.RECORD_TRANSFER)
+                self.assertEqual(len(self.attempts), 1)
+                self.assertEqual(len(self.reply), 1)
+                self.assertEqual(self.clock.now, 0)
+
+    def test_rejects_unsupported_or_malformed_framing(self):
+        for headers in (
+            {"transfer-encoding": [""]},
+            {"transfer-encoding": ["gzip"]},
+            {"transfer-encoding": ["gzip, chunked"]},
+            {"transfer-encoding": ["chunked", "chunked"]},
+            {"transfer-encoding": ["chunked; parameter=value"]},
+            {"transfer-encoding": ["chun\u212aed"]},
+            {"transfer-encoding ": ["chunked"], "content-length": ["8"]},
+        ):
+            for code, status, body in ((22, 503, b""), (0, 200, b"complete")):
+                with self.subTest(headers=headers, status=status):
+                    self.attempts.clear()
+                    self.reply = [(code, status, body, headers, 0), (0, 200, b"unused", {}, 0)]
+                    self.denied(native.RECORD_TRANSFER)
+                    self.assertEqual(len(self.attempts), 1)
+                    self.assertEqual(self.clock.now, 0)
+
+    def test_rejects_framing_that_conflicts_with_bodyless_status(self):
+        for status, body, headers in (
+            (101, b"", {"content-length": ["0"]}),
+            (204, b"", {"transfer-encoding": ["chunked"]}),
+            (204, b"unexpected", {}),
+            (304, b"unexpected", {"content-length": ["10"]}),
+        ):
+            with self.subTest(status=status, headers=headers):
+                self.attempts.clear()
+                self.reply = [(0, status, body, headers, 0)]
                 self.denied(native.RECORD_TRANSFER)
                 self.assertEqual(len(self.attempts), 1)
 

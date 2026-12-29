@@ -711,21 +711,25 @@ curl write-out is limited to 16 KiB per attempt and 48 KiB over the lookup.
 
 Retries cover only specific connection failures, timeouts, incomplete
 HTTP 200 bodies and allowlisted service failures. Each attempt uses a
-fresh private file and discards partial data. The lookup validates any
-supplied Content-Length before considering a retry, including on error
-responses. Malformed transfer metadata, oversize responses, permanent, TLS
-and local failures, invalid release records and pin mismatches stop
+fresh private file and discards partial data. Before accepting a success or
+retrying any status, the lookup checks response framing. It accepts one bounded
+decimal Content-Length, a single chunked Transfer-Encoding, or close-delimited
+framing when both fields are absent. It rejects conflicting fields, duplicate or
+invalid lengths, unsupported transfer codings and framing that conflicts with
+a bodyless status. Malformed transfer metadata, oversize responses, permanent,
+TLS and local failures, invalid release records and pin mismatches stop
 qualification with fixed diagnostics. Offline controls cover the HTTP version,
-recovery, retry windows, malformed lengths on error responses, exhausted
-limits, cancellation, terminal failures and identity checks after a retry. Both
-native Inspector jobs run these controls alongside the native probe, T75
-and T82. Staging stays disabled and the release gates below apply. The
+recovery, retry windows, invalid framing on success and error responses,
+exhausted limits, cancellation, terminal failures and identity checks after a
+retry. Both native Inspector jobs run these controls alongside the native probe,
+T75 and T82. Staging stays disabled and the release gates below apply. The
 scripts and controls carry AGPL-3.0-or-later and use the existing curl
 toolchain under the curl licence. There are no new settings or dependencies.
 
 [GitHub REST rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit) ·
 [curl HTTP/1.1 option](https://github.com/curl/curl/blob/curl-8_5_0/docs/cmdline-opts/http1.1.d) ·
 [curl write-out fields](https://github.com/curl/curl/blob/curl-8_5_0/docs/cmdline-opts/write-out.d) ·
+[HTTP/1.1 message framing](https://www.rfc-editor.org/rfc/rfc9112.html#name-message-body-length) ·
 [curl licence](https://curl.se/docs/copyright.html)
 
 ## Independent alternative
