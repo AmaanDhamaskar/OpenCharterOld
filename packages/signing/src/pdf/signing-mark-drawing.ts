@@ -88,6 +88,7 @@ function failure(
     | "processing_limit"
     | "processing_unavailable"
     | "clearance_required"
+    | "invalid_assignment"
     | "invalid_submission",
 ) {
   return Object.freeze({ success: false as const, code });
