@@ -22,6 +22,8 @@ export type Fault =
   | "wrong-auth-code"
   | "early-auth"
   | "early-auth-prefix"
+  | "split-auth-reply"
+  | "truncated-auth"
   | "unconfirmed-write"
   | "rejected-recipient"
   | "stall"
@@ -85,10 +87,12 @@ export function makeCertificate(): Certificate {
 
 const greeting = "220 relay.example ready\r\n";
 const securedEhlo = "250-relay.example\r\n250 AUTH PLAIN LOGIN\r\n";
-const authAccepted = "235 2.7.0 authenticated\r\n";
+export const authAccepted = "235 2.7.0 authenticated\r\n";
+export const authReplyPrefix = authAccepted.slice(0, 1);
 const limit = 16_384;
+export const authWritePrefix = "AUTH PLAIN ";
 const expectedAuth =
-  "AUTH PLAIN " +
+  authWritePrefix +
   Buffer.from("\0" + login.user + "\0" + login.pass).toString("base64");
 
 export function expectedTlsGreeting(mode: Mode): string {
@@ -120,8 +124,10 @@ export async function listenForSigningMail(
     data: 0,
     messages: 0,
     authReplies: 0,
+    earlyAuthFragments: 0,
     finalReplies: 0,
     matchedMessages: 0,
+    partialInputs: 0,
     unexpected: 0,
   };
   const rawSockets = new Set<Socket>();
@@ -133,6 +139,11 @@ export async function listenForSigningMail(
     let stage = "ehlo";
     let pending = "";
     let content = "";
+    function checkPartialInput() {
+      if (pending || content) counts.partialInputs++;
+      pending = "";
+      content = "";
+    }
     function onData(chunk: Buffer) {
       pending += chunk.toString("latin1");
       if (pending.length + content.length > limit) {
@@ -184,7 +195,8 @@ export async function listenForSigningMail(
             if (fault === "early-auth" || fault === "early-auth-prefix") {
               session.replyStarted = true;
               counts.authReplies++;
-              response += fault === "early-auth" ? authAccepted : "2";
+              response +=
+                fault === "early-auth" ? authAccepted : authReplyPrefix;
             }
             socket.write(response);
           } else {
@@ -202,9 +214,10 @@ export async function listenForSigningMail(
             stage = "done";
             socket.write("454 4.7.0 TLS unavailable\r\n");
           } else {
-            if (pending) counts.unexpected++;
+            checkPartialInput();
             socket.pause();
             socket.removeListener("data", onData);
+            socket.removeListener("close", checkPartialInput);
             socket.write("220 2.0.0 start TLS\r\n");
             const protectedSocket = new TLSSocket(socket, {
               isServer: true,
@@ -226,10 +239,14 @@ export async function listenForSigningMail(
             }
             session.replyStarted = true;
             counts.authReplies++;
-            socket.write(
+            const response =
               fault === "wrong-auth-code"
                 ? "250 2.7.0 unexpected\r\n"
-                : authAccepted,
+                : authAccepted;
+            socket.write(
+              fault === "split-auth-reply"
+                ? response.slice(authReplyPrefix.length)
+                : response,
             );
           }
         } else if (line.startsWith("MAIL FROM:")) {
@@ -266,8 +283,18 @@ export async function listenForSigningMail(
         }
         boundary = pending.indexOf("\r\n");
       }
+
+      if (secure && stage === "auth" && pending === authWritePrefix) {
+        if (fault === "truncated-auth") return socket.destroy();
+        if (fault === "split-auth-reply" && !session.replyStarted) {
+          session.replyStarted = true;
+          counts.earlyAuthFragments++;
+          socket.write(authReplyPrefix);
+        }
+      }
     }
     socket.on("data", onData);
+    socket.once("close", checkPartialInput);
   }
 
   function protect(socket: TLSSocket, session: Session, implicit: boolean) {
@@ -339,7 +366,7 @@ export async function listenForSigningMail(
       sameSession(socket)?.authBeforeReply === command + "\r\n",
     close() {
       // Server.close() can complete before the peer sockets emit close.
-      const socketClosures = [...rawSockets].map((socket) => {
+      const socketClosures = [...rawSockets, ...secureSockets].map((socket) => {
         return new Promise<void>((resolve) => {
           socket.once("close", () => resolve());
         });

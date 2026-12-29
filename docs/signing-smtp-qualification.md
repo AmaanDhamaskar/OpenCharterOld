@@ -221,12 +221,21 @@ loopback relay records the exact AUTH command including its final CRLF only
 after receiving all bytes, and records whether any reply bytes had already
 been sent. This provides independent ordering evidence for the controlled
 peer. It denies admission when bytes arrive early or evidence is unavailable,
-even when the client receives an otherwise eligible 235.
+even when the client receives an otherwise eligible 235. The split-write case
+arms the observer and sends only the fixed `AUTH PLAIN` prefix. The relay
+sends the first byte of a 235 while the line is incomplete. The client records
+that byte before releasing the remainder of the command. The relay sends
+the rest of the reply after receiving the complete AUTH line. The client
+receives the full 235 and closes the connection with zero envelope commands.
 
 The transport passes the client's actual final DATA result to T119, with the
 composer's envelope and Message-ID attached as in the pinned unpooled SMTP
 transport. The fixture checks connection and command counts, the message
-identity and template content, and actual closure. Rejected recipients,
+identity and template content, and actual closure. It reports an aggregate
+count of buffered input at socket closure and the STARTTLS boundary. A separate
+interrupted AUTH write verifies that an incomplete line contributes to that
+count. The denial checks require zero partial input unless the case deliberately
+interrupts a write. Rejected recipients,
 cancellation after DATA, a lost final reply and a final 251 leave settlement
 unknown. A qualified 250 records only relay acceptance of this one synthetic
 submission. The fixture has no retry or durable delivery state.

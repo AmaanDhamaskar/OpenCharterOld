@@ -11,6 +11,9 @@ import {
   signingSmtpAuthMethod,
 } from "./signing-smtp-auth.ts";
 import {
+  authAccepted,
+  authReplyPrefix,
+  authWritePrefix,
   expectedTlsGreeting,
   type Fault,
   host,
@@ -99,6 +102,7 @@ function submit(
   ca: Buffer[],
   servername: string,
   abort: AbortSignal,
+  fault?: Fault,
 ) {
   const credentials = readSigningSmtpCredentials(login.user, login.pass);
   if (!credentials) throw new Error("Synthetic SMTP credentials were denied.");
@@ -106,6 +110,7 @@ function submit(
   const evidence = {
     tls: false,
     writeConfirmed: false,
+    completedSplitReply: false,
     completedData: false,
     stopped: false,
   };
@@ -117,10 +122,43 @@ function submit(
   let beforeAuth = "";
   let command: string | undefined;
   let firstReplyAfterWrite: boolean | undefined;
+  let splitReply = "";
+  let finishAuthWrite: (() => void) | undefined;
+
+  function splitAuthWrite(socket: TLSSocket, expected: string) {
+    const write = socket.write;
+    socket.write = new Proxy(write, {
+      apply(target, receiver, args: unknown[]) {
+        const [chunk] = args;
+        if (
+          args.length !== 1 ||
+          !Buffer.isBuffer(chunk) ||
+          chunk.toString("latin1") !== expected + "\r\n"
+        ) {
+          return Reflect.apply(target, receiver, args);
+        }
+        socket.write = write;
+        // Hold the rest of AUTH until the read observer sees the fragment.
+        finishAuthWrite = () => {
+          finishAuthWrite = undefined;
+          socket.write(chunk.subarray(authWritePrefix.length));
+        };
+        return socket.write(chunk.subarray(0, authWritePrefix.length));
+      },
+    });
+  }
 
   function readIncoming(chunk: Buffer) {
     if (command !== undefined && observed !== undefined) {
       firstReplyAfterWrite ??= relay.confirmedAuthWrite(observed, command);
+      if (
+        fault === "split-auth-reply" &&
+        splitReply.length <= authAccepted.length
+      ) {
+        splitReply += chunk.toString("latin1");
+        if (splitReply === authReplyPrefix) finishAuthWrite?.();
+        evidence.completedSplitReply ||= splitReply === authAccepted;
+      }
     } else if (beforeAuth.length <= 512) {
       beforeAuth += chunk.toString("latin1");
     }
@@ -183,6 +221,9 @@ function submit(
               throw new Error("Uncertain SMTP authentication reply ordering.");
             }
             command = expected;
+            if (fault === "split-auth-reply" || fault === "truncated-auth") {
+              splitAuthWrite(observed, expected);
+            }
             return () => {
               const confirmed = firstReplyAfterWrite === true;
               evidence.writeConfirmed ||= confirmed;
@@ -211,7 +252,9 @@ function submit(
       const outcome = prepared.classify(evidence.stopped ? true : error, info);
       observed?.removeListener("data", readIncoming);
       command = undefined;
+      finishAuthWrite = undefined;
       beforeAuth = "";
+      splitReply = "";
       client.close();
       resolve({ outcome, evidence, client });
     }
@@ -309,6 +352,7 @@ async function exercise({ mode, fault, trust, abort }: Case) {
       trust === "untrusted" ? [] : [certificate.cert],
       trust === "wrong-name" ? "wrong.example" : relayName,
       controller.signal,
+      fault,
     );
     const forced = await relay.close();
     return {
@@ -337,8 +381,10 @@ const emptyCounts = {
   data: 0,
   messages: 0,
   authReplies: 0,
+  earlyAuthFragments: 0,
   finalReplies: 0,
   matchedMessages: 0,
+  partialInputs: 0,
   unexpected: 0,
 };
 const oneMessage = {
@@ -366,6 +412,7 @@ async function check(
     evidence: {
       tls: false,
       writeConfirmed: false,
+      completedSplitReply: false,
       completedData: false,
       stopped: false,
       ...evidence,
@@ -435,6 +482,22 @@ describe("private signing SMTP loopback qualification", () => {
       );
     },
   );
+
+  it("denies a 235 that starts during an incomplete AUTH write", async () => {
+    await check(
+      { mode: "starttls", fault: "split-auth-reply" },
+      { tlsEhlo: 1, auth: 1, authReplies: 1, earlyAuthFragments: 1 },
+      { tls: true, completedSplitReply: true },
+    );
+  });
+
+  it("counts partial AUTH input when the connection closes", async () => {
+    await check(
+      { mode: "implicit", fault: "truncated-auth" },
+      { tlsEhlo: 1, partialInputs: 1 },
+      { tls: true },
+    );
+  });
 
   it("denies a 235 without independent write evidence", async () => {
     await check(
