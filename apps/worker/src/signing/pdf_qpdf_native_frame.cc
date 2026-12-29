@@ -395,6 +395,7 @@ std::unique_ptr<NativeFrame> NativeFrame::open(
 {
     try {
         auto result = std::unique_ptr<NativeFrame>(new NativeFrame());
+        result->entering_ = scope.remaining;
         auto source = read_frame(frame, scope, result->facts_, cancelled);
         result->projection_ = NativeProjection::read(projection, scope.projection, cancelled);
         check_layout(result->facts_, result->projection_->layout(), cancelled);

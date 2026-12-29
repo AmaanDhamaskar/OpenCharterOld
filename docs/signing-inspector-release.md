@@ -557,13 +557,46 @@ receive the saved declarations and the verified original handles.
 The qpdf qualification runs this stage offline in the existing T138 sandbox on
 both native targets, with the actual T61→T94 frames and additional bounded
 synthetic controls. T75 qualification and T82 staging denial remain required.
-Resource and alias agreement, raw and decoded stream agreement, syntax and
-warning parity, T114 rendering, packaging and deployed sandbox review are
-still release gates. This stage uses the existing qpdf pin, runtime limits and
-licence inventory. The adapter and fixtures carry AGPL-3.0-or-later. Configuration
-and dependency pins are unchanged.
+This stage uses the existing qpdf pin, runtime limits and licence inventory.
+The adapter and fixtures carry AGPL-3.0-or-later.
 [Native page traversal and repair](https://github.com/qpdf/qpdf/blob/v12.4.4/libqpdf/QPDF_pages.cc) ·
 [Public page helpers](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFPageObjectHelper.hh)
+
+### Native resource agreement
+
+[T169](tasks/M4/M4-T169-signing-qpdf-resources.md) walks every saved T165
+resource declaration before any resource normalization. It reads bounded
+native dictionaries with explicit null entries and checks the T49 and T59
+profiles for ProcSet arrays, simple WinAnsi Type1 fonts and DeviceRGB image
+streams. Indirect definitions are cached under their exact generation-zero
+identities and typed roles. Conflicting roles and detached declarations fail.
+Detached scalars, empty dictionaries and arrays of those values follow the
+T49 profile.
+
+Each page inherits the nearest complete resource dictionary, including an
+empty replacement. The pass compares typed names in unsigned decoded byte
+order and checks the inline font sentinel, indirect font IDs, base fonts,
+image identities and dimensions against T164. It accounts for declared
+images even when every descendant overrides them. Exact RGB sample sizes
+must agree with the frame's decoded lengths. The owner retains those native
+streams for the subsequent payload comparison.
+
+The native pass uses the separate 32,768-unit T49 structure and T59 resource
+work limits. A shared definition is checked once in its assigned role. Each
+alias counts for each distinct resource dictionary using its name map, and
+each visible binding counts in page order. Distinct image pixels and mapped
+image pixels count against the respective 16-million and 32-million per-source
+ceilings and their remaining T99 set balances. The pass checks cancellation
+during traversal and verifies the original layout and value projection before
+returning. Diagnostics are fixed inside the T138 sandbox.
+
+Both native inspector jobs exercise the real T61→T94 and T139→T164 pipeline
+and bounded synthetic controls for inheritance, typed aliases, warnings and
+budget boundaries. CI continues to require the T75 baseline and the T82
+staging denial. Raw and decoded stream comparison, ordered content occurrences,
+syntax and warning parity, T114 rendering, packaging and deployed sandbox
+review remain release gates. Staging stays disabled. This stage uses the
+existing qpdf and toolchain licences and adds no dependency or configuration.
 
 ## Independent alternative
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "pdf_qpdf_native_pages.hh"
+#include "pdf_qpdf_native_resources.hh"
 
 #include <algorithm>
 #include <tuple>
@@ -33,6 +33,15 @@ struct PageControl
 };
 
 #include "native_page_fixtures.hh"
+
+struct ResourceControl
+{
+    FrameFixture const* fixture;
+    bool allowed;
+    std::vector<int> images;
+};
+
+#include "native_resource_fixtures.hh"
 
 constexpr std::size_t mib = 1024 * 1024;
 constexpr ProjectionBudget set_projection{32 * mib, 36 * mib, 30'000, 4096, 16 * mib, 200'000};
@@ -343,7 +352,81 @@ bool cancels_page_agreement()
     return true;
 }
 
+bool compare_resource_controls()
+{
+    for (auto const& control : resource_controls) {
+        auto pages = NativePages::check(open_frame(*control.fixture), live);
+        if (!pages) {
+            return false;
+        }
+        auto resources = NativeResources::check(std::move(pages), live);
+        if (static_cast<bool>(resources) != control.allowed) {
+            return false;
+        }
+        if (resources) {
+            auto const& images = resources->images();
+            if (images.size() != control.images.size()) {
+                return false;
+            }
+            for (auto number : control.images) {
+                auto const& image = images.at(number);
+                auto const& streams = control.fixture->expected.streams;
+                auto expected = std::find_if(streams.begin(), streams.end(),
+                    [number](FrameStream const& stream) { return stream.object == number; });
+                if (expected == streams.end() || image.stream.getObjGen() != QPDFObjGen(number, 0) ||
+                    image.width != expected->width || image.height != expected->height) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+bool compare_admitted_resources()
+{
+    // Use the actual T61/T94 fixture at the exact set limit for each measure.
+    auto scope = scope_for(slot_0, slot_0.usage, slot_0.projection_usage);
+    auto frame = NativeFrame::open(slot_0.wire, slot_0.projection, scope, live);
+    auto result = NativeResources::check(NativePages::check(std::move(frame), live), live);
+    return result && result->images().size() == 1 &&
+        result->images().at(5).stream.getObjGen() == QPDFObjGen(5, 0);
+}
+
+bool denies_resource_warning()
+{
+    auto pages = NativePages::check(open_frame(shadowed_image), live);
+    if (!pages) {
+        return false;
+    }
+    // A wrong-type read on a known, valid fixture emits only a private qpdf warning.
+    pages->nodes().front().object.getKey("/Type").getIntValue();
+    return !NativeResources::check(std::move(pages), live);
+}
+
+bool cancels_resource_agreement()
+{
+    auto open_pages = [] { return NativePages::check(open_frame(typed_resource_maps), live); };
+    std::size_t checkpoints = 0;
+    if (!NativeResources::check(open_pages(), [&] { ++checkpoints; return false; })) {
+        return false;
+    }
+    for (auto cut : {std::size_t{1}, checkpoints / 4, checkpoints / 2, checkpoints}) {
+        std::size_t calls = 0;
+        if (NativeResources::check(open_pages(), [&] { return ++calls >= cut; }) || calls != cut) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
+
+bool check_native_resources()
+{
+    return compare_resource_controls() && compare_admitted_resources() &&
+        denies_resource_warning() && cancels_resource_agreement();
+}
 
 bool check_native_pages()
 {

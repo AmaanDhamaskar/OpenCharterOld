@@ -102,7 +102,10 @@ class NativeFrame
     NativeProjection const& projection() const { return *projection_; }
 
   private:
+    friend class NativeResources;
+
     NativeFrame() = default;
+    FrameBudget entering_;
     FrameFacts facts_{};
     std::unique_ptr<NativeProjection> projection_;
 };
