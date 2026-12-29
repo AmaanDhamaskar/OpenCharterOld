@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #554 at 462c0a6. Hosted run 52419389772 passed. Independent review assigned. Round 1 checks first code custody, exact invitation dispatch, challenge parent and expiry.
 
 - changes_requested — Round 1 on PR #554. Reject generation one after an unmarked challenge has been retired.
+
+- changes_requested — Fix 1 assigned at 462c0a6. Check full history under the exact invitation lock. Test both consumed and revoked legacy challenges on valid dispatched invitations.
