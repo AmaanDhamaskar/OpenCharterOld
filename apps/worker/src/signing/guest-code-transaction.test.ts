@@ -186,6 +186,7 @@ function startFlow(
     signal?: AbortSignal;
     evidence?: SyntheticGuestQualification;
     strictParams?: "off" | null;
+    fragmentProfiles?: boolean;
   } = {},
 ) {
   const wire = createSyntheticGuestTransport();
@@ -251,6 +252,19 @@ function startFlow(
     wire.assertWritten();
   }
 
+  async function replyProfile(state: "I" | "T", next: Buffer[]) {
+    const response = profileReply(state, sessionValues);
+    if (!options.fragmentProfiles) return replyThen(response, next);
+
+    const bytes = Buffer.concat(response);
+    const lastByte = bytes.length - 1;
+    for (let offset = 0; offset < lastByte; offset += 7) {
+      wire.reply(bytes.subarray(offset, Math.min(offset + 7, lastByte)));
+    }
+    await setImmediate();
+    return replyThen([bytes.subarray(lastByte)], next);
+  }
+
   return {
     wire,
     now,
@@ -265,13 +279,13 @@ function startFlow(
     },
     async checkingTransaction() {
       await this.checkingStartup();
-      await replyThen(profileReply("I", sessionValues), [simpleQuery(begin)]);
+      await replyProfile("I", [simpleQuery(begin)]);
       await replyThen([command("BEGIN"), ready("T")], [probe]);
     },
     async preparing() {
       await this.checkingTransaction();
-      await replyThen(
-        profileReply("T", sessionValues),
+      await replyProfile(
+        "T",
         expectedBind(prepare, { ...expected, operationId }),
       );
     },
@@ -424,6 +438,16 @@ describe("private signing session admission", () => {
     });
   });
 
+  it("admits both probes when their wire replies are fragmented", async () => {
+    const flow = startFlow({ fragmentProfiles: true });
+    await flow.committing();
+    flow.wire.reply(command("COMMIT"), ready("I"));
+    await redactedResult(flow, {
+      status: "committed",
+      outcome: "metered_denial",
+    });
+  });
+
   describe.each(["I", "T"] as const)("with ReadyForQuery %s", (state) => {
     async function checking(options?: Parameters<typeof startFlow>[0]) {
       const flow = startFlow(options);
@@ -464,6 +488,28 @@ describe("private signing session admission", () => {
       },
     );
 
+    it("rejects trailing RowDescription bytes across chunks", async () => {
+      const flow = await checking();
+      const [description, ...rest] = profileReply(state);
+      const malformed = frame("T", description.subarray(5), Buffer.from([0]));
+      flow.wire.reply(malformed.subarray(0, 19));
+      await rejectProfile(flow, [malformed.subarray(19), ...rest]);
+    });
+
+    it.each([
+      ["source table OID", 18],
+      ["source attribute", 20],
+      ["type OID", 24],
+      ["type size", 26],
+      ["type modifier", 30],
+      ["format code", 32],
+    ] as const)("requires the exact RowDescription %s", async (_, offset) => {
+      const flow = await checking();
+      const [description, ...rest] = profileReply(state);
+      description[offset] ^= 1;
+      await rejectProfile(flow, [description, ...rest]);
+    });
+
     it("rejects trailing profile row bytes", async () => {
       const flow = await checking();
       const [description, data, tag, ready] = profileReply(state);
@@ -487,6 +533,33 @@ describe("private signing session admission", () => {
       );
       await rejectProfile(flow, [command("SELECT 1"), ready(state)]);
     });
+
+    it.each([
+      ["wrong command tag", command("SELECT 2")],
+      [
+        "trailing command bytes",
+        frame("C", cString("SELECT 1"), Buffer.from([0])),
+      ],
+    ] as const)("rejects %s before a private bind", async (_, tag) => {
+      const flow = await checking();
+      const [description, data, , readiness] = profileReply(state);
+      await rejectProfile(flow, [description, data, tag, readiness]);
+    });
+
+    it.each(["wrong state", "trailing bytes"])(
+      "rejects ReadyForQuery with %s before a private bind",
+      async (malformation) => {
+        const flow = await checking();
+        const [description, data, tag] = profileReply(state);
+        const readiness =
+          malformation === "wrong state"
+            ? ready(state === "I" ? "T" : "I")
+            : frame("Z", Buffer.from([state.charCodeAt(0), 0]));
+        flow.wire.reply(description, data, tag, readiness);
+        await redactedResult(flow, { status: "refused" });
+        expect(flow.compared()).toBe(0);
+      },
+    );
 
     it.each([
       "omitted field",

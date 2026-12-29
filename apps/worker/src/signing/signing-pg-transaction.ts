@@ -86,60 +86,81 @@ function validParameterStatus(message: WireMessage): boolean {
   );
 }
 
-function observeProfileFrames() {
-  const packetHeaderBytes = 5;
-  const dataRowHeaderBytes = 11;
-  const dataRowCode = 0x44;
-  const header = Buffer.alloc(dataRowHeaderBytes);
-  let filled = 0;
-  let payload = 0;
+// The probe selects one computed, unconstrained text column. Match the
+// complete RowDescription because the driver can leave bytes unread.
+const profileRowDescription = Buffer.from(
+  [
+    "54000000200001", // RowDescription, length 32, one column
+    Buffer.from("profile\0", "ascii").toString("hex"),
+    "000000000000", // no source table or attribute
+    "00000019", // text OID
+    "ffff", // variable width
+    "ffffffff", // no type modifier
+    "0000", // text format
+  ].join(""),
+  "hex",
+);
+
+function observeProfileFrames(state: "I" | "T") {
+  const dataRowHeader = Buffer.alloc(11);
+  const expectedEnd = Buffer.from(
+    "C\0\0\0\x0cSELECT 1\0Z\0\0\0\x05" + state,
+    "ascii",
+  );
+  let descriptionRead = 0;
+  let headerRead = 0;
+  let rowBytes = 0;
+  let endRead = 0;
   let invalid = false;
 
   return {
     read(bytes: Buffer) {
-      let offset = 0;
-      while (!invalid && offset < bytes.length) {
-        if (payload > 0) {
-          const skipped = Math.min(payload, bytes.length - offset);
-          payload -= skipped;
-          offset += skipped;
-          continue;
-        }
+      if (invalid) return;
 
-        const target =
-          filled >= packetHeaderBytes && header[0] === dataRowCode
-            ? dataRowHeaderBytes
-            : packetHeaderBytes;
-        const copied = bytes.copy(
-          header,
-          filled,
-          offset,
-          offset + target - filled,
-        );
-        filled += copied;
+      const descriptionBytes = Math.min(
+        profileRowDescription.length - descriptionRead,
+        bytes.length,
+      );
+      const expectedDescription = profileRowDescription.subarray(
+        descriptionRead,
+        descriptionRead + descriptionBytes,
+      );
+      if (!bytes.subarray(0, descriptionBytes).equals(expectedDescription)) {
+        invalid = true;
+        return;
+      }
+      descriptionRead += descriptionBytes;
+      let offset = descriptionBytes;
+
+      if (headerRead < dataRowHeader.length) {
+        const copied = bytes.copy(dataRowHeader, headerRead, offset);
+        headerRead += copied;
         offset += copied;
-        if (filled < target) continue;
+        if (headerRead < dataRowHeader.length) return;
 
-        const length = header.readUInt32BE(1);
-        if (length < 4) {
+        // The length includes itself, the field count and the field length.
+        rowBytes = dataRowHeader.readUInt32BE(1) - 10;
+        if (
+          dataRowHeader[0] !== 0x44 ||
+          rowBytes <= 0 ||
+          dataRowHeader.readInt16BE(5) !== 1 ||
+          dataRowHeader.readInt32BE(7) !== rowBytes
+        ) {
           invalid = true;
-        } else if (header[0] !== dataRowCode) {
-          payload = length - 4;
-          filled = 0;
-        } else if (length < 10) {
-          invalid = true;
-        } else if (filled === dataRowHeaderBytes) {
-          // The driver's parser does not check that the declared field
-          // occupies the whole DataRow packet. Compare the wire lengths
-          // before trusting the driver's decoded text.
-          payload = length - 10;
-          invalid =
-            header.readInt16BE(5) !== 1 || header.readInt32BE(7) !== payload;
-          filled = 0;
+          return;
         }
       }
+
+      // The driver's decoded row is validated separately. Retain no row bytes.
+      const skipped = Math.min(rowBytes, bytes.length - offset);
+      rowBytes -= skipped;
+      const tail = bytes.subarray(offset + skipped);
+      invalid = !tail.equals(
+        expectedEnd.subarray(endRead, endRead + tail.length),
+      );
+      endRead += tail.length;
     },
-    complete: () => !invalid && filled === 0 && payload === 0,
+    complete: () => !invalid && endRead === expectedEnd.length,
   };
 }
 
@@ -415,7 +436,7 @@ export function openSyntheticGuestConnection(
         rowMode: "array" as const,
         types: { getTypeParser: () => (value: string) => value },
       };
-      const profileFrames = observeProfileFrames();
+      const profileFrames = observeProfileFrames(state);
       const checked = await observe(
         Math.min(deadline, qualificationDeadline),
         signal,

@@ -23,10 +23,13 @@ as startup. [PostgreSQL 17 startup flow](https://www.postgresql.org/docs/17/prot
 | Deadlines | `lock_timeout=500ms`, `statement_timeout=2s`, `idle_in_transaction_session_timeout=1s` and `transaction_timeout=5s`. The worker also retains the T113 monotonic limits. |
 | T87 diagnostics | Both parameter log lengths zero, statement logging `none`, duration logging off, both statement duration thresholds `-1`, transaction sample rate zero, error verbosity `terse`, and both `log_min_messages` and `log_min_error_statement` at `panic`. Session-local preload libraries must be empty. The observable `plpgsql.print_strict_params` setting must be `off`. |
 
-Each probe requires one text column named `profile`, one row, the exact
-`SELECT 1` command tag and the correct ReadyForQuery state. The single
-field's declared length must consume the complete DataRow packet. The
-column carries a size-limited JSON array. A Zod tuple validates the size
+Both probes validate the complete wire reply across transport chunks.
+RowDescription must describe exactly one computed `profile` column as
+variable-width text (OID 25), with no source table, attribute or type
+modifier. The single non-null DataRow field must consume the entire
+packet. CommandComplete must contain the exact NUL-terminated `SELECT 1`
+tag. ReadyForQuery must contain exactly the expected transaction state.
+The column carries a size-limited JSON array. A Zod tuple validates the size
 and type of the decoded array before the driver compares the session values.
 Missing, inaccessible, malformed and extra values fail admission. A notice
 during startup or a probe also fails admission. The transport closes after
