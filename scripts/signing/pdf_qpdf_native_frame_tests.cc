@@ -502,22 +502,22 @@ char const* compare_payload_controls()
 bool compare_ordered_admitted_payloads()
 {
     FrameBudget exact;
-    exact.stream_work = stream_work(slot_0) + stream_work(slot_1);
+    exact.stream_work = stream_work(slot_0) + stream_work(positive_slot_1);
     auto first = NativePayloads::check(open_resources(slot_0, exact), live);
-    if (!first || first->streams().size() != 3 || first->remaining().stream_work != stream_work(slot_1)) {
+    if (!first || first->streams().size() != 3 || first->remaining().stream_work != stream_work(positive_slot_1)) {
         return false;
     }
     auto remaining = first->remaining();
     auto projection = first->resources().pages().frame().projection().remaining();
     first.reset();
-    auto second = NativePayloads::check(open_resources(slot_1, remaining, projection), live);
+    auto second = NativePayloads::check(open_resources(positive_slot_1, remaining, projection), live);
     if (!second || second->streams().size() != 1 || second->remaining().stream_work != 0 ||
         second->resources().images().count(4) != 1) {
         return false;
     }
     second.reset();
     --remaining.stream_work;
-    auto final = open_resources(slot_1, remaining, projection);
+    auto final = open_resources(positive_slot_1, remaining, projection);
     return final && !NativePayloads::check(std::move(final), live);
 }
 

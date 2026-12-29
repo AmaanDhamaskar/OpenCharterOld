@@ -74,7 +74,15 @@ function resourceControl(index) {
       ? shadowedSource(Array(8).fill(`/Font ${fontMap}`), [font])
       : shadowedSource(Array(8).fill("/Font 5 0 R"), [fontMap]);
   }
-  return shadowedSource([""], index === "5" ? ["null", detachedArray] : []);
+  if (index === "5") {
+    return shadowedSource(
+      [""],
+      ["null", detachedArray],
+      "[0 0 20 20]",
+      "[0 0 20 20]",
+    );
+  }
+  return shadowedSource([""]);
 }
 
 try {
