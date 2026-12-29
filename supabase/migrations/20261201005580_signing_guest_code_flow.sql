@@ -206,7 +206,7 @@ language plpgsql
 volatile
 security invoker
 set search_path = pg_catalog, pg_temp
-as $
+as $$
 begin
   if tg_op = 'INSERT' then
     if exists (
@@ -238,7 +238,7 @@ exception
   when others then
     raise exception 'Invalid signing guest code flow' using errcode = '23514';
 end;
-$;
+$$;
 
 create constraint trigger signing_guest_code_admissions_no_pending_commit
   after insert on opencharter_private.signing_guest_code_admissions

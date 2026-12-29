@@ -320,9 +320,9 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat "$migration" || exit 1
     cat supabase/tests/signing_guest_code_flow.sql || exit 1
     cat supabase/tests/isolated/signing_guest_code_flow.sql || exit 1
-  } | sql redemption_commit_fixture >"$work/redemption_commit_fixture.out" 2>&1; then
-    sed -nE 's/^ERROR:  ([0-9A-Z]{5}): .*$/Guest redemption fixture SQLSTATE \1/p;
-      s/^ERROR:  P0001: (Signing invitation claim assertion failed: [A-Za-z0-9 ,_-]+)$/\1/p' \
+  } | sql redemption_commit_fixture -f - >"$work/redemption_commit_fixture.out" 2>&1; then
+    sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Guest redemption fixture input line \1 SQLSTATE \2/p;
+      s/^psql:<stdin>:[0-9]+: ERROR:  P0001: (Signing invitation claim assertion failed: [A-Za-z0-9 ,_-]+)$/\1/p' \
       "$work/redemption_commit_fixture.out" >&2
     fail 'The disposable guest redemption fixture failed.'
   fi
