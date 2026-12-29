@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T175-signing-code-settlement |
 | Base | milestone/M4 |
 | Depends on | T10, T87, T88, T98, T115, T119, T148, T161, T174 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Record relay evidence separately from mailbox verification.
+
+- in_progress — Reserve 05620 to record late and uncertain relay outcomes against the original code dispatch.
