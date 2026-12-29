@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T176-signing-redeem-issuance |
 | Base | milestone/M4 |
 | Depends on | T13, T87, T88, T98, T113, T120, T155, T161, T162, T163, T166, T167, T172 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Carry the checked redemption through one confirmed issuance and private reply.
+
+- in_progress — Use T172 admission through the exact T163 transaction. Release only confirmed code-entry proofs and keep delivery disabled.
