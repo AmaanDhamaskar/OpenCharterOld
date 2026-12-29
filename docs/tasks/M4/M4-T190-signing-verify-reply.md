@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T190-signing-verify-reply |
 | Base | milestone/M4 |
 | Depends on | T113, T120, T155, T166, T167, T176, T189 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #581 at 25b2df7. Hosted run 52566351616 passed. Independent review assigned. Round 2 checks the original transaction and full response against the worker confirmation.
 
 - in_review — APPROVE. Round 2 on PR #581. Round 2 approved. Require original transaction and independently confirmed full result before the verification reply.
+
+- done — PR #581 squash-merged at cf36087. Round 2 approved. Require original transaction and independently confirmed full result before the verification reply.
