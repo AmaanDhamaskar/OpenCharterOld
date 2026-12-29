@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T188-signing-mark-drawing |
 | Base | milestone/M4 |
 | Depends on | T85, T86, T133, T134, T145, T150 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 1a6f5f3. Use an immutable T17 draft binding or authoritative edit revision, preserving round 1 protections with tests.
 
 - in_review — PR #580 at 2bf8bf5. Hosted run 52567018821 passed. Independent review assigned. Round 3 checks immutable T17 drafts, stale input handling and mask cleanup.
+
+- changes_requested — REQUEST_CHANGES. Round 3 on PR #580. The last input read can invalidate the earlier assignment check.
