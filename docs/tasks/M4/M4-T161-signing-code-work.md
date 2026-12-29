@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T161-signing-code-work |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T98, T118, T120, T124, T142, T147, T148, T160 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Bind the initial code receipt and delivery work to the exact authorized invitation and challenge.
 
 - in_progress — Bind immutable first code delivery work to the exact committed invitation dispatch and initial challenge.
+
+- in_review — PR #554 at 462c0a6. Hosted run 52419389772 passed. Independent review assigned. Round 1 checks first code custody, exact invitation dispatch, challenge parent and expiry.
