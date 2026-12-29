@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T164-signing-qpdf-frame |
 | Base | milestone/M4 |
 | Depends on | T94, T99, T131, T138, T139, T146, T149, T157, T158 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #556 at 6ffbf62. Hosted run 52433119424 passed. Independent review assigned. Round 2 checks the alternate input with unchanged PDF layout. Inspector 52433119337 and CMS 52433119362 passed.
 
 - in_review — APPROVE. Hosted run 52433119424 passed. Round 2 approved. Frame and source digest bound before qpdf, including one-byte control on both architectures.
+
+- done — PR #556 squash-merged at 16030f9. Round 2 approved. Frame and source digest bound before qpdf, including one-byte control on both architectures.
