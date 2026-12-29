@@ -111,7 +111,7 @@ for the active request. A confirmed eligible denial replaces all four
 command proofs for the same flow and challenge, retains the original
 tab proof and opens an empty field for another explicit attempt.
 A confirmed success drops every pending proof and retains only the
-new flow selector, tab proof and two session commands in the document's
+original flow selector, fresh tab proof and two fresh session command proofs in the document's
 closure, up to the same local deadline. The browser handles the HttpOnly
 cookies. A late, lost, crossed, malformed or uncertain verification reply
 ends the local flow and offers help requesting a new link. Verification
