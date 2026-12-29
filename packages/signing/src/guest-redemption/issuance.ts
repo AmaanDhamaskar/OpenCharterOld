@@ -157,7 +157,7 @@ export async function issueFirstCode(input: {
   if (performance.now() >= submitBy) deny();
   const target = Object.freeze({
     ...pinned,
-    custodyExpiresAt: Math.min(admissionLimit, beforeIssue + custodyWindow),
+    custodyExpiresAt: Math.min(admissionLimit, row.checkedAt + custodyWindow),
   });
   function requireSubmission() {
     liveNow(target.custodyExpiresAt);

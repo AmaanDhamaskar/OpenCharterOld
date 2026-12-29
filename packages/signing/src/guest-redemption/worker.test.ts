@@ -906,6 +906,24 @@ describe("initial guest redemption admission", () => {
     expect(subject.finish.mock.calls[0]?.[3].aborted).toBe(true);
   });
 
+  it("caps custody from the locked database stamp", async () => {
+    const data = fixture();
+    const { worker, state, checkAuthority } = harness(data);
+    const implementation = checkAuthority.getMockImplementation();
+    if (!implementation) throw new Error("Fixture check missing.");
+    checkAuthority.mockImplementationOnce(async (...params) => {
+      state.now += 17;
+      return implementation(...params);
+    });
+    const handle = worker(data.redeem());
+    const reply = await handle?.complete();
+    if (!reply || reply === "unavailable") {
+      throw new Error("Fixture custody rejected.");
+    }
+    expect(reply.expiresAt).toBe(now + 30_000);
+    handle?.abort();
+  });
+
   it("disposes confirmed code custody independently of the reply", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const data = fixture();

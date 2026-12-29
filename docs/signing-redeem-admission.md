@@ -105,8 +105,9 @@ same cookie-free unavailable response. Keep the existing pending cookie.
 
 The worker retains the code at most once after confirmed commit, in the
 private custody slot for the exact operation, challenge, original worker
-and owner. The exclusive custody deadline is at most 30 seconds and is also
-bounded by the original admission and challenge deadlines. Cancellation,
+and owner. The exclusive custody deadline is at most 30 seconds from the
+locked prepare timestamp and is also bounded by the original admission and
+challenge deadlines. Cancellation,
 failure, uncertainty, timeout or explicit disposal drops the reference.
 Drain active handles before rotation or shutdown. Strings and adapter-owned
 copies require reference disposal in their own components.

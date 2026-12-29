@@ -104,7 +104,6 @@ export const preparedFirstCode = closed({
 });
 
 type PendingStart = z.output<typeof pendingStart>;
-type PreparedFirstCode = Readonly<z.output<typeof preparedFirstCode>>;
 type InitialScope = Extract<GuestCredentialScope, { attemptId: null }>;
 
 export type PrepareArguments = Readonly<{
