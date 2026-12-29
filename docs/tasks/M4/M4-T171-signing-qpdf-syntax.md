@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T171-signing-qpdf-syntax |
 | Base | milestone/M4 |
 | Depends on | T60, T61, T75, T131, T164, T165, T169, T170 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Finish native syntax qualification and document coverage before release integration.
+
+- in_progress — Compare native content parsing and warnings against the established synthetic baseline on both targets.
