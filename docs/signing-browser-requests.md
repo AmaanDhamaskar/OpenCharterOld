@@ -214,6 +214,71 @@ replacement uses fresh verification.
 [Fetch Metadata](https://www.w3.org/TR/fetch-metadata/) ·
 [HTTP cookie scope and attributes](https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html)
 
+### Private pending-command handoff
+
+Call the broker boundary's `readGuestCommand` once with the authenticated ingress
+observation and the trusted clock. Use the observation's original method, path, effective
+authority, redirect status and arrays of header occurrences. Include the complete,
+uncompressed body as an exact `Uint8Array` view. The adapter must count and finish
+reading the message and reject broken framing, truncation, surplus bytes and compression
+before handing it off. Preserve any original `Content-Length` as one field and require
+its exact canonical decimal spelling to agree with the byte count. A correctly framed
+request can omit it. Supply one exact `Content-Type: application/json` field for every
+command. Reject `Content-Encoding` on these routes. Start accepts the existing
+single-field layout, including JSON whitespace, up to 64 bytes. The other commands
+have the 64 KiB metadata ceiling as well as their field bounds. Copy the observed
+bytes and decode strict UTF-8. The parser rejects a byte order mark.
+
+Use compact JSON and the field order shown below for the five pending commands.
+Write each field once with its literal spelling. Use unescaped ASCII strings,
+literal `null` where specified and plain decimal for the continuation sequence.
+
+- Redeem sends `flowId`, then `invitation` with the opaque canonical T13 `gi1`.
+- Verify sends `flowId`, `challengeId`, then `code` as eight digits in a string.
+- Resend sends `flowId`, then the exact current `challengeId`.
+- Continue sends `flowId`, `sourceChallengeId`, then `sequence`. The source is
+  `null` for a lost redemption reply or the exact pre-resend challenge UUID for a
+  lost resend reply. The sequence is a JSON integer from 1 to 4,294,967,295 inclusive.
+- Pending logout sends `flowId`, then `challengeId` with `null` before redemption
+  or the exact current challenge UUID at code entry.
+
+Use lowercase UUIDv4 flow selectors and lowercase canonical challenge UUIDs. The
+command body has no company, purpose, mailbox, operation identifier or authority fields.
+The broker checks the invitation's wire spelling. The worker alone authenticates its
+claims and derives the private scope.
+
+Preserve split `Cookie` fields as separate occurrences. Allow at most eight fields,
+8,192 total value bytes and 16 distinct guest flow selectors per request. Reject
+duplicate guest credential names across all occurrences. For each pending credential
+the name suffix and embedded `gb1` selector must agree. The five pending commands
+require a pending cookie named for the body selector and reject a session cookie
+for that selector. A successful verification can leave both cookie types in the
+browser jar for a single flow. A well-formed pending and session pair for an
+unselected flow counts as one flow and is discarded with every other unselected
+cookie. Start allows well-formed pairs within the same cookie bounds and sends no
+cookie onward.
+
+A successful start yields a frozen record with `command`, `origin` and `family` for
+worker start. The other records carry the normalized `command` from the fixed route and
+its frozen T155 `request` containing exactly `origin`, `flowId`, `challengeId`,
+`cookie`, `tab` and `proof`. The tab and command proofs retain their original
+header values. The request's challenge selector is null for redeem and initial logout.
+For continue it is the original source selector, and the record carries `sequence`
+separately. Only redeem adds `invitation` and only verify adds `code` to the record.
+Forward the record once on the authenticated private hop and retain it only for
+the in-flight request. The worker passes the admitted route and exact proof request
+to T155 with independently obtained state and checks T13, the live T88 locks and
+the committed correlation and sequence rules before effects or release.
+
+A failed check returns the same unavailable result, with no header, body, selector
+or proof echoes. Send the generic response below. Keep request and proof values out
+of caches, logs, persistent state and diagnostic payloads. Continue to use T154's
+configuration for the broker and reserve the existing T155 key for the worker. No
+additional configuration, dependency or licence applies. The session-stage logout
+and other verified guest commands need their own authorized request and cookie
+boundary. Qualify the ingress adapter, mTLS dispatch and isolated HTTPS browser,
+database and mailbox journeys before enabling the lane.
+
 ## Authority, issuance and replay
 
 A browser binding is a distinct pre-verification credential with its own verifier. Use

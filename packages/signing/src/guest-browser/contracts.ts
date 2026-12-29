@@ -60,3 +60,11 @@ export const encodedSecret = z
       bytes.length === secretBytes && bytes.toString("base64url") === value
     );
   });
+
+export const uuid = z
+  .string()
+  .length(36)
+  .regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+export const flowId = uuid.regex(
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-/,
+);

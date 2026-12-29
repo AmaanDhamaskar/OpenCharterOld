@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { types } from "node:util";
+import { TextDecoder, types } from "node:util";
 import { z } from "zod";
+import { fixedByteViewSchema } from "../byte-views.ts";
 import {
   closed,
   encodedSecret,
@@ -9,6 +10,8 @@ import {
   maxOriginLength,
 } from "./contracts.ts";
 import { loadGuestLandingProofs } from "./landing-proof.ts";
+import { makePendingCommand, readPendingBody } from "./pending-command.ts";
+import { cookieFields, selectPendingCookie } from "./pending-cookie.ts";
 
 const commandByPath = {
   "/signing/guest/start": "start",
@@ -43,7 +46,7 @@ function singleHeader<Schema extends z.ZodType>(schema: Schema) {
   }, schema);
 }
 
-const headers = closed({
+const gateHeaders = {
   host: singleHeader(z.string().max(maxOriginLength)).optional(),
   origin: singleHeader(z.string().max(maxOriginLength)),
   "sec-fetch-site": singleHeader(z.literal("same-origin")).optional(),
@@ -56,15 +59,56 @@ const headers = closed({
   "content-type": singleHeader(z.string().max(64)).optional(),
   "x-opencharter-csrf": singleHeader(z.string().max(132)),
   "x-opencharter-guest-tab": singleHeader(z.string().length(47)).optional(),
-});
-const observation = closed({
+};
+const requestMetadata = {
   method: z.literal("POST"),
   authority: z.string().max(maxOriginLength),
   path: z.enum(Object.keys(commandByPath) as CommandPath[]),
   redirected: z.literal(false),
-  headers,
-  rawStartBody: z.string().max(64).optional(),
+};
+const maxStartBytes = 64;
+const maxBodyBytes = 64 * 1024;
+
+const observation = closed({
+  ...requestMetadata,
+  headers: closed(gateHeaders),
+  rawStartBody: z.string().max(maxStartBytes).optional(),
 });
+const commandObservation = closed({
+  ...requestMetadata,
+  headers: closed({
+    ...gateHeaders,
+    "content-type": singleHeader(z.literal("application/json")),
+    "content-length": singleHeader(z.string().max(5)).optional(),
+    cookie: cookieFields.optional(),
+  }),
+  body: z.custom<Uint8Array>(types.isUint8Array),
+});
+
+function readBody(
+  input: Uint8Array,
+  maxBytes: number,
+  contentLength: string | undefined,
+) {
+  try {
+    const view = fixedByteViewSchema.parse(input);
+    if (
+      types.isSharedArrayBuffer(view.buffer) ||
+      view.byteLength === 0 ||
+      view.byteLength > maxBytes ||
+      (contentLength !== undefined && contentLength !== String(view.byteLength))
+    ) {
+      return undefined;
+    }
+
+    // Copy only the observed view. Preserve a BOM so the wire grammar rejects it.
+    const bytes = new Uint8Array(view);
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    return decoder.decode(bytes);
+  } catch {
+    return undefined;
+  }
+}
 
 // Restrict start to its one JSON field before a parser can collapse duplicates.
 const startBody =
@@ -81,14 +125,10 @@ function hasProofSpelling(value: string | undefined, prefix: string) {
 export function loadGuestBrowserBoundary(config: unknown) {
   const proofs = loadGuestLandingProofs(config);
 
-  /** Call only with an observation from the authenticated ingress adapter. */
-  function admitGuestCommand(
-    input: unknown,
+  function checkAdmission(
+    request: z.output<typeof observation>,
     now: unknown,
   ): Admission | undefined {
-    const parsed = observation.safeParse(input);
-    if (!parsed.success) return undefined;
-    const request = parsed.data;
     const observed = request.headers;
     if (
       request.authority !== proofs.authority ||
@@ -137,5 +177,59 @@ export function loadGuestBrowserBoundary(config: unknown) {
     return { command };
   }
 
-  return { issueLandingProof: proofs.issue, admitGuestCommand };
+  /** Classify an observation from the authenticated ingress adapter. */
+  function admitGuestCommand(input: unknown, now: unknown) {
+    const parsed = observation.safeParse(input);
+    if (parsed.success) return checkAdmission(parsed.data, now);
+  }
+
+  /** Build the private dispatch input from one complete authenticated observation. */
+  function readGuestCommand(input: unknown, now: unknown) {
+    const parsed = commandObservation.safeParse(input);
+    if (!parsed.success) return undefined;
+
+    const { body, headers, path, ...metadata } = parsed.data;
+    const starting = commandByPath[path] === "start";
+    const raw = readBody(
+      body,
+      starting ? maxStartBytes : maxBodyBytes,
+      headers["content-length"],
+    );
+    if (raw === undefined) return undefined;
+
+    const admission = checkAdmission(
+      { ...metadata, path, headers, rawStartBody: starting ? raw : undefined },
+      now,
+    );
+    if (!admission) return undefined;
+
+    const fields = headers.cookie ?? [];
+    const { command } = admission;
+    if (command === "start") {
+      if (!selectPendingCookie(fields)) return undefined;
+      return Object.freeze({
+        command,
+        origin: headers.origin,
+        family: admission.family,
+      });
+    }
+
+    const pending = readPendingBody(command, raw);
+    if (!pending) return undefined;
+    const cookie = selectPendingCookie(fields, pending.flowId)?.cookie;
+    const tab = headers["x-opencharter-guest-tab"];
+    if (cookie === undefined || tab === undefined) return undefined;
+
+    return makePendingCommand(
+      pending,
+      { origin: headers.origin, tab, proof: headers["x-opencharter-csrf"] },
+      cookie,
+    );
+  }
+
+  return {
+    issueLandingProof: proofs.issue,
+    admitGuestCommand,
+    readGuestCommand,
+  };
 }
