@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 83a59ed. Prove original payloads remain unchanged through the handoff including shadowed images. Bound the checks and cover same-length replacements.
 
 - in_review — PR #566 at 5e212d6. Hosted run 52483372161 passed. Independent review assigned. Round 2 verifies raw payload agreement after native helper access. Inspector 52483372200 passed on retry, CMS 52483372179 passed.
+
+- in_review — APPROVE. Round 2 on PR #566. Round 2 approved. Repeated native contents match actual stream bytes after helper use. Both architectures rejected same-length replacement.
