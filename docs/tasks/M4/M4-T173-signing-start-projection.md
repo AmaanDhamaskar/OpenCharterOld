@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T173-signing-start-projection |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T120, T155, T156, T162, T163, T172 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Resolve the unassigned proof hint before T162 locks the authorized scope.
 
 - todo — Keep the hint documentation with T156 pending storage, separate from T176 issue and response handling.
+
+- in_progress — Migration 05600 assigned. Supply exactly the pending T156 projection for the T172 worker before any invitation lookup.
