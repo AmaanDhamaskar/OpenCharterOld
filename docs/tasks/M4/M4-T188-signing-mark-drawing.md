@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T188-signing-mark-drawing |
 | Base | milestone/M4 |
 | Depends on | T85, T86, T133, T134, T145, T150 |
@@ -64,3 +64,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 3 on PR #580. The last input read can invalidate the earlier assignment check.
 
 - changes_requested — Rewrite assigned at 2bf8bf5 after two fixes. Bind marks to one immutable, revocable drawing job on PR #580. I reread the diff and confirmed that any ordering of mutable property reads leaves an earlier check vulnerable to a later callback. Replace that input contract while preserving the existing scope and review record. A fresh reviewer must approve the complete change before merge.
+
+- in_review — PR #580 at 81a6263. Hosted run 52576245651 passed. Independent review assigned. Round 4 reviews the rewritten job contract and release checks.
