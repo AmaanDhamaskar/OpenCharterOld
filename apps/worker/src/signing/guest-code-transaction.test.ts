@@ -83,16 +83,32 @@ const probe = simpleQuery(
     "  pg_catalog.pg_is_in_recovery(),",
     "  (SELECT rolcanlogin AND NOT (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolreplication)",
     "   FROM pg_catalog.pg_roles WHERE rolname OPERATOR(pg_catalog.=) current_user),",
-    Object.keys(profileSettings)
-      .map((name) => "  pg_catalog.current_setting('" + name + "', true)")
-      .join(",\n"),
+    ...Object.keys(profileSettings).map(
+      (name) => "  pg_catalog.current_setting('" + name + "', true),",
+    ),
+    "  pg_catalog.current_setting('plpgsql.print_strict_params', true)",
     ")::pg_catalog.text AS profile",
   ].join("\n"),
 );
-const authentication = [
-  frame("R", int32(0)),
-  frame("K", int32(backendPid), int32(0)),
-];
+const authentication = frame("R", int32(0));
+const backendKey = frame("K", int32(backendPid), int32(0));
+const startupStatuses = Object.entries({
+  application_name: "fixture",
+  client_encoding: "UTF8",
+  DateStyle: "ISO, MDY",
+  default_transaction_read_only: "off",
+  in_hot_standby: "off",
+  integer_datetimes: "on",
+  IntervalStyle: "postgres",
+  is_superuser: "off",
+  scram_iterations: "4096",
+  server_encoding: "UTF8",
+  server_version: "17.12",
+  session_authorization: "fixture",
+  standard_conforming_strings: "on",
+  TimeZone: "UTC",
+}).map(([name, value]) => frame("S", cString(name), cString(value)));
+const startupReply = [authentication, ...startupStatuses, backendKey];
 
 function qualification(now = Date.now()): SyntheticGuestQualification {
   return {
@@ -107,9 +123,13 @@ function qualification(now = Date.now()): SyntheticGuestQualification {
   };
 }
 
+function withStrictParams(value: unknown, baseValues = profileValues) {
+  return [...Object.values(baseValues), value];
+}
+
 function profileReply(
   state: "I" | "T",
-  values: unknown = Object.values(profileValues),
+  values: unknown = withStrictParams("off"),
 ) {
   return [
     ...projectedText(JSON.stringify(values), "profile"),
@@ -165,9 +185,12 @@ function startFlow(
     timeoutMs?: number;
     signal?: AbortSignal;
     evidence?: SyntheticGuestQualification;
+    strictParams?: "off" | null;
   } = {},
 ) {
   const wire = createSyntheticGuestTransport();
+  const { strictParams = "off" } = options;
+  const sessionValues = withStrictParams(strictParams);
   const now = Date.now();
   const expected = {
     scope,
@@ -238,17 +261,17 @@ function startFlow(
     done,
     async checkingStartup() {
       await setImmediate();
-      await replyThen([...authentication, ready("I")], [probe]);
+      await replyThen([...startupReply, ready("I")], [probe]);
     },
     async checkingTransaction() {
       await this.checkingStartup();
-      await replyThen(profileReply("I"), [simpleQuery(begin)]);
+      await replyThen(profileReply("I", sessionValues), [simpleQuery(begin)]);
       await replyThen([command("BEGIN"), ready("T")], [probe]);
     },
     async preparing() {
       await this.checkingTransaction();
       await replyThen(
-        profileReply("T"),
+        profileReply("T", sessionValues),
         expectedBind(prepare, { ...expected, operationId }),
       );
     },
@@ -310,6 +333,11 @@ describe("private signing session admission", () => {
     ["missing installed build evidence", { installedBuild: undefined }],
     ["missing diagnostic evidence", { diagnostics: undefined }],
     ["wrong evidence kind", { kind: "production" }],
+    ["malformed target", { target: null }],
+    ["extra evidence field", { extra: "synthetic" }],
+    ["extra target key", { target: { ...syntheticGuestTarget, extra: true } }],
+    ["non-numeric time", { issuedAt: "1" }],
+    ["fractional time", { issuedAt: 1.5 }],
     ...wrongTargets,
   ];
 
@@ -333,15 +361,67 @@ describe("private signing session admission", () => {
   });
 
   it.each([
-    ["missing", [authentication[0]]],
-    ["duplicate", [...authentication, authentication[1]]],
-    ["invalid", [authentication[0], frame("K", int32(0), int32(0))]],
+    ["missing", [authentication, ...startupStatuses]],
+    ["duplicate", [...startupReply, backendKey]],
+    [
+      "invalid",
+      [authentication, ...startupStatuses, frame("K", int32(0), int32(0))],
+    ],
   ] as const)("refuses %s startup backend identity", async (_, frames) => {
     const flow = startFlow();
     await setImmediate();
     flow.wire.reply(...frames, ready("I"));
     await redactedResult(flow, { status: "refused" });
     expect(flow.compared()).toBe(0);
+  });
+
+  const startupFailures: [string, Buffer[]][] = [
+    ["no statuses", [authentication, backendKey]],
+    ["before authentication", [...startupStatuses, authentication, backendKey]],
+    ["after backend key", [authentication, backendKey, ...startupStatuses]],
+    [
+      "extra statuses",
+      [authentication, ...startupStatuses, ...startupStatuses, backendKey],
+    ],
+    [
+      "missing parameter value",
+      [authentication, frame("S", cString("TimeZone")), backendKey],
+    ],
+    [
+      "trailing parameter bytes",
+      [
+        authentication,
+        frame("S", cString("TimeZone"), cString("UTC"), cString("extra")),
+        backendKey,
+      ],
+    ],
+    [
+      "oversized parameter",
+      [
+        authentication,
+        frame("S", cString("application_name"), cString("A".repeat(512))),
+        backendKey,
+      ],
+    ],
+    ["notice", [...startupReply, diagnostic("N", "00000")]],
+  ];
+
+  it.each(startupFailures)("refuses startup with %s", async (_, frames) => {
+    const flow = startFlow();
+    await setImmediate();
+    flow.wire.reply(...frames, ready("I"));
+    await redactedResult(flow, { status: "refused" });
+    expect(flow.compared()).toBe(0);
+  });
+
+  it("admits qualified sessions with an unloaded GUC", async () => {
+    const flow = startFlow({ strictParams: null });
+    await flow.committing();
+    flow.wire.reply(command("COMMIT"), ready("I"));
+    await redactedResult(flow, {
+      status: "committed",
+      outcome: "metered_denial",
+    });
   });
 
   describe.each(["I", "T"] as const)("with ReadyForQuery %s", (state) => {
@@ -367,7 +447,7 @@ describe("private signing session admission", () => {
       async (key, expected) => {
         for (const replacement of [null, changed(expected)]) {
           const flow = await checking();
-          const values = Object.values({
+          const values = withStrictParams("off", {
             ...profileValues,
             [key]: replacement,
           });
@@ -375,6 +455,38 @@ describe("private signing session admission", () => {
         }
       },
     );
+
+    it.each(["on", "", "OFF", false, 0])(
+      "rejects observable strict-parameter status %j before a private bind",
+      async (value) => {
+        const flow = await checking();
+        await rejectProfile(flow, profileReply(state, withStrictParams(value)));
+      },
+    );
+
+    it("rejects trailing profile row bytes", async () => {
+      const flow = await checking();
+      const [description, data, tag, ready] = profileReply(state);
+      await rejectProfile(flow, [
+        description,
+        frame("D", data.subarray(5), Buffer.from([0])),
+        tag,
+        ready,
+      ]);
+    });
+
+    it("rejects a field longer than its profile packet", async () => {
+      const flow = await checking();
+      // Fill a power-of-two parser buffer so a separate DataRow read can
+      // return the valid JSON text even with an oversized declared field.
+      const text = JSON.stringify(withStrictParams("off")).padEnd(501);
+      const [description] = projectedText(text, "profile");
+      flow.wire.reply(description);
+      flow.wire.reply(
+        frame("D", int16(1), int32(text.length + 1), Buffer.from(text)),
+      );
+      await rejectProfile(flow, [command("SELECT 1"), ready(state)]);
+    });
 
     it.each([
       "omitted field",
@@ -388,7 +500,7 @@ describe("private signing session admission", () => {
       "setting inaccessible",
     ])("rejects %s without reporting wire data", async (condition) => {
       const flow = await checking();
-      const values = Object.values(profileValues);
+      const values = withStrictParams("off");
       const projection = profileReply(state);
       const [description, data] = projection;
       let response: Buffer[];
@@ -639,7 +751,7 @@ describe("private guest code transaction", () => {
   it("refuses an invalid startup status before any bind", async () => {
     const flow = startFlow();
     await setImmediate();
-    flow.wire.reply(...authentication, ready("T"));
+    flow.wire.reply(...startupReply, ready("T"));
     await redactedResult(flow, { status: "refused" });
   });
 

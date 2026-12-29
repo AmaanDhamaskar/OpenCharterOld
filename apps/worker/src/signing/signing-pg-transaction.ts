@@ -27,6 +27,8 @@ type WireMessage = {
   status?: string;
   fields?: unknown[];
   processID?: number;
+  parameterName?: string;
+  parameterValue?: string;
 };
 
 type Exchange = {
@@ -35,6 +37,7 @@ type Exchange = {
   backendPid?: number;
   sawNotice?: boolean;
   projectionReceivedAt?: number;
+  profileFrames?: ReturnType<typeof observeProfileFrames>;
   ready: () => void;
 };
 
@@ -54,7 +57,91 @@ export type SyntheticGuestConnection = Readonly<{
 }>;
 
 const availableTransports = new WeakMap<SyntheticGuestTransport, PgFixture>();
-const maxMessages = 7;
+const maxStartupStatuses = 16;
+const maxParameterStatusBytes = 512;
+// Leave one slot beyond the longest accepted exchange to detect extra packets.
+const maxMessages = maxStartupStatuses + 4;
+
+function validStartup(sequence: string[]): boolean {
+  const statuses = sequence.slice(1, -2);
+  return (
+    sequence[0] === "authenticationOk" &&
+    sequence.at(-2) === "backendKeyData" &&
+    sequence.at(-1) === "readyForQuery" &&
+    statuses.length > 0 &&
+    statuses.length <= maxStartupStatuses &&
+    statuses.every((name) => name === "parameterStatus")
+  );
+}
+
+function validParameterStatus(message: WireMessage): boolean {
+  const { length, parameterName, parameterValue } = message;
+  return (
+    length <= maxParameterStatusBytes &&
+    typeof parameterName === "string" &&
+    parameterName.length > 0 &&
+    typeof parameterValue === "string" &&
+    length ===
+      6 + Buffer.byteLength(parameterName) + Buffer.byteLength(parameterValue)
+  );
+}
+
+function observeProfileFrames() {
+  const packetHeaderBytes = 5;
+  const dataRowHeaderBytes = 11;
+  const dataRowCode = 0x44;
+  const header = Buffer.alloc(dataRowHeaderBytes);
+  let filled = 0;
+  let payload = 0;
+  let invalid = false;
+
+  return {
+    read(bytes: Buffer) {
+      let offset = 0;
+      while (!invalid && offset < bytes.length) {
+        if (payload > 0) {
+          const skipped = Math.min(payload, bytes.length - offset);
+          payload -= skipped;
+          offset += skipped;
+          continue;
+        }
+
+        const target =
+          filled >= packetHeaderBytes && header[0] === dataRowCode
+            ? dataRowHeaderBytes
+            : packetHeaderBytes;
+        const copied = bytes.copy(
+          header,
+          filled,
+          offset,
+          offset + target - filled,
+        );
+        filled += copied;
+        offset += copied;
+        if (filled < target) continue;
+
+        const length = header.readUInt32BE(1);
+        if (length < 4) {
+          invalid = true;
+        } else if (header[0] !== dataRowCode) {
+          payload = length - 4;
+          filled = 0;
+        } else if (length < 10) {
+          invalid = true;
+        } else if (filled === dataRowHeaderBytes) {
+          // The driver's parser does not check that the declared field
+          // occupies the whole DataRow packet. Compare the wire lengths
+          // before trusting the driver's decoded text.
+          payload = length - 10;
+          invalid =
+            header.readInt16BE(5) !== 1 || header.readInt32BE(7) !== payload;
+          filled = 0;
+        }
+      }
+    },
+    complete: () => !invalid && filled === 0 && payload === 0,
+  };
+}
 
 function closeTransport(stream: PgFixture) {
   try {
@@ -160,6 +247,9 @@ export function openSyntheticGuestConnection(
     client.on("end", lost);
     client.on("notice", () => {});
     transport.on("close", lost);
+    transport.on("data", (bytes: Buffer) =>
+      exchange?.profileFrames?.read(bytes),
+    );
 
     // The pinned driver truncates command tags when deriving Result.command.
     // Observe full parsed tags and count protocol messages before the driver
@@ -193,6 +283,8 @@ export function openSyntheticGuestConnection(
       if (exchange.sequence.length < maxMessages) {
         const malformed =
           (message.name === "authenticationOk" && message.length !== 8) ||
+          (message.name === "parameterStatus" &&
+            !validParameterStatus(message)) ||
           (message.name === "dataRow" && message.fields?.length !== 1);
         exchange.sequence.push(malformed ? "invalid" : message.name);
       }
@@ -261,12 +353,18 @@ export function openSyntheticGuestConnection(
       deadline: number,
       signal: AbortSignal | undefined,
       start: () => Promise<T>,
-      dispatchDeadline = deadline,
+      {
+        dispatchDeadline = deadline,
+        profileFrames,
+      }: {
+        dispatchDeadline?: number;
+        profileFrames?: ReturnType<typeof observeProfileFrames>;
+      } = {},
     ) {
       const sequence: string[] = [];
       const finished = await until(deadline, signal, async () => {
         const ready = new Promise<void>((resolve) => {
-          exchange = { sequence, ready: resolve };
+          exchange = { sequence, ready: resolve, profileFrames };
         });
         if (
           signal?.aborted ||
@@ -294,7 +392,7 @@ export function openSyntheticGuestConnection(
       });
       exchange = undefined;
       return synchronized && !unusable && finished
-        ? { ...finished, sequence: sequence.join(" ") }
+        ? { ...finished, sequence }
         : undefined;
     }
 
@@ -317,10 +415,12 @@ export function openSyntheticGuestConnection(
         rowMode: "array" as const,
         types: { getTypeParser: () => (value: string) => value },
       };
+      const profileFrames = observeProfileFrames();
       const checked = await observe(
         Math.min(deadline, qualificationDeadline),
         signal,
         () => client.query<unknown[]>(query),
+        { profileFrames },
       );
       const result = checked?.value;
       const row = result?.rows[0];
@@ -328,8 +428,9 @@ export function openSyntheticGuestConnection(
       return (
         qualificationCurrent() &&
         checked?.sawNotice !== true &&
-        checked?.sequence ===
+        checked?.sequence.join(" ") ===
           "rowDescription dataRow commandComplete readyForQuery" &&
+        profileFrames.complete() &&
         checked.tag === "SELECT 1" &&
         result?.command === "SELECT" &&
         objectId === null &&
@@ -351,7 +452,7 @@ export function openSyntheticGuestConnection(
       if (
         startup?.value === undefined ||
         startup.sawNotice ||
-        startup.sequence !== "authenticationOk backendKeyData readyForQuery" ||
+        !validStartup(startup.sequence) ||
         startup.backendPid === undefined ||
         !(await checkProfile("I", startup.backendPid, deadline, signal))
       ) {
@@ -410,7 +511,7 @@ export function openSyntheticGuestConnection(
           onDispatch?.();
           return client.query<unknown[], [Buffer]>(query);
         },
-        dispatchDeadline,
+        { dispatchDeadline },
       );
       const result = completed?.value;
       const objectId: unknown = result?.oid;
@@ -421,7 +522,7 @@ export function openSyntheticGuestConnection(
       if (extended) {
         const row = result.rows[0];
         if (
-          completed.sequence ===
+          completed.sequence.join(" ") ===
             "parseComplete bindComplete rowDescription dataRow commandComplete readyForQuery" &&
           completed.tag === "SELECT 1" &&
           result.command === "SELECT" &&
@@ -441,7 +542,7 @@ export function openSyntheticGuestConnection(
       const expected = command.toUpperCase();
       const tag = completed.tag;
       if (
-        completed.sequence === "commandComplete readyForQuery" &&
+        completed.sequence.join(" ") === "commandComplete readyForQuery" &&
         (tag === expected || (command === "commit" && tag === "ROLLBACK")) &&
         tag === result.command &&
         result.rowCount === null &&

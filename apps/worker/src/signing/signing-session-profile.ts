@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 // Only public, fixed settings are read. Keep the result order part of the
 // profile contract, and use the same probe outside and inside the transaction.
 const settings = {
@@ -37,12 +39,9 @@ export const signingSessionProbe = [
   "  (SELECT rolcanlogin AND NOT (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolreplication)",
   "   FROM pg_catalog.pg_roles WHERE rolname OPERATOR(pg_catalog.=) current_user),",
   ...Object.keys(settings).map(
-    (name, index, names) =>
-      "  pg_catalog.current_setting('" +
-      name +
-      "', true)" +
-      (index < names.length - 1 ? "," : ""),
+    (name) => "  pg_catalog.current_setting('" + name + "', true),",
   ),
+  "  pg_catalog.current_setting('plpgsql.print_strict_params', true)",
   ")::pg_catalog.text AS profile",
 ].join("\n");
 
@@ -55,42 +54,58 @@ export const syntheticGuestTarget = Object.freeze({
   login: "fixture",
   role: "fixture",
   build: "synthetic-pg17.12",
-  configuration: "synthetic-t87-v1",
+  configuration: "synthetic-t87-v2",
   workload: "guest-code",
 });
 
-export type SyntheticGuestQualification = Readonly<{
-  kind: "synthetic";
-  target: typeof syntheticGuestTarget;
-  transport: "verified-direct-primary-host-and-ca";
-  access: "verified-signing-acls-and-rls";
-  installedBuild: "verified-build-and-platform";
-  diagnostics: "verified-sinks-and-restricted-settings";
-  issuedAt: number;
-  expiresAt: number;
-}>;
+const qualificationSchema = z.strictObject({
+  kind: z.literal("synthetic"),
+  target: z.strictObject({
+    host: z.literal(syntheticGuestTarget.host),
+    port: z.literal(syntheticGuestTarget.port),
+    database: z.literal(syntheticGuestTarget.database),
+    login: z.literal(syntheticGuestTarget.login),
+    role: z.literal(syntheticGuestTarget.role),
+    build: z.literal(syntheticGuestTarget.build),
+    configuration: z.literal(syntheticGuestTarget.configuration),
+    workload: z.literal(syntheticGuestTarget.workload),
+  }),
+  transport: z.literal("verified-direct-primary-host-and-ca"),
+  access: z.literal("verified-signing-acls-and-rls"),
+  installedBuild: z.literal("verified-build-and-platform"),
+  diagnostics: z.literal("verified-sinks-and-restricted-settings"),
+  issuedAt: z.int().nonnegative(),
+  expiresAt: z.int().nonnegative(),
+});
+
+export type SyntheticGuestQualification = Readonly<
+  z.infer<typeof qualificationSchema>
+>;
+
+const profileTextSchema = z.string().max(1_024);
+const profileSchema = z.tuple([
+  z.int().positive(),
+  z.string(),
+  z.string(),
+  z.string(),
+  z.boolean(),
+  z.boolean(),
+  ...Object.keys(settings).map(() => z.string()),
+  // An unregistered GUC is covered by independent qualification evidence.
+  z.literal("off").nullable(),
+]);
 
 const maxQualificationMs = 60_000;
-const maxProfileChars = 1_024;
 
 export function qualificationExpiry(
-  evidence: SyntheticGuestQualification,
+  evidence: unknown,
   now: number,
 ): number | undefined {
-  const { issuedAt, expiresAt, target } = evidence;
+  const qualification = qualificationSchema.safeParse(evidence);
+  if (!qualification.success) return undefined;
+
+  const { issuedAt, expiresAt } = qualification.data;
   if (
-    evidence.kind !== "synthetic" ||
-    !target ||
-    !Object.entries(syntheticGuestTarget).every(
-      ([key, value]) => target[key as keyof typeof target] === value,
-    ) ||
-    evidence.transport !== "verified-direct-primary-host-and-ca" ||
-    evidence.access !== "verified-signing-acls-and-rls" ||
-    evidence.installedBuild !== "verified-build-and-platform" ||
-    evidence.diagnostics !== "verified-sinks-and-restricted-settings" ||
-    !Number.isSafeInteger(issuedAt) ||
-    !Number.isSafeInteger(expiresAt) ||
-    issuedAt < 0 ||
     issuedAt > now ||
     expiresAt <= now ||
     expiresAt - issuedAt > maxQualificationMs
@@ -104,7 +119,8 @@ export function matchesSigningSession(
   text: unknown,
   backendPid: number,
 ): boolean {
-  if (typeof text !== "string" || text.length > maxProfileChars) return false;
+  const checked = profileTextSchema.safeParse(text);
+  if (!checked.success) return false;
 
   const expected = [
     backendPid,
@@ -116,11 +132,11 @@ export function matchesSigningSession(
     ...Object.values(settings),
   ];
   try {
-    const observed: unknown = JSON.parse(text);
+    const decoded: unknown = JSON.parse(checked.data);
+    const observed = profileSchema.safeParse(decoded);
     return (
-      Array.isArray(observed) &&
-      observed.length === expected.length &&
-      expected.every((value, index) => observed[index] === value)
+      observed.success &&
+      expected.every((value, index) => observed.data[index] === value)
     );
   } catch {
     return false;
