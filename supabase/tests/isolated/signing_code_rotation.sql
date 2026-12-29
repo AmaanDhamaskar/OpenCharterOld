@@ -1,0 +1,263 @@
+-- These tests reuse the two actual committed T163 controls.
+create function pg_temp.code_rotation_prepare(a jsonb, p_hint jsonb, p_command text, p_operation uuid, p_sequence bigint)
+returns jsonb language sql volatile as $$
+  select opencharter_private.prepare_signing_code_entry_transition(
+    (a->>'company')::uuid, a->>'origin', (a->>'proofKeyGeneration')::bigint, (a->>'flow')::uuid,
+    (a->>'keyVersion')::bigint, (a->>'principal')::uuid, a->>'purpose', p_command,
+    case when p_command <> 'continue' then (a->>'challenge')::uuid end,
+    coalesce((a->>'liveUntil')::bigint, 9007199254740991), p_hint, p_operation, p_sequence
+  );
+$$;
+
+create function pg_temp.code_rotation_finish(
+  a jsonb, p_hint jsonb, p_command text, p_operation uuid, p_sequence bigint, p_verdict jsonb, p_durable jsonb
+)
+returns jsonb language sql volatile as $$
+  select opencharter_private.finish_signing_code_entry_transition(
+    (a->>'company')::uuid, a->>'origin', (a->>'proofKeyGeneration')::bigint, (a->>'flow')::uuid,
+    (a->>'keyVersion')::bigint, (a->>'principal')::uuid, a->>'purpose', p_command,
+    case when p_command <> 'continue' then (a->>'challenge')::uuid end,
+    coalesce((a->>'liveUntil')::bigint, 9007199254740991), p_hint, p_operation, p_sequence, p_verdict, p_durable
+  );
+$$;
+
+create function pg_temp.code_rotation_candidate(p_locked jsonb, p_seed text)
+returns jsonb language sql immutable as $$
+  select jsonb_build_object('current', jsonb_build_object(
+    'context', (p_locked #> '{entry,current,context}') || jsonb_build_object(
+      'issuedAt', p_locked->'checkedAt',
+      'generation', (p_locked #>> '{entry,current,context,generation}')::bigint + 1),
+    'verify', rpad(p_seed || '-verify-', 43, 'A'),
+    'resend', rpad(p_seed || '-resend-', 43, 'A'),
+    'continue', rpad(p_seed || '-continue-', 43, 'A'),
+    'logout', rpad(p_seed || '-logout-', 43, 'A')
+  ));
+$$;
+
+create function pg_temp.code_rotation_retire_invalid(a jsonb)
+returns void language sql volatile as $$
+  select opencharter_private.retire_invalidated_signing_code_source(
+    (a->>'company')::uuid, (a->>'flow')::uuid, (a->>'challenge')::uuid, (a->>'operation')::uuid,
+    (a->>'command')::uuid, (a->>'principal')::uuid);
+$$;
+
+begin;
+do $rotation_access$
+declare
+  home uuid;
+  away uuid;
+  home_flow uuid;
+  away_flow uuid;
+  actor uuid;
+  role_name text;
+  affected integer;
+  insert_probe text;
+  relation constant text := 'opencharter_private.signing_code_entry_current';
+begin
+  select (f.args->>'company')::uuid, (f.args->>'flow')::uuid into strict home, home_flow
+  from pg_temp.code_entry_fixture as f where f.name = 'viewer';
+  select (f.args->>'company')::uuid, (f.args->>'flow')::uuid into strict away, away_flow
+  from pg_temp.code_entry_fixture as f where f.name = 'signing';
+  select m.user_id into actor from public.memberships as m
+  where m.company_id = home and m.role = 'admin' order by m.id limit 1;
+  perform pg_temp.assert_signing_claim(actor is not null and home <> away
+    and not exists (select 1 from public.memberships as m where (m.company_id, m.user_id) = (away, actor)),
+    'rotation admin belongs only to the home tenant');
+
+  insert into opencharter_private.signing_code_entry_current (company_id, flow_id)
+  values (home, home_flow), (away, away_flow);
+  perform pg_temp.assert_signing_claim((select count(*) from opencharter_private.signing_code_entry_current
+    where (company_id, flow_id) in ((home, home_flow), (away, away_flow))) = 2,
+    'owner controls see both assigned flows');
+  insert_probe := format('insert into %s (company_id, flow_id) values (%L, %L)', relation, home, away_flow);
+  perform pg_temp.deny_signing_claim(insert_probe, '23503', 'owner cannot cross tenant flow parents');
+
+  grant usage on schema opencharter_private to anon, authenticated, service_role, authenticator;
+  foreach role_name in array array['anon', 'authenticated', 'service_role', 'authenticator'] loop
+    perform set_config('request.jwt.claims', jsonb_build_object('role', role_name, 'sub', actor)::text, true);
+    execute format('set local role %I', role_name);
+    if role_name = 'authenticated' then
+      perform pg_temp.assert_signing_claim(opencharter_private.has_role(home, array['admin'])
+        and not opencharter_private.has_role(away, array['admin']), 'browser tenant membership control');
+    end if;
+    set local row_security = off;
+    perform pg_temp.deny_signing_claim(format('select * from %s where company_id = %L', relation, home),
+      '42501', 'rotation home ACL read');
+    perform pg_temp.deny_signing_claim(format('select * from %s where company_id = %L', relation, away),
+      '42501', 'rotation away ACL read');
+    perform pg_temp.deny_signing_claim(insert_probe, '42501', 'rotation ACL insert');
+    perform pg_temp.deny_signing_claim(format('update %s set last_continue_sequence = 4', relation),
+      '42501', 'rotation ACL update');
+    perform pg_temp.deny_signing_claim(format('delete from %s', relation), '42501', 'rotation ACL delete');
+    set local row_security = on;
+    set local role none;
+  end loop;
+
+  grant select, insert, update, delete on opencharter_private.signing_code_entry_current
+    to anon, authenticated, authenticator;
+  foreach role_name in array array['anon', 'authenticated', 'authenticator'] loop
+    perform pg_temp.assert_signing_claim(
+      not (select r.rolbypassrls from pg_roles as r where r.rolname = role_name),
+      'RLS test role does not bypass policies');
+    perform set_config('request.jwt.claims', jsonb_build_object('role', role_name, 'sub', actor)::text, true);
+    execute format('set local role %I', role_name);
+    execute format('select count(*) from %s where company_id = %L', relation, home) into affected;
+    perform pg_temp.assert_signing_claim(affected = 0, 'rotation same tenant RLS read');
+    execute format('select count(*) from %s where company_id = %L', relation, away) into affected;
+    perform pg_temp.assert_signing_claim(affected = 0, 'rotation other tenant RLS read');
+    perform pg_temp.deny_signing_claim(insert_probe, '42501', 'rotation RLS insert',
+      'new row violates row-level security policy for table "signing_code_entry_current"');
+    execute format('update %s set last_continue_sequence = 4', relation);
+    get diagnostics affected = row_count;
+    perform pg_temp.assert_signing_claim(affected = 0, 'rotation RLS constant update');
+    execute format('delete from %s', relation);
+    get diagnostics affected = row_count;
+    perform pg_temp.assert_signing_claim(affected = 0, 'rotation RLS unconditional delete');
+    set local role none;
+  end loop;
+  perform pg_temp.assert_signing_claim((select count(*) from opencharter_private.signing_code_entry_current
+    where (company_id, flow_id) in ((home, home_flow), (away, away_flow))) = 2,
+    'owner still sees both assigned controls');
+
+  raise exception 'Roll back code rotation access fixtures' using errcode = 'OC200';
+exception when sqlstate 'OC200' then
+  null;
+end;
+$rotation_access$;
+rollback;
+
+begin;
+do $rotation_checks$
+declare
+  fixture record;
+  alternate record;
+  variation record;
+  a jsonb;
+  hint jsonb;
+  locked jsonb;
+  result jsonb;
+  issued jsonb;
+  verdict jsonb;
+  snapshot jsonb;
+  operation uuid;
+  dispatch jsonb;
+  pending_flow uuid;
+  pending_verifier text;
+  invalid constant text := 'Invalid signing code entry transition';
+begin
+  for fixture in select * from pg_temp.code_entry_fixture order by name loop
+    a := fixture.args;
+    operation := gen_random_uuid();
+    hint := pg_temp.code_entry_read(a);
+    pending_flow := pg_temp.redemption_start((a->>'company')::uuid, hint #>> '{binding,family}',
+      18401, floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
+    select s.cookie_verifier into strict pending_verifier from opencharter_private.signing_guest_starts as s
+    where (s.company_id, s.flow_id) = ((a->>'company')::uuid, pending_flow);
+    snapshot := pg_temp.code_entry_snapshot(a);
+    select * into strict alternate from pg_temp.code_entry_fixture as f where f.name <> fixture.name;
+
+    perform pg_temp.deny_signing_claim(format('select pg_temp.code_rotation_retire_invalid(%L)', a),
+      '23514', 'live source cannot use terminal retirement', invalid);
+    for variation in select * from (values
+      ('company', alternate.args->'company'), ('flow', alternate.args->'flow'),
+      ('principal', to_jsonb(gen_random_uuid())), ('keyVersion', '2'::jsonb),
+      ('liveUntil', to_jsonb(floor(extract(epoch from clock_timestamp()) * 1000)::bigint))
+    ) as cases(field, replacement) loop
+      perform pg_temp.deny_signing_claim(format('select pg_temp.code_rotation_prepare(%L, %L, %L, %L, 1)',
+        a || jsonb_build_object(variation.field, variation.replacement), hint, 'continue', operation),
+        '23514', 'rotation rejects crossed or expired trusted coordinates', invalid);
+    end loop;
+    perform pg_temp.deny_signing_claim(format('select pg_temp.code_rotation_prepare(%L, %L, %L, %L, 4294967296)',
+      a, hint, 'continue', operation), '23514', 'rotation rejects sequence overflow', invalid);
+    locked := pg_temp.code_rotation_prepare(a, hint, 'continue', operation, 1);
+    issued := pg_temp.code_rotation_candidate(locked, 't184-' || fixture.name);
+    verdict := (locked->'proofCheck') || '{"verified":true}'::jsonb;
+    perform pg_temp.deny_signing_claim('set constraints all immediate',
+      '23514', 'preparation cannot commit without a verdict', invalid);
+
+    for variation in select * from (values
+      ('{issuedAt}'::text[], '0'::jsonb),
+      ('{expiresAt}'::text[], '10'::jsonb),
+      ('{generation}'::text[], '4'::jsonb),
+      ('{challenge,challengeId}'::text[], to_jsonb(gen_random_uuid()))
+    ) as cases(path, replacement) loop
+      perform pg_temp.deny_signing_claim(format('select pg_temp.code_rotation_finish(%L, %L, %L, %L, 1, %L, %L)',
+        a, hint, 'continue', operation, verdict,
+        jsonb_set(issued, array['current', 'context'] || variation.path, variation.replacement)),
+        '23514', 'mismatched durable projection denied', invalid);
+    end loop;
+    perform pg_temp.deny_signing_claim(format('select pg_temp.code_rotation_finish(%L, %L, %L, %L, 1, %L, %L)',
+      a, hint, 'continue', gen_random_uuid(), verdict, issued), '23514', 'crossed verdict operation denied', invalid);
+    perform pg_temp.deny_signing_claim(format('select pg_temp.code_rotation_finish(%L, %L, %L, %L, 1, %L, %L)',
+      a, hint, 'continue', operation, verdict || '{"verified":false}', issued),
+      '23514', 'worker must verify the retained proof', invalid);
+    perform pg_temp.deny_signing_claim(format('select pg_temp.code_rotation_finish(%L, %L, %L, %L, 1, %L, %L)',
+      a, hint, 'continue', operation, verdict, jsonb_set(issued, '{current,logout}', issued #> '{current,verify}')),
+      '23514', 'duplicate fresh verifiers denied', invalid);
+    perform pg_temp.deny_signing_claim(format('select pg_temp.code_rotation_finish(%L, %L, %L, %L, 1, %L, %L)',
+      a, hint, 'continue', operation, verdict, jsonb_set(issued, '{current,logout}', hint #> '{current,verify}')),
+      '23505', 'immutable assigned verifier cannot be reused', 'Signing code entry verifier already used');
+
+    perform pg_temp.deny_signing_claim(format('select pg_temp.code_rotation_finish(%L, %L, %L, %L, 1, %L, %L)',
+      a, hint, 'continue', operation, verdict, jsonb_set(issued, '{current,logout}', to_jsonb(pending_verifier))),
+      '23505', 'pending start verifier cannot be reused', 'Signing code entry verifier already used');
+
+    result := pg_temp.code_rotation_finish(a, hint, 'continue', operation, 1, verdict, issued);
+    perform pg_temp.assert_signing_claim(result = hint || issued and result = pg_temp.code_entry_read(a)
+      and pg_temp.code_entry_snapshot(a) = snapshot, 'rotation changes only the exact current proof generation');
+    perform pg_temp.deny_signing_claim(format('select pg_temp.code_entry_lock(%L, %L, %L)', a, hint, 'verify'),
+      '23514', 'stale generation cannot authorize an ordinary command', 'Invalid signing initial code entry');
+    perform pg_temp.assert_signing_claim(pg_temp.code_entry_lock(a, result, 'verify')->'entry' = result,
+      'ordinary locks resolve the rotated verifier projection');
+    perform pg_temp.deny_signing_claim(format('select pg_temp.code_rotation_prepare(%L, %L, %L, %L, 2)',
+      a, result, 'continue', gen_random_uuid()), '23514', 'second transition requires prior commit', invalid);
+
+    -- Keep the original T174 custody and operation after rotation.
+    dispatch := pg_temp.code_dispatch_args(rpad('t183entry-' || fixture.name, 43, 'A'), gen_random_uuid());
+    if clock_timestamp() < (dispatch->>'deadline')::timestamptz then
+      begin
+        execute pg_temp.code_dispatch_call(dispatch);
+        perform pg_temp.assert_signing_claim(exists (
+          select 1 from opencharter_private.signing_code_dispatch_attempts as d
+          where (d.company_id, d.operation_id, d.dispatch_id) =
+            ((a->>'company')::uuid, (a->>'operation')::uuid, (dispatch->>'dispatch')::uuid)),
+          'rotated command bundle preserves original dispatch custody');
+        raise exception 'Roll back dispatch control' using errcode = 'OC200';
+      exception when sqlstate 'OC200' then
+        null;
+      end;
+    end if;
+  end loop;
+end;
+$rotation_checks$;
+rollback;
+
+begin;
+do $rotation_invalidation$
+declare
+  a jsonb;
+  hint jsonb;
+  retired jsonb;
+  invalid constant text := 'Invalid signing code entry transition';
+begin
+  select f.args into strict a from pg_temp.code_entry_fixture as f where f.name = 'viewer';
+  hint := pg_temp.code_entry_read(a);
+  perform pg_temp.assert_signing_claim((hint #>> '{current,context,generation}')::bigint = 2,
+    'rolled back rotation preserves original current generation');
+
+  update opencharter_private.signing_guest_challenges as h set revoked_at = clock_timestamp()
+  where (h.company_id, h.id) = ((a->>'company')::uuid, (a->>'challenge')::uuid);
+  perform pg_temp.deny_signing_claim(format('select pg_temp.code_rotation_retire_invalid(%L)',
+    a || jsonb_build_object('command', gen_random_uuid())), '23514', 'terminal retirement pins issuance', invalid);
+  perform pg_temp.code_rotation_retire_invalid(a);
+  perform pg_temp.code_rotation_retire_invalid(a);
+  retired := pg_temp.code_entry_read(a);
+  perform pg_temp.assert_signing_claim(retired = hint || '{"retained":null}'::jsonb,
+    'terminal retirement hides the source while preserving the exact current generation');
+  perform pg_temp.deny_signing_claim(format(
+    'update opencharter_private.signing_code_entry_current set retired_at = null, change_transaction_id = null
+     where (company_id, flow_id) = (%L, %L)', a->>'company', a->>'flow'),
+    '23514', 'retirement cannot be undone', invalid);
+end;
+$rotation_invalidation$;
+rollback;
