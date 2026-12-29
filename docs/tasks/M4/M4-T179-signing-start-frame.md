@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T179-signing-start-frame |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T101, T113, T123, T155, T156, T167, T175 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #582. SQL maximum vector rejection could conceal a one-byte cap error.
 
 - changes_requested — Fix 1 assigned at 2d224b0. Prove 1,563 bytes reaches T156 and 1,564 does not, using separate rollback-only Repeatable Read in the disposable suite. Allow directly related scripts/db test wiring.
+
+- in_review — PR #582 at 85baea3. Hosted run 52570985411 passed. Independent review assigned. Round 2 covers distinct PostgreSQL classifications at and above the maximum length.
