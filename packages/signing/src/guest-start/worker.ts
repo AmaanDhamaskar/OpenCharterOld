@@ -45,8 +45,8 @@ export function loadGuestStartWorker(
 
   /** Accept one dispatch from the authenticated broker. */
   return function beginGuestStart(input: unknown) {
-    const request = startDispatch.safeParse(input);
-    if (!request.success || request.data.origin !== configured.origin) return;
+    const request = startDispatch.safeParse(input).data;
+    if (!request || request.origin !== configured.origin) return;
 
     const cancellation = new AbortController();
     let started = false;
@@ -60,9 +60,9 @@ export function loadGuestStartWorker(
       try {
         const startedAt = time.parse(trustedNow());
         if (closed) return;
-        issued = proofs.issueStart(request.data.family, startedAt);
+        issued = proofs.issueStart(request.family, startedAt);
         const result = await createAndCommit(
-          creationInput(configured, request.data, issued.durable),
+          creationInput(configured, request, issued.durable),
           cancellation.signal,
         );
 
@@ -70,7 +70,7 @@ export function loadGuestStartWorker(
         const commit = startCommit.safeParse(result);
         if (
           !commit.success ||
-          commit.data.operationId !== request.data.operationId ||
+          commit.data.operationId !== request.operationId ||
           commit.data.flowId !== issued.durable.binding.flowId
         ) {
           return;
@@ -86,7 +86,7 @@ export function loadGuestStartWorker(
         }
 
         return {
-          operationId: request.data.operationId,
+          operationId: request.operationId,
           expiresAt: issued.durable.binding.expiresAt,
           cookie: issued.cookie,
           tab: issued.tab,
