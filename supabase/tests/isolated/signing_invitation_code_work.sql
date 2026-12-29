@@ -8,7 +8,8 @@ returns jsonb language sql volatile as $$
     'operation', gen_random_uuid(), 'command', gen_random_uuid(),
     'principal', gen_random_uuid(), 'worker', gen_random_uuid(), 'custody', gen_random_uuid(),
     'challenge', gen_random_uuid(), 'challengeVerifier', replace(gen_random_uuid()::text, '-', '') || repeat('A', 11),
-    'challengeExpiry', date_trunc('milliseconds', clock_timestamp() + interval '5 minutes'),
+    'challengeExpiry', date_trunc('milliseconds', clock_timestamp() +
+      case when r.name in ('code-sibling', 'code-undelivered') then interval '1 minute' else interval '5 minutes' end),
     'custodyExpiry', clock_timestamp() + interval '25 seconds',
     'dispatchDeadline', clock_timestamp() + interval '15 seconds'
   )
@@ -67,6 +68,12 @@ declare
   home_admin public.memberships;
   home_reviewer public.memberships;
   other_work uuid[];
+  intent opencharter_private.signing_invitation_intents;
+  intent_id uuid;
+  claim_id uuid;
+  worker_id uuid;
+  lease_end timestamptz;
+  verifier text;
   sibling opencharter_private.signing_invitation_closures;
   sibling_dispatch uuid := gen_random_uuid();
   a jsonb;
@@ -81,9 +88,21 @@ begin
   where m.company_id = home and m.id <> home_admin.id;
 
   other_work := pg_temp.signing_claim_fixture(home_admin, home_reviewer, null, 'signing', 'parallel',
-    clock_timestamp() + interval '1 hour', 'approve_send');
-  sibling := pg_temp.signing_dispatch_fixture(home, other_work[1], repeat('e', 42) || 'A');
-  perform pg_temp.signing_dispatch_fixture(home, other_work[2], repeat('f', 42) || 'A');
+    clock_timestamp() + interval '2 minutes', 'approve_send');
+  foreach intent_id in array other_work loop
+    claim_id := gen_random_uuid();
+    worker_id := gen_random_uuid();
+    verifier := repeat(case when intent_id = other_work[1] then 'e' else 'f' end, 42) || 'A';
+    select * into strict intent from opencharter_private.signing_invitation_intents
+    where (company_id, operation_id) = (home, intent_id);
+    perform opencharter_private.append_signing_invitation_claim(home, intent_id, claim_id, worker_id, 1);
+    select lease_expires_at into strict lease_end from opencharter_private.signing_invitation_claims
+    where (company_id, intent_operation_id, fence) = (home, intent_id, 1);
+    execute pg_temp.issue_signing_claim_sql(intent, claim_id, worker_id, gen_random_uuid(), verifier,
+      date_trunc('milliseconds', clock_timestamp() + interval '90 seconds'), lease_end);
+  end loop;
+  select * into strict sibling from opencharter_private.signing_invitation_closures
+  where (company_id, intent_operation_id) = (home, other_work[1]);
   insert into pg_temp.redemption_inputs values
     ('code-sibling', jsonb_build_object('company', home, 'verifier', repeat('e', 42) || 'A')),
     ('code-undelivered', jsonb_build_object('company', home, 'verifier', repeat('f', 42) || 'A'));
@@ -186,8 +205,6 @@ begin
     ('dispatch beyond custody', jsonb_build_object('custodyExpiry', clock_timestamp() + interval '1 second'), '23514', null),
     ('dispatch beyond challenge', jsonb_build_object('challengeExpiry', date_trunc('milliseconds',
       clock_timestamp() + interval '2 seconds')), '23514', invalid),
-    ('challenge beyond authority', jsonb_build_object('challengeExpiry', date_trunc('milliseconds',
-      clock_timestamp() + interval '2 hours')), '23514', null),
     ('caller issued time', jsonb_build_object('issuedAt', clock_timestamp()), '23514', invalid),
     ('caller transaction ID', jsonb_build_object('transactionId', pg_current_xact_id()::text), '23514', invalid)
   ) as cases(label, patch, code, message)
@@ -195,6 +212,15 @@ begin
     perform pg_temp.deny_signing_claim(pg_temp.initial_code_sql(signer || variant.patch),
       variant.code, 'code work rejects ' || variant.label, variant.message);
   end loop;
+  perform pg_temp.deny_signing_claim(pg_temp.initial_code_sql(sibling || jsonb_build_object(
+    'challengeExpiry', date_trunc('milliseconds', clock_timestamp() + interval '5 minutes'))),
+    '23514', 'code work rejects a T35 valid challenge beyond live review authority', invalid);
+  begin
+    execute pg_temp.initial_code_sql(sibling);
+    raise exception 'Roll back valid short authority control' using errcode = 'OC161';
+  exception when sqlstate 'OC161' then null;
+  end;
+
   perform pg_temp.deny_signing_claim(pg_temp.initial_code_sql(undelivered ||
     jsonb_build_object('dispatch', signer->'dispatch')), '23503', 'code work requires dispatch for its own issuance');
   perform pg_temp.deny_signing_claim(pg_temp.initial_code_sql(signer, 'challenge'), '23503',

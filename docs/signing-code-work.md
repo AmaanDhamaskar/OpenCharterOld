@@ -3,7 +3,7 @@
 Migration 05570 adds a private generation-one code operation and its issuance
 receipt for the first redemption of an original sign or view invitation. The
 operation and receipt share one immutable row. A worker resolves authority and
-the approved delivery reference through the exact [T124 intention](signing-invitation-intents.md).
+the approved delivery reference through the exact [T124 intent](signing-invitation-intents.md).
 This retains the original decision, review, membership, assignment, role, mode
 and mailbox version without copying them into code work.
 
