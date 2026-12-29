@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { ProofRequest } from "../guest-proofs/contracts.ts";
 import { closed, encodedSecret, flowId, uuid } from "./contracts.ts";
 
-type PendingCommand = "redeem" | "verify" | "resend" | "continue" | "logout";
+type PendingCommand = "redeem" | "verify" | "resend" | "continue";
 
 const decimalVersion = /^[1-9][0-9]{0,15}$/;
 const decimalTime = /^(?:0|[1-9][0-9]{0,15})$/;
@@ -75,7 +75,6 @@ const continuation = exactBody({
   sourceChallengeId: uuid.nullable(),
   sequence: z.int().min(1).max(0xffff_ffff),
 });
-const logout = exactBody({ flowId, challengeId: uuid.nullable() });
 
 export function readPendingBody(command: PendingCommand, body: string) {
   switch (command) {
@@ -102,15 +101,12 @@ export function readPendingBody(command: PendingCommand, body: string) {
       }
       break;
     }
-    case "logout": {
-      const parsed = logout(body);
-      if (parsed) return { command, ...parsed };
-      break;
-    }
   }
 }
 
-type PendingBody = NonNullable<ReturnType<typeof readPendingBody>>;
+type PendingBody =
+  | NonNullable<ReturnType<typeof readPendingBody>>
+  | { command: "logout"; flowId: string; challengeId: string | null };
 type ProofHeaders = Pick<ProofRequest, "origin" | "tab" | "proof">;
 
 export function makePendingCommand(

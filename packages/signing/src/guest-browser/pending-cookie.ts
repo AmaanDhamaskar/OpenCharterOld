@@ -48,9 +48,11 @@ export const cookieFields = z.preprocess((input) => {
   return fields;
 }, z.array(z.string()));
 
-export function selectPendingCookie(
+type Selection = { flowId: string; kind: "pending" | "session" };
+
+export function selectGuestCookie(
   fields: readonly string[],
-  selectedFlow?: string,
+  selection?: Selection,
 ) {
   const credentials = new Map<string, string>();
   for (const field of fields) {
@@ -80,7 +82,7 @@ export function selectPendingCookie(
   }
 
   // Check every guest credential after bounding the complete cookie observation.
-  // Only the exact pending credential for the requested flow is eligible to leave.
+  // Only the credential of the selected flow and stage is eligible to leave.
   const flows = new Set<string>();
   let cookie: string | undefined;
   for (const [name, value] of credentials) {
@@ -92,13 +94,26 @@ export function selectPendingCookie(
     flows.add(id);
     if (flows.size > maxGuestFlows) return undefined;
 
-    if (pending) {
-      if (readCookie(value)?.id !== id) return undefined;
-      if (id === selectedFlow) cookie = value;
-    } else if (id === selectedFlow || !readGuestSessionId(value)) {
+    if (pending ? readCookie(value)?.id !== id : !readGuestSessionId(value)) {
       return undefined;
     }
+    if (selection && id === selection.flowId) {
+      if (pending !== (selection.kind === "pending")) return undefined;
+      cookie = value;
+    }
   }
-  if (selectedFlow !== undefined && cookie === undefined) return undefined;
+  if (selection && cookie === undefined) return undefined;
   return { cookie };
+}
+
+export function selectPendingCookie(
+  fields: readonly string[],
+  selectedFlow?: string,
+) {
+  return selectGuestCookie(
+    fields,
+    selectedFlow === undefined
+      ? undefined
+      : { flowId: selectedFlow, kind: "pending" },
+  );
 }

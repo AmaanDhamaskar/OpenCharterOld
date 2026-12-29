@@ -3,15 +3,17 @@
 import { TextDecoder, types } from "node:util";
 import { z } from "zod";
 import { fixedByteViewSchema } from "../byte-views.ts";
+import type { sessionRequest } from "../guest-proofs/verified-contracts.ts";
 import {
   closed,
   encodedSecret,
   landingFamily,
   maxOriginLength,
 } from "./contracts.ts";
+import { readFlowCommandBody } from "./flow-command.ts";
 import { loadGuestLandingProofs } from "./landing-proof.ts";
 import { makePendingCommand, readPendingBody } from "./pending-command.ts";
-import { cookieFields, selectPendingCookie } from "./pending-cookie.ts";
+import { cookieFields, selectGuestCookie } from "./pending-cookie.ts";
 
 const commandByPath = {
   "/signing/guest/start": "start",
@@ -20,6 +22,7 @@ const commandByPath = {
   "/signing/guest/resend": "resend",
   "/signing/guest/continue": "continue",
   "/signing/guest/logout": "logout",
+  "/signing/guest/open-notice": "open-notice",
 } as const;
 type CommandPath = keyof typeof commandByPath;
 type Command = (typeof commandByPath)[CommandPath];
@@ -177,7 +180,7 @@ export function loadGuestBrowserBoundary(config: unknown) {
     return { command };
   }
 
-  /** Classify an observation from the authenticated ingress adapter. */
+  /** Classify the path and proof headers before selecting any logout stage. */
   function admitGuestCommand(input: unknown, now: unknown) {
     const parsed = observation.safeParse(input);
     if (parsed.success) return checkAdmission(parsed.data, now);
@@ -206,25 +209,44 @@ export function loadGuestBrowserBoundary(config: unknown) {
     const fields = headers.cookie ?? [];
     const { command } = admission;
     if (command === "start") {
-      if (!selectPendingCookie(fields)) return undefined;
+      if (!selectGuestCookie(fields)) return undefined;
       return Object.freeze({
         command,
-        origin: headers.origin,
+        origin: proofs.origin,
         family: admission.family,
       });
     }
 
-    const pending = readPendingBody(command, raw);
-    if (!pending) return undefined;
-    const cookie = selectPendingCookie(fields, pending.flowId)?.cookie;
+    const selected =
+      command === "logout" || command === "open-notice"
+        ? readFlowCommandBody(command, raw)
+        : readPendingBody(command, raw);
+    if (!selected) return undefined;
+
+    const session =
+      selected.command === "open-notice" ||
+      selected.command === "session-logout";
+    const cookie = selectGuestCookie(fields, {
+      flowId: selected.flowId,
+      kind: session ? "session" : "pending",
+    })?.cookie;
     const tab = headers["x-opencharter-guest-tab"];
     if (cookie === undefined || tab === undefined) return undefined;
 
-    return makePendingCommand(
-      pending,
-      { origin: headers.origin, tab, proof: headers["x-opencharter-csrf"] },
-      cookie,
-    );
+    const proofHeaders = {
+      origin: proofs.origin,
+      tab,
+      proof: headers["x-opencharter-csrf"],
+    };
+    if (session) {
+      const request: Readonly<z.output<typeof sessionRequest>> = Object.freeze({
+        ...proofHeaders,
+        flowId: selected.flowId,
+        cookie,
+      });
+      return Object.freeze({ command: selected.command, request });
+    }
+    return makePendingCommand(selected, proofHeaders, cookie);
   }
 
   return {
