@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T188-signing-mark-drawing |
 | Base | milestone/M4 |
 | Depends on | T85, T86, T133, T134, T145, T150 |
@@ -95,3 +95,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #580 at 95d5426. Hosted run 52602435446 passed. Independent review assigned. Round 7 checks single-use custody, teardown and in-flight renderer revocation.
 
 - in_review — Round 7 on #580 at 95d5426. Automated cybersecurity screening interrupted the reviewer after the independent rerun began. The same reviewer is limited to read-only review of the published changes and existing CI evidence, including job 162784748463. No approval yet.
+
+- changes_requested — REQUEST_CHANGES. Round 7 on PR #580. The platform getter can run after the private revocation check.
