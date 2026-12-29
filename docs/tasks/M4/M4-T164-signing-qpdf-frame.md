@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #556 at 99d9644. Hosted run 52427008456 passed. Independent review assigned. Round 1 checks T99 parity on both native lanes. Inspector 52427008562 passed after qpdf metadata retries. CMS 52427008646 passed.
 
 - changes_requested — Round 1 on PR #556. Test exact source identity with a syntactically valid change.
+
+- changes_requested — Fix 1 assigned at 99d9644. Require both readers to deny a changed binary comment with the original digest. Prove the alternate synthetic input is otherwise valid.
