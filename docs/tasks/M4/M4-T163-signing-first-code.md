@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T163-signing-first-code |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T35, T42, T87, T88, T98, T120, T155, T156, T160, T161, T162 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Compose T160, protected T162 admission, T42 meter, T35 challenge and T161 receipt with exact conversion in one transaction.
 
 - in_review — PR #560 at 1b2c950. Hosted run 52454386889 passed. Independent review assigned. Check exact worker confirmation, atomic metering, conversion and both races.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #560. Support shorter live authority and prove command deduplication.
