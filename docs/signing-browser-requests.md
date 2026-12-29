@@ -248,13 +248,15 @@ The broker checks the invitation's wire spelling. The worker alone authenticates
 claims and derives the private scope.
 
 Preserve split `Cookie` fields as separate occurrences. Allow at most eight fields,
-8,192 total value bytes and 16 named guest flows per request. Check duplicates across
-all occurrences and reject both pending and session credentials for the same selector.
-For each pending credential the name suffix and embedded `gb1` selector must agree.
-The five commands require exactly the pending cookie named for the body selector. A
-well-formed session cookie for a different flow can coexist in the browser jar. It
-is discarded with every other unselected cookie. Start validates the bounded cookie
-observation and sends no cookie onward.
+8,192 total value bytes and 16 distinct guest flow selectors per request. Reject
+duplicate guest credential names across all occurrences. For each pending credential
+the name suffix and embedded `gb1` selector must agree. The five pending commands
+require a pending cookie named for the body selector and reject a session cookie
+for that selector. A successful verification can leave both cookie types in the
+browser jar for a single flow. A well-formed pending and session pair for an
+unselected flow counts as one flow and is discarded with every other unselected
+cookie. Start allows well-formed pairs within the same cookie bounds and sends no
+cookie onward.
 
 A successful start yields a frozen record with `command`, `origin` and `family` for
 worker start. The other records carry the normalized `command` from the fixed route and

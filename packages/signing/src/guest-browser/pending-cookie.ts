@@ -71,7 +71,7 @@ export function selectPendingCookie(
       }
 
       if (name.toLowerCase().startsWith(guestPrefix.toLowerCase())) {
-        if (credentials.size >= maxGuestFlows || credentials.has(name)) {
+        if (credentials.has(name) || credentials.size >= maxGuestFlows * 2) {
           return undefined;
         }
         credentials.set(name, value);
@@ -88,13 +88,14 @@ export function selectPendingCookie(
     if (!pending && !name.startsWith(sessionPrefix)) return undefined;
 
     const id = name.slice((pending ? pendingPrefix : sessionPrefix).length);
-    if (!flowId.safeParse(id).success || flows.has(id)) return undefined;
+    if (!flowId.safeParse(id).success) return undefined;
     flows.add(id);
+    if (flows.size > maxGuestFlows) return undefined;
 
     if (pending) {
       if (readCookie(value)?.id !== id) return undefined;
       if (id === selectedFlow) cookie = value;
-    } else if (!readGuestSessionId(value)) {
+    } else if (id === selectedFlow || !readGuestSessionId(value)) {
       return undefined;
     }
   }

@@ -19,6 +19,10 @@ function pendingCookie(flow: { tab: { flowId: string }; cookie: string }) {
   return `__Secure-oc-guest-pre-${flow.tab.flowId}=${flow.cookie}`;
 }
 
+function sessionCookie(flowId: string) {
+  return `__Secure-oc-guest-session-${flowId}=gs1.${randomUUID()}.${secret}`;
+}
+
 function observation(
   command: string,
   value: object | string,
@@ -137,28 +141,32 @@ describe("complete guest browser commands", () => {
       const canonical = JSON.stringify({ family });
       const body = canonical.padStart(64, " ");
       const input = observation("start", body, proof, undefined, [
+        sessionCookie(other.tab.flowId),
         pendingCookie(other),
       ]);
 
-      expect(broker.readGuestCommand(input, now)).toEqual({
-        command: "start",
-        origin,
-        family,
-      });
-      expect(broker.readGuestCommand(input, expiresAt)).toBeUndefined();
+      const handoff = broker.readGuestCommand(input, now);
       expect(
-        broker.readGuestCommand(observation("start", " " + body, proof), now),
-      ).toBeUndefined();
+        handoff?.command === "start" &&
+          handoff.origin === origin &&
+          handoff.family === family &&
+          Object.keys(handoff).length === 3,
+      ).toBe(true);
+      const atExpiry = broker.readGuestCommand(input, expiresAt);
+      expect(atExpiry === undefined).toBe(true);
+      const oversized = observation("start", " " + body, proof);
+      expect(broker.readGuestCommand(oversized, now) === undefined).toBe(true);
       expect(
         broker.readGuestCommand(
           observation("start", body, proof, "gt1." + secret),
           now,
-        ),
-      ).toBeUndefined();
+        ) === undefined,
+      ).toBe(true);
       const crossed = { family: family === "signer" ? "viewer" : "signer" };
       expect(
-        broker.readGuestCommand(observation("start", crossed, proof), now),
-      ).toBeUndefined();
+        broker.readGuestCommand(observation("start", crossed, proof), now) ===
+          undefined,
+      ).toBe(true);
     },
   );
 
@@ -367,11 +375,12 @@ describe("complete guest browser commands", () => {
       expiresAt: liveUntil,
       challenge: { id: challengeId, state: "pending" as const },
     };
-    for (const [proof, tab, selector] of [
-      [code.tab.commands.verify, other.tab.proof, challengeId],
-      [code.tab.commands.resend, start.tab.proof, challengeId],
-      [start.tab.commands.logout, start.tab.proof, null],
-      [code.tab.commands.logout, start.tab.proof, null],
+    for (const [proof, tab, selector, accepted] of [
+      [code.tab.commands.logout, start.tab.proof, challengeId, true],
+      [code.tab.commands.logout, other.tab.proof, challengeId, false],
+      [code.tab.commands.resend, start.tab.proof, challengeId, false],
+      [start.tab.commands.logout, start.tab.proof, null, false],
+      [code.tab.commands.logout, start.tab.proof, null, false],
     ] as const) {
       const input = observation(
         "logout",
@@ -382,6 +391,8 @@ describe("complete guest browser commands", () => {
       );
       const handoff = broker.readGuestCommand(input, issuedAt);
       if (handoff?.command !== "logout") throw new Error("Missing logout");
+      expect(handoff.request.cookie === start.cookie).toBe(true);
+      expect(handoff.request.tab === tab).toBe(true);
       expect(
         worker.verifyCurrent(
           binding,
@@ -391,7 +402,7 @@ describe("complete guest browser commands", () => {
           live,
           issuedAt,
         ),
-      ).toBe(false);
+      ).toBe(accepted);
     }
   });
 
@@ -440,8 +451,8 @@ describe("complete guest browser commands", () => {
         broker.readGuestCommand(
           request("verify", invalid, code.tab.commands.verify),
           now,
-        ),
-      ).toBeUndefined();
+        ) === undefined,
+      ).toBe(true);
     }
 
     for (const [command, body] of [
@@ -471,8 +482,8 @@ describe("complete guest browser commands", () => {
         broker.readGuestCommand(
           request(command, body, code.tab.commands.verify),
           now,
-        ),
-      ).toBeUndefined();
+        ) === undefined,
+      ).toBe(true);
     }
   });
 
@@ -481,9 +492,9 @@ describe("complete guest browser commands", () => {
     const input = verifyRequest();
     const own = pendingCookie(start);
     const separate = pendingCookie(other);
-    const sessionFlow = worker.issueStart("viewer", now).tab.flowId;
-    const session = `gs1.${randomUUID()}.${secret}`;
-    const sessionCookie = `__Secure-oc-guest-session-${sessionFlow}=${session}`;
+    const ownSession = sessionCookie(start.tab.flowId);
+    const separateSession = sessionCookie(other.tab.flowId);
+    const session = sessionCookie(worker.issueStart("viewer", now).tab.flowId);
     function read(cookie: string[]) {
       const handoff = broker.readGuestCommand(
         { ...input, headers: { ...input.headers, cookie } },
@@ -494,26 +505,30 @@ describe("complete guest browser commands", () => {
       );
     }
 
-    const mixed = [separate, `theme="dark"; ${sessionCookie}; ${own}`];
+    const mixed = [
+      separate,
+      `theme="dark"; ${separateSession}; ${session}; ${own}`,
+    ];
     expect(read(mixed)).toBe(true);
     const padding = "x=".padEnd(8192 - separate.length - own.length, "x");
     expect(read([separate, padding, own])).toBe(true);
-    const others = Array.from({ length: 15 }, () =>
-      pendingCookie(worker.issueStart("viewer", now)),
-    ).join("; ");
+    const others = Array.from({ length: 15 }, () => {
+      const flow = worker.issueStart("viewer", now);
+      return `${pendingCookie(flow)}; ${sessionCookie(flow.tab.flowId)}`;
+    }).join("; ");
     expect(read([own, others])).toBe(true);
     expect(read([own, others, separate])).toBe(false);
 
     for (const fields of [
       [],
       [separate],
-      [sessionCookie],
-      [`__Secure-oc-guest-session-${start.tab.flowId}=${session}`],
+      [session],
+      [ownSession],
       [`${own}; ${own}`],
       [own, own],
       [separate, own, separate],
-      [own, sessionCookie, sessionCookie],
-      [own, `__Secure-oc-guest-session-${start.tab.flowId}=${session}`],
+      [own, session, session],
+      [own, ownSession],
       [own.replace(start.cookie, other.cookie)],
       [own.replace("=gb1.", "=gs1.")],
       [own.replace("=gb1.", '="gb1.') + '"'],
@@ -521,7 +536,7 @@ describe("complete guest browser commands", () => {
       [own.replace("__Secure", "__secure")],
       [own.replace(start.tab.flowId, "A" + start.tab.flowId.slice(1))],
       [own.replace("-pre-", "-unknown-")],
-      [own, sessionCookie.slice(0, -1) + "_"],
+      [own, separate, separateSession.slice(0, -1) + "_"],
       [`${own}, ${separate}`],
       [own + "\r\n"],
       [own, "x=" + "x".repeat(8192 - 1 - own.length)],
@@ -572,6 +587,7 @@ describe("complete guest browser commands", () => {
     const detached = Uint8Array.from(body);
     structuredClone(detached.buffer, { transfer: [detached.buffer] });
     const detachedInput = { ...input, body: detached };
-    expect(broker.readGuestCommand(detachedInput, now)).toBeUndefined();
+    const admitted = broker.readGuestCommand(detachedInput, now);
+    expect(admitted === undefined).toBe(true);
   });
 });
