@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T166-signing-guest-commands |
 | Base | milestone/M4 |
 | Depends on | T13, T88, T109, T120, T154, T155 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Finish the closed pending-command input after T154.
+
+- in_progress — Compose T154 with exact bounded body checks and per-flow cookie selection for the T155 worker.
