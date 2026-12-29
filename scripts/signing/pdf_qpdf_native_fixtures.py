@@ -415,3 +415,186 @@ def stage_admitted_frames(destination, node, work):
             controls.append(crossed_frame_claims(wire, frame, remaining))
         remaining = frame.remaining
     destination.write_text("\n".join(controls), encoding="ascii")
+
+
+def page_frame(bodies, pages):
+    """Build fixed independent page claims, then run the actual T139 and T149 readers."""
+    source = bytearray(b"%PDF-1.4\n")
+    offsets = ["0000000000 65535 f "]
+    for number, body in enumerate(bodies, 1):
+        offsets.append(f"{len(source):010d} 00000 n ")
+        source.extend(f"{number} 0 obj\n{body}\nendobj\n".encode("ascii"))
+    lines = ["xref", f"0 {len(offsets)}", *offsets, "trailer",
+             f"<< /Size {len(offsets)} /Root 1 0 R >>", "startxref", str(len(source)), "%%EOF", ""]
+    source.extend("\n".join(lines).encode("ascii"))
+    digest = sha256(source).digest()
+    facts = bytearray(_PREFIX.pack(0, 1, digest, 1 << 16, len(bodies), 0, 0, len(pages)))
+    for number in range(1, len(offsets)):
+        facts.extend(_ID.pack(number << 16))
+    for number, media, crop, visible, rotation, width, height in pages:
+        facts.extend(_PAGE.pack(number << 16, *media, *crop, *visible, rotation, width, height, 0, 0, 0))
+    wire = _HEADER.pack(b"OCPDFIN\0", 1, 0, len(facts), len(source)) + facts + source
+    remaining = FrameBudget()
+    preflight = _read_preflight(
+        BytesIO(wire), expected_ordinal=0, expected_document_count=1, remaining=remaining,
+    )
+    projection = _project_preflight(preflight)
+    if not isinstance(projection, bytes):
+        raise QualificationFailure("Synthetic page fixture preflight or projection failed.")
+    return preflight, projection, wire
+
+
+def page_row(number):
+    return (number, BOX, BOX, BOX, 0, 144, 144)
+
+
+def full_tree(nodes):
+    # 128 leaves under direct Kids arrays and 128 short, distributed chains.
+    # Spread branching across a single parent so no depth budget hides the
+    # independent 1,024-node boundary. Number the leaves in reverse order.
+    leaves = 128
+    branches = nodes - 1 - leaves
+    bodies = [None] * (nodes + 1)
+    bodies[0] = "<< /Type /Catalog /Pages 2 0 R >>"
+    first_branch = 3 + leaves
+    cursor = first_branch
+    kids = []
+    for i in range(leaves, 0, -1):
+        leaf = i + 2
+        length = branches // leaves + (i <= branches % leaves)
+        kids.append(f"{cursor if length else leaf} 0 R")
+        parent = 2
+        for j in range(length):
+            child = leaf if j == length - 1 else cursor + 1
+            bodies[cursor - 1] = f"<< /Type /Pages /Parent {parent} 0 R /Kids [{child} 0 R] /Count 1 >>"
+            parent = cursor
+            cursor += 1
+        bodies[leaf - 1] = f"<< /Type /Page /Parent {parent} 0 R >>"
+    bodies[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {leaves} /MediaBox [0 0 72 72] /Resources << >> >>"
+    return bodies, [page_row(number) for number in range(leaves + 2, 2, -1)]
+
+
+def deep_tree(levels):
+    leaf = levels + 1
+    bodies = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 72 72] /Resources << >> >>",
+    ]
+    for number in range(3, leaf):
+        bodies.append(f"<< /Type /Pages /Parent {number - 1} 0 R /Kids [{number + 1} 0 R] /Count 1 >>")
+    bodies.append(f"<< /Type /Page /Parent {leaf - 1} 0 R >>")
+    return bodies, [page_row(leaf)]
+
+
+def page_controls():
+    catalog = "<< /Type /Catalog /Pages 2 0 R >>"
+    branch = "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 72 72] /Resources << >> >>"
+    leaf = "<< /Type /Page /Parent 2 0 R >>"
+    row = page_row(3)
+    # The leaf overrides all three geometry declarations. Its media reaches
+    # the inclusive negative coordinate limit, and crop intersection keeps a
+    # one-millionth origin and two independently rounded fractional extents.
+    media = (-32_768_000_000, -1_500_000, -32_740_000_000, 2_500_001)
+    crop = (-32_768_000_000, -1_400_001, -32_750_499_999, 4_000_000)
+    visible = (crop[0], crop[1], crop[2], media[3])
+    geometry = [
+        catalog,
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 72 72] /CropBox [0 0 20 20] /Rotate -3600 /Resources << >> >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox 4 0 R /CropBox [-32768 -1.40000100 -32750.499999 4.] /Rotate 5 0 R /Resources 6 0 R /UserUnit +1 >>",
+        "[-32768.000000000 -1.5 -32740 +2.500001]",
+        "-3510",
+        "<< >>",
+    ]
+    geometry_row = (3, media, crop, visible, 90, 8, 36)
+    yield "declared", geometry, [geometry_row], True
+
+    # Inherit the explicit crop and rotation across an intermediate Pages node.
+    # The media clips the lower edge, and each visible extent rounds up before
+    # the 270-degree rotation swaps the 144-DPI dimensions.
+    inherited_crop = (1_250_001, -250_001, 21_500_002, 3_500_001)
+    inherited_visible = (1_250_001, 0, 21_500_002, 3_500_001)
+    yield "inherited_geometry", [
+        catalog,
+        branch,
+        "<< /Type /Pages /Parent 2 0 R /Kids [4 0 R] /Count 1 /CropBox 6 0 R /Rotate -90 >>",
+        "<< /Type /Pages /Parent 3 0 R /Kids [5 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 4 0 R >>",
+        "[1.250001 -0.250001 21.500002 3.500001]",
+    ], [(5, BOX, inherited_crop, inherited_visible, 270, 8, 41)], True
+
+    # Shift only an unclipped MediaBox edge, and then only an unclipped
+    # CropBox edge. Both forged projections still pass T164's math.
+    yield "media_claim", geometry, [(3, (*media[:2], media[2] + 1, media[3]),
+                                    crop, visible, 90, 8, 36)], False
+    yield "crop_claim", geometry, [(3, media, (*crop[:3], crop[3] + 1),
+                                   visible, 90, 8, 36)], False
+    yield "origin_claim", [catalog, branch, leaf], [
+        (3, (1, 0, 72_000_001, 72_000_000), (1, 0, 72_000_001, 72_000_000),
+         (1, 0, 72_000_001, 72_000_000), 0, 144, 144),
+    ], False
+    yield "rotation_claim", [catalog, branch, leaf], [(3, BOX, BOX, BOX, 180, 144, 144)], False
+    yield "order_claim", [
+        catalog, branch.replace("[3 0 R] /Count 1", "[4 0 R 3 0 R] /Count 2"), leaf, leaf,
+    ], [row, page_row(4)], False
+    yield "order_clean", [
+        catalog, branch.replace("[3 0 R] /Count 1", "[4 0 R 3 0 R] /Count 2"), leaf, leaf,
+    ], [page_row(4), row], True
+
+    for name, source in (
+        ("unknown_catalog", [catalog.replace(">>", "/Unknown null >>"), branch, leaf]),
+        ("unknown_leaf", [catalog, branch, leaf.replace(">>", "/Count 1 >>")]),
+        ("unknown_branch", [catalog, branch.replace(" /Count", " /Contents [] /Count"), leaf]),
+        ("root_parent", [catalog, branch.replace(" /Kids", " /Parent 2 0 R /Kids"), leaf]),
+        ("wrong_parent", [catalog, branch, leaf.replace("2 0 R", "1 0 R")]),
+        ("direct_kid", [catalog, branch.replace("3 0 R]", leaf + "]"), leaf]),
+        ("indirect_kids", [catalog, branch.replace("[3 0 R]", "4 0 R"), leaf, "[3 0 R]"]),
+        ("wrong_count", [catalog, branch.replace("/Count 1", "/Count 2"), leaf]),
+        ("declared_null", [catalog, branch, leaf.replace(">>", "/CropBox null >>")]),
+        ("bad_unit", [catalog, branch, leaf.replace(">>", "/UserUnit 1.0 >>")]),
+        ("outside_tree", [catalog, branch, leaf, leaf]),
+        ("nested_page", [catalog, branch, leaf, "[" + leaf + "]"]),
+        ("foreign_page_link", [catalog, branch, leaf, "[3 0 R]"]),
+        ("resource_role", [catalog, branch, leaf.replace(">>", "/Resources 3 0 R >>")]),
+        ("resource_catalog", [catalog, branch, leaf.replace(">>", "/Resources 1 0 R >>")]),
+        ("precise_but_disjoint", [catalog, branch, leaf.replace(">>", "/CropBox [72 0 74 2] >>")]),
+        ("incompatible_coordinate", [catalog, branch, leaf.replace(">>", "/MediaBox [0 0 72 4 0 R] >>"), "72"]),
+        ("late_resource_warning", [catalog, branch.replace(" /Resources << >>", ""), leaf]),
+        ("cycle", [catalog, branch.replace("[3 0 R]", "[4 0 R]"), leaf,
+                   "<< /Type /Pages /Parent 2 0 R /Count 1 /Kids [4 0 R] >>"]),
+    ):
+        yield name, source, [row], False
+
+    yield "duplicate_child", [
+        catalog, branch.replace("[3 0 R] /Count 1", "[3 0 R 3 0 R] /Count 2"), leaf, "0",
+    ], [row, page_row(4)], False
+    for name, replacement in (
+        ("shadow_order", "/MediaBox [0 72 72 0]"),
+        ("shadow_range", "/MediaBox [-32768.000001 0 72 72]"),
+        ("shadow_precision", "/MediaBox [0 0 72.000000000000000000001 72]"),
+        ("shadow_rotation", "/MediaBox [0 0 72 72] /Rotate 3601"),
+        ("shadow_rotation_type", "/MediaBox [0 0 72 72] /Rotate 90.0"),
+    ):
+        overridden = geometry[:]
+        overridden[1] = overridden[1].replace("/MediaBox [0 0 72 72]", replacement).replace(
+            " /Rotate -3600", "",
+        )
+        yield name, overridden, [geometry_row], False
+
+    for name, (bodies, pages), allowed in (
+        ("depth_limit", deep_tree(32), True),
+        ("depth_excess", deep_tree(33), False),
+        ("node_limit", full_tree(1024), True),
+        ("node_excess", full_tree(1025), False),
+    ):
+        yield name, bodies, pages, allowed
+
+
+def stage_page_frames(destination):
+    cases = []
+    names = []
+    for name, bodies, pages, allow in page_controls():
+        preflight, projection, wire = page_frame(bodies, pages)
+        cases.append(decoded_fixture(name, preflight.frame, projection, wire, preflight, FrameBudget()))
+        names.append(f"    {{&{name}, {str(allow).lower()}}},")
+    cases.extend(("PageControl const page_controls[] = {", *names, "};", ""))
+    destination.write_text("\n".join(cases), encoding="ascii")

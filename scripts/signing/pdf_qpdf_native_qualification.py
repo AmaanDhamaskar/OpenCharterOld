@@ -20,7 +20,7 @@ from pdf_inspector_pins import ARCHITECTURES, QPDF
 from pdf_inspector_qualification import (
     CURL, MIB, READELF, QualificationFailure, check_host, interrupted, require_bounded_curl, run,
 )
-from pdf_qpdf_native_fixtures import stage_admitted_frames, stage_fixtures
+from pdf_qpdf_native_fixtures import stage_admitted_frames, stage_fixtures, stage_page_frames
 from pdf_qpdf_native_sandbox import SIGNALS, bind_readonly, disposable_sandbox
 from pdf_renderer_inputs import DEBIAN, QPDF_APPIMAGE, QPDF_CLI, fetch, stage_ubuntu_notices
 from pdf_renderer_qpdf import (
@@ -330,11 +330,13 @@ def stage_runtime(work, architecture, libraries, headers, node):
     )
     stage_fixtures(work / "native_layout_fixtures.hh")
     stage_admitted_frames(work / "native_frame_fixtures.hh", node, work)
+    stage_page_frames(work / "native_page_fixtures.hh")
     objects = []
     for source in (
         SOURCE / "pdf_qpdf_native_probe.cc", SOURCE / "pdf_qpdf_native_layout_tests.cc",
         ADAPTER / "pdf_qpdf_native_layout.cc", ADAPTER / "pdf_qpdf_native_projection.cc",
         SOURCE / "pdf_qpdf_native_frame_tests.cc", ADAPTER / "pdf_qpdf_native_frame.cc",
+        ADAPTER / "pdf_qpdf_native_pages.cc",
     ):
         deps = work / (source.stem + ".d")
         obj = work / (source.stem + ".o")
@@ -403,7 +405,8 @@ def docker_check(sandbox, role, expected, *, control=None, mount=None, library_p
     elif (code, output) != expected:
         if role == "API" and code == 1 and re.fullmatch(
             rb"Native qpdf probe failed \((?:identity|loaded objects|xref comparison|structure|"
-                rb"stream comparison|syntax|warning control|recovery control|layout agreement|admitted frame binding|unexpected error)\)\.\n", output,
+                rb"stream comparison|syntax|warning control|recovery control|layout agreement|"
+                rb"admitted frame binding|original page agreement|unexpected error)\)\.\n", output,
         ):
             raise QualificationFailure(output.decode("ascii").strip())
         raise QualificationFailure(failure)
@@ -418,6 +421,7 @@ def exercise(work, runtime, executable):
     success = (
         b"Native qpdf 12.4.4 public API and layout agreement controls passed.\n"
         b"Native admitted frame binding and T99 parity controls passed.\n"
+        b"Native original page order, exact geometry and helper agreement controls passed.\n"
     )
     with disposable_sandbox(work, archive) as sandbox:
         docker_check(sandbox, "API", (0, success))
