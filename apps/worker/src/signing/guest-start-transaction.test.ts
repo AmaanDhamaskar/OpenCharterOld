@@ -41,6 +41,7 @@ const companyId = "d1800000-0000-4000-8000-000000000001";
 const longOrigin =
   "https://" + ("a".repeat(62) + ".").repeat(7) + "a".repeat(63);
 const backendPid = 4321;
+const probe = simpleQuery(signingSessionProbe);
 const profile = [
   backendPid,
   "fixture",
@@ -256,7 +257,7 @@ function startFlow(
         frame("K", int32(backendPid), int32(0)),
         ready("I"),
       ],
-      [simpleQuery(signingSessionProbe)],
+      [probe],
     );
   }
 
@@ -265,9 +266,7 @@ function startFlow(
     await replyThen(profileReply("I"), [
       simpleQuery("BEGIN ISOLATION LEVEL READ COMMITTED"),
     ]);
-    await replyThen([command("BEGIN"), ready("T")], [
-      simpleQuery(signingSessionProbe),
-    ]);
+    await replyThen([command("BEGIN"), ready("T")], [probe]);
   }
 
   async function binding() {
@@ -363,8 +362,8 @@ describe("checked PostgreSQL guest start", () => {
       await setImmediate();
       expect(flow.visible()).toBe(false);
       flow.wire.assertWritten();
-      flow.wire.expectWrite(simpleQuery("COMMIT"));
       flow.wire.reply(ready("T"));
+      flow.wire.expectWrite(simpleQuery("COMMIT"));
       await setImmediate();
       flow.wire.assertWritten();
 
@@ -505,8 +504,8 @@ describe("checked PostgreSQL guest start", () => {
   it("rolls back a synchronized start cancelled before COMMIT", async () => {
     const flow = startFlow();
     await flow.binding();
-    flow.wire.expectWrite(simpleQuery("ROLLBACK"));
     flow.wire.reply(...selected());
+    flow.wire.expectWrite(simpleQuery("ROLLBACK"));
     flow.abort();
     await setImmediate();
     flow.wire.assertWritten();
@@ -525,10 +524,7 @@ describe("checked PostgreSQL guest start", () => {
     ["wrong state", [command("COMMIT"), ready("T")]],
     ["duplicate command", [command("COMMIT"), command("COMMIT"), ready("I")]],
     ["normalized tag", [command("COMMIT 1"), ready("I")]],
-    [
-      "extra packet",
-      [command("COMMIT"), ready("I"), diagnostic("N", "00000")],
-    ],
+    ["extra packet", [command("COMMIT"), ready("I"), diagnostic("N", "00000")]],
   ] as const;
 
   it.each(unconfirmedCommits)(
