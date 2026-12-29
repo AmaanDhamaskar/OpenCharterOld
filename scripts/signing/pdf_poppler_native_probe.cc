@@ -133,7 +133,7 @@ bool linkage()
             return false;
         }
     }
-    void *symbol = dlsym(RTLD_NEXT, REAL_BITMAP_CTOR);
+    void *symbol = dlvsym(RTLD_NEXT, REAL_BITMAP_CTOR, "POPPLER_147");
     Dl_info library{};
     if (!symbol || !dladdr(symbol, &library) || std::string_view(library.dli_fname) != "/runtime/libpoppler.so.147") {
         return false;

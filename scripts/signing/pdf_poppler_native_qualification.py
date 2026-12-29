@@ -83,7 +83,7 @@ COPY --from=build /out/ /
         if outcome.returncode:
             diagnostics.seek(0)
             phases = re.findall(
-                rb"(?m)^#[0-9]+ [0-9.]+ Poppler build phase failed \((packages|abi|compile|loader|closure|inventory)\)\.$",
+                rb"(?m)^#[0-9]+ [0-9.]+ Poppler build phase failed \((packages|elf|symbols|compile|loader|closure|inventory)\)\.$",
                 diagnostics.read(2 * 1024 * 1024),
             )
             phase = phases[-1].decode("ascii") if phases else "snapshot or export"
