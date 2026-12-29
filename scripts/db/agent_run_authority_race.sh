@@ -45,12 +45,13 @@ elif [[ $# -eq 1 && ( "$suite" == --signing-member-locks || "$suite" == --signin
 elif [[ $# -eq 1 && "$suite" == --signing-invitation-claims ]]; then
   diagnostic_prefix='Signing invitation claim race: '
   migration=supabase/migrations/20261201005580_signing_guest_code_flow.sql
-elif [[ $# -eq 1 && ( "$suite" == --signing-guest-starts || "$suite" == --signing-guest-starts-cleanup ) ]]; then
+elif [[ $# -eq 1 && ( "$suite" == --signing-guest-starts || "$suite" == --signing-guest-starts-cleanup ||
+  "$suite" == --signing-guest-starts-worker-cleanup ) ]]; then
   diagnostic_prefix='Signing guest start race: '
   migration=supabase/migrations/20261201005580_signing_guest_code_flow.sql
   race_labels=(--label "opencharter.signing-guest-start-race=${TMPDIR:-/tmp}")
 else
-  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering|--signing-journal|--signing-journal-cleanup|--signing-guest-limits|--signing-guest-limits-cleanup|--signing-role-qualification|--signing-invitation-claims|--signing-member-locks|--signing-member-locks-cleanup|--signing-guest-starts|--signing-guest-starts-cleanup]'
+  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering|--signing-journal|--signing-journal-cleanup|--signing-guest-limits|--signing-guest-limits-cleanup|--signing-role-qualification|--signing-invitation-claims|--signing-member-locks|--signing-member-locks-cleanup|--signing-guest-starts|--signing-guest-starts-cleanup|--signing-guest-starts-worker-cleanup]'
 fi
 [[ "$suite" == --signing-role-qualification || -f "$migration" ]] ||
   fail 'The final migration for this race suite is missing.'
@@ -62,9 +63,28 @@ work=$(mktemp -d)
 container=''
 writer_pid=''
 contender_pid=''
+guest_proof_pid=''
+finish_guest_proofs() {
+  local read_fd=${GUEST_PROOFS[0]:-} write_fd=${GUEST_PROOFS[1]:-} status=0
+  # Bash drops the coprocess descriptors if the helper has already exited.
+  # Otherwise, closing its input delivers EOF. The helper has its own timeout.
+  if [[ -n "$write_fd" ]]; then exec {write_fd}>&-; fi
+  if [[ -n "$read_fd" ]]; then exec {read_fd}<&-; fi
+  wait "$guest_proof_pid" 2>/dev/null || status=$?
+  guest_proof_pid=''
+  return "$status"
+}
 cleanup() {
   local status=$?
   exec 3>&-
+  if [[ -n "$guest_proof_pid" ]]; then
+    if ! finish_guest_proofs; then
+      echo "The worker guest start helper did not finish during teardown." >&2
+      if [[ "$status" == 0 ]]; then status=1; fi
+    elif [[ "$suite" == --signing-guest-starts-worker-cleanup ]]; then
+      echo "The worker guest start helper exited after pipe closure."
+    fi
+  fi
   if [[ -s "$work/container-id" ]]; then container=$(<"$work/container-id"); fi
   if [[ -n "$container" ]] && ! timeout --kill-after=2s 15s "${local_docker[@]}" rm --force --volumes "$container" >/dev/null 2>&1; then
     echo 'Could not remove the disposable agent run test container.' >&2

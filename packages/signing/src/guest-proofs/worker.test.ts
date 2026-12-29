@@ -414,8 +414,8 @@ describe("pending guest proofs", () => {
 
   it("fails with fixed issuance and configuration errors", () => {
     const { service, challenge, binding, current, code } = fixture();
-    const issue = "Unable to issue guest proof.";
-    const config = "Invalid guest proof configuration.";
+    const issue = new Error("Unable to issue guest proof.");
+    const config = new Error("Invalid guest proof configuration.");
     const mint = (value: Challenge, deadline: number, instant: number) =>
       service.issueCodeEntry(binding, current, value, deadline, instant);
     expect(() => service.issueStart("signer", Number.MAX_SAFE_INTEGER)).toThrow(

@@ -177,3 +177,5 @@ finish_guest_start_race retire-again commit t t
 assert_guest_start_state retained-commit 'array(select generate_series(25, 33))' 9
 assert_guest_start_state away 'array[1,2,16]' 2
 echo 'Signing guest start retirement observed committed state and preserved live starts and the separate company.'
+
+source scripts/db/signing_guest_start_worker_cases.sh

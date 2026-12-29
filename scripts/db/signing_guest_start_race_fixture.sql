@@ -122,3 +122,65 @@ begin
   perform pg_sleep_until(to_timestamp(expiry / 1000.0));
 end;
 $fixture$;
+
+-- The worker harness binds the independently selected coordinates and only the
+-- durable projection. A capacity rejection must have fixed, data-free diagnostics.
+create function signing_guest_start_race.submit_worker_start(
+  p_company uuid, p_family text, p_flow uuid, p_durable jsonb, p_full boolean
+)
+returns boolean language plpgsql as $$
+declare
+  failure_message text;
+  failure_detail text;
+  failure_hint text;
+  failure_constraint text;
+begin
+  perform opencharter_private.create_signing_guest_start(
+    p_company, 'https://signing.example.test', p_family, p_flow, 7, p_durable
+  );
+  return not p_full;
+exception when sqlstate 'OC156' then
+  get stacked diagnostics failure_message = message_text, failure_detail = pg_exception_detail,
+    failure_hint = pg_exception_hint, failure_constraint = constraint_name;
+  return p_full and failure_message = 'Signing guest start capacity reached'
+    and failure_detail = '' and failure_hint = '' and failure_constraint = '';
+end;
+$$;
+
+create function signing_guest_start_race.read_worker_start(p_company uuid, p_flow uuid)
+returns jsonb language plpgsql as $$
+declare
+  stored opencharter_private.signing_guest_starts%rowtype;
+  durable jsonb;
+begin
+  perform 1 from public.companies where id = p_company for update;
+  if not found then
+    raise exception 'Missing guest start fixture company';
+  end if;
+
+  select * into stored
+  from opencharter_private.signing_guest_starts
+  where company_id = p_company and flow_id = p_flow
+  for update;
+  if found then
+    durable := jsonb_build_object(
+      'binding', jsonb_build_object(
+        'companyId', stored.company_id, 'origin', stored.origin, 'family', stored.family,
+        'flowId', stored.flow_id, 'keyGeneration', stored.key_generation,
+        'bindingGeneration', stored.binding_generation, 'startedAt', stored.started_at_ms,
+        'expiresAt', stored.expires_at_ms, 'cookieVerifier', stored.cookie_verifier,
+        'tabVerifier', stored.tab_verifier
+      ),
+      'current', jsonb_build_object(
+        'context', jsonb_build_object(
+          'stage', 'redeem', 'flowId', stored.flow_id, 'generation', stored.command_generation,
+          'issuedAt', stored.started_at_ms, 'expiresAt', stored.expires_at_ms
+        ),
+        'redeem', stored.redeem_verifier, 'continue', stored.continue_verifier,
+        'logout', stored.logout_verifier
+      )
+    );
+  end if;
+  return jsonb_build_object('durable', durable, 'checkedAt', signing_guest_start_race.clock_ms());
+end;
+$$;

@@ -36,6 +36,12 @@ run_case() {
     [[ "$status" == 1 ]] && grep -Fxq 'Signing guest start race: Controlled signing guest start cleanup probe.' "$work/result" ||
       fail 'The signing guest start cleanup probe did not fail at the expected point.'
     echo 'Signing guest start race teardown passed with two active transactions.'
+  elif [[ "$mode" == --signing-guest-starts-worker-cleanup ]]; then
+    [[ "$status" == 1 ]] &&
+      grep -Fxq 'Signing guest start race: Controlled signing guest start worker cleanup probe.' "$work/result" &&
+      grep -Fxq 'The worker guest start helper exited after pipe closure.' "$work/result" ||
+      fail 'The signing guest start worker cleanup probe did not close the pipes and reap the helper.'
+    echo 'Signing guest start worker teardown passed after the helper issued a start.'
   else
     if [[ "$status" != 0 ]]; then
       sed -n 's/^Signing guest start race: //p' "$work/result" >&2
@@ -47,3 +53,4 @@ run_case() {
 
 run_case --signing-guest-starts
 run_case --signing-guest-starts-cleanup
+run_case --signing-guest-starts-worker-cleanup
