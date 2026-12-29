@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T179-signing-start-frame |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T101, T113, T123, T155, T156, T167, T175 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Migration 05630 and worker codec for the unassigned guest start. Serialize ahead of T183.
 
 - in_review — PR #582 at 2d224b0. Hosted run 52563848460 passed. Independent review assigned. Check migration 05630, exact frame and fixed diagnostics against T156 and T167.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #582. SQL maximum vector rejection could conceal a one-byte cap error.
