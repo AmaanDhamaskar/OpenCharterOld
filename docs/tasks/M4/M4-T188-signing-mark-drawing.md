@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T188-signing-mark-drawing |
 | Base | milestone/M4 |
 | Depends on | T85, T86, T133, T134, T145, T150 |
@@ -91,3 +91,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 6 on PR #580. The renderer still relies on public abort dispatch. A second read can return altered stencil bytes.
 
 - changes_requested — Rewrite assigned at 23b55b1 on PR #580. I confirmed that the renderer receives the exposed signal and that later reads check only the mask length. Require private renderer cancellation and a single-use drawing handoff to T193. Keep the earlier checks and require independent approval.
+
+- in_review — PR #580 at 95d5426. Hosted run 52602435446 passed. Independent review assigned. Round 7 checks single-use custody, teardown and in-flight renderer revocation.
