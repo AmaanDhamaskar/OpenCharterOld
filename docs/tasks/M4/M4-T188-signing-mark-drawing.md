@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T188-signing-mark-drawing |
 | Base | milestone/M4 |
 | Depends on | T85, T86, T133, T134, T145, T150 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Prepare exact mark operations for the checked preview writer.
 
 - in_progress — Produce exact clipped operations for the assigned stencil preview over the cleared background.
+
+- in_review — PR #580 at 1ba953f. Hosted run 52550225613 passed. Independent review assigned. Check exact authorized projections, clearance, budgets and invalidation.
