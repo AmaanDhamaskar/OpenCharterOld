@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T189-signing-verified-flow |
 | Base | milestone/M4 |
 | Depends on | T13, T36, T88, T110, T112, T120, T155, T166, T176 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Prepare session-stage proofs before the private code verification transaction.
+
+- in_progress — Bind session-stage tab and command proofs to the original verified challenge, flow and exact T13 session.
