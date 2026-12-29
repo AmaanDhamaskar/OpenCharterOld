@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T181-signing-guest-continuation-ui |
 | Base | milestone/M4 |
 | Depends on | T120, T154, T155, T166, T167, T168, T176 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 842b4f5. Address all four findings in the shell and synthetic fixture without a production proof inspection hook.
 
 - in_review — PR #571 at 0121e41. Hosted run 52507863098 passed. Independent review assigned. Round 2 checks held Enter, expiry and retained tab proofs. CMS 52507864586 passed.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #571. Require a new pointer press and prove continuation-specific teardown.
