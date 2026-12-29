@@ -687,6 +687,60 @@ Staging stays disabled.
 [Native page content helper](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFPageObjectHelper.hh#L213-L217) ·
 [Native content joining](https://github.com/qpdf/qpdf/blob/v12.4.4/libqpdf/QPDFObjectHandle.cc#L1698-L1721)
 
+
+### Official qpdf release record
+
+[T182](tasks/M4/M4-T182-signing-qpdf-release-record.md) applies the T100
+download policy to the fixed official qpdf 12.4.4 metadata URL. Each attempt
+uses verified TLS and HTTP/1.1 over a direct connection. HTTP/1.1 prevents
+curl from retrying refused HTTP/2 streams within an attempt. The minimum
+curl and libcurl version is 8.4. The native qualification requires the official tag and a
+published, stable release. It matches the URL, size and SHA-256 for all three
+pinned assets before fetching any of them. Each downloaded asset still has
+to match its pinned size and SHA-256.
+
+Metadata lookup has one 22-second monotonic deadline. It allows three
+attempts total, with up to 5 seconds to connect and 8 seconds per transfer,
+shortened to the time remaining. Backoffs are 1 and 2 seconds, extended when
+a valid server retry window requires it. A rate-limit reset and Retry-After
+both apply when present. An unqualified 403 stops the lookup. A 429 without
+a retry window calls for a minimum 60-second wait, so the lookup stops
+within the shared deadline. Each response body is limited to 1 MiB and all
+attempts share 2 MiB of body data, including incomplete responses. Curl's
+header dump and transfer summary share a private output pipe limited to
+16 KiB per attempt and 48 KiB over the lookup.
+
+Retries cover only specific connection failures, timeouts, incomplete
+HTTP 200 bodies and allowlisted service failures. Each attempt uses a
+fresh private file and discards partial data. Before accepting a success or
+retrying an HTTP status, the lookup requires one complete HTTP/1.1 final header
+block with CRLF line endings and a status matching curl's transfer summary.
+It rejects informational responses, other HTTP versions, extra or partial
+blocks, trailers and malformed field lines. It accepts one bounded decimal
+Content-Length, a single chunked Transfer-Encoding, or close-delimited framing
+when both fields are absent. Conflicting fields, duplicate or invalid lengths,
+unsupported transfer codings and framing that conflicts with a bodyless status
+stop qualification. A connection failure or timeout without an HTTP response
+can qualify for retry only when the header dump is empty and curl reports
+zero status, zero body bytes and zero time to first byte. Oversize responses,
+permanent, TLS and local failures, invalid release records and pin mismatches
+also stop qualification with fixed diagnostics. Offline process controls feed
+the bounded curl output pipe with synthetic header sequences, including 103
+before a 200 or 503 and chunked HTTP/1.0. They verify first-attempt denials and
+a valid HTTP/1.1 success after a service retry. Other offline controls verify
+exhausted limits, cancellation, retry windows and late identity checks.
+Both native Inspector jobs run these controls alongside the native probe,
+T75 and T82. Staging stays disabled and the release gates below apply. The
+scripts and controls carry AGPL-3.0-or-later and use the existing curl
+toolchain under the curl licence. There are no new settings or dependencies.
+
+[GitHub REST rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit) ·
+[curl HTTP/1.1 option](https://github.com/curl/curl/blob/curl-8_5_0/docs/cmdline-opts/http1.1.d) ·
+[curl header dump](https://github.com/curl/curl/blob/curl-8_5_0/docs/cmdline-opts/dump-header.d) ·
+[curl write-out fields](https://github.com/curl/curl/blob/curl-8_5_0/docs/cmdline-opts/write-out.d) ·
+[HTTP/1.1 message framing](https://www.rfc-editor.org/rfc/rfc9112.html#name-message-body-length) ·
+[curl licence](https://curl.se/docs/copyright.html)
+
 ## Independent alternative
 
 Apache PDFBox is a separate Java parser. The repository currently qualifies
