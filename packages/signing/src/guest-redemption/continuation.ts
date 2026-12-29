@@ -25,6 +25,7 @@ import {
   type ContinueHandoff,
   type Entry,
   type Issuance,
+  type Target,
 } from "./continuation-contracts.ts";
 import { submission } from "./issuance.ts";
 
@@ -248,9 +249,7 @@ export function loadGuestCodeContinuationWorker(
 
       let entered = false;
       let submittingCommit: ReturnType<typeof submission> | undefined;
-      let confirmedTarget:
-        | ReturnType<typeof finished.parse>["target"]
-        | undefined;
+      let confirmedTarget: Target | undefined;
 
       const result = await observe(
         adapter.runTransition(async (physical, commands) => {

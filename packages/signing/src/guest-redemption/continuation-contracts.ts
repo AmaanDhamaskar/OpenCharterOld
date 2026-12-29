@@ -123,7 +123,13 @@ const proofCheck = closed({
 
 export const prepared = closed({
   arrivedAt: z.number().nonnegative(),
-  row: closed({ entry, checkedAt: time, eligibleUntil: time, live, proofCheck }),
+  row: closed({
+    entry,
+    checkedAt: time,
+    eligibleUntil: time,
+    live,
+    proofCheck,
+  }),
 });
 
 export const lockedAuthority = closed({
@@ -169,7 +175,7 @@ type Prepare = Readonly<
     hint: Entry;
   }
 >;
-type Target = Readonly<z.output<typeof target>>;
+export type Target = Readonly<z.output<typeof target>>;
 
 type LockedCommands = Readonly<{
   prepare: (args: Prepare, signal: AbortSignal) => Promise<unknown>;
@@ -185,7 +191,10 @@ type LockedCommands = Readonly<{
 
 export type ContinuationAdapter = Readonly<{
   readState: () => z.output<typeof workerState>;
-  readInitialEntry: (selector: Selector, signal: AbortSignal) => Promise<unknown>;
+  readInitialEntry: (
+    selector: Selector,
+    signal: AbortSignal,
+  ) => Promise<unknown>;
   readCommittedIssuance: (
     selector: Selector,
     signal: AbortSignal,

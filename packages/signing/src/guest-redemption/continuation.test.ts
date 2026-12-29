@@ -124,6 +124,7 @@ function fixture(family: "signer" | "viewer" = "signer") {
       wrongProof?: boolean;
     } = {},
   ) {
+    const cookieName = "__Secure-oc-guest-pre-";
     const result = browser.readGuestCommand(
       {
         method: "POST",
@@ -144,8 +145,8 @@ function fixture(family: "signer" | "viewer" = "signer") {
             (options.crossTab ? crossed : start).tab.proof,
           ],
           cookie: [
-            "__Secure-oc-guest-pre-" + crossed.tab.flowId + "=" + crossed.cookie,
-            "__Secure-oc-guest-pre-" + flowId + "=" + start.cookie,
+            cookieName + crossed.tab.flowId + "=" + crossed.cookie,
+            cookieName + flowId + "=" + start.cookie,
           ],
         },
         body: Buffer.from(
@@ -179,7 +180,13 @@ function fixture(family: "signer" | "viewer" = "signer") {
   };
 }
 
-type Stage = "hint" | "issuance" | "prepare" | "authority" | "finish" | "commit";
+type Stage =
+  | "hint"
+  | "issuance"
+  | "prepare"
+  | "authority"
+  | "finish"
+  | "commit";
 type Hooks = {
   hint?: (entry: Entry) => unknown;
   issuance?: (issuance: Issuance) => unknown;
@@ -199,7 +206,8 @@ function harness(data = fixture(), hooks: Hooks = {}) {
     proofKeyGeneration,
     authorityExpiresAt,
   };
-  let entry: Entry | null = data.initial;
+  let entry = data.initial;
+  let retired = false;
   let lastContinueSequence = 0;
   const trace: Stage[] = [];
   let transmissionPreserved = true;
@@ -218,11 +226,11 @@ function harness(data = fixture(), hooks: Hooks = {}) {
     readState: () => state,
     async readInitialEntry(_selector, signal) {
       await reached("hint", signal);
-      return entry && (hooks.hint ? hooks.hint(entry) : entry);
+      if (retired) return { ...entry, retained: null };
+      return hooks.hint ? hooks.hint(entry) : entry;
     },
     async readCommittedIssuance(_selector, signal) {
       await reached("issuance", signal);
-      if (!entry) return undefined;
       const source = readIssuance(entry.current.context.generation);
       return hooks.issuance ? hooks.issuance(source) : source;
     },
@@ -235,7 +243,7 @@ function harness(data = fixture(), hooks: Hooks = {}) {
         async prepare(args) {
           await reached("prepare", signal);
           if (
-            !entry ||
+            retired ||
             !same(args.hint, entry) ||
             args.sequence <= lastContinueSequence
           ) {
@@ -284,7 +292,7 @@ function harness(data = fixture(), hooks: Hooks = {}) {
         },
         async checkAuthority(target) {
           await reached("authority", signal);
-          if (!entry || !same(target, preparedTarget)) {
+          if (retired || !same(target, preparedTarget)) {
             throw new Error("Fixture authority rejected.");
           }
           const result = {
@@ -303,7 +311,7 @@ function harness(data = fixture(), hooks: Hooks = {}) {
         async finish(args, verdict, durable, beforeSubmit) {
           if (!hooks.skipFinishSubmission) beforeSubmit();
           await reached("finish", signal);
-          if (!entry || !preparedTarget) {
+          if (retired || !preparedTarget) {
             throw new Error("Fixture finish rejected.");
           }
           const { context } = durable.current;
@@ -315,7 +323,7 @@ function harness(data = fixture(), hooks: Hooks = {}) {
             context.expiresAt === entry.current.context.expiresAt &&
             context.issuedAt === preparedTarget.proofCheck.checkedAt &&
             (["verify", "resend", "continue", "logout"] as const).every(
-              (key) => durable.current[key] !== entry?.current[key],
+              (key) => durable.current[key] !== entry.current[key],
             ) &&
             same(Object.keys(durable), ["current"]);
           pending = { ...entry, current: durable.current };
@@ -358,7 +366,7 @@ function harness(data = fixture(), hooks: Hooks = {}) {
     read: () => entry,
     preserved: () => transmissionPreserved,
     retire: () => {
-      entry = null;
+      retired = true;
     },
     async denied(command: unknown = data.command()) {
       return (await worker(command, controller().signal)) === "unavailable";
@@ -422,11 +430,10 @@ describe("private initial code-entry continuation", () => {
           ?.includes("default-src 'none'"),
       ).toBe(true);
       const tab: typeof data.original.tab = await response.json();
-      expect(same(Object.keys(tab), ["flowId", "challengeId", "commands"])).toBe(
-        true,
-      );
+      const fields = Object.keys(tab);
+      expect(same(fields, ["flowId", "challengeId", "commands"])).toBe(true);
       const current = h.read();
-      if (!current || !oldState || first === "unavailable") {
+      if (!oldState || first === "unavailable") {
         throw new Error("Fixture continuation failed.");
       }
       expect(current.current.context.generation).toBe(4);
@@ -493,6 +500,7 @@ describe("private initial code-entry continuation", () => {
       ).toBe(false);
       h.retire();
       expect(await h.denied(data.command(3))).toBe(true);
+      expect(h.read().current.context.generation).toBe(4);
     },
   );
 
@@ -560,6 +568,17 @@ describe("private initial code-entry continuation", () => {
   ])("denies stale or crossed evidence", async (hooks) => {
     const data = fixture();
     const h = harness(data, hooks);
+    expect(await h.denied()).toBe(true);
+    expect(h.trace.includes("finish")).toBe(false);
+  });
+
+  it("requires the active key versions through locked authority checks", async () => {
+    const h = harness(fixture(), {
+      authority(result) {
+        h.state.proofKeyGeneration += 1;
+        return result;
+      },
+    });
     expect(await h.denied()).toBe(true);
     expect(h.trace.includes("finish")).toBe(false);
   });
