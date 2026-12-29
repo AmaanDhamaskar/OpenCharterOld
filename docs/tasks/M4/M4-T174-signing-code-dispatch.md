@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T174-signing-code-dispatch |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T98, T141, T147, T148, T161, T162, T163, T173 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Require a committed issuance and one live original custody owner before the code dispatch marker.
+
+- in_progress — Reserve 05610 for the first code dispatch marker and exact recovery after committed issuance.
