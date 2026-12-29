@@ -64,10 +64,11 @@ export function readPdfDrawingCancellation(signal: unknown) {
     : undefined;
 }
 
-/** Read platform cancellation without invoking a caller's signal property. */
+/** Owned jobs use only the owner's state. Unowned signals use the platform. */
 export function isPdfJobAborted(signal?: AbortSignal) {
   if (signal === undefined) return false;
-  if (drawingJobs.get(signal)?.isRevoked()) return true;
+  const owner = drawingJobs.get(signal);
+  if (owner) return owner.isRevoked();
   try {
     return readAborted?.call(signal) !== false;
   } catch {

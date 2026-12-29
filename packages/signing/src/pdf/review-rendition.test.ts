@@ -52,7 +52,10 @@ import {
   checkStandardReopenedSigningFieldClearance,
   type RenderUnmarkedSigningPage,
 } from "./signing-field-clearance.ts";
-import { freezeDrawingReview } from "./signing-mark-drawing.fixture.ts";
+import {
+  freezeDrawingReview,
+  observeNodeAbortSlot,
+} from "./signing-mark-drawing.fixture.ts";
 import {
   createSigningMarkDrawingJob,
   createStandardReopenedSigningMarkDrawingJob,
@@ -488,6 +491,10 @@ describe.each([
         return false;
       },
     });
+    let slotReads = 0;
+    const restoreAbortSlot = observeNodeAbortSlot(signal, () => {
+      slotReads++;
+    });
     const reopened = await openSet(
       {
         review: white.review,
@@ -602,6 +609,7 @@ describe.each([
       );
       expect(masks.some(({ bytes }) => bytes.some(Boolean))).toBe(true);
       expect(result.read()).toBeUndefined();
+      restoreAbortSlot();
       cancellation.revoke();
       expect(masks.every(({ bytes }) => !bytes.some(Boolean))).toBe(true);
       expect(result.read()).toBeUndefined();
@@ -621,7 +629,9 @@ describe.each([
       ).toEqual({ success: false, code: "background_not_white" });
       expect(seen).toHaveLength(3);
     }
+    restoreAbortSlot();
     expect(abortReads).toBe(0);
+    expect(slotReads).toBe(0);
   }, 20_000);
 
   it("maps the complete set and builds the same private stencils", async () => {

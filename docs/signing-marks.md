@@ -293,10 +293,11 @@ before dispatching a page, after asynchronous work and before caching success.
 
 Before staging additions and again at the single-use `read()` handoff, the
 drawing checks exact T150 clearance and the owner's cancellation after review
-callbacks finish. Clearance reads cancellation without invoking signal
-accessors in both fresh and reopened jobs. A reentrant or later read returns
-`undefined`. The trusted writer has exclusive custody of the exact additions
-and must preserve their bytes through serialization.
+callbacks finish. Fresh and reopened owned jobs use only the owner's private
+revocation state from preparation through release. The original signal binds
+job identity. Unowned signals use the platform abort check. A reentrant or
+later read returns `undefined`. The trusted writer has exclusive custody of
+the exact additions and must preserve their bytes through serialization.
 
 The projection contains authorized document slots in reviewed order and
 every measured page in those slots. Each page holds the reviewed version

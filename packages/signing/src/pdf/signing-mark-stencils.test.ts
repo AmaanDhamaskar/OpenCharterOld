@@ -17,7 +17,10 @@ import {
   readSigningFieldClearance,
   type RenderUnmarkedSigningPage,
 } from "./signing-field-clearance.ts";
-import { freezeDrawingReview } from "./signing-mark-drawing.fixture.ts";
+import {
+  freezeDrawingReview,
+  observeNodeAbortSlot,
+} from "./signing-mark-drawing.fixture.ts";
 import { createSigningMarkDrawingJob } from "./signing-mark-drawing.ts";
 import {
   buildSigningMarkStencils,
@@ -1481,7 +1484,7 @@ describe("exact private signing mark drawing", () => {
     result.discard();
   });
 
-  it("does not call a shadowed cancellation getter during normalization, clearance or release", async () => {
+  it("keeps owned normalization, clearance and release independent of public cancellation getters", async () => {
     const cancellation = createPdfDrawingCancellation();
     let abortReads = 0;
     Object.defineProperty(cancellation.signal, "aborted", {
@@ -1490,21 +1493,41 @@ describe("exact private signing mark drawing", () => {
         return false;
       },
     });
-    const request = await drawingFixture(
-      "parallel",
-      undefined,
-      freezeDrawingReview,
-      cancellation,
-    );
+    let slotReads = 0;
+    let handingOff = false;
+    const restoreAbortSlot = observeNodeAbortSlot(cancellation.signal, () => {
+      slotReads++;
+      if (handingOff) {
+        restoreAbortSlot();
+        cancellation.revoke();
+      }
+    });
+    try {
+      const request = await drawingFixture(
+        "parallel",
+        undefined,
+        freezeDrawingReview,
+        cancellation,
+      );
+      const result = await buildDrawing(request);
+      assert(result.success);
 
-    const result = await buildDrawing(request);
-    assert(result.success);
-    expect(result.read()?.documents[0].pages[0].operations).toBe(
-      expectedPageOne,
-    );
-    expect(abortReads).toBe(0);
-    result.discard();
-    expect(abortReads).toBe(0);
+      handingOff = true;
+      const page = result.read()?.documents[0].pages[0];
+      expect(page?.operations).toBe(expectedPageOne);
+      assert(page);
+      expect(maskBase64(page.masks[0])).toBe(masks.sign);
+      expect(abortReads).toBe(0);
+      expect(slotReads).toBe(0);
+
+      restoreAbortSlot();
+      result.discard();
+      expect(page.masks[0].bytes.every((byte) => byte === 0)).toBe(true);
+      expect(abortReads).toBe(0);
+    } finally {
+      restoreAbortSlot();
+      cancellation.revoke();
+    }
   });
 
   it.each(["stopped propagation", "throwing dispatch"] as const)(

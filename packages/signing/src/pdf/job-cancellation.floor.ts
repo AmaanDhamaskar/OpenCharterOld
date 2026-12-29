@@ -7,6 +7,7 @@ import {
   isPdfJobAborted,
   readPdfDrawingCancellation,
 } from "./job-cancellation.ts";
+import { observeNodeAbortSlot } from "./signing-mark-drawing.fixture.ts";
 
 test("reads the owned signal and its private cancellation state", () => {
   const owner = createPdfDrawingCancellation();
@@ -36,6 +37,33 @@ test("reads the owned signal and its private cancellation state", () => {
   assert.equal(reads, 0);
   const clear = () => assert.fail("Revoked job claimed");
   assert.equal(job.claim(clear), false);
+});
+
+test("reads the platform abort slot only for unowned signals", () => {
+  const owner = createPdfDrawingCancellation();
+  const unowned = new AbortController();
+  let ownedReads = 0;
+  let unownedReads = 0;
+  const restoreOwned = observeNodeAbortSlot(owner.signal, () => {
+    ownedReads++;
+  });
+  const restoreUnowned = observeNodeAbortSlot(unowned.signal, () => {
+    unownedReads++;
+  });
+  try {
+    assert.equal(isPdfJobAborted(owner.signal), false);
+    assert.equal(isPdfJobAborted(unowned.signal), false);
+    assert.equal(ownedReads, 0);
+    assert(unownedReads > 0);
+  } finally {
+    restoreOwned();
+    restoreUnowned();
+  }
+
+  owner.revoke();
+  unowned.abort();
+  assert.equal(isPdfJobAborted(owner.signal), true);
+  assert.equal(isPdfJobAborted(unowned.signal), true);
 });
 
 for (const fault of ["stopped propagation", "throwing dispatch"]) {
