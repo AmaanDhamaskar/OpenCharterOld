@@ -120,10 +120,14 @@ jobs:
         timeout-minutes: 4
         run: bash scripts/db/signing_guest_start_races.sh
 
-  signing-cancellation-floor:
+  signing-cancellation:
     if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["24.0.0", "24.23.0"]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
@@ -132,21 +136,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24.23.0"
+          node-version: ${{ matrix.node }}
           package-manager-cache: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - name: Install frozen cancellation test dependencies
-        run: pnpm --filter opencharter --filter @opencharter/signing install --frozen-lockfile
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24.0.0"
-          package-manager-cache: false
-      - name: Test synthetic signing cancellation at Node 24.0.0
-        run: >-
-          node node_modules/vitest/vitest.mjs run
-          packages/signing/src/pdf/signing-mark-stencils.test.ts
-          packages/signing/src/pdf/review-rendition.test.ts
-          -t 'shadowed cancellation getter|clears held masks before abort observers|withholds later clearance pages|checks exact authenticated background bytes'
+      - name: Test the synthetic signing cancellation boundary
+        run: node --test packages/signing/src/pdf/job-cancellation.floor.ts
 
   secrets:
     runs-on: ubuntu-24.04

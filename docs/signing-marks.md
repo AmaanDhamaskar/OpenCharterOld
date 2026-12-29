@@ -321,6 +321,9 @@ above still apply before confirmation. The projection grants no authority.
 
 This adds no deployment settings or dependencies. The code and tests are
 AGPL-3.0-or-later and the existing Spleen BSD-2-Clause notice obligations apply.
+CI tests the cancellation owner directly with synthetic bytes on Node 24.0.0
+and 24.23.0. The complete PDF drawing and reopened-background regressions use
+the qualified decoder on the pinned workspace runtime.
 
 ## Preview, finalization and export
 
