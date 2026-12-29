@@ -24,7 +24,7 @@ import {
   submission,
 } from "./issuance.ts";
 
-const unavailable = "unavailable";
+const unavailable = "unavailable" as const;
 const operationLimit = 5_000;
 const submitLimit = 500;
 

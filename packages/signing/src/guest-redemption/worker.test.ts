@@ -947,9 +947,8 @@ describe("initial guest redemption admission", () => {
       expect(response.status).toBe(400);
       expect(response.headers.has("Set-Cookie")).toBe(false);
       expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-      expect((await response.text()) === '{"error":"Unable to continue."}').toBe(
-        true,
-      );
+      const body = await response.text();
+      expect(body === '{"error":"Unable to continue."}').toBe(true);
     }
     handle?.abort();
   });
