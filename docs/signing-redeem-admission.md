@@ -139,3 +139,32 @@ The private modules reuse the existing signing secrets and Zod and Node
 APIs. There are no additions to dependencies or licences. The repository's
 AGPL-3.0-or-later licence applies. T87 and T88 adapter qualification and
 isolated HTTPS browser integration remain prerequisites for activation.
+
+## Isolated worker exchange
+
+The invitation-claims CI step runs the worker exchange after the existing
+SQL-only races on the T93 verified image. The container has no network.
+The fixture reuses the T163 synthetic authorization builder and commits
+invitation issuance and dispatch in separate transactions. It generates fresh
+T13 and T155 keys in memory for each run. The T166 command path and T167
+start worker provide the original tab and cookie, and the committed start
+is read through the exact T173 pending hint.
+
+The fixture sends the real T172 and T176 worker commands to T163 on one
+physical Read Committed transaction. It compares the committed challenge
+verifier, issuance charge, assigned proof verifiers and work receipt to the
+original authorization. A separate session observes the competing worker
+waiting on the winner before allowing the winner to commit. The checks
+cover explicit rollback, exact deadline equality, crossed flow and company,
+and a committed result whose confirmation is withheld. The signer and
+viewer checks verify the code-entry proofs against committed storage.
+
+Only coordinates and durable verifiers cross bounded local database pipes.
+The fixture uses the disposable PostgreSQL owner and synthetic authority
+windows. It checks the psql COMMIT result and confirms the same backend is
+idle as a test observation. Production still requires a qualified T87
+driver, T88 login and authority adapter, and real authenticated ingress,
+recovery, dispatch and session release. Those paths remain disabled.
+The runner closes the fixture sessions and removes the disposable cluster
+on success or failure. No new deployment configuration or dependencies are
+required. The repository's AGPL-3.0-or-later licence applies.
