@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T181-signing-guest-continuation-ui |
 | Base | milestone/M4 |
 | Depends on | T120, T154, T155, T166, T167, T168, T176 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Keep lost-reply recovery explicit and limited to the original tab and source proof.
 
 - in_progress — Recover lost T176 responses only through explicit continuation in the originating T168 document.
+
+- in_review — PR #571 at 842b4f5. Hosted run 52501166747 passed. Independent review assigned. Review tab isolation, late responses, explicit continuation and teardown. CMS 52501166668 passed.
