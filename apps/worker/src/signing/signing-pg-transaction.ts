@@ -103,10 +103,12 @@ const profileRowDescription = Buffer.from(
 
 function observeProfileFrames(state: "I" | "T") {
   const dataRowHeader = Buffer.alloc(11);
-  const expectedEnd = Buffer.from(
-    "C\0\0\0\x0cSELECT 1\0Z\0\0\0\x05" + state,
-    "ascii",
-  );
+  const commandTag = Buffer.from("SELECT 1\0", "ascii");
+  const expectedEnd = Buffer.concat([
+    Buffer.from([0x43, 0, 0, 0, 4 + commandTag.length]),
+    commandTag,
+    Buffer.from([0x5a, 0, 0, 0, 5, state.charCodeAt(0)]),
+  ]);
   let descriptionRead = 0;
   let headerRead = 0;
   let rowBytes = 0;
