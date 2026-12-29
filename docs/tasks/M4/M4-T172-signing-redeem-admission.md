@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #564 at b4bcf75. Hosted run 52465946262 passed. Independent review assigned. CMS 52465946293 passed. Review both landing families, worker proofs and locked T163 admission.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #564. An unused worker handle can retain the handoff beyond five seconds.
+
+- changes_requested — Fix 1 assigned at b4bcf75. Start the single monotonic budget at handoff, tear down unused handles and prove no lookup occurs on late completion, even if timers have yet to run.
