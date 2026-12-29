@@ -154,10 +154,13 @@ The fixture sends the real T172 and T176 worker commands to T163 on one
 physical Read Committed transaction. It compares the committed challenge
 verifier, issuance charge, assigned proof verifiers and work receipt to the
 original authorization. A separate session observes the competing worker
-waiting on the winner before allowing the winner to commit. The checks
-cover explicit rollback, exact deadline equality, crossed flow and company,
-and a committed result whose confirmation is withheld. The signer and
-viewer checks verify the code-entry proofs against committed storage.
+waiting on the winner while the fixture holds the commit gate. The fixture
+checks that the redemption response is still pending after the observed
+wait and visibility check. When the gate opens, teardown awaits both
+responses and drains the database sessions separately. The checks cover
+explicit rollback, exact deadline equality, crossed flow and company, and
+a committed result whose confirmation is withheld. The signer and viewer
+checks verify the code-entry proofs against committed storage.
 
 Only coordinates and durable verifiers cross bounded local database pipes.
 The fixture uses the disposable PostgreSQL owner and synthetic authority

@@ -233,26 +233,31 @@ function operation(
   const begin = configure(() =>
     loadGuestRedemptionWorker(settings, isolated.adapter),
   );
+  function respond(input: RedeemHandoff) {
+    return respondToGuestRedemption(
+      input,
+      Date.now,
+      async (handoff, signal) => {
+        const handle = begin(handoff);
+        const abort = () => handle?.abort();
+        signal.addEventListener("abort", abort, { once: true });
+        try {
+          return await handle?.complete();
+        } finally {
+          signal.removeEventListener("abort", abort);
+          abort();
+        }
+      },
+      new AbortController().signal,
+    );
+  }
+
   return {
     ...isolated,
+    respond,
     async complete(input: RedeemHandoff) {
       try {
-        return await respondToGuestRedemption(
-          input,
-          Date.now,
-          async (handoff, signal) => {
-            const handle = begin(handoff);
-            const abort = () => handle?.abort();
-            signal.addEventListener("abort", abort, { once: true });
-            try {
-              return await handle?.complete();
-            } finally {
-              signal.removeEventListener("abort", abort);
-              abort();
-            }
-          },
-          new AbortController().signal,
-        );
+        return await respond(input);
       } finally {
         await isolated.drain();
       }
@@ -639,29 +644,31 @@ async function run() {
   });
   const loser = operation("worker_loser", signing, { rejectPrepare: true });
   let responded = false;
-  const winning = winner.complete(sign).then((response) => {
+  const winning = winner.respond(sign).then((response) => {
     responded = true;
     return response;
   });
   let losing: Promise<Response> | undefined;
+  let settled: Promise<unknown> = Promise.allSettled([winning]);
   try {
     phase = "winning worker finish before commit";
     await Promise.race([ready.wait, winning]);
     requireFixture(winner.observation.durable && !responded);
-    losing = loser.complete(handoff(second, signing));
+    losing = loser.respond(handoff(second, signing));
+    settled = Promise.allSettled([winning, losing]);
     phase = "competing worker database wait";
     await waitForLoser();
     phase = "uncommitted worker state visibility";
-    requireFixture(!responded);
     requireFixture(
       isDeepStrictEqual(await snapshot(signerCompany), beforeSign),
     );
-  } catch {
+    phase = "winning worker response before commit";
+    requireFixture(!responded);
+  } finally {
     release.open();
-    await Promise.allSettled([winning, losing]);
-    throw new Error("Isolated worker race did not reach the expected wait.");
+    await settled;
+    await Promise.all([winner.drain(), loser.drain()]);
   }
-  release.open();
   requireFixture(losing);
   const [winningResponse, losingResponse] = await Promise.all([
     winning,
