@@ -28,6 +28,9 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Make the checked drawing handoff single-use. Release exact mask bytes to the trusted writer once only. No later read may return bytes, including after a same-length pixel or padding change. Test this and preserve reentrancy, cancellation and cleanup checks through the end of custody. Update repeated-read tests for the new contract without losing their coverage. Document the writer's exclusive custody and mandatory invalidation.
+- [ ] Deliver cancellation to the trusted renderer through a private signal independent of public signal dispatch. With the first render awaiting cancellation, prove that revocation settles the trusted adapter, clears the observation and withholds all later calls even with stopped propagation or throwing public dispatch. Keep the original signal identity for the review binding. Document the adapter's cleanup and deadline obligations.
+
 - [ ] Make the drawing job and the T150 pass it starts share one authoritative revocation boundary. Recheck before every page dispatch, after asynchronous work and before caching. Revoke on the first page in a test. Clear that observation, withhold later calls and leave no reusable clearance.
 - [ ] Own cancellation and cleanup inside trusted code. The contract may require a dedicated platform signal created by a private job owner before normalization or reopening. Make cleanup independent of caller-controlled event dispatch, including an overridden throwing dispatch method and stopped propagation. Preserve identity and denial guarantees, test cancellation and shadowed getters at the declared Node 24 floor and on the pinned CI runtime, and keep browser isolation. For floor testing only, a focused synthetic CI job in .github/workflows/verify.yml with the repository's existing pinned actions, read-only permissions and no secrets is in scope. Keep all existing checks and runtime pins.
 - [ ] Check immutable review data independently of T16 canonicalization. Preserve original review identity and require the same validated projection. Include a frozen original review with an uppercase GUID.
@@ -86,3 +89,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #580 at 23b55b1. Hosted run 52594997608 passed. Independent review assigned. Round 6 checks cancellation across the whole job, both Node versions and canonical review identity.
 
 - changes_requested — REQUEST_CHANGES. Round 6 on PR #580. The renderer still relies on public abort dispatch. A second read can return altered stencil bytes.
+
+- changes_requested — Rewrite assigned at 23b55b1 on PR #580. I confirmed that the renderer receives the exposed signal and that later reads check only the mask length. Require private renderer cancellation and a single-use drawing handoff to T193. Keep the earlier checks and require independent approval.
