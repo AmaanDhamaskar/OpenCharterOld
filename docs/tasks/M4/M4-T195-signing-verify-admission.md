@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #590 at 87d2ff9. Hosted run 52622602993 passed. Independent review assigned. Check the exclusive admission, separate confirmation and permanent retirement of the consumed generation.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #590. Admitted correlation requires live locks, invalidation must persist for consumed slots and T112 receipt counts need coverage.
+
+- changes_requested — Fix 1 assigned at 87d2ff9. Confine admitted reads to locked state, persist admission invalidation across restoration, and prove receipt counts unchanged.
