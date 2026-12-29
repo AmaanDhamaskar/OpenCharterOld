@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T174-signing-code-dispatch |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T98, T141, T147, T148, T161, T162, T163, T173 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #576 at caaaa7e. Hosted run 52534251257 passed. Independent review assigned. Review immutable code dispatch, shared identifier reservation, recovery and contention.
 
 - in_review — APPROVE. Round 1 on PR #576. Round 1 approved. Prior committed issuance, unique dispatch identity, original custody and exact historical recovery verified.
+
+- done — PR #576 squash-merged at 6101b72. Round 1 approved. Prior committed issuance, unique dispatch identity, original custody and exact historical recovery verified.
