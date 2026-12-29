@@ -5,12 +5,14 @@ import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadGuestBrowserBoundary } from "../guest-browser/request-admission.ts";
+import * as guestCredentials from "../guest-credentials.ts";
 import {
   loadGuestCredentials,
   type GuestCredentialScope,
 } from "../guest-credentials.ts";
 import { loadGuestProofs } from "../guest-proofs/worker.ts";
 import type { PrepareArguments, RedemptionAdapter } from "./contracts.ts";
+import { respondToGuestRedemption } from "./response.ts";
 import { loadGuestRedemptionWorker } from "./worker.ts";
 
 const companyId = randomUUID();
@@ -26,6 +28,8 @@ const settings = {
   origin,
   invitationKeyVersion,
   proofKeyGeneration,
+  servicePrincipalId: randomUUID(),
+  workerInstanceId: randomUUID(),
 };
 
 function observation(
@@ -136,6 +140,7 @@ function fixture(family: "signer" | "viewer" = "signer") {
   };
 
   return {
+    proofs,
     start,
     other,
     flowId,
@@ -153,8 +158,25 @@ type Fixture = ReturnType<typeof fixture>;
 type RunTransaction = RedemptionAdapter["runFirstCodeTransaction"];
 type Commands = Parameters<Parameters<RunTransaction>[0]>[0];
 type Prepared = Fixture["prepared"];
+type VerifyInCustody = (
+  verifier: string,
+  target: Parameters<Commands["issue"]>[0],
+) => boolean;
 
-function harness(data: Fixture, changes: Partial<RedemptionAdapter> = {}) {
+const tx = { backendPid: 12, xid: "123", loginRole: "signing_worker" };
+function prepareReply(row: Prepared, arrivedAt = performance.now()) {
+  return { row, transaction: tx, arrivedAt };
+}
+
+function committed(target: Parameters<Commands["issue"]>[0]) {
+  return { target, commandTag: "COMMIT", readyStatus: "I" };
+}
+
+function harness(
+  data: Fixture,
+  changes: Partial<RedemptionAdapter> = {},
+  verifyInCustody?: VerifyInCustody,
+) {
   const state = {
     now,
     authorityExpiresAt,
@@ -176,13 +198,13 @@ function harness(data: Fixture, changes: Partial<RedemptionAdapter> = {}) {
   });
   const prepare = vi.fn<Commands["prepare"]>(async (args) => {
     preparedArgs = args;
-    return prepared;
+    return prepareReply(prepared);
   });
-  const continueFirstCode = vi.fn<Commands["continueFirstCode"]>(
-    async ({ args, prepared, start, submitBy }, signal) => {
+  const checkAuthority = vi.fn<Commands["checkAuthority"]>(
+    async ({ identity, transaction }) => {
+      const args = preparedArgs;
       matches =
-        !signal.aborted &&
-        args === preparedArgs &&
+        !!args &&
         args.scope.companyId === companyId &&
         args.scope.envelopeId === data.scope.envelopeId &&
         args.scope.reviewRevisionId === data.scope.reviewRevisionId &&
@@ -199,28 +221,77 @@ function harness(data: Fixture, changes: Partial<RedemptionAdapter> = {}) {
         args.proofKeyGeneration === proofKeyGeneration &&
         args.invitationExpiresAt === invitationExpiresAt &&
         args.invitationVerifier === data.invitation.verifier &&
-        args.authorityExpiresAt === authorityExpiresAt &&
-        new Set([args.operationId, args.issuanceCommandId, args.challengeId])
-          .size === 3 &&
-        prepared.invitationId === data.prepared.invitationId &&
-        prepared.continuationId === data.prepared.continuationId &&
-        prepared.checkedAt === data.prepared.checkedAt &&
-        prepared.admissionExpiresAt === data.prepared.admissionExpiresAt &&
-        prepared.challengeExpiresAt === data.prepared.challengeExpiresAt &&
-        start.binding.flowId === data.flowId &&
-        Object.isFrozen(start.binding) &&
-        Object.isFrozen(start.current.context) &&
-        Object.isFrozen(start.current) &&
+        args.authorityExpiresAt === state.authorityExpiresAt &&
+        new Set([
+          args.operationId,
+          args.issuanceCommandId,
+          args.challengeId,
+          identity.custodyOwnerId,
+        ]).size === 4 &&
+        identity.invitationId === data.prepared.invitationId &&
+        identity.servicePrincipalId === settings.servicePrincipalId &&
+        identity.workerInstanceId === settings.workerInstanceId &&
+        identity.flowId === data.flowId &&
+        identity.operationId === args.operationId &&
+        identity.issuanceCommandId === args.issuanceCommandId &&
+        identity.challengeId === args.challengeId &&
+        Object.isFrozen(identity) &&
         Object.isFrozen(args.scope) &&
         Object.isFrozen(args) &&
-        Object.isFrozen(prepared) &&
-        Number.isFinite(submitBy);
-      return "finished";
+        Object.isFrozen(transaction);
+      const evidence = {
+        confirmed: true,
+        checkedAt: state.now,
+        expiresAt: state.authorityExpiresAt,
+      };
+      return {
+        identity,
+        transaction,
+        authority: evidence,
+        stage: evidence,
+        contact: evidence,
+        source: evidence,
+        release: evidence,
+      };
     },
   );
+  const issue = vi.fn<Commands["issue"]>(
+    async (target, request, requireLive) => {
+      requireLive();
+      matches &&=
+        request.continuationId === data.prepared.continuationId &&
+        request.workerConfirmed &&
+        Object.keys(request).length === 3 &&
+        (verifyInCustody?.(request.challengeVerifier, target) ?? true);
+      return {
+        target,
+        command: "issue_signing_guest_first_code",
+        issuedAt: state.now,
+        challengeExpiresAt: prepared.challengeExpiresAt,
+        bundleExpiresAt: state.authorityExpiresAt,
+      };
+    },
+  );
+  const finish = vi.fn<Commands["finish"]>(
+    async (target, request, requireLive) => {
+      requireLive();
+      matches &&=
+        request.continuationId === data.prepared.continuationId &&
+        Object.keys(request).length === 2 &&
+        Object.keys(request.durable).length === 1 &&
+        request.durable.current.context.issuedAt === state.now &&
+        request.durable.current.context.challenge.expiresAt ===
+          prepared.challengeExpiresAt &&
+        request.durable.current.context.challenge.invitationVerifier ===
+          data.invitation.verifier;
+      return { command: "finish_signing_guest_first_code", target };
+    },
+  );
+  const commands = { prepare, checkAuthority, issue, finish };
   const run = vi.fn<RunTransaction>(async (use) => {
-    await use({ prepare, continueFirstCode });
-    return "committed";
+    const { target, requireLive } = await use(commands);
+    requireLive();
+    return committed(target);
   });
   const worker = loadGuestRedemptionWorker(settings, {
     readState: () => state,
@@ -235,8 +306,7 @@ function harness(data: Fixture, changes: Partial<RedemptionAdapter> = {}) {
     prepared,
     readStart,
     run,
-    prepare,
-    continueFirstCode,
+    ...commands,
     matched: () => matches,
   };
 }
@@ -263,13 +333,139 @@ describe("initial guest redemption admission", () => {
     "pins one authenticated %s start and T163 projection",
     async (family) => {
       const data = fixture(family);
-      const { worker, prepare, continueFirstCode, matched } = harness(data);
+      const { worker, prepare, finish, matched } = harness(data);
       const handle = worker(data.redeem());
-      expect(await handle?.complete()).toBe("completed");
+      expect(typeof (await handle?.complete())).toBe("object");
       expect(matched()).toBe(true);
       expect(await handle?.complete()).toBe("unavailable");
+      handle?.abort();
       expect(prepare.mock.calls.length).toBe(1);
-      expect(continueFirstCode.mock.calls.length).toBe(1);
+      expect(finish.mock.calls.length).toBe(1);
+    },
+  );
+
+  it.each(["signer", "viewer"] as const)(
+    "binds the %s code privately and serves only the committed tab proofs",
+    async (family) => {
+      const data = fixture(family);
+      let verifyInCustody: VerifyInCustody | undefined;
+      vi.spyOn(guestCredentials, "loadGuestCredentials").mockImplementationOnce(
+        (version) => {
+          const credentials = loadGuestCredentials(version);
+          return {
+            ...credentials,
+            issueCode(context, at) {
+              const issued = credentials.issueCode(context, at);
+              verifyInCustody = (verifier, target) =>
+                credentials.verifyCode(issued.code, context, verifier, at) &&
+                !credentials.verifyCode(
+                  issued.code,
+                  { ...context, challengeId: randomUUID() },
+                  verifier,
+                  at,
+                ) &&
+                !credentials.verifyCode(
+                  issued.code,
+                  { ...context, expiresAt: context.expiresAt - 1 },
+                  verifier,
+                  at,
+                ) &&
+                context.challengeId === target.identity.challengeId &&
+                context.invitationVerifier === data.invitation.verifier &&
+                context.expiresAt === data.prepared.challengeExpiresAt;
+              return issued;
+            },
+          };
+        },
+      );
+      const { worker, finish, matched } = harness(data, {}, (...args) => {
+        const result = verifyInCustody?.(...args) === true;
+        verifyInCustody = undefined;
+        return result;
+      });
+      const handoff = data.redeem();
+      const handle = worker(handoff);
+      const reply = await handle?.complete();
+      if (!reply || reply === "unavailable") {
+        throw new Error("Fixture issuance rejected.");
+      }
+
+      const response = await respondToGuestRedemption(
+        handoff,
+        () => now,
+        async () => reply,
+        new AbortController().signal,
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
+      expect(response.headers.has("Content-Security-Policy")).toBe(true);
+      expect(response.headers.has("Set-Cookie")).toBe(false);
+      expect((await response.text()) === JSON.stringify(reply.tab)).toBe(true);
+      expect(Object.keys(reply.tab).sort()).toEqual([
+        "challengeId",
+        "commands",
+        "flowId",
+      ]);
+      expect(matched()).toBe(true);
+
+      const stored = finish.mock.calls[0]?.[1].durable.current;
+      if (!stored) throw new Error("Fixture durable projection missing.");
+      const { binding } = data.start.durable;
+      const request = {
+        ...handoff.request,
+        challengeId: reply.tab.challengeId,
+      };
+      const live = {
+        expiresAt: authorityExpiresAt,
+        challenge: { id: reply.tab.challengeId, state: "pending" as const },
+      };
+      for (const command of ["verify", "resend", "logout"] as const) {
+        expect(
+          data.proofs.verifyCurrent(
+            binding,
+            stored,
+            { ...request, proof: reply.tab.commands[command] },
+            command,
+            live,
+            now,
+          ),
+        ).toBe(true);
+      }
+
+      const nextChallenge = {
+        ...stored.context.challenge,
+        challengeId: randomUUID(),
+        issuedAt: now + 1,
+      };
+      const next = data.proofs.issueCodeEntry(
+        binding,
+        stored,
+        nextChallenge,
+        authorityExpiresAt,
+        now + 1,
+      );
+      expect(
+        data.proofs.verifyRetainedContinue(
+          binding,
+          {
+            source: stored.context,
+            verifier: stored.continue,
+            resultInvitationId: nextChallenge.invitationId,
+            resultChallengeId: nextChallenge.challengeId,
+            firstResultGeneration: 3,
+            expiresAt: invitationExpiresAt,
+          },
+          next.durable.current,
+          { ...request, proof: reply.tab.commands.continue },
+          {
+            ...live,
+            challenge: { ...live.challenge, id: nextChallenge.challengeId },
+          },
+          now + 1,
+        ),
+      ).toBe(true);
+      handle?.abort();
     },
   );
 
@@ -281,8 +477,9 @@ describe("initial guest redemption admission", () => {
     const handle = worker(input);
     input.invitation = "";
     input.request.proof = "";
-    expect(await handle?.complete()).toBe("completed");
+    expect(typeof (await handle?.complete())).toBe("object");
     expect(matched()).toBe(true);
+    handle?.abort();
   });
 
   it("rejects extra fields, accessors and mismatched command forms", () => {
@@ -390,12 +587,12 @@ describe("initial guest redemption admission", () => {
     "logoutVerifier",
   ] as const)("rejects a changed locked %s", async (field) => {
     const data = fixture();
-    const { worker, prepared, prepare, continueFirstCode } = harness(data);
+    const { worker, prepared, prepare, checkAuthority } = harness(data);
     prepared[field] = Buffer.alloc(32, 19).toString("base64url");
     expect(await worker(data.redeem())?.complete()).toBe("unavailable");
     expect(prepare.mock.calls.length).toBe(1);
     expect(prepare.mock.calls[0]?.[1].aborted).toBe(true);
-    expect(continueFirstCode.mock.calls.length).toBe(0);
+    expect(checkAuthority.mock.calls.length).toBe(0);
   });
 
   it.each([
@@ -412,17 +609,17 @@ describe("initial guest redemption admission", () => {
     { invitationKeyVersion: 1 },
   ])("rejects invalid locked projections", async (replacement) => {
     const data = fixture();
-    const { worker, prepared, continueFirstCode } = harness(data);
+    const { worker, prepared, checkAuthority } = harness(data);
     Object.assign(prepared, replacement);
     expect(await worker(data.redeem())?.complete()).toBe("unavailable");
-    expect(continueFirstCode.mock.calls.length).toBe(0);
+    expect(checkAuthority.mock.calls.length).toBe(0);
   });
 
   it.each(["expiry", "rotation", "authority", "clock"] as const)(
     "rechecks %s after the prepare wait and rolls back",
     async (reason) => {
       const data = fixture();
-      const { worker, state, prepare, continueFirstCode } = harness(data);
+      const { worker, state, prepare, checkAuthority } = harness(data);
       prepare.mockImplementationOnce(async () => {
         switch (reason) {
           case "expiry":
@@ -438,32 +635,27 @@ describe("initial guest redemption admission", () => {
             state.now--;
             break;
         }
-        return data.prepared;
+        return prepareReply(data.prepared);
       });
       expect(await worker(data.redeem())?.complete()).toBe("unavailable");
       expect(prepare.mock.calls[0]?.[1].aborted).toBe(true);
-      expect(continueFirstCode.mock.calls.length).toBe(0);
+      expect(checkAuthority.mock.calls.length).toBe(0);
     },
   );
 
   it("preserves the independent worker and invitation deadlines", async () => {
     const data = fixture();
-    const { worker, state, prepared, continueFirstCode } = harness(data);
+    const { worker, state, prepared, checkAuthority } = harness(data);
     const shorter = now + 30_000;
     state.authorityExpiresAt = shorter;
     prepared.admissionExpiresAt = shorter;
     prepared.challengeExpiresAt = shorter;
-    continueFirstCode.mockImplementationOnce(async ({ args, prepared }) => {
-      if (
-        args.authorityExpiresAt !== shorter ||
-        args.invitationExpiresAt !== invitationExpiresAt ||
-        prepared.challengeExpiresAt !== shorter
-      ) {
-        throw new Error("Fixture deadline mismatch.");
-      }
-      return "finished";
-    });
-    expect(await worker(data.redeem())?.complete()).toBe("completed");
+    const handle = worker(data.redeem());
+    expect(typeof (await handle?.complete())).toBe("object");
+    expect(
+      checkAuthority.mock.calls[0]?.[0].identity.authorityExpiresAt === shorter,
+    ).toBe(true);
+    handle?.abort();
   });
 
   it.each(["expiry", "abort"] as const)(
@@ -528,7 +720,7 @@ describe("initial guest redemption admission", () => {
 
   it("stops aborted and repeated in-flight calls", async () => {
     const data = fixture();
-    const { worker, prepare, continueFirstCode } = harness(data);
+    const { worker, prepare, checkAuthority } = harness(data);
     let entered!: () => void;
     const waiting = new Promise<void>((resolve) => {
       entered = resolve;
@@ -539,7 +731,7 @@ describe("initial guest redemption admission", () => {
     });
     prepare.mockImplementationOnce(() => {
       entered();
-      return reply;
+      return reply.then((row) => prepareReply(row));
     });
 
     const handle = worker(data.redeem());
@@ -553,28 +745,213 @@ describe("initial guest redemption admission", () => {
     expect(await pending).toBe("unavailable");
     expect(prepare.mock.calls.length).toBe(1);
     expect(prepare.mock.calls[0]?.[1].aborted).toBe(true);
-    expect(continueFirstCode.mock.calls.length).toBe(0);
+    expect(checkAuthority.mock.calls.length).toBe(0);
   });
 
-  it("rolls back incomplete continuations", async () => {
+  it("rolls back refused, missing and expired command completion", async () => {
     const data = fixture();
-    const { worker, state, continueFirstCode } = harness(data);
-    continueFirstCode.mockRejectedValueOnce(new Error("Fixture failure."));
+    const { worker, state, issue, finish } = harness(data);
+    issue.mockRejectedValueOnce(new Error("Fixture failure."));
     expect(await worker(data.redeem())?.complete()).toBe("unavailable");
 
-    continueFirstCode.mockImplementationOnce(async () => {
-      state.now = invitationExpiresAt;
-      return "finished";
+    finish.mockImplementationOnce(async (target, _request, requireLive) => {
+      requireLive();
+      state.now = target.custodyExpiresAt;
+      return { command: "finish_signing_guest_first_code", target };
     });
     expect(await worker(data.redeem())?.complete()).toBe("unavailable");
 
     state.now = now;
-    continueFirstCode.mockResolvedValueOnce(undefined as never);
+    finish.mockResolvedValueOnce(undefined);
     expect(await worker(data.redeem())?.complete()).toBe("unavailable");
-    const aborted = continueFirstCode.mock.calls.every(
-      ([, signal]) => signal.aborted,
-    );
+    const aborted = finish.mock.calls.every(([, , , signal]) => signal.aborted);
     expect(aborted).toBe(true);
+  });
+
+  it.each(["authority", "stage", "contact", "source", "release"] as const)(
+    "denies issue without a fresh independent %s confirmation",
+    async (check) => {
+      const data = fixture();
+      const { worker, checkAuthority, issue } = harness(data);
+      const implementation = checkAuthority.getMockImplementation();
+      if (!implementation) throw new Error("Fixture check missing.");
+      for (const replacement of [
+        undefined,
+        { confirmed: true, checkedAt: now - 1, expiresAt: now },
+      ]) {
+        checkAuthority.mockImplementationOnce(async (...params) => {
+          const observed = await implementation(...params);
+          if (!observed || typeof observed !== "object") {
+            throw new Error("Fixture check rejected.");
+          }
+          return { ...observed, [check]: replacement };
+        });
+        expect(await worker(data.redeem())?.complete()).toBe("unavailable");
+      }
+      expect(issue.mock.calls.length).toBe(0);
+    },
+  );
+
+  it("starts the submission clock at the data row, even when readiness is delayed", async () => {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(100);
+    const data = fixture();
+    const { worker, prepare, issue } = harness(data);
+    prepare.mockImplementationOnce(async () => {
+      clock.mockReturnValue(600);
+      return prepareReply(data.prepared, 100);
+    });
+    expect(await worker(data.redeem())?.complete()).toBe("unavailable");
+    expect(issue.mock.calls.length).toBe(0);
+  });
+
+  it.each([
+    "operation",
+    "transaction",
+    "challenge",
+    "issued",
+    "expiry",
+    "bundle",
+    "surplus",
+  ] as const)("rejects malformed or crossed %s issue evidence", async (field) => {
+    const data = fixture();
+    const { worker, issue, finish, state } = harness(data);
+    issue.mockImplementationOnce(async (target, _request, requireLive) => {
+      requireLive();
+      const real = {
+        target,
+        command: "issue_signing_guest_first_code",
+        issuedAt: state.now,
+        challengeExpiresAt: data.prepared.challengeExpiresAt,
+        bundleExpiresAt: state.authorityExpiresAt,
+      };
+      switch (field) {
+        case "operation":
+          return {
+            ...real,
+            target: {
+              ...target,
+              identity: { ...target.identity, operationId: randomUUID() },
+            },
+          };
+        case "transaction":
+          return {
+            ...real,
+            target: {
+              ...target,
+              transaction: { ...tx, xid: "321" },
+            },
+          };
+        case "challenge":
+          return {
+            ...real,
+            target: {
+              ...target,
+              identity: { ...target.identity, challengeId: randomUUID() },
+            },
+          };
+        case "issued":
+          return { ...real, issuedAt: now + 0.1 };
+        case "expiry":
+          return { ...real, challengeExpiresAt: real.challengeExpiresAt - 1 };
+        case "bundle":
+          return { ...real, bundleExpiresAt: real.bundleExpiresAt - 1 };
+        case "surplus":
+          return { ...real, extra: true };
+      }
+    });
+    expect(await worker(data.redeem())?.complete()).toBe("unavailable");
+    expect(finish.mock.calls.length).toBe(0);
+  });
+
+  it.each([
+    "lost",
+    "rollback",
+    "no idle",
+    "crossed custody",
+    "late",
+    "no submit",
+  ] as const)("withholds proofs for %s commit", async (kind) => {
+    const data = fixture();
+    const subject = harness(data);
+    subject.run.mockImplementationOnce(async (use) => {
+      const { target, requireLive } = await use(subject);
+      if (kind !== "no submit") requireLive();
+      const confirmed = committed(target);
+      switch (kind) {
+        case "lost":
+          return "commit_unknown";
+        case "rollback":
+          return { ...confirmed, commandTag: "ROLLBACK" };
+        case "no idle":
+          return { ...confirmed, readyStatus: "T" };
+        case "crossed custody":
+          return {
+            ...confirmed,
+            target: {
+              ...target,
+              identity: { ...target.identity, custodyOwnerId: randomUUID() },
+            },
+          };
+        case "late":
+          subject.state.now = target.custodyExpiresAt;
+          return confirmed;
+        case "no submit":
+          return confirmed;
+      }
+    });
+    const handle = subject.worker(data.redeem());
+    expect(await handle?.complete()).toBe("unavailable");
+    expect(await handle?.complete()).toBe("unavailable");
+    expect(subject.finish.mock.calls.length).toBe(1);
+    expect(subject.finish.mock.calls[0]?.[3].aborted).toBe(true);
+  });
+
+  it("disposes confirmed code custody independently of the reply", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const data = fixture();
+    const { worker } = harness(data);
+    const handle = worker(data.redeem());
+    expect(typeof (await handle?.complete())).toBe("object");
+    expect(vi.getTimerCount()).toBe(1);
+    handle?.abort();
+    handle?.abort();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(await handle?.complete()).toBe("unavailable");
+
+    const other = worker(data.redeem());
+    expect(typeof (await other?.complete())).toBe("object");
+    vi.advanceTimersByTime(30_000);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("maps late, crossed or expanded broker replies to the same private error", async () => {
+    const data = fixture();
+    const { worker } = harness(data);
+    const handle = worker(data.redeem());
+    const reply = await handle?.complete();
+    if (!reply || reply === "unavailable") {
+      throw new Error("Fixture issuance rejected.");
+    }
+    for (const replacement of [
+      { ...reply, expiresAt: now },
+      { ...reply, tab: { ...reply.tab, flowId: randomUUID() } },
+      { ...reply, tab: { ...reply.tab, extra: true } },
+      undefined,
+    ]) {
+      const response = await respondToGuestRedemption(
+        data.redeem(),
+        () => now,
+        async () => replacement,
+        new AbortController().signal,
+      );
+      expect(response.status).toBe(400);
+      expect(response.headers.has("Set-Cookie")).toBe(false);
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect((await response.text()) === '{"error":"Unable to continue."}').toBe(
+        true,
+      );
+    }
+    handle?.abort();
   });
 
   it("requires one transaction callback", async () => {
@@ -592,7 +969,7 @@ describe("initial guest redemption admission", () => {
     const outcome = await repeated.worker(data.redeem())?.complete();
     expect(outcome).toBe("unavailable");
     expect(repeated.prepare.mock.calls.length).toBe(1);
-    expect(repeated.continueFirstCode.mock.calls.length).toBe(1);
+    expect(repeated.finish.mock.calls.length).toBe(1);
     expect(repeated.prepare.mock.calls[0]?.[1].aborted).toBe(true);
   });
 });

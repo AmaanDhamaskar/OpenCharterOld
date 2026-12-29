@@ -6,22 +6,26 @@ import { loadGuestCredentials } from "../guest-credentials.ts";
 import { verificationWindow } from "../guest-proofs/contracts.ts";
 import { loadGuestProofs } from "../guest-proofs/worker.ts";
 import {
+  codeEntryReply,
   configuration,
   pendingStart,
-  preparedFirstCode,
+  prepareReply,
   redeemHandoff,
   workerState,
   type PrepareArguments,
   type RedemptionAdapter,
 } from "./contracts.ts";
+import { createCodeCustody } from "./custody.ts";
+import {
+  confirmedCommit,
+  deny,
+  issueFirstCode,
+  submission,
+} from "./issuance.ts";
 
 const unavailable = "unavailable";
 const operationLimit = 5_000;
 const submitLimit = 500;
-
-function deny(): never {
-  throw new Error("Guest redemption unavailable.");
-}
 
 /** Configure only in the credential worker with an independently qualified adapter. */
 export function loadGuestRedemptionWorker(
@@ -32,14 +36,21 @@ export function loadGuestRedemptionWorker(
   if (!parsed.success) {
     throw new Error("Invalid guest redemption configuration.");
   }
-  const { companyId, origin, invitationKeyVersion, proofKeyGeneration } =
-    parsed.data;
+  const {
+    companyId,
+    origin,
+    invitationKeyVersion,
+    proofKeyGeneration,
+    servicePrincipalId,
+    workerInstanceId,
+  } = parsed.data;
   const proofs = loadGuestProofs({
     companyId,
     origin,
     keyGeneration: proofKeyGeneration,
   });
   const credentials = loadGuestCredentials(invitationKeyVersion);
+  const holdCode = createCodeCustody();
   const { readState, readStart, runFirstCodeTransaction } = adapter;
 
   function readActiveState() {
@@ -86,8 +97,13 @@ export function loadGuestRedemptionWorker(
     let closed = false;
     const cancellation = new AbortController();
     const { signal } = cancellation;
+    let custody: ReturnType<typeof holdCode> | undefined;
+    let tentative: Awaited<ReturnType<typeof issueFirstCode>> | undefined;
 
     function abort() {
+      custody?.dispose();
+      custody = undefined;
+      tentative = undefined;
       if (closed) return;
       closed = true;
       observation = undefined;
@@ -100,6 +116,20 @@ export function loadGuestRedemptionWorker(
 
     function checkCustody() {
       if (closed || performance.now() >= deadline) deny();
+    }
+
+    async function observe<Value>(work: Promise<Value>) {
+      let cancel: (() => void) | undefined;
+      const interrupted = new Promise<never>((_, reject) => {
+        cancel = () => reject(new Error("Guest redemption unavailable."));
+        signal.addEventListener("abort", cancel, { once: true });
+        if (signal.aborted) cancel();
+      });
+      try {
+        return await Promise.race([work, interrupted]);
+      } finally {
+        if (cancel) signal.removeEventListener("abort", cancel);
+      }
     }
 
     async function complete() {
@@ -132,7 +162,9 @@ export function loadGuestRedemptionWorker(
           companyId,
           flowId: observation.request.flowId,
         });
-        const found = pendingStart.safeParse(await readStart(selector, signal));
+        const found = pendingStart.safeParse(
+          await observe(readStart(selector, signal)),
+        );
         if (!observation || !found.success) deny();
         const { binding, current } = found.data;
         if (binding.flowId !== selector.flowId) deny();
@@ -180,92 +212,110 @@ export function loadGuestRedemptionWorker(
           args.authorityExpiresAt,
         );
         let entered = false;
-        let finished = false;
-        let admittedUntil = maximumAdmission;
+        let commitGate: ReturnType<typeof submission> | undefined;
         checkCustody();
-        const committed = await runFirstCodeTransaction(async (commands) => {
-          try {
-            if (entered || !observation) deny();
-            entered = true;
-            const { prepare, continueFirstCode } = commands;
-            const beforePrepare = liveNow(maximumAdmission);
-            const result = await prepare(args, signal);
-            const submitBy = Math.min(
-              deadline,
-              performance.now() + submitLimit,
-            );
-            const row = preparedFirstCode.safeParse(result);
-            if (!row.success || !observation) deny();
-            const locked = row.data;
-            const { checkedAt, admissionExpiresAt, challengeExpiresAt } =
-              locked;
-            const lockedNow = liveNow(
-              Math.min(
-                maximumAdmission,
-                admissionExpiresAt,
-                challengeExpiresAt,
-              ),
-            );
-            const challengeLimit = checkedAt + verificationWindow;
-            if (
-              checkedAt < beforePrepare ||
-              checkedAt > lockedNow ||
-              admissionExpiresAt > maximumAdmission ||
-              challengeExpiresAt >
+        const committed = await observe(
+          runFirstCodeTransaction(async (commands) => {
+            try {
+              if (entered || !observation) deny();
+              entered = true;
+              const beforePrepare = liveNow(maximumAdmission);
+              const sentAt = performance.now();
+              const result = await observe(commands.prepare(args, signal));
+              const arrivedBy = performance.now();
+              const prepared = prepareReply.safeParse(result);
+              if (!prepared.success || !observation) deny();
+              const { arrivedAt, row: locked } = prepared.data;
+              const submitBy = Math.min(deadline, arrivedAt + submitLimit);
+              const { checkedAt, admissionExpiresAt, challengeExpiresAt } =
+                locked;
+              const lockedNow = liveNow(
                 Math.min(
-                  challengeLimit,
-                  binding.expiresAt,
-                  args.authorityExpiresAt,
-                ) ||
-              Math.min(admissionExpiresAt, challengeLimit) !==
-                Math.min(challengeExpiresAt, args.invitationExpiresAt) ||
-              locked.startedAt !== binding.startedAt ||
-              locked.expiresAt !== binding.expiresAt ||
-              locked.cookieVerifier !== binding.cookieVerifier ||
-              locked.tabVerifier !== binding.tabVerifier ||
-              locked.redeemVerifier !== current.redeem ||
-              locked.continueVerifier !== current.continue ||
-              locked.logoutVerifier !== current.logout ||
-              !proofs.verifyCurrent(
-                binding,
-                current,
-                observation.request,
-                "redeem",
-                { expiresAt: admissionExpiresAt, challenge: null },
-                lockedNow,
-              )
-            ) {
+                  maximumAdmission,
+                  admissionExpiresAt,
+                  challengeExpiresAt,
+                ),
+              );
+              const challengeLimit = checkedAt + verificationWindow;
+              if (
+                arrivedAt < sentAt ||
+                arrivedAt > arrivedBy ||
+                checkedAt < beforePrepare ||
+                checkedAt > lockedNow ||
+                admissionExpiresAt > maximumAdmission ||
+                challengeExpiresAt >
+                  Math.min(
+                    challengeLimit,
+                    binding.expiresAt,
+                    args.authorityExpiresAt,
+                  ) ||
+                Math.min(admissionExpiresAt, challengeLimit) !==
+                  Math.min(challengeExpiresAt, args.invitationExpiresAt) ||
+                locked.startedAt !== binding.startedAt ||
+                locked.expiresAt !== binding.expiresAt ||
+                locked.cookieVerifier !== binding.cookieVerifier ||
+                locked.tabVerifier !== binding.tabVerifier ||
+                locked.redeemVerifier !== current.redeem ||
+                locked.continueVerifier !== current.continue ||
+                locked.logoutVerifier !== current.logout ||
+                !proofs.verifyCurrent(
+                  binding,
+                  current,
+                  observation.request,
+                  "redeem",
+                  { expiresAt: admissionExpiresAt, challenge: null },
+                  lockedNow,
+                )
+              ) {
+                deny();
+              }
+
+              observation = undefined;
+              const resultOfIssue = await issueFirstCode({
+                args,
+                prepared: prepared.data,
+                start: found.data,
+                servicePrincipalId,
+                workerInstanceId,
+                commands,
+                credentials,
+                proofs,
+                observe,
+                liveNow,
+                submitBy,
+                signal,
+                hold(target, code) {
+                  liveNow(target.custodyExpiresAt);
+                  if (custody) deny();
+                  custody = holdCode(target, code);
+                },
+              });
+              const { target } = resultOfIssue;
+              liveNow(target.custodyExpiresAt);
+              tentative = resultOfIssue;
+              commitGate = submission(() => {
+                liveNow(target.custodyExpiresAt);
+              });
+              return Object.freeze({
+                target,
+                requireLive: commitGate.requireLive,
+              });
+            } catch {
+              abort();
               deny();
             }
+          }, signal),
+        );
 
-            observation = undefined;
-            admittedUntil = Math.min(admissionExpiresAt, challengeExpiresAt);
-            Object.freeze(current.context);
-            const checked = Object.freeze({
-              args,
-              prepared: Object.freeze(locked),
-              start: Object.freeze({
-                binding: Object.freeze(binding),
-                current: Object.freeze(current),
-              }),
-              submitBy,
-            });
-            liveNow(admittedUntil);
-            if (performance.now() >= submitBy) deny();
-            const outcome = await continueFirstCode(checked, signal);
-            liveNow(admittedUntil);
-            if (outcome !== "finished") deny();
-            finished = true;
-          } catch {
-            abort();
-            deny();
-          }
-        }, signal);
-
-        liveNow(admittedUntil);
-        if (!finished || committed !== "committed") deny();
+        if (!commitGate || !tentative || !custody) deny();
+        commitGate.requireSubmitted();
+        if (!confirmedCommit(committed, tentative.target)) deny();
+        const reply = codeEntryReply.parse(tentative.reply);
+        const nowToRelease = liveNow(reply.expiresAt);
+        custody.retain(nowToRelease);
+        tentative = undefined;
         completed = true;
-        return "completed";
+        return reply;
       } catch {
         return unavailable;
       } finally {

@@ -33,42 +33,98 @@ cookie, tab and redeem proof set again at fresh trusted time against that exact
 locked state. Keep the invitation token and raw cookie and proofs in transient
 credential worker memory.
 
-Only one in-transaction continuation receives the immutable prepare arguments,
-returned issuance and continuation IDs, database time bounds and durable start
-projection. The T163 continuation ID selects the prepared row for the exact
-operation on that transaction, backend and login. The adapter must keep that
-correlation from the fixed prepare result through T162 admission, T163 issue and
-finish. Keep verifiers and continuation coordinates in the private worker and
-fixed command lanes. Use T87 diagnostics for binds, replies and transaction
-teardown. The handle reports fixed outcomes and discards callback errors.
+## One issuance and commit
 
-## Before effects
+Configure the original worker's service principal and instance UUIDs with the
+existing company, origin and key generations. The worker also selects a fresh
+custody owner UUID for the one admitted operation. The adapter verifies that
+the configured identity is the actual T88 workload on the original physical
+session. It pins the backend PID, full top-level transaction ID and session
+login. It owns acquisition and closure of that connection and preserves the
+ordered authority, source, assignment and credential locks until transaction
+end. The adapter supplies the prepare data row's arrival time on the worker's
+monotonic clock, even if the driver reports readiness later.
 
-The continuation needs the T88 workload, connection and ordered lock checks,
-the exact live T79 review commitment, approved mailbox and source, live grants,
-release policy and stage, and any applicable T117 director roster. Recheck all
-authority and deadlines immediately before confirming T155 and live authority to
-the T163 issue command. T162 repeats the exact T160 match under the same locks.
-Derive the T13 code verifier locally and use the T163 database stamps to build
-and install the T155 code-entry projection. The worker admission check alone
-grants no authority to consume the invitation, issue a code, release browser
-proofs or deliver mail.
+After locked T155 verification, the adapter independently confirms current
+authority, stage, reviewed contact, source and release policy for that exact
+scope, flow, issuance and worker. Authority covers the T79 review commitment,
+all applicable grants and the T117 roster, with the exact independent review
+deadline. The other four checks each carry their own live bounds and a fresh
+UTC millisecond sample from under the same ordered locks. Bind those checks
+to the supplied identity and original session. Refuse missing evidence,
+scope changes, stale clocks or any checked limit narrower than the proposed
+bundle. The worker limits the bundle by the review, original binding and
+independently pinned worker authority deadlines. The invitation also limits
+admission, retained continuation and code custody.
 
-The worker's five-second monotonic lifetime begins when it accepts the handoff.
-Expiry discards the snapshot and aborts any in-flight work. The worker checks
-the same deadline before any lookup even if the timer callback is delayed.
-The transaction also observes the qualified T88 database limits. The
-continuation observes the monotonic submission cutoff and the earlier T88
-cutoff from arrival of the prepare data row. Abort on cancellation, stale time,
-mismatched state, contention, failed continuation or incomplete finish. The
-adapter rolls back incomplete transactions and closes the physical connection
-on cancellation or uncertain rollback. The adapter must confirm the exact
-commit before release, and recover an uncertain commit through the exact
-durable receipt before retry. The original database session and all locks
-remain held through confirmation of finish and the immediate commit.
+The worker derives one T13 code and verifier for the prepared challenge
+expiry. It stages the code in its own volatile process memory. The sole
+T163 issue bind uses the pinned continuation ID, affirmative worker
+confirmation, verifier and original custody coordinates. The adapter binds
+the code verifier only to the fixed T163 issue command. It attests the result
+for the original target on the original transaction, with exactly the
+three database-stamped millisecond values returned by T163. Keep the
+coordinating metadata outside the SQL arguments. The worker matches the
+challenge deadline by exact equality and checks the database issuance
+sample against the qualified worker UTC samples around issue. It matches
+the T162 bundle expiry against the exact pinned live windows.
+It gives T155 the database-stamped issuance time, challenge and exact
+locked start state. Bind only the T163 finish coordinates and T155 durable
+projection at finish. Qualify the fixed statement, reply shape and row
+count against the real database. Attest that finish succeeded on the
+same target and transaction.
 
-This module adds no transport, database driver, executable grants or activation.
-The deployment still needs qualified T88 and T87 integration, T120 browser
-isolation, T98 fenced delivery and isolated end-to-end qualification. There are
-no new dependencies or licences. The module uses the repository's
-AGPL-3.0-or-later licence.
+Call each submission guard once immediately before sending its matching
+fixed T163 issue, T163 finish or COMMIT statement, after preparing the bind.
+A guard throws on cancellation or an expired window. The worker checks
+the applicable conditions around awaited replies. Keep the original five-second
+monotonic operation cutoff and the 500 ms T88 cutoff from arrival of the
+prepare data row to submission of finish. Qualified statement, lock and
+connection timeouts apply independently. Use T87 diagnostics for every
+bind, reply, rollback and transport event. The adapter discards causes,
+rejects unexpected, late or duplicate protocol events and rolls back an
+incomplete transaction. Close the physical connection on every outcome.
+Return the matching private operation and transaction evidence only after
+the exact `COMMIT` tag followed by idle ReadyForQuery on that session,
+as required by [T113](signing-transaction.md#completion-and-recovery).
+
+## Response and custody
+
+The broker uses one authenticated confidential T109 exchange tied to the
+initiating HTTP request. It accepts the closed flow and challenge projection
+with four fresh T155 command proofs and a private exclusive millisecond
+transport deadline. Cap the entire exchange's reply before parsing at 512
+bytes, require strict UTF-8, reject duplicate fields and prohibit replay,
+retry and redirects. Abort the worker handle when the broker disconnects,
+cancels or times out and discard late replies. Recheck trusted broker UTC
+before writing. Use the T167 private no-store, no-referrer and script-free
+JSON response headers. The response body carries only the flow UUID,
+challenge UUID and the verify, resend, continue and logout proofs. Keep
+those proofs in the initiating document's memory. All failures use the
+same cookie-free unavailable response. Keep the existing pending cookie.
+
+The worker retains the code at most once after confirmed commit, in the
+private custody slot for the exact operation, challenge, original worker
+and owner. The exclusive custody deadline is at most 30 seconds and is also
+bounded by the original admission and challenge deadlines. Cancellation,
+failure, uncertainty, timeout or explicit disposal drops the reference.
+Drain active handles before rotation or shutdown. Strings and adapter-owned
+copies require reference disposal in their own components.
+
+After a possibly sent COMMIT, close the connection and recover on a
+fresh qualified primary session only under the original worker and its
+live authority. Match the exact company, scope, invitation issuance,
+assigned flow, operation, issuance command, challenge, principal, worker,
+custody owner, expiry and original transaction against the T161 receipt
+and current T162 flow. An absent, crossed or stale receipt cannot authorize
+retry or any later effect. Recovery supplies durable historical evidence.
+Discarded codes cannot be regenerated or transferred. Access to any
+retained code requires a separate, exact, confirmed T174 attempt marker,
+current locked authority, custody and deadline checks, and the unused
+invocation slot under T98. The custody helper has no code-read or dispatch
+API in this task.
+
+The private modules reuse the existing signing secrets and Zod and Node
+APIs. There are no additions to dependencies or licences. The repository's
+AGPL-3.0-or-later licence applies. T87 and T88 adapter qualification and
+isolated HTTPS browser integration remain prerequisites for activation.

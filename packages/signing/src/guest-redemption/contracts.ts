@@ -10,12 +10,15 @@ import {
 } from "../guest-browser/contracts.ts";
 import { readPendingBody } from "../guest-browser/pending-command.ts";
 import type { GuestCredentialScope } from "../guest-credentials.ts";
+import type { loadGuestProofs } from "../guest-proofs/worker.ts";
 import {
   binding,
   digest,
   readCookie,
   readProof,
 } from "../guest-proofs/contracts.ts";
+
+export const custodyWindow = 30_000;
 
 const versions = {
   invitationKeyVersion: z.int().positive(),
@@ -26,6 +29,8 @@ export const configuration = closed({
   companyId: uuid,
   origin: canonicalOrigin,
   ...versions,
+  servicePrincipalId: uuid,
+  workerInstanceId: uuid,
 });
 
 export const workerState = closed({
@@ -120,29 +125,139 @@ export type PrepareArguments = Readonly<{
   authorityExpiresAt: number;
 }>;
 
-type CheckedFirstCode = Readonly<{
-  args: PrepareArguments;
-  prepared: PreparedFirstCode;
-  start: Readonly<{
-    binding: Readonly<PendingStart["binding"]>;
-    current: Readonly<
-      Omit<PendingStart["current"], "context"> & {
-        context: Readonly<PendingStart["current"]["context"]>;
-      }
-    >;
-  }>;
-  submitBy: number;
+export const transaction = closed({
+  backendPid: z.int().positive().max(0x7fff_ffff),
+  xid: z
+    .string()
+    .regex(/^[1-9][0-9]{0,19}$/)
+    .refine((value) => value.length < 20 || value <= "18446744073709551615"),
+  loginRole: z.string().min(1).max(63).regex(/^[a-z_][a-z0-9_]*$/),
+});
+
+export const prepareReply = closed({
+  transaction,
+  arrivedAt: z.number().nonnegative(),
+  row: preparedFirstCode,
+});
+
+const identity = closed({
+  companyId: uuid,
+  envelopeId: uuid,
+  reviewRevisionId: uuid,
+  assignmentId: uuid,
+  purpose: z.enum(["sign", "view"]),
+  attemptId: z.null(),
+  origin: canonicalOrigin,
+  flowId,
+  invitationId: uuid,
+  operationId: flowId,
+  issuanceCommandId: flowId,
+  challengeId: flowId,
+  servicePrincipalId: uuid,
+  workerInstanceId: uuid,
+  custodyOwnerId: flowId,
+  invitationKeyVersion: versions.invitationKeyVersion,
+  proofKeyGeneration: versions.proofKeyGeneration,
+  authorityExpiresAt: time,
+});
+
+const scheduledIdentity = closed({
+  identity,
+  transaction,
+  custodyExpiresAt: time,
+});
+
+const window = closed({
+  confirmed: z.literal(true),
+  checkedAt: time,
+  expiresAt: time,
+});
+
+export const authorityReply = closed({
+  identity,
+  transaction,
+  authority: window,
+  stage: window,
+  contact: window,
+  source: window,
+  release: window,
+});
+
+export const issueReply = closed({
+  target: scheduledIdentity,
+  command: z.literal("issue_signing_guest_first_code"),
+  issuedAt: time,
+  challengeExpiresAt: time,
+  bundleExpiresAt: time,
+});
+
+export const finishReply = closed({
+  target: scheduledIdentity,
+  command: z.literal("finish_signing_guest_first_code"),
+});
+
+export const commitReply = closed({
+  target: scheduledIdentity,
+  commandTag: z.literal("COMMIT"),
+  readyStatus: z.literal("I"),
+});
+
+const commandProof = z
+  .string()
+  .length(47)
+  .refine((value) => readProof(value, "gc1") !== undefined);
+
+const tab = closed({
+  flowId,
+  challengeId: flowId,
+  commands: closed({
+    verify: commandProof,
+    resend: commandProof,
+    continue: commandProof,
+    logout: commandProof,
+  }),
+}).refine(({ commands }) => new Set(Object.values(commands)).size === 4);
+
+export const codeEntryReply = closed({ expiresAt: time, tab });
+
+type Target = Readonly<{
+  identity: Readonly<z.output<typeof identity>>;
+  transaction: Readonly<z.output<typeof transaction>>;
 }>;
 
-type FirstCodeCommands = Readonly<{
-  prepare: (
-    args: PrepareArguments,
+export type ScheduledTarget = Readonly<Target & { custodyExpiresAt: number }>;
+
+type CodeEntry = ReturnType<
+  ReturnType<typeof loadGuestProofs>["issueCodeEntry"]
+>;
+
+export type FirstCodeCommands = Readonly<{
+  prepare: (args: PrepareArguments, signal: AbortSignal) => Promise<unknown>;
+  checkAuthority: (target: Target, signal: AbortSignal) => Promise<unknown>;
+  issue: (
+    target: ScheduledTarget,
+    request: Readonly<{
+      continuationId: string;
+      workerConfirmed: true;
+      challengeVerifier: string;
+    }>,
+    requireLive: () => void,
     signal: AbortSignal,
-  ) => Promise<PreparedFirstCode | undefined>;
-  continueFirstCode: (
-    checked: CheckedFirstCode,
+  ) => Promise<unknown>;
+  finish: (
+    target: ScheduledTarget,
+    request: Readonly<{
+      continuationId: string;
+      durable: CodeEntry["durable"];
+    }>,
+    requireLive: () => void,
     signal: AbortSignal,
-  ) => Promise<"finished">;
+  ) => Promise<unknown>;
+}>;
+
+export type CommitAuthorization = Readonly<{
+  target: ScheduledTarget;
+  requireLive: () => void;
 }>;
 
 export type RedemptionAdapter = Readonly<{
@@ -151,9 +266,12 @@ export type RedemptionAdapter = Readonly<{
     selector: Readonly<{ companyId: string; flowId: string }>,
     signal: AbortSignal,
   ) => Promise<PendingStart | undefined>;
-  // The qualified adapter owns the original transaction and its locks.
+  // Own and close one qualified physical transaction and attest its result.
   runFirstCodeTransaction: (
-    use: (commands: FirstCodeCommands) => Promise<void>,
+    use: (commands: FirstCodeCommands) => Promise<CommitAuthorization>,
     signal: AbortSignal,
-  ) => Promise<"committed">;
+  ) => Promise<unknown>;
 }>;
+
+export type CodeEntryReply = z.output<typeof codeEntryReply>;
+export type RedeemHandoff = z.output<typeof redeemHandoff>;
