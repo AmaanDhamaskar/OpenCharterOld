@@ -495,11 +495,12 @@ describe("complete guest browser commands", () => {
     const ownSession = sessionCookie(start.tab.flowId);
     const separateSession = sessionCookie(other.tab.flowId);
     const session = sessionCookie(worker.issueStart("viewer", now).tab.flowId);
-    function read(cookie: string[]) {
-      const handoff = broker.readGuestCommand(
-        { ...input, headers: { ...input.headers, cookie } },
-        now,
-      );
+    function withCookies(cookie: string[]) {
+      return { ...input, headers: { ...input.headers, cookie } };
+    }
+
+    function selectsOwnCookie(cookie: string[]) {
+      const handoff = broker.readGuestCommand(withCookies(cookie), now);
       return (
         handoff?.command === "verify" && handoff.request.cookie === start.cookie
       );
@@ -509,17 +510,17 @@ describe("complete guest browser commands", () => {
       separate,
       `theme="dark"; ${separateSession}; ${session}; ${own}`,
     ];
-    expect(read(mixed)).toBe(true);
+    expect(selectsOwnCookie(mixed)).toBe(true);
     const padding = "x=".padEnd(8192 - separate.length - own.length, "x");
-    expect(read([separate, padding, own])).toBe(true);
+    expect(selectsOwnCookie([separate, padding, own])).toBe(true);
     const others = Array.from({ length: 15 }, () => {
       const flow = worker.issueStart("viewer", now);
       return `${pendingCookie(flow)}; ${sessionCookie(flow.tab.flowId)}`;
     }).join("; ");
-    expect(read([own, others])).toBe(true);
-    expect(read([own, others, separate])).toBe(false);
+    expect(selectsOwnCookie([own, others])).toBe(true);
 
     for (const fields of [
+      [own, others, separate],
       [],
       [separate],
       [session],
@@ -542,7 +543,9 @@ describe("complete guest browser commands", () => {
       [own, "x=" + "x".repeat(8192 - 1 - own.length)],
       [own, ...Array.from({ length: 8 }, (_, index) => `x${index}=ok`)],
     ]) {
-      expect(read(fields)).toBe(false);
+      expect(
+        broker.readGuestCommand(withCookies(fields), now) === undefined,
+      ).toBe(true);
     }
   });
 
