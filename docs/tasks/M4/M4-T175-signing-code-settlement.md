@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at e8d847c. Bind each event to one dispatch and kind. Reserve evidence and receipt identities across kinds and test both orders with rollback.
 
 - in_review — PR #579 at caaa977. Hosted run 52549801961 passed. Independent review assigned. Round 2 checks shared event, evidence and receipt reservations across both delivery kinds.
+
+- in_review — APPROVE. Round 2 on PR #579. Round 2 approved. Migration 05620 binds journal events, evidence and receipts to one delivery across both kinds.
