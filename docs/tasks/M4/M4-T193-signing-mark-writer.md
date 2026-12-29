@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T193-signing-mark-writer |
 | Base | milestone/M4 |
 | Depends on | T29, T53, T54, T83, T84, T85, T86, T130, T134, T145, T150, T188 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #588 at 59ffdc4. Hosted run 52635449548 passed. Independent review assigned. Verify exact framed sizing before payload allocations alongside prior fixes.
 
 - in_review — APPROVE. Round 3 on PR #588. Round 3 approved. Writer checks the exact framed size before mask or background allocation and performs callback-free cleanup.
+
+- done — PR #588 squash-merged at c71100a. Round 3 approved. Writer checks the exact framed size before mask or background allocation and performs callback-free cleanup.
