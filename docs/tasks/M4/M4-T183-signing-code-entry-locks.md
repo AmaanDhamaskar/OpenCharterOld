@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T183-signing-code-entry-locks |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T120, T141, T155, T161, T162, T163, T174, T175, T176, T179 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #584 at 9141998. Hosted run 52596364836 passed. Independent review assigned. Round 2 includes independent expiry of the code under live invitation and flow deadlines.
 
 - in_review — APPROVE. Round 2 on PR #584. Round 2 approved. Verify and continue require a live challenge. Logout and resend can resolve an expired challenge under live authority.
+
+- done — PR #584 squash-merged at 9264fbd. Round 2 approved. Verify and continue require a live challenge. Logout and resend can resolve an expired challenge under live authority.
