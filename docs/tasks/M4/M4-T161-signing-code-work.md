@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T161-signing-code-work |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T98, T118, T120, T124, T142, T147, T148, T160 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #554 at 123dcad. Hosted run 52425207623 passed. Independent review assigned. Round 2 checks the full history of first-code challenges under the invitation lock.
 
 - in_review — APPROVE. Hosted run 52425207623 passed. Round 2 approved. The initial code operation requires an exact dispatched parent with no earlier challenge history.
+
+- done — PR #554 squash-merged at f1d977e. Round 2 approved. The initial code operation requires an exact dispatched parent with no earlier challenge history.
