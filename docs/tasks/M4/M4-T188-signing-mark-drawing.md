@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T188-signing-mark-drawing |
 | Base | milestone/M4 |
 | Depends on | T85, T86, T133, T134, T145, T150 |
@@ -99,3 +99,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 7 on PR #580. The platform getter can run after the private revocation check.
 
 - changes_requested — Revised cancellation contract assigned at 95d5426 on PR #580. I confirmed that an active owned job still consults the public signal after checking its private state. Use the owner as the sole source of cancellation for owned jobs. Fresh approval required.
+
+- in_review — PR #580 at b7f7616. Hosted run 52611058491 passed. Independent review assigned. Round 8 checks private cancellation on every owned path and all earlier drawing requirements.
