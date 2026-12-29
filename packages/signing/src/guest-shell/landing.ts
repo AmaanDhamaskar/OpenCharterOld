@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { z } from "zod";
+import { canonicalOrigin, closed, time } from "../guest-browser/contracts.ts";
+import { loadGuestLandingProofs } from "../guest-browser/landing-proof.ts";
+
+const client = readFileSync(new URL("./client.js", import.meta.url), "utf8");
+const styles = readFileSync(new URL("./shell.css", import.meta.url), "utf8");
+const shellLifetime = 5 * 60 * 1000;
+const unavailable =
+  "We couldn't continue. Check your message or ask the sender for a new link.";
+const privacy = {
+  "Cache-Control": "private, no-store",
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+};
+const deny =
+  "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'";
+const observation = closed({
+  method: z.enum(["GET", "HEAD"]),
+  origin: canonicalOrigin,
+  authority: z.string().max(512),
+  target: z.enum(["/s", "/v"]),
+  redirected: z.literal(false),
+});
+
+/** Render only after authenticating the ingress hop and preserving the raw target. */
+export function loadGuestShell(config: unknown) {
+  const proofs = loadGuestLandingProofs(config);
+
+  return function render(input: unknown, now: number) {
+    const request = observation.safeParse(input);
+    const head = request.data?.method === "HEAD";
+    const expiresAt = now + shellLifetime;
+    if (
+      !request.success ||
+      request.data.origin !== proofs.origin ||
+      request.data.authority !== proofs.authority ||
+      !time.safeParse(now).success ||
+      !time.safeParse(expiresAt).success
+    ) {
+      return new Response(head ? null : unavailable, {
+        status: 400,
+        headers: {
+          ...privacy,
+          "Content-Type": "text/plain; charset=utf-8",
+          "Content-Security-Policy": deny,
+        },
+      });
+    }
+
+    const { target } = request.data;
+    const nonce = randomBytes(32).toString("base64");
+    const headers = {
+      ...privacy,
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy": [
+        deny,
+        `script-src 'nonce-${nonce}'`,
+        `style-src 'nonce-${nonce}'`,
+        "connect-src 'self'",
+        "img-src data:",
+        "frame-src 'none'",
+        "worker-src 'none'",
+        "form-action 'none'",
+      ].join("; "),
+    };
+    if (head) return new Response(null, { headers });
+
+    const family = target === "/s" ? "signer" : "viewer";
+    const proof = proofs.issue({ family, expiresAt, now });
+    const args = JSON.stringify([target, family, proof, expiresAt]);
+
+    // The script combines a fixed local asset with closed T154 output.
+    return new Response(
+      `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script nonce="${nonce}">(() => { const launch = ${client}launch(...${args}); })();</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guest access</title>
+<link rel="icon" href="data:,">
+<style nonce="${nonce}">${styles}</style>
+</head>
+<body>
+<main>
+  <p class="wordmark">OpenCharter</p>
+  <section aria-labelledby="title">
+    <h1 id="title">Verify your access</h1>
+    <p>Request a verification code using the link from your message.</p>
+    <button type="button" disabled>Send verification code</button>
+    <p id="status" role="status" aria-atomic="true"></p>
+    <noscript><p>${unavailable}</p></noscript>
+  </section>
+</main>
+</body>
+</html>`,
+      { headers },
+    );
+  };
+}

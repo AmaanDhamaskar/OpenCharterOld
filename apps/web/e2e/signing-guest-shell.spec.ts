@@ -1,0 +1,334 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { expect, test, type Page } from "@playwright/test";
+import {
+  installBroker,
+  makeInvitation,
+  openLanding,
+  unavailable,
+} from "./signing-guest-shell.fixture.ts";
+
+test.use({
+  serviceWorkers: "block",
+  trace: "off",
+  screenshot: "off",
+  video: "off",
+});
+
+let previousCopyPrompt: string | undefined;
+test.beforeAll(() => {
+  previousCopyPrompt = process.env.PLAYWRIGHT_NO_COPY_PROMPT;
+  process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
+});
+test.afterAll(() => {
+  if (previousCopyPrompt === undefined) {
+    delete process.env.PLAYWRIGHT_NO_COPY_PROMPT;
+  } else {
+    process.env.PLAYWRIGHT_NO_COPY_PROMPT = previousCopyPrompt;
+  }
+});
+
+async function actionEnabled(page: Page) {
+  return page.evaluate(
+    () => document.querySelector("button")?.disabled === false,
+  );
+}
+
+async function assertStatus(page: Page, text: string) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (expected) =>
+          document.querySelector('[role="status"]')?.textContent === expected,
+        text,
+      ),
+    )
+    .toBe(true);
+}
+
+async function arm(page: Page) {
+  expect(await actionEnabled(page)).toBe(true);
+  await page.keyboard.press("Tab");
+  expect(
+    await page.evaluate(() => {
+      const button = document.querySelector("button");
+      return (
+        document.activeElement === button &&
+        button?.matches(":focus-visible") &&
+        getComputedStyle(button).outlineStyle === "solid"
+      );
+    }),
+  ).toBe(true);
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const replace = history.replaceState.bind(history);
+    history.replaceState = (...args: Parameters<History["replaceState"]>) => {
+      const beforeAssets = !document.querySelector("link, style, main");
+      replace(...args);
+      if (beforeAssets && !location.hash && history.state === null) {
+        document.documentElement.dataset.earlyClear = "yes";
+      }
+    };
+
+    const send = window.fetch.bind(window);
+    window.fetch = (target, options) => {
+      const flagsOk =
+        !location.hash &&
+        options?.method === "POST" &&
+        options.mode === "cors" &&
+        options.credentials === "same-origin" &&
+        options.redirect === "error" &&
+        options.cache === "no-store" &&
+        options.referrerPolicy === "no-referrer";
+      const fields = document.documentElement.dataset;
+      fields.optionsOk = String(flagsOk && fields.optionsOk !== "false");
+      options?.signal?.addEventListener("abort", () => {
+        fields.aborted = "yes";
+      });
+      return send(target, options);
+    };
+  });
+});
+
+test("clears the fragment and submits one signer request", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("final-confirmation");
+  const gate = Promise.withResolvers<void>();
+  const events = await installBroker(context, {
+    invitation,
+    hold: { step: "start", until: gate.promise },
+  });
+  try {
+    await openLanding(page, "/s", invitation);
+    expect(
+      await page.evaluate(() =>
+        location.pathname === "/s" &&
+        !location.hash &&
+        history.state === null &&
+        document.documentElement.dataset.earlyClear === "yes" &&
+        !document.scripts.length &&
+        localStorage.length === 0 &&
+        sessionStorage.length === 0,
+      ),
+    ).toBe(true);
+    expect((await context.cookies()).length).toBe(0);
+
+    await page.evaluate(() => document.querySelector("button")?.click());
+    expect(events.starts + events.redeems + events.unexpected).toBe(0);
+    await arm(page);
+    await page.keyboard.press("Space");
+    await assertStatus(page, "Requesting a verification code…");
+    await page.keyboard.press("Enter");
+  } finally {
+    gate.resolve();
+  }
+
+  await assertStatus(page, "Verification request accepted.");
+  expect(await actionEnabled(page)).toBe(false);
+  expect(events.starts).toBe(1);
+  expect(events.redeems).toBe(1);
+  expect(events.startValid && events.redeemValid).toBe(true);
+  expect(events.unexpected).toBe(0);
+  expect(
+    await page.evaluate(() =>
+      document.documentElement.dataset.optionsOk === "true" && !document.cookie,
+    ),
+  ).toBe(true);
+});
+
+test.describe("compact viewer landing", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 360, height: 640 },
+    colorScheme: "dark",
+    reducedMotion: "reduce",
+  });
+
+  test("submits the viewer family by touch", async ({
+    context,
+    page,
+  }) => {
+    const invitation = makeInvitation("view");
+    const events = await installBroker(context, {
+      family: "viewer",
+      invitation,
+    });
+    await openLanding(page, "/v", invitation);
+    expect(
+      await page.evaluate(() => {
+        const button = document.querySelector("button");
+        if (!button) return false;
+        return (
+          button.getBoundingClientRect().height >= 44 &&
+          getComputedStyle(button).transitionDuration === "0s" &&
+          document.documentElement.scrollWidth <= innerWidth &&
+          !location.hash
+        );
+      }),
+    ).toBe(true);
+    expect(events.starts + events.redeems + events.unexpected).toBe(0);
+    const center = await page.evaluate(() => {
+      const bounds = document.querySelector("button")?.getBoundingClientRect();
+      return bounds
+        ? [bounds.x + bounds.width / 2, bounds.y + bounds.height / 2]
+        : [0, 0];
+    });
+    await page.touchscreen.tap(center[0], center[1]);
+    await assertStatus(page, "Verification request accepted.");
+    expect(events.starts).toBe(1);
+    expect(events.redeems).toBe(1);
+    expect(events.startValid && events.redeemValid).toBe(true);
+    expect(events.unexpected).toBe(0);
+  });
+});
+
+test("clears invalid fragments and disables the action", async ({
+  context,
+  page,
+}) => {
+  const events = await installBroker(context);
+  for (const fragment of ["", "malformed", "x".repeat(512)]) {
+    await openLanding(page, "/s", fragment);
+    await assertStatus(page, unavailable);
+    expect(await actionEnabled(page)).toBe(false);
+    expect(await page.evaluate(() => !location.hash)).toBe(true);
+  }
+  expect(events.starts + events.redeems + events.unexpected).toBe(0);
+});
+
+test("fails closed if history replacement throws", async ({ context, page }) => {
+  const events = await installBroker(context);
+  await page.addInitScript(() => {
+    history.replaceState = () => {
+      throw new Error("Synthetic history replacement failure.");
+    };
+  });
+  await openLanding(page, "/s", makeInvitation("sign"));
+  await assertStatus(page, unavailable);
+  expect(await actionEnabled(page)).toBe(false);
+  expect(events.starts + events.redeems + events.unexpected).toBe(0);
+});
+
+test.describe("disabled scripting", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("keeps a scriptless visit inert", async ({ context, page }) => {
+    const events = await installBroker(context);
+    await openLanding(page, "/s", makeInvitation("sign"));
+    expect(await actionEnabled(page)).toBe(false);
+    expect(events.starts + events.redeems + events.unexpected).toBe(0);
+  });
+});
+
+const startFailures = [
+  "duplicate",
+  "oversized",
+  "denied",
+  "redirect",
+  "lost",
+] as const;
+
+for (const start of startFailures) {
+  test(`rejects a ${start} start reply`, async ({ context, page }) => {
+    const events = await installBroker(context, { start });
+    await openLanding(page, "/s", makeInvitation("sign"));
+    await arm(page);
+    await page.keyboard.press("Enter");
+    await assertStatus(page, unavailable);
+    expect(await actionEnabled(page)).toBe(false);
+    expect(events.starts).toBe(1);
+    expect(events.redeems + events.exits + events.unexpected).toBe(0);
+  });
+}
+
+for (const redeem of ["crossed", "lost"] as const) {
+  test(`ends a ${redeem} redemption`, async ({ context, page }) => {
+    const invitation = makeInvitation("sign");
+    const events = await installBroker(context, { invitation, redeem });
+    await openLanding(page, "/s", invitation);
+    await arm(page);
+    await page.keyboard.press("Enter");
+    await assertStatus(page, unavailable);
+    expect(await actionEnabled(page)).toBe(false);
+    expect(events.starts).toBe(1);
+    expect(events.redeems).toBe(1);
+    expect(events.startValid && events.redeemValid).toBe(true);
+  });
+}
+
+test("restores the neutral page through history", async ({ context, page }) => {
+  const events = await installBroker(context);
+  await openLanding(page, "/s", makeInvitation("sign"));
+  expect(await actionEnabled(page)).toBe(true);
+  await openLanding(page, "/exit");
+  await page.goBack();
+  await assertStatus(page, unavailable);
+  expect(await actionEnabled(page)).toBe(false);
+  await page.goForward();
+  await page.goBack();
+  await page.reload();
+  await assertStatus(page, unavailable);
+  const restored = await page.evaluate(
+    () => location.pathname === "/s" && !location.hash,
+  );
+  expect(restored).toBe(true);
+  expect(events.starts + events.redeems + events.unexpected).toBe(0);
+});
+
+for (const step of ["start", "redeem"] as const) {
+  test(`aborts ${step} on visibility teardown`, async ({ context, page }) => {
+    const invitation = makeInvitation("sign");
+    const gate = Promise.withResolvers<void>();
+    const events = await installBroker(context, {
+      invitation,
+      hold: { step, until: gate.promise },
+    });
+    try {
+      await openLanding(page, "/s", invitation);
+      await arm(page);
+      await page.keyboard.press("Enter");
+      await expect
+        .poll(() => (step === "start" ? events.starts : events.redeems))
+        .toBe(1);
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { value: "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await assertStatus(page, unavailable);
+    } finally {
+      gate.resolve();
+    }
+    expect(await actionEnabled(page)).toBe(false);
+    const aborted = await page.evaluate(
+      () => document.documentElement.dataset.aborted === "yes",
+    );
+    expect(aborted).toBe(true);
+    expect(events.starts).toBe(1);
+    expect(events.redeems).toBe(step === "start" ? 0 : 1);
+  });
+}
+
+test("aborts a start at the operation deadline", async ({ context, page }) => {
+  const gate = Promise.withResolvers<void>();
+  const events = await installBroker(context, {
+    hold: { step: "start", until: gate.promise },
+  });
+  try {
+    await page.clock.install();
+    await openLanding(page, "/s", makeInvitation("sign"));
+    await arm(page);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => events.starts).toBe(1);
+    await page.clock.fastForward(15_001);
+    await assertStatus(page, unavailable);
+  } finally {
+    gate.resolve();
+  }
+  expect(await actionEnabled(page)).toBe(false);
+  expect(events.redeems).toBe(0);
+});
