@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at ca2806c. Include shadowed aliases in the remaining set work budget, prove two exact-limit slots accepted and third denied.
 
 - in_review — PR #562 at e4f43c8. Hosted run 52461262900 passed. Independent review assigned. Round 2 checks cumulative resource work over ordered slots. Inspector 52461263194 and CMS 52461262893 passed.
+
+- in_review — APPROVE. Round 2 on PR #562. Round 2 approved. Cumulative 65,536-unit resource limit verified on both architectures. Carry fixed diagnostic label to T178.
