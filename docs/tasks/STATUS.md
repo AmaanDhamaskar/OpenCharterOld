@@ -640,6 +640,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T163](M4/M4-T163-signing-first-code.md) | Issue a first guest code and assign the flow atomically | todo | `task/M4-T163-signing-first-code` | 0 | Compose the guarded credential transition before service integration. |
 | [M4-T164](M4/M4-T164-signing-qpdf-frame.md) | Bind native inspector expectations to the exact admitted frame | in_progress | `task/M4-T164-signing-qpdf-frame` | 0 | Read T94 native expectations against the exact source and T158 projection. Keep the inspector synthetic only. |
 | [M4-T165](M4/M4-T165-signing-qpdf-pages.md) | Compare native PDF page order and exact inherited geometry | todo | `task/M4-T165-signing-qpdf-pages` | 0 | Match the native page tree to each full-precision slot. |
+| [M4-T166](M4/M4-T166-signing-guest-commands.md) | Validate pending guest requests and select the exact flow cookie | todo | `task/M4-T166-signing-guest-commands` | 0 | Finish the closed pending-command input after T154. |
+| [M4-T167](M4/M4-T167-signing-guest-start-response.md) | Project a committed guest start to its cookie and tab response | todo | `task/M4-T167-signing-guest-start-response` | 0 | Separate start response release from private storage and worker state. |
+| [M4-T168](M4/M4-T168-signing-neutral-shell.md) | Serve the neutral guest landing and clear the invitation fragment | todo | `task/M4-T168-signing-neutral-shell` | 0 | Test the isolated guest landing against synthetic HTTPS responses. |
 
 ## Local verification environment
 
