@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T186-renderer-draw-replay |
 | Base | milestone/M4 |
 | Depends on | T48, T61, T94, T114, T127, T128 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Compare every recorded draw operand before allocating a raster.
+
+- in_progress — Compare exact draw window, visible clip and transform against T128 for every admitted page.
