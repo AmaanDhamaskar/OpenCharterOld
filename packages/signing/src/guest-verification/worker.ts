@@ -71,6 +71,7 @@ function checkPending(
       context.issuedAt <= now &&
       now <
         Math.min(authorityExpiresAt, context.expiresAt, challenge.expiresAt) &&
+      now < live.sessionExpiresAt &&
       context.expiresAt <= binding.expiresAt &&
       live.verificationAllowed &&
       remainingFailures(live),
@@ -403,11 +404,7 @@ export function loadGuestVerificationWorker(
       requireEvidence(
         !unusable && commitSubmitted && custody.completed && custody.candidate,
       );
-      const {
-        physical,
-        receipt: matchedReceipt,
-        locked,
-      } = custody.completed;
+      const { physical, receipt: matchedReceipt, locked } = custody.completed;
       const ack = commit.parse(rawCommit);
       requireEvidence(
         same(ack.claim, claim) && same(ack.transaction, physical),
@@ -442,6 +439,7 @@ export function loadGuestVerificationWorker(
           same(state.slot, slot) &&
             same(state.session, session) &&
             same(durable, holder.durable) &&
+            session.expiresAt <= state.authorityExpiresAt &&
             state.authorityExpiresAt <= locked.live.sessionExpiresAt,
         );
         const tab = holder.takeTransient(durable, state, releasedAt);

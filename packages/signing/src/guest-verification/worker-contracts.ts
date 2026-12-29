@@ -16,7 +16,11 @@ import {
   family,
   generation,
 } from "../guest-proofs/contracts.ts";
-import { active, durable, type Session } from "../guest-proofs/verified-contracts.ts";
+import {
+  active,
+  durable,
+  type Session,
+} from "../guest-proofs/verified-contracts.ts";
 import { transaction } from "../guest-redemption/contracts.ts";
 import { receiptTarget } from "./contracts.ts";
 

@@ -100,6 +100,7 @@ function fixture(
   });
   const browser = loadGuestBrowserBoundary({ origin, keyVersion: 1 });
   const credentials = loadGuestCredentials(config.credentialKeyVersion);
+  const verifiedFlow = proofs.verifiedFlow(config.credentialKeyVersion);
   const family = purpose === "sign" ? "signer" : "viewer";
   const start = proofs.issueStart(family, startedAt);
   const other = proofs.issueStart(family, startedAt);
@@ -137,7 +138,7 @@ function fixture(
     authorityExpiresAt,
     challenge.issuedAt,
   );
-  let stored: Pending = {
+  const stored: Pending = {
     binding,
     current: entry.durable.current,
     live: {
@@ -384,7 +385,7 @@ function fixture(
     options: {
       equal?: boolean;
       bundle?: typeof entry.tab;
-      wrongProof?: "tab" | "cookie";
+      wrongProof?: "tab" | "cookie" | "command";
     } = {},
   ) {
     const { equal = true, bundle = entry.tab } = options;
@@ -400,7 +401,11 @@ function fixture(
         headers: {
           origin: [origin],
           "content-type": ["application/json"],
-          "x-opencharter-csrf": [bundle.commands.verify],
+          "x-opencharter-csrf": [
+            options.wrongProof === "command"
+              ? bundle.commands.resend
+              : bundle.commands.verify,
+          ],
           "x-opencharter-guest-tab": [
             options.wrongProof === "tab" ? other.tab.proof : start.tab.proof,
           ],
@@ -429,7 +434,7 @@ function fixture(
       cookie: string,
       tab: { proof: string; commands: { logout: string } },
     ) {
-      return proofs.verifiedFlow(1).verify(
+      return verifiedFlow.verify(
         durableSession,
         sessionState,
         { origin, flowId, cookie, tab: tab.proof, proof: tab.commands.logout },
@@ -534,7 +539,7 @@ describe("guest verification worker", () => {
     });
   });
 
-  it.each(["tab", "cookie"] as const)(
+  it.each(["tab", "cookie", "command"] as const)(
     "rejects a crossed pending %s",
     async (wrongProof) => {
       const f = fixture("sign");
