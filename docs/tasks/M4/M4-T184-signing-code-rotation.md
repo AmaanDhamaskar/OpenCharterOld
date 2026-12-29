@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T184-signing-code-rotation |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T120, T155, T162, T163, T176, T183 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Migration 05650 rotates the exact command bundle after explicit redemption continuation and enforces irreversible retirement.
 
 - in_review — PR #587 at 795c447. Hosted run 52606666162 passed. Independent review assigned. Check rotation sequence, current-state resolution, expiry after waits and irreversible retirement.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #587. Bound authority invalidation must permanently retire the source. Both reciprocal verifier guards need coverage.
