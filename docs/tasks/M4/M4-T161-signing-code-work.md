@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T161-signing-code-work |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T98, T118, T120, T124, T142, T147, T148, T160 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #554. Reject generation one after an unmarked challenge has been retired.
 
 - changes_requested — Fix 1 assigned at 462c0a6. Check full history under the exact invitation lock. Test both consumed and revoked legacy challenges on valid dispatched invitations.
+
+- in_review — PR #554 at 123dcad. Hosted run 52425207623 passed. Independent review assigned. Round 2 checks the full history of first-code challenges under the invitation lock.
