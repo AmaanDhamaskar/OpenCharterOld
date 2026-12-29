@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #582 at 85baea3. Hosted run 52570985411 passed. Independent review assigned. Round 2 covers distinct PostgreSQL classifications at and above the maximum length.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #582. Origin validation depends on the PostgreSQL string literal setting.
+
+- changes_requested — Fix 2 assigned at 85baea3. Use dollar-quoted origin patterns and verify the same boundary in a separate rollback-only session with standard_conforming_strings off.
