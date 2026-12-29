@@ -14,6 +14,50 @@ then
   fail 'Could not commit the first code race starts.'
 fi
 
+# Resolve the live fixture before locking its relation so only the function's read waits.
+start_projection_flow=$(sql start_projection_fixture 2>/dev/null <<SQL
+select s.flow_id from opencharter_private.signing_guest_starts as s
+where s.company_id = $redemption_company and s.cookie_verifier = rpad(to_hex(45 * 5 + 1), 43, 'A');
+SQL
+) || fail 'Could not select the pending start for the contention test.'
+[[ -n "$start_projection_flow" ]] || fail 'Missing pending start for the contention test.'
+
+start_writer start_projection_locker \
+  'lock table opencharter_private.signing_guest_starts in access exclusive mode;' \
+  'Could not lock the pending start relation.'
+# The writer holds the incompatible relation lock until the reader finishes.
+if ! sql start_projection_reader 3>&- >/dev/null 2>&1 <<SQL
+begin isolation level read committed read only;
+set local lock_timeout = '1s';
+do \$start_projection_contention\$
+declare
+  tenant constant uuid := $redemption_company;
+  message text;
+  detail text;
+  hint text;
+begin
+  perform opencharter_private.read_signing_guest_start(
+    tenant, 'https://signing.example.test', 7, '$start_projection_flow'
+  );
+  raise exception 'Pending start projection unexpectedly returned under the relation lock';
+exception when serialization_failure then
+  get stacked diagnostics message = message_text, detail = pg_exception_detail, hint = pg_exception_hint;
+  if (message, detail, hint) is distinct from ('Signing guest start contention', '', '') then
+    raise exception 'Pending start contention exposed unexpected diagnostics';
+  end if;
+end;
+\$start_projection_contention\$;
+rollback;
+SQL
+then
+  fail 'Pending start relation lock timeout did not produce fixed SQLSTATE 40001 diagnostics.'
+fi
+printf '%s\n' 'rollback;' '\q' >&3
+exec 3>&-
+wait "$writer_pid" || fail 'Could not release the pending start relation lock.'
+writer_pid=''
+echo 'Pending start relation lock timeout returned fixed SQLSTATE 40001 with empty detail and hint.'
+
 first_code_calls=$(cat supabase/tests/isolated/signing_guest_first_code_calls.sql)
 
 first_code_run() {
@@ -26,12 +70,19 @@ declare
   a jsonb;
   p jsonb;
   i jsonb;
+  pending_hint jsonb;
   denial text;
   detail text;
   hint text;
 begin
   select s.flow_id into strict flow from opencharter_private.signing_guest_starts as s
   where s.company_id = tenant and s.cookie_verifier = rpad(to_hex($proof_set * 5 + 1), 43, 'A');
+  if not $verify then
+    pending_hint := opencharter_private.read_signing_guest_start(tenant, 'https://signing.example.test', 7, flow);
+    if pending_hint #>> '{binding,flowId}' is distinct from flow::text then
+      raise exception 'Competing first code did not obtain its pending hint';
+    end if;
+  end if;
   a := pg_temp.first_code_input(tenant, rpad('race' || $invitation, 43, 'A'), flow);
   if a is null then
     raise exception 'Missing first code race fixture';
@@ -61,6 +112,22 @@ first_code_race() {
   local winner_session="first_code_winner_$winner_invite" loser_session="first_code_loser_$winner_invite"
   start_writer "$winner_session" "$first_code_calls
 $(first_code_run "$winner_invite" "$winner_start" true)" 'Could not stage the winning first code.'
+
+  # The winner holds the company and flow locks and has staged conversion.
+  # A plain read still sees the committed pending version and must finish now.
+  result=$(sql first_code_observer 3>&- 2>/dev/null <<SQL
+begin read only;
+set local lock_timeout = '1s';
+select opencharter_private.read_signing_guest_start(
+    s.company_id, 'https://signing.example.test', 7, s.flow_id
+  ) #>> '{binding,cookieVerifier}' = s.cookie_verifier
+from opencharter_private.signing_guest_starts as s
+where s.company_id = $redemption_company and s.cookie_verifier = rpad(to_hex($winner_start * 5 + 1), 43, 'A');
+rollback;
+SQL
+  ) || fail 'The pending start hint waited on the uncommitted conversion.'
+  [[ "$result" == t ]] || fail 'The pending start hint did not see the committed start during conversion.'
+
   {
     printf '%s\n' 'begin;' "$first_code_calls"
     first_code_run "$loser_invite" "$loser_start" false
@@ -117,8 +184,36 @@ left join opencharter_private.signing_guest_limits as m
 SQL
   ) || fail 'Could not inspect the committed first code race.'
   [[ "$result" == t ]] || fail 'Competing redemption altered the winning first code state.'
+  if ! sql first_code_observer >/dev/null 2>&1 <<SQL
+do \$start_projection_after_commit\$
+declare
+  tenant uuid := $redemption_company;
+  converted_flow uuid;
+  message text;
+  detail text;
+  hint text;
+begin
+  select f.flow_id into strict converted_flow from opencharter_private.signing_guest_code_flows as f
+  where f.company_id = tenant and f.cookie_verifier = rpad(to_hex($winner_start * 5 + 1), 43, 'A');
+
+  begin
+    perform opencharter_private.read_signing_guest_start(tenant, 'https://signing.example.test', 7, converted_flow);
+    raise exception 'Converted flow unexpectedly returned a pending start projection';
+  exception when check_violation then
+    get stacked diagnostics message = message_text, detail = pg_exception_detail, hint = pg_exception_hint;
+    if (message, detail, hint) is distinct from ('Invalid signing guest start', '', '') then
+      raise exception 'Converted flow exposed unexpected diagnostics';
+    end if;
+  end;
+end;
+\$start_projection_after_commit\$;
+SQL
+  then
+    fail 'Committed conversion did not produce the fixed pending start denial.'
+  fi
   echo "$scenario"
 }
 
 first_code_race 1 45 1 46 'First code issued once from two admitted starts competing for one invitation.'
 first_code_race 2 47 3 47 'First code assigned one start to exactly one of two competing invitations.'
+echo 'Pending start hints stayed provisional during first code conversion and were denied after commit.'
