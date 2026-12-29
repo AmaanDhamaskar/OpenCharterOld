@@ -22,6 +22,12 @@ returns jsonb language sql volatile as $$
   );
 $$;
 
+create temporary table code_verify_fixture (
+  name text primary key, closure opencharter_private.signing_invitation_closures,
+  args jsonb, hint jsonb, claim jsonb, snapshot jsonb
+);
+
+begin;
 create function pg_temp.verification_admission_snapshot(a jsonb)
 returns jsonb language sql stable as $$
   select jsonb_build_array(
@@ -31,12 +37,6 @@ returns jsonb language sql stable as $$
   );
 $$;
 
-create temporary table code_verify_fixture (
-  name text primary key, closure opencharter_private.signing_invitation_closures,
-  args jsonb, hint jsonb, claim jsonb, snapshot jsonb
-);
-
-begin;
 do $verify_invites$
 declare
   target record;
