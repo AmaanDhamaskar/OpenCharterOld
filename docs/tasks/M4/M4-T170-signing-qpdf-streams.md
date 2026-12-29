@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T170-signing-qpdf-streams |
 | Base | milestone/M4 |
 | Depends on | T50, T59, T61, T75, T94, T99, T131, T157, T158, T164, T165, T169, T178 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T178 covers unique payloads. Require those results for the ordered contents comparison.
 
 - in_progress — Match native content occurrences against T178 measurements. Correct the T178 pipeStreamData documentation link and monitor native reruns.
+
+- in_review — PR #566 at 83a59ed. Hosted run 52477222374 passed. Independent review assigned. Inspector 52477221954 passed after a qpdf metadata retry. CMS 52477221966 passed. Review original page order and repeated measurements.
