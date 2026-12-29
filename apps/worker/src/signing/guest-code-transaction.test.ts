@@ -16,6 +16,8 @@ import {
 } from "./pg-driver.fixture.ts";
 import { createSyntheticGuestTransport } from "./signing-pg-transaction.ts";
 import type { SyntheticGuestConnection } from "./signing-pg-transaction.ts";
+import { syntheticGuestTarget } from "./signing-session-profile.ts";
+import type { SyntheticGuestQualification } from "./signing-session-profile.ts";
 
 const scope = {
   companyId: "00000000-0000-4000-8000-000000000001",
@@ -35,13 +37,116 @@ const prepare =
 const finish =
   "SELECT pg_catalog.replace(pg_catalog.encode(signing_private.finish_guest_code($1::bytea), 'base64'), pg_catalog.chr(10), '')::text AS frame";
 
+const backendPid = 4321;
+const profileIdentity = {
+  backend: backendPid,
+  database: "fixture",
+  login: "fixture",
+  role: "fixture",
+  recovery: false,
+  restrictedLogin: true,
+};
+const profileSettings = {
+  server_version_num: "170012",
+  search_path: "pg_catalog, pg_temp",
+  client_encoding: "UTF8",
+  TimeZone: "UTC",
+  transaction_isolation: "read committed",
+  transaction_read_only: "off",
+  default_transaction_read_only: "off",
+  row_security: "on",
+  fsync: "on",
+  full_page_writes: "on",
+  synchronous_commit: "on",
+  lock_timeout: "500ms",
+  statement_timeout: "2s",
+  idle_in_transaction_session_timeout: "1s",
+  transaction_timeout: "5s",
+  log_parameter_max_length: "0",
+  log_parameter_max_length_on_error: "0",
+  log_statement: "none",
+  log_duration: "off",
+  log_min_duration_statement: "-1",
+  log_min_duration_sample: "-1",
+  log_transaction_sample_rate: "0",
+  log_error_verbosity: "terse",
+  log_min_messages: "panic",
+  log_min_error_statement: "panic",
+  local_preload_libraries: "",
+};
+const profileValues = { ...profileIdentity, ...profileSettings };
+const probe = simpleQuery(
+  [
+    "SELECT pg_catalog.json_build_array(",
+    "  pg_catalog.pg_backend_pid(),",
+    "  current_catalog, session_user, current_user,",
+    "  pg_catalog.pg_is_in_recovery(),",
+    "  (SELECT rolcanlogin AND NOT (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolreplication)",
+    "   FROM pg_catalog.pg_roles WHERE rolname OPERATOR(pg_catalog.=) current_user),",
+    ...Object.keys(profileSettings).map(
+      (name) => "  pg_catalog.current_setting('" + name + "', true),",
+    ),
+    "  pg_catalog.current_setting('plpgsql.print_strict_params', true)",
+    ")::pg_catalog.text AS profile",
+  ].join("\n"),
+);
+const authentication = frame("R", int32(0));
+const backendKey = frame("K", int32(backendPid), int32(0));
+const startupStatuses = Object.entries({
+  application_name: "fixture",
+  client_encoding: "UTF8",
+  DateStyle: "ISO, MDY",
+  default_transaction_read_only: "off",
+  in_hot_standby: "off",
+  integer_datetimes: "on",
+  IntervalStyle: "postgres",
+  is_superuser: "off",
+  scram_iterations: "4096",
+  server_encoding: "UTF8",
+  server_version: "17.12",
+  session_authorization: "fixture",
+  standard_conforming_strings: "on",
+  TimeZone: "UTC",
+}).map(([name, value]) => frame("S", cString(name), cString(value)));
+const startupReply = [authentication, ...startupStatuses, backendKey];
+
+function qualification(now = Date.now()): SyntheticGuestQualification {
+  return {
+    kind: "synthetic",
+    target: syntheticGuestTarget,
+    transport: "verified-direct-primary-host-and-ca",
+    access: "verified-signing-acls-and-rls",
+    installedBuild: "verified-build-and-platform",
+    diagnostics: "verified-sinks-and-restricted-settings",
+    issuedAt: now,
+    expiresAt: now + 10_000,
+  };
+}
+
+function withStrictParams(value: unknown, baseValues = profileValues) {
+  return [...Object.values(baseValues), value];
+}
+
+function profileReply(
+  state: "I" | "T",
+  values: unknown = withStrictParams("off"),
+) {
+  return [
+    ...projectedText(JSON.stringify(values), "profile"),
+    command("SELECT 1"),
+    ready(state),
+  ];
+}
+
 function checked(
   transport: SyntheticGuestConnection["transport"],
+  evidence = qualification(),
 ): SyntheticGuestConnection {
   return {
     transport,
     startup: "qualified-synthetic",
     role: "qualified-guest-code",
+    qualification: evidence,
   };
 }
 
@@ -79,9 +184,14 @@ function startFlow(
     compare?: Parameters<typeof createGuestCodeTransaction>[1];
     timeoutMs?: number;
     signal?: AbortSignal;
+    evidence?: SyntheticGuestQualification;
+    strictParams?: "off" | null;
+    fragmentProfiles?: boolean;
   } = {},
 ) {
   const wire = createSyntheticGuestTransport();
+  const { strictParams = "off" } = options;
+  const sessionValues = withStrictParams(strictParams);
   const now = Date.now();
   const expected = {
     scope,
@@ -128,16 +238,31 @@ function startFlow(
   );
 
   let visible = false;
-  const done = operation.run(checked(wire), options.signal).then((result) => {
-    visible = true;
-    return result;
-  });
+  const done = operation
+    .run(checked(wire, options.evidence), options.signal)
+    .then((result) => {
+      visible = true;
+      return result;
+    });
 
   async function replyThen(response: Buffer[], next: Buffer[]) {
     wire.reply(...response);
     wire.expectWrite(...next);
     await setImmediate();
     wire.assertWritten();
+  }
+
+  async function replyProfile(state: "I" | "T", next: Buffer[]) {
+    const response = profileReply(state, sessionValues);
+    if (!options.fragmentProfiles) return replyThen(response, next);
+
+    const bytes = Buffer.concat(response);
+    const lastByte = bytes.length - 1;
+    for (let offset = 0; offset < lastByte; offset += 7) {
+      wire.reply(bytes.subarray(offset, Math.min(offset + 7, lastByte)));
+    }
+    await setImmediate();
+    return replyThen([bytes.subarray(lastByte)], next);
   }
 
   return {
@@ -148,11 +273,19 @@ function startFlow(
     projection,
     operation,
     done,
-    async preparing() {
+    async checkingStartup() {
       await setImmediate();
-      await replyThen([frame("R", int32(0)), ready("I")], [simpleQuery(begin)]);
-      await replyThen(
-        [command("BEGIN"), ready("T")],
+      await replyThen([...startupReply, ready("I")], [probe]);
+    },
+    async checkingTransaction() {
+      await this.checkingStartup();
+      await replyProfile("I", [simpleQuery(begin)]);
+      await replyThen([command("BEGIN"), ready("T")], [probe]);
+    },
+    async preparing() {
+      await this.checkingTransaction();
+      await replyProfile(
+        "T",
         expectedBind(prepare, { ...expected, operationId }),
       );
     },
@@ -194,6 +327,371 @@ async function rollBack(flow: Flow, replies: Buffer[]) {
   await flow.replyThen(replies, [simpleQuery("ROLLBACK")]);
   flow.wire.reply(command("ROLLBACK"), ready("I"));
   await redactedResult(flow, { status: "rolled_back" });
+}
+
+describe("private signing session admission", () => {
+  const wrongTargets = Object.entries(syntheticGuestTarget).map(
+    ([field, value]): [string, object] => [
+      "wrong target " + field,
+      {
+        target: {
+          ...syntheticGuestTarget,
+          [field]: typeof value === "number" ? value + 1 : "other",
+        },
+      },
+    ],
+  );
+  const invalidEvidence: [string, object][] = [
+    ["missing transport evidence", { transport: undefined }],
+    ["missing ACL evidence", { access: undefined }],
+    ["missing installed build evidence", { installedBuild: undefined }],
+    ["missing diagnostic evidence", { diagnostics: undefined }],
+    ["wrong evidence kind", { kind: "production" }],
+    ["malformed target", { target: null }],
+    ["extra evidence field", { extra: "synthetic" }],
+    ["extra target key", { target: { ...syntheticGuestTarget, extra: true } }],
+    ["non-numeric time", { issuedAt: "1" }],
+    ["fractional time", { issuedAt: 1.5 }],
+    ...wrongTargets,
+  ];
+
+  it.each(invalidEvidence)("refuses %s", async (_, change) => {
+    const evidence = { ...qualification(), ...change };
+    await refuseUnqualified(evidence as SyntheticGuestQualification);
+  });
+
+  it.each([
+    ["expired", -10_000, 0],
+    ["future", 5_000, 10_000],
+    ["unbounded", 0, 60_001],
+    ["invalid time", 0, Number.NaN],
+  ] as const)("refuses %s evidence", async (_, from, until) => {
+    const now = Date.now();
+    await refuseUnqualified({
+      ...qualification(now),
+      issuedAt: now + from,
+      expiresAt: now + until,
+    });
+  });
+
+  it.each([
+    ["missing", [authentication, ...startupStatuses]],
+    ["duplicate", [...startupReply, backendKey]],
+    [
+      "invalid",
+      [authentication, ...startupStatuses, frame("K", int32(0), int32(0))],
+    ],
+  ] as const)("refuses %s startup backend identity", async (_, frames) => {
+    const flow = startFlow();
+    await setImmediate();
+    flow.wire.reply(...frames, ready("I"));
+    await redactedResult(flow, { status: "refused" });
+    expect(flow.compared()).toBe(0);
+  });
+
+  const startupFailures: [string, Buffer[]][] = [
+    ["no statuses", [authentication, backendKey]],
+    ["before authentication", [...startupStatuses, authentication, backendKey]],
+    ["after backend key", [authentication, backendKey, ...startupStatuses]],
+    [
+      "extra statuses",
+      [authentication, ...startupStatuses, ...startupStatuses, backendKey],
+    ],
+    [
+      "missing parameter value",
+      [authentication, frame("S", cString("TimeZone")), backendKey],
+    ],
+    [
+      "trailing parameter bytes",
+      [
+        authentication,
+        frame("S", cString("TimeZone"), cString("UTC"), cString("extra")),
+        backendKey,
+      ],
+    ],
+    [
+      "oversized parameter",
+      [
+        authentication,
+        frame("S", cString("application_name"), cString("A".repeat(512))),
+        backendKey,
+      ],
+    ],
+    ["notice", [...startupReply, diagnostic("N", "00000")]],
+  ];
+
+  it.each(startupFailures)("refuses startup with %s", async (_, frames) => {
+    const flow = startFlow();
+    await setImmediate();
+    flow.wire.reply(...frames, ready("I"));
+    await redactedResult(flow, { status: "refused" });
+    expect(flow.compared()).toBe(0);
+  });
+
+  it("admits qualified sessions with an unloaded GUC", async () => {
+    const flow = startFlow({ strictParams: null });
+    await flow.committing();
+    flow.wire.reply(command("COMMIT"), ready("I"));
+    await redactedResult(flow, {
+      status: "committed",
+      outcome: "metered_denial",
+    });
+  });
+
+  it("admits both probes when their wire replies are fragmented", async () => {
+    const flow = startFlow({ fragmentProfiles: true });
+    await flow.committing();
+    flow.wire.reply(command("COMMIT"), ready("I"));
+    await redactedResult(flow, {
+      status: "committed",
+      outcome: "metered_denial",
+    });
+  });
+
+  describe.each(["I", "T"] as const)("with ReadyForQuery %s", (state) => {
+    async function checking(options?: Parameters<typeof startFlow>[0]) {
+      const flow = startFlow(options);
+      if (state === "I") await flow.checkingStartup();
+      else await flow.checkingTransaction();
+      return flow;
+    }
+
+    async function rejectProfile(flow: Flow, response: Buffer[]) {
+      if (state === "T") {
+        await rollBack(flow, response);
+      } else {
+        flow.wire.reply(...response);
+        await redactedResult(flow, { status: "refused" });
+      }
+      expect(flow.compared()).toBe(0);
+    }
+
+    it.each(Object.entries(profileValues))(
+      "requires the exact %s projection before a private bind",
+      async (key, expected) => {
+        for (const replacement of [null, changed(expected)]) {
+          const flow = await checking();
+          const values = withStrictParams("off", {
+            ...profileValues,
+            [key]: replacement,
+          });
+          await rejectProfile(flow, profileReply(state, values));
+        }
+      },
+    );
+
+    it.each(["on", "", "OFF", false, 0])(
+      "rejects observable strict-parameter status %j before a private bind",
+      async (value) => {
+        const flow = await checking();
+        await rejectProfile(flow, profileReply(state, withStrictParams(value)));
+      },
+    );
+
+    it("rejects trailing RowDescription bytes across chunks", async () => {
+      const flow = await checking();
+      const [description, ...rest] = profileReply(state);
+      const malformed = frame("T", description.subarray(5), Buffer.from([0]));
+      flow.wire.reply(malformed.subarray(0, 19));
+      await rejectProfile(flow, [malformed.subarray(19), ...rest]);
+    });
+
+    it.each([
+      ["source table OID", 18],
+      ["source attribute", 20],
+      ["type OID", 24],
+      ["type size", 26],
+      ["type modifier", 30],
+      ["format code", 32],
+    ] as const)("requires the exact RowDescription %s", async (_, offset) => {
+      const flow = await checking();
+      const [description, ...rest] = profileReply(state);
+      description[offset] ^= 1;
+      await rejectProfile(flow, [description, ...rest]);
+    });
+
+    it("rejects trailing profile row bytes", async () => {
+      const flow = await checking();
+      const [description, data, tag, ready] = profileReply(state);
+      await rejectProfile(flow, [
+        description,
+        frame("D", data.subarray(5), Buffer.from([0])),
+        tag,
+        ready,
+      ]);
+    });
+
+    it("rejects a field longer than its profile packet", async () => {
+      const flow = await checking();
+      // Fill a power-of-two parser buffer so a separate DataRow read can
+      // return the valid JSON text even with an oversized declared field.
+      const text = JSON.stringify(withStrictParams("off")).padEnd(501);
+      const [description] = projectedText(text, "profile");
+      flow.wire.reply(description);
+      flow.wire.reply(
+        frame("D", int16(1), int32(text.length + 1), Buffer.from(text)),
+      );
+      await rejectProfile(flow, [command("SELECT 1"), ready(state)]);
+    });
+
+    it.each([
+      ["wrong command tag", command("SELECT 2")],
+      [
+        "trailing command bytes",
+        frame("C", cString("SELECT 1"), Buffer.from([0])),
+      ],
+    ] as const)("rejects %s before a private bind", async (_, tag) => {
+      const flow = await checking();
+      const [description, data, , readiness] = profileReply(state);
+      await rejectProfile(flow, [description, data, tag, readiness]);
+    });
+
+    it.each(["wrong state", "trailing bytes"])(
+      "rejects ReadyForQuery with %s before a private bind",
+      async (malformation) => {
+        const flow = await checking();
+        const [description, data, tag] = profileReply(state);
+        const readiness =
+          malformation === "wrong state"
+            ? ready(state === "I" ? "T" : "I")
+            : frame("Z", Buffer.from([state.charCodeAt(0), 0]));
+        flow.wire.reply(description, data, tag, readiness);
+        await redactedResult(flow, { status: "refused" });
+        expect(flow.compared()).toBe(0);
+      },
+    );
+
+    it.each([
+      "omitted field",
+      "extra field",
+      "wrong row shape",
+      "malformed JSON",
+      "wrong column",
+      "extra row",
+      "no row",
+      "notice",
+      "setting inaccessible",
+    ])("rejects %s without reporting wire data", async (condition) => {
+      const flow = await checking();
+      const values = withStrictParams("off");
+      const projection = profileReply(state);
+      const [description, data] = projection;
+      let response: Buffer[];
+      switch (condition) {
+        case "omitted field":
+          response = profileReply(state, values.slice(0, -1));
+          break;
+        case "extra field":
+          response = profileReply(state, [...values, "extra"]);
+          break;
+        case "wrong row shape":
+          response = profileReply(state, profileValues);
+          break;
+        case "malformed JSON":
+        case "wrong column":
+          response = [
+            ...projectedText(
+              condition === "malformed JSON" ? "[" : JSON.stringify(values),
+              condition === "malformed JSON" ? "profile" : "unexpected",
+            ),
+            command("SELECT 1"),
+            ready(state),
+          ];
+          break;
+        case "extra row":
+          response = [
+            description,
+            data,
+            data,
+            command("SELECT 2"),
+            ready(state),
+          ];
+          break;
+        case "no row":
+          response = [description, command("SELECT 0"), ready(state)];
+          break;
+        case "notice":
+          response = [diagnostic("N", "00000"), ...projection];
+          break;
+        default:
+          response = [
+            diagnostic("E", "42501"),
+            ready(state === "T" ? "E" : "I"),
+          ];
+      }
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        await rejectProfile(flow, response);
+        expect(
+          log.mock.calls.length +
+            warn.mock.calls.length +
+            error.mock.calls.length,
+        ).toBe(0);
+      } finally {
+        log.mockRestore();
+        warn.mockRestore();
+        error.mockRestore();
+      }
+    });
+
+    it.each(["abort", "timeout", "disconnect"])(
+      "closes on profile %s with readiness outstanding",
+      async (failure) => {
+        const controller = new AbortController();
+        const flow = await checking({
+          signal: controller.signal,
+          timeoutMs: 650,
+        });
+        flow.wire.reply(...profileReply(state).slice(0, -1));
+        if (failure === "abort") controller.abort("Synthetic cause");
+        if (failure === "disconnect") flow.wire.destroy();
+        await redactedResult(flow, { status: "refused" });
+        expect(flow.compared()).toBe(0);
+      },
+    );
+  });
+
+  it("rejects stale evidence before private dispatch", async () => {
+    const evidence = qualification();
+    const flow = startFlow({ evidence });
+    await flow.checkingTransaction();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(evidence.expiresAt);
+    try {
+      await rollBack(flow, profileReply("T"));
+      expect(flow.compared()).toBe(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+});
+
+function changed(value: string | number | boolean) {
+  if (typeof value === "boolean") return !value;
+  if (typeof value === "number") return value + 1;
+  return value + " changed";
+}
+
+async function refuseUnqualified(evidence: SyntheticGuestQualification) {
+  const wire = createSyntheticGuestTransport();
+  const compare = vi.fn(() => ({ verdict: "unequal" as const }));
+  const now = Date.now();
+  const operation = createGuestCodeTransaction(
+    {
+      scope,
+      challengeId,
+      keyVersion: 1,
+      expiresAt: now + 8_000,
+      operationDeadlineAt: now + 6_000,
+    },
+    compare,
+  );
+  const result = await operation?.run(checked(wire, evidence));
+  expect(result).toEqual({ status: "refused" });
+  expect(wire.destroyed).toBe(true);
+  expect(compare).not.toHaveBeenCalled();
+  wire.assertWritten();
 }
 
 describe("private guest code transaction", () => {
@@ -252,7 +750,7 @@ describe("private guest code transaction", () => {
   });
 
   it("requires startup and role qualification before connecting", async () => {
-    for (const absent of ["startup", "role"] as const) {
+    for (const absent of ["startup", "role", "qualification"] as const) {
       const wire = createSyntheticGuestTransport();
       const operation = createGuestCodeTransaction(
         {
@@ -326,7 +824,7 @@ describe("private guest code transaction", () => {
   it("refuses an invalid startup status before any bind", async () => {
     const flow = startFlow();
     await setImmediate();
-    flow.wire.reply(frame("R", int32(0)), ready("T"));
+    flow.wire.reply(...startupReply, ready("T"));
     await redactedResult(flow, { status: "refused" });
   });
 
