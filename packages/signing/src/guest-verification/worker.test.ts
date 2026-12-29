@@ -601,30 +601,24 @@ describe("guest verification worker", () => {
   it.each([
     [5, 0],
     [0, 10],
-  ])(
-    "rejects an exhausted budget (%i, %i)",
-    async (challenge, assignment) => {
-      const f = fixture("view", undefined, challenge, assignment);
-      await refused(await f.request());
-      expect(comparisons.count).toBe(0);
-      expect(f.counts.charged).toBe(0);
-    },
-  );
+  ])("rejects an exhausted budget (%i, %i)", async (challenge, assignment) => {
+    const f = fixture("view", undefined, challenge, assignment);
+    await refused(await f.request());
+    expect(comparisons.count).toBe(0);
+    expect(f.counts.charged).toBe(0);
+  });
 
   it.each([
     [4, 0],
     [0, 9],
-  ])(
-    "charges the last failure (%i, %i) without rotating",
-    async (challenge, assignment) => {
-      const f = fixture("view", undefined, challenge, assignment);
-      await refused(await f.request(f.handoff({ equal: false })));
-      await refused(await f.request());
-      expect(comparisons.count).toBe(1);
-      expect(f.counts.charged).toBe(1);
-      expect(f.counts.observed).toBe(0);
-    },
-  );
+  ])("charges the last failure (%i, %i)", async (challenge, assignment) => {
+    const f = fixture("view", undefined, challenge, assignment);
+    await refused(await f.request(f.handoff({ equal: false })));
+    await refused(await f.request());
+    expect(comparisons.count).toBe(1);
+    expect(f.counts.charged).toBe(1);
+    expect(f.counts.observed).toBe(0);
+  });
 
   it.each([
     "lost commit",
