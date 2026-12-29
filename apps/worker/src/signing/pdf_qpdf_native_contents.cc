@@ -150,10 +150,29 @@ class Agreement
                 occurrence(streams[i], page.contents[i]);
             }
         }
+    }
+
+    void recheck_payloads(std::size_t reserved_raw)
+    {
+        auto const& projection = pages().frame().projection();
+        auto source = projection.source();
+        require(reserved_raw <= source.size());
+
+        // Recheck each unique stream once, irrespective of page occurrences
+        // or image visibility. T164 already reserved these raw bytes.
         for (auto const& measured : payloads_.streams()) {
             checkpoint_();
             check_stream(measured);
+            auto const& layout = projection.layout().objects.at(measured.facts.object - 1);
+            auto span = layout.payload.value();
+            require(span.offset <= source.size() && span.length <= source.size() - span.offset &&
+                    span.length == measured.facts.raw_length);
+            debit(reserved_raw, span.length);
+            auto stream = measured.stream;
+            verify_raw_stream_bytes(stream, source.substr(span.offset, span.length), checkpoint_);
+            check_stream(measured);
         }
+        require(reserved_raw == 0);
     }
 
   private:
@@ -245,6 +264,10 @@ std::unique_ptr<NativeContents> NativeContents::check(
         // The helper's normalized vector must leave the original graph intact.
         native.compare(projection.layout(), cancelled);
         projection.verify_values(100'000, cancelled);
+
+        // Stream and dictionary identity do not detect replacement of raw data.
+        require(result->remaining_.raw_bytes <= frame.entering_.raw_bytes);
+        agreement.recheck_payloads(frame.entering_.raw_bytes - result->remaining_.raw_bytes);
         checkpoint();
         return result;
     } catch (...) {

@@ -753,6 +753,69 @@ bool denies_content_changes()
     return !NativeContents::check(std::move(owner), live);
 }
 
+bool denies_same_length_payload_replacement()
+{
+    // Plain content, Flate content and an inherited, fully shadowed image.
+    for (int object : {4, 5, 7}) {
+        for (bool changed : {false, true}) {
+            auto owner = open_payloads(mixed_payloads);
+            if (!owner) {
+                return false;
+            }
+            auto const& projection = owner->resources().pages().frame().projection();
+            auto const& measured = owner->streams().at(object - 4);
+            if (measured.facts.object != object) {
+                return false;
+            }
+            auto const span = projection.layout().objects.at(object - 1).payload.value();
+            auto stream = measured.stream;
+            auto raw = std::string(projection.source().substr(span.offset, span.length));
+            if (changed) {
+                if (object == 4) {
+                    raw.back() = ' ';
+                } else {
+                    // A different RFC 1950 compression-level indication
+                    // preserves the DEFLATE member, decoded bytes and length.
+                    if (raw.size() < 2 || raw[0] != 'x' || raw[1] == '\x01') {
+                        return false;
+                    }
+                    raw[1] = '\x01';
+                }
+            }
+            stream.replaceStreamData(raw, {}, {});
+            auto length = stream.getDict().getKey("/Length");
+            if (!stream.isSameObjectAs(measured.stream) || stream.isDataModified() ||
+                !stream.getDict().isSameObjectAs(measured.dictionary) || !length.isInteger() ||
+                length.getIntValue() != static_cast<long long>(measured.facts.raw_length) ||
+                static_cast<bool>(NativeContents::check(std::move(owner), live)) == changed) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool denies_excess_raw_writes()
+{
+    auto owner = open_payloads(mixed_payloads);
+    if (!owner) {
+        return false;
+    }
+    auto stream = owner->streams().front().stream;
+    bool wrote_once = false;
+    stream.replaceStreamData([&](Pipeline* pipe) {
+        auto bytes = reinterpret_cast<unsigned char const*>("q\nQ\n");
+        pipe->write(bytes, 2);
+        wrote_once = true;
+        pipe->write(bytes + 2, 2);
+        pipe->finish();
+    }, {}, {});
+    // Registering a provider clears /Length. Restore the original value so
+    // the adapter reaches the raw pipe's bound with the original dictionary.
+    stream.getDict().replaceKey("/Length", QPDFObjectHandle::newInteger(4));
+    return !NativeContents::check(std::move(owner), live) && wrote_once;
+}
+
 bool cancels_and_rejects_late_warnings()
 {
     std::size_t checkpoints = 0;
@@ -796,6 +859,12 @@ char const* check_native_contents()
     }
     if (!denies_content_changes() || !cancels_and_rejects_late_warnings()) {
         return "ordered content denial controls";
+    }
+    if (!denies_same_length_payload_replacement()) {
+        return "ordered content raw payload replacement controls";
+    }
+    if (!denies_excess_raw_writes()) {
+        return "ordered content raw callback bound";
     }
     return nullptr;
 }

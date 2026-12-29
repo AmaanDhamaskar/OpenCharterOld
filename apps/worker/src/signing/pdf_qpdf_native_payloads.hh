@@ -5,6 +5,10 @@
 
 namespace opencharter::signing {
 
+// Compare with the original source span using the pinned unfiltered qpdf pipeline.
+void verify_raw_stream_bytes(
+    QPDFObjectHandle& stream, std::string_view raw, std::function<void()> const& checkpoint);
+
 struct MeasuredStream
 {
     FrameStream facts;

@@ -655,8 +655,14 @@ repeats and matching the exact frame claim and measurement under the same
 native owner. T169's role checks apply to every stream, including fully
 shadowed images. Only after resolving every page does T170 compare qpdf's
 `getPageContents()` output to those same occurrence and identity checks. It
-rechecks the original handles, stream dictionaries, layout, serialized values
-and warning state before handing off the owner.
+rechecks the original handles, stream dictionaries, layout and serialized
+values. After those checks, it compares each unique native stream's raw
+payload against its original source span and checks identity and warnings
+around the read. Equal-length replacement can preserve the native identities
+and numeric `/Length`. The byte comparison includes fully shadowed images
+and uses the existing T164 raw reservation of up to 8 MiB per document and
+16 MiB per set. The unfiltered pipe allows one write per logical 1 KiB of
+original data, rounded up, with one write allowed for an empty stream.
 
 T170 independently adds the measured decoded lengths for each occurrence.
 The 8,192 occurrences and 32 MiB per source are subject to the remaining
@@ -670,7 +676,9 @@ discards the slot owner.
 
 The existing native lanes run the actual T61→T94 and T139→T164 frames and
 synthetic controls for the original forms, repetitions, shadowed images,
-crossed claims, remaining set budgets, invalid records and late warnings.
+crossed claims, remaining set budgets, invalid records, equal-length
+replacement of plain and Flate contents and shadowed images, raw pipe
+callback bounds and late warnings.
 The adapter and fixtures carry AGPL-3.0-or-later and use the existing qpdf
 and toolchain. There are no new settings or dependencies. T171 must still
 qualify bounded syntax and warning parity. T114 renderer agreement,
