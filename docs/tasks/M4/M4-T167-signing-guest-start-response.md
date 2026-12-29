@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Release the exact T155 cookie and initiating tab proofs only after a confirmed T156 commit.
 
 - in_review — PR #561 at 09f1aaa. Hosted run 52455631681 passed. Independent review assigned. Review the one-shot worker, confirmed commit and private response. CMS 52455631695 passed.
+
+- in_review — APPROVE. Round 1 on PR #561. Round 1 approved. Release cookie and tab proofs after confirmed commit. Qualify the single bytea adapter before activation.
