@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #567 at 0d977f9. Hosted run 52480405568 passed. Independent review assigned. Review custody expiry, T163 integration and confirmed tab reply. CMS 52480405585 passed.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #567. Abort active work at earlier deadlines. Keep proofs out of failing assertions.
+
+- changes_requested — Fix 1 assigned at 0d977f9. Prove the earliest applicable deadline cancels pending work without manual abort and compare all potentially sensitive completion results before asserting.
