@@ -197,7 +197,7 @@ function takeRender(input: unknown, request: RenderRequest, length: number) {
   }
 }
 
-function readBackgrounds(
+export function readSigningFieldBackgrounds(
   normalized: unknown,
   review: unknown,
   signal: AbortSignal,
@@ -227,7 +227,12 @@ export function readSigningFieldClearance(
   if (!(signal instanceof AbortSignal) || isPdfJobAborted(signal)) {
     return undefined;
   }
-  const backgrounds = readBackgrounds(normalized, review, signal, lane);
+  const backgrounds = readSigningFieldBackgrounds(
+    normalized,
+    review,
+    signal,
+    lane,
+  );
   return backgrounds && !isPdfJobAborted(signal)
     ? cleared.has(backgrounds)
     : undefined;
@@ -258,7 +263,12 @@ async function checkClearance(
     if (isPdfJobAborted(signal)) return failure("processing_unavailable");
     const renderSignal =
       readPdfDrawingCancellation(signal)?.renderSignal ?? signal;
-    const backgrounds = readBackgrounds(normalized, review, signal, lane);
+    const backgrounds = readSigningFieldBackgrounds(
+      normalized,
+      review,
+      signal,
+      lane,
+    );
     if (!backgrounds) {
       return failure("review_mismatch");
     }
@@ -281,7 +291,12 @@ async function checkClearance(
       if (isPdfJobAborted(signal)) {
         throw new ClearanceError("processing_unavailable");
       }
-      const current = readBackgrounds(normalized, review, signal, lane);
+      const current = readSigningFieldBackgrounds(
+        normalized,
+        review,
+        signal,
+        lane,
+      );
       if (isPdfJobAborted(signal)) {
         throw new ClearanceError("processing_unavailable");
       }

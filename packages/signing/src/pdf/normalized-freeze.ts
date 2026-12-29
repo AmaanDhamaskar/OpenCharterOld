@@ -59,7 +59,11 @@ const frozenJobs = new WeakMap<
     reviewState: string;
     reviewScope: Input["reviewScope"];
     signal?: AbortSignal;
-    backgrounds: readonly Readonly<{ pdf: Blob; images: readonly Blob[] }>[];
+    backgrounds: readonly Readonly<{
+      pdf: Blob;
+      images: readonly Blob[];
+      drawings: readonly Blob[];
+    }>[];
   }
 >();
 
@@ -208,13 +212,14 @@ async function freezeBackground(
       );
     }
     const reader = new PdfValueReader(bytes);
-    const { pages, imageSpans, pixels } = readNormalizedPdfProfile(
-      reader,
-      sourcePages,
-      expected,
-      budget.pages,
-      budget.pixels,
-    );
+    const { pages, imageSpans, drawingSpans, pixels } =
+      readNormalizedPdfProfile(
+        reader,
+        sourcePages,
+        expected,
+        budget.pages,
+        budget.pixels,
+      );
     const pdf = Object.freeze(new Blob([bytes], { type: "application/pdf" }));
     if (pdf.size !== reader.byteLength) {
       throw new PdfNormalizedSetError("verification_failed");
@@ -227,6 +232,11 @@ async function freezeBackground(
       pdf,
       pixels,
       images: Object.freeze(images),
+      drawings: Object.freeze(
+        drawingSpans.map(({ start, end }) =>
+          Object.freeze(pdf.slice(start, end)),
+        ),
+      ),
       pages: Object.freeze(
         pages.map((page) => {
           const [, , widthMillionths, heightMillionths] =
@@ -306,7 +316,7 @@ export async function freezeNormalizedPdfSet(
         openRaster,
       );
       active(signal);
-      const { pdf, pages, pixels, images } = await freezeBackground(
+      const { pdf, pages, pixels, images, drawings } = await freezeBackground(
         writer,
         background,
         source.geometry.pages,
@@ -324,7 +334,7 @@ export async function freezeNormalizedPdfSet(
           pdf,
         }),
       );
-      backgrounds.push(Object.freeze({ pdf, images }));
+      backgrounds.push(Object.freeze({ pdf, images, drawings }));
       remainingBytes -= pdf.size;
       remainingPages -= pages.length;
       remainingPixels -= pixels;
