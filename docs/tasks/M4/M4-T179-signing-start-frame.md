@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T179-signing-start-frame |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T101, T113, T123, T155, T156, T167, T175 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #582 at 1da5095. Hosted run 52578883727 passed. Independent review assigned. Round 3 checks PostgreSQL origin parsing and size limits under both string settings.
 
 - in_review — APPROVE. Round 3 on PR #582. Round 3 approved. Migration 05630 checks the 1,563-byte frame with both PostgreSQL string settings.
+
+- done — PR #582 squash-merged at 3e9df96. Round 3 approved. Migration 05630 checks the 1,563-byte frame with both PostgreSQL string settings.
