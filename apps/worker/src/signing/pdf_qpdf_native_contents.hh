@@ -17,6 +17,7 @@ struct NativePageContents
 class NativeContents
 {
   public:
+    // Partial T170 agreement for the synthetic controls.
     static std::unique_ptr<NativeContents> check(
         std::unique_ptr<NativePayloads> payloads, NativeLayout::Cancelled const& cancelled) noexcept;
 

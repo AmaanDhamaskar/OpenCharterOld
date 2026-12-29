@@ -852,6 +852,18 @@ bool compare_syntax_differential()
             return false;
         }
     }
+    auto owner = open_payloads(syntax_ordered);
+    if (!owner || !owner->streams().at(1).lexemes) {
+        return false;
+    }
+    auto& lexemes = const_cast<ContentLexemes&>(*owner->streams().at(1).lexemes);
+    if (lexemes.tokens.empty()) {
+        return false;
+    }
+    ++lexemes.tokens.front().offset;
+    if (NativeContents::qualify(std::move(owner), live)) {
+        return false;
+    }
     // T170 admits this 32 MiB joined page. The syntax heap cap stops it.
     auto large = open_payloads(repeated_decode_limit);
     return large && !NativeContents::qualify(std::move(large), live);
@@ -871,6 +883,11 @@ bool compare_ordered_syntax()
     }
 
     FrameBudget budget;
+    auto repeated = NativeContents::qualify(open_payloads(original_content_forms), live);
+    if (!repeated || repeated->syntax_callbacks != budget.syntax_callbacks - 20 ||
+        repeated->syntax_operators != budget.syntax_operators - 20) {
+        return false;
+    }
     auto owner = open_payloads(content_limit_slot_0, budget);
     if (!owner) {
         return false;
@@ -912,7 +929,8 @@ bool cancels_syntax_and_releases_owner()
         }
     }
 
-    for (bool late_warning : {false, true}) {
+    enum class Control { clean, cancel_during_parse, warning_after_parse };
+    for (auto control : {Control::clean, Control::cancel_during_parse, Control::warning_after_parse}) {
         auto owner = open_payloads(syntax_ordered);
         if (!owner) {
             return false;
@@ -921,8 +939,10 @@ bool cancels_syntax_and_releases_owner()
         std::weak_ptr<int> alive = sentinel;
         auto page = owner->resources().pages().nodes().front().object;
         auto stream = owner->streams().at(1).stream;
-        stream.replaceStreamData([sentinel](Pipeline* pipe) {
+        unsigned passes = 0;
+        stream.replaceStreamData([sentinel, &passes](Pipeline* pipe) {
             (void)sentinel;
+            ++passes;
             unsigned char const bytes[] = {'q', '\n', 'Q', '\n'};
             pipe->write(bytes, sizeof bytes);
             pipe->finish();
@@ -930,15 +950,16 @@ bool cancels_syntax_and_releases_owner()
         stream.getDict().replaceKey("/Length", QPDFObjectHandle::newInteger(4));
         stream = QPDFObjectHandle();
         sentinel.reset();
-        std::size_t calls = 0;
-        auto late = [&] {
-            if (++calls == checkpoints && late_warning) {
+        auto interrupt = [&] {
+            if (passes == 3 && control == Control::warning_after_parse) {
                 page.getKey("/Type").getIntValue();
             }
-            return false;
+            return passes == 2 && control == Control::cancel_during_parse;
         };
-        auto accepted = NativeContents::qualify(std::move(owner), late);
-        if (static_cast<bool>(accepted) == late_warning || calls != checkpoints || !alive.expired()) {
+        auto accepted = NativeContents::qualify(std::move(owner), interrupt);
+        auto expected_passes = control == Control::cancel_during_parse ? 2U : 3U;
+        if (static_cast<bool>(accepted) != (control == Control::clean) ||
+            passes != expected_passes || !alive.expired()) {
             return false;
         }
     }

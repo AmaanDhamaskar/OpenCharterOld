@@ -152,7 +152,8 @@ class Agreement
         }
     }
 
-    void check_syntax(std::vector<NativePageContents> const& joined_bounds, FrameBudget& remaining)
+    void check_syntax(std::vector<NativePageContents> const& joined_bounds, std::size_t reserved_raw,
+                      FrameBudget& remaining)
     {
         constexpr std::size_t document_work = 128 * 1024 * 1024;
         auto callbacks = std::min(remaining.syntax_callbacks, syntax_document_callbacks);
@@ -161,6 +162,7 @@ class Agreement
         auto initial_callbacks = callbacks;
         auto initial_operators = operators;
         auto initial_work = work;
+        debit(work, reserved_raw);
         auto const& expected = pages().frame().facts().pages;
         require(expected.size() == joined_bounds.size());
 
@@ -351,8 +353,7 @@ std::unique_ptr<NativeContents> NativeContents::check_slot(
         auto raw_bytes = frame.entering_.raw_bytes - result->remaining_.raw_bytes;
         agreement.recheck_payloads(raw_bytes);
         if (syntax) {
-            debit(result->remaining_.syntax_work, raw_bytes);
-            agreement.check_syntax(result->pages_, result->remaining_);
+            agreement.check_syntax(result->pages_, raw_bytes, result->remaining_);
             agreement.check_helpers();
             native.compare(projection.layout(), cancelled);
             projection.verify_values(100'000, cancelled);
