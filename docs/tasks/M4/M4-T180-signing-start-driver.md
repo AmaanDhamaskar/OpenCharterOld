@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Run the T167 start operation over T123 with real driver framing and independent T113 commit evidence.
 
 - in_review — PR #589 at 246f471. Hosted run 52622813620 passed. Independent review assigned. Check workload-specific profile validation, fixed wire frames, deadlines and the original confirmation.
+
+- in_review — APPROVE. Round 1 on PR #589. Round 1 approved. The checked driver confirms an original start only after COMMIT and idle readiness on the qualified synthetic connection.
