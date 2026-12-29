@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T182-signing-qpdf-release-record |
 | Base | milestone/M4 |
 | Depends on | T100, T138, T170 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Address repeated upstream lookup failures without relaxing the official release checks.
+
+- in_progress — Bound and classify metadata retries before T171 shares the qualification wrapper.
