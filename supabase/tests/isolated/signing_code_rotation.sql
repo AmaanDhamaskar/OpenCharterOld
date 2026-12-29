@@ -245,7 +245,7 @@ $rotation_invalidation$;
 rollback;
 
 -- Fresh T163 work supplies two live first-dispatch windows independently of
--- the short T183 fixtures. Both controls use the same worker and custody.
+-- the short T183 fixtures. Keep a third live invitation for the reuse probe.
 create temporary table code_rotation_dispatch_fixture (
   name text primary key,
   closure opencharter_private.signing_invitation_closures not null,
@@ -267,7 +267,7 @@ begin
     on (i.company_id, i.operation_id) = ((f.closure).company_id, (f.closure).intent_operation_id)
   join public.memberships as m on (m.company_id, m.id) = (i.company_id, i.authorizing_membership_id)
   where f.name = 'viewer';
-  foreach kind in array array['rotated', 'retired'] loop
+  foreach kind in array array['rotated', 'retired', 'reuse'] loop
     intent := (pg_temp.signing_claim_fixture(administrator, administrator, null, 'secure-send', 'parallel',
       clock_timestamp() + interval '1 hour', 'approve_share'))[1];
     invitation := pg_temp.signing_dispatch_fixture(administrator.company_id, intent, rpad('t184-' || kind, 43, 'A'));
@@ -299,7 +299,7 @@ declare
   a jsonb;
   proof_set integer := 18402;
 begin
-  for f in select * from pg_temp.code_rotation_dispatch_fixture order by name loop
+  for f in select * from pg_temp.code_rotation_dispatch_fixture where name <> 'reuse' order by name loop
     tenant := (f.closure).company_id;
     flow := pg_temp.redemption_start(tenant, 'viewer', proof_set,
       floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
@@ -324,7 +324,7 @@ declare
   sequence bigint;
   candidate jsonb;
 begin
-  for f in select * from pg_temp.code_rotation_dispatch_fixture order by name loop
+  for f in select * from pg_temp.code_rotation_dispatch_fixture where name <> 'reuse' order by name loop
     a := f.args;
     hint := pg_temp.code_entry_read(a);
     before_dispatch := pg_temp.code_entry_snapshot(a);
@@ -366,7 +366,7 @@ declare
   f record;
   a jsonb;
 begin
-  for f in select * from pg_temp.code_rotation_dispatch_fixture order by name loop
+  for f in select * from pg_temp.code_rotation_dispatch_fixture where name <> 'reuse' order by name loop
     a := f.args;
     perform pg_temp.assert_signing_claim(clock_timestamp() < (a->>'deadline')::timestamptz
       and pg_temp.code_entry_snapshot(a) = f.snapshot, 'original T174 custody is still live after commit');
@@ -409,4 +409,128 @@ begin
     'historical T174 recovery survives retirement of a rotated source');
 end;
 $rotation_dispatch_recovery$;
+rollback;
+
+begin;
+do $rotation_bound_authority$
+declare
+  fixture pg_temp.code_rotation_dispatch_fixture;
+  a jsonb;
+  hint jsonb;
+  retired jsonb;
+  snapshot jsonb;
+  account_id uuid;
+  original_ban timestamptz;
+  invalid constant text := 'Invalid signing initial code entry';
+begin
+  select * into strict fixture from pg_temp.code_rotation_dispatch_fixture where name = 'rotated';
+  a := fixture.args;
+  hint := pg_temp.code_entry_read(a);
+  snapshot := pg_temp.code_entry_snapshot(a);
+  perform pg_temp.assert_signing_claim(pg_temp.code_entry_lock(a, hint, 'continue')->'entry' = hint
+    and (hint #>> '{current,context,generation}')::bigint = 3,
+    'the rotated source is eligible before the bound account is banned');
+
+  select u.id, u.banned_until into strict account_id, original_ban
+  from opencharter_private.signing_invitation_intents as i
+  join opencharter_private.signing_delivery_decisions as d
+    on (d.company_id, d.envelope_id, d.review_revision_id, d.operation_id) =
+      (i.company_id, i.envelope_id, i.review_revision_id, i.decision_operation_id)
+  join auth.users as u on u.id = d.administrator_id
+  where (i.company_id, i.operation_id) =
+    ((fixture.closure).company_id, (fixture.closure).intent_operation_id);
+  update auth.users set banned_until = clock_timestamp() + interval '1 hour' where id = account_id;
+  perform pg_temp.deny_signing_claim(format('select pg_temp.code_entry_lock(%L, %L, %L)', a, hint, 'continue'),
+    '23514', 'bound account invalidation denies continuation', invalid);
+  perform pg_temp.code_rotation_retire_invalid(a);
+
+  update auth.users set banned_until = original_ban where id = account_id;
+  retired := pg_temp.code_entry_read(a);
+  perform pg_temp.assert_signing_claim(retired = hint || '{"retained":null}'::jsonb
+    and pg_temp.code_entry_lock(a, retired, 'verify')->'entry' = retired
+    and pg_temp.code_entry_snapshot(a) = snapshot,
+    'restored bound authority leaves the exact rotated bundle and side effects intact');
+  perform pg_temp.deny_signing_claim(format('select pg_temp.code_entry_lock(%L, %L, %L)', a, retired, 'continue'),
+    '23514', 'restored authority cannot revive the retired source', invalid);
+  perform pg_temp.deny_signing_claim(format('select pg_temp.code_entry_lock(%L, %L, %L)', a, hint, 'continue'),
+    '23514', 'stale hint cannot revive the retired source after authority restoration', invalid);
+end;
+$rotation_bound_authority$;
+rollback;
+
+begin;
+do $rotation_reciprocal_reuse$
+declare
+  rotated jsonb;
+  entry_before jsonb;
+  effects_before jsonb;
+  tenant uuid;
+  flow uuid;
+  attempted_start jsonb;
+  candidate_start uuid := gen_random_uuid();
+  a jsonb;
+  preparation jsonb;
+  issuance jsonb;
+  bundle jsonb;
+  issuance_before jsonb;
+begin
+  select f.args into strict rotated from pg_temp.code_rotation_dispatch_fixture as f where f.name = 'rotated';
+  tenant := (rotated->>'company')::uuid;
+  entry_before := pg_temp.code_entry_read(rotated);
+  perform pg_temp.assert_signing_claim((entry_before #>> '{current,context,generation}')::bigint = 3
+    and (entry_before->'retained') <> 'null'::jsonb, 'reuse checks use a live committed rotation');
+  flow := pg_temp.redemption_start(tenant, 'viewer', 18404, floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
+
+  select to_jsonb(s) into strict attempted_start from opencharter_private.signing_guest_starts as s
+  where (s.company_id, s.flow_id) = (tenant, flow);
+  attempted_start := attempted_start || jsonb_build_object(
+    'flow_id', candidate_start,
+    'cookie_verifier', rpad('t184-reuse-start-cookie', 43, 'A'),
+    'tab_verifier', rpad('t184-reuse-start-tab', 43, 'A'),
+    'redeem_verifier', entry_before #> '{current,logout}',
+    'continue_verifier', rpad('t184-reuse-start-continue', 43, 'A'),
+    'logout_verifier', rpad('t184-reuse-start-logout', 43, 'A')
+  );
+  effects_before := pg_temp.code_entry_snapshot(rotated);
+  perform pg_temp.deny_signing_claim(format(
+    'insert into opencharter_private.signing_guest_starts
+     select * from jsonb_populate_record(null::opencharter_private.signing_guest_starts, %L)', attempted_start),
+    '23505', 'T156 start rejects a verifier held by the current rotation', 'Signing guest start identity already used');
+  perform pg_temp.assert_signing_claim(not exists (
+    select 1 from opencharter_private.signing_guest_starts as s
+    where (s.company_id, s.flow_id) = (tenant, candidate_start))
+    and pg_temp.code_entry_read(rotated) = entry_before and pg_temp.code_entry_snapshot(rotated) = effects_before,
+    'rejected T156 start creates no row and preserves the rotation');
+
+  a := pg_temp.first_code_input(tenant, rpad('t184-reuse', 43, 'A'), flow);
+  preparation := pg_temp.first_code_prepare(a);
+  issuance := pg_temp.first_code_issue(a, preparation);
+  bundle := pg_temp.first_code_bundle(a, issuance);
+  issuance_before := pg_temp.code_entry_snapshot(a);
+  effects_before := pg_temp.code_entry_snapshot(rotated);
+  perform pg_temp.deny_signing_claim(pg_temp.code_flow_call(
+    a, a, jsonb_set(bundle, '{current,verify}', entry_before #> '{current,resend}')),
+    '23505', 'T162 assignment rejects a verifier held by the current rotation',
+    'Signing guest code flow identity already used');
+  perform pg_temp.assert_signing_claim(exists (
+    select 1 from opencharter_private.signing_guest_starts as s
+    join opencharter_private.signing_guest_code_admissions as d using (company_id, flow_id)
+    where (s.company_id, s.flow_id, d.operation_id) = (tenant, flow, (a->>'operation')::uuid))
+    and not exists (
+      select 1 from opencharter_private.signing_guest_code_flows as f
+      where (f.company_id, f.flow_id) = (tenant, flow))
+    and not exists (
+      select 1 from opencharter_private.signing_code_entry_current as c
+      where (c.company_id, c.flow_id) = (tenant, flow))
+    and pg_temp.code_entry_snapshot(a) = issuance_before
+    and pg_temp.code_entry_read(rotated) = entry_before and pg_temp.code_entry_snapshot(rotated) = effects_before,
+    'both rejected inserts preserve the rotation and the exact pending assignment');
+
+  perform pg_temp.first_code_finish(a, preparation, bundle);
+  perform pg_temp.assert_signing_claim(exists (
+    select 1 from opencharter_private.signing_code_entry_current as c
+    where (c.company_id, c.flow_id, c.generation) = (tenant, flow, 2)),
+    'the same T162 assignment succeeds with fresh verifiers');
+end;
+$rotation_reciprocal_reuse$;
 rollback;

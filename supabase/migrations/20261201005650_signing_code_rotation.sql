@@ -632,9 +632,8 @@ exception
 end;
 $$;
 
--- Terminal credential state and the fixed source deadline can irrevocably
--- retire the source without entry authority. This command grants no new
--- capability. It locks the same company and credential suffix as T183.
+-- Retire the source on invalidation of its bound authority, terminal
+-- credential state, or expiry. This command grants no entry authority.
 create function opencharter_private.retire_invalidated_signing_code_source(
   p_company_id uuid, p_flow_id uuid, p_challenge_id uuid, p_code_operation_id uuid,
   p_issuance_command_id uuid, p_service_principal_id uuid
@@ -645,6 +644,9 @@ set search_path = pg_catalog, pg_temp
 as $$
 declare
   work opencharter_private.signing_initial_code_work;
+  bound record;
+  required_accounts uuid[];
+  review_live boolean;
   checked_at timestamptz;
 begin
   if current_setting('transaction_isolation') <> 'read committed' then
@@ -665,6 +667,58 @@ begin
     (p_company_id, p_flow_id, p_challenge_id, p_code_operation_id, p_issuance_command_id, p_service_principal_id,
       'code', 1, 1)
     and w.issuance_transaction_id is distinct from pg_current_xact_id_if_assigned();
+
+  -- Resolve the exact T141 grant union from the issued intent rather than
+  -- treating a denied request or a generic eligibility error as invalidation.
+  select i.envelope_id, i.review_revision_id, i.review_revision_number, i.assignment_id,
+    d.administrator_membership_id, d.administrator_id, d.administrator_membership_updated_at,
+    t.reviewer_membership_id, t.reviewer_id, t.assembler_membership_id, t.assembler_id,
+    l.reviewer_membership_id as consent_reviewer_membership_id, l.reviewer_id as consent_reviewer_id,
+    a.actor_membership_id as consent_author_membership_id, a.actor_id as consent_author_id
+  into strict bound
+  from opencharter_private.signing_invitation_intents as i
+  join opencharter_private.signing_delivery_decisions as d
+    on (d.company_id, d.envelope_id, d.review_revision_id, d.review_revision_number, d.operation_id,
+      d.administrator_membership_id, d.action, d.purpose, d.mode, d.initial_invitation_set_version) =
+      (i.company_id, i.envelope_id, i.review_revision_id, i.review_revision_number, i.decision_operation_id,
+        i.authorizing_membership_id, i.authorizing_action, i.purpose, i.mode, i.decision_invitation_set_version)
+  join opencharter_private.signing_review_terms as t
+    on (t.company_id, t.envelope_id, t.review_revision_id, t.review_revision_number, t.purpose, t.mode) =
+      (i.company_id, i.envelope_id, i.review_revision_id, i.review_revision_number, i.purpose, i.mode)
+    and t.consent_approval_revision_id is not distinct from i.consent_approval_revision_id
+  left join opencharter_private.governance_consent_review_links as l
+    on (l.company_id, l.envelope_id, l.review_revision_id) = (i.company_id, i.envelope_id, i.review_revision_id)
+  left join opencharter_private.governance_consent_approval_revisions as a
+    on (a.company_id, a.approval_id, a.subject_id, a.id, a.revision_number) =
+      (l.company_id, l.approval_id, l.subject_id, l.approval_revision_id, l.approval_revision_number)
+  where (i.company_id, i.operation_id, i.generation) = (work.company_id, work.intent_operation_id, 1);
+
+  -- Follow T51/T141 through the grant and account locks before resolving
+  -- the source, review and assignment, and before taking credential locks.
+  perform m.id from public.memberships as m where m.company_id = p_company_id and m.id in (
+    bound.administrator_membership_id, bound.reviewer_membership_id, bound.assembler_membership_id,
+    bound.consent_reviewer_membership_id, bound.consent_author_membership_id
+  ) order by m.id for share of m;
+
+  required_accounts := array[bound.administrator_id, bound.reviewer_id, bound.assembler_id,
+    bound.consent_reviewer_id, bound.consent_author_id];
+  perform u.id from auth.users as u
+  where u.id = any(required_accounts) order by u.id for share of u;
+
+  select exists (
+    select 1
+    from opencharter_private.current_signing_review_terms(
+      p_company_id, bound.envelope_id, bound.review_revision_id, bound.review_revision_number, clock_timestamp()
+    )
+  ) into review_live;
+
+  perform 1 from opencharter_private.signing_envelope_recipients as a
+  where (a.company_id, a.envelope_id, a.review_revision_id, a.review_revision_number, a.assignment_id) =
+    (p_company_id, bound.envelope_id, bound.review_revision_id, bound.review_revision_number, bound.assignment_id)
+  for no key update of a;
+  if not found then
+    raise check_violation;
+  end if;
 
   perform 1 from opencharter_private.signing_guest_invitations as v
   where (v.company_id, v.issuance_id) = (work.company_id, work.issuance_id) for update of v;
@@ -694,7 +748,27 @@ begin
     (work.company_id, work.issuance_id, work.intent_operation_id, work.closure_command_id, p_flow_id)
     and (num_nonnulls(v.revoked_at, v.superseded_at, h.consumed_at, h.revoked_at) > 0
       or h.failed_attempts >= 5
-      or floor(extract(epoch from checked_at) * 1000) >= f.source_expires_at_ms);
+      or floor(extract(epoch from checked_at) * 1000) >= f.source_expires_at_ms
+      or not review_live
+      or not exists (
+        select 1 from opencharter_private.signing_envelopes as e
+        where (e.company_id, e.id, e.current_review_revision_id, e.current_review_revision_number, e.state) =
+          (p_company_id, bound.envelope_id, bound.review_revision_id, bound.review_revision_number, 'reviewed')
+      )
+      or not exists (
+        select 1 from public.memberships as m
+        where (m.company_id, m.id, m.user_id, m.updated_at, m.role) =
+          (p_company_id, bound.administrator_membership_id, bound.administrator_id,
+            bound.administrator_membership_updated_at, 'admin')
+      )
+      or exists (
+        select 1 from unnest(required_accounts) as expected(id)
+        where expected.id is not null and not exists (
+          select 1 from auth.users as u
+          where u.id = expected.id and u.is_anonymous is false and u.deleted_at is null
+            and (u.banned_until is null or u.banned_until <= checked_at)
+        )
+      ));
   if not found then
     raise check_violation;
   end if;

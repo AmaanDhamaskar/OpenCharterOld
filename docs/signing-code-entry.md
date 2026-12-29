@@ -151,12 +151,21 @@ A later failure must occur in a separate transaction so it cannot roll
 back the committed retirement. Retirement alone confers no permission to
 compare a code or release a response.
 
-An invalidation writer can call `retire_invalidated_signing_code_source`
-with the exact tenant, flow, challenge, issuance command, code operation
-and service principal. The command can record retirement after an
-irreversible credential invalidation, exhaustion, or the original
-retained-source deadline. T183 independently denies continuation whenever
-any live authority or source eligibility check fails.
+Call `retire_invalidated_signing_code_source` with the exact tenant, flow,
+challenge, issuance command, code operation and service principal when
+invalidating a bound source. The command follows the company, T51 grant,
+account, review, assignment and credential lock order and checks the
+original decision and its current bound authority. It can record
+retirement on loss of the bound grant, account or review authority, on
+terminal invitation or challenge state, on exhaustion, or at the source
+deadline. A stale request or an expired request deadline supplies no
+invalidation evidence.
+
+For a change that invalidates bound authority, the qualified writer records
+retirement for each affected source under the same lock order and commits
+it with the invalidation. Restoring the authority later leaves the source
+retired and the latest bundle in place. T183 rechecks the live authority
+required by each ordinary command separately.
 
 [T195](tasks/M4/M4-T195-signing-verify-admission.md) will reserve the
 exclusive verification slot in the same committed admission as
