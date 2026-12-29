@@ -361,6 +361,9 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/migrations/20261201005640_signing_initial_code_entry.sql || exit 1
     cat supabase/tests/signing_initial_code_entry.sql || exit 1
     cat supabase/tests/isolated/signing_initial_code_entry.sql || exit 1
+    cat supabase/migrations/20261201005650_signing_code_rotation.sql || exit 1
+    cat supabase/tests/signing_code_rotation.sql || exit 1
+    cat supabase/tests/isolated/signing_code_rotation.sql || exit 1
   } | sql redemption_commit_fixture -f - >"$work/redemption_commit_fixture.out" 2>&1; then
     sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Guest redemption fixture input line \1 SQLSTATE \2/p;
       s/^psql:<stdin>:[0-9]+: ERROR:  P0001: (Signing (invitation claim|code settlement) assertion failed: [A-Za-z0-9 ,_-]+)$/\1/p' \
@@ -385,6 +388,7 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     fail 'The disposable first code worker exchange failed.'
   source scripts/db/signing_initial_code_settlement_race_cases.sh
   source scripts/db/signing_initial_code_entry_race_cases.sh
+  source scripts/db/signing_code_rotation_race_cases.sh
   exit
 elif [[ "$suite" == --signing-member-locks* ]]; then
   source scripts/db/signing_member_lock_race_cases.sh

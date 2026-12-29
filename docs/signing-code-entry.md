@@ -1,6 +1,6 @@
-# Original signing code entry
+# Initial signing code entry
 
-Migration 05640 resolves the original assigned code entry inside the private
+Migrations 05640 and 05650 resolve the assigned code entry inside the private
 credential worker. It supports the initial signer and secure-send viewer
 created by [T163](signing-guest-redemption.md#first-code-transaction). The
 existing [T88](signing-service.md) workload authentication, qualified PostgreSQL
@@ -17,12 +17,12 @@ generation and flow selector. The assigned T162 row, T161 work, T35 challenge
 and exact invitation parent supply the closed result.
 
 - `binding` is the original T155 binding with the cookie and tab verifiers.
-- `current` is the generation-two code-entry context and its four command
-  proof verifiers. The challenge contains the T13 scope, invitation and
+- `current` is the latest code-entry context and its four command
+  proof verifiers. A new assignment starts at generation two. The challenge contains the T13 scope, invitation and
   challenge identifiers, invitation verifier and original deadlines.
 - `retained` is the separate generation-one redemption source and continue
   verifier, first result generation and identifiers, and its original
-  retention deadline.
+  retention deadline. The value becomes null after committed retirement.
 - `correlation` carries the original work operation, issuance command and
   credential key version. It identifies evidence of the prior committed
   issuance, including when issuance ran inside a savepoint.
@@ -63,7 +63,8 @@ rejects deadline equality.
 - Verify requires an open challenge under five failures and within its own
   lifetime as well as the live review, flow and workload bounds.
 - Continue requires that same open, eligible challenge plus the live
-  retained source. The original invitation expiry caps that source.
+  retained source. The original invitation expiry caps that source. An
+  expired verifier in a stale hint confers no authority.
 - Resend and pending logout can resolve the assigned challenge while it
   remains open after expiry or at the failure limit. The challenge's
   immutable expiry and the `live.challenge.state` value describe those
@@ -85,10 +86,91 @@ comparison, writes, any guest session and browser release belong to their
 separate reviewed commands. Recheck their deadlines and require the
 appropriate confirmed commit before any release.
 
-Both functions are private invokers with explicit execute revocations.
+The database commands are private invokers with explicit execute revocations.
 [T87](signing-sql-privacy.md) applies to every bind, failure and transaction
 boundary. Use its fixed diagnostic mapping and keep all private values and
 raw database diagnostics out of logs. The production lane still requires
 the qualified T88 wrapper, exact row privileges and browser integration
-checks. Existing worker configuration and key custody apply. This task
-adds no dependencies and uses the repository's AGPL-3.0-or-later licence.
+checks. Existing worker configuration and key custody apply.
+
+## Continue after a lost redemption response
+
+Use the original document's cookie, tab and retained redeem-stage continue
+proof and a null source challenge selector. The sequence is a strictly
+increasing unsigned 32-bit integer. The worker independently pins the
+original authenticated redemption capability and committed issuance
+correlation under the T183 locks.
+
+1. Call `prepare_signing_code_entry_transition` on a qualified Read Committed
+   connection with the same T183 inputs, command `continue`, one fresh worker
+   operation UUID and the requested sequence. The result adds `proofCheck` to
+   the locked entry. This preparation belongs to the same physical connection,
+   SQL role, top-level transaction, command, generation and operation. The
+   database rejects an unfinished preparation at commit.
+2. Check the source using T155 `verifyRetainedContinue` and the locked binding,
+   current bundle, retained source, live eligibility and database time. Use
+   the same checked time with `issueCodeEntry`, supplying the locked binding,
+   current bundle, immutable challenge and current bundle expiry. The
+   original durable expiry is carried forward. The review, challenge,
+   retained-source and workload deadlines still bound this transition.
+3. Call `finish_signing_code_entry_transition` with the same inputs,
+   `proofCheck` plus `verified: true`, and the exact T155 durable result.
+   Supply the positive verdict only after checking that exact operation.
+   The database reruns T183 under the held locks, verifies the verdict
+   coordinates and exact durable shape, checks verifier reuse, and installs
+   the new generation and sequence together. The database samples wall time
+   again before returning. Keep the live bounds current through commit.
+4. Release only the fresh in-memory command proofs after confirmed commit.
+   On a lost response, resolve the latest committed entry and check the
+   original retained proof again with a higher sequence. A stale hint,
+   repeated sequence, or overflow fails closed. An uncertain commit confers
+   no permission to release a provisionally prepared bundle.
+
+T162 keeps the original assignment and issuance history. The current
+overlay has one tenant-qualified row per flow, starting at assignment.
+The lookup requires that row before resolving any generation. Rotation
+keeps the original binding, source deadline, correlation and immutable
+challenge. It updates
+none of the mailbox, dispatch-attempt, metering, receipt, session or
+journal state. A prior ordinary command generation cannot be used again.
+T174 still uses the original issuance and custody if a first dispatch is
+eligible. The dispatch deadline and receipt recovery remain tied to that
+original operation.
+
+## Retire the retained source
+
+For an admitted successor, prepare the same transition with command
+`verify`, `resend` or `logout`, the current challenge selector, and a null
+sequence. Verify the exact current T155 command under lock. Finish with
+the checked verdict and null durable payload. The finish records an
+irreversible retirement and fences any new T174 first dispatch while
+preserving the latest command bundle and the historical dispatch lookup.
+Ordinary commands retain their independent eligibility after retirement.
+Commit successor admission and retirement before doing subsequent work.
+A later failure must occur in a separate transaction so it cannot roll
+back the committed retirement. Retirement alone confers no permission to
+compare a code or release a response.
+
+Call `retire_invalidated_signing_code_source` with the exact tenant, flow,
+challenge, issuance command, code operation and service principal when
+invalidating a bound source. The command follows the company, T51 grant,
+account, review, assignment and credential lock order and checks the
+original decision and its current bound authority. It can record
+retirement on loss of the bound grant, account or review authority, on
+terminal invitation or challenge state, on exhaustion, or at the source
+deadline. A stale request or an expired request deadline supplies no
+invalidation evidence.
+
+For a change that invalidates bound authority, the qualified writer records
+retirement for each affected source under the same lock order and commits
+it with the invalidation. Restoring the authority later leaves the source
+retired and the latest bundle in place. T183 rechecks the live authority
+required by each ordinary command separately.
+
+[T195](tasks/M4/M4-T195-signing-verify-admission.md) will reserve the
+exclusive verification slot in the same committed admission as
+retirement. It must confirm that exact admission before code comparison
+and carry the original correlation only into the paired prepare and
+finish. The production wrapper, role qualification and browser activation
+remain separate work. Existing worker configuration and key custody
+apply. This migration adds no dependencies or licence changes.
