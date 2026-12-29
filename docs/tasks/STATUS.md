@@ -676,8 +676,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T199](M4/M4-T199-signing-verify-integration.md) | Exercise a guest verification from command through confirmed reply | todo | `task/M4-T199-signing-verify-integration` | 0 | Run the complete synthetic verification exchange against isolated PostgreSQL. |
 | [M4-T200](M4/M4-T200-signing-qpdf-set.md) | Check an ordered set through the complete native inspector | todo | `task/M4-T200-signing-qpdf-set` | 0 | Integrate the native checks before external descriptor and deployment qualification. |
 | [M4-T201](M4/M4-T201-signing-poppler-build.md) | Qualify a reproducible Poppler source build for the private renderer | todo | `task/M4-T201-signing-poppler-build` | 0 | Establish a qualified build before introducing allocation checks into the renderer. |
-| [M4-T202](M4/M4-T202-signing-mark-readback.md) | Independently check the marked preview against its reviewed PDF | todo | `task/M4-T202-signing-mark-readback` | 0 | Check the serialized drawing independently of the writer. |
+| [M4-T202](M4/M4-T202-signing-mark-readback.md) | Independently check the marked preview against its reviewed PDF | todo | `task/M4-T202-signing-mark-readback` | 0 | Use a fresh independent readback job after the T193 writer clears its buffers. |
 | [M4-T203](M4/M4-T203-signing-mark-pixels.md) | Compare every preview pixel and bind checked display evidence | todo | `task/M4-T203-signing-mark-pixels` | 0 | Check every rendered pixel before display. |
+| [M4-T204](M4/M4-T204-signing-continue-integration.md) | Recover a lost code reply through the real committed rotation | todo | `task/M4-T204-signing-continue-integration` | 0 | Follow T185 with both original tab recovery and irreversible retirement under the SQL locks. |
 
 ## Local verification environment
 

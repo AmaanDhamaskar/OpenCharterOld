@@ -29,7 +29,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 ## Acceptance criteria
 
 - [ ] Use the strict reader on the exact owned bytes. Resolve the actual page tree and account for every object, span and reference under the closed writer profile including the T54 reservation where applicable. Require the exact authorized slot, page order, physical dimensions, encoded RGB bytes and placement from the authenticated background. Deny hidden structures, unexpected resources or operations and omissions.
-- [ ] Check the T86 mask profiles, resource and field order, complete clipped drawing, matrix operands and exact stencil bytes against the independent checked assignment and draft. Require the live T188 owner and T150 clearance. Reject stale or revoked jobs. Bound work and output and issue only a private checked result for T203. No raw private content in diagnostics.
+- [ ] Check the T86 mask profiles, resource and field order, complete clipped drawing, matrix operands and exact stencil bytes against the independent checked assignment and draft. Obtain an independent fresh T188 owner, measured set and T150 clearance for readback against the same authenticated review and draft. The T193 writer must invalidate its own job at the end of serialization. Keep the exact private preview bound to its original slot, review, assignment and draft across that transition. Reject stale or revoked jobs. Bound work and output and issue only a private checked result for T203. No raw private content in diagnostics.
 - [ ] Exercise real serialized T193 examples and independent fixtures covering both lanes, fractional dimensions, every field, no-mark pages and multiple signers. Test agreement failures for background, geometry, object graph, masks, padding, placement, repeated or omitted operations, crossed scope and cancellation. Document the independent render gate.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Check the serialized drawing independently of the writer.
+
+- todo — Use a fresh independent readback job after the T193 writer clears its buffers.
