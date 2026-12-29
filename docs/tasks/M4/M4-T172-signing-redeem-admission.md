@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T172-signing-redeem-admission |
 | Base | milestone/M4 |
 | Depends on | T13, T87, T88, T120, T155, T156, T160, T162, T163, T166 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check T160's returned projection before the T162 admission that repeats the locked checks.
 
 - todo — Consume T163 prepare directly and keep its exact continuation private to this credential transaction.
+
+- in_progress — Worker admission assigned against the approved T163 prepare and issuance boundary.
