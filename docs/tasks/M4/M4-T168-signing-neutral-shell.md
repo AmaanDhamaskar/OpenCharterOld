@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T168-signing-neutral-shell |
 | Base | milestone/M4 |
 | Depends on | T13, T92, T109, T120, T154, T166, T167 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #563 at 7b8f867. Hosted run 52472779519 passed. Independent review assigned. Round 2 covers persisted restoration, navigation abort and HEAD denials. CMS 52472779593 passed.
 
 - in_review — APPROVE. Round 2 on PR #563. Round 2 approved. Verified bodyless HEAD denials, persisted browser restoration and cancellation on navigation.
+
+- done — PR #563 squash-merged at 41fb0f4. Round 2 approved. Verified bodyless HEAD denials, persisted browser restoration and cancellation on navigation.
