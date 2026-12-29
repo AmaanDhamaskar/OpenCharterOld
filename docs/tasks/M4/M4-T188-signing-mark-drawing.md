@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #580 at 1ba953f. Hosted run 52550225613 passed. Independent review assigned. Check exact authorized projections, clearance, budgets and invalidation.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #580. Detached mask cleanup can fail and a draft replacement during validation can return stale marks.
+
+- changes_requested — Fix 1 assigned at 1ba953f. Use native mask access and cleanup, recheck current binding after draft validation and cover both with regression tests.
