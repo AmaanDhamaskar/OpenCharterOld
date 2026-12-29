@@ -104,7 +104,7 @@ class ReleaseRecordTests(unittest.TestCase):
 
     def test_server_retry_windows_override_backoff(self):
         self.reply = [
-            (22, 503, b"", {"retry-after": ["5"]}, 0),
+            (22, 503, b"", {"content-length": ["12"], "retry-after": ["5"]}, 0),
             (22, 403, b"", {
                 "retry-after": ["Thu, 01 Jan 1970 00:01:49 GMT"],
                 "x-ratelimit-remaining": ["0"],
@@ -144,6 +144,7 @@ class ReleaseRecordTests(unittest.TestCase):
             ((7, 200, b"", {}, 0), native.RECORD_REJECTED),
             ((63, 200, b"", {}, 0), native.RECORD_SIZE),
             ((18, 200, b"partial", {"content-length": [str(native.MIB + 1)]}, 0), native.RECORD_SIZE),
+            ((22, 503, b"", {"content-length": [str(native.MIB + 1)]}, 0), native.RECORD_SIZE),
             ((23, 200, b"", {}, 0), native.RECORD_LOCAL),
             (OSError("private synthetic detail"), native.RECORD_LOCAL),
         ):
@@ -155,6 +156,9 @@ class ReleaseRecordTests(unittest.TestCase):
 
     def test_rejects_malformed_transfer_and_retry_headers(self):
         for reply in (
+            (22, 503, b"", {"content-length": ["12", "24"]}, 0),
+            (22, 503, b"", {"content-length": ["12, 24"]}, 0),
+            (22, 429, b"", {"content-length": ["-1"], "retry-after": ["1"]}, 0),
             (22, 503, b"", {"retry-after": ["1", "2"]}, 0),
             (22, 429, b"", {"retry-after": ["invalid synthetic date"]}, 0),
             (22, 403, b"", {"x-ratelimit-remaining": ["0"]}, 0),
@@ -239,11 +243,10 @@ class ReleaseRecordProcessTests(unittest.TestCase):
                     native.download_release_record(work)
             self.assertEqual(str(failure.exception), native.RECORD_OUTPUT)
             self.assertEqual(len(commands), 1)
-            self.assertEqual(commands[0][:11], [
-                str(tool), "-q", "--fail", "--silent", "--proto", "=https", "--noproxy", "*",
-                "--connect-timeout", "5", "--max-time",
+            self.assertEqual(commands[0][:15], [
+                str(tool), "-q", "--fail", "--silent", "--http1.1", "--proto", "=https", "--noproxy", "*",
+                "--connect-timeout", "5", "--max-time", "8.000", "--max-filesize", str(native.MIB),
             ])
-            self.assertEqual(commands[0][11:14], ["8.000", "--max-filesize", str(native.MIB)])
             self.assertEqual(commands[0][-1], native.RECORD)
             self.assertNotIn("--location", commands[0])
             self.assertNotIn("--insecure", commands[0])

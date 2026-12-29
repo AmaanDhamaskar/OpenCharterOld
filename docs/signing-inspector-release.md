@@ -691,9 +691,10 @@ Staging stays disabled.
 ### Official qpdf release record
 
 [T182](tasks/M4/M4-T182-signing-qpdf-release-record.md) applies the T100
-download policy to the fixed official qpdf 12.4.4 metadata URL. Verified TLS,
-the direct HTTPS request and the existing curl and libcurl 8.4 minimum apply
-to each attempt. The native qualification requires the official tag and a
+download policy to the fixed official qpdf 12.4.4 metadata URL. Each attempt
+uses verified TLS and HTTP/1.1 over a direct connection. HTTP/1.1 prevents
+curl from retrying refused HTTP/2 streams within an attempt. The minimum
+curl and libcurl version is 8.4. The native qualification requires the official tag and a
 published, stable release. It matches the URL, size and SHA-256 for all three
 pinned assets before fetching any of them. Each downloaded asset still has
 to match its pinned size and SHA-256.
@@ -710,17 +711,20 @@ curl write-out is limited to 16 KiB per attempt and 48 KiB over the lookup.
 
 Retries cover only specific connection failures, timeouts, incomplete
 HTTP 200 bodies and allowlisted service failures. Each attempt uses a
-fresh private file and discards partial data. Malformed transfer metadata,
-oversize responses, permanent, TLS and local failures, invalid release
-records and pin mismatches stop qualification with fixed diagnostics.
-Offline controls cover recovery, retry windows, exhausted limits,
-cancellation, terminal failures and identity checks after a retry. Both
+fresh private file and discards partial data. The lookup validates any
+supplied Content-Length before considering a retry, including on error
+responses. Malformed transfer metadata, oversize responses, permanent, TLS
+and local failures, invalid release records and pin mismatches stop
+qualification with fixed diagnostics. Offline controls cover the HTTP version,
+recovery, retry windows, malformed lengths on error responses, exhausted
+limits, cancellation, terminal failures and identity checks after a retry. Both
 native Inspector jobs run these controls alongside the native probe, T75
 and T82. Staging stays disabled and the release gates below apply. The
 scripts and controls carry AGPL-3.0-or-later and use the existing curl
 toolchain under the curl licence. There are no new settings or dependencies.
 
 [GitHub REST rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit) ·
+[curl HTTP/1.1 option](https://github.com/curl/curl/blob/curl-8_5_0/docs/cmdline-opts/http1.1.d) ·
 [curl write-out fields](https://github.com/curl/curl/blob/curl-8_5_0/docs/cmdline-opts/write-out.d) ·
 [curl licence](https://curl.se/docs/copyright.html)
 

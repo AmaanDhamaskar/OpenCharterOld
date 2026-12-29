@@ -101,8 +101,9 @@ def record_attempt(work, output, limit, deadline):
     # curl bounds the body; consume its separate write-out pipe under a smaller cap.
     milliseconds = min(RECORD_ATTEMPT_SECONDS * 1000, int(record_seconds_left(deadline) * 1000))
     require(milliseconds > 0, RECORD_DEADLINE)
+    # Use HTTP/1.1 so HTTP/2 stream retries cannot bypass the attempt budget.
     command = [
-        CURL, "-q", "--fail", "--silent", "--proto", "=https", "--noproxy", "*",
+        CURL, "-q", "--fail", "--silent", "--http1.1", "--proto", "=https", "--noproxy", "*",
         "--connect-timeout", "5", "--max-time", f"{milliseconds // 1000}.{milliseconds % 1000:03d}",
         "--max-filesize", str(limit), "--output", output, "--write-out",
         "%{response_code} %{size_download}\n%{header_json}\n", RECORD,
@@ -166,7 +167,7 @@ def transfer_record(metadata, output, limit):
         written = info.st_size
     require(received <= limit and written <= limit, RECORD_SIZE)
     require(received == written, RECORD_TRANSFER)
-    length = header_value(headers, "content-length") if status == 200 else None
+    length = header_value(headers, "content-length")
     if length is not None:
         length = header_number(length)
         require(length <= limit, RECORD_SIZE)
