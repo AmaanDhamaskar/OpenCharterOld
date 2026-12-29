@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #567 at 0263758. Hosted run 52487036997 passed. Independent review assigned. Round 2 checks cancellation during pending calls and data-free denials. CMS 52487036959 passed.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #567. The disposal timer can outlast a shortened deadline after commit.
+
+- changes_requested — Fix 2 assigned at 0263758. Keep a separate monotonic code disposal deadline shortened by later trusted clock samples. Test shortening on confirmed commit and no extension.
