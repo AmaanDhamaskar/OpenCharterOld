@@ -665,6 +665,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T188](M4/M4-T188-signing-mark-drawing.md) | Encode the exact clipped drawing for each authorized field stencil | in_progress | `task/M4-T188-signing-mark-drawing` | 0 | Produce exact clipped operations for the assigned stencil preview over the cleared background. |
 | [M4-T189](M4/M4-T189-signing-verified-flow.md) | Bind a verified guest session to its original flow and fresh tab proofs | in_review | `task/M4-T189-signing-verified-flow` | 1 | PR #578 at 75a8fec. Hosted run 52548796372 passed. Independent review assigned. Round 2 checks release against all three committed verifiers. |
 | [M4-T190](M4/M4-T190-signing-verify-reply.md) | Deliver the verified guest cookie only on the original confirmed response | todo | `task/M4-T190-signing-verify-reply` | 0 | Bound the browser-visible reply and require positive evidence of an original committed result. |
+| [M4-T191](M4/M4-T191-signing-guest-code-ui.md) | Verify an emailed code from the initiating guest document | todo | `task/M4-T191-signing-guest-code-ui` | 0 | Connect the accepted T181 challenge to T190 before enabling the notice. |
+| [M4-T192](M4/M4-T192-signing-guest-session-commands.md) | Admit the verified guest notice and logout requests | todo | `task/M4-T192-signing-guest-session-commands` | 0 | Extend T166 admission for the two initial T189 session commands. |
 
 ## Local verification environment
 
