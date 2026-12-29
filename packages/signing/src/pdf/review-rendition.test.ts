@@ -516,7 +516,7 @@ describe.each([
       request,
       renderSignal,
     ) => {
-      expect(renderSignal).not.toBe(signal);
+      expect(renderSignal === signal).toBe(false);
       expect(renderSignal.aborted).toBe(false);
       const { documentSlot, pageNumber, width, height } = request.page;
       expect(new Uint8Array(await request.pdf.arrayBuffer())).toEqual(
