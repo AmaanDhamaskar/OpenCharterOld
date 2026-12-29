@@ -352,9 +352,14 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/tests/signing_initial_code_dispatch.sql || exit 1
     cat supabase/tests/isolated/signing_initial_code_dispatch_calls.sql || exit 1
     cat supabase/tests/isolated/signing_initial_code_dispatch.sql || exit 1
+    cat supabase/tests/isolated/signing_initial_code_settlement_legacy.sql || exit 1
+    cat supabase/migrations/20261201005620_signing_initial_code_settlement.sql || exit 1
+    cat supabase/tests/signing_initial_code_settlement.sql || exit 1
+    cat supabase/tests/isolated/signing_initial_code_settlement_calls.sql || exit 1
+    cat supabase/tests/isolated/signing_initial_code_settlement.sql || exit 1
   } | sql redemption_commit_fixture -f - >"$work/redemption_commit_fixture.out" 2>&1; then
     sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Guest redemption fixture input line \1 SQLSTATE \2/p;
-      s/^psql:<stdin>:[0-9]+: ERROR:  P0001: (Signing invitation claim assertion failed: [A-Za-z0-9 ,_-]+)$/\1/p' \
+      s/^psql:<stdin>:[0-9]+: ERROR:  P0001: (Signing (invitation claim|code settlement) assertion failed: [A-Za-z0-9 ,_-]+)$/\1/p' \
       "$work/redemption_commit_fixture.out" >&2
     fail 'The disposable guest redemption fixture failed.'
   fi
@@ -366,6 +371,7 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
   timeout --kill-after=2s 45s env -u APP_SIGNING_GUEST_KEY -u APP_SIGNING_GUEST_PROOF_KEY -u NODE_OPTIONS \
     node packages/signing/src/guest-redemption/isolated-exchange.ts "$container" ||
     fail 'The disposable first code worker exchange failed.'
+  source scripts/db/signing_initial_code_settlement_race_cases.sh
   exit
 elif [[ "$suite" == --signing-member-locks* ]]; then
   source scripts/db/signing_member_lock_race_cases.sh

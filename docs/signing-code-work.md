@@ -115,3 +115,68 @@ API roles. Provisioning a delivery lane requires separate T88 qualification
 of the commands, the registry write and the T87 driver and diagnostic
 boundary. The network-free PostgreSQL tests use synthetic commits and
 independently roll back temporary role grants.
+
+## Record and recover first-code transport evidence
+
+Migration 05620 adds the private invoker commands
+`record_initial_signing_code_observation` and
+`find_initial_signing_code_observation`. Settle in a separate Read Committed
+transaction after the T174 dispatch commits. A savepoint belongs to the
+same top-level transaction. The command locks the company first, then
+resolves the exact code operation, issuance command, dispatch, original
+worker, fence and generation in a fresh statement. The tenant-qualified
+dispatch and work links retain the original challenge, assigned flow,
+service principal, custody and T95 decision. Invitation outcomes use
+their own dispatch and observation commands.
+[Invitation settlement](signing-invitation-settlement.md)
+
+The observing service principal and a unique opaque protected-evidence
+reference identify one fixed outcome. In the same transaction the command
+appends a T10 `delivery_unknown`, `delivery_accepted` or `delivery_failed`
+event and binds its T95 review commitment, sequence, digest and
+database-stamped time. A shared binding reserves the event for that exact
+dispatch and kind. Both settlement commands reserve protected-evidence and
+receipt UUIDs through shared unique keys. The binding, event and observation
+commit together. One unknown may precede one conclusive outcome.
+Only acceptance reserves a local handoff receipt UUID. The observation
+stores opaque references, the closed outcome and journal coordinates.
+Keep credentials, mailbox data, message content, relay identifiers,
+reply text and raw diagnostics in their respective protected lanes.
+
+Late acceptance or refusal belongs to the original attempt even after
+the challenge or invitation is revoked or the dispatch deadline passes.
+T10 advances the envelope journal head, which also runs the existing
+envelope update trigger and refreshes `updated_at`. Credential authority,
+mailbox verification, guest-session issuance and any provider or stage
+transition require their own current checks and evidence.
+
+Deployment requires a qualified private T88 workload to authenticate the
+observer and attest the exact original T98 invocation. Use qualified
+protected storage for the evidence and commit it with the observation.
+A verified final SMTP DATA 250 for the exact single-recipient invocation
+justifies acceptance. Definitive refusal or non-submission requires
+qualified positive evidence. Ambiguity remains unknown, including a
+lost result without conclusive evidence. Cover transaction, driver and
+commit failures at the T87 boundary.
+[Delivery protocol](signing-delivery.md#durable-identity-and-authority) ·
+[T87 diagnostic handling](signing-sql-privacy.md#required-write-boundary)
+
+Treat the response as tentative until commit. After an uncertain commit,
+use a fresh qualified primary session under current scoped read authority.
+Pin the same tenant, operation, issuance command, dispatch, worker, fence,
+generation, observation command, service principal, outcome, evidence and
+receipt. A successful lookup returns the original database time for that
+prior committed observation. The T115 provider release path must
+independently recover the accepted local handoff receipt for the exact
+operation and principal under current read authority. SMTP invocation
+requires its own live single-use slot.
+[T115 provider](tasks/M4/M4-T115-signing-builtin-provider.md)
+
+The observation and binding tables use forced RLS, append-only guards and
+explicit application-role revokes. Apply migration 05620 with signing traffic
+idle while it binds existing invitation observations. The network-free T174 suite verifies both
+initial families, rejection of invitation journal events on the code path,
+cross-kind identity collisions in both orders, independent recovery, rollback,
+RLS and competing observations. The migration adds
+no settings or dependencies and uses the repository's AGPL-3.0-or-later
+licence.
