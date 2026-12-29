@@ -102,7 +102,10 @@ test("still revokes if the final check cancels the job", () => {
   const job = readPdfDrawingCancellation(owner.signal);
   assert(job);
   let cleanups = 0;
-  assert.equal(job.claim(() => cleanups++), true);
+  const claimed = job.claim(() => {
+    cleanups++;
+  });
+  assert.equal(claimed, true);
 
   assert.equal(job.complete(owner.revoke), false);
   assert.equal(owner.signal.aborted, true);
