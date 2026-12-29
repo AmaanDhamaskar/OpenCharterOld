@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T162-signing-code-flow |
 | Base | milestone/M4 |
 | Depends on | T35, T87, T88, T120, T155, T156, T160, T161 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #557. Pin T160 admission to the exact tab before issuance and preserve pending-only expiry cleanup.
 
 - changes_requested — Fix 1 assigned at 226b44e. Include protected T88 transaction-local admission around T160 before consumption, with full RLS tests in 05580. Leave T160 itself read-only. Prove crossed flow denial and qualify start races and scoped cleanup through 05580.
+
+- in_review — PR #557 at c894367. Hosted run 52440028455 passed. Independent review assigned. Round 2 checks exact tab admission, incomplete transactions and pending-only cleanup.
