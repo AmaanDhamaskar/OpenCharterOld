@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at bcee1b2. Separate T190 reply custody from T155 rotation and check the exact T112 charge independently of the rolling T42 count.
 
 - in_review — PR #586 at 27073a3. Hosted run 52613384147 passed. Independent review assigned. Round 2 checks retry custody and rolling failure limits at finish and observation.
+
+- in_review — APPROVE. Round 2 on PR #586. Round 2 approved. Exact original receipt, independent 30-second response window and rolling T42 eligibility. T199 will exercise the PostgreSQL exchange.
