@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T173-signing-start-projection |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T120, T155, T156, T162, T163, T172 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #570 at 31df986. Hosted run 52506521792 passed. Independent review assigned. Round 2 checks the fixed contention diagnostics under a real relation lock.
 
 - in_review — APPROVE. Round 2 on PR #570. Round 2 approved. Pending start only, with fixed contention diagnostics and locked conversion recheck.
+
+- done — PR #570 squash-merged at cfae7c8. Round 2 approved. Pending start only, with fixed contention diagnostics and locked conversion recheck.
