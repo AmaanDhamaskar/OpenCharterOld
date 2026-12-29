@@ -1,4 +1,4 @@
-# Pending guest start storage
+# Pending guest starts and first code entry
 
 Migration 05550 stores the initial unassigned redemption state for the
 [T120 browser flow](signing-browser-requests.md) and the
@@ -69,7 +69,7 @@ browser errors and operational logs.
 
 The workspace CI step runs `bash scripts/db/signing_guest_start_races.sh` on the
 content-pinned T93 PostgreSQL image with networking disabled. It applies the
-real migrations through T156 and admits synthetic T155-shaped projections.
+real migrations through 05580 and admits synthetic T155-shaped projections.
 The harness waits for PostgreSQL to report the writer in the contender's
 `pg_blocking_pids` result before releasing it. The expiry case verifies that
 the candidate is still live after that wait is observed, then waits for the
@@ -82,13 +82,15 @@ verify admission after committed retirement and the fixed capacity denial
 after rolled-back retirement. Two queued retirements check the batch size,
 expiry and flow ordering, preservation of live starts and company scope. The
 runner verifies teardown both after success and after a controlled failure
-with a writer and waiter still active.
+with a writer and waiter still active. A rollback-only cleanup role can lock
+one company and retire its expired pending rows without assigned-state,
+admission or code-work access.
 
 These privileged connections exercise the storage commands, clock and
 transaction visibility. The authenticated broker, T155 worker proofs, and
 non-bypass database role still require qualification before activation.
 
-## Future conversion and activation
+## First code-entry assignment
 
 The worker must first enforce the independent
 [T109 ingress checks](signing-deployment.md#routing-and-process-boundaries)
@@ -97,18 +99,87 @@ controls. The company cap is independent of those controls and of the
 [T42 assignment meter](signing-guest-storage.md). A storage result alone
 cannot choose an invitation, authorize a guest operation, or release a proof.
 
-A later redemption transaction must resolve and lock authority and
-credential rows in the [T120 order](signing-browser-requests.md#authority-issuance-and-replay)
-under the company lock before locking the exact live flow and generation.
-Recheck the configured origin, family, timestamps, cookie, tab and command
-with T155 and compare the supplied invitation under the existing T13/T88
-boundary. On admission, atomically move this unassigned representation to the
-separately protected assigned state along with the approved invitation and
-challenge changes. The conversion will require its own reviewed write
-boundary for consuming a live start. The expired-start operation only
-addresses the unassigned relation and cannot retire assigned state. A
-continuation will require separately committed issuance correlation. This
-migration installs neither conversion nor credential or delivery effects.
+Migration 05580 adds private admission and assigned storage. Before issuance,
+the credential worker uses [T160](signing-guest-redemption.md) on its qualified
+Read Committed session, keeps the ordered company, authority, assignment,
+invitation and start locks, and authenticates the exact T155 redeem request.
+The private invoker helper `admit_initial_signing_guest_code_flow` repeats
+read-only T160 under those locks and records the exact locked flow, invitation
+issuance, worker-selected operation and issuance command. The private record
+carries those opaque coordinates and the T88 backend, top-level transaction and
+login identity. Keep direct context writes behind the fixed worker command.
+[T163](tasks/M4/M4-T163-signing-first-code.md) will compose this preflight,
+meter, credential changes, conversion and audit in one transaction.
+
+Consumption of an initial invitation and creation of its first work require
+the protected admission. The invoker helper
+`assign_initial_signing_guest_code_flow` requires the exact admitted flow and
+[T161](signing-code-work.md) operation issued on that session in the current
+top-level transaction. The independently pinned issuance, command, principal,
+worker and custody owner must match. It rechecks the live
+authorities, prior committed dispatch, consumed invitation, open initial
+challenge and selected start under the company lock. It joins their opaque
+identities within the company. The supplied input is the complete closed
+`issueCodeEntry(...).durable` projection with the configuration and
+coordinates pinned separately. The database rebuilds its challenge scope,
+invitation verifier and credential timestamps from the locked rows to compare
+with the projection. Keep those inputs private to the worker transaction.
+
+Use the database-stamped challenge issuance time, rounded down to UTC epoch
+milliseconds, for both the challenge and the first bundle issuance. The
+generation-two bundle ends at the earlier of the original binding and live
+review authority deadlines. T35 fixes the independent challenge expiry.
+The challenge must fit within the bundle, and the retained source expires at
+the earliest of those deadlines and the original invitation expiry. The
+invitation deadline still governs admission and the retained redemption
+proof. The assigned code-entry bundle and challenge have their own deadlines.
+
+The assignment carries the original binding, cookie and initiating-tab
+verifiers, and four fresh distinct verify, resend, continue and logout
+verifiers. It carries one separate source continue verifier, its retention
+deadline and the exact private T161 correlation to the result. The original
+source timestamps come from the binding and generation one. The first result
+is generation two, and the last accepted continuation sequence starts at zero.
+Reconstruct the remaining T155 credential and scope facts from the linked
+rows. The assigned row has no raw proofs, addresses, codes, invitation
+verifiers or bearer material.
+
+The replacement and removal of the exact admission and start happen in one
+write. The admission can only clear against the matching assigned row and
+receipt. An unfinished admission rejects commit, rolling back consumption,
+the challenge and initial work together. The T156 delete guard permits
+removal of a live row only alongside that exact same-transaction replacement.
+The original expiry retirement command retires batches of unassigned starts
+using pending privileges. The company lock covers
+both stores and prevents duplicate assignment and proof reuse while the
+identities are retained. Each assigned flow has one identity and one
+operation key, with seven fixed-size entries in its verifier index. The
+16-live and 32-retained limits still govern unassigned starts. Keep ingress
+and assignment metering independent, and qualify assigned-state capacity
+and a bounded retirement path before admitting production traffic.
+
+## Continuation and activation
+
+Recover only the exact committed operation and its still-current result under
+the ordered locks. Validate the retained source, original cookie and tab,
+scope, live authority and the increasing sequence under the
+[T120 continuation contract](signing-browser-requests.md#explicit-continuation-of-code-issuance).
+A successful continuation rotates the current proofs without refreshing the
+retained source deadline or the binding. Commit the sequence and new proofs
+together. Retire the source on admission of a valid successor command,
+invalidation or expiry. Coordinate proof-key rotation by closing admission,
+draining work and invalidating affected bindings. A future cleanup command
+must preserve the exact assignment history and prevent reuse of an assigned
+flow ID. T162 stores only first code-entry state. Updates, assigned removal
+and continuation require separately reviewed commands.
+
+The admission and assigned tables enforce forced RLS and four explicit deny
+policies. The tables and helpers have no application grants. The isolated
+T160 harness checks populated owner controls, ACL and isolated RLS denials,
+a coherent second-tab denial before assignment, exact projection and scope,
+expiry, early-commit rejection, rollback and verifier reuse across stores.
+Apply the T87 session and diagnostic profile before granting access to an
+integrating role.
 
 Before activation, use disposable fixtures on both supported hosting paths to
 check same-origin admission, duplicate and crossed headers, cookie attributes
@@ -122,6 +193,7 @@ and effective privilege denials on the physical worker session. Exercise all of
 these checks through the broker and real isolated browser before enabling the
 guest lane.
 
-No runtime configuration changes are required by this migration. It reuses
+These migrations reuse
 the documented worker configuration when the lane is eventually qualified.
-There are no dependency or licence changes.
+There are no runtime configuration changes or new dependencies. The repository's
+AGPL-3.0-or-later licence applies.

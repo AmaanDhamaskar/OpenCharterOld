@@ -1,6 +1,46 @@
-# Sourced by the T93 harness after applying the real migrations through T156.
+# Sourced by the T93 harness after applying the real migrations through T162.
 sql guest_start_setup < scripts/db/signing_guest_start_race_fixture.sql >/dev/null 2>&1 ||
   fail 'Could not seed the signing guest start race fixtures.'
+
+# The cleanup executor needs the company lock and pending rows for one
+# company. It has no rights on admission, assigned flows or code work.
+scoped_cleanup=$(sql guest_start_scoped_cleanup 2>/dev/null <<'SQL'
+begin;
+select signing_guest_start_race.company('away') as cleanup_company,
+  signing_guest_start_race.company('retained-commit') as other_company \gset
+
+create role oc_guest_start_cleanup nologin nobypassrls;
+grant usage on schema public, opencharter_private to oc_guest_start_cleanup;
+grant select (id), update (id) on public.companies to oc_guest_start_cleanup;
+create policy guest_start_cleanup_company_read on public.companies
+  for select to oc_guest_start_cleanup using (id = :'cleanup_company'::uuid);
+create policy guest_start_cleanup_company_lock on public.companies
+  for update to oc_guest_start_cleanup using (id = :'cleanup_company'::uuid) with check (false);
+grant select (company_id, flow_id, expires_at_ms), delete on opencharter_private.signing_guest_starts
+  to oc_guest_start_cleanup;
+create policy guest_start_cleanup_pending_read on opencharter_private.signing_guest_starts
+  for select to oc_guest_start_cleanup using (company_id = :'cleanup_company'::uuid);
+create policy guest_start_cleanup_pending_delete on opencharter_private.signing_guest_starts
+  for delete to oc_guest_start_cleanup using (company_id = :'cleanup_company'::uuid);
+grant execute on function opencharter_private.retire_expired_signing_guest_starts(uuid) to oc_guest_start_cleanup;
+
+set local role oc_guest_start_cleanup;
+select row_security_active('opencharter_private.signing_guest_starts')
+  and not has_any_column_privilege('opencharter_private.signing_guest_code_admissions', 'SELECT')
+  and not has_any_column_privilege('opencharter_private.signing_guest_code_flows', 'SELECT')
+  and not has_any_column_privilege('opencharter_private.signing_initial_code_work', 'SELECT')
+  as pending_only \gset
+select opencharter_private.retire_expired_signing_guest_starts(:'cleanup_company') = 1 as retired_exactly_one \gset
+select count(*) = 1 and bool_and(expires_at_ms > floor(extract(epoch from clock_timestamp()) * 1000))
+  as live_retained from opencharter_private.signing_guest_starts \gset
+set local role none;
+select :'pending_only'::boolean and :'retired_exactly_one'::boolean and :'live_retained'::boolean
+  and (select count(*) = 32 from opencharter_private.signing_guest_starts where company_id = :'other_company');
+rollback;
+SQL
+) || fail 'Scoped cleanup could not retire an expired start using only pending privileges.'
+[[ "$scoped_cleanup" == t ]] || fail 'Scoped cleanup changed a live start or another company.'
+echo 'Signing guest start cleanup passed under company-scoped pending privileges.'
 
 assert_guest_start() {
   local message=$1 command=$2 actual

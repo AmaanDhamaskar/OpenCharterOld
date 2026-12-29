@@ -44,10 +44,10 @@ elif [[ $# -eq 1 && ( "$suite" == --signing-member-locks || "$suite" == --signin
   race_labels=(--label "opencharter.signing-member-lock-race=${TMPDIR:-/tmp}")
 elif [[ $# -eq 1 && "$suite" == --signing-invitation-claims ]]; then
   diagnostic_prefix='Signing invitation claim race: '
-  migration=supabase/migrations/20261201005570_signing_initial_code_work.sql
+  migration=supabase/migrations/20261201005580_signing_guest_code_flow.sql
 elif [[ $# -eq 1 && ( "$suite" == --signing-guest-starts || "$suite" == --signing-guest-starts-cleanup ) ]]; then
   diagnostic_prefix='Signing guest start race: '
-  migration=supabase/migrations/20261201005550_signing_guest_start.sql
+  migration=supabase/migrations/20261201005580_signing_guest_code_flow.sql
   race_labels=(--label "opencharter.signing-guest-start-race=${TMPDIR:-/tmp}")
 else
   fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps|--findings|--decision-settlement|--job-history|--sweep-metering|--signing-journal|--signing-journal-cleanup|--signing-guest-limits|--signing-guest-limits-cleanup|--signing-role-qualification|--signing-invitation-claims|--signing-member-locks|--signing-member-locks-cleanup|--signing-guest-starts|--signing-guest-starts-cleanup]'
@@ -219,6 +219,9 @@ SQL
     printf '%s\n' 'create role authenticator nologin;'
   fi
   for file in supabase/migrations/*.sql; do
+    if [[ "$suite" == --signing-invitation-claims && "$file" == "$migration" ]]; then
+      break
+    fi
     cat "$file" || exit 1
     printf '\n'
     if [[ "$file" == "$migration" ]]; then break; fi
@@ -313,13 +316,17 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/tests/isolated/signing_guest_redemption_lock.sql || exit 1
     cat supabase/tests/signing_invitation_code_work.sql || exit 1
     cat supabase/tests/isolated/signing_invitation_code_work.sql || exit 1
-  } | sql redemption_commit_fixture >"$work/redemption_commit_fixture.out" 2>&1; then
-    sed -nE 's/^ERROR:  ([0-9A-Z]{5}): .*$/Guest redemption fixture SQLSTATE \1/p;
-      s/^ERROR:  P0001: (Signing invitation claim assertion failed: [A-Za-z0-9 ,_-]+)$/\1/p' \
+    # Qualify T161 in isolation, then apply T162 before its first-code fixtures.
+    cat "$migration" || exit 1
+    cat supabase/tests/signing_guest_code_flow.sql || exit 1
+    cat supabase/tests/isolated/signing_guest_code_flow.sql || exit 1
+  } | sql redemption_commit_fixture -f - >"$work/redemption_commit_fixture.out" 2>&1; then
+    sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Guest redemption fixture input line \1 SQLSTATE \2/p;
+      s/^psql:<stdin>:[0-9]+: ERROR:  P0001: (Signing invitation claim assertion failed: [A-Za-z0-9 ,_-]+)$/\1/p' \
       "$work/redemption_commit_fixture.out" >&2
     fail 'The disposable guest redemption fixture failed.'
   fi
-  echo 'Guest redemption and first code work verified both live invitation families and rolled back code effects.'
+  echo 'Guest redemption, first code work and flow assignment verified both invitation families, rollback and prior commits.'
   source scripts/db/signing_guest_redemption_race_cases.sh
   exit
 elif [[ "$suite" == --signing-member-locks* ]]; then
