@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 7a67b79. Prove a relation lock timeout maps to the exact data-free contention result in the disposable two-session harness.
 
 - in_review — PR #570 at 31df986. Hosted run 52506521792 passed. Independent review assigned. Round 2 checks the fixed contention diagnostics under a real relation lock.
+
+- in_review — APPROVE. Round 2 on PR #570. Round 2 approved. Pending start only, with fixed contention diagnostics and locked conversion recheck.
