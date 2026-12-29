@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #566 at 83a59ed. Hosted run 52477222374 passed. Independent review assigned. Inspector 52477221954 passed after a qpdf metadata retry. CMS 52477221966 passed. Review original page order and repeated measurements.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #566. Same-length stream replacement can invalidate T178 measurements without changing object identity.
+
+- changes_requested — Fix 1 assigned at 83a59ed. Prove original payloads remain unchanged through the handoff including shadowed images. Bound the checks and cover same-length replacements.
