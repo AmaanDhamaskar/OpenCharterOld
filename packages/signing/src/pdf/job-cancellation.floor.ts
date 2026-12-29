@@ -30,7 +30,8 @@ test("reads the owned signal and its private cancellation state", () => {
   assert.equal(isPdfJobAborted(owner.signal), true);
   assert.equal(isPdfJobAborted(job.workSignal), true);
   assert.equal(reads, 0);
-  assert.equal(job.claim(() => assert.fail("Revoked job claimed")), false);
+  const clear = () => assert.fail("Revoked job claimed");
+  assert.equal(job.claim(clear), false);
 });
 
 for (const fault of ["stopped propagation", "throwing dispatch"]) {
@@ -65,7 +66,8 @@ for (const fault of ["stopped propagation", "throwing dispatch"]) {
       }),
       true,
     );
-    assert.equal(job.claim(() => assert.fail("Duplicate job claimed")), false);
+    const clear = () => assert.fail("Duplicate job claimed");
+    assert.equal(job.claim(clear), false);
 
     owner.revoke();
     owner.revoke();
