@@ -76,6 +76,33 @@ or expired or canceled response gives the generic unavailable response.
 Historical T112 recovery may resolve an outcome in private, with no
 second comparison, charge, proof bundle or cookie.
 
+## Locked SQL prepare
+
+[M4-T196](tasks/M4/M4-T196-signing-verify-prepare.md) implements the private
+`prepare_signing_code_verification` command. It accepts the exact T195
+admission and T183/T184 projection on a Read Committed connection under
+the admission's authenticated `session_user`. It locks the company and
+applicable membership versions before locking the credential rows, then
+takes the exact T42 failure budget lock. It rechecks authority, credential
+state, both failure limits and independent deadlines after the waits.
+The reply matches T194's prepared contract. The worker receives the locked
+binding, current generation, independently resolved live scope, stored
+challenge verifier and database time. The finish cutoff is exclusive and
+at most 500 ms after the database check. An earlier binding, workload,
+admission or challenge deadline shortens it. Session eligibility uses
+the live review and workload deadline independently of the challenge.
+
+The continuation binds one operation to the authenticated login, backend,
+top-level transaction and locked credential scope. Until T198 adds the
+paired finish, the deferred guard rejects a bare commit with a fixed
+diagnostic. Tests roll back successful prepares. A failed prepare, an
+incomplete commit and a rollback leave the earlier admission consumed.
+T42 can initialize an empty failure budget inside the transaction. No
+failure charge, verification receipt, session or browser response is
+produced. SQL receives stored verifiers only. The credential worker keeps
+the presented code and proofs in memory and checks the live projection
+before comparison.
+
 ## Configuration and qualification
 
 Configure the canonical HTTPS origin, company, qualified guest login and
@@ -84,7 +111,11 @@ active credential and proof key versions. Use independent canonical
 `APP_SIGNING_GUEST_PROOF_KEY` settings. Coordinate key rotations with
 admission shutdown and proof retirement. The worker uses Node platform
 crypto and utilities and the existing MIT-licensed Zod dependency.
-AGPL-3.0-or-later applies and there are no new dependencies.
+AGPL-3.0-or-later applies and there are no new dependencies. T196 adds no
+configuration or runtime grants. Before activation, qualify the T88
+non-bypass lock, meter, finish and guard roles and their exact row access.
+Require the paired finish and the authenticated worker connection with
+T87 logging protections, and test the deferred guard under the final roles.
 
 The synthetic adapter drives the real T166 admission and T190 response
 with the production credential and proof helpers. It models the fixed
