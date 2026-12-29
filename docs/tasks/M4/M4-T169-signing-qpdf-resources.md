@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T169-signing-qpdf-resources |
 | Base | milestone/M4 |
 | Depends on | T49, T59, T75, T94, T99, T131, T158, T164, T165 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #562. Enforce T61 cumulative resource work across all slots.
 
 - changes_requested — Fix 1 assigned at ca2806c. Include shadowed aliases in the remaining set work budget, prove two exact-limit slots accepted and third denied.
+
+- in_review — PR #562 at e4f43c8. Hosted run 52461262900 passed. Independent review assigned. Round 2 checks cumulative resource work over ordered slots. Inspector 52461263194 and CMS 52461262893 passed.
