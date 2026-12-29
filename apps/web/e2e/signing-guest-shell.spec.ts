@@ -29,8 +29,7 @@ test.afterAll(() => {
   }
 });
 
-const interrupted =
-  "The reply was interrupted. You can continue this request.";
+const interrupted = "The reply was interrupted. You can continue this request.";
 const accepted = "Verification request accepted.";
 
 function holdReply() {
@@ -99,6 +98,9 @@ test.beforeEach(async ({ page }) => {
       fields.optionsOk = String(flagsOk && fields.optionsOk !== "false");
       options?.signal?.addEventListener("abort", () => {
         fields.aborted = "yes";
+        if (target === "/signing/guest/continue") {
+          fields.continuationAborted = "yes";
+        }
       });
       return send(target, options);
     };
@@ -277,7 +279,10 @@ for (const start of failures) {
 
 test("ends a crossed redemption", async ({ context, page }) => {
   const invitation = makeInvitation("sign");
-  const events = await installBroker(context, { invitation, redeem: "crossed" });
+  const events = await installBroker(context, {
+    invitation,
+    redeem: "crossed",
+  });
   await openLanding(page, "/s", invitation);
   await arm(page);
   await page.keyboard.press("Enter");
@@ -423,7 +428,7 @@ test("rejects a crossed reply when two tabs share the same origin", async ({
     continuations: (initiator) => (initiator === page ? [] : ["crossed"]),
   });
 
-  for (const initiator of [page, await context.newPage()]) {
+  async function requestCode(initiator: Page, expected: string) {
     const invitation = makeInvitation("sign");
     invitationByTab.set(initiator, invitation);
     await openLanding(initiator, "/s", invitation);
@@ -431,10 +436,12 @@ test("rejects a crossed reply when two tabs share the same origin", async ({
     await initiator.keyboard.press("Enter");
     await expectContinuation(initiator);
     await initiator.keyboard.press("Enter");
-    await assertStatus(initiator, initiator === page ? accepted : unavailable);
+    await assertStatus(initiator, expected);
     expect(await actionEnabled(initiator)).toBe(false);
   }
 
+  await requestCode(page, accepted);
+  await requestCode(await context.newPage(), unavailable);
   expect(events.starts).toBe(2);
   expect(events.redeems).toBe(2);
   expect(events.continuations).toBe(2);
@@ -548,7 +555,7 @@ test("ends continuation at the document deadline", async ({
     expect(await actionEnabled(page)).toBe(false);
     expect(
       await page.evaluate(
-        () => document.documentElement.dataset.aborted === "yes",
+        () => document.documentElement.dataset.continuationAborted === "yes",
       ),
     ).toBe(true);
   } finally {
@@ -745,7 +752,11 @@ for (const step of ["start", "redeem", "continue"] as const) {
     }
     expect(await actionEnabled(page)).toBe(false);
     const aborted = await page.evaluate(
-      () => document.documentElement.dataset.aborted === "yes",
+      (step) =>
+        document.documentElement.dataset[
+          step === "continue" ? "continuationAborted" : "aborted"
+        ] === "yes",
+      step,
     );
     expect(aborted).toBe(true);
     expect(events.starts).toBe(1);

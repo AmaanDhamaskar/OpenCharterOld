@@ -85,15 +85,15 @@ type ContinueReply =
   | "old-proof"
   | "invalid-challenge";
 
+type ContinuePlan = (page: Page) => readonly ContinueReply[];
+
 type Options = {
   family?: "signer" | "viewer";
   invitation?: string | ((page: Page) => string | undefined);
   hold?: { step: "start" | "redeem" | "continue"; until: Promise<void> };
   start?: "duplicate" | "oversized" | "redirect" | "lost" | "denied";
   redeem?: "crossed" | "lost";
-  continuations?:
-    | readonly ContinueReply[]
-    | ((page: Page) => readonly ContinueReply[]);
+  continuations?: readonly ContinueReply[] | ContinuePlan;
 };
 
 function createFlow() {
@@ -185,8 +185,7 @@ export async function installBroker(
         });
         return;
       }
-      const command =
-        target === startPath || target === redeemPath || target === continuePath;
+      const command = [startPath, redeemPath, continuePath].includes(target);
       if (method !== "POST" || !command) {
         events.unexpected++;
         await route.abort();
