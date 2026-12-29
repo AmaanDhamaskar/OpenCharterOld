@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T173-signing-start-projection |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T120, T155, T156, T162, T163, T172 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #570. Missing coverage of fixed 40001 contention diagnostics.
 
 - changes_requested — Fix 1 assigned at 7a67b79. Prove a relation lock timeout maps to the exact data-free contention result in the disposable two-session harness.
+
+- in_review — PR #570 at 31df986. Hosted run 52506521792 passed. Independent review assigned. Round 2 checks the fixed contention diagnostics under a real relation lock.
