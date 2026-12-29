@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T190-signing-verify-reply |
 | Base | milestone/M4 |
 | Depends on | T113, T120, T155, T166, T167, T176, T189 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #581. Original transaction, success credentials and full denial proof bundle need independent confirmation.
 
 - changes_requested — Fix 1 assigned at 23f4d5c. Bind the checked transaction and full response to committed evidence. Keep all credentials, verifiers and secrets within their assigned custody.
+
+- in_review — PR #581 at 25b2df7. Hosted run 52566351616 passed. Independent review assigned. Round 2 checks the original transaction and full response against the worker confirmation.
