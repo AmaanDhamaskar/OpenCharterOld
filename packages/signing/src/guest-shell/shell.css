@@ -13,7 +13,8 @@
   --accent: #203e75;
   --on-accent: #fff;
   --state-duration: 120ms;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans);
   line-height: 1.5;
 }
 

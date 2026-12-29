@@ -104,17 +104,19 @@ test("clears the fragment and submits one signer request", async ({
   });
   try {
     await openLanding(page, "/s", invitation);
-    expect(
-      await page.evaluate(() =>
+    const cleared = await page.evaluate(() => {
+      const early = document.documentElement.dataset.earlyClear === "yes";
+      return (
         location.pathname === "/s" &&
         !location.hash &&
         history.state === null &&
-        document.documentElement.dataset.earlyClear === "yes" &&
-        !document.scripts.length &&
+        early &&
+        document.scripts.length === 0 &&
         localStorage.length === 0 &&
-        sessionStorage.length === 0,
-      ),
-    ).toBe(true);
+        sessionStorage.length === 0
+      );
+    });
+    expect(cleared).toBe(true);
     expect((await context.cookies()).length).toBe(0);
 
     await page.evaluate(() => document.querySelector("button")?.click());
@@ -133,11 +135,11 @@ test("clears the fragment and submits one signer request", async ({
   expect(events.redeems).toBe(1);
   expect(events.startValid && events.redeemValid).toBe(true);
   expect(events.unexpected).toBe(0);
-  expect(
-    await page.evaluate(() =>
-      document.documentElement.dataset.optionsOk === "true" && !document.cookie,
-    ),
-  ).toBe(true);
+  const privatePost = await page.evaluate(() => {
+    const valid = document.documentElement.dataset.optionsOk === "true";
+    return valid && !document.cookie;
+  });
+  expect(privatePost).toBe(true);
 });
 
 test.describe("compact viewer landing", () => {
@@ -149,10 +151,7 @@ test.describe("compact viewer landing", () => {
     reducedMotion: "reduce",
   });
 
-  test("submits the viewer family by touch", async ({
-    context,
-    page,
-  }) => {
+  test("submits the viewer family by touch", async ({ context, page }) => {
     const invitation = makeInvitation("view");
     const events = await installBroker(context, {
       family: "viewer",
@@ -187,10 +186,7 @@ test.describe("compact viewer landing", () => {
   });
 });
 
-test("clears invalid fragments and disables the action", async ({
-  context,
-  page,
-}) => {
+test("keeps invalid fragments inert", async ({ context, page }) => {
   const events = await installBroker(context);
   for (const fragment of ["", "malformed", "x".repeat(512)]) {
     await openLanding(page, "/s", fragment);
@@ -201,7 +197,7 @@ test("clears invalid fragments and disables the action", async ({
   expect(events.starts + events.redeems + events.unexpected).toBe(0);
 });
 
-test("fails closed if history replacement throws", async ({ context, page }) => {
+test("denies failed history replacement", async ({ context, page }) => {
   const events = await installBroker(context);
   await page.addInitScript(() => {
     history.replaceState = () => {
@@ -225,7 +221,7 @@ test.describe("disabled scripting", () => {
   });
 });
 
-const startFailures = [
+const failures = [
   "duplicate",
   "oversized",
   "denied",
@@ -233,7 +229,7 @@ const startFailures = [
   "lost",
 ] as const;
 
-for (const start of startFailures) {
+for (const start of failures) {
   test(`rejects a ${start} start reply`, async ({ context, page }) => {
     const events = await installBroker(context, { start });
     await openLanding(page, "/s", makeInvitation("sign"));
@@ -261,7 +257,7 @@ for (const redeem of ["crossed", "lost"] as const) {
   });
 }
 
-test("restores the neutral page through history", async ({ context, page }) => {
+test("restores the neutral page", async ({ context, page }) => {
   const events = await installBroker(context);
   await openLanding(page, "/s", makeInvitation("sign"));
   expect(await actionEnabled(page)).toBe(true);
@@ -313,7 +309,7 @@ for (const step of ["start", "redeem"] as const) {
   });
 }
 
-test("aborts a start at the operation deadline", async ({ context, page }) => {
+test("aborts a start at its deadline", async ({ context, page }) => {
   const gate = Promise.withResolvers<void>();
   const events = await installBroker(context, {
     hold: { step: "start", until: gate.promise },

@@ -33,7 +33,8 @@
   }
 
   function isSecret(value) {
-    return typeof value === "string" && value.length === 43 && secret.test(value);
+    if (typeof value !== "string") return false;
+    return value.length === 43 && secret.test(value);
   }
 
   function isInvitation(value) {
@@ -103,14 +104,13 @@
 
   function isRedemption(reply, tab) {
     const names = ["verify", "resend", "continue", "logout"];
+    const prior = Object.values(tab.commands);
     return (
       hasFields(reply, ["flowId", "challengeId", "commands"]) &&
       reply.flowId === tab.flowId &&
       isUuid(reply.challengeId) &&
       hasCommands(reply.commands, names) &&
-      names.every(
-        (name) => !Object.values(tab.commands).includes(reply.commands[name]),
-      )
+      names.every((name) => !prior.includes(reply.commands[name]))
     );
   }
 
@@ -134,12 +134,12 @@
   }
 
   async function readReply(response, target) {
+    const mediaType = response.headers.get("content-type");
     if (
       response.status !== 200 ||
       response.redirected ||
       response.url !== window.location.origin + target ||
-      response.headers.get("content-type") !==
-        "application/json; charset=utf-8" ||
+      mediaType !== "application/json; charset=utf-8" ||
       !response.body
     ) {
       throw new Error();

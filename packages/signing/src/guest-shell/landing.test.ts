@@ -60,7 +60,7 @@ describe("guest shell responses", () => {
     expect(verifier.verify({ family: otherFamily, proof, now })).toBe(false);
   });
 
-  it.each(["/s", "/v"])("serves HEAD %s with a fresh policy", async (target) => {
+  it.each(["/s", "/v"])("serves HEAD %s", async (target) => {
     const render = loadGuestShell(config);
     const head = render({ ...request, method: "HEAD", target }, now);
     const get = render({ ...request, target }, now);

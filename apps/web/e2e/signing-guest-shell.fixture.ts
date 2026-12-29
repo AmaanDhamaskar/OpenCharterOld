@@ -172,10 +172,17 @@ export async function installBroker(
             await route.fulfill({ contentType: json, body: " ".repeat(513) });
             return;
           case "redirect":
-            await route.fulfill({ status: 302, headers: { Location: "/exit" } });
+            await route.fulfill({
+              status: 302,
+              headers: { Location: "/exit" },
+            });
             return;
           case "denied":
-            await route.fulfill({ status: 400, contentType: json, body: "{}" });
+            await route.fulfill({
+              status: 400,
+              contentType: json,
+              body: "{}",
+            });
             return;
         }
 
