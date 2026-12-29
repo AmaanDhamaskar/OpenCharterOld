@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 19ebd82. Require explicit data-free denial for every invalid cookie set including the seventeenth flow. Preserve positive exact selection.
 
 - in_review — PR #558 at 2cff8d9. Hosted run 52443015801 and CMS 52443015776 passed. Independent review assigned for round 3.
+
+- in_review — APPROVE. Round 3 on PR #558. Round 3 approved. Bind the pending cookie to one exact admitted request and reject all invalid cookie sets.
