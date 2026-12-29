@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T154-signing-guest-landing |
 | Base | milestone/M4 |
 | Depends on | T13, T88, T109, T120 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #555. Missing tab proof denial coverage on all post-start commands.
 
 - changes_requested — Fix 1 assigned at 151010d. Check absent, duplicate, wrong-prefix and noncanonical tab headers against otherwise valid requests on all five routes.
+
+- in_review — PR #555 at 88e4eeb. Hosted run 52426201082 passed. Independent review assigned. Round 2 checks tab-header denials on each post-start route. Native CMS run 52426201076 passed.
