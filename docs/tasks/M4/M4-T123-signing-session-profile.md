@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #553 at 034f873. Hosted run 52414893465 passed. Independent review assigned. Round 2 checks startup, strict-parameter printing, the complete profile row and schema validation.
 
 - changes_requested — Round 2 on PR #553. Require complete RowDescription framing in both admission probes.
+
+- changes_requested — Fix 2 assigned at 034f873. Check the exact single-column description and all fixed profile reply frames. Test fragmentation and malformed replies before any private bind.
