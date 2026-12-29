@@ -66,7 +66,7 @@ describe("guest command admission", () => {
     });
   });
 
-  it.each(["redeem", "verify", "resend", "continue", "logout"])(
+  it.each(["redeem", "verify", "resend", "continue", "logout", "open-notice"])(
     "checks the fixed %s command and returns only its classification",
     (command) => {
       const { boundary } = startFixture();

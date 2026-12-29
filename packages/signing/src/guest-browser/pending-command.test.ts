@@ -235,14 +235,9 @@ describe("complete guest browser commands", () => {
     for (const call of calls) {
       const input = request(call.command, call.body, call.proof);
       const handoff = broker.readGuestCommand(input, issuedAt);
-      if (
-        !handoff ||
-        handoff.command === "start" ||
-        handoff.command === "continue"
-      ) {
-        throw new Error("Missing ordinary command");
+      if (handoff?.command !== call.command) {
+        throw new Error("Missing or mismatched pending command");
       }
-      expect(handoff.command).toBe(call.command);
       expect(handoff.request.challengeId).toBe(call.selector);
       expect(handoff.request.cookie === start.cookie).toBe(true);
       expect(handoff.request.tab === start.tab.proof).toBe(true);

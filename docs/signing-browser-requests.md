@@ -74,9 +74,9 @@ Require a closed POST schema per command. Cap metadata-only requests at T109's
 `gc1` thereafter in `X-OpenCharter-CSRF`. Send the tab proof in
 `X-OpenCharter-Guest-Tab` after start. Send only the selectors and inputs required for
 the command in its private body. Reserve fixed `/signing/guest/verify`,
-`/signing/guest/resend`, `/signing/guest/continue` and `/signing/guest/logout` POST
-paths. Continue resolves only a bound redemption or resend, and has no code- or
-session-receipt mode. The worker derives the expected purpose and stage of later
+`/signing/guest/resend`, `/signing/guest/continue`, `/signing/guest/logout` and
+`/signing/guest/open-notice` POST paths. Continue resolves only a bound redemption
+or resend. It has no code- or session-receipt mode. The worker derives the expected purpose and stage of later
 commands from the authenticated flow and the route's closed operation allowlist.
 Fetch only fixed same-origin command URLs. Set `mode: "cors"`, `credentials: "same-origin"`,
 `redirect: "error"`, `cache: "no-store"` and `referrerPolicy: "no-referrer"`. With these
@@ -86,7 +86,6 @@ bodies before private work. Use T109's distinct framed artifact route and
 budgets when a guest operation carries document bytes. Protected reads, including preview
 and download, use POST and pass the same checks before the exact release audit. The shell and
 static assets are the only guest GET/HEAD surface.
-
 
 ### Broker admission primitives
 
@@ -130,7 +129,7 @@ effective authority may come from `:authority` alone. Host, if present, must mat
 it exactly. Reject direct upstream requests and any ambiguity that prevents building
 this observation. Monitor only bounded, data-free outcomes.
 
-The gate matches the six literal guest command paths. It requires POST and one
+The gate matches the seven literal guest command paths. It requires POST and one
 exact Origin, checks optional Fetch Metadata against the shipped fetch settings,
 and denies navigation and speculation indicators. The start request must carry
 one `X-OpenCharter-CSRF` shell proof and a body with one literal JSON field,
@@ -144,8 +143,8 @@ through separate bounds and schema checks before dispatch.
 Enforce the T109 64 KiB metadata-only ceiling on counted bytes, plus finite header,
 connection, time and concurrency limits at ingress. Apply independent request and
 start-abuse limits even when a shell proof is repeated. The proof grants admission
-only and is reusable within its narrow window. A successful gate returns only the
-command and, for start, the landing family. The worker must still establish the
+only and is reusable within its narrow window. The metadata classifier returns the path command and, for start, the landing family.
+Use the complete request gate for dispatch and to identify the logout stage. The worker must still establish the
 unassigned flow under its separate quotas, verify the cookie and tab binding and
 command proofs, and check live authority, assignment budgets and release policy
 under the T88 locks. The browser must still clear the fragment, dispatch only on
@@ -214,7 +213,7 @@ replacement uses fresh verification.
 [Fetch Metadata](https://www.w3.org/TR/fetch-metadata/) ·
 [HTTP cookie scope and attributes](https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html)
 
-### Private pending-command handoff
+### Private command handoff
 
 Call the broker boundary's `readGuestCommand` once with the authenticated ingress
 observation and the trusted clock. Use the observation's original method, path, effective
@@ -252,14 +251,12 @@ Preserve split `Cookie` fields as separate occurrences. Allow at most eight fiel
 duplicate guest credential names across all occurrences. For each pending credential
 the name suffix and embedded `gb1` selector must agree. The five pending commands
 require a pending cookie named for the body selector and reject a session cookie
-for that selector. A successful verification can leave both cookie types in the
-browser jar for a single flow. A well-formed pending and session pair for an
-unselected flow counts as one flow and is discarded with every other unselected
-cookie. Start allows well-formed pairs within the same cookie bounds and sends no
-cookie onward.
+for that selector. A well-formed pending and session pair for an unselected flow
+counts as one flow and is discarded with every other unselected cookie. Start allows
+well-formed pairs within the same cookie bounds and sends no cookie onward.
 
 A successful start yields a frozen record with `command`, `origin` and `family` for
-worker start. The other records carry the normalized `command` from the fixed route and
+worker start. Pending records carry the normalized `command` from the fixed route and
 its frozen T155 `request` containing exactly `origin`, `flowId`, `challengeId`,
 `cookie`, `tab` and `proof`. The tab and command proofs retain their original
 header values. The request's challenge selector is null for redeem and initial logout.
@@ -270,14 +267,46 @@ the in-flight request. The worker passes the admitted route and exact proof requ
 to T155 with independently obtained state and checks T13, the live T88 locks and
 the committed correlation and sequence rules before effects or release.
 
+### Verified session commands
+
+Send `POST /signing/guest/open-notice` to open the access notice and
+`POST /signing/guest/logout` to end the verified flow. Both use a compact body
+with exactly one literal field, `{"flowId":"<lowercase-uuidv4>"}`. Use
+the same Origin, authority, Fetch Metadata, content type, framing and byte
+limits as for pending commands. Send the fresh session tab proof in
+`X-OpenCharter-Guest-Tab` and the exact session command's proof in
+`X-OpenCharter-CSRF`. The browser sends the existing
+`__Secure-oc-guest-session-<flowId>` cookie with the canonical T13
+`gs1.<session-uuid>.<256-bit-secret>` value.
+
+The exact body shape selects the stage on the shared logout URL. Pending logout
+still sends `flowId` followed by `challengeId`. Open-notice accepts only the
+session shape. Require the selected flow's sole canonical credential for the
+selected stage, including across split Cookie fields. An accompanying pending
+cookie for the selected verified flow makes the request ambiguous. A denial ends
+admission without another route or stage attempt. Other flows may still have both
+types of cookie within the request bounds.
+
+The frozen private handoff has `command` and a frozen T189 `request` with exactly
+`origin`, `flowId`, `cookie`, `tab` and `proof`. The origin comes from broker
+configuration. The command is `open-notice` or `session-logout`, which the worker
+maps to T189 `open-notice` or `logout` respectively. Dispatch once on the
+authenticated private hop and release the handoff and the observation on
+completion or abort. The broker checks only the bearer and proof spelling. The
+worker independently loads the live session and flow under the T88 locks, verifies
+the exact T13 session and both T189 proofs, and checks current parent, grant and
+resource authority. Commit the required access audit or exact logout revocation
+before responding. [T189 verified request checks](signing-verified-flow.md#verify-a-subsequent-request)
+
 A failed check returns the same unavailable result, with no header, body, selector
 or proof echoes. Send the generic response below. Keep request and proof values out
 of caches, logs, persistent state and diagnostic payloads. Continue to use T154's
-configuration for the broker and reserve the existing T155 key for the worker. No
-additional configuration, dependency or licence applies. The session-stage logout
-and other verified guest commands need their own authorized request and cookie
-boundary. Qualify the ingress adapter, mTLS dispatch and isolated HTTPS browser,
-database and mailbox journeys before enabling the lane.
+configuration for the broker and reserve the existing T13 and T155 keys for the
+worker. This uses the existing Node and Zod dependencies under AGPL-3.0-or-later.
+Qualify the ingress adapter, mTLS dispatch and live worker locks and commit handling.
+Run isolated HTTPS browser, database and mailbox journeys for both deployment
+profiles, including session-cookie installation, pending-cookie clearing, parallel
+tabs, stale proofs and lost logout replies before enabling the lane.
 
 ## Authority, issuance and replay
 
