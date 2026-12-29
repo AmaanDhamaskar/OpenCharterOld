@@ -1,0 +1,43 @@
+# M4-T188 Encode the exact clipped drawing for each authorized field stencil
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T188-signing-mark-drawing |
+| Base | milestone/M4 |
+| Depends on | T85, T86, T133, T134, T145, T150 |
+| Requirements | SIG-1, SIG-5, SIG-6 |
+| Security-sensitive | yes |
+
+## Goal
+
+Prepare the canonical T86 page additions for a single signer's checked preview without revealing values or changing the accepted background.
+
+## Scope
+
+Internal browser-compatible TypeScript and tests in packages/signing/src/pdf/ plus docs/signing-marks.md. Use the checked T134 stencil construction and T85 measurements under the T150 clearance boundary. No public exports, new dependencies, PDF loading by a writer, UI, storage, signing, delivery or release.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Take the exact bound review, measured set, current assignment and valid T17 draft. Require the complete plan clearance for that binding, recomputing through T150 if needed. Derive only the authorized ordered T134 stencils. For each assigned document and page produce its exact ordered mask descriptors and clipped drawing operations per T86, with explicit empty results where applicable. Bind by reviewed ordinal, document version and page. Never include other assignments or raw values.
+- [ ] Use exact PDF decimals for all coordinates, clips and half-point matrix translations, including fractional page height. Require canonical page-local names, mask polarity, padding and dimensions. Bound fields, mask bytes, objects, operators and stream lengths before allocating. Preserve the source buffers, invalidate on cancellation or a changed binding and release no partial result or private diagnostics.
+- [ ] Test all five kinds, checked and unchecked boxes, multiple pages and scopes, empty projections, exact clips at fractional and touching edges, row padding, order, detached bytes, limits and stale or crossed inputs with independent expected operations. Document later serialization, independent readback, pixel and display checks. A projection grants no authority.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Prepare exact mark operations for the checked preview writer.
