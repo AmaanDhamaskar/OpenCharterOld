@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T176-signing-redeem-issuance |
 | Base | milestone/M4 |
 | Depends on | T13, T87, T88, T98, T113, T120, T155, T161, T162, T163, T166, T167, T172 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 0d977f9. Prove the earliest applicable deadline cancels pending work without manual abort and compare all potentially sensitive completion results before asserting.
 
 - in_review — PR #567 at 0263758. Hosted run 52487036997 passed. Independent review assigned. Round 2 checks cancellation during pending calls and data-free denials. CMS 52487036959 passed.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #567. The disposal timer can outlast a shortened deadline after commit.
