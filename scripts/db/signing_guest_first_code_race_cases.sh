@@ -1,0 +1,124 @@
+# Runs only after the disposable T160 harness commits the synthetic dispatches.
+# Install the additional signer starts after T160's original single-start races.
+if ! sql first_code_start_fixture >/dev/null 2>&1 <<SQL
+with sample as (select floor(extract(epoch from clock_timestamp()) * 1000)::bigint as now_ms)
+insert into opencharter_private.signing_guest_starts
+  (company_id, flow_id, origin, family, key_generation, binding_generation, command_generation,
+    started_at_ms, expires_at_ms, cookie_verifier, tab_verifier, redeem_verifier, continue_verifier, logout_verifier)
+select $redemption_company, gen_random_uuid(), 'https://signing.example.test', 'signer', 7, 1, 1,
+  now_ms, now_ms + 900000, rpad(to_hex(n * 5 + 1), 43, 'A'), rpad(to_hex(n * 5 + 2), 43, 'A'),
+  rpad(to_hex(n * 5 + 3), 43, 'A'), rpad(to_hex(n * 5 + 4), 43, 'A'), rpad(to_hex(n * 5 + 5), 43, 'A')
+from sample cross join generate_series(45, 47) as proof(n);
+SQL
+then
+  fail 'Could not commit the first code race starts.'
+fi
+
+first_code_calls=$(cat supabase/tests/isolated/signing_guest_first_code_calls.sql)
+
+first_code_run() {
+  local invitation=$1 proof_set=$2 verify=$3
+  cat <<SQL
+do \$first_code_race\$
+declare
+  tenant uuid := $redemption_company;
+  flow uuid;
+  a jsonb;
+  p jsonb;
+  i jsonb;
+  denial text;
+  detail text;
+  hint text;
+begin
+  select s.flow_id into strict flow from opencharter_private.signing_guest_starts as s
+  where s.company_id = tenant and s.cookie_verifier = rpad(to_hex($proof_set * 5 + 1), 43, 'A');
+  a := pg_temp.first_code_input(tenant, rpad('race' || $invitation, 43, 'A'), flow);
+  if a is null then
+    raise exception 'Missing first code race fixture';
+  end if;
+  if $verify then
+    p := pg_temp.first_code_prepare(a);
+    i := pg_temp.first_code_issue(a, p);
+    perform pg_temp.first_code_finish(a, p, pg_temp.first_code_bundle(a, i));
+  else
+    begin
+      perform pg_temp.first_code_prepare(a);
+      raise exception 'Competing first code unexpectedly prepared';
+    exception when check_violation then
+      get stacked diagnostics denial = message_text, detail = pg_exception_detail, hint = pg_exception_hint;
+      if (denial, detail, hint) is distinct from ('Invalid signing first code', '', '') then
+        raise exception 'Competing first code exposed unexpected diagnostics';
+      end if;
+    end;
+  end if;
+end;
+\$first_code_race\$;
+SQL
+}
+
+first_code_race() {
+  local winner_invite=$1 winner_start=$2 loser_invite=$3 loser_start=$4 scenario=$5 result
+  local winner_session="first_code_winner_$winner_invite" loser_session="first_code_loser_$winner_invite"
+  start_writer "$winner_session" "$first_code_calls
+$(first_code_run "$winner_invite" "$winner_start" true)" 'Could not stage the winning first code.'
+  {
+    printf '%s\n' 'begin;' "$first_code_calls"
+    first_code_run "$loser_invite" "$loser_start" false
+    printf '%s\n' 'rollback;'
+  } | sql "$loser_session" 3>&- >/dev/null 2>&1 &
+  contender_pid=$!
+  wait_for_blocker "$loser_session" "$winner_session" 'Competing first code did not wait for the observed writer.'
+  result=$(sql first_code_observer 3>&- 2>/dev/null <<SQL
+select not exists (select 1 from opencharter_private.signing_guest_invitations
+  where company_id = $redemption_company and verifier = rpad('race' || $winner_invite, 43, 'A')
+    and consumed_at is not null)
+  and not exists (select 1 from opencharter_private.signing_guest_first_code_pending)
+  and exists (select 1 from opencharter_private.signing_guest_starts
+    where company_id = $redemption_company and cookie_verifier = rpad(to_hex($winner_start * 5 + 1), 43, 'A'));
+SQL
+  ) || fail 'Could not observe the uncommitted first code.'
+  [[ "$result" == t ]] || fail 'Uncommitted first code effects were visible.'
+  printf '%s\n' 'commit;' '\q' >&3
+  exec 3>&-
+  wait "$writer_pid" || fail 'Winning first code did not commit.'
+  writer_pid=''
+  wait "$contender_pid" || fail 'Competing first code did not reject the committed transition.'
+  contender_pid=''
+
+  result=$(sql first_code_observer 2>/dev/null <<SQL
+with slots as (
+  select v.consumed_at, v.verifier, v.issuance_id, v.company_id, v.envelope_id, v.review_revision_id, v.assignment_id,
+    v.verifier = rpad('race' || $winner_invite, 43, 'A') as winner
+  from opencharter_private.signing_guest_invitations as v
+  where v.company_id = $redemption_company
+    and v.verifier in (rpad('race' || $winner_invite, 43, 'A'), rpad('race' || $loser_invite, 43, 'A'))
+)
+select count(*) = case when $winner_invite = $loser_invite then 1 else 2 end
+  and count(w.operation_id) = 1 and count(h.id) = 1 and count(f.flow_id) = 1 and count(m.budget) = 1
+  and bool_and((s.consumed_at is not null) = s.winner
+    and (not s.winner or (m.event_ids = array[w.challenge_id]
+      and f.cookie_verifier = rpad(to_hex($winner_start * 5 + 1), 43, 'A'))))
+  and not exists (select 1 from opencharter_private.signing_guest_starts
+    where company_id = $redemption_company and cookie_verifier = rpad(to_hex($winner_start * 5 + 1), 43, 'A'))
+  and (exists (select 1 from opencharter_private.signing_guest_starts
+    where company_id = $redemption_company and cookie_verifier = rpad(to_hex($loser_start * 5 + 1), 43, 'A')))
+      = ($winner_start <> $loser_start)
+  and not exists (select 1 from opencharter_private.signing_guest_first_code_pending)
+from slots as s
+left join opencharter_private.signing_initial_code_work as w
+  on (w.company_id, w.issuance_id) = (s.company_id, s.issuance_id)
+left join opencharter_private.signing_guest_challenges as h
+  on (h.company_id, h.invitation_verifier) = (s.company_id, s.verifier)
+left join opencharter_private.signing_guest_code_flows as f
+  on (f.company_id, f.code_operation_id, f.challenge_id) = (w.company_id, w.operation_id, w.challenge_id)
+left join opencharter_private.signing_guest_limits as m
+  on (m.company_id, m.envelope_id, m.review_revision_id, m.assignment_id, m.budget) =
+    (s.company_id, s.envelope_id, s.review_revision_id, s.assignment_id, 'issuance');
+SQL
+  ) || fail 'Could not inspect the committed first code race.'
+  [[ "$result" == t ]] || fail 'Competing redemption altered the winning first code state.'
+  echo "$scenario"
+}
+
+first_code_race 1 45 1 46 'First code issued once from two admitted starts competing for one invitation.'
+first_code_race 2 47 3 47 'First code assigned one start to exactly one of two competing invitations.'

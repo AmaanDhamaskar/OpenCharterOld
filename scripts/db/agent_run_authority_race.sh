@@ -316,10 +316,14 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/tests/isolated/signing_guest_redemption_lock.sql || exit 1
     cat supabase/tests/signing_invitation_code_work.sql || exit 1
     cat supabase/tests/isolated/signing_invitation_code_work.sql || exit 1
-    # Qualify T161 in isolation, then apply T162 before its first-code fixtures.
+    # Qualify T161 in isolation, then exercise T162 with the T163 extension applied.
     cat "$migration" || exit 1
+    cat supabase/migrations/20261201005590_signing_guest_first_code.sql || exit 1
     cat supabase/tests/signing_guest_code_flow.sql || exit 1
     cat supabase/tests/isolated/signing_guest_code_flow.sql || exit 1
+    cat supabase/tests/signing_guest_first_code.sql || exit 1
+    cat supabase/tests/isolated/signing_guest_first_code_calls.sql || exit 1
+    cat supabase/tests/isolated/signing_guest_first_code.sql || exit 1
   } | sql redemption_commit_fixture -f - >"$work/redemption_commit_fixture.out" 2>&1; then
     sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Guest redemption fixture input line \1 SQLSTATE \2/p;
       s/^psql:<stdin>:[0-9]+: ERROR:  P0001: (Signing invitation claim assertion failed: [A-Za-z0-9 ,_-]+)$/\1/p' \
@@ -328,6 +332,7 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
   fi
   echo 'Guest redemption, first code work and flow assignment verified both invitation families, rollback and prior commits.'
   source scripts/db/signing_guest_redemption_race_cases.sh
+  source scripts/db/signing_guest_first_code_race_cases.sh
   exit
 elif [[ "$suite" == --signing-member-locks* ]]; then
   source scripts/db/signing_member_lock_race_cases.sh
