@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T185-signing-code-continue |
 | Base | milestone/M4 |
 | Depends on | T13, T88, T113, T120, T155, T166, T176, T181, T183, T184 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Use the retained proof to recover a confirmed entry bundle without sending a second code.
 
 - in_progress — Use T184 and the original retained proof to recover the current code-entry step only after confirmed commit.
+
+- in_review — PR #591 at 168a44e. Hosted run 52632396153 passed. Independent review assigned. Check the original tab, monotonic sequence and exact T184 rotation on the confirmed connection.
