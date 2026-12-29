@@ -48,7 +48,8 @@ static_assert(__FLT_EVAL_METHOD__ == 0);
 enum class Mode { Draw, Clip, Deny, InitialFailure, ResizeFailure, IdentityMismatch };
 Mode qualificationMode = Mode::Draw;
 BitmapConstructor realBitmap = nullptr;
-int bitmaps = 0;
+int rgbBitmaps = 0;
+bool initialMask = false;
 int allocations = 0;
 size_t expectedBytes[2]{};
 bool insideBitmap = false;
@@ -252,7 +253,7 @@ public:
 
     void startPage(int ordinal, GfxState *state, XRef *) override
     {
-        require(ordinal == expected.ordinal && ++starts == 1 && bitmaps == 0, "Poppler planned with a bitmap.\n");
+        require(ordinal == expected.ordinal && ++starts == 1 && rgbBitmaps == 0 && !initialMask, "Poppler planned with a bitmap.\n");
         checkState(expected, state);
     }
 
@@ -290,17 +291,17 @@ public:
 
     void startPage(int ordinal, GfxState *state, XRef *xref) override
     {
-        require(checked && ordinal == expected.ordinal && ++starts == 1 && bitmaps == 1, "Poppler draw initialization disagreed.\n");
+        require(checked && ordinal == expected.ordinal && ++starts == 1 && rgbBitmaps == 1 && initialMask, "Poppler draw initialization disagreed.\n");
         checkState(expected, state);
         SplashOutputDev::startPage(ordinal, state, xref);
         if (qualificationMode == Mode::ResizeFailure) {
-            require(injected && bitmaps == 3 && getBitmapWidth() == 1 && getBitmapHeight() == 1, "Poppler fallback observation disagreed.\n");
+            require(injected && rgbBitmaps == 3 && getBitmapWidth() == 1 && getBitmapHeight() == 1, "Poppler fallback observation disagreed.\n");
             result("Poppler resize allocation failed and its 1x1 fallback was denied.\n", 23);
         }
         Matrix matrix;
         std::memcpy(matrix.data(), getSplash()->getMatrix(), sizeof(matrix));
         require(equalBits(matrix, expected.matrix) && getBitmapWidth() == expected.width && getBitmapHeight() == expected.height
-                && bitmaps == (expected.width == 1 ? 1 : 2), "Poppler live Splash state disagreed.\n");
+                && rgbBitmaps == (expected.width == 1 ? 1 : 2), "Poppler live Splash state disagreed.\n");
     }
 
     void clip(GfxState *state) override
@@ -345,7 +346,7 @@ extern "C" void *malloc(size_t size) noexcept
     if (insideBitmap && !rgbFailed && allocations < 2) {
         require(size == expectedBytes[allocations], "Poppler bitmap allocation order disagreed.\n");
         ++allocations;
-        if (allocations == 1 && ((qualificationMode == Mode::InitialFailure && bitmaps == 1) || (qualificationMode == Mode::ResizeFailure && bitmaps == 2))) {
+        if (allocations == 1 && ((qualificationMode == Mode::InitialFailure && rgbBitmaps == 1) || (qualificationMode == Mode::ResizeFailure && rgbBitmaps == 2))) {
             injected = true;
             rgbFailed = true;
             errno = ENOMEM;
@@ -357,9 +358,19 @@ extern "C" void *malloc(size_t size) noexcept
 
 SplashBitmap::SplashBitmap(int w, int h, int pad, SplashColorMode color, bool alpha, bool topDown, const Separations *separations)
 {
-    require(realBitmap && !insideBitmap && w >= 1 && w <= 16 && h >= 1 && h <= 16
-            && pad == 4 && color == splashModeRGB8 && alpha && topDown && !separations
-            && ++bitmaps <= 3 && (bitmaps == 2 ? (w == 14 && h == 16) : (w == 1 && h == 1)),
+    require(realBitmap && !insideBitmap && topDown && !separations, "Poppler bitmap constructor disagreed.\n");
+    if (color == splashModeMono1) {
+        // The original Splash constructor starts with vector antialiasing enabled.
+        require(rgbBitmaps == 1 && !initialMask && w == splashAASize && h == splashAASize && pad == 1 && !alpha,
+                "Poppler initial antialias mask disagreed.\n");
+        realBitmap(this, w, h, pad, color, alpha, topDown, separations);
+        require(getDataPtr() && !getAlphaPtr(), "Poppler initial antialias mask disagreed.\n");
+        initialMask = true;
+        return;
+    }
+    require(w >= 1 && w <= 16 && h >= 1 && h <= 16
+            && pad == 4 && color == splashModeRGB8 && alpha
+            && ++rgbBitmaps <= 3 && (rgbBitmaps == 2 ? (w == 14 && h == 16) : (w == 1 && h == 1)),
             "Poppler bitmap constructor disagreed.\n");
     const size_t rgb = ((3 * w + 3) / 4) * 4 * h;
     expectedBytes[0] = rgb;
@@ -370,10 +381,11 @@ SplashBitmap::SplashBitmap(int w, int h, int pad, SplashColorMode color, bool al
     realBitmap(this, w, h, pad, color, alpha, topDown, separations);
     insideBitmap = false;
     if (!getDataPtr()) {
-        require(rgbFailed && allocations == 1 && !getAlphaPtr() && ((qualificationMode == Mode::InitialFailure && bitmaps == 1) || (qualificationMode == Mode::ResizeFailure && bitmaps == 2)),
+        require(rgbFailed && allocations == 1 && !getAlphaPtr() && ((qualificationMode == Mode::InitialFailure && rgbBitmaps == 1) || (qualificationMode == Mode::ResizeFailure && rgbBitmaps == 2)),
                 "Poppler bitmap returned no RGB storage.\n");
         // With no RGB storage the next malloc is for an empty separation vector.
         if (qualificationMode == Mode::InitialFailure) {
+            require(!initialMask, "Poppler initial antialias mask disagreed.\n");
             result("Poppler initial 1x1 RGB allocation failed and was denied.\n", 22);
         }
         return;
@@ -420,13 +432,13 @@ int main(int argc, char **argv)
         Plan plan(expected);
         display(page, &plan, e);
         if (!plan.checked) {
-            require(qualificationMode == Mode::Deny && page->getNum() == 2 && plan.starts == 0 && bitmaps == 0,
+            require(qualificationMode == Mode::Deny && page->getNum() == 2 && plan.starts == 0 && rgbBitmaps == 0 && !initialMask,
                     "Poppler rejected an unexpected plan.\n");
             result("Poppler changed expectation denied with zero bitmap allocations.\n", 21);
         }
         require(plan.starts == 1 && plan.clips == (qualificationMode == Mode::Clip ? 1 : 0), "Poppler planned crop decision disagreed.\n");
     }
-    require(qualificationMode != Mode::Deny && bitmaps == 0 && !doc.getPage(3), "Poppler complete plan check disagreed.\n");
+    require(qualificationMode != Mode::Deny && rgbBitmaps == 0 && !initialMask && !doc.getPage(3), "Poppler complete plan check disagreed.\n");
 
     const auto &e = expectations[qualificationMode == Mode::Clip || qualificationMode == Mode::ResizeFailure ? 0 : 1];
     SplashColor paper{255, 255, 255};

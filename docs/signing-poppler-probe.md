@@ -66,7 +66,10 @@ the closed crop path in both plan and draw, alongside the live 14 × 16 resize.
 The probe interposes on the pinned ELF bitmap constructor and scopes its malloc
 observer to the original constructor's RGB and alpha storage calls. This sees
 the initial 1 × 1 construction and storage independently of the final
-dimensions. One denial control returns ENOMEM for initial RGB storage, checks
+dimensions. The stock constructor also creates a 4 × 4 monochrome antialias
+mask before the utility can switch antialiasing off. The probe observes that
+separate allocation and requires zero RGB and mask allocations on plan denial.
+One denial control returns ENOMEM for initial RGB storage, checks
 the real constructor's null storage and exits before Splash can use it. Another
 returns ENOMEM during the 14 × 16 resize and observes the original
 `startPage` fall back to 1 × 1. It denies the fallback before page drawing.

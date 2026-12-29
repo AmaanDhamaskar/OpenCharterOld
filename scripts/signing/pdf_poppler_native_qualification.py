@@ -43,6 +43,7 @@ PROBE_FAILURES = frozenset((
     b"Poppler draw initialization disagreed.",
     b"Poppler draw operator was unexpected.",
     b"Poppler fallback observation disagreed.",
+    b"Poppler initial antialias mask disagreed.",
     b"Poppler live Gfx state disagreed.",
     b"Poppler live Splash state disagreed.",
     b"Poppler plan dispatch disagreed.",
@@ -181,7 +182,7 @@ def exercise(work, exported):
                 diagnostics = report.read(4097)
             if len(diagnostics) <= 4096:
                 failures = PROBE_FAILURES.intersection(diagnostics.splitlines())
-                if len(failures) == 1 and observed == 1:
+                if len(failures) == 1 and observed in (1, 24) and observed != status:
                     raise QualificationFailure(f"{message} {next(iter(failures)).decode('ascii')}")
             require(observed == status and len(diagnostics) <= 4096
                     and diagnostics.endswith(b"\n") and sorted(diagnostics.splitlines()) == sorted(allowed), message)
