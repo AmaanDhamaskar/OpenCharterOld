@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T159-signing-guest-start-race |
 | Base | milestone/M4 |
 | Depends on | T88, T93, T120, T137, T155, T156 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at daa04da. Ensure cleanup can only target the proof helper created by this runner. Verify the normal and failure paths.
 
 - in_review — PR #568 at e1a30d7. Hosted run 52485608731 passed. Independent review assigned. Round 2 checks cleanup and both race paths. CMS 52485608683 passed.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #568. Avoid signaling a saved PID after a failed wait. Exercise the cleanup trap after helper launch.
