@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T182-signing-qpdf-release-record |
 | Base | milestone/M4 |
 | Depends on | T100, T138, T170 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #569. Constrain transport retries and validate lengths on every status.
 
 - changes_requested — Fix 1 assigned at 194ef85. Use HTTP/1.1 for the official TLS lookup, check supplied message lengths before retry decisions and add offline tests.
+
+- in_review — PR #569 at 472e43e. Hosted run 52496487430 passed. Independent review assigned. Round 2 covers transport selection and length validation. Inspector 52496487329 and CMS 52496487311 passed.
