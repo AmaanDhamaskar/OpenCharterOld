@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T187-poppler-native-probe |
 | Base | milestone/M4 |
 | Depends on | T74, T76, T114, T138, T182 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Prove access to live renderer decisions before implementing the T114 utility.
+
+- in_progress — Check pinned Poppler binary64, page planning and allocation observability in both native jobs.

@@ -661,7 +661,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T184](M4/M4-T184-signing-code-rotation.md) | Rotate the code-entry proofs for an explicit redemption continuation | todo | `task/M4-T184-signing-code-rotation` | 0 | Install fresh code-entry proofs and a monotonic continuation sequence against the committed assignment. |
 | [M4-T185](M4/M4-T185-signing-code-continue.md) | Recover the current code-entry step for the original tab | todo | `task/M4-T185-signing-code-continue` | 0 | Use the retained proof to recover a confirmed entry bundle without sending a second code. |
 | [M4-T186](M4/M4-T186-renderer-draw-replay.md) | Compare the actual draw window and transform with each admitted page | todo | `task/M4-T186-renderer-draw-replay` | 0 | Compare every recorded draw operand before allocating a raster. |
-| [M4-T187](M4/M4-T187-poppler-native-probe.md) | Qualify the pinned Poppler interfaces for preallocation and draw checks | todo | `task/M4-T187-poppler-native-probe` | 0 | Prove access to live renderer decisions before implementing the T114 utility. |
+| [M4-T187](M4/M4-T187-poppler-native-probe.md) | Qualify the pinned Poppler interfaces for preallocation and draw checks | in_progress | `task/M4-T187-poppler-native-probe` | 0 | Check pinned Poppler binary64, page planning and allocation observability in both native jobs. |
 | [M4-T188](M4/M4-T188-signing-mark-drawing.md) | Encode the exact clipped drawing for each authorized field stencil | todo | `task/M4-T188-signing-mark-drawing` | 0 | Prepare exact mark operations for the checked preview writer. |
 
 ## Local verification environment
