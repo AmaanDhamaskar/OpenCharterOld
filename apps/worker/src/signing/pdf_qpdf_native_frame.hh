@@ -5,8 +5,11 @@
 
 namespace opencharter::signing {
 
-// T99 budgets and the T61 work balances. NativeResources and NativePayloads
-// charge their own work after NativeFrame reserves the frame's byte and count limits.
+inline constexpr std::size_t max_document_content_occurrences = 8192;
+inline constexpr std::size_t max_document_content_bytes = 32 * 1024 * 1024;
+
+// T99 budgets and the T61 work balances. Later stages charge native work
+// and separator bounds after NativeFrame reserves the frame's byte and count limits.
 struct FrameBudget
 {
     std::size_t source_bytes = 32 * 1024 * 1024;
@@ -22,6 +25,7 @@ struct FrameBudget
     std::size_t resource_bindings = 65'536;
     std::size_t resource_work = 65'536;
     std::size_t stream_work = 160 * 1024 * 1024;
+    std::size_t content_separators = 16'383;
 };
 
 struct FrameScope
@@ -105,6 +109,7 @@ class NativeFrame
 
   private:
     friend class NativeResources;
+    friend class NativeContents;
 
     NativeFrame() = default;
     FrameBudget entering_;

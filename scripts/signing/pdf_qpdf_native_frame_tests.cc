@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "pdf_qpdf_native_payloads.hh"
+#include "pdf_qpdf_native_contents.hh"
 
 #include <algorithm>
 #include <tuple>
@@ -471,7 +471,10 @@ char const* compare_payload_controls()
         auto result = NativePayloads::check(std::move(resources), live);
         auto const& claims = fixture->expected.streams;
         if (!result || !std::equal(
-                result->streams().begin(), result->streams().end(), claims.begin(), claims.end(), same_stream) ||
+                result->streams().begin(), result->streams().end(), claims.begin(), claims.end(),
+                [](MeasuredStream const& measured, FrameStream const& claim) {
+                    return same_stream(measured.facts, claim);
+                }) ||
             result->remaining().stream_work != entering.stream_work - stream_work(*fixture) ||
             result->remaining().resource_work != entering.resource_work ||
             result->remaining().streams != entering.streams ||
@@ -531,8 +534,8 @@ bool compare_ordered_decoded_limits()
     auto projection = set_projection;
     for (auto fixture : {&decoded_limit_slot_0, &decoded_limit_slot_1}) {
         auto result = NativePayloads::check(open_resources(*fixture, budget, projection), live);
-        if (!result || result->streams().size() != 2 || result->streams()[0].decoded_length != 16 * mib ||
-            result->streams()[1].decoded_length != 16 * mib ||
+        if (!result || result->streams().size() != 2 || result->streams()[0].facts.decoded_length != 16 * mib ||
+            result->streams()[1].facts.decoded_length != 16 * mib ||
             result->remaining().decoded_bytes != budget.decoded_bytes - 32 * mib) {
             return false;
         }
@@ -595,7 +598,276 @@ bool cancels_payload_agreement()
     return true;
 }
 
+std::unique_ptr<NativePayloads> open_payloads(
+    FrameFixture const& fixture, FrameBudget budget = {}, ProjectionBudget projection = set_projection)
+{
+    return NativePayloads::check(open_resources(fixture, budget, projection), live);
+}
+
+char const* compare_original_contents()
+{
+    auto payloads = open_payloads(mixed_payloads);
+    if (!payloads) {
+        return "mixed content measurements";
+    }
+    auto mixed = NativeContents::check(std::move(payloads), live);
+    if (!mixed || mixed->pages().size() != 1 || mixed->pages()[0].decoded_bytes != 8 ||
+        mixed->pages()[0].joined_bytes_bound != 10 || mixed->payloads().resources().images().count(7) != 1) {
+        return "mixed content agreement";
+    }
+
+    payloads = open_payloads(original_content_forms);
+    if (!payloads) {
+        return "original content measurements";
+    }
+    auto forms = NativeContents::check(std::move(payloads), live);
+    std::vector<std::size_t> const decoded{4, 0, 0, 0, 12, 12, 12};
+    std::vector<std::size_t> const joined{4, 0, 0, 0, 14, 14, 14};
+    if (!forms || forms->pages().size() != decoded.size() || forms->payloads().resources().images().count(14) != 1) {
+        return "original content forms";
+    }
+    for (std::size_t i = 0; i < forms->pages().size(); ++i) {
+        auto const& page = forms->pages()[i];
+        if (page.object != original_content_forms.expected.pages[i].object ||
+            page.decoded_bytes != decoded[i] || page.joined_bytes_bound != joined[i]) {
+            return "original content lengths";
+        }
+    }
+    for (auto fixture : {&crossed_content_order, &crossed_content_repeat, &crossed_content_page}) {
+        auto alternate = open_payloads(*fixture);
+        if (!alternate || NativeContents::check(std::move(alternate), live)) {
+            return "crossed content claims";
+        }
+    }
+    return nullptr;
+}
+
+bool compare_admitted_contents()
+{
+    FrameBudget budget;
+    auto projection = set_projection;
+    // T165 intentionally rejects the second admitted frame's overridden
+    // geometry. Use the qualified shadowed-image fixture as the second slot.
+    for (auto fixture : {&slot_0, &ordered_shadowed_slot}) {
+        auto payloads = open_payloads(*fixture, budget, projection);
+        if (!payloads) {
+            return false;
+        }
+        auto previous = payloads->remaining();
+        auto result = NativeContents::check(std::move(payloads), live);
+        if (!result || result->pages().size() != fixture->expected.pages.size()) {
+            return false;
+        }
+        auto separators = std::size_t{0};
+        for (std::size_t i = 0; i < result->pages().size(); ++i) {
+            auto const& expected = fixture->expected.pages[i];
+            auto const& measured = result->pages()[i];
+            auto decoded = std::size_t{0};
+            for (auto object : expected.contents) {
+                auto stream = std::find_if(fixture->expected.streams.begin(), fixture->expected.streams.end(),
+                    [object](FrameStream const& fact) { return fact.object == object; });
+                if (stream == fixture->expected.streams.end()) {
+                    return false;
+                }
+                decoded += stream->decoded_length;
+            }
+            auto bound = expected.contents.empty() ? 0 : expected.contents.size() - 1;
+            if (measured.object != expected.object || measured.decoded_bytes != decoded ||
+                measured.joined_bytes_bound != decoded + bound) {
+                return false;
+            }
+            separators += bound;
+        }
+        budget = result->remaining();
+        for (auto field : frame_fields) {
+            if (budget.*field != previous.*field) {
+                return false;
+            }
+        }
+        if (budget.stream_work != previous.stream_work || budget.resource_work != previous.resource_work ||
+            budget.content_separators != previous.content_separators - separators) {
+            return false;
+        }
+        projection = result->payloads().resources().pages().frame().projection().remaining();
+    }
+    return true;
+}
+
+bool compare_content_limits()
+{
+    // The same 16 MiB measurement is used twice at the 32 MiB document
+    // ceiling. T164 charges the occurrences and T170 reserves the separator.
+    auto repeated = NativeContents::check(open_payloads(repeated_decode_limit), live);
+    if (!repeated || repeated->pages()[0].decoded_bytes != 32 * mib ||
+        repeated->pages()[0].joined_bytes_bound != 32 * mib + 1 ||
+        repeated->remaining().decoded_bytes != 48 * mib || repeated->remaining().content_bytes != 32 * mib) {
+        return false;
+    }
+
+    FrameBudget budget;
+    budget.content_separators = 4;
+    auto projection = set_projection;
+    for (auto fixture : {&content_limit_slot_0, &content_limit_slot_1}) {
+        auto result = NativeContents::check(open_payloads(*fixture, budget, projection), live);
+        if (!result || result->remaining().content_separators != budget.content_separators - 2) {
+            return false;
+        }
+        budget = result->remaining();
+        projection = result->payloads().resources().pages().frame().projection().remaining();
+    }
+    auto overflow = open_payloads(content_limit_slot_2, budget, projection);
+    return overflow && !NativeContents::check(std::move(overflow), live);
+}
+
+bool denies_content_changes()
+{
+    auto owner = open_payloads(mixed_payloads);
+    auto foreign = open_payloads(mixed_payloads);
+    if (!owner || !foreign) {
+        return false;
+    }
+    // Exercise rejection of a measurement from a different native owner even
+    // though the stream number and every frame and measurement fact agree.
+    auto& measured = const_cast<MeasuredStream&>(owner->streams().front());
+    measured.stream = foreign->streams().front().stream;
+    if (NativeContents::check(std::move(owner), live)) {
+        return false;
+    }
+
+    owner = open_payloads(mixed_payloads);
+    if (!owner) {
+        return false;
+    }
+    auto& changed = const_cast<MeasuredStream&>(owner->streams().front()).facts;
+    ++changed.decoded_length;
+    if (NativeContents::check(std::move(owner), live)) {
+        return false;
+    }
+
+    owner = open_payloads(mixed_payloads);
+    if (!owner) {
+        return false;
+    }
+    auto image = owner->resources().images().at(7).stream;
+    image.getDict().replaceKey("/Length", QPDFObjectHandle::newInteger(1));
+    return !NativeContents::check(std::move(owner), live);
+}
+
+bool denies_same_length_payload_replacement()
+{
+    // Plain content, Flate content and an inherited, fully shadowed image.
+    for (int object : {4, 5, 7}) {
+        for (bool changed : {false, true}) {
+            auto owner = open_payloads(mixed_payloads);
+            if (!owner) {
+                return false;
+            }
+            auto const& projection = owner->resources().pages().frame().projection();
+            auto const& measured = owner->streams().at(object - 4);
+            if (measured.facts.object != object) {
+                return false;
+            }
+            auto const span = projection.layout().objects.at(object - 1).payload.value();
+            auto stream = measured.stream;
+            auto raw = std::string(projection.source().substr(span.offset, span.length));
+            if (changed) {
+                if (object == 4) {
+                    raw.back() = ' ';
+                } else {
+                    // A different RFC 1950 compression-level indication
+                    // preserves the DEFLATE member, decoded bytes and length.
+                    if (raw.size() < 2 || raw[0] != 'x' || raw[1] == '\x01') {
+                        return false;
+                    }
+                    raw[1] = '\x01';
+                }
+            }
+            stream.replaceStreamData(raw, {}, {});
+            auto length = stream.getDict().getKey("/Length");
+            if (!stream.isSameObjectAs(measured.stream) || stream.isDataModified() ||
+                !stream.getDict().isSameObjectAs(measured.dictionary) || !length.isInteger() ||
+                length.getIntValue() != static_cast<long long>(measured.facts.raw_length) ||
+                static_cast<bool>(NativeContents::check(std::move(owner), live)) == changed) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool denies_excess_raw_writes()
+{
+    auto owner = open_payloads(mixed_payloads);
+    if (!owner) {
+        return false;
+    }
+    auto stream = owner->streams().front().stream;
+    bool wrote_once = false;
+    stream.replaceStreamData([&](Pipeline* pipe) {
+        auto bytes = reinterpret_cast<unsigned char const*>("q\nQ\n");
+        pipe->write(bytes, 2);
+        wrote_once = true;
+        pipe->write(bytes + 2, 2);
+        pipe->finish();
+    }, {}, {});
+    // Registering a provider clears /Length. Restore the original value so
+    // the adapter reaches the raw pipe's bound with the original dictionary.
+    stream.getDict().replaceKey("/Length", QPDFObjectHandle::newInteger(4));
+    return !NativeContents::check(std::move(owner), live) && wrote_once;
+}
+
+bool cancels_and_rejects_late_warnings()
+{
+    std::size_t checkpoints = 0;
+    if (!NativeContents::check(open_payloads(original_content_forms), [&] { ++checkpoints; return false; })) {
+        return false;
+    }
+    for (auto cut : {std::size_t{1}, checkpoints / 2, checkpoints}) {
+        std::size_t calls = 0;
+        if (NativeContents::check(open_payloads(original_content_forms), [&] { return ++calls >= cut; }) ||
+            calls != cut) {
+            return false;
+        }
+    }
+    auto owner = open_payloads(original_content_forms);
+    if (!owner) {
+        return false;
+    }
+    auto page = owner->resources().pages().nodes().front().object;
+    std::size_t calls = 0;
+    auto late_warning = [&] {
+        if (++calls == checkpoints) {
+            page.getKey("/Type").getIntValue();
+        }
+        return false;
+    };
+    return !NativeContents::check(std::move(owner), late_warning) && calls == checkpoints;
+}
+
 } // namespace
+
+char const* check_native_contents()
+{
+    if (auto failure = compare_original_contents()) {
+        return failure;
+    }
+    if (!compare_admitted_contents()) {
+        return "admitted content agreement";
+    }
+    if (!compare_content_limits()) {
+        return "ordered content limits";
+    }
+    if (!denies_content_changes() || !cancels_and_rejects_late_warnings()) {
+        return "ordered content denial controls";
+    }
+    if (!denies_same_length_payload_replacement()) {
+        return "ordered content raw payload replacement controls";
+    }
+    if (!denies_excess_raw_writes()) {
+        return "ordered content raw callback bound";
+    }
+    return nullptr;
+}
 
 char const* check_native_payloads()
 {

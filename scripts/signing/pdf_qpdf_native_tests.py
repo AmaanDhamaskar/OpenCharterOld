@@ -62,7 +62,13 @@ class ProbeDiagnosticTests(unittest.TestCase):
             sandbox = runtime.Sandbox(work)
             output = work / "runtime.log"
             with patch.object(sandbox, "execute", return_value=1):
-                for label in (b"original resource agreement", b"payload pipeline controls"):
+                for label in (
+                    b"original resource agreement",
+                    b"payload pipeline controls",
+                    b"ordered content limits",
+                    b"ordered content raw payload replacement controls",
+                    b"ordered content raw callback bound",
+                ):
                     diagnostic = b"Native qpdf probe failed (" + label + b").\n"
                     output.write_bytes(diagnostic)
                     with self.assertRaises(QualificationFailure) as failure:

@@ -20,6 +20,7 @@ bool check_native_frame();
 bool check_native_pages();
 bool check_native_resources();
 char const* check_native_payloads();
+char const* check_native_contents();
 
 namespace {
 constexpr std::string_view version = "12.4.4";
@@ -281,11 +282,16 @@ int main(int argc, char** argv)
             std::fprintf(stderr, "Native qpdf probe failed (%s).\n", failure);
             return 1;
         }
+        if (auto failure = check_native_contents()) {
+            std::fprintf(stderr, "Native qpdf probe failed (%s).\n", failure);
+            return 1;
+        }
         std::puts("Native qpdf 12.4.4 public API and layout agreement controls passed.");
         std::puts("Native admitted frame binding and T99 parity controls passed.");
         std::puts("Native original page order, exact geometry and helper agreement controls passed.");
         std::puts("Native original resource declaration and typed page binding controls passed.");
         std::puts("Native unique stream payload and ordered set budget controls passed.");
+        std::puts("Native original content occurrences and joined byte bounds passed.");
         return 0;
     } catch (Failure failure) {
         std::fprintf(stderr, "Native qpdf probe failed (%s).\n", message(failure));

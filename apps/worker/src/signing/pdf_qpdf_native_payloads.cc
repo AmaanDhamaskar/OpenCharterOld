@@ -38,7 +38,8 @@ class RawBytes final: public Pipeline
 {
   public:
     RawBytes(std::string_view span, Checkpoint const& checkpoint):
-        Pipeline("private raw bytes", nullptr), left_(span), checkpoint_(checkpoint)
+        Pipeline("private raw bytes", nullptr), left_(span), checkpoint_(checkpoint),
+        writes_(std::max(std::size_t{1}, (span.size() + input_chunk - 1) / input_chunk))
     {
     }
 
@@ -46,6 +47,7 @@ class RawBytes final: public Pipeline
     {
         checkpoint_();
         require(!finished_ && size <= left_.size());
+        debit(writes_, 1);
         if (size) {
             require(std::memcmp(left_.data(), data, size) == 0);
             left_.remove_prefix(size);
@@ -64,6 +66,7 @@ class RawBytes final: public Pipeline
   private:
     std::string_view left_;
     Checkpoint const& checkpoint_;
+    std::size_t writes_;
     bool finished_ = false;
 };
 
@@ -199,7 +202,7 @@ bool is_flate(QPDFObjectHandle const& stream, bool projected, Checkpoint const& 
     return true;
 }
 
-FrameStream measure(
+MeasuredStream measure(
     QPDFObjectHandle& stream, std::string_view raw, FrameStream const& expected,
     OriginalImage const* image, bool flate, Checkpoint const& checkpoint)
 {
@@ -215,6 +218,28 @@ FrameStream measure(
                        expected.decoded_length == 3 * pixels));
     require(flate ? raw.size() >= 6 : raw.size() == expected.decoded_length);
 
+    auto dictionary = stream.getDict();
+    verify_raw_stream_bytes(stream, raw, checkpoint);
+
+    auto strict = flate ? strict_flate(raw, expected.decoded_length, checkpoint) : expected.digest;
+    require(strict == expected.digest);
+    DecodedBytes decoded(expected.decoded_length, flate ? std::nullopt : std::optional{raw}, checkpoint);
+    bool attempted = false;
+    checkpoint();
+    require(stream.pipeStreamData(&decoded, &attempted, 0, qpdf_dl_generalized, false, false));
+    checkpoint();
+    require(attempted);
+    auto digest = decoded.digest();
+    require(digest == strict && stream.getDict().isSameObjectAs(dictionary));
+    checkpoint();
+    return {{id.getObj(), role, raw.size(), decoded.size(), width, height, digest}, stream, dictionary};
+}
+
+} // namespace
+
+void verify_raw_stream_bytes(
+    QPDFObjectHandle& stream, std::string_view raw, std::function<void()> const& checkpoint)
+{
     RawBytes compared(raw, checkpoint);
     bool attempted = false;
     checkpoint();
@@ -222,21 +247,7 @@ FrameStream measure(
     checkpoint();
     // qpdf 12.4.4 marks an empty unfiltered stream filterable in either mode.
     require(attempted == raw.empty() && compared.complete());
-
-    auto strict = flate ? strict_flate(raw, expected.decoded_length, checkpoint) : expected.digest;
-    require(strict == expected.digest);
-    DecodedBytes decoded(expected.decoded_length, flate ? std::nullopt : std::optional{raw}, checkpoint);
-    attempted = false;
-    checkpoint();
-    require(stream.pipeStreamData(&decoded, &attempted, 0, qpdf_dl_generalized, false, false));
-    checkpoint();
-    require(attempted);
-    auto digest = decoded.digest();
-    require(digest == strict);
-    return {id.getObj(), role, raw.size(), decoded.size(), width, height, digest};
 }
-
-} // namespace
 
 std::unique_ptr<NativePayloads> NativePayloads::check(
     std::unique_ptr<NativeResources> resources, NativeLayout::Cancelled const& cancelled) noexcept
