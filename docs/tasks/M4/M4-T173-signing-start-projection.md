@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T173-signing-start-projection |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T120, T155, T156, T162, T163, T172 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Keep the hint documentation with T156 pending storage, separate from T176 issue and response handling.
 
 - in_progress — Migration 05600 assigned. Supply exactly the pending T156 projection for the T172 worker before any invitation lookup.
+
+- in_review — PR #570 at 7a67b79. Hosted run 52499650685 passed. Independent review assigned. Review nonlocking tenant-scoped hints and the T163 stale-hint race.
