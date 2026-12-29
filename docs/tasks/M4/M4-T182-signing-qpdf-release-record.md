@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T182-signing-qpdf-release-record |
 | Base | milestone/M4 |
 | Depends on | T100, T138, T170 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #569. Reject conflicting HTTP framing before success or retry.
 
 - changes_requested — Fix 2 assigned at 472e43e. Validate framing consistently on all statuses and verify terminal refusal with synthetic offline tests.
+
+- in_review — PR #569 at c8aa5ea. Hosted run 52502763556 passed. Independent review assigned. Round 3 checks framing on success and failure. Inspector 52502763422 and CMS 52502763444 passed.
