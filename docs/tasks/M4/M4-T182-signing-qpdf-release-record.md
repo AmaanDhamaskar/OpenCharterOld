@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #569 at 472e43e. Hosted run 52496487430 passed. Independent review assigned. Round 2 covers transport selection and length validation. Inspector 52496487329 and CMS 52496487311 passed.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #569. Reject conflicting HTTP framing before success or retry.
+
+- changes_requested — Fix 2 assigned at 472e43e. Validate framing consistently on all statuses and verify terminal refusal with synthetic offline tests.
