@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #574 at a9a7ff1. Hosted run 52521706712 passed. Independent review assigned. Check draft edits, document grants and review eligibility. CMS 52521706617 passed.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #574. A selection change during command validation can invalidate the revision.
+
+- changes_requested — Fix 1 assigned at a9a7ff1. Check revision again after validation and cover selection changes during validation with a regression test.
