@@ -456,7 +456,9 @@ def docker_check(sandbox, role, expected, *, control=None, mount=None, library_p
             rb"Native qpdf probe failed \((?:identity|loaded objects|xref comparison|structure|"
                 rb"stream comparison|syntax|warning control|recovery control|layout agreement|"
                 rb"admitted frame binding|original page agreement|original resource agreement|"
-                rb"unique stream payload agreement|unexpected error)\)\.\n", output,
+                rb"payload control resources|payload measurements|payload denial control resources|"
+                rb"payload denial controls|ordered payload work budget|ordered decoded byte budget|"
+                rb"payload pipeline controls|payload cancellation controls|unexpected error)\)\.\n", output,
         ):
             raise QualificationFailure(output.decode("ascii").strip())
         raise QualificationFailure(failure)

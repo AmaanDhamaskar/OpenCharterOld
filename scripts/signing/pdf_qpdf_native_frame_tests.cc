@@ -460,12 +460,12 @@ std::size_t stream_work(FrameFixture const& fixture)
     return work;
 }
 
-bool compare_payload_controls()
+char const* compare_payload_controls()
 {
     for (auto fixture : {&mixed_payloads, &empty_flate, &valid_payload_claims, &alias_work_limit}) {
         auto resources = open_resources(*fixture);
         if (!resources) {
-            return false;
+            return "payload control resources";
         }
         auto entering = resources->remaining();
         auto result = NativePayloads::check(std::move(resources), live);
@@ -479,7 +479,7 @@ bool compare_payload_controls()
             result->remaining().decoded_bytes != entering.decoded_bytes ||
             result->remaining().content_bytes != entering.content_bytes ||
             result->remaining().image_pixels != entering.image_pixels) {
-            return false;
+            return "payload measurements";
         }
     }
     for (auto fixture : {
@@ -489,11 +489,14 @@ bool compare_payload_controls()
             &flate_output_excess, &flate_output_short, &decoded_stream_overflow,
         }) {
         auto resources = open_resources(*fixture);
-        if (!resources || NativePayloads::check(std::move(resources), live)) {
-            return false;
+        if (!resources) {
+            return "payload denial control resources";
+        }
+        if (NativePayloads::check(std::move(resources), live)) {
+            return "payload denial controls";
         }
     }
-    return true;
+    return nullptr;
 }
 
 bool compare_ordered_admitted_payloads()
@@ -592,10 +595,24 @@ bool cancels_payload_agreement()
 
 } // namespace
 
-bool check_native_payloads()
+char const* check_native_payloads()
 {
-    return compare_payload_controls() && compare_ordered_admitted_payloads() &&
-        compare_ordered_decoded_limits() && denies_pipeline_disagreement() && cancels_payload_agreement();
+    if (auto failure = compare_payload_controls()) {
+        return failure;
+    }
+    if (!compare_ordered_admitted_payloads()) {
+        return "ordered payload work budget";
+    }
+    if (!compare_ordered_decoded_limits()) {
+        return "ordered decoded byte budget";
+    }
+    if (!denies_pipeline_disagreement()) {
+        return "payload pipeline controls";
+    }
+    if (!cancels_payload_agreement()) {
+        return "payload cancellation controls";
+    }
+    return nullptr;
 }
 
 bool check_native_resources()
