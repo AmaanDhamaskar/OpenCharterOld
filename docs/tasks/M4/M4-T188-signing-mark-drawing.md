@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T188-signing-mark-drawing |
 | Base | milestone/M4 |
 | Depends on | T85, T86, T133, T134, T145, T150 |
@@ -74,3 +74,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Revised job contract assigned at 81a6263 on PR #580. Require immutable review data and independent cancellation. I inspected the release path through both review readers. Their cancellation reads follow the review snapshot, and the shared listener can miss an abort. Extend the rewrite to cover both. Keep the complete review history and require fresh approval before merge.
 
 - in_review — PR #580 at c904e2b. Hosted run 52585129853 passed. Independent review assigned. Round 5 checks nested review immutability and independent mask cleanup.
+
+- changes_requested — REQUEST_CHANGES. Round 5 on PR #580. Revocation during clearance, cancellation across supported runtimes and canonicalized IDs require changes.
