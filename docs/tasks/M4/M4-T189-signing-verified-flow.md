@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #578 at b3847ce. Hosted run 52541123814 passed. Independent review assigned. Verify session-stage proof scope, lifetime and transient handling. CMS 52541123813 passed.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #578. Require the independently committed verifier projection at release.
+
+- changes_requested — Fix 1 assigned at b3847ce. Match all installed proofs before one-use release and prove rejection consumes a detached holder for the same session.
