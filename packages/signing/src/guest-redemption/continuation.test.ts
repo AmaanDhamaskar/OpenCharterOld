@@ -180,13 +180,15 @@ function fixture(family: "signer" | "viewer" = "signer") {
   };
 }
 
-type Stage =
-  | "hint"
-  | "issuance"
-  | "prepare"
-  | "authority"
-  | "finish"
-  | "commit";
+const stages = [
+  "hint",
+  "issuance",
+  "prepare",
+  "authority",
+  "finish",
+  "commit",
+] as const;
+type Stage = (typeof stages)[number];
 type Hooks = {
   hint?: (entry: Entry) => unknown;
   issuance?: (issuance: Issuance) => unknown;
@@ -447,7 +449,8 @@ describe("private initial code-entry continuation", () => {
       expect(current.current.context.expiresAt).toBe(
         data.initial.current.context.expiresAt,
       );
-      expect(h.trace.filter((stage) => stage === "finish").length).toBe(2);
+      const expected = [...stages, "hint", "issuance", ...stages];
+      expect(same(h.trace, expected)).toBe(true);
 
       const eligibility = {
         expiresAt: authorityExpiresAt,
