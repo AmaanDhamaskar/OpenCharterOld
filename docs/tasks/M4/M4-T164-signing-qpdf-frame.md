@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T164-signing-qpdf-frame |
 | Base | milestone/M4 |
 | Depends on | T94, T99, T131, T138, T139, T146, T149, T157, T158 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Include the T158 reviewer’s correction to the T146 qualification summary.
 
 - in_progress — Read T94 native expectations against the exact source and T158 projection. Keep the inspector synthetic only.
+
+- in_review — PR #556 at 99d9644. Hosted run 52427008456 passed. Independent review assigned. Round 1 checks T99 parity on both native lanes. Inspector 52427008562 passed after qpdf metadata retries. CMS 52427008646 passed.
