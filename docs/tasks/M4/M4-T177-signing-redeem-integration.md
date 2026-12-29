@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T177-signing-redeem-integration |
 | Base | milestone/M4 |
 | Depends on | T93, T155, T159, T163, T166, T167, T172, T173, T176 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Verify worker and real PostgreSQL projections together before any guest deployment.
 
 - in_progress — Exercise the real worker and disposable PostgreSQL exchange, including simultaneous submissions and lost confirmation.
+
+- in_review — PR #572 at 7cc6795. Hosted run 52518187868 passed. Independent review assigned. Review the isolated first code exchange, observed contention and commit evidence. CMS 52518187998 passed.
