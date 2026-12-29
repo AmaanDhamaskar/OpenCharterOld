@@ -667,6 +667,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T190](M4/M4-T190-signing-verify-reply.md) | Deliver the verified guest cookie only on the original confirmed response | todo | `task/M4-T190-signing-verify-reply` | 0 | Bound the browser-visible reply and require positive evidence of an original committed result. |
 | [M4-T191](M4/M4-T191-signing-guest-code-ui.md) | Verify an emailed code from the initiating guest document | todo | `task/M4-T191-signing-guest-code-ui` | 0 | Connect the accepted T181 challenge to T190 before enabling the notice. |
 | [M4-T192](M4/M4-T192-signing-guest-session-commands.md) | Admit the verified guest notice and logout requests | todo | `task/M4-T192-signing-guest-session-commands` | 0 | Extend T166 admission for the two initial T189 session commands. |
+| [M4-T193](M4/M4-T193-signing-mark-writer.md) | Author a fresh marked PDF from the exact reviewed background | todo | `task/M4-T193-signing-mark-writer` | 0 | Use T188 under the checked job before the independent marked PDF reader. |
 
 ## Local verification environment
 
