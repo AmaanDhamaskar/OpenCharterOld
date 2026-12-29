@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #568 at e1a30d7. Hosted run 52485608731 passed. Independent review assigned. Round 2 checks cleanup and both race paths. CMS 52485608683 passed.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #568. Avoid signaling a saved PID after a failed wait. Exercise the cleanup trap after helper launch.
+
+- changes_requested — Fix 2 assigned at e1a30d7. Use pipe closure and bounded wait on owned helper in success and failure paths. Add controlled post-launch teardown coverage.
