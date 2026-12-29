@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T186-renderer-draw-replay |
 | Base | milestone/M4 |
 | Depends on | T48, T61, T94, T114, T127, T128 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Compare every recorded draw operand before allocating a raster.
 
 - in_progress — Compare exact draw window, visible clip and transform against T128 for every admitted page.
+
+- in_review — PR #577 at 70b95be. Hosted run 52539754199 passed. Independent review assigned. Review exact clip, matrix, window and allocation comparisons. CMS 52539754174 passed.
