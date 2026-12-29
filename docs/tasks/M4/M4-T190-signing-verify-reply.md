@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T190-signing-verify-reply |
 | Base | milestone/M4 |
 | Depends on | T113, T120, T155, T166, T167, T176, T189 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Bound the browser-visible reply and require positive evidence of an original committed result.
 
 - in_progress — Deliver the T189 session cookie and fresh proofs only on the original confirmed verification reply.
+
+- in_review — PR #581 at 23f4d5c. Hosted run 52558393628 passed. Independent review assigned. Check T189 reply correlation, proof rotation and expiry.
