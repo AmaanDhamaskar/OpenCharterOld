@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Fixture entry point for the disposable PostgreSQL guest start race.
 
 import { Buffer } from "node:buffer";
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { loadGuestProofs } from "../../packages/signing/src/guest-proofs/worker.ts";
+import { loadGuestProofs } from "./worker.ts";
 
 const key = randomBytes(32);
 const origin = "https://signing.example.test";

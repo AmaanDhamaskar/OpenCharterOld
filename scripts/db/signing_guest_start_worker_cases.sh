@@ -11,7 +11,7 @@ SQL
 # This exchange carries only coordinates, durable projections and fixed results.
 coproc GUEST_PROOFS {
   exec timeout --kill-after=2s 55s env -u APP_SIGNING_GUEST_PROOF_KEY -u NODE_OPTIONS \
-    node scripts/db/signing_guest_start_worker.ts 2>/dev/null
+    node packages/signing/src/guest-proofs/start-race-fixture.ts 2>/dev/null
 }
 guest_proof_pid=$GUEST_PROOFS_PID
 guest_proof_read=${GUEST_PROOFS[0]}
