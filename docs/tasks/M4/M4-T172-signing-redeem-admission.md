@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T172-signing-redeem-admission |
 | Base | milestone/M4 |
 | Depends on | T13, T87, T88, T120, T155, T156, T160, T162, T163, T166 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #564. An unused worker handle can retain the handoff beyond five seconds.
 
 - changes_requested — Fix 1 assigned at b4bcf75. Start the single monotonic budget at handoff, tear down unused handles and prove no lookup occurs on late completion, even if timers have yet to run.
+
+- in_review — PR #564 at 366e4b3. Hosted run 52471716046 passed. Independent review assigned. Round 2 covers the single custody deadline from handoff. CMS run 52471716057 passed.
