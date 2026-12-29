@@ -4,10 +4,66 @@ const readAborted = Object.getOwnPropertyDescriptor(
   AbortSignal.prototype,
   "aborted",
 )?.get;
+const abort = AbortController.prototype.abort;
+
+type DrawingCancellation = Readonly<{
+  signal: AbortSignal;
+  workSignal: AbortSignal;
+  isRevoked: () => boolean;
+  claim: (cleanup: () => void) => boolean;
+  revoke: () => void;
+}>;
+
+const drawingJobs = new WeakMap<object, DrawingCancellation>();
+
+/** Create the cancellation owner before normalizing or reopening the PDF set. */
+export function createPdfDrawingCancellation() {
+  const controller = new AbortController();
+  const work = new AbortController();
+  const { signal } = controller;
+  let revoked = false;
+  let cleanup: (() => void) | undefined;
+
+  function revoke() {
+    if (revoked) return;
+    revoked = true;
+    cleanup?.();
+    cleanup = undefined;
+    abort.call(work);
+    try {
+      abort.call(controller);
+    } catch {
+      // Public signal dispatch cannot prevent revocation or owned cleanup.
+    }
+  }
+
+  drawingJobs.set(
+    signal,
+    Object.freeze({
+      signal,
+      workSignal: work.signal,
+      isRevoked: () => revoked,
+      claim(clear: () => void) {
+        if (revoked || cleanup) return false;
+        cleanup = clear;
+        return true;
+      },
+      revoke,
+    }),
+  );
+  return Object.freeze({ signal, revoke });
+}
+
+export function readPdfDrawingCancellation(signal: unknown) {
+  return signal !== null && typeof signal === "object"
+    ? drawingJobs.get(signal)
+    : undefined;
+}
 
 /** Read platform cancellation without invoking a caller's signal property. */
 export function isPdfJobAborted(signal?: AbortSignal) {
   if (signal === undefined) return false;
+  if (drawingJobs.get(signal)?.isRevoked()) return true;
   try {
     return readAborted?.call(signal) !== false;
   } catch {

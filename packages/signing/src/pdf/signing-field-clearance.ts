@@ -274,19 +274,22 @@ async function checkClearance(
       if (isPdfJobAborted(signal)) {
         throw new ClearanceError("processing_unavailable");
       }
-      if (readBackgrounds(normalized, review, signal, lane) !== backgrounds) {
+      const current = readBackgrounds(normalized, review, signal, lane);
+      if (isPdfJobAborted(signal)) {
+        throw new ClearanceError("processing_unavailable");
+      }
+      if (current !== backgrounds) {
         throw new ClearanceError("review_mismatch");
       }
     }
 
     requireCurrent();
-    const decodingSignal = AbortSignal.any([signal]);
     if (attempted.has(backgrounds)) return failure("review_mismatch");
     attempted.add(backgrounds);
     for (const { request, image, pixels, fields } of pages) {
       requireCurrent();
       const { width } = request.page;
-      const rgb = await decodeNormalizedRgb(image, pixels, decodingSignal);
+      const rgb = await decodeNormalizedRgb(image, pixels, signal);
       try {
         requireCurrent();
         requireWhite(rgb, 3, width, fields);
@@ -294,6 +297,7 @@ async function checkClearance(
         rgb.fill(0);
       }
 
+      requireCurrent();
       const observation = await render(request, signal);
       const rgba = takeRender(observation, request, pixels * 4);
       try {

@@ -3,8 +3,8 @@
 import { z } from "zod";
 import type { Artifact, Projection } from "../review-commitment-projections.ts";
 import { boundedBytes, recordData } from "../sealed/browser-data.ts";
-import { isPdfJobAborted } from "./job-cancellation.ts";
 import { sealedKeyParametersSchema } from "../sealed/payloads.ts";
+import { isPdfJobAborted } from "./job-cancellation.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import {
   PdfNormalizedReopenError,
@@ -250,7 +250,7 @@ export function createReviewRenditionOpener<M extends Mode>(
       typeof result === "object" && result !== null
         ? bindings.get(result as Opened)
         : undefined;
-    return binding && binding.job === job && !job.signal.aborted
+    return binding && binding.job === job && !isPdfJobAborted(job.signal)
       ? binding.slot
       : undefined;
   }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { pdfByteLength } from "./bytes.ts";
+import { isPdfJobAborted } from "./job-cancellation.ts";
 import { PdfLayoutError } from "./layout-syntax.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import {
@@ -37,7 +38,7 @@ export class PdfNormalizedReopenError extends Error {
 }
 
 function guard(signal?: AbortSignal) {
-  if (signal?.aborted) {
+  if (isPdfJobAborted(signal)) {
     throw new PdfNormalizedReopenError("processing_unavailable");
   }
 }

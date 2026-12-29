@@ -27,6 +27,7 @@ import { encodeSealedPdfFrame } from "../sealed/shared-pdf-frame.ts";
 import { encodeStandardPdfFrame } from "../standard-pdf-frame.ts";
 import * as fieldCoordinates from "./field-coordinates.ts";
 import { mapNormalizedPdfFields } from "./field-coordinates.ts";
+import { createPdfDrawingCancellation } from "./job-cancellation.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import {
   freezeNormalizedPdfSet,
@@ -478,7 +479,15 @@ describe.each([
       ink: 255,
       allFieldKinds: true,
     });
-    const { signal } = new AbortController();
+    const cancellation = createPdfDrawingCancellation();
+    const { signal } = cancellation;
+    let abortReads = 0;
+    Object.defineProperty(signal, "aborted", {
+      get() {
+        abortReads++;
+        return false;
+      },
+    });
     const reopened = await openSet(
       {
         review: white.review,
@@ -495,13 +504,6 @@ describe.each([
       mode === "sealed"
         ? checkSigningFieldClearance
         : checkStandardReopenedSigningFieldClearance;
-    let abortReads = 0;
-    Object.defineProperty(signal, "aborted", {
-      get() {
-        abortReads++;
-        return false;
-      },
-    });
     const seen: number[][] = [];
     const renderer: RenderUnmarkedSigningPage = async (request) => {
       const { documentSlot, pageNumber, width, height } = request.page;
@@ -588,10 +590,15 @@ describe.each([
         drawing.documents.map(({ documentVersionId }) => documentVersionId),
       ).toEqual(granted.map(({ documentVersionId }) => documentVersionId));
       const masks = drawing.documents.flatMap(({ pages }) =>
-        pages.flatMap(({ masks }) => masks.map(({ fieldId }) => fieldId)),
+        pages.flatMap(({ masks }) => masks),
       );
-      expect(masks.sort()).toEqual(assigned.map(({ id }) => id).sort());
-      job.invalidate();
+      expect(masks.map(({ fieldId }) => fieldId).sort()).toEqual(
+        assigned.map(({ id }) => id).sort(),
+      );
+      expect(masks.some(({ bytes }) => bytes.some(Boolean))).toBe(true);
+      cancellation.revoke();
+      expect(masks.every(({ bytes }) => !bytes.some(Boolean))).toBe(true);
+      expect(result.read()).toBeUndefined();
 
       const inkedSignal = new AbortController().signal;
       const inked = await openSet(setInput(inkedSignal), openFromStore);

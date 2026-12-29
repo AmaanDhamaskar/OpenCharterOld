@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { checkDocumentGrants } from "../document-grants.ts";
+import { isPdfJobAborted } from "./job-cancellation.ts";
 import { readPdfLayout } from "./layout.ts";
 import { PdfLayoutError } from "./layout-syntax.ts";
 import {
@@ -108,13 +109,13 @@ function fail(code: FailureCode): SourceAdmission {
 }
 
 function requireActive(signal?: AbortSignal): void {
-  if (signal?.aborted) {
+  if (isPdfJobAborted(signal)) {
     throw new PdfStreamError("processing_unavailable");
   }
 }
 
 function admissionFailure(error: unknown, signal?: AbortSignal) {
-  if (signal?.aborted) {
+  if (isPdfJobAborted(signal)) {
     return fail("processing_unavailable");
   }
   if (
@@ -264,7 +265,7 @@ export async function admitPdfSourceSet(
   sources: unknown,
   signal?: AbortSignal,
 ): Promise<SourceAdmission> {
-  if (signal?.aborted) {
+  if (isPdfJobAborted(signal)) {
     return fail("processing_unavailable");
   }
 

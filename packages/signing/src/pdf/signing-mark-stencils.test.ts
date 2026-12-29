@@ -7,12 +7,14 @@ import { describe, expect, it } from "vitest";
 import type { EnvelopePlan } from "../envelope-plan.ts";
 import { validateFieldSubmission } from "../field-submissions.ts";
 import { inspectorControlSet } from "./inspector-handoff-fixtures.ts";
+import { createPdfDrawingCancellation } from "./job-cancellation.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import type { OpenPdfRaster } from "./normalized-background.ts";
 import { freezeNormalizedPdfSet } from "./normalized-freeze.ts";
 import { pdfGeometryPixelsPerSet } from "./page-geometry.ts";
 import {
   checkSigningFieldClearance,
+  readSigningFieldClearance,
   type RenderUnmarkedSigningPage,
 } from "./signing-field-clearance.ts";
 import { freezeDrawingReview } from "./signing-mark-drawing.fixture.ts";
@@ -820,9 +822,9 @@ async function drawingFixture(
   routing: "serial" | "parallel" = "parallel",
   edit?: Parameters<typeof fixture>[1],
   prepareReview: PrepareReview = freezeDrawingReview,
+  cancellation = createPdfDrawingCancellation(),
 ) {
-  const controller = new AbortController();
-  const { signal } = controller;
+  const { signal } = cancellation;
   const request = await fixture(routing, edit, signal, raster, prepareReview);
   const clearance = {
     budget: clearanceBudget,
@@ -830,7 +832,7 @@ async function drawingFixture(
   };
   const assignment = Object.freeze(request.assignment);
   const draft = drawingDraft(request, assignment, request.draft);
-  return { ...request, assignment, draft, signal, clearance, controller };
+  return { ...request, assignment, draft, signal, clearance, cancellation };
 }
 
 async function revocableDrawingFixture() {
@@ -994,18 +996,10 @@ describe("exact private signing mark drawing", () => {
     expect(projected[1].bytes.every((byte) => byte === 0)).toBe(true);
     expect(await source.arrayBuffer()).toEqual(sourceBefore);
 
-    // Complete clearance remains reusable for this exact review and job.
-    const again = await buildDrawing({
-      ...request,
-      clearance: undefined,
+    expect(await buildDrawing({ ...request, clearance: undefined })).toEqual({
+      success: false,
+      code: "processing_unavailable",
     });
-    assert(again.success);
-    expect(again.read()?.documents[0].pages[0].masks.map(maskBase64)).toEqual([
-      masks.sign,
-      masks.text,
-      masks.true,
-    ]);
-    again.discard();
   });
 
   it.each(["parallel", "serial"] as const)(
@@ -1050,17 +1044,19 @@ describe("exact private signing mark drawing", () => {
   );
 
   it("clips strictly within exactly touching whole-pixel rectangles", async () => {
-    const request = await drawingFixture("parallel", (fields) => {
+    function touch(fields: EnvelopePlan["fields"]) {
       fields[1].page = 2;
       fields[1].rect = { x: 0, y: 1_000, width: 1_000, height: 1_000 };
       fields[3].rect.height = 1_000;
-    });
-    const main = await buildDrawing(request);
+    }
+    const main = await buildDrawing(await drawingFixture("parallel", touch));
     assert(main.success);
     expect(main.read()?.documents[0].pages[1].operations).toContain(
       "0.0009765625 274.5009765625 68.498046875 30.498046875 re W n\n",
     );
     main.discard();
+
+    const request = await drawingFixture("parallel", touch);
     const assignment = Object.freeze({
       ...request.reviewScope,
       recipientId: request.other,
@@ -1069,12 +1065,7 @@ describe("exact private signing mark drawing", () => {
       ...assignment,
       entries: [{ fieldId: id(31), kind: "signature", value: "B" }],
     });
-    const other = await buildDrawing({
-      ...request,
-      clearance: undefined,
-      assignment,
-      draft,
-    });
+    const other = await buildDrawing({ ...request, assignment, draft });
     assert(other.success);
     expect(other.read()?.documents[0].pages[1].operations).toBe(
       "q\n0.0009765625 244.0009765625 39.998046875 30.498046875 re W n\n" +
@@ -1083,17 +1074,18 @@ describe("exact private signing mark drawing", () => {
     other.discard();
   });
 
-  it("requires complete clearance and denies crossed inputs and each budget overflow", async () => {
+  it("requires complete clearance and denies crossed inputs", async () => {
     const request = await drawingFixture();
-    const withoutClearance = { ...request, clearance: undefined };
-    expect(await buildDrawing(withoutClearance)).toEqual({
+    expect(await buildDrawing({ ...request, clearance: undefined })).toEqual({
       success: false,
       code: "clearance_required",
     });
+
+    const inked = await drawingFixture();
     const nonwhite = await buildDrawing({
-      ...request,
+      ...inked,
       clearance: {
-        ...request.clearance,
+        ...inked.clearance,
         async render(source) {
           const result = whiteRender(source);
           // The current signer has no mark in this region of the page.
@@ -1105,25 +1097,12 @@ describe("exact private signing mark drawing", () => {
       },
     });
     expect(nonwhite).toEqual({ success: false, code: "background_not_white" });
-    expect(await buildDrawing(withoutClearance)).toEqual({
+    expect(await buildDrawing({ ...inked, clearance: undefined })).toEqual({
       success: false,
-      code: "clearance_required",
+      code: "processing_unavailable",
     });
 
     const good = await drawingFixture();
-    const ready = await buildDrawing(good);
-    assert(ready.success);
-    ready.discard();
-    for (const [key, value] of Object.entries(exactDrawingBudget)) {
-      expect(
-        await buildDrawing({
-          ...good,
-          clearance: undefined,
-          budget: { ...exactDrawingBudget, [key]: value - 1 },
-        }),
-      ).toEqual({ success: false, code: "processing_limit" });
-    }
-
     for (const crossed of [
       { ...good, normalized: request.normalized },
       { ...good, review: structuredClone(good.review) },
@@ -1154,42 +1133,74 @@ describe("exact private signing mark drawing", () => {
     ).toEqual({ success: false, code: "scope_mismatch" });
   });
 
-  it.each(["abort", "revoke", "review"] as const)(
-    "discards the full drawing after a %s during clearance",
+  it.each(Object.entries(exactDrawingBudget))(
+    "denies a %s overflow even with complete clearance",
+    async (key, value) => {
+      const request = await drawingFixture();
+      expect(
+        await checkSigningFieldClearance(
+          { ...request, budget: request.clearance.budget },
+          request.clearance.render,
+        ),
+      ).toEqual({ success: true });
+      expect(
+        await buildDrawing({
+          ...request,
+          clearance: undefined,
+          budget: { ...exactDrawingBudget, [key]: value - 1 },
+        }),
+      ).toEqual({ success: false, code: "processing_limit" });
+    },
+  );
+
+  it.each(["cancel", "invalidate", "review"] as const)(
+    "withholds later clearance pages after a first-page %s",
     async (change) => {
       const request = await revocableDrawingFixture();
       const job = createSigningMarkDrawingJob(drawingBinding(request));
       assert(job.success);
+      const seen: number[][] = [];
       const observed: Uint8Array[] = [];
       const result = await job.build({
         clearance: {
           budget: request.clearance.budget,
-          async render(source) {
-            if (source.page.documentSlot === 2) {
-              if (change === "abort") request.controller.abort();
-              if (change === "revoke") job.invalidate();
-              if (change === "review") request.revokeReview();
-            }
+          async render(source, signal) {
+            expect(signal).toBe(request.signal);
+            seen.push([source.page.documentSlot, source.page.pageNumber]);
             const observation = whiteRender(source);
             observed.push(observation.rgba);
+            await Promise.resolve();
+            if (change === "cancel") request.cancellation.revoke();
+            if (change === "invalidate") job.invalidate();
+            if (change === "review") request.revokeReview();
             return observation;
           },
         },
       });
-      expect(observed).toHaveLength(3);
-      const cleared = observed.every((rgba) =>
-        rgba.every((byte) => byte === 0),
-      );
-      expect(cleared).toBe(true);
+      expect(seen).toEqual([[1, 1]]);
+      expect(observed[0].every((byte) => byte === 0)).toBe(true);
       expect(result).toEqual({
         success: false,
         code:
           change === "review" ? "review_mismatch" : "processing_unavailable",
       });
-      expect(await job.build(request)).toEqual({
+      expect(
+        readSigningFieldClearance(request, "normalized-or-sealed"),
+      ).toBeUndefined();
+      expect(await buildDrawing(request)).toEqual({
         success: false,
         code: "processing_unavailable",
       });
+      expect(
+        await checkSigningFieldClearance(
+          {
+            ...request,
+            budget: request.clearance.budget,
+            signal: createPdfDrawingCancellation().signal,
+          },
+          () => assert.fail("A different job reused the revoked clearance"),
+        ),
+      ).toEqual({ success: false, code: "review_mismatch" });
     },
   );
 
@@ -1337,13 +1348,17 @@ describe("exact private signing mark drawing", () => {
     }
     expect(result.read()).toBeUndefined();
 
-    const { replacement } = callback;
-    assert(replacement?.success);
-    const updated = await replacement.build();
+    expect(callback.replacement).toEqual({
+      success: false,
+      code: "processing_unavailable",
+    });
+
+    const current = await drawingFixture();
+    const updated = await buildDrawing({ ...current, assignment, draft });
     assert(updated.success);
     const nextPage = updated.read()?.documents[0].pages[0];
     expect(nextPage?.masks.map(maskBase64)).toEqual([masks.other]);
-    replacement.invalidate();
+    updated.discard();
   });
 
   it("rejects a mutable reviewed rectangle even after exact clearance", async () => {
@@ -1363,18 +1378,39 @@ describe("exact private signing mark drawing", () => {
     });
   });
 
-  it("does not call a shadowed cancellation getter during clearance or release", async () => {
-    const request = await drawingFixture();
-    const { rect } = request.review.plan.fields[0];
-    const width = rect.width;
+  it("preserves a frozen original review with an uppercase GUID", async () => {
+    const fieldId = id(30);
+    const request = await drawingFixture("parallel", (fields) => {
+      fields[0].id = fieldId.toUpperCase();
+    });
+    expect(request.review.plan.fields[0].id).toBe(fieldId.toUpperCase());
+    expect(Object.isFrozen(request.review.plan.fields[0])).toBe(true);
+
+    const result = await buildDrawing(request);
+    assert(result.success);
+    const page = result.read()?.documents[0].pages[0];
+    expect(page?.operations).toBe(expectedPageOne);
+    expect(page?.masks[0].fieldId).toBe(fieldId);
+    assert(page);
+    expect(maskBase64(page.masks[0])).toBe(masks.sign);
+    result.discard();
+  });
+
+  it("does not call a shadowed cancellation getter during normalization, clearance or release", async () => {
+    const cancellation = createPdfDrawingCancellation();
     let abortReads = 0;
-    Object.defineProperty(request.signal, "aborted", {
+    Object.defineProperty(cancellation.signal, "aborted", {
       get() {
         abortReads++;
-        Reflect.set(rect, "width", width - 1);
         return false;
       },
     });
+    const request = await drawingFixture(
+      "parallel",
+      undefined,
+      freezeDrawingReview,
+      cancellation,
+    );
 
     const result = await buildDrawing(request);
     assert(result.success);
@@ -1382,35 +1418,64 @@ describe("exact private signing mark drawing", () => {
       expectedPageOne,
     );
     expect(abortReads).toBe(0);
-    expect(rect.width).toBe(width);
     result.discard();
+    expect(abortReads).toBe(0);
   });
 
-  it("clears held masks when an earlier listener stops the source abort event", async () => {
-    const request = await drawingFixture();
-    let sourceAborts = 0;
-    request.signal.addEventListener("abort", (event) => {
-      sourceAborts++;
-      event.stopImmediatePropagation();
-    });
-    const result = await buildDrawing(request);
-    assert(result.success);
-    const drawing = result.read();
-    assert(drawing);
-    const held = drawing.documents.flatMap(({ pages }) =>
-      pages.flatMap(({ masks }) => masks),
-    );
-    expect(held.some(({ bytes }) => bytes.some((byte) => byte !== 0))).toBe(
-      true,
-    );
-    Object.defineProperty(request.signal, "aborted", { value: false });
+  it.each(["stopped propagation", "throwing dispatch"] as const)(
+    "clears held masks before abort observers with %s",
+    async (mode) => {
+      const request = await drawingFixture();
+      const result = await buildDrawing(request);
+      assert(result.success);
+      const drawing = result.read();
+      assert(drawing);
+      const held = drawing.documents.flatMap(({ pages }) =>
+        pages.flatMap(({ masks }) => masks),
+      );
+      const allCleared = () =>
+        held.every(({ bytes }) => bytes.every((byte) => byte === 0));
+      expect(allCleared()).toBe(false);
+      Object.defineProperty(request.signal, "aborted", { value: false });
 
-    request.controller.abort();
-    expect(sourceAborts).toBe(1);
-    for (const { bytes } of held) {
-      expect(bytes.every((byte) => byte === 0)).toBe(true);
-    }
-    expect(result.read()).toBeUndefined();
+      let clearedOnDispatch: boolean | undefined;
+      if (mode === "stopped propagation") {
+        request.signal.addEventListener("abort", (event) => {
+          clearedOnDispatch = allCleared();
+          event.stopImmediatePropagation();
+        });
+      } else {
+        Object.defineProperty(request.signal, "dispatchEvent", {
+          value() {
+            clearedOnDispatch = allCleared();
+            throw new Error("Synthetic dispatch failure");
+          },
+        });
+      }
+
+      request.cancellation.revoke();
+      expect(clearedOnDispatch).toBe(true);
+      expect(allCleared()).toBe(true);
+      expect(result.read()).toBeUndefined();
+    },
+  );
+
+  it("requires an owned signal even when a plain signal matches normalization", async () => {
+    const { signal } = new AbortController();
+    const request = await fixture(
+      "parallel",
+      undefined,
+      signal,
+      raster,
+      freezeDrawingReview,
+    );
+    const assignment = Object.freeze(request.assignment);
+    const draft = drawingDraft(request, assignment, request.draft);
+    expect(
+      createSigningMarkDrawingJob(
+        drawingBinding({ ...request, assignment, draft, signal }),
+      ),
+    ).toEqual({ success: false, code: "review_mismatch" });
   });
 
   it("rejects mutable draft containers", async () => {
@@ -1460,7 +1525,7 @@ describe("exact private signing mark drawing", () => {
       const drawing = result.read();
       assert(drawing);
       const { bytes } = drawing.documents[0].pages[0].masks[0];
-      if (change === "abort") request.controller.abort();
+      if (change === "abort") request.cancellation.revoke();
       if (change === "edit") {
         job.invalidate();
         request.draft = editedDrawingDraft(request);
@@ -1486,7 +1551,7 @@ describe("exact private signing mark drawing", () => {
         },
       }),
     ).toEqual({ success: false, code: "processing_unavailable" });
-    request.controller.abort();
+    request.cancellation.revoke();
     Object.defineProperty(request.signal, "aborted", { value: false });
     expect(createSigningMarkDrawingJob(binding)).toEqual({
       success: false,

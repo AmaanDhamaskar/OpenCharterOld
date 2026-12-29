@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { z } from "zod";
+import { checkDocumentGrants } from "../document-grants.ts";
 import { envelopePlanLimits } from "../envelope-plan.ts";
 import { validateFieldSubmission } from "../field-submissions.ts";
 import { recordData } from "../sealed/browser-data.ts";
 import { readPdfFieldSetForReview } from "./field-coordinates.ts";
-import { isPdfJobAborted } from "./job-cancellation.ts";
+import {
+  isPdfJobAborted,
+  readPdfDrawingCancellation,
+} from "./job-cancellation.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import {
   checkSigningFieldClearance,
@@ -22,6 +26,7 @@ import { pdfStreamLimits } from "./streams.ts";
 
 type Lane = NonNullable<Parameters<typeof readPdfFieldSetForReview>[2]>;
 type CheckedSet = NonNullable<ReturnType<typeof readPdfFieldSetForReview>>;
+type Cancellation = NonNullable<ReturnType<typeof readPdfDrawingCancellation>>;
 type Preflight = NonNullable<Parameters<typeof buildSigningMarkStencils>[1]>;
 type Geometry = Parameters<Preflight>[0][number];
 type Stencils = Extract<
@@ -79,7 +84,6 @@ const signerKeys = [
   "reviewRevisionId",
   "recipientId",
 ] as const;
-const activeJobs = new WeakSet<CheckedSet["normalized"]>();
 const operatorsPerMark = 8;
 const decode = Object.freeze([1, 0] as const);
 
@@ -238,24 +242,45 @@ function isFrozenRecord(value: unknown): value is object {
   return value !== null && typeof value === "object" && Object.isFrozen(value);
 }
 
-// Walk the bounded T16 snapshot and require the original review to contain
-// exactly those values as fixed data, including nested plan and grant rows.
-function isImmutableReview(value: unknown, checked: unknown): boolean {
-  if (checked === null || typeof checked !== "object") {
-    return Object.is(value, checked);
+// Use T16's bounded shape to snapshot the original own data independently
+// of canonicalization. For example, a reviewed GUID may use uppercase.
+function snapshotImmutableReview(value: unknown, shape: unknown): unknown {
+  if (shape === null || typeof shape !== "object") {
+    if (typeof value !== typeof shape) throw new Error("Invalid review data.");
+    return value;
   }
-  if (!isFrozenRecord(value)) return false;
-  const keys = Reflect.ownKeys(checked);
-  return (
-    Reflect.ownKeys(value).length === keys.length &&
-    keys.every((key) => {
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      return (
-        descriptor?.writable === false &&
-        isImmutableReview(descriptor.value, Reflect.get(checked, key))
-      );
-    })
-  );
+  if (!isFrozenRecord(value) || Array.isArray(value) !== Array.isArray(shape)) {
+    throw new Error("Invalid review data.");
+  }
+  const keys = Reflect.ownKeys(shape);
+  if (Reflect.ownKeys(value).length !== keys.length) {
+    throw new Error("Invalid review data.");
+  }
+  const entries = keys.map((key) => {
+    const property = Object.getOwnPropertyDescriptor(value, key);
+    if (property?.writable !== false) throw new Error("Invalid review data.");
+    return [
+      key,
+      snapshotImmutableReview(property.value, Reflect.get(shape, key)),
+    ] as const;
+  });
+  return Array.isArray(shape)
+    ? entries.filter(([key]) => key !== "length").map(([, entry]) => entry)
+    : Object.fromEntries(entries);
+}
+
+function isImmutableReview(value: unknown, checked: CheckedSet["review"]) {
+  try {
+    const snapshot = checkDocumentGrants(
+      snapshotImmutableReview(value, checked),
+    );
+    return (
+      snapshot.success &&
+      JSON.stringify(snapshot.review) === JSON.stringify(checked)
+    );
+  } catch {
+    return false;
+  }
 }
 
 function isImmutableDraft(value: unknown) {
@@ -330,8 +355,10 @@ function createDrawingJob(input: DrawingBinding, lane: Lane) {
   try {
     const binding = fixedData(input, bindingKeys);
     if (!binding) return failure("review_mismatch");
-    const { normalized, review, assignment, draft, signal } = binding;
-    if (!(signal instanceof AbortSignal)) return failure("review_mismatch");
+    const { normalized, review, assignment, draft } = binding;
+    const cancellation = readPdfDrawingCancellation(binding.signal);
+    if (!cancellation) return failure("review_mismatch");
+    const { signal } = cancellation;
     const bound = Object.freeze({ normalized, review, signal });
     if (isPdfJobAborted(signal)) return failure("processing_unavailable");
 
@@ -366,10 +393,15 @@ function createDrawingJob(input: DrawingBinding, lane: Lane) {
 
     const clearance = readSigningFieldClearance(bound, lane);
     if (isPdfJobAborted(signal)) return failure("processing_unavailable");
-    if (clearance === undefined || activeJobs.has(checked.normalized)) {
-      return failure("review_mismatch");
-    }
-    return bindDrawingJob(bound, lane, checked, signer, validated.draft);
+    if (clearance === undefined) return failure("review_mismatch");
+    return bindDrawingJob(
+      bound,
+      lane,
+      checked,
+      signer,
+      validated.draft,
+      cancellation,
+    );
   } catch {
     return failure("processing_unavailable");
   }
@@ -381,32 +413,21 @@ function bindDrawingJob(
   checked: CheckedSet,
   signer: Readonly<Assignment>,
   draft: Draft,
+  cancellation: Cancellation,
 ) {
-  // A listener on the originating signal can stop that signal's abort event.
-  // Keep the dependent signal private so cancellation still clears held masks.
-  const cancellation = AbortSignal.any([bound.signal]);
-  let invalidated = false;
   let started = false;
   let checking = false;
   let staged: Stencils = [];
   let drawing: ReturnType<typeof createDrawing> | undefined;
 
   function active() {
-    return !invalidated && !isPdfJobAborted(cancellation);
+    return !isPdfJobAborted(bound.signal);
   }
 
-  function invalidate() {
+  function clearDrawing() {
     drawing = undefined;
     clearMasks(staged);
     staged = [];
-    if (invalidated) return;
-    invalidated = true;
-    activeJobs.delete(checked.normalized);
-    try {
-      cancellation.removeEventListener("abort", invalidate);
-    } catch {
-      // The job is already revoked and its owned bytes have been cleared.
-    }
   }
 
   function read() {
@@ -428,7 +449,7 @@ function bindDrawingJob(
     } finally {
       checking = false;
     }
-    invalidate();
+    cancellation.revoke();
     return undefined;
   }
 
@@ -488,20 +509,17 @@ function bindDrawingJob(
       return failure("processing_unavailable");
     } finally {
       // A callback can revoke the job before stencil construction returns.
-      if (!released) invalidate();
+      if (!released) {
+        clearDrawing();
+        cancellation.revoke();
+      }
     }
   }
 
-  activeJobs.add(checked.normalized);
-  try {
-    cancellation.addEventListener("abort", invalidate, { once: true });
-    if (!active()) {
-      invalidate();
-      return failure("processing_unavailable");
-    }
-  } catch {
-    invalidate();
-    return failure("processing_unavailable");
-  }
-  return Object.freeze({ success: true as const, build, invalidate });
+  if (!cancellation.claim(clearDrawing)) return failure("review_mismatch");
+  return Object.freeze({
+    success: true as const,
+    build,
+    invalidate: cancellation.revoke,
+  });
 }

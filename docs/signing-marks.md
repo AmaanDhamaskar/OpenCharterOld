@@ -266,24 +266,30 @@ and digest evidence in the private job and authorized scope.
 ### Private checked drawing projection
 
 [M4-T188](tasks/M4/M4-T188-signing-mark-drawing.md) prepares the page additions
-for one current signer. Create the job with `createSigningMarkDrawingJob` for
-the original T84 set or a complete reopened sealed set. Use
+for one current signer. Create the private owner with
+`createPdfDrawingCancellation()` before admitting and normalizing a T84 set
+or reopening a T145 set. Pass its exact platform signal through those steps
+and into the drawing binding. Call `createSigningMarkDrawingJob` for the
+original T84 set or a complete reopened sealed set. Call
 `createStandardReopenedSigningMarkDrawingJob` for a complete reopened standard
-set. Bind the exact checked review, measured set, independently verified signer
-assignment, frozen T17 draft and originating cancellation signal as fixed own
-data properties. The review and every nested plan and grant record or array
-must be immutable. The original T84 or T145 review identity and its checked
-values still have to match. The assignment coordinates, draft, entries array
-and entries must also be immutable. The job holds its own validated signer
-and ordered draft throughout its lifetime.
+set. Bind the original review, measured set, independently verified signer
+assignment, frozen T17 draft and owned signal as fixed own data properties.
+Require fixed data throughout the original review, including every nested
+plan and grant record and array. T16 must produce the same checked projection
+from that immutable data, including any canonicalized GUIDs. The assignment
+coordinates, draft, entries array and entries must also be immutable. The
+drawing job holds its own validated signer and ordered draft.
 
 Call `build()` once. Supply the qualified unmarked renderer and remaining
 T150 budget if the exact background set still needs complete clearance. The
-unmarked check covers every planned field and page. Before making additions
-available and on every `read()`, the job rechecks exact T150 clearance and then
-its cancellation and revocation state. Clearance reads native cancellation
-state in both fresh and reopened jobs. A read during an in-progress release
-check returns no additions.
+unmarked check covers every planned field and page. The drawing and the T150
+pass it starts share the same owner. T150 checks the binding and cancellation
+before dispatching a page, after asynchronous work and before caching success.
+Before publishing additions and on every `read()`, the drawing checks exact
+T150 clearance and the owner's cancellation after review callbacks finish.
+Clearance reads cancellation without invoking signal accessors in both fresh
+and reopened jobs. A read during an in-progress release check returns no
+additions.
 
 The projection contains authorized document slots in reviewed order and
 every measured page in those slots. Each page holds the reviewed version
@@ -293,15 +299,14 @@ owned packed bytes and one ASCII sequence of drawing operations.
 A page without marks has an empty mask list and empty operation string.
 Use the page-local resource names and preserve the normalized background.
 
-The caller calls `invalidate()` before every draft edit, review replacement or
-authority change and at teardown. Validate edited values through T17 before
-creating a new job. Each measured set permits one live drawing job at a time. A stale read,
-detached mask or cancellation invalidates the job and clears the remaining
-owned buffers using native typed-array operations. A private dependent signal
-clears issued masks at abort even if a listener stops the originating event.
-Retain prior views only within the live job. T150 clearance for the exact
-background and originating signal can be reused by a new drawing job after
-invalidation.
+Call the owner's `revoke()` or the drawing job's `invalidate()` before every
+draft edit, review replacement or authority change and at teardown. Revocation
+clears issued masks with native typed-array operations before aborting the
+platform signal. Stopped propagation and throwing dispatch cannot delay
+cleanup. A stale read or detached mask also revokes the owner. Retain prior
+views only within the live job. Use a fresh owner and measured set for each
+new drawing job. Validate edited values through T17 and obtain complete
+clearance under that new binding.
 
 Before allocating stencils or assembling the page streams, preflight field
 count and fit, padded mask bytes, one object per mask plus one drawing stream
