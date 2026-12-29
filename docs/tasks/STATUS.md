@@ -679,6 +679,10 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T202](M4/M4-T202-signing-mark-readback.md) | Independently check the marked preview against its reviewed PDF | todo | `task/M4-T202-signing-mark-readback` | 0 | Use a fresh independent readback job after the T193 writer clears its buffers. |
 | [M4-T203](M4/M4-T203-signing-mark-pixels.md) | Compare every preview pixel and bind checked display evidence | todo | `task/M4-T203-signing-mark-pixels` | 0 | Check every rendered pixel before display. |
 | [M4-T204](M4/M4-T204-signing-continue-integration.md) | Recover a lost code reply through the real committed rotation | todo | `task/M4-T204-signing-continue-integration` | 0 | Follow T185 with both original tab recovery and irreversible retirement under the SQL locks. |
+| [M4-T205](M4/M4-T205-signing-guest-exit.md) | End the initiating guest flow from the code and verified screens | todo | `task/M4-T205-signing-guest-exit` | 0 | Provide explicit local exit on each stable post-redemption screen. |
+| [M4-T206](M4/M4-T206-signing-session-lock.md) | Resolve a verified signer or viewer under current authority | todo | `task/M4-T206-signing-session-lock` | 0 | Check current session use against committed verification and live parents. |
+| [M4-T207](M4/M4-T207-signing-session-logout.md) | Revoke the verified guest session on confirmed logout | todo | `task/M4-T207-signing-session-logout` | 0 | Serialize verified logout with all other uses of the same session. |
+| [M4-T208](M4/M4-T208-signing-session-exit.md) | Confirm the exact guest logout before expiring cookies | todo | `task/M4-T208-signing-session-exit` | 0 | Bind the verified logout response to the committed session change. |
 
 ## Local verification environment
 
