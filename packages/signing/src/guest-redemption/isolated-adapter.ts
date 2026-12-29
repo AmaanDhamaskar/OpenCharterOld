@@ -193,11 +193,9 @@ export function isolatedAdapter(
                 from opencharter_private.issue_signing_guest_first_code(${bind},
                   timestamptz 'epoch' + ${target.custodyExpiresAt} * interval '1 millisecond') as i;
               `;
-              const { transaction: actual, ...issued } =
-                await session.row<Issued & { transaction: Physical }>(
-                  statement,
-                  guard,
-                );
+              const { transaction: actual, ...issued } = await session.row<
+                Issued & { transaction: Physical }
+              >(statement, guard);
               requireFixture(isDeepStrictEqual(actual, pinned));
               observation.issued = issued;
               observation.verifier = input.challengeVerifier;

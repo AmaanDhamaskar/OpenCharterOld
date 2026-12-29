@@ -559,10 +559,20 @@ async function run() {
   const crossedCompany = operation("worker_crossed_company", signing);
   await unavailable(await crossedCompany.complete(view));
   requireFixture(
-    crossedCompany.observations.length === 0 && !crossedCompany.observation.hint,
+    crossedCompany.observations.length === 0 &&
+      !crossedCompany.observation.hint,
   );
   const foreignInvite = operation("worker_foreign_invitation", viewing);
-  await unavailable(await foreignInvite.complete(handoff(viewerTab, signing)));
+  const wrongCompany = credentials.issueInvitation(
+    { ...viewing.intent.scope, companyId: signerCompany },
+    viewing.expiresAt,
+    Date.now(),
+  );
+  await unavailable(
+    await foreignInvite.complete(
+      handoff(viewerTab, { ...viewing, invitation: wrongCompany }),
+    ),
+  );
   requireFixture(
     foreignInvite.observations.length === 0 && foreignInvite.observation.hint,
   );
@@ -575,7 +585,8 @@ async function run() {
   });
   await unavailable(await rollback.complete(sign));
   requireFixture(
-    rollback.observation.durable && rollback.observation.state === "rolled back",
+    rollback.observation.durable &&
+      rollback.observation.state === "rolled back",
   );
   requireFixture(isDeepStrictEqual(await snapshot(signerCompany), beforeSign));
 
@@ -616,7 +627,9 @@ async function run() {
     losing = loser.complete(handoff(second, signing));
     await waitForLoser();
     requireFixture(!responded);
-    requireFixture(isDeepStrictEqual(await snapshot(signerCompany), beforeSign));
+    requireFixture(
+      isDeepStrictEqual(await snapshot(signerCompany), beforeSign),
+    );
   } catch {
     release.open();
     await Promise.allSettled([winning, losing]);
@@ -630,7 +643,8 @@ async function run() {
   ]);
   await unavailable(losingResponse);
   requireFixture(
-    loser.observation.prepareDenied && loser.observation.state === "rolled back",
+    loser.observation.prepareDenied &&
+      loser.observation.state === "rolled back",
   );
   requireFixture(!loser.observation.verifier && !loser.observation.durable);
   const signerResult = await committed(signing, first, winner.observation);
@@ -638,6 +652,14 @@ async function run() {
   requireFixture(
     await observer.row(`
       select count(*) = 1 and bool_and(flow_id = ${values(second.flowId)})
+        and (select count(*) from opencharter_private.signing_initial_code_work
+          where company_id = ${values(signerCompany)}) = 1
+        and (select count(*) from opencharter_private.signing_guest_code_flows
+          where company_id = ${values(signerCompany)}) = 1
+        and (select count(*) from opencharter_private.signing_guest_challenges
+          where company_id = ${values(signerCompany)}) = 1
+        and (select count(*) from opencharter_private.signing_guest_limits
+          where company_id = ${values(signerCompany)} and budget = 'issuance') = 1
       from opencharter_private.signing_guest_starts where company_id = ${values(signerCompany)};
     `),
   );
@@ -671,7 +693,9 @@ async function run() {
 try {
   await run();
 } catch {
-  process.stderr.write(`Signing invitation claim race: First code worker failed at ${phase}.\n`);
+  process.stderr.write(
+    `Signing invitation claim race: First code worker failed at ${phase}.\n`,
+  );
   process.exitCode = 1;
 } finally {
   await observer.close();
