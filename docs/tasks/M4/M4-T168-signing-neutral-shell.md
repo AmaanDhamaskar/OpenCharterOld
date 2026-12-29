@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T168-signing-neutral-shell |
 | Base | milestone/M4 |
 | Depends on | T13, T92, T109, T120, T154, T166, T167 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Test the isolated guest landing against synthetic HTTPS responses.
 
 - in_progress — Implement the neutral guest landing and explicit start and redeem action. Verify fragment removal, accessibility and teardown in isolated browsers.
+
+- in_review — PR #563 at 260a7e1. Hosted run 52465687323 passed. Independent review assigned. 16 intercepted browser cases and CMS run 52465687326 passed. Independent check of both landings and lifecycle assigned.
