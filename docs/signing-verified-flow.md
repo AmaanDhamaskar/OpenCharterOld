@@ -72,6 +72,72 @@ resolves the historical outcome. The caller discards the transient tab
 proofs and session bearer on uncertain commit even when recovery later
 finds a session. There is no replacement cookie or proof reply.
 
+## Project the original verification response
+
+The broker accepts the one private T166 `verify` handoff for the original
+admitted POST and gives the injected verification worker an independent
+request UUID. Supply the trusted request clock, ingress deadline and
+request cancellation signal. The worker pins its distinct verification
+operation on that same exchange before comparison. Pin the exact origin,
+flow, challenge and T112 tuple, including the authenticated database
+login. Pin the earliest live deadline from the checked binding, slot,
+challenge and authority. Keep the clock and cancellation checks active
+across prepare, comparison, finish, commit and projection. The request
+deadline and the 30-second response budget cap the exchange. A subsequent
+live deadline may shorten it. The broker uses elapsed monotonic time to
+avoid extending the budget as it observes the clock. A canceled or
+elapsed exchange aborts worker custody, drops its transient result and
+closes its only response. The adapter must release its code, cookie and
+proof references on abort or completion, including buffers it owns.
+
+The worker must hold the T88 locks while checking the original proof set,
+admitting a single slot, and applying the exact T112 finish effects. Close
+duplicates and conflicting submissions under those locks, including
+independently admitted copies. Complete and validate the exact receipt
+insert on the checked physical connection. Require T113's actual
+`COMMIT` tag and idle `ReadyForQuery` for that same transaction. The
+adapter returns one closed private result with the independently
+correlated request, immutable receipt tuple and outcome, and explicit
+original commit evidence. Bind the result from independently observed
+transaction and committed-state evidence. Abort on malformed, duplicate,
+crossed or late frames. A timeout or lost acknowledgment closes the
+original exchange. Keep any separately qualified T112 recovery private
+and historical, with no replay or replacement cookie.
+
+For a committed session, recheck the current verified flow and the exact
+T36 session in credential custody. Take the T189 tab bundle once from the
+independently loaded committed verifiers. The HTTP 200 JSON body has
+`flowId`, `proof` and `commands` with exactly `open-notice` and `logout`.
+Send two separate `Set-Cookie` fields. Set
+`__Secure-oc-guest-session-<flowId>` to the exact T13 `gs1` credential,
+and clear `__Secure-oc-guest-pre-<flowId>` with an empty value and
+`Max-Age=0`. Both are host-only with `Secure; HttpOnly; SameSite=Strict;
+Path=/signing/guest/`. Compute the positive session `Max-Age` by rounding
+remaining whole seconds down from the exclusive committed session
+expiry. The worker still enforces that expiry on every later operation.
+
+For a committed metered denial, the worker must establish that the same
+challenge remains current and eligible, including both attempt limits and
+live authority. Rotate and commit the code-entry generation under the
+same verification locks. An eligible HTTP 200 denial uses the existing
+T176 JSON body with `flowId`, `challengeId` and `commands` with exactly
+`verify`, `resend`, `continue` and `logout`. It sets no cookies.
+In all other cases send HTTP 400 with exactly
+`{"error":"Unable to continue."}` and no cookies. Every response uses
+the bounded JSON shape, `Cache-Control: private, no-store`,
+`Referrer-Policy: no-referrer`, the T167 restrictive CSP and
+`X-Content-Type-Options: nosniff`. Keep the private receipt, operation,
+code, session locator and bearer out of the JSON and diagnostics.
+
+Before deployment, qualify the real verify adapter and receipt writer on
+isolated PostgreSQL with the T113 role, connection and timeout
+checks. Exercise locked duplicate admission, conflicting receipt,
+exhaustion, replacement, rollback, and lost commit or response. Qualify
+single dispatch and the original HTTPS response's cookie installation,
+clearing, expiry and tab handling in the T120 browser and ingress tests
+for both deployment profiles. This response helper uses the existing
+T120 and T189 configuration and dependencies under AGPL-3.0-or-later.
+
 ## Verify a subsequent request
 
 Select the command on the worker route. Before calling `verify`, match
