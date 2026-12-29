@@ -51,7 +51,7 @@ declare
   home constant uuid := 'd1790000-0000-4000-8000-000000000001';
   flow constant uuid := 'd1790000-0000-4000-8000-000000000002';
   away constant uuid := 'd1790000-0000-4000-8000-000000000004';
-  key_generation constant bigint := 4294967295;
+  expected_key_generation constant bigint := 4294967295;
   long_origin constant text := 'https://' || repeat(repeat('a', 62) || '.', 7) || repeat('a', 63);
   second_origin constant text := 'https://[::ffff:c000:201]:8443';
   fixture_started bigint := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
@@ -172,7 +172,7 @@ begin
         where (s.flow_id, s.origin, s.family, s.key_generation, s.binding_generation,
           s.command_generation, s.started_at_ms, s.expires_at_ms, s.cookie_verifier, s.tab_verifier,
           s.redeem_verifier, s.continue_verifier, s.logout_verifier)
-          is distinct from (flow, e.origin, e.family, key_generation, 1, 1, fixture_started,
+          is distinct from (flow, e.origin, e.family, expected_key_generation, 1, 1, fixture_started,
             fixture_expires, repeat('A', 43), repeat('E', 43), repeat('I', 43), repeat('M', 43), repeat('Q', 43))
       )
     then
