@@ -20,10 +20,10 @@ export function readFlowCommandBody(
     const parsed = session.safeParse(value);
     if (parsed.success) {
       const command = route === "logout" ? "session-logout" : route;
-      return { command, ...parsed.data };
+      return { command, ...parsed.data } as const;
     }
   } else if (route === "logout") {
     const parsed = pending.safeParse(value);
-    if (parsed.success) return { command: route, ...parsed.data };
+    if (parsed.success) return { command: route, ...parsed.data } as const;
   }
 }

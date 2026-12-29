@@ -142,6 +142,7 @@ function fixture(purpose: GuestCredentialScope["purpose"] = "sign") {
   const stored = structuredClone(prepared.durable);
   const tab = prepared.takeTransient(stored, live, issuedAt);
   if (!tab) throw new Error("Synthetic session proof release failed.");
+  const { proof: tabProof, commands } = tab;
 
   const cookie = sessionCookie(flowId, credential);
   const pendingCookie = "__Secure-oc-guest-pre-" + flowId + "=" + start.cookie;
@@ -164,8 +165,8 @@ function fixture(purpose: GuestCredentialScope["purpose"] = "sign") {
         "sec-fetch-site": ["same-origin"],
         "sec-fetch-mode": ["cors"],
         "sec-fetch-dest": ["empty"],
-        "x-opencharter-csrf": [tab.commands[command]],
-        "x-opencharter-guest-tab": [tab.proof],
+        "x-opencharter-csrf": [commands[command]],
+        "x-opencharter-guest-tab": [tabProof],
         cookie: fields,
       },
       body,

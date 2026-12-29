@@ -105,3 +105,15 @@ export function selectGuestCookie(
   if (selection && cookie === undefined) return undefined;
   return { cookie };
 }
+
+export function selectPendingCookie(
+  fields: readonly string[],
+  selectedFlow?: string,
+) {
+  return selectGuestCookie(
+    fields,
+    selectedFlow === undefined
+      ? undefined
+      : { flowId: selectedFlow, kind: "pending" },
+  );
+}
