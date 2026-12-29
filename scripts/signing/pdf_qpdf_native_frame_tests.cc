@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pdf_qpdf_native_contents.hh"
+#include "pdf_qpdf_native_set.hh"
 
 #include <algorithm>
+#include <iterator>
+#include <thread>
 #include <tuple>
 
 namespace {
@@ -45,7 +48,7 @@ struct ResourceControl
 #include "native_payload_fixtures.hh"
 
 constexpr std::size_t mib = 1024 * 1024;
-constexpr ProjectionBudget set_projection{32 * mib, 36 * mib, 30'000, 4096, 16 * mib, 200'000};
+constexpr auto set_projection = native_set_projection_limit;
 constexpr auto frame_fields = {
     &FrameBudget::source_bytes, &FrameBudget::pages, &FrameBudget::pixels, &FrameBudget::streams,
     &FrameBudget::raw_bytes, &FrameBudget::decoded_bytes, &FrameBudget::image_pixels,
@@ -966,7 +969,259 @@ bool cancels_syntax_and_releases_owner()
     return true;
 }
 
+NativeSetInput set_input(FrameFixture const& fixture)
+{
+    return {NativeSetInput::Kind::slot, fixture.wire, fixture.projection};
+}
+
+constexpr NativeSetInput end_of_set{NativeSetInput::Kind::end, {}, {}};
+
+NativeSetDescriptor describe_set(std::initializer_list<FrameFixture const*> fixtures)
+{
+    NativeSetDescriptor descriptor{};
+    descriptor.job_id.front() = 42;
+    descriptor.job_id.back() = 17;
+    descriptor.document_count = static_cast<int>(fixtures.size());
+    descriptor.deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    std::size_t i = 0;
+    for (auto fixture : fixtures) {
+        descriptor.slots.at(i++) = {
+            fixture->expected.ordinal, fixture->source.size(), fixture->expected.source_digest,
+        };
+    }
+    return descriptor;
+}
+
+NativeSetDescriptor admitted_set_descriptor()
+{
+    auto descriptor = describe_set({&set_slot_0, &set_slot_1});
+    descriptor.slots[0] = set_expected_0;
+    descriptor.slots[1] = set_expected_1;
+    return descriptor;
+}
+
+bool denies_set(
+    NativeSetDescriptor const& descriptor, std::initializer_list<NativeSetInput> input,
+    std::size_t expected_reads)
+{
+    NativeSet set(descriptor);
+    std::size_t reads = 0;
+    auto next = [&](auto const&) {
+        auto index = reads++;
+        return index < input.size() ? input.begin()[index] : NativeSetInput{};
+    };
+    return !set.qualify(next, live) && reads == expected_reads &&
+        !set.qualify(next, live) && reads == expected_reads;
+}
+
+bool qualifies_admitted_set()
+{
+    auto descriptor = admitted_set_descriptor();
+    NativeSet set(descriptor);
+    auto const bound_job = descriptor.job_id;
+    descriptor.job_id.fill(0);
+    descriptor.slots[0] = descriptor.slots[1];
+    std::array const input{set_input(set_slot_0), set_input(set_slot_1), end_of_set};
+    std::size_t reads = 0;
+    bool nested_read = false;
+    auto next = [&](auto const&) {
+        auto nested = [&](auto const&) {
+            nested_read = true;
+            return NativeSetInput{};
+        };
+        if (set.qualify(nested, live)) {
+            return NativeSetInput{};
+        }
+        return input.at(reads++);
+    };
+    return set.qualify(next, live) == bound_job && reads == input.size() && !nested_read &&
+        !set.qualify(next, live) && reads == input.size();
+}
+
+bool denies_incomplete_or_crossed_set()
+{
+    auto const first = set_input(set_slot_0);
+    auto const second = set_input(set_slot_1);
+    auto const descriptor = admitted_set_descriptor();
+    auto bad_count = descriptor;
+    bad_count.document_count = 3;
+    bad_count.slots[2] = {2, descriptor.slots[1].source_size, descriptor.slots[1].source_digest};
+    auto bad_size = descriptor;
+    ++bad_size.slots[1].source_size;
+    auto skipped = descriptor;
+    skipped.slots[1].ordinal = 2;
+    auto widened = descriptor;
+    ++widened.frame_limit.syntax_work;
+    auto crossed_projection = second;
+    crossed_projection.projection = first.projection;
+    auto extra_byte = end_of_set;
+    extra_byte.projection = "0";
+    return denies_set(descriptor, {end_of_set, first}, 1) &&
+        denies_set(descriptor, {second, first, end_of_set}, 1) &&
+        denies_set(descriptor, {first, first, end_of_set}, 2) &&
+        denies_set(descriptor, {first, end_of_set, second}, 2) &&
+        denies_set(descriptor, {first, NativeSetInput{}, second}, 2) &&
+        denies_set(descriptor, {first, second, first, end_of_set}, 3) &&
+        denies_set(descriptor, {first, second, extra_byte}, 3) &&
+        denies_set(descriptor, {first, crossed_projection, end_of_set}, 2) &&
+        denies_set(descriptor, {set_input(changed_source), second, end_of_set}, 1) &&
+        denies_set(bad_count, {first, second, end_of_set}, 1) &&
+        denies_set(bad_size, {first, second, end_of_set}, 2) &&
+        denies_set(skipped, {first, second, end_of_set}, 0) &&
+        denies_set(widened, {first, second, end_of_set}, 0);
+}
+
+bool denies_late_set_failure()
+{
+    if (!open_payloads(set_late_warning)) {
+        return false;
+    }
+    for (auto late : {&slot_1, &set_late_warning}) {
+        auto const descriptor = describe_set({&set_slot_0, late});
+        if (!denies_set(descriptor, {set_input(set_slot_0), set_input(*late), end_of_set}, 2)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool denies_aggregate_set_exhaustion()
+{
+    auto const all_frame_fields = {
+        &FrameBudget::source_bytes, &FrameBudget::pages, &FrameBudget::pixels, &FrameBudget::streams,
+        &FrameBudget::raw_bytes, &FrameBudget::decoded_bytes, &FrameBudget::image_pixels, &FrameBudget::mapped_pixels,
+        &FrameBudget::content_occurrences, &FrameBudget::content_bytes, &FrameBudget::resource_bindings,
+        &FrameBudget::resource_work, &FrameBudget::stream_work, &FrameBudget::content_separators,
+        &FrameBudget::syntax_callbacks, &FrameBudget::syntax_operators, &FrameBudget::syntax_work,
+    };
+    auto check = [&](std::initializer_list<FrameFixture const*> fixtures) {
+        auto descriptor = describe_set(fixtures);
+        FrameBudget frame;
+        auto projection = set_projection;
+        auto entering_frame = frame;
+        auto entering_projection = projection;
+        for (auto fixture : fixtures) {
+            entering_frame = frame;
+            entering_projection = projection;
+            auto payload = open_payloads(*fixture, frame, projection);
+            if (!payload) {
+                return false;
+            }
+            projection = payload->resources().pages().frame().projection().remaining();
+            auto result = NativeContents::qualify(std::move(payload), live);
+            if (!result) {
+                return false;
+            }
+            frame = *result;
+        }
+        auto first = set_input(*fixtures.begin());
+        auto second = set_input(*std::next(fixtures.begin()));
+        auto third = fixtures.size() == 3 ? set_input(*std::next(fixtures.begin(), 2)) : end_of_set;
+        auto const input = {first, second, third, end_of_set};
+
+        for (auto field : all_frame_fields) {
+            if (frame.*field == entering_frame.*field ||
+                entering_frame.*field == descriptor.frame_limit.*field) {
+                continue;
+            }
+            auto constrained = descriptor;
+            constrained.frame_limit.*field -= frame.*field + 1;
+            auto reads = field == &FrameBudget::source_bytes ? 0 : fixtures.size();
+            if (!denies_set(constrained, input, reads)) {
+                return false;
+            }
+        }
+        for (auto field : projection_fields) {
+            if (projection.*field == entering_projection.*field ||
+                entering_projection.*field == descriptor.projection_limit.*field) {
+                continue;
+            }
+            auto constrained = descriptor;
+            constrained.projection_limit.*field -= projection.*field + 1;
+            auto reads = field == &ProjectionBudget::source_bytes ? 0 : fixtures.size();
+            if (!denies_set(constrained, input, reads)) {
+                return false;
+            }
+        }
+        return true;
+    };
+    return check({&set_slot_0, &set_slot_1}) &&
+        check({&content_limit_slot_0, &content_limit_slot_1, &content_limit_slot_2});
+}
+
+bool cancels_set_and_consumes_job()
+{
+    auto descriptor = admitted_set_descriptor();
+    auto expired = descriptor;
+    expired.deadline = std::chrono::steady_clock::now();
+    auto const first = set_input(set_slot_0);
+    auto const second = set_input(set_slot_1);
+    if (!denies_set(expired, {first, second, end_of_set}, 0)) {
+        return false;
+    }
+    for (auto stop_after : {std::size_t{0}, std::size_t{1}, std::size_t{2}, std::size_t{3}}) {
+        NativeSet set(descriptor);
+        std::array const input{first, second, end_of_set};
+        std::size_t reads = 0;
+        auto next = [&](auto const&) { return input.at(reads++); };
+        auto cancel = [&] { return reads == stop_after; };
+        if (set.qualify(next, cancel) || reads != stop_after ||
+            set.qualify(next, live) || reads != stop_after) {
+            return false;
+        }
+    }
+    NativeSet interrupted(descriptor);
+    std::size_t slot_reads = 0;
+    std::size_t checks_in_second_slot = 0;
+    auto pull = [&](auto const&) { return ++slot_reads == 1 ? first : second; };
+    auto during_second_slot = [&] { return slot_reads >= 2 && ++checks_in_second_slot == 10; };
+    if (interrupted.qualify(pull, during_second_slot) || slot_reads != 2 ||
+        checks_in_second_slot != 10 || interrupted.qualify(pull, live)) {
+        return false;
+    }
+    auto timed = descriptor;
+    timed.deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    NativeSet expiring(timed);
+    std::size_t timed_reads = 0;
+    auto slow = [&](auto const& checkpoint) {
+        if (++timed_reads == 1) {
+            return first;
+        }
+        std::this_thread::sleep_until(timed.deadline);
+        return checkpoint() ? second : NativeSetInput{};
+    };
+    if (expiring.qualify(slow, live) || timed_reads != 2 || expiring.qualify(slow, live)) {
+        return false;
+    }
+    NativeSet set(descriptor);
+    unsigned reads = 0;
+    auto broken = [&](auto const&) -> NativeSetInput {
+        if (++reads == 1) {
+            return first;
+        }
+        throw 1;
+    };
+    return !set.qualify(broken, live) && !set.qualify(broken, live) && reads == 2;
+}
+
 } // namespace
+
+char const* check_native_set()
+{
+    if (!qualifies_admitted_set()) {
+        return "native set admitted agreement";
+    }
+    if (!denies_incomplete_or_crossed_set() || !denies_late_set_failure()) {
+        return "native set input denial";
+    }
+    if (!denies_aggregate_set_exhaustion()) {
+        return "native set aggregate budget";
+    }
+    if (!cancels_set_and_consumes_job()) {
+        return "native set cancellation";
+    }
+    return nullptr;
+}
 
 char const* check_native_syntax()
 {

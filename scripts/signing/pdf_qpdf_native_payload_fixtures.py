@@ -153,6 +153,9 @@ def stage_payload_frames(destination):
         "ordered_shadowed_slot", preflight.frame, projection, wire, preflight, FrameBudget(),
     ))
 
+    warning = payload(4, b"/#00 Do\n")
+    add("set_late_warning", (warning,), ordinal=1, count=2)
+
     syntax_rows = []
     for name, streams, accepted, _ in syntax_cases():
         records = tuple((i << 16, 0, len(raw), len(decoded), 0, 0, sha256(decoded).digest())
