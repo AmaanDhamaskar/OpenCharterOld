@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T191-signing-guest-code-ui |
 | Base | milestone/M4 |
 | Depends on | T120, T166, T168, T176, T181, T189, T190 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #583 at 77de8da. Hosted run 52585241633 passed. Independent review assigned. Round 2 checks neutral restoration. Only the two synthetic post-request history fixtures adjust caching to exercise persisted pageshow.
 
 - in_review — APPROVE. Round 2 on PR #583. Round 2 approved. Explicit code verification and neutral history restoration. Two synthetic Chromium history cases use no-cache. Production retains no-store.
+
+- done — PR #583 squash-merged at 556439b. Round 2 approved. Explicit code verification and neutral history restoration. Two synthetic Chromium history cases use no-cache. Production retains no-store.
