@@ -37,6 +37,19 @@ class Clock:
         self.now += seconds
 
 
+def header_block(status, headers):
+    if not status:
+        return b""
+    fields = b"".join(
+        f"{name}: {value}\r\n".encode() for name, values in headers.items() for value in values
+    )
+    return f"HTTP/1.1 {status:03d} Synthetic\r\n".encode() + fields + b"\r\n"
+
+
+def curl_output(block, status, length, start="0.001000"):
+    return block + f"\n{status:03d} {length} {start}\n".encode()
+
+
 class ReleaseRecordTests(unittest.TestCase):
     def setUp(self):
         self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -59,7 +72,8 @@ class ReleaseRecordTests(unittest.TestCase):
         if body:
             output.write_bytes(body)
         self.clock.sleep(elapsed)
-        return code, f"{status:03d} {len(body)}\n".encode() + json.dumps(headers).encode()
+        start = "0.001000" if status else "0.000000"
+        return code, curl_output(header_block(status, headers), status, len(body), start)
 
     def denied(self, message):
         with self.assertRaises(QualificationFailure) as failure:
@@ -281,37 +295,105 @@ class ReleaseRecordTests(unittest.TestCase):
 
 
 class ReleaseRecordProcessTests(unittest.TestCase):
-    def test_fixed_transport_and_oversize_writeout_reap_the_child(self):
-        with tempfile.TemporaryDirectory() as directory:
-            work = Path(directory)
-            tool = work / "synthetic-curl"
-            tool.write_text("#!/bin/sh\nexec /usr/bin/head -c 32768 /dev/zero\n", encoding="utf-8")
-            tool.chmod(0o700)
-            commands = []
-            children = []
-            popen = subprocess.Popen
+    def setUp(self):
+        self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.tool = self.work / "synthetic-curl"
+        self.tool.touch(mode=0o700)
+        self.commands = []
+        self.children = []
+        self.replies = []
+        self.clock = Clock()
+        popen = subprocess.Popen
 
-            def launch(command, **kwargs):
-                commands.append(command)
-                child = popen(command, **kwargs)
-                children.append(child)
-                return child
+        def launch(command, **kwargs):
+            self.commands.append(command)
+            code, metadata, body = self.replies.pop(0)
+            self.tool.write_text(
+                f"#!{sys.executable}\n"
+                "from pathlib import Path\n"
+                "import sys\n"
+                f"Path(sys.argv[sys.argv.index('--output') + 1]).write_bytes({body!r})\n"
+                f"sys.stdout.buffer.write({metadata!r})\n"
+                f"raise SystemExit({code})\n",
+                encoding="utf-8",
+            )
+            child = popen(command, **kwargs)
+            self.children.append(child)
+            return child
 
-            with patch.object(native, "CURL", str(tool)), patch.object(native.subprocess, "Popen", side_effect=launch):
-                with self.assertRaises(QualificationFailure) as failure:
-                    native.download_release_record(work)
-            self.assertEqual(str(failure.exception), native.RECORD_OUTPUT)
-            self.assertEqual(len(commands), 1)
-            self.assertEqual(commands[0][:15], [
-                str(tool), "-q", "--fail", "--silent", "--http1.1", "--proto", "=https", "--noproxy", "*",
-                "--connect-timeout", "5", "--max-time", "8.000", "--max-filesize", str(native.MIB),
-            ])
-            self.assertEqual(commands[0][-1], native.RECORD)
-            self.assertNotIn("--location", commands[0])
-            self.assertNotIn("--insecure", commands[0])
-            self.assertIsNotNone(children[0].poll())
-            self.assertTrue(children[0].stdout.closed)
-            self.assertEqual(list(work.iterdir()), [tool])
+        self.enterContext(patch.object(native, "CURL", str(self.tool)))
+        self.enterContext(patch.object(native.subprocess, "Popen", side_effect=launch))
+        self.enterContext(patch.object(native, "time", self.clock))
+
+    def assert_denied(self, message):
+        with self.assertRaises(QualificationFailure) as failure:
+            native.download_release_record(self.work)
+        self.assertEqual(str(failure.exception), message)
+        self.assertEqual(len(self.commands), 1)
+        self.assertEqual(self.clock.now, 0)
+        self.assert_clean()
+
+    def assert_clean(self):
+        for child in self.children:
+            self.assertIsNotNone(child.poll())
+            self.assertTrue(child.stdout.closed)
+        self.assertEqual(list(self.work.iterdir()), [self.tool])
+
+    def test_fixed_transport_and_oversize_output_reap_the_child(self):
+        self.replies = [(0, b"\0" * (native.RECORD_OUTPUT_LIMIT + 1), b"")]
+        self.assert_denied(native.RECORD_OUTPUT)
+        command, = self.commands
+        self.assertEqual(command[:18], [
+            str(self.tool), "-q", "--fail", "--silent", "--http1.1", "--proto", "=https", "--noproxy", "*",
+            "--connect-timeout", "5", "--max-time", "8.000", "--max-filesize", str(native.MIB),
+            "--dump-header", "-", "--output",
+        ])
+        self.assertEqual(command[19:], [
+            "--write-out", "\n%{response_code} %{size_download} %{time_starttransfer}\n", native.RECORD,
+        ])
+
+    def test_rejects_round_three_sequences_before_accepting_or_retrying(self):
+        interim = b"HTTP/1.1 103 Early Hints\r\nContent-Length: 8\r\n\r\n"
+        for code, status, body in ((0, 200, b"complete"), (22, 503, b"")):
+            final = header_block(status, {"Transfer-Encoding": ["chunked"]})
+            for block in (interim + final, final.replace(b"HTTP/1.1", b"HTTP/1.0")):
+                with self.subTest(status=status, block=block):
+                    self.commands.clear()
+                    self.replies = [(code, curl_output(block, status, len(body)), body)]
+                    self.assert_denied(native.RECORD_TRANSFER)
+
+    def test_rejects_other_incomplete_or_malformed_observations(self):
+        final = header_block(503, {"Content-Length": ["0"]})
+        for label, metadata in (
+            ("informational only", curl_output(header_block(103, {}), 103, 0)),
+            ("second final", curl_output(header_block(200, {}) + final, 503, 0)),
+            ("missing final blank line", curl_output(final[:-2], 503, 0)),
+            ("partial second block", curl_output(final + b"HTTP/1.1", 503, 0)),
+            ("bare LF", curl_output(final.replace(b"\r\n", b"\n"), 503, 0)),
+            ("folded field", curl_output(final[:-2] + b"\tcontinued\r\n\r\n", 503, 0)),
+            ("space before colon", curl_output(final.replace(b"Length:", b"Length :"), 503, 0)),
+            ("control in field value", curl_output(final.replace(b": 0", b": \x00"), 503, 0)),
+            ("trailers", curl_output(final + b"X-Trailer: synthetic\r\n", 503, 0)),
+            ("mismatched status", curl_output(final, 502, 0)),
+            ("status without headers", curl_output(b"", 503, 0)),
+            ("headers without status", curl_output(final, 0, 0, "0.000000")),
+            ("first byte without a complete line", curl_output(b"", 0, 0)),
+            ("missing summary terminator", curl_output(final, 503, 0)[:-1]),
+        ):
+            with self.subTest(label=label):
+                self.commands.clear()
+                self.replies = [(28 if label == "first byte without a complete line" else 22, metadata, b"")]
+                self.assert_denied(native.RECORD_TRANSFER)
+
+    def test_accepts_single_http11_response_after_service_retry(self):
+        self.replies = [
+            (22, curl_output(header_block(503, {"Retry-After": ["2"], "Content-Length": ["0"]}), 503, 0), b""),
+            (0, curl_output(b"HTTP/1.1 200 \r\ncOnTeNt-LeNgTh:\t8 \t\r\n\r\n", 200, 8), b"complete"),
+        ]
+        self.assertEqual(native.download_release_record(self.work), b"complete")
+        self.assertEqual(len(self.commands), 2)
+        self.assertEqual(self.clock.now, 2)
+        self.assert_clean()
 
 
 class DockerClientTests(unittest.TestCase):

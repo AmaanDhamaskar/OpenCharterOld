@@ -98,15 +98,15 @@ def record_seconds_left(deadline):
 
 
 def record_attempt(work, output, limit, deadline):
-    # curl bounds the body; consume its separate write-out pipe under a smaller cap.
+    # The same bounded private pipe carries every header block and the transfer summary.
     milliseconds = min(RECORD_ATTEMPT_SECONDS * 1000, int(record_seconds_left(deadline) * 1000))
     require(milliseconds > 0, RECORD_DEADLINE)
     # Use HTTP/1.1 so HTTP/2 stream retries cannot bypass the attempt budget.
     command = [
         CURL, "-q", "--fail", "--silent", "--http1.1", "--proto", "=https", "--noproxy", "*",
         "--connect-timeout", "5", "--max-time", f"{milliseconds // 1000}.{milliseconds % 1000:03d}",
-        "--max-filesize", str(limit), "--output", output, "--write-out",
-        "%{response_code} %{size_download}\n%{header_json}\n", RECORD,
+        "--max-filesize", str(limit), "--dump-header", "-", "--output", output, "--write-out",
+        "\n%{response_code} %{size_download} %{time_starttransfer}\n", RECORD,
     ]
     env = {"PATH": "/usr/bin:/bin", "HOME": str(work), "TMPDIR": str(work), "LC_ALL": "C", "TZ": "UTC"}
     with subprocess.Popen(
@@ -139,10 +139,7 @@ def header_value(headers, name):
     if name not in headers:
         return None
     values = headers[name]
-    require(
-        isinstance(values, list) and len(values) == 1 and isinstance(values[0], str),
-        RECORD_TRANSFER,
-    )
+    require(len(values) == 1, RECORD_TRANSFER)
     return values[0]
 
 
@@ -151,18 +148,32 @@ def header_number(value):
     return int(value)
 
 
+def record_response_headers(block, status):
+    # Requiring CRLF and validating each line also rejects stacked blocks and trailers.
+    require(block.endswith(b"\r\n\r\n"), RECORD_TRANSFER)
+    status_line, *lines = block[:-4].split(b"\r\n")
+    match = re.fullmatch(rb"HTTP/1\.1 ([2-5][0-9]{2}) [\t\x20-\x7e\x80-\xff]*", status_line)
+    require(match and int(match[1]) == status, RECORD_TRANSFER)
+    headers = {}
+    for line in lines:
+        match = re.fullmatch(rb"([!#$%&'*+.^_`|~0-9A-Za-z-]+):([\t\x20-\x7e\x80-\xff]*)", line)
+        require(match, RECORD_TRANSFER)
+        name, value = match.groups()
+        headers.setdefault(name.decode("ascii").lower(), []).append(value.strip(b" \t").decode("latin-1"))
+    return headers
+
+
 def transfer_record(metadata, output, limit):
-    line, _, payload = metadata.partition(b"\n")
-    fields = re.fullmatch(rb"([0-9]{3}) ([0-9]{1,9})", line)
-    require(fields, RECORD_TRANSFER)
-    status, received = map(int, fields.groups())
-    headers = record_json(payload, RECORD_TRANSFER)
-    # curl write-out lowercases names and groups repeated fields into arrays.
-    require(
-        isinstance(headers, dict) and all(re.fullmatch(r"[!#$%&'*+.^_`|~0-9a-z-]+", name) for name in headers),
-        RECORD_TRANSFER,
-    )
-    require(status != 0 or (not headers and received == 0), RECORD_TRANSFER)
+    block, separator, summary = metadata.removesuffix(b"\n").rpartition(b"\n")
+    fields = re.fullmatch(rb"([0-9]{3}) ([0-9]{1,9}) ([0-9]{1,2}\.[0-9]{6})", summary)
+    require(separator and metadata.endswith(b"\n") and fields, RECORD_TRANSFER)
+    status, received = map(int, fields.groups()[:2])
+    if status:
+        headers = record_response_headers(block, status)
+    else:
+        # A partial first line might never reach curl's header output.
+        require(not block and received == 0 and fields[3] == b"0.000000", RECORD_TRANSFER)
+        headers = {}
     try:
         info = output.lstat()
     except FileNotFoundError:
@@ -179,9 +190,9 @@ def transfer_record(metadata, output, limit):
         encoding is None or (length is None and re.fullmatch(r"chunked", encoding, re.IGNORECASE | re.ASCII)),
         RECORD_TRANSFER,
     )
-    if 100 <= status < 200 or status == 204:
+    if status == 204:
         require(length is None and encoding is None, RECORD_TRANSFER)
-    if 100 <= status < 200 or status in (204, 304):
+    if status in (204, 304):
         require(received == 0, RECORD_TRANSFER)
     if length is not None:
         length = header_number(length)
