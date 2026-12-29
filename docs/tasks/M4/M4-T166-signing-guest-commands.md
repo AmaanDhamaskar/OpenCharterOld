@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T166-signing-guest-commands |
 | Base | milestone/M4 |
 | Depends on | T13, T88, T109, T120, T154, T155 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Finish the closed pending-command input after T154.
 
 - in_progress — Compose T154 with exact bounded body checks and per-flow cookie selection for the T155 worker.
+
+- in_review — PR #558 at 1d7f22f. Hosted run 52432664643 passed. Independent review assigned. Round 1 checks the canonical pending commands, cookie selection and T155 handoff. CMS run 52432664780 passed.
