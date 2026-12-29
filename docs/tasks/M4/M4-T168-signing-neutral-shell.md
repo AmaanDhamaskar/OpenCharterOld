@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T168-signing-neutral-shell |
 | Base | milestone/M4 |
 | Depends on | T13, T92, T109, T120, T154, T166, T167 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #563. Prove same-document restoration and abort on navigation. Suppress the body on a rejected HEAD.
 
 - changes_requested — Fix 1 assigned at 260a7e1. Test actual persisted browser restoration and abort of an in-flight request on exit, and make every rejected HEAD response bodyless.
+
+- in_review — PR #563 at 7b8f867. Hosted run 52472779519 passed. Independent review assigned. Round 2 covers persisted restoration, navigation abort and HEAD denials. CMS 52472779593 passed.
