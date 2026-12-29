@@ -4,14 +4,16 @@
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+import subprocess
 import sys
 
-from pdf_inspector_qualification import QualificationFailure
+from pdf_inspector_qualification import QualificationFailure, disable_network
+from pdf_qpdf_native_sandbox import client_command
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "apps/worker/src/signing"))
-from pdf_inspector_frame import FrameBudget, _HEADER, _ID, _PAGE, _PREFIX, _STREAM
+from pdf_inspector_frame import FrameBudget, _HEADER, _ID, _PAGE, _PREFIX, _STREAM, read_frame
 from pdf_inspector_preflight import _PdfString, _Reference, _read_preflight
-from pdf_inspector_projection import _project_preflight
+from pdf_inspector_projection import _VALUE_WORK, _Writer, _project_preflight, _write_projection
 
 PLAIN = b"q\nQ\n"
 BOX = (0, 0, 72_000_000, 72_000_000)
@@ -203,3 +205,180 @@ def stage_fixtures(destination):
         ("marked_stream", make_preflight(full=True, stream_markers=True)),
     )
     destination.write_text("\n".join(fixture(name, preflight) for name, preflight in fixtures), encoding="ascii")
+
+
+def initializer(values):
+    return "{" + ", ".join(map(str, values)) + "}"
+
+
+def cpp_octets(octets):
+    return '"' + "".join(f"\\x{byte:02x}" for byte in octets) + '"'
+
+
+def cpp_digest(digest):
+    return initializer(f"0x{byte:02x}" for byte in digest)
+
+
+def admitted_frame(control, node, work):
+    script = Path(__file__).with_name("pdf-inspector-fixtures.mjs")
+    limit = 64 * 1024  # The fixed controls each fit in a few KiB.
+    with (work / "admitted-frame").open("w+b") as output:
+        result = subprocess.run(
+            client_command([node, script, str(control)], limit), cwd=work,
+            env={"PATH": "/usr/bin:/bin", "HOME": str(work), "LC_ALL": "C"},
+            stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.DEVNULL,
+            timeout=20, preexec_fn=disable_network,
+        )
+        output.seek(0)
+        frame = output.read(limit + 1)
+    if result.returncode or not 0 < len(frame) < limit:
+        raise QualificationFailure("Synthetic admitted frame generation failed.")
+    return frame
+
+
+def decoded_fixture(frame, projection, wire, preflight, entering):
+    digest = cpp_digest(frame.source_digest)
+    body = [
+        f"FrameFixture const slot_{frame.ordinal}{{",
+        *byte_view(wire), *byte_view(projection), *byte_view(frame.source),
+        "    {",
+        f"        {frame.ordinal}, {frame.document_count}, {digest}, {frame.root},",
+        f"        {initializer(frame.objects)},",
+        f"        {initializer(map(cpp_octets, frame.names))},",
+        "        {",
+    ]
+    for stream in frame.streams:
+        role = "rgb" if stream.role else "contents"
+        fields = [
+            stream.object_number, f"StreamRole::{role}", stream.raw_length, stream.decoded_length,
+            stream.width, stream.height, cpp_digest(stream.digest),
+        ]
+        body.append(f"            {initializer(fields)},")
+    body.extend(("        },", "        {"))
+    for page in frame.pages:
+        fonts = (
+            initializer((name, object_number, f"static_cast<BaseFont>({base})"))
+            for name, object_number, base in page.fonts
+        )
+        fields = [
+            page.object_number, initializer(page.media), initializer(page.crop), initializer(page.visible),
+            page.rotation, page.pixel_width, page.pixel_height, initializer(page.contents),
+            initializer(fonts), initializer(map(initializer, page.images)),
+        ]
+        body.append(f"            {initializer(fields)},")
+    measure = _Writer()
+    _write_projection(measure, preflight, 0)
+    projection_usage = (
+        len(frame.source), len(projection), len(frame.objects), len(frame.streams),
+        sum(stream.raw_length for stream in frame.streams), _VALUE_WORK - measure.remaining,
+    )
+    body.extend((
+        "        },", f"        {initializer(frame.remaining)},", "    },",
+        f"    {initializer(a - b for a, b in zip(entering, frame.remaining, strict=True))},",
+        f"    {initializer(projection_usage)},", "};", "",
+    ))
+    return "\n".join(body)
+
+
+def frame_mutations(wire, frame, remaining):
+    names = _HEADER.size + _PREFIX.size + _ID.size * len(frame.objects)
+    streams = names + sum(2 + len(name) for name in frame.names)
+    page = streams + _STREAM.size * len(frame.streams)
+    font = page + _PAGE.size + _ID.size * len(frame.pages[0].contents)
+    image = font + 7 * len(frame.pages[0].fonts)
+    source = len(wire) - len(frame.source)
+    mutations = (
+        (0, 1, b"X"),                         # Magic.
+        (9, 1, b"\x02"),                      # Version.
+        (11, 1, b"\x01"),                     # Reserved.
+        (12, 1, b"\xff"),                     # Facts length.
+        (16, 1, b"\xff"),                     # Source length.
+        (21, 1, b"\x01"),                     # Crossed slot.
+        (23, 1, b"\x03"),                     # Count.
+        (24, 1, bytes([wire[24] ^ 1])),        # Source digest.
+        (59, 1, b"\x01"),                     # Root generation.
+        (60, 2, b"\x00\x00"),                 # No objects.
+        (66, 2, b"\x00\x00"),                 # No pages.
+        (71, 1, b"\x01"),                     # Object generation.
+        (73, 1, b"\x01"),                     # Duplicated object.
+        (names, 2, b"\x00\x00"),              # Empty name.
+        (names + 2, 1, b"\x00"),               # Zero name octet.
+        (names + 2, 1, b"\xff"),               # Unsigned name order.
+        (streams + 4, 1, b"\x02"),             # Stream role.
+        (streams + 5, 4, b"\x00" * 4),         # Missing raw data.
+        (streams + 9, 4, b"\xff" * 4),         # Excess decoded length.
+        (streams + 14, 1, b"\x02"),            # RGB dimensions / decoded length.
+        (page + 1, 1, b"\x05"),                # Page identity is a stream.
+        (page + 4, 8, b"\x7f" + b"\xff" * 7), # Coordinate range.
+        (page + 4 + 64 + 7, 1, bytes([wire[page + 75] ^ 1])),  # Exact intersection.
+        (page + 101, 1, b"\x01"),              # Rotation.
+        (page + 103, 1, bytes([wire[page + 103] ^ 1])),        # Upright pixel width.
+        (page + _PAGE.size + 1, 1, b"\x05"),   # Content references RGB.
+        (font + 6, 1, b"\x00"),                # Font enum.
+        (image + 3, 1, b"\x06"),               # Image references contents.
+        (source + 1, 1, b"X"),                 # Source changed.
+        (len(wire) - 1, 1, b""),               # Truncated source.
+        (len(wire), 0, b"\x00"),               # Trailing input.
+    )
+    rows = []
+    for offset, size, replacement in mutations:
+        mutated = wire[:offset] + replacement + wire[offset + size:]
+        result = read_frame(
+            BytesIO(mutated), expected_ordinal=0, expected_document_count=2, remaining=remaining,
+        )
+        if result != "invalid_pdf_inspector_frame":
+            raise QualificationFailure("Synthetic frame denial differed from the T99 oracle.")
+        rows.append(
+            f"    {{{offset}, {size}, std::string_view({cpp_octets(replacement)}, {len(replacement)})}},"
+        )
+    return "FramePatch const malformed[] = {\n" + "\n".join(rows) + "\n};\n"
+
+
+def crossed_frame_claims(wire, frame, remaining):
+    stream = _HEADER.size + _PREFIX.size + _ID.size * len(frame.objects)
+    claims = (
+        (57, 1, b"\x02"),       # The root points to the Pages object.
+        (stream + 1, 1, b"\x02"),  # An unused image claims a different identity.
+        (stream + 8, 1, b"\x04"),  # Its claimed raw span is a byte too long.
+    )
+    rows = []
+    for offset, size, replacement in claims:
+        result = read_frame(
+            BytesIO(wire[:offset] + replacement + wire[offset + size:]),
+            expected_ordinal=1, expected_document_count=2, remaining=remaining,
+        )
+        if isinstance(result, str):
+            raise QualificationFailure("A synthetic crossed claim did not reach the projection boundary.")
+        rows.append(
+            f"    {{{offset}, {size}, std::string_view({cpp_octets(replacement)}, {len(replacement)})}},"
+        )
+    return "FramePatch const crossed[] = {\n" + "\n".join(rows) + "\n};\n"
+
+
+def stage_admitted_frames(destination, node, work):
+    remaining = FrameBudget()
+    controls = []
+    for ordinal in range(2):
+        wire = admitted_frame(ordinal, node, work)
+        preflight = _read_preflight(
+            BytesIO(wire), expected_ordinal=ordinal, expected_document_count=2, remaining=remaining,
+        )
+        projection = _project_preflight(preflight)
+        if not isinstance(projection, bytes):
+            raise QualificationFailure("Synthetic admitted frame preflight or projection failed.")
+        frame = preflight.frame
+        controls.append(decoded_fixture(frame, projection, wire, preflight, remaining))
+        if ordinal == 0:
+            controls.append(frame_mutations(wire, frame, remaining))
+            for index, (before, after) in enumerate(zip(remaining, frame.remaining, strict=True)):
+                budget = list(remaining)
+                budget[index] = before - after - 1
+                if read_frame(
+                    BytesIO(wire), expected_ordinal=0, expected_document_count=2,
+                    remaining=FrameBudget(*budget),
+                ) != "invalid_pdf_inspector_frame":
+                    raise QualificationFailure("Synthetic frame budget denial differed from the T99 oracle.")
+        else:
+            controls.append(crossed_frame_claims(wire, frame, remaining))
+        remaining = frame.remaining
+    destination.write_text("\n".join(controls), encoding="ascii")

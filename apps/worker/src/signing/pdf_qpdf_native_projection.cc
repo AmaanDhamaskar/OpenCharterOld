@@ -76,7 +76,8 @@ class Reader
     Reader(std::string_view bytes, ProjectionScope const& scope, NativeLayout::Cancelled const& cancelled):
         bytes_(bytes),
         cancelled_(cancelled),
-        work_(std::min(max_work, scope.remaining.value_work)),
+        initial_work_(std::min(max_work, scope.remaining.value_work)),
+        work_(initial_work_),
         octets_(scope.source_size)
     {
         require(
@@ -140,6 +141,7 @@ class Reader
 
     ProjectedValue object_value() { return value(0, max_entries); }
     bool at_end() const { return bytes_.empty(); }
+    std::size_t value_work() const { return initial_work_ - work_; }
 
   private:
     ProjectedValue value(std::size_t depth, std::size_t entry_limit)
@@ -229,6 +231,7 @@ class Reader
 
     std::string_view bytes_;
     NativeLayout::Cancelled const& cancelled_;
+    std::size_t initial_work_;
     std::size_t work_;
     std::size_t octets_;
     std::size_t objects_ = 0;
@@ -456,6 +459,71 @@ class ValueAgreement
 
 } // namespace
 
+std::unique_ptr<NativeProjection> NativeProjection::read(
+    std::string_view projection,
+    ProjectionScope const& scope,
+    NativeLayout::Cancelled const& cancelled)
+{
+    require(!cancelled());
+    Reader reader(projection, scope, cancelled);
+    auto result = std::unique_ptr<NativeProjection>(new NativeProjection());
+    auto& layout = result->layout_;
+    auto count = reader.header(layout, scope);
+    result->trailer_ = reader.trailer();
+    trailer_layout(result->trailer_, layout, count);
+    layout.objects.reserve(count);
+    result->values_.reserve(count);
+
+    auto& remaining = result->remaining_;
+    remaining = scope.remaining;
+    remaining.source_bytes -= scope.source_size;
+    remaining.projection_bytes -= projection.size();
+    remaining.objects -= count;
+    auto streams = std::size_t{2048};
+    auto raw = scope.source_size;
+    for (std::size_t i = 1; i <= count; ++i) {
+        require(!cancelled());
+        auto object = number(reader.integer(4), count);
+        require(static_cast<std::size_t>(object) == i);
+        auto offset = reader.integer(4);
+        auto stream = reader.integer(1);
+        require(offset >= layout.body_offset && offset < layout.xref_offset && stream <= 1);
+        std::optional<ByteRange> payload;
+        if (stream) {
+            auto start = reader.integer(4);
+            auto length = reader.integer(4);
+            require(streams > 0 && remaining.streams > 0 && start > offset && start < layout.xref_offset);
+            require(length <= raw && length <= remaining.raw_bytes && length < layout.xref_offset - start);
+            --streams;
+            --remaining.streams;
+            raw -= length;
+            remaining.raw_bytes -= length;
+            payload = ByteRange{start, length};
+        }
+        auto value = reader.object_value();
+        layout.objects.push_back({object, 0, offset, kind(value, payload), payload});
+        result->values_.push_back(std::move(value));
+    }
+    require(reader.at_end() && !cancelled());
+    remaining.value_work -= reader.value_work();
+    return result;
+}
+
+void NativeProjection::open_native(
+    std::string source, ProjectionScope const& scope, NativeLayout::Cancelled const& cancelled)
+{
+    require(source.size() == scope.source_size);
+    check_source_digest(source, scope, cancelled);
+    native_ = NativeLayout::open_owned(
+        std::move(source), layout_,
+        {scope.ordinal, scope.document_count, scope.remaining.source_bytes, scope.remaining.value_work},
+        cancelled);
+    auto& native = *native_;
+    std::function<void()> checkpoint = [&] { native.check_clean(cancelled); };
+    ValueAgreement(native.pdf_, layout_.objects, scope.remaining.value_work, checkpoint).compare(
+        trailer_, values_);
+}
+
 std::unique_ptr<NativeProjection> NativeProjection::open(
     std::string_view source,
     std::string_view projection,
@@ -464,48 +532,8 @@ std::unique_ptr<NativeProjection> NativeProjection::open(
 {
     try {
         require(!cancelled() && source.size() == scope.source_size);
-        Reader reader(projection, scope, cancelled);
-        auto result = std::unique_ptr<NativeProjection>(new NativeProjection());
-        auto& layout = result->layout_;
-        auto count = reader.header(layout, scope);
-        result->trailer_ = reader.trailer();
-        trailer_layout(result->trailer_, layout, count);
-        layout.objects.reserve(count);
-        result->values_.reserve(count);
-        auto streams = std::min<std::size_t>(2048, scope.remaining.streams);
-        auto raw = std::min(scope.source_size, scope.remaining.raw_bytes);
-        for (std::size_t i = 1; i <= count; ++i) {
-            require(!cancelled());
-            auto object = number(reader.integer(4), count);
-            require(static_cast<std::size_t>(object) == i);
-            auto offset = reader.integer(4);
-            auto stream = reader.integer(1);
-            require(offset >= layout.body_offset && offset < layout.xref_offset && stream <= 1);
-            std::optional<ByteRange> payload;
-            if (stream) {
-                auto start = reader.integer(4);
-                auto length = reader.integer(4);
-                require(streams > 0 && start > offset && start < layout.xref_offset);
-                require(length <= raw && length < layout.xref_offset - start);
-                --streams;
-                raw -= length;
-                payload = ByteRange{start, length};
-            }
-            auto value = reader.object_value();
-            layout.objects.push_back({object, 0, offset, kind(value, payload), payload});
-            result->values_.push_back(std::move(value));
-        }
-        require(reader.at_end() && !cancelled());
-        check_source_digest(source, scope, cancelled);
-        result->native_ = NativeLayout::open(
-            source, layout,
-            {scope.ordinal, scope.document_count, scope.remaining.source_bytes, scope.remaining.value_work},
-            cancelled);
-        require(static_cast<bool>(result->native_));
-        auto& native = *result->native_;
-        std::function<void()> checkpoint = [&] { native.check_clean(cancelled); };
-        ValueAgreement(native.pdf_, layout.objects, scope.remaining.value_work, checkpoint).compare(
-            result->trailer_, result->values_);
+        auto result = read(projection, scope, cancelled);
+        result->open_native(std::string(source), scope, cancelled);
         return result;
     } catch (...) {
         return nullptr;

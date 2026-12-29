@@ -72,7 +72,12 @@ class NativeLayout
     friend class NativeProjection;
     class PrivateLog;
 
-    explicit NativeLayout(std::string_view source);
+    explicit NativeLayout(std::string source);
+    static std::unique_ptr<NativeLayout> open_owned(
+        std::string source,
+        LayoutExpectations const& expected,
+        LayoutScope const& scope,
+        Cancelled const& cancelled);
     void check_clean(Cancelled const& cancelled) const;
     void compare(LayoutExpectations const& expected, Cancelled const& cancelled);
 

@@ -1,4 +1,4 @@
-"""Qualify qpdf linkage, projection reading and layout agreement with synthetic PDFs."""
+"""Qualify qpdf linkage, layout agreement and admitted frame binding with synthetic PDFs."""
 
 import argparse
 import hashlib
@@ -20,7 +20,7 @@ from pdf_inspector_pins import ARCHITECTURES, QPDF
 from pdf_inspector_qualification import (
     CURL, MIB, READELF, QualificationFailure, check_host, interrupted, require_bounded_curl, run,
 )
-from pdf_qpdf_native_fixtures import stage_fixtures
+from pdf_qpdf_native_fixtures import stage_admitted_frames, stage_fixtures
 from pdf_qpdf_native_sandbox import SIGNALS, bind_readonly, disposable_sandbox
 from pdf_renderer_inputs import DEBIAN, QPDF_APPIMAGE, QPDF_CLI, fetch, stage_ubuntu_notices
 from pdf_renderer_qpdf import (
@@ -277,7 +277,7 @@ def digest(path):
     with path.open("rb") as source:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
-def stage_runtime(work, architecture, libraries, headers):
+def stage_runtime(work, architecture, libraries, headers, node):
     compiler = COMPILER.resolve(strict=True)
     target = f"{architecture}-linux-gnu"
     elf(compiler, architecture, work)
@@ -329,10 +329,12 @@ def stage_runtime(work, architecture, libraries, headers):
         "".join(f'    "/runtime/{name}",\n' for name in sorted(resolved)) + "};\n", encoding="ascii",
     )
     stage_fixtures(work / "native_layout_fixtures.hh")
+    stage_admitted_frames(work / "native_frame_fixtures.hh", node, work)
     objects = []
     for source in (
         SOURCE / "pdf_qpdf_native_probe.cc", SOURCE / "pdf_qpdf_native_layout_tests.cc",
         ADAPTER / "pdf_qpdf_native_layout.cc", ADAPTER / "pdf_qpdf_native_projection.cc",
+        SOURCE / "pdf_qpdf_native_frame_tests.cc", ADAPTER / "pdf_qpdf_native_frame.cc",
     ):
         deps = work / (source.stem + ".d")
         obj = work / (source.stem + ".o")
@@ -401,7 +403,7 @@ def docker_check(sandbox, role, expected, *, control=None, mount=None, library_p
     elif (code, output) != expected:
         if role == "API" and code == 1 and re.fullmatch(
             rb"Native qpdf probe failed \((?:identity|loaded objects|xref comparison|structure|"
-                rb"stream comparison|syntax|warning control|recovery control|layout agreement|unexpected error)\)\.\n", output,
+                rb"stream comparison|syntax|warning control|recovery control|layout agreement|admitted frame binding|unexpected error)\)\.\n", output,
         ):
             raise QualificationFailure(output.decode("ascii").strip())
         raise QualificationFailure(failure)
@@ -413,7 +415,10 @@ def exercise(work, runtime, executable):
     with tarfile.open(archive, "w") as image_files:
         image_files.add(runtime, arcname="runtime")
         image_files.add(executable, arcname="probe")
-    success = b"Native qpdf 12.4.4 public API and layout agreement controls passed.\n"
+    success = (
+        b"Native qpdf 12.4.4 public API and layout agreement controls passed.\n"
+        b"Native admitted frame binding and T99 parity controls passed.\n"
+    )
     with disposable_sandbox(work, archive) as sandbox:
         docker_check(sandbox, "API", (0, success))
         docker_check(sandbox, "version", (1, b"Native qpdf probe failed (identity).\n"), control="wrong-version")
@@ -445,6 +450,8 @@ def main():
         architecture, libc = check_host(args.expected_architecture)
         parent = args.work_parent.resolve(strict=True)
         require(not parent.is_relative_to(SOURCE.parents[1]), "Native scratch must be outside the repository.")
+        node = Path(os.environ.get("PDF_QPDF_FIXTURE_NODE", ""))
+        require(node.is_absolute() and node.is_file(), "Pinned Node binary is required for admitted fixtures.")
         os.umask(0o077)
         for number in SIGNALS:
             signal.signal(number, interrupted)
@@ -453,7 +460,7 @@ def main():
             source, archive, appimage = verified_release(work, architecture)
             headers = stage_headers(source, work)
             libraries = stage_bundle(archive, appimage, work, architecture)
-            runtime, executable = stage_runtime(work, architecture, libraries, headers)
+            runtime, executable = stage_runtime(work, architecture, libraries, headers, node)
             exercise(work, runtime, executable)
         print(f"Qualified the qpdf public C++ API and layout agreement on native Linux {architecture}, {libc}.")
     except QualificationFailure as error:

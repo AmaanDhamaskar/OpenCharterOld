@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "pdf_qpdf_native_frame.hh"
+
+#include <algorithm>
+#include <tuple>
+
+namespace {
+using namespace opencharter::signing;
+
+struct FrameFixture
+{
+    std::string_view wire;
+    std::string_view projection;
+    std::string_view source;
+    FrameFacts expected;
+    FrameBudget usage;
+    ProjectionBudget projection_usage;
+};
+
+struct FramePatch
+{
+    std::size_t offset;
+    std::size_t length;
+    std::string_view replacement;
+};
+
+#include "native_frame_fixtures.hh"
+
+constexpr std::size_t mib = 1024 * 1024;
+constexpr ProjectionBudget set_projection{32 * mib, 36 * mib, 30'000, 4096, 16 * mib, 200'000};
+constexpr auto frame_fields = {
+    &FrameBudget::source_bytes, &FrameBudget::pages, &FrameBudget::pixels, &FrameBudget::streams,
+    &FrameBudget::raw_bytes, &FrameBudget::decoded_bytes, &FrameBudget::image_pixels,
+    &FrameBudget::mapped_pixels, &FrameBudget::content_occurrences, &FrameBudget::content_bytes,
+    &FrameBudget::resource_bindings,
+};
+constexpr auto projection_fields = {
+    &ProjectionBudget::source_bytes, &ProjectionBudget::projection_bytes, &ProjectionBudget::objects,
+    &ProjectionBudget::streams, &ProjectionBudget::raw_bytes, &ProjectionBudget::value_work,
+};
+auto const live = [] { return false; };
+
+FrameScope scope_for(
+    FrameFixture const& fixture, FrameBudget budget = {}, ProjectionBudget projection = set_projection)
+{
+    auto const& facts = fixture.expected;
+    return {{facts.ordinal, facts.document_count, fixture.source.size(), facts.source_digest, projection}, budget};
+}
+
+bool same_stream(FrameStream const& a, FrameStream const& b)
+{
+    auto fields = [](FrameStream const& stream) {
+        return std::tie(
+            stream.object, stream.role, stream.raw_length, stream.decoded_length,
+            stream.width, stream.height, stream.digest);
+    };
+    return fields(a) == fields(b);
+}
+
+bool same_page(FramePage const& a, FramePage const& b)
+{
+    auto fields = [](FramePage const& page) {
+        return std::tie(page.object, page.media, page.crop, page.visible, page.rotation,
+                        page.pixel_width, page.pixel_height, page.contents);
+    };
+    auto same_font = [](FrameFont const& x, FrameFont const& y) {
+        return std::tie(x.name, x.object, x.base) == std::tie(y.name, y.object, y.base);
+    };
+    auto same_image = [](FrameImage const& x, FrameImage const& y) {
+        return std::tie(x.name, x.object) == std::tie(y.name, y.object);
+    };
+    return fields(a) == fields(b) &&
+        std::equal(a.fonts.begin(), a.fonts.end(), b.fonts.begin(), b.fonts.end(), same_font) &&
+        std::equal(a.images.begin(), a.images.end(), b.images.begin(), b.images.end(), same_image);
+}
+
+bool same_facts(FrameFacts const& a, FrameFacts const& b)
+{
+    auto fields = [](FrameFacts const& f) {
+        return std::tie(f.ordinal, f.document_count, f.source_digest, f.root, f.objects, f.names);
+    };
+    return fields(a) == fields(b) &&
+        std::equal(a.streams.begin(), a.streams.end(), b.streams.begin(), b.streams.end(), same_stream) &&
+        std::equal(a.pages.begin(), a.pages.end(), b.pages.begin(), b.pages.end(), same_page);
+}
+
+bool agrees_with_t99()
+{
+    FrameBudget frame_budget;
+    auto projection_budget = set_projection;
+    for (auto fixture : {&slot_0, &slot_1}) {
+        std::string wire(fixture->wire);
+        std::string projected(fixture->projection);
+        auto scope = scope_for(*fixture, frame_budget, projection_budget);
+        auto result = NativeFrame::open(wire, projected, scope, live);
+        // Both caller buffers may be released after opening the native owner.
+        wire.assign(wire.size(), '\0');
+        projected.assign(projected.size(), '\0');
+        if (!result || result->projection().source() != fixture->source ||
+            !same_facts(result->facts(), fixture->expected)) {
+            return false;
+        }
+        for (auto field : frame_fields) {
+            if (result->facts().remaining.*field != fixture->expected.remaining.*field) {
+                return false;
+            }
+        }
+        for (auto field : projection_fields) {
+            auto used = fixture->projection_usage.*field;
+            if (result->projection().remaining().*field != projection_budget.*field - used) {
+                return false;
+            }
+        }
+        frame_budget = result->facts().remaining;
+        projection_budget = result->projection().remaining();
+    }
+    return true;
+}
+
+bool denies(std::string_view wire, std::string_view projection, FrameScope const& scope)
+{
+    return !NativeFrame::open(wire, projection, scope, live);
+}
+
+std::string patched(std::string_view wire, FramePatch const& patch)
+{
+    std::string result(wire);
+    result.replace(patch.offset, patch.length, patch.replacement);
+    return result;
+}
+
+bool rejects_invalid_frames()
+{
+    auto scope = scope_for(slot_0);
+    for (auto const& patch : malformed) {
+        if (!denies(patched(slot_0.wire, patch), slot_0.projection, scope)) {
+            return false;
+        }
+    }
+    for (std::size_t size : {0, 7, 19, 67, 68}) {
+        if (!denies(slot_0.wire.substr(0, size), slot_0.projection, scope)) {
+            return false;
+        }
+    }
+    return denies(slot_0.wire, {}, scope) &&
+        denies(slot_0.wire, slot_0.projection.substr(0, slot_0.projection.size() - 1), scope) &&
+        denies(slot_0.wire, slot_1.projection, scope) &&
+        denies(slot_1.wire, slot_0.projection, scope);
+}
+
+bool rejects_conflicting_evidence()
+{
+    for (auto const& patch : crossed) {
+        if (!denies(patched(slot_1.wire, patch), slot_1.projection, scope_for(slot_1))) {
+            return false;
+        }
+    }
+    auto scope = scope_for(slot_0);
+    --scope.projection.source_size;
+    if (!denies(slot_0.wire, slot_0.projection, scope)) {
+        return false;
+    }
+    scope = scope_for(slot_0);
+    scope.projection.source_digest[0] ^= 1;
+    return denies(slot_0.wire, slot_0.projection, scope);
+}
+
+bool charges_independent_limits()
+{
+    // Exact budgets admit the fixture. Any independent one-unit shortfall
+    // must deny it, even when the corresponding other budget has headroom.
+    auto exact = scope_for(slot_0, slot_0.usage, slot_0.projection_usage);
+    auto result = NativeFrame::open(slot_0.wire, slot_0.projection, exact, live);
+    if (!result) {
+        return false;
+    }
+    for (auto field : frame_fields) {
+        if (result->facts().remaining.*field != 0) {
+            return false;
+        }
+        auto scope = scope_for(slot_0, slot_0.usage);
+        --(scope.remaining.*field);
+        if (!denies(slot_0.wire, slot_0.projection, scope)) {
+            return false;
+        }
+    }
+    for (auto field : projection_fields) {
+        if (result->projection().remaining().*field != 0) {
+            return false;
+        }
+        auto scope = scope_for(slot_0, {}, slot_0.projection_usage);
+        --(scope.projection.remaining.*field);
+        if (!denies(slot_0.wire, slot_0.projection, scope)) {
+            return false;
+        }
+    }
+    return denies(slot_1.wire, slot_1.projection,
+                  scope_for(slot_1, result->facts().remaining, result->projection().remaining()));
+}
+
+bool cancels_without_a_result()
+{
+    auto scope = scope_for(slot_0);
+    std::size_t checkpoints = 0;
+    if (!NativeFrame::open(slot_0.wire, slot_0.projection, scope, [&] {
+            ++checkpoints;
+            return false;
+        })) {
+        return false;
+    }
+    for (auto cut : {std::size_t{1}, checkpoints / 4, checkpoints / 2, checkpoints}) {
+        std::size_t calls = 0;
+        if (NativeFrame::open(slot_0.wire, slot_0.projection, scope, [&] { return ++calls >= cut; }) ||
+            calls != cut) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+bool check_native_frame()
+{
+    return agrees_with_t99() && rejects_invalid_frames() && rejects_conflicting_evidence() &&
+        charges_independent_limits() && cancels_without_a_result();
+}
