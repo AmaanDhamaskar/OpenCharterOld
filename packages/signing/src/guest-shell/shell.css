@@ -1,0 +1,131 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+:root {
+  /* The isolated document mirrors the OpenCharter roles without loading app CSS. */
+  color-scheme: light dark;
+  --surface: #fcfdff;
+  --surface-raised: #fff;
+  --surface-sunken: #edf1f6;
+  --outline: #677587;
+  --outline-subtle: #d5dce6;
+  --text: #152238;
+  --text-secondary: #3f4d63;
+  --accent: #203e75;
+  --on-accent: #fff;
+  --state-duration: 120ms;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans);
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #171e29;
+    --surface-raised: #212b39;
+    --surface-sunken: #131923;
+    --outline: #8190a8;
+    --outline-subtle: #3b4a60;
+    --text: #ecf1fa;
+    --text-secondary: #c2cede;
+    --accent: #abc8ff;
+    --on-accent: #142b52;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --state-duration: 0ms;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  display: grid;
+  min-block-size: 100vh;
+  min-block-size: 100svh;
+  margin: 0;
+  padding: clamp(1rem, 6vw, 3rem);
+  place-items: center;
+  background: var(--surface);
+  color: var(--text);
+}
+
+main {
+  inline-size: min(100%, 29rem);
+}
+
+.wordmark {
+  margin: 0 0 1rem;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+section {
+  padding: clamp(1rem, 6vw, 2.5rem);
+  border: 1px solid var(--outline-subtle);
+  border-radius: 0.625rem;
+  background: var(--surface-raised);
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 5vw, 2rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+p {
+  margin: 0.75rem 0 0;
+  color: var(--text-secondary);
+}
+
+button {
+  inline-size: 100%;
+  min-block-size: 3rem;
+  margin: 1.5rem 0 0;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--state-duration) cubic-bezier(0.2, 0, 0, 1);
+}
+
+button:enabled:hover {
+  background: color-mix(in srgb, var(--accent), var(--on-accent) 9%);
+}
+
+button:enabled:active {
+  background: color-mix(in srgb, var(--accent), var(--on-accent) 16%);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+button:disabled {
+  border-color: var(--outline-subtle);
+  background: var(--surface-sunken);
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+#status {
+  min-block-size: 3em;
+  font-size: 0.875rem;
+}
+
+@media (forced-colors: active) {
+  button:focus-visible {
+    outline-color: Highlight;
+  }
+}
