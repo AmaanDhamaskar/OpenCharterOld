@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #579 at e8d847c. Hosted run 52542265155 passed. Independent review assigned. Check exact observation and receipt linkage, late evidence and conflict handling.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #579. Keep invitation and code journal events, evidence and receipts distinct.
+
+- changes_requested — Fix 1 assigned at e8d847c. Bind each event to one dispatch and kind. Reserve evidence and receipt identities across kinds and test both orders with rollback.
