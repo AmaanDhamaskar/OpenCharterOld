@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T171-signing-qpdf-syntax |
 | Base | milestone/M4 |
 | Depends on | T60, T61, T75, T131, T164, T165, T169, T170 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Finish native syntax qualification and document coverage before release integration.
 
 - in_progress — Compare native content parsing and warnings against the established synthetic baseline on both targets.
+
+- in_review — PR #573 at 27de1c5. Hosted run 52517908222 passed. Independent review assigned. Workspace passed after a closure-proposal test retry. Inspector 52517908329 and CMS 52517908336 passed.
