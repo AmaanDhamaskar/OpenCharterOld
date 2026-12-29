@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T194-signing-verify-worker |
 | Base | milestone/M4 |
 | Depends on | T13, T35, T36, T42, T88, T110, T112, T113, T120, T155, T166, T189, T190 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #586 at 27073a3. Hosted run 52613384147 passed. Independent review assigned. Round 2 checks retry custody and rolling failure limits at finish and observation.
 
 - in_review — APPROVE. Round 2 on PR #586. Round 2 approved. Exact original receipt, independent 30-second response window and rolling T42 eligibility. T199 will exercise the PostgreSQL exchange.
+
+- done — PR #586 squash-merged at 201192b. Round 2 approved. Exact original receipt, independent 30-second response window and rolling T42 eligibility. T199 will exercise the PostgreSQL exchange.
