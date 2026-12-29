@@ -1,0 +1,42 @@
+# M4-T173 Resolve only the pending start for the credential worker
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T173-signing-start-projection |
+| Base | milestone/M4 |
+| Depends on | T87, T88, T120, T155, T156, T162, T163, T172 |
+| Requirements | SIG-2, SIG-5, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Supply the T172 worker with one live binding hint that can select the landing family and authenticate the redeem request before credential lookup.
+
+## Scope
+
+One invoker-only function migration 20261201005600 under supabase/migrations/, tests under supabase/tests/ and scripts/db/ plus docs/signing-redeem-admission.md. No new tables or grants, credential joins, effects, browser projections or deployment.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Require the independently configured company, origin, active generation and exact selector. Use one bounded read of the unassigned T156 row with fresh database time. Project exactly T172's private fields including the family, times and keyed verifiers required for T155. Require initial generations, full time bounds and a closed shape. Return a fixed denial for unavailable or expired starts. Do not lock the flow, touch any invitation or change any state.
+- [ ] Test live signer and viewer, same UUID in another company, crossed origin and generation, post-conversion, expiry and retirement. Check fixed T87 diagnostics, function metadata, tenant scoping and effective access denials. Prove a stale hint cannot replace a later locked check using the disposable T163 fixtures. Document future authenticated role restrictions and checked driver binding.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Resolve the unassigned proof hint before T162 locks the authorized scope.

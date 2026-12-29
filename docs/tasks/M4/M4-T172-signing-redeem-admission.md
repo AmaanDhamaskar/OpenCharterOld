@@ -1,0 +1,43 @@
+# M4-T172 Authenticate the exact guest start and invitation in the credential worker
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T172-signing-redeem-admission |
+| Base | milestone/M4 |
+| Depends on | T13, T87, T88, T120, T155, T156, T160, T162, T166 |
+| Requirements | SIG-2, SIG-5, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Carry one T166 redeem observation through T13 and T155 verification and the exact locked T162 admission. No authority to consume, issue or release follows from this check alone.
+
+## Scope
+
+Private Node modules and tests under packages/signing/src/guest-redemption/ and docs/signing-redeem-admission.md. Use narrow typed callbacks for the qualified flow metadata and admission commands, without a transport, database driver, SQL, role grants or live credentials. No public API, dependencies or activation.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Validate and own one closed T166 worker handoff. Require configured company, canonical origin, active generations, trusted time and exact cookie, tab, flow and redeem command forms. Use an independently loaded T156 start for this tenant and selector to determine the landing family. This lookup can read only pending flow metadata. Verify the T155 proofs against the exact start before any invitation lookup. Never infer the family from an invitation or accept it from the caller.
+- [ ] Authenticate the T13 invitation before any invitation lookup. On the signer route require exactly one authenticated purpose in the T120 set, and on the viewer route only view. Deny sealed final confirmation at this initial-only boundary. Supply only T160's authenticated fields to T162 admission and recheck all returned start facts and T155 proofs against the exact operation after waits. Reject mismatched or expired results and later key or context substitution. Keep invitation, cookie, proof and verifier material within the correct transient lane. Expose the checked private facts only to a single bounded in-transaction continuation. Abort on every failed or incomplete step. Document the remaining worker live authority checks before effects.
+- [ ] Use actual T13, T154, T155 and T166 inputs for both families. Test absence of invitation lookup on failed proof, invalid invitation, stale time, wrong role, crossed tabs, changed generation or unsupported attempt. Exercise substituted private projections, expiry equality, teardown and repeated calls. Require fixed outcomes and data-free assertions.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Check T13 and T155 on the same admitted redeem operation before any code issuance.

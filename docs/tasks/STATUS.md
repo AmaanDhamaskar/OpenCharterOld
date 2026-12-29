@@ -646,6 +646,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T169](M4/M4-T169-signing-qpdf-resources.md) | Compare every native PDF resource declaration and page binding | todo | `task/M4-T169-signing-qpdf-resources` | 0 | Check original resources before stream agreement. |
 | [M4-T170](M4/M4-T170-signing-qpdf-streams.md) | Match native content order and all stream payloads to preflight | todo | `task/M4-T170-signing-qpdf-streams` | 0 | Include every declared image and ordered contents occurrence. |
 | [M4-T171](M4/M4-T171-signing-qpdf-syntax.md) | Qualify bounded native page syntax against the independent inspector | todo | `task/M4-T171-signing-qpdf-syntax` | 0 | Finish native syntax qualification and document coverage before release integration. |
+| [M4-T172](M4/M4-T172-signing-redeem-admission.md) | Authenticate the exact guest start and invitation in the credential worker | todo | `task/M4-T172-signing-redeem-admission` | 0 | Check T13 and T155 on the same admitted redeem operation before any code issuance. |
+| [M4-T173](M4/M4-T173-signing-start-projection.md) | Resolve only the pending start for the credential worker | todo | `task/M4-T173-signing-start-projection` | 0 | Resolve the unassigned proof hint before T162 locks the authorized scope. |
 
 ## Local verification environment
 
