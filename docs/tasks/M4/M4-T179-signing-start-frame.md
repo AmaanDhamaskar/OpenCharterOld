@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 85baea3. Use dollar-quoted origin patterns and verify the same boundary in a separate rollback-only session with standard_conforming_strings off.
 
 - in_review — PR #582 at 1da5095. Hosted run 52578883727 passed. Independent review assigned. Round 3 checks PostgreSQL origin parsing and size limits under both string settings.
+
+- in_review — APPROVE. Round 3 on PR #582. Round 3 approved. Migration 05630 checks the 1,563-byte frame with both PostgreSQL string settings.
