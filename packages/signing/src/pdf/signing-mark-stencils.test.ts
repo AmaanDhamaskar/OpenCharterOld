@@ -1312,8 +1312,9 @@ describe("exact private signing mark drawing", () => {
     expect(result.read()).toBeUndefined();
     expect(callback.switched).toBe(true);
     expect(callback.reentrant).toBeUndefined();
-    const cleared = held.every(({ bytes }) => bytes.every((byte) => byte === 0));
-    expect(cleared).toBe(true);
+    for (const { bytes } of held) {
+      expect(bytes.every((byte) => byte === 0)).toBe(true);
+    }
     expect(result.read()).toBeUndefined();
 
     const { replacement } = callback;
