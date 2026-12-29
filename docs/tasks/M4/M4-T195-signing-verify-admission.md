@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T195-signing-verify-admission |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T112, T120, T155, T162, T183, T184 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Follow T184 with a committed one-use verification admission.
 
 - in_progress — Migration 05660. Match the committed T194 admission contract to the exact T184 verify transition. Preserve a path for the T196 locked prepare and T198 eligible retry without reviving a retired source.
+
+- in_review — PR #590 at 87d2ff9. Hosted run 52622602993 passed. Independent review assigned. Check the exclusive admission, separate confirmation and permanent retirement of the consumed generation.
