@@ -248,7 +248,7 @@ export function loadGuestCodeContinuationWorker(
       });
 
       let entered = false;
-      let submittingCommit: ReturnType<typeof submission> | undefined;
+      let requireCommitSubmitted: (() => void) | undefined;
       let confirmedTarget: Target | undefined;
 
       const result = await observe(
@@ -406,13 +406,14 @@ export function loadGuestCodeContinuationWorker(
                 same(finish.entry, { ...hint, current: durable.current }),
             );
             confirmedTarget = target;
-            submittingCommit = guarded(() => {
+            const commitGate = guarded(() => {
               sampleTime();
               requireEvidence(tentative);
             });
+            requireCommitSubmitted = commitGate.requireSubmitted;
             return Object.freeze({
               target,
-              beforeCommit: submittingCommit.beforeSubmit,
+              beforeCommit: commitGate.beforeSubmit,
             });
           } catch {
             discard();
@@ -422,13 +423,13 @@ export function loadGuestCodeContinuationWorker(
       );
 
       const commit = committed.parse(result);
-      submittingCommit?.requireSubmitted();
       requireEvidence(
-        submittingCommit &&
+        requireCommitSubmitted &&
           confirmedTarget &&
           same(commit.target, confirmedTarget) &&
           tentative,
       );
+      requireCommitSubmitted();
       const now = sampleTime(tentative.expiresAt);
       const releaseBy = Math.min(
         expiresAt,

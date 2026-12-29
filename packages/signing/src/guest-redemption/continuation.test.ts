@@ -40,7 +40,7 @@ function fixture(family: "signer" | "viewer" = "signer") {
     servicePrincipalId,
     loginRole,
     effectiveRole,
-  };
+  } as const;
   const credentials = loadGuestCredentials(invitationKeyVersion);
   const invitation = credentials.issueInvitation(
     {

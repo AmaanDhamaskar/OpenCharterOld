@@ -10,10 +10,10 @@ import {
   digest,
   flowId,
   generation,
-  initial,
   live,
   readCookie,
   readProof,
+  retained as retainedProof,
   time,
   id as uuid,
 } from "../guest-proofs/contracts.ts";
@@ -68,14 +68,10 @@ const current = closed({
   logout: digest,
 });
 
-const retained = closed({
-  source: initial,
-  verifier: digest,
-  resultInvitationId: uuid,
-  resultChallengeId: uuid,
-  firstResultGeneration: z.literal(2),
-  expiresAt: time,
-});
+const retained = retainedProof.refine(
+  ({ source, firstResultGeneration }) =>
+    source.stage === "redeem" && firstResultGeneration === 2,
+);
 
 const correlation = closed({
   operationId: uuid,
