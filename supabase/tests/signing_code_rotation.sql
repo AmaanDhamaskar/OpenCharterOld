@@ -36,6 +36,7 @@ begin
     'opencharter_private.check_signing_code_entry_preparation()',
     'opencharter_private.signing_code_entry_proofs_in_use(uuid,text[])',
     'opencharter_private.guard_signing_code_entry_proof_reuse()',
+    'opencharter_private.seed_signing_code_entry_current()',
     'opencharter_private.prepare_signing_code_entry_transition(uuid,text,bigint,uuid,bigint,uuid,text,text,uuid,bigint,jsonb,uuid,bigint)',
     'opencharter_private.finish_signing_code_entry_transition(uuid,text,bigint,uuid,bigint,uuid,text,text,uuid,bigint,jsonb,uuid,bigint,jsonb,jsonb)',
     'opencharter_private.retire_invalidated_signing_code_source(uuid,uuid,uuid,uuid,uuid,uuid)',

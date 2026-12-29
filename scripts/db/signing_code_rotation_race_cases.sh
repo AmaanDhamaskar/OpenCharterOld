@@ -190,6 +190,9 @@ declare
   entry record;
   projection jsonb;
   args jsonb;
+  operation uuid := gen_random_uuid();
+  locked jsonb;
+  result jsonb;
 begin
 $rotation_load
   if projection #>> '{current,context,generation}' <> '4' or projection->'retained' <> 'null'::jsonb
@@ -207,6 +210,12 @@ $rotation_load
   end;
   -- This later operation fails in its own transaction.
   begin
+    locked := pg_temp.code_rotation_prepare(args, projection, 'logout', operation, null);
+    result := pg_temp.code_rotation_finish(args, projection, 'logout', operation, null,
+      locked->'proofCheck' || '{"verified":true}'::jsonb, null);
+    if result is distinct from projection then
+      raise exception 'A retry changed the already retired source or current generation';
+    end if;
     raise exception 'Synthetic successor failed' using errcode = 'OC184';
   exception when sqlstate 'OC184' then
     null;

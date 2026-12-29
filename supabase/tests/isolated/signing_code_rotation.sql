@@ -64,8 +64,6 @@ begin
     and not exists (select 1 from public.memberships as m where (m.company_id, m.user_id) = (away, actor)),
     'rotation admin belongs only to the home tenant');
 
-  insert into opencharter_private.signing_code_entry_current (company_id, flow_id)
-  values (home, home_flow), (away, away_flow);
   perform pg_temp.assert_signing_claim((select count(*) from opencharter_private.signing_code_entry_current
     where (company_id, flow_id) in ((home, home_flow), (away, away_flow))) = 2,
     'owner controls see both assigned flows');

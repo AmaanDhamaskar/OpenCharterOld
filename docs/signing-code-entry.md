@@ -127,8 +127,10 @@ correlation under the T183 locks.
    no permission to release a provisionally prepared bundle.
 
 T162 keeps the original assignment and issuance history. The current
-overlay has one tenant-qualified row per flow. Rotation keeps the original
-binding, source deadline, correlation and immutable challenge. It updates
+overlay has one tenant-qualified row per flow, starting at assignment.
+The lookup requires that row before resolving any generation. Rotation
+keeps the original binding, source deadline, correlation and immutable
+challenge. It updates
 none of the mailbox, dispatch-attempt, metering, receipt, session or
 journal state. A prior ordinary command generation cannot be used again.
 T174 still uses the original issuance and custody if a first dispatch is
@@ -143,6 +145,7 @@ sequence. Verify the exact current T155 command under lock. Finish with
 the checked verdict and null durable payload. The finish records an
 irreversible retirement and fences any new T174 first dispatch while
 preserving the latest command bundle and the historical dispatch lookup.
+Ordinary commands retain their independent eligibility after retirement.
 Commit successor admission and retirement before doing subsequent work.
 A later failure must occur in a separate transaction so it cannot roll
 back the committed retirement. Retirement alone confers no permission to

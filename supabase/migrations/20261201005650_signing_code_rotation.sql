@@ -60,7 +60,9 @@ set search_path = pg_catalog, pg_temp
 as $$
 begin
   if (new.company_id, new.flow_id) is distinct from (old.company_id, old.flow_id)
-    or old.retired_at is not null
+    or (old.retired_at is not null and
+      (new.retired_at, new.generation, new.change_transaction_id)
+      is distinct from (old.retired_at, old.generation, old.change_transaction_id))
     or new.generation not between old.generation and old.generation + 1
     or (new.generation = old.generation and
       (new.last_continue_sequence, new.issued_at_ms, new.verify_verifier, new.resend_verifier,
@@ -157,6 +159,34 @@ create trigger signing_guest_code_flows_rotation_reuse
   for each row execute function opencharter_private.guard_signing_code_entry_proof_reuse();
 alter table opencharter_private.signing_guest_code_flows enable always trigger signing_guest_code_flows_rotation_reuse;
 
+-- Every assignment owns a current row, so an absent or RLS-hidden
+-- projection fails closed. Existing assignments are seeded before exposing
+-- the new lookup, with concurrent assignment writers excluded.
+create function opencharter_private.seed_signing_code_entry_current()
+returns trigger
+language plpgsql volatile security invoker
+set search_path = pg_catalog, pg_temp
+as $$
+begin
+  insert into opencharter_private.signing_code_entry_current (company_id, flow_id)
+  values (new.company_id, new.flow_id);
+  return null;
+end;
+$$;
+
+do $code_entry_backfill$
+begin
+  lock table opencharter_private.signing_guest_code_flows in share row exclusive mode;
+  insert into opencharter_private.signing_code_entry_current (company_id, flow_id)
+  select f.company_id, f.flow_id from opencharter_private.signing_guest_code_flows as f;
+
+  create trigger signing_guest_code_flows_rotation_seed
+    after insert on opencharter_private.signing_guest_code_flows
+    for each row execute function opencharter_private.seed_signing_code_entry_current();
+  alter table opencharter_private.signing_guest_code_flows enable always trigger signing_guest_code_flows_rotation_seed;
+end;
+$code_entry_backfill$;
+
 -- Private metadata for the original assignment. Keep the challenge's
 -- comparison verifier and the issuance worker's custody out of this read.
 create or replace function opencharter_private.read_initial_signing_code_entry(
@@ -190,8 +220,9 @@ begin
     ),
     'current', jsonb_build_object(
       'context', jsonb_build_object(
-        'stage', 'code', 'flowId', f.flow_id, 'generation', coalesce(c.generation, f.command_generation),
-        'issuedAt', coalesce(c.issued_at_ms, times.issued_at_ms), 'expiresAt', f.bundle_expires_at_ms,
+        'stage', 'code', 'flowId', f.flow_id, 'generation', c.generation,
+        'issuedAt', case c.generation when 2 then times.issued_at_ms else c.issued_at_ms end,
+        'expiresAt', f.bundle_expires_at_ms,
         'challenge', jsonb_build_object(
           'scope', jsonb_build_object(
             'companyId', v.company_id, 'envelopeId', v.envelope_id, 'reviewRevisionId', v.review_revision_id,
@@ -202,10 +233,10 @@ begin
           'challengeId', h.id, 'issuedAt', times.issued_at_ms, 'expiresAt', times.challenge_expires_at_ms
         )
       ),
-      'verify', coalesce(c.verify_verifier, f.verify_verifier),
-      'resend', coalesce(c.resend_verifier, f.resend_verifier),
-      'continue', coalesce(c.continue_verifier, f.continue_verifier),
-      'logout', coalesce(c.logout_verifier, f.logout_verifier)
+      'verify', case c.generation when 2 then f.verify_verifier else c.verify_verifier end,
+      'resend', case c.generation when 2 then f.resend_verifier else c.resend_verifier end,
+      'continue', case c.generation when 2 then f.continue_verifier else c.continue_verifier end,
+      'logout', case c.generation when 2 then f.logout_verifier else c.logout_verifier end
     ),
     'retained', case when c.retired_at is null then jsonb_build_object(
       'source', jsonb_build_object(
@@ -221,7 +252,7 @@ begin
     )
   ) into strict projection
   from opencharter_private.signing_guest_code_flows as f
-  left join opencharter_private.signing_code_entry_current as c using (company_id, flow_id)
+  join opencharter_private.signing_code_entry_current as c using (company_id, flow_id)
   join opencharter_private.signing_initial_code_work as w
     on (w.company_id, w.challenge_id, w.operation_id) = (f.company_id, f.challenge_id, f.code_operation_id)
   join opencharter_private.signing_guest_challenges as h
@@ -451,11 +482,9 @@ begin
     p_purpose, p_command, p_challenge_id, p_authority_expires_at_ms, p_hint);
   transaction_id := pg_current_xact_id();
 
-  insert into opencharter_private.signing_code_entry_current (company_id, flow_id)
-  values (p_company_id, p_flow_id) on conflict (company_id, flow_id) do nothing;
   select c.* into strict state from opencharter_private.signing_code_entry_current as c
   where (c.company_id, c.flow_id) = (p_company_id, p_flow_id);
-  if state.retired_at is not null or state.pending is not null or state.change_transaction_id = transaction_id
+  if state.pending is not null or state.change_transaction_id = transaction_id
     or state.generation is distinct from (locked #>> '{entry,current,context,generation}')::bigint
     or (p_command collate "C" = 'continue' and
       (state.generation = 4294967295 or p_sequence <= state.last_continue_sequence))
@@ -522,7 +551,7 @@ begin
 
   select c.* into strict state from opencharter_private.signing_code_entry_current as c
   where (c.company_id, c.flow_id) = (p_company_id, p_flow_id);
-  if state.retired_at is not null or state.pending is null or transaction_id is null
+  if state.pending is null or transaction_id is null
     or state.change_transaction_id = transaction_id
     or p_verdict is distinct from state.pending || '{"verified":true}'::jsonb
     or state.pending - 'checkedAt' is distinct from jsonb_build_object(
@@ -580,7 +609,9 @@ begin
     where (c.company_id, c.flow_id) = (p_company_id, p_flow_id);
   else
     update opencharter_private.signing_code_entry_current as c set
-      retired_at = clock_timestamp(), change_transaction_id = transaction_id, pending = null
+      retired_at = coalesce(c.retired_at, clock_timestamp()),
+      change_transaction_id = case when c.retired_at is null then transaction_id else c.change_transaction_id end,
+      pending = null
     where (c.company_id, c.flow_id) = (p_company_id, p_flow_id);
   end if;
 
@@ -668,15 +699,13 @@ begin
     raise check_violation;
   end if;
 
-  insert into opencharter_private.signing_code_entry_current as c (
-    company_id, flow_id, retired_at, change_transaction_id
-  ) values (p_company_id, p_flow_id, checked_at, pg_current_xact_id())
-  on conflict (company_id, flow_id) do update
-    set retired_at = excluded.retired_at, change_transaction_id = excluded.change_transaction_id
-    where c.retired_at is null and c.pending is null;
-  if not found and exists (
+  update opencharter_private.signing_code_entry_current as c set
+    retired_at = checked_at, change_transaction_id = pg_current_xact_id()
+  where (c.company_id, c.flow_id) = (p_company_id, p_flow_id)
+    and c.retired_at is null and c.pending is null;
+  if not found and not exists (
     select 1 from opencharter_private.signing_code_entry_current as c
-    where (c.company_id, c.flow_id) = (p_company_id, p_flow_id) and c.pending is not null
+    where (c.company_id, c.flow_id) = (p_company_id, p_flow_id) and c.retired_at is not null
   ) then
     raise check_violation;
   end if;
@@ -694,6 +723,7 @@ revoke all on function opencharter_private.guard_signing_code_entry_current(),
   opencharter_private.check_signing_code_entry_preparation(),
   opencharter_private.signing_code_entry_proofs_in_use(uuid, text[]),
   opencharter_private.guard_signing_code_entry_proof_reuse(),
+  opencharter_private.seed_signing_code_entry_current(),
   opencharter_private.prepare_signing_code_entry_transition(
     uuid, text, bigint, uuid, bigint, uuid, text, text, uuid, bigint, jsonb, uuid, bigint),
   opencharter_private.finish_signing_code_entry_transition(
@@ -710,9 +740,9 @@ language plpgsql volatile security invoker
 set search_path = pg_catalog, pg_temp
 as $$
 begin
-  if exists (
+  if not exists (
     select 1 from opencharter_private.signing_code_entry_current as c
-    where (c.company_id, c.flow_id) = (new.company_id, new.flow_id) and c.retired_at is not null
+    where (c.company_id, c.flow_id) = (new.company_id, new.flow_id) and c.retired_at is null
   ) then
     raise check_violation;
   end if;
