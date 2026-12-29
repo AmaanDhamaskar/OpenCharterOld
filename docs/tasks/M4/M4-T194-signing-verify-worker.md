@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #586 at bcee1b2. Hosted run 52605240106 passed. Independent review assigned. Check one comparison per admission and release only against the confirmed original receipt and projection.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #586. Denial responses can be lost on long-lived challenges and when earlier failures age out.
+
+- changes_requested — Fix 1 assigned at bcee1b2. Separate T190 reply custody from T155 rotation and check the exact T112 charge independently of the rolling T42 count.
