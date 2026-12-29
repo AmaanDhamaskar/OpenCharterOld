@@ -360,13 +360,10 @@ for (const family of ["signer", "viewer"] as const) {
           ),
         ).toBe(true);
         const cookies = await context.cookies();
-        expect(
-          cookies.length === 1 &&
-            cookies.every(
-              (cookie) =>
-                cookie.httpOnly && cookie.secure && cookie.sameSite === "Strict",
-            ),
-        ).toBe(true);
+        expect(cookies.length).toBe(1);
+        const [cookie] = cookies;
+        expect(cookie.httpOnly && cookie.secure).toBe(true);
+        expect(cookie.sameSite === "Strict").toBe(true);
       });
     });
   }
