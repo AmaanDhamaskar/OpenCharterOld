@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T164-signing-qpdf-frame |
 | Base | milestone/M4 |
 | Depends on | T94, T99, T131, T138, T139, T146, T149, T157, T158 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #556. Test exact source identity with a syntactically valid change.
 
 - changes_requested — Fix 1 assigned at 99d9644. Require both readers to deny a changed binary comment with the original digest. Prove the alternate synthetic input is otherwise valid.
+
+- in_review — PR #556 at 6ffbf62. Hosted run 52433119424 passed. Independent review assigned. Round 2 checks the alternate input with unchanged PDF layout. Inspector 52433119337 and CMS 52433119362 passed.
