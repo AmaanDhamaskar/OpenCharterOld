@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T165-signing-qpdf-pages |
 | Base | milestone/M4 |
 | Depends on | T48, T75, T94, T99, T131, T146, T149, T157, T158, T164 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #559. Add a passing fixture inheriting both crop and rotation.
 
 - changes_requested — Fix 1 assigned at fcde556. Prove inherited fractional CropBox and nonzero Rotate, dimensions and ancestor handles.
+
+- in_review — PR #559 at 49358f2. Hosted run 52450426389 passed. Independent review assigned. Round 2 checks inherited fractional crop and rotation. Inspector 52450426388 and CMS 52450426416 passed.
