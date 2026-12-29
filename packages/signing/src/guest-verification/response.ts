@@ -7,8 +7,10 @@ import { time } from "../guest-browser/contracts.ts";
 import { bindingWindow } from "../guest-proofs/contracts.ts";
 import { custodyWindow, observeAbort } from "../guest-redemption/contracts.ts";
 import {
+  operationConfirmation,
   operationPin,
   verificationReply,
+  verificationResultDigest,
   verifyHandoff,
   type VerifyWorker,
 } from "./contracts.ts";
@@ -119,6 +121,10 @@ export async function respondToGuestVerification(
   usedHandoffs.add(input);
 
   const watch = watchRequest(trustedNow, requestExpiresAt, signal);
+  let pinnedOperation: string | undefined;
+  let confirmedResult:
+    | Pick<z.output<typeof operationConfirmation>, "outcome" | "resultDigest">
+    | undefined;
   try {
     let handoff: z.output<typeof verifyHandoff> | undefined =
       verifyHandoff.parse(input);
@@ -126,23 +132,55 @@ export async function respondToGuestVerification(
     const { origin, flowId, challengeId } = handoff.request;
     const pendingProofs = [handoff.request.tab, handoff.request.proof];
     const requestId = randomUUID();
-    let pinnedTarget: string | undefined;
+
+    function matchesRequest(candidate: {
+      requestId: string;
+      origin: string;
+      flowId: string;
+    }) {
+      return (
+        candidate.requestId === requestId &&
+        candidate.origin === origin &&
+        candidate.flowId === flowId
+      );
+    }
+
+    function rejectExchange(): never {
+      watch.dispose();
+      throw new Error("Guest verification unavailable.");
+    }
 
     function pin(candidate: unknown) {
       const parsed = operationPin.safeParse(candidate);
       if (
-        pinnedTarget !== undefined ||
+        pinnedOperation !== undefined ||
         !parsed.success ||
-        parsed.data.requestId !== requestId ||
-        parsed.data.origin !== origin ||
-        parsed.data.flowId !== flowId ||
+        !matchesRequest(parsed.data) ||
         parsed.data.target.challengeId !== challengeId
       ) {
-        watch.dispose();
-        throw new Error("Guest verification unavailable.");
+        rejectExchange();
       }
-      watch.requireLive(parsed.data.expiresAt);
-      pinnedTarget = JSON.stringify(parsed.data.target);
+      const { target, transaction, expiresAt } = parsed.data;
+      watch.requireLive(expiresAt);
+      pinnedOperation = JSON.stringify([target, transaction]);
+    }
+
+    function confirm(candidate: unknown) {
+      const parsed = operationConfirmation.safeParse(candidate);
+      if (
+        pinnedOperation === undefined ||
+        confirmedResult !== undefined ||
+        !parsed.success ||
+        !matchesRequest(parsed.data)
+      ) {
+        rejectExchange();
+      }
+      const { target, transaction, outcome, resultDigest } = parsed.data;
+      if (JSON.stringify([target, transaction]) !== pinnedOperation) {
+        rejectExchange();
+      }
+      watch.requireLive();
+      confirmedResult = { outcome, resultDigest };
     }
 
     watch.requireLive();
@@ -154,6 +192,7 @@ export async function respondToGuestVerification(
       }),
       Object.freeze({
         pin,
+        confirm,
         requireLive: watch.requireLive,
         signal: watch.signal,
       }),
@@ -163,19 +202,17 @@ export async function respondToGuestVerification(
     const reply = verificationReply.parse(
       await observeAbort(work, watch.signal),
     );
-    const now = watch.requireLive();
-    const { confirmation, result } = reply;
+    const { result } = reply;
     if (
-      pinnedTarget === undefined ||
-      reply.requestId !== requestId ||
-      reply.origin !== origin ||
-      reply.flowId !== flowId ||
-      JSON.stringify(confirmation.target) !== pinnedTarget ||
-      confirmation.outcome !== result.outcome
+      confirmedResult === undefined ||
+      !matchesRequest(reply) ||
+      confirmedResult.outcome !== result.outcome ||
+      confirmedResult.resultDigest !== verificationResultDigest(result)
     ) {
       return unavailable();
     }
 
+    const now = watch.requireLive();
     if (result.outcome === "metered_denial") {
       const { tab, expiresAt } = result.codeEntry;
       if (
@@ -218,6 +255,8 @@ export async function respondToGuestVerification(
   } catch {
     return unavailable();
   } finally {
+    pinnedOperation = undefined;
+    confirmedResult = undefined;
     watch.dispose();
   }
 }

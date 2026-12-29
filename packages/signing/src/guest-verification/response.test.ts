@@ -6,7 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadGuestBrowserBoundary } from "../guest-browser/request-admission.ts";
 import { loadGuestCredentials } from "../guest-credentials.ts";
 import { loadGuestProofs } from "../guest-proofs/worker.ts";
-import type { VerifyWorker } from "./contracts.ts";
+import {
+  verificationResultDigest,
+  type VerificationResult,
+  type VerifyWorker,
+} from "./contracts.ts";
 import { respondToGuestVerification } from "./response.ts";
 
 const authority = "guest.example.test:8443";
@@ -102,9 +106,18 @@ function fixture() {
     loginRole: "signing_guest",
   };
 
-  function success(request: Parameters<VerifyWorker>[0]) {
+  const transaction = {
+    backendPid: 1234,
+    xid: "4294967312",
+    loginRole: target.loginRole,
+  };
+
+  function success(
+    request: Parameters<VerifyWorker>[0],
+    sessionExpiresAt = expiresAt,
+  ) {
     const { credential, sessionId, verifier } = credentials.issueSession(
-      { scope, challengeId, expiresAt },
+      { scope, challengeId, expiresAt: sessionExpiresAt },
       verifiedAt,
     );
     const slot = {
@@ -114,7 +127,12 @@ function fixture() {
       operationId,
       credentialKeyVersion: 1,
     };
-    const session = { id: sessionId, keyVersion: 1, expiresAt, verifier };
+    const session = {
+      id: sessionId,
+      keyVersion: 1,
+      expiresAt: sessionExpiresAt,
+      verifier,
+    };
     const prepared = verified.prepare(
       {
         binding,
@@ -134,11 +152,12 @@ function fixture() {
     );
     if (!prepared) throw new Error("Synthetic session preparation failed.");
 
+    const committedSession = { ...session };
     const tab = prepared.takeTransient(
       { ...prepared.durable },
       {
         slot,
-        session,
+        session: committedSession,
         authorityExpiresAt,
         generation: source.generation + 1,
         verifiedAt,
@@ -150,14 +169,23 @@ function fixture() {
       },
       replyAt,
     );
-    if (!tab) throw new Error("Synthetic committed projection failed.");
+    if (
+      !tab ||
+      !credentials.verifySession(
+        credential,
+        { scope, challengeId, expiresAt: committedSession.expiresAt },
+        committedSession.verifier,
+        replyAt,
+      )
+    ) {
+      throw new Error("Synthetic committed projection failed.");
+    }
     return {
       ...correlate(request),
-      confirmation: confirmation("session_created"),
       result: {
-        outcome: "session_created",
-        expiresAt,
-        sessionId,
+        outcome: "session_created" as const,
+        expiresAt: committedSession.expiresAt,
+        sessionId: committedSession.id,
         cookie: credential,
         tab,
       },
@@ -169,16 +197,22 @@ function fixture() {
   }
 
   function pin(request: Parameters<VerifyWorker>[0], expiresAt = deadline) {
-    return { ...correlate(request), target, expiresAt };
+    return { ...correlate(request), target, transaction, expiresAt };
   }
 
-  function confirmation(outcome: string) {
+  function confirmation(
+    reply: ReturnType<typeof correlate> & { result: VerificationResult },
+  ) {
+    const { result, ...correlation } = reply;
     return {
+      ...correlation,
       source: "original",
       commandTag: "COMMIT",
       readyStatus: "I",
       target,
-      outcome,
+      transaction,
+      outcome: result.outcome,
+      resultDigest: verificationResultDigest(result),
     };
   }
 
@@ -259,6 +293,7 @@ describe("guest verification reply", () => {
         expect(request.request.cookie === f.start.cookie).toBe(true);
         exchange.pin(f.pin(request));
         expected = f.success(request);
+        exchange.confirm(f.confirmation(expected));
         return expected;
       },
     );
@@ -282,7 +317,10 @@ describe("guest verification reply", () => {
     const body = await response.text();
     expect(body === JSON.stringify(result.tab)).toBe(true);
     expect(body.includes(result.cookie)).toBe(false);
-    expect(body.includes(expected.confirmation.target.operationId)).toBe(false);
+    const confirmation = f.confirmation(expected);
+    expect(body.includes(confirmation.target.operationId)).toBe(false);
+    expect(body.includes(confirmation.transaction.xid)).toBe(false);
+    expect(body.includes(confirmation.resultDigest)).toBe(false);
     expect(workerSignal?.aborted).toBe(true);
   });
 
@@ -300,15 +338,16 @@ describe("guest verification reply", () => {
       f.options,
       async (request, exchange) => {
         exchange.pin(f.pin(request));
-        return {
+        const reply = {
           ...f.correlate(request),
-          confirmation: f.confirmation("metered_denial"),
           result: {
-            outcome: "metered_denial",
-            eligible: true,
+            outcome: "metered_denial" as const,
+            eligible: true as const,
             codeEntry: { tab: rotated.tab, expiresAt: deadline },
           },
         };
+        exchange.confirm(f.confirmation(reply));
+        return reply;
       },
     );
     expectPrivacy(response);
@@ -327,15 +366,21 @@ describe("guest verification reply", () => {
     "wrong operation",
     "wrong challenge",
     "crossed login",
+    "crossed backend",
+    "crossed transaction",
     "crossed session",
+    "paired session swap",
+    "changed session expiry",
     "historical",
     "lost readiness",
     "rollback",
     "conflicting outcome",
     "duplicate reply",
     "duplicate pin",
+    "duplicate confirmation",
     "extra private field",
     "no pin",
+    "no confirmation",
     "subsecond cookie",
     "late reply",
     "backward clock",
@@ -349,7 +394,63 @@ describe("guest verification reply", () => {
         const pin = f.pin(request);
         if (fault !== "no pin") exchange.pin(pin);
         if (fault === "duplicate pin") exchange.pin(pin);
-        const reply = f.success(request);
+        const reply = f.success(
+          request,
+          fault === "subsecond cookie" ? replyAt + 999 : expiresAt,
+        );
+        const confirmation = f.confirmation(reply);
+
+        switch (fault) {
+          case "wrong operation":
+            exchange.confirm({
+              ...confirmation,
+              target: { ...pin.target, operationId: randomUUID() },
+            });
+            return reply;
+          case "wrong challenge":
+            exchange.confirm({
+              ...confirmation,
+              target: { ...pin.target, challengeId: randomUUID() },
+            });
+            return reply;
+          case "crossed login":
+            exchange.confirm({
+              ...confirmation,
+              target: { ...pin.target, loginRole: "other_guest" },
+            });
+            return reply;
+          case "crossed backend":
+            exchange.confirm({
+              ...confirmation,
+              transaction: {
+                ...confirmation.transaction,
+                backendPid: confirmation.transaction.backendPid + 1,
+              },
+            });
+            return reply;
+          case "crossed transaction":
+            exchange.confirm({
+              ...confirmation,
+              transaction: { ...confirmation.transaction, xid: "4294967313" },
+            });
+            return reply;
+          case "historical":
+            exchange.confirm({ ...confirmation, source: "recovery" });
+            return reply;
+          case "lost readiness":
+            exchange.confirm({ ...confirmation, readyStatus: null });
+            return reply;
+          case "rollback":
+            exchange.confirm({ ...confirmation, commandTag: "ROLLBACK" });
+            return reply;
+          case "conflicting outcome":
+            exchange.confirm({ ...confirmation, outcome: "metered_denial" });
+            return reply;
+          case "no confirmation":
+            return reply;
+        }
+
+        exchange.confirm(confirmation);
         switch (fault) {
           case "wrong request":
             return { ...reply, requestId: randomUUID() };
@@ -357,63 +458,29 @@ describe("guest verification reply", () => {
             return { ...reply, origin: "https://other.example.test" };
           case "wrong flow":
             return { ...reply, flowId: randomUUID() };
-          case "wrong operation":
-            return {
-              ...reply,
-              confirmation: {
-                ...reply.confirmation,
-                target: { ...pin.target, operationId: randomUUID() },
-              },
-            };
-          case "wrong challenge":
-            return {
-              ...reply,
-              confirmation: {
-                ...reply.confirmation,
-                target: { ...pin.target, challengeId: randomUUID() },
-              },
-            };
-          case "crossed login":
-            return {
-              ...reply,
-              confirmation: {
-                ...reply.confirmation,
-                target: { ...pin.target, loginRole: "other_guest" },
-              },
-            };
           case "crossed session":
             return {
               ...reply,
               result: { ...reply.result, sessionId: randomUUID() },
             };
-          case "historical":
+          case "paired session swap": {
+            const { cookie, sessionId } = f.success(request).result;
+            return { ...reply, result: { ...reply.result, cookie, sessionId } };
+          }
+          case "changed session expiry":
             return {
               ...reply,
-              confirmation: { ...reply.confirmation, source: "recovery" },
+              result: { ...reply.result, expiresAt: expiresAt - 1_000 },
             };
-          case "lost readiness":
-            return {
-              ...reply,
-              confirmation: { ...reply.confirmation, readyStatus: null },
-            };
-          case "rollback":
-            return {
-              ...reply,
-              confirmation: { ...reply.confirmation, commandTag: "ROLLBACK" },
-            };
-          case "conflicting outcome":
-            return { ...reply, confirmation: f.confirmation("metered_denial") };
+          case "duplicate confirmation":
+            exchange.confirm(confirmation);
+            break;
           case "duplicate reply":
             return [reply, reply];
           case "extra private field":
             return {
               ...reply,
               result: { ...reply.result, diagnostic: "synthetic" },
-            };
-          case "subsecond cookie":
-            return {
-              ...reply,
-              result: { ...reply.result, expiresAt: replyAt + 999 },
             };
           case "late reply":
             f.setNow(deadline);
@@ -431,46 +498,66 @@ describe("guest verification reply", () => {
     await expectUnavailable(response);
   });
 
-  it.each(["exhausted", "other challenge", "stale proofs", "expired bundle"])(
-    "does not release a denial bundle for %s",
-    async (fault) => {
-      const f = fixture();
-      const rotated = f.proofs.issueCodeEntry(
-        f.start.durable.binding,
-        f.codeEntry.durable.current,
-        f.challenge,
-        f.authorityExpiresAt,
-        verifiedAt,
-      );
-      const response = await respondToGuestVerification(
-        f.handoff,
-        f.options,
-        async (request, exchange) => {
-          exchange.pin(f.pin(request));
-          const tab = {
-            ...(fault === "stale proofs" ? f.codeEntry.tab : rotated.tab),
-            challengeId:
-              fault === "other challenge"
-                ? randomUUID()
-                : f.challenge.challengeId,
-          };
-          return {
-            ...f.correlate(request),
-            confirmation: f.confirmation("metered_denial"),
-            result: {
-              outcome: "metered_denial",
-              eligible: fault !== "exhausted",
-              codeEntry: {
-                tab,
-                expiresAt: fault === "expired bundle" ? replyAt : deadline,
-              },
+  it.each([
+    "exhausted",
+    "other challenge",
+    "stale proofs",
+    "mixed generation",
+    "expired bundle",
+  ])("does not release a denial bundle for %s", async (fault) => {
+    const f = fixture();
+    const rotated = f.proofs.issueCodeEntry(
+      f.start.durable.binding,
+      f.codeEntry.durable.current,
+      f.challenge,
+      f.authorityExpiresAt,
+      verifiedAt,
+    );
+    const response = await respondToGuestVerification(
+      f.handoff,
+      f.options,
+      async (request, exchange) => {
+        exchange.pin(f.pin(request));
+        const reply = {
+          ...f.correlate(request),
+          result: {
+            outcome: "metered_denial" as const,
+            eligible: true as const,
+            codeEntry: {
+              tab: rotated.tab,
+              expiresAt: fault === "expired bundle" ? replyAt : deadline,
             },
-          };
-        },
-      );
-      await expectUnavailable(response);
-    },
-  );
+          },
+        };
+        exchange.confirm(f.confirmation(reply));
+        const tab = {
+          ...rotated.tab,
+          challengeId:
+            fault === "other challenge"
+              ? randomUUID()
+              : f.challenge.challengeId,
+          commands:
+            fault === "mixed generation"
+              ? {
+                  ...rotated.tab.commands,
+                  logout: f.codeEntry.tab.commands.logout,
+                }
+              : fault === "stale proofs"
+                ? f.codeEntry.tab.commands
+                : rotated.tab.commands,
+        };
+        return {
+          ...reply,
+          result: {
+            ...reply.result,
+            eligible: fault !== "exhausted",
+            codeEntry: { ...reply.result.codeEntry, tab },
+          },
+        };
+      },
+    );
+    await expectUnavailable(response);
+  });
 
   it("skips dispatch after cancellation or expiry", async () => {
     const f = fixture();
