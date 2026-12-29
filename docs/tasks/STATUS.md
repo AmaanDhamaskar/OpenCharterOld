@@ -650,6 +650,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T173](M4/M4-T173-signing-start-projection.md) | Resolve only the pending start for the credential worker | todo | `task/M4-T173-signing-start-projection` | 0 | Resolve the unassigned proof hint before T162 locks the authorized scope. |
 | [M4-T174](M4/M4-T174-signing-code-dispatch.md) | Fence the first guest code dispatch after confirmed issuance | todo | `task/M4-T174-signing-code-dispatch` | 0 | Require a committed issuance and one live original custody owner before the code dispatch marker. |
 | [M4-T175](M4/M4-T175-signing-code-settlement.md) | Journal first code relay outcomes against the exact dispatch | todo | `task/M4-T175-signing-code-settlement` | 0 | Record relay evidence separately from mailbox verification. |
+| [M4-T176](M4/M4-T176-signing-redeem-issuance.md) | Issue one code in the worker and release only committed tab proofs | todo | `task/M4-T176-signing-redeem-issuance` | 0 | Carry the checked redemption through one confirmed issuance and private reply. |
+| [M4-T177](M4/M4-T177-signing-redeem-integration.md) | Exercise the first code worker against isolated PostgreSQL | todo | `task/M4-T177-signing-redeem-integration` | 0 | Verify worker and real PostgreSQL projections together before any guest deployment. |
 
 ## Local verification environment
 
