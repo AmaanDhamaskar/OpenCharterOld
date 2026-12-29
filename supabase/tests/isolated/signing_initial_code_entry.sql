@@ -117,10 +117,8 @@ begin
     flow := pg_temp.redemption_start(tenant, case fixture.name when 'signing' then 'signer' else 'viewer' end,
       case fixture.name when 'signing' then 183 else 184 end,
       floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
-    a := pg_temp.first_code_input(tenant, rpad('t183entry-' || fixture.name, 43, 'A'), flow);
-    if fixture.name = 'signing' then
-      a := a || jsonb_build_object('custodyExpiry', clock_timestamp() + interval '6 seconds');
-    end if;
+    a := pg_temp.first_code_input(tenant, rpad('t183entry-' || fixture.name, 43, 'A'), flow)
+      || jsonb_build_object('custodyExpiry', clock_timestamp() + interval '6 seconds');
     select s.* into strict pending from opencharter_private.signing_guest_starts as s
     where (s.company_id, s.flow_id) = (tenant, flow);
 
@@ -294,4 +292,87 @@ begin
     '23514', 'a superseded invitation is ineligible even for logout', invalid);
 end;
 $code_entry_dispositions$;
+rollback;
+
+begin;
+do $code_entry_expiry$
+declare
+  f record;
+  a jsonb;
+  tenant uuid;
+  operation uuid;
+  challenge uuid;
+  challenge_deadline timestamptz;
+  expiry_ms bigint;
+  authority_ms bigint;
+  hint jsonb;
+  snapshot jsonb;
+  command text;
+  result jsonb;
+  invalid constant text := 'Invalid signing initial code entry';
+begin
+  select * into strict f from pg_temp.code_entry_fixture where name = 'viewer';
+  a := f.args;
+  tenant := (a->>'company')::uuid;
+  operation := (a->>'operation')::uuid;
+  challenge := (a->>'challenge')::uuid;
+  select date_trunc('milliseconds',
+    greatest(w.dispatch_deadline + interval '1 millisecond', clock_timestamp() + interval '2 seconds'))
+  into strict challenge_deadline
+  from opencharter_private.signing_initial_code_work as w
+  where (w.company_id, w.operation_id, w.challenge_id) = (tenant, operation, challenge);
+  expiry_ms := (extract(epoch from challenge_deadline) * 1000)::bigint;
+  authority_ms := floor(extract(epoch from clock_timestamp() + interval '30 seconds') * 1000)::bigint;
+  a := a || jsonb_build_object('liveUntil', authority_ms);
+
+  -- Shorten the committed synthetic challenge and its retained source together.
+  -- Restore both guards before testing and roll back the fixture changes.
+  alter table opencharter_private.signing_guest_challenges disable trigger signing_guest_challenges_guard;
+  update opencharter_private.signing_guest_challenges as h set expires_at = challenge_deadline
+  where (h.company_id, h.initial_code_operation_id, h.id) = (tenant, operation, challenge)
+    and h.expires_at > challenge_deadline
+    and h.failed_attempts = 0 and h.consumed_at is null and h.revoked_at is null;
+  perform pg_temp.assert_signing_claim(found, 'an open unused challenge has its own earlier deadline');
+  alter table opencharter_private.signing_guest_challenges enable trigger signing_guest_challenges_guard;
+
+  alter table opencharter_private.signing_guest_code_flows disable trigger signing_guest_code_flows_keep_history;
+  update opencharter_private.signing_guest_code_flows as c set source_expires_at_ms = expiry_ms
+  where (c.company_id, c.flow_id, c.code_operation_id, c.challenge_id) =
+    (tenant, (a->>'flow')::uuid, operation, challenge);
+  perform pg_temp.assert_signing_claim(found, 'the original flow retains the exact challenge deadline');
+  alter table opencharter_private.signing_guest_code_flows enable always trigger signing_guest_code_flows_keep_history;
+
+  hint := pg_temp.code_entry_read(a);
+  snapshot := pg_temp.code_entry_snapshot(a);
+  perform pg_temp.assert_signing_claim(expiry_ms < authority_ms
+    and authority_ms < least((hint #>> '{current,context,expiresAt}')::bigint,
+      (hint #>> '{current,context,challenge,invitationExpiresAt}')::bigint)
+    and (hint #>> '{current,context,challenge,expiresAt}')::bigint = expiry_ms
+    and (hint #>> '{retained,expiresAt}')::bigint = expiry_ms,
+    'the challenge expires before the invitation, code flow and worker authority');
+
+  foreach command in array array['verify', 'continue'] loop
+    result := pg_temp.code_entry_lock(a, hint, command);
+    perform pg_temp.assert_signing_claim(result->'eligibleUntil' = to_jsonb(expiry_ms)
+      and (result->>'checkedAt')::bigint < expiry_ms, command || ' resolves before challenge expiry');
+  end loop;
+  perform pg_sleep_until(challenge_deadline);
+  foreach command in array array['verify', 'continue'] loop
+    perform pg_temp.deny_signing_claim(format('select pg_temp.code_entry_lock(%L, %L, %L)', a, hint, command),
+      '23514', command || ' denies an expired challenge with fixed diagnostics', invalid);
+  end loop;
+  foreach command in array array['resend', 'logout'] loop
+    result := pg_temp.code_entry_lock(a, hint, command);
+    perform pg_temp.assert_signing_claim(result = jsonb_build_object(
+      'entry', hint, 'checkedAt', result->'checkedAt', 'eligibleUntil', authority_ms,
+      'live', jsonb_build_object('expiresAt', authority_ms,
+        'challenge', jsonb_build_object('id', challenge, 'state', 'pending'))
+    ) and (result->>'checkedAt')::bigint >= expiry_ms
+      and (result->>'checkedAt')::bigint < authority_ms,
+      command || ' resolves the same expired challenge under live authority');
+  end loop;
+  perform pg_temp.assert_signing_claim(pg_temp.code_entry_snapshot(a) = snapshot,
+    'expired challenge checks preserve mail, metering and credential state');
+end;
+$code_entry_expiry$;
 rollback;
