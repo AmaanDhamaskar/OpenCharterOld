@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T162-signing-code-flow |
 | Base | milestone/M4 |
 | Depends on | T35, T87, T88, T120, T155, T156, T160, T161 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Preserve a single tab binding and retained source proof on assignment.
 
 - in_progress — Move the exact T156 start to a single assigned T155 code-entry flow for T161. Keep all worker grants closed.
+
+- in_review — PR #557 at 226b44e. Hosted run 52432337788 passed. Independent review assigned. Round 1 checks conversion, verifier uniqueness, exact issuance and retained proof expiry.
