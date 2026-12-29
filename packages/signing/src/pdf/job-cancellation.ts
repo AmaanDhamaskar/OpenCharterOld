@@ -13,6 +13,7 @@ type DrawingCancellation = Readonly<{
   isRevoked: () => boolean;
   claim: (cleanup: () => void) => boolean;
   revoke: () => void;
+  complete: (requireCurrent: () => void) => boolean;
 }>;
 
 const drawingJobs = new WeakMap<object, DrawingCancellation>();
@@ -23,14 +24,20 @@ export function createPdfDrawingCancellation() {
   const work = new AbortController();
   const renderer = new AbortController();
   const { signal } = controller;
-  let revoked = false;
+  let ended = false;
+  let claimed = false;
   let cleanup: (() => void) | undefined;
 
-  function revoke() {
-    if (revoked) return;
-    revoked = true;
-    cleanup?.();
+  function clearOwned() {
+    const clear = cleanup;
     cleanup = undefined;
+    clear?.();
+  }
+
+  function revoke() {
+    if (ended) return;
+    ended = true;
+    clearOwned();
     abort.call(work);
     abort.call(renderer);
     try {
@@ -40,19 +47,32 @@ export function createPdfDrawingCancellation() {
     }
   }
 
+  function complete(requireCurrent: () => void) {
+    if (ended) return false;
+    clearOwned();
+    // Review validation can revoke the job. All owned cleanup precedes
+    // this check and the terminal transition dispatches no abort events.
+    requireCurrent();
+    if (ended) return false;
+    ended = true;
+    return true;
+  }
+
   drawingJobs.set(
     signal,
     Object.freeze({
       signal,
       workSignal: work.signal,
       renderSignal: renderer.signal,
-      isRevoked: () => revoked,
+      isRevoked: () => ended,
       claim(clear: () => void) {
-        if (revoked || cleanup) return false;
+        if (ended || claimed) return false;
+        claimed = true;
         cleanup = clear;
         return true;
       },
       revoke,
+      complete,
     }),
   );
   return Object.freeze({ signal, revoke });

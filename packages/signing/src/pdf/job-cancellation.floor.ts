@@ -66,6 +66,54 @@ test("reads the platform abort slot only for unowned signals", () => {
   assert.equal(isPdfJobAborted(unowned.signal), true);
 });
 
+test("checks current authority after silent cleanup", () => {
+  const owner = createPdfDrawingCancellation();
+  const job = readPdfDrawingCancellation(owner.signal);
+  assert(job);
+  const held = Uint8Array.of(255);
+  const unexpected = () => assert.fail("Job reused");
+  let cleanups = 0;
+  let events = 0;
+  for (const signal of [owner.signal, job.workSignal, job.renderSignal]) {
+    signal.addEventListener("abort", () => events++);
+  }
+  const claimed = job.claim(() => {
+    cleanups++;
+    held.fill(0);
+  });
+  assert.equal(claimed, true);
+
+  const completed = job.complete(() => {
+    assert.equal(held[0], 0);
+    assert.equal(isPdfJobAborted(owner.signal), false);
+    assert.equal(job.claim(unexpected), false);
+  });
+  assert.equal(completed, true);
+  assert.equal(isPdfJobAborted(owner.signal), true);
+  assert.equal(job.claim(unexpected), false);
+  assert.equal(job.complete(unexpected), false);
+  owner.revoke();
+  assert.equal(cleanups, 1);
+  assert.equal(events, 0);
+});
+
+test("still revokes if the final check cancels the job", () => {
+  const owner = createPdfDrawingCancellation();
+  const job = readPdfDrawingCancellation(owner.signal);
+  assert(job);
+  let cleanups = 0;
+  const claimed = job.claim(() => {
+    cleanups++;
+  });
+  assert.equal(claimed, true);
+
+  assert.equal(job.complete(owner.revoke), false);
+  assert.equal(owner.signal.aborted, true);
+  assert.equal(job.workSignal.aborted, true);
+  assert.equal(job.renderSignal.aborted, true);
+  assert.equal(cleanups, 1);
+});
+
 for (const fault of ["stopped propagation", "throwing dispatch"]) {
   test(`invalidates and cleans owned bytes before ${fault}`, () => {
     const owner = createPdfDrawingCancellation();

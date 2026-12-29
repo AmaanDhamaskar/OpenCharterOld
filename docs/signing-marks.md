@@ -308,15 +308,15 @@ A page without marks has an empty mask list and empty operation string.
 Use the page-local resource names and preserve the normalized background.
 
 Call the owner's `revoke()` or the drawing job's `invalidate()` before every
-draft edit, review replacement or authority change. The writer must invalidate
-in a `finally` block at the end of custody, including when serialization fails.
-Revocation clears staged or issued masks with native typed-array operations
-before aborting the renderer and public platform signals. Stopped propagation
-and throwing public dispatch cannot delay cleanup. A failed first read also
-revokes the owner. Keep mask views inside the live writer job and clear any
-temporary copies at teardown. Use a fresh owner and measured set for each new
-drawing job. Validate edited values through T17 and obtain complete clearance
-under that new binding.
+draft edit, review replacement or authority change. A failed first read or
+failed write also revokes the owner. Revocation clears staged or issued masks
+with native typed-array operations before aborting the renderer and public
+platform signals. Stopped propagation and throwing public dispatch cannot
+delay cleanup. Successful writing clears the masks before the final live
+check and closes the owner without dispatching abort events. Keep mask views
+inside the live writer job and clear any temporary copies at teardown. Use a
+fresh owner and measured set for each new drawing job. Validate edited values
+through T17 and obtain complete clearance under that new binding.
 
 Before allocating stencils or assembling the page streams, preflight field
 count and fit, padded mask bytes, one object per mask plus one drawing stream
@@ -334,6 +334,62 @@ AGPL-3.0-or-later and the existing Spleen BSD-2-Clause notice obligations apply.
 CI tests the cancellation owner directly with synthetic bytes on Node 24.0.0
 and 24.23.0. The complete PDF drawing and reopened-background regressions use
 the qualified decoder on the pinned workspace runtime.
+
+### Private single-slot preview writer
+
+[M4-T193](tasks/M4/M4-T193-signing-mark-writer.md) builds one marked PDF inside
+the originating normalized background job. Supply the pinned T53 writer,
+the exact checked review and complete T84 or T145 set, the independently
+verified signer assignment, the complete immutable T17 draft and the original
+owned cancellation signal. Use `createSigningMarkPreviewWriter` for a fresh
+set or a sealed reopened set. Use
+`createStandardReopenedSigningMarkPreviewWriter` for a standard reopened set.
+The trusted caller revokes the owner before any review or draft edit, authority
+change, cancellation or deadline. It uses a fresh owner and set for a retry.
+
+Call the private `write()` handoff once, with the one-based reviewed document
+slot and the remaining byte, page, object, stream, stream-byte, operator and
+working-byte allowances. Supply the qualified unmarked renderer and T150
+budget when this exact set still needs clearance. The writer consumes its
+own T188 drawing projection once, checks the selected grant and copies only
+the authoritative encoded RGB and background drawing spans for that slot.
+It preserves the fractional page and crop boxes, page order, and exact
+background operators. It adds the page-local mask resources and executes
+the reviewed mark operations in a separate stream after the background.
+A page without the signer's marks keeps its unmarked content stream.
+
+During T188 geometry preflight, the writer checks the selected slot's page,
+object, stream, stream-byte and operator counts against the remaining set
+allowances. Lengths and PDF dictionary metadata give the exact byte count for
+the classic serialization, including object framing, xref and trailer.
+The working-byte check includes the selected background and command copies,
+the complete T188 staging payload across all granted slots, and room for the
+framed output and its immutable copy. These checks run before packing masks
+or copying background streams. The writer verifies the predicted byte count
+again before allocating the output. Pass the remaining allowances after any
+previously charged work.
+
+The job checks the live review and clearance across waits. On success it
+clears writer buffers and marks, checks the binding once more, and retires
+the owner without abort dispatch before returning the private PDF and slot
+identity. The completed owner cannot be reused. Revocation still clears
+mutable copies through private cancellation, and a failed write invalidates
+the owner and returns a fixed failure code.
+
+Independent readback still needs to check every reachable page, box,
+background descriptor and byte, mask dictionary and byte, and command on
+the exact PDF. The full marked-pixel comparison, display checks, current
+authority, consent and confirmation are separate gates. This preview has no
+seal reservation. A later complete sealed candidate needs its own authorized
+assembly and at least 128 bits of independent randomness as an inert marker
+in the covered bytes before T54 freezes the reservation. Keep that marker
+encrypted before export. See the
+[sealed manifest contract](signing-pdf.md#manifest-and-issuance).
+
+The writer adds no dependencies or configuration. The implementation and
+synthetic tests use AGPL-3.0-or-later. The existing
+[T53 writer notices](signing-writer.md#dependency-and-notices) and Spleen
+BSD-2-Clause redistribution requirements apply.
 
 ## Preview, finalization and export
 

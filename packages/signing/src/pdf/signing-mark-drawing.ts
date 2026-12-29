@@ -49,6 +49,25 @@ const drawingBudget = z.strictObject({
 });
 
 type DrawingBudget = z.output<typeof drawingBudget>;
+type MaskFraming = Readonly<{
+  name: string;
+  dictionary: ReturnType<typeof maskDictionary>;
+}>;
+type PageUsage = Readonly<{
+  masks: readonly MaskFraming[];
+  operationBytes: number;
+}>;
+export type SigningMarkDrawingUsage = Readonly<{
+  streams: number;
+  operators: number;
+  streamBytes: number;
+  operationBytes: number;
+  pages: ReadonlyMap<number, PageUsage>;
+}>;
+type CheckUsage = (
+  documents: ReadonlyMap<number, SigningMarkDrawingUsage>,
+  stagedBytes: number,
+) => boolean;
 type Assignment = Parameters<typeof validateFieldSubmission>[1];
 type Draft = Extract<
   ReturnType<typeof validateFieldSubmission>,
@@ -103,6 +122,20 @@ function maskName({ reviewedOrdinal }: Geometry) {
   return `/M${reviewedOrdinal}`;
 }
 
+function maskDictionary({ width, height }: Geometry, length: number) {
+  return Object.freeze({
+    Type: "/XObject",
+    Subtype: "/Image",
+    ImageMask: true,
+    BitsPerComponent: 1,
+    Decode: decode,
+    Interpolate: false,
+    Width: width,
+    Height: height,
+    Length: length,
+  });
+}
+
 function drawingParts(stencil: Geometry) {
   const { x, y, width, height } = stencil.pdfClip;
   return [
@@ -122,47 +155,68 @@ function drawingParts(stencil: Geometry) {
   ];
 }
 
-function fitsDrawing(geometry: readonly Geometry[], budget: DrawingBudget) {
+function fitsDrawing(
+  geometry: readonly Geometry[],
+  budget: DrawingBudget,
+  checkUsage?: CheckUsage,
+) {
   const documents = new Map<
     number,
     {
-      objects: number;
+      streams: number;
       operators: number;
-      bytes: number;
-      pages: Map<number, number>;
+      streamBytes: number;
+      operationBytes: number;
+      pages: Map<number, { masks: MaskFraming[]; operationBytes: number }>;
     }
   >();
   let objects = 0;
   let operators = 0;
   let streamBytes = 0;
+  let operationBytes = 0;
   for (const field of geometry) {
     let document = documents.get(field.documentIndex);
     if (!document) {
-      document = { objects: 0, operators: 0, bytes: 0, pages: new Map() };
+      document = {
+        streams: 0,
+        operators: 0,
+        streamBytes: 0,
+        operationBytes: 0,
+        pages: new Map(),
+      };
       documents.set(field.documentIndex, document);
     }
-    const previous = document.pages.get(field.page);
+    const page = document.pages.get(field.page) ?? {
+      masks: [],
+      operationBytes: 0,
+    };
     const bytes = drawingParts(field).reduce(
       (sum, part) => sum + part.length,
       0,
     );
-    const pageBytes = (previous ?? 0) + bytes;
-    const newObjects = previous === undefined ? 2 : 1;
+    const newObjects = page.masks.length === 0 ? 2 : 1;
+    page.operationBytes += bytes;
     const maskBytes = field.rowBytes * field.height;
-    document.objects += newObjects;
+    document.streams += newObjects;
     document.operators += operatorsPerMark;
-    document.bytes += bytes + maskBytes;
-    document.pages.set(field.page, pageBytes);
+    document.streamBytes += bytes + maskBytes;
+    document.operationBytes += bytes;
+    page.masks.push({
+      name: maskName(field),
+      dictionary: maskDictionary(field, maskBytes),
+    });
+    document.pages.set(field.page, page);
     objects += newObjects;
     operators += operatorsPerMark;
     streamBytes += bytes + maskBytes;
+    operationBytes += bytes;
 
     if (
       maskBytes > pdfStreamLimits.rawBytesPerStream ||
-      pageBytes > pdfStreamLimits.rawBytesPerStream ||
-      document.objects > pdfStreamLimits.streams ||
+      page.operationBytes > pdfStreamLimits.rawBytesPerStream ||
+      document.streams > pdfStreamLimits.streams ||
       document.operators > pdfSourceOperatorLimits.operators ||
-      document.bytes > pdfStreamLimits.rawBytes ||
+      document.streamBytes > pdfStreamLimits.rawBytes ||
       objects > budget.remainingObjects ||
       operators > budget.remainingOperators ||
       streamBytes > budget.remainingStreamBytes
@@ -170,19 +224,16 @@ function fitsDrawing(geometry: readonly Geometry[], budget: DrawingBudget) {
       return false;
     }
   }
-  return true;
+  // Streams include the packed masks and ASCII commands. Charge another
+  // byte per command character for the full retained UTF-16 staging size.
+  return checkUsage?.(documents, streamBytes + operationBytes) ?? true;
 }
 
 function createDrawing(
   checked: CheckedSet,
-  recipientId: string,
+  grants: ReadonlySet<string>,
   stencils: Stencils,
 ) {
-  const grants = new Set(
-    checked.review.grants
-      .filter((grant) => grant.recipientId === recipientId)
-      .map(({ documentId }) => documentId),
-  );
   const byPage = new Map<string, Stencils[number][]>();
   for (const stencil of stencils) {
     const key = `${stencil.documentIndex}:${stencil.page}`;
@@ -206,17 +257,7 @@ function createDrawing(
               reviewedOrdinal: field.reviewedOrdinal,
               fieldId: field.fieldId,
               name: maskName(field),
-              dictionary: Object.freeze({
-                Type: "/XObject",
-                Subtype: "/Image",
-                ImageMask: true,
-                BitsPerComponent: 1,
-                Decode: decode,
-                Interpolate: false,
-                Width: field.width,
-                Height: field.height,
-                Length: maskByteLength(field.bytes),
-              }),
+              dictionary: maskDictionary(field, maskByteLength(field.bytes)),
               bytes: field.bytes,
             }),
           ),
@@ -415,6 +456,11 @@ function bindDrawingJob(
   draft: Draft,
   cancellation: Cancellation,
 ) {
+  const grants = new Set(
+    checked.review.grants
+      .filter((grant) => grant.recipientId === signer.recipientId)
+      .map(({ documentId }) => documentId),
+  );
   let started = false;
   let staged: Stencils = [];
   let drawing: ReturnType<typeof createDrawing> | undefined;
@@ -453,7 +499,7 @@ function bindDrawingJob(
     return undefined;
   }
 
-  async function build(options: DrawingOptions = {}) {
+  async function build(options: DrawingOptions = {}, usage?: CheckUsage) {
     if (started) return failure("processing_unavailable");
     started = true;
     let released = false;
@@ -491,11 +537,11 @@ function bindDrawingJob(
           draft,
           maxMaskBytes: limits.data.remainingMaskBytes,
         },
-        (geometry) => fitsDrawing(geometry, limits.data),
+        (geometry) => fitsDrawing(geometry, limits.data, usage),
       );
       if (!marks.success) return marks;
       staged = marks.stencils;
-      const candidate = createDrawing(checked, signer.recipientId, staged);
+      const candidate = createDrawing(checked, grants, staged);
       const cleared = readSigningFieldClearance(bound, lane);
       // Clearance may call back through review validation. Revocation is
       // authoritative after those callbacks and before publishing any marks.
@@ -520,6 +566,10 @@ function bindDrawingJob(
   return Object.freeze({
     success: true as const,
     build,
+    grantsSlot(documentSlot: number) {
+      const document = checked.normalized.documents[documentSlot - 1];
+      return document !== undefined && grants.has(document.documentId);
+    },
     invalidate: cancellation.revoke,
   });
 }

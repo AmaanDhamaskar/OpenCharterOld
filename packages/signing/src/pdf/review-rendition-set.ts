@@ -33,7 +33,11 @@ type SetBinding = Readonly<{
   signal: AbortSignal;
   review: unknown;
   reviewState: string;
-  backgrounds: readonly Readonly<{ pdf: Blob; images: readonly Blob[] }>[];
+  backgrounds: readonly Readonly<{
+    pdf: Blob;
+    images: readonly Blob[];
+    drawings: readonly Blob[];
+  }>[];
   reviewScope: Readonly<{
     companyId: string;
     envelopeId: string;
@@ -360,6 +364,9 @@ async function openSet(
         Object.freeze({
           pdf: Object.freeze(measured.pdf),
           images: Object.freeze(measured.pages.map(({ image }) => image.bytes)),
+          drawings: Object.freeze(
+            measured.pages.map(({ drawing }) => drawing.bytes),
+          ),
         }),
       );
     }

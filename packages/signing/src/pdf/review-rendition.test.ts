@@ -27,7 +27,10 @@ import { encodeSealedPdfFrame } from "../sealed/shared-pdf-frame.ts";
 import { encodeStandardPdfFrame } from "../standard-pdf-frame.ts";
 import * as fieldCoordinates from "./field-coordinates.ts";
 import { mapNormalizedPdfFields } from "./field-coordinates.ts";
-import { createPdfDrawingCancellation } from "./job-cancellation.ts";
+import {
+  createPdfDrawingCancellation,
+  isPdfJobAborted,
+} from "./job-cancellation.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import {
   freezeNormalizedPdfSet,
@@ -60,6 +63,10 @@ import {
   createSigningMarkDrawingJob,
   createStandardReopenedSigningMarkDrawingJob,
 } from "./signing-mark-drawing.ts";
+import {
+  createSigningMarkPreviewWriter,
+  createStandardReopenedSigningMarkPreviewWriter,
+} from "./signing-mark-writer.ts";
 import { admitPdfSourceSet } from "./source-admission.ts";
 import {
   openStandardReviewRendition,
@@ -403,6 +410,7 @@ it("resolves sealed stencils and clearance without Node dependencies", async () 
     new URL("./signing-mark-stencils.ts", importer).href,
     new URL("./signing-field-clearance.ts", importer).href,
     new URL("./signing-mark-drawing.ts", importer).href,
+    new URL("./signing-mark-writer.ts", importer).href,
   ];
   execFileSync(process.execPath, [
     "--input-type=module",
@@ -613,6 +621,80 @@ describe.each([
       cancellation.revoke();
       expect(masks.every(({ bytes }) => !bytes.some(Boolean))).toBe(true);
       expect(result.read()).toBeUndefined();
+
+      const previewOwner = createPdfDrawingCancellation();
+      const abortPreview = vi.fn();
+      previewOwner.signal.addEventListener("abort", abortPreview);
+      const previewSet = await openSet(
+        {
+          review: white.review,
+          verifiedAssignment: white.verifiedAssignment,
+          expectedSlots: white.inputs.map(({ expected }) => expected),
+          signal: previewOwner.signal,
+        },
+        ({ documentSlot }, openSlot) => {
+          const { observed, frame } = white.inputs[documentSlot - 1];
+          return openSlot(observed, frame, secret);
+        },
+      );
+      const previewBinding = Object.freeze({
+        ...input,
+        normalized: previewSet,
+        signal: previewOwner.signal,
+      });
+      const [createWriter, wrongLane] =
+        mode === "sealed"
+          ? [
+              createSigningMarkPreviewWriter,
+              createStandardReopenedSigningMarkPreviewWriter,
+            ]
+          : [
+              createStandardReopenedSigningMarkPreviewWriter,
+              createSigningMarkPreviewWriter,
+            ];
+      expect(wrongLane(writer, previewBinding)).toEqual({
+        success: false,
+        code: "review_mismatch",
+      });
+      const previewJob = createWriter(writer, previewBinding);
+      assert(previewJob.success);
+      const documentSlot =
+        white.review.plan.documents.findIndex(
+          ({ id }) => id === granted[0].documentId,
+        ) + 1;
+      const marked = await previewJob.write({
+        documentSlot,
+        budget: {
+          remainingSetBytes: budget.remainingSetBytes,
+          remainingSetPages: budget.remainingSetPages,
+          remainingSetObjects: 500,
+          remainingSetStreams: 500,
+          remainingSetStreamBytes: budget.remainingSetBytes,
+          remainingSetOperators: 5_000,
+          remainingWorkingBytes: 4 * budget.remainingSetBytes,
+        },
+        clearance: {
+          budget,
+          async render(request) {
+            const { width, height } = request.page;
+            return {
+              request,
+              observed: { ...request.page },
+              rgba: new Uint8Array(4 * width * height).fill(255),
+            };
+          },
+        },
+      });
+      assert(marked.success, marked.success ? undefined : marked.code);
+      expect(marked).toMatchObject({
+        success: true,
+        mode,
+        documentSlot,
+        documentVersionId: granted[0].documentVersionId,
+      });
+      expect(isPdfJobAborted(previewOwner.signal)).toBe(true);
+      expect(previewOwner.signal.aborted).toBe(false);
+      expect(abortPreview).not.toHaveBeenCalled();
 
       const inkedSignal = new AbortController().signal;
       const inked = await openSet(setInput(inkedSignal), openFromStore);
