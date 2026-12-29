@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 9fa303d. Take the exact assignment FOR NO KEY UPDATE before credentials. Cover all three findings. Scope includes scripts/db/ synthetic redemption fixtures and coordination on disposable PostgreSQL.
 
 - in_review — PR #551 at 0a5b201. Hosted run 52412474219 passed. Independent review assigned. Round 2 checks assignment lock order and concurrent changes during redemption.
+
+- in_review — APPROVE. Hosted run 52412474219 passed. Round 2 approved. Rechecked exact initial dispatch and guest start with assignment lock and isolated two-session tests.
