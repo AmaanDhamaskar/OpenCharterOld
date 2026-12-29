@@ -1067,9 +1067,11 @@ describe("exact private signing mark drawing", () => {
 
   it("requires complete clearance and denies crossed inputs and each budget overflow", async () => {
     const request = await drawingFixture();
-    expect(
-      await buildDrawing({ ...request, clearance: undefined }),
-    ).toEqual({ success: false, code: "clearance_required" });
+    const withoutClearance = { ...request, clearance: undefined };
+    expect(await buildDrawing(withoutClearance)).toEqual({
+      success: false,
+      code: "clearance_required",
+    });
     const nonwhite = await buildDrawing({
       ...request,
       clearance: {
@@ -1085,9 +1087,10 @@ describe("exact private signing mark drawing", () => {
       },
     });
     expect(nonwhite).toEqual({ success: false, code: "background_not_white" });
-    expect(
-      await buildDrawing({ ...request, clearance: undefined }),
-    ).toEqual({ success: false, code: "clearance_required" });
+    expect(await buildDrawing(withoutClearance)).toEqual({
+      success: false,
+      code: "clearance_required",
+    });
 
     const good = await drawingFixture();
     const ready = await buildDrawing(good);
@@ -1158,7 +1161,9 @@ describe("exact private signing mark drawing", () => {
         },
       });
       expect(observed).toHaveLength(3);
-      const cleared = observed.every((rgba) => rgba.every((byte) => byte === 0));
+      const cleared = observed.every((rgba) =>
+        rgba.every((byte) => byte === 0),
+      );
       expect(cleared).toBe(true);
       expect(result).toEqual({
         success: false,
