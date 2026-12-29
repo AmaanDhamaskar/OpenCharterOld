@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T121-signing-field-editor |
 | Base | milestone/M4 |
 | Depends on | T02, T14, T16 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Start the field placement interface with shared draft operations. Keep authority in the service.
 
 - in_progress — Build reversible field placement operations scoped to the assigned document and page.
+
+- in_review — PR #574 at a9a7ff1. Hosted run 52521706712 passed. Independent review assigned. Check draft edits, document grants and review eligibility. CMS 52521706617 passed.
