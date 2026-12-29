@@ -62,6 +62,7 @@ work=$(mktemp -d)
 container=''
 writer_pid=''
 contender_pid=''
+guest_proof_pid=''
 cleanup() {
   local status=$?
   exec 3>&-
