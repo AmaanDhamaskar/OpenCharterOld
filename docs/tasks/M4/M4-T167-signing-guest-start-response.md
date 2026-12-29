@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T167-signing-guest-start-response |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T109, T120, T154, T155, T156 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate start response release from private storage and worker state.
+
+- in_progress — Release the exact T155 cookie and initiating tab proofs only after a confirmed T156 commit.
