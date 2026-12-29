@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 87d2ff9. Confine admitted reads to locked state, persist admission invalidation across restoration, and prove receipt counts unchanged.
 
 - in_review — PR #590 at 0632515. Hosted run 52631835528 passed. Independent review assigned. Check committed admission, locked reads, permanent invalidation and receipt count controls.
+
+- in_review — APPROVE. Round 2 on PR #590. Round 2 approved. Admission requires a separate commit and live locks. Authority loss permanently invalidates the admission through the T184 writer.
