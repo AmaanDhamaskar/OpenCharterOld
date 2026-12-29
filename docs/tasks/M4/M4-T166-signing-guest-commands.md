@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #558 at 1d7f22f. Hosted run 52432664643 passed. Independent review assigned. Round 1 checks the canonical pending commands, cookie selection and T155 handoff. CMS run 52432664780 passed.
 
 - changes_requested — Round 1 on PR #558. Keep unrelated valid cookie pairs from blocking other tabs and avoid proof values in diagnostics.
+
+- changes_requested — Fix 1 assigned at 1d7f22f. Check duplicates separately from flow counts, isolate crossed-tab tests, update documentation and keep assertion failures data-free.
