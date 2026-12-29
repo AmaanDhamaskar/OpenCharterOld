@@ -189,9 +189,10 @@ describe("guest landing proofs", () => {
     expect(proofs.verify({ ...input, now: "0" })).toBe(false);
     expect(proofs.verify({ ...input, code: "" })).toBe(false);
     expect(proofs.verify({ ...input, proof: proxy })).toBe(false);
-    expect(
-      () => loadGuestLandingProofs({ ...config, key: key.toString("base64") }),
-    ).toThrow("Invalid guest landing proof configuration.");
+    const invalidConfig = { ...config, key: key.toString("base64") };
+    expect(() => loadGuestLandingProofs(invalidConfig)).toThrow(
+      "Invalid guest landing proof configuration.",
+    );
     expect(getter).not.toHaveBeenCalled();
     expect(trap).not.toHaveBeenCalled();
   });

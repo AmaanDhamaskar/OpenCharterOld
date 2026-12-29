@@ -63,6 +63,8 @@ function readKey() {
       throw new Error(invalidKey);
     }
     return createSecretKey(bytes);
+  } catch {
+    throw new Error(invalidKey);
   } finally {
     bytes.fill(0);
   }
@@ -100,9 +102,13 @@ export function loadGuestLandingProofs(config: unknown) {
     const { family, expiresAt, now } = parsed.data;
     if (!withinLifetime(expiresAt, now)) throw new Error(invalidIssue);
 
-    const nonce = randomBytes(secretBytes).toString("base64url");
-    const tag = mac(family, expiresAt, nonce).toString("base64url");
-    return [format, versionText, family, expiresAt, nonce, tag].join(".");
+    try {
+      const nonce = randomBytes(secretBytes).toString("base64url");
+      const tag = mac(family, expiresAt, nonce).toString("base64url");
+      return [format, versionText, family, expiresAt, nonce, tag].join(".");
+    } catch {
+      throw new Error(invalidIssue);
+    }
   }
 
   function verify(input: unknown): boolean {
@@ -122,10 +128,14 @@ export function loadGuestLandingProofs(config: unknown) {
     ) {
       return false;
     }
-    return timingSafeEqual(
-      mac(family, expiresAt.data, nonce),
-      Buffer.from(tag, "base64url"),
-    );
+    try {
+      return timingSafeEqual(
+        mac(family, expiresAt.data, nonce),
+        Buffer.from(tag, "base64url"),
+      );
+    } catch {
+      return false;
+    }
   }
 
   return { origin, authority: new URL(origin).host, issue, verify };
