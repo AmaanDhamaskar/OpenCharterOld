@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T182-signing-qpdf-release-record |
 | Base | milestone/M4 |
 | Depends on | T100, T138, T170 |
@@ -67,3 +67,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #569 at b1ffaf6. Hosted run 52509882566 passed. Independent review assigned. Rewrite review covers the complete curl response sequence. Inspector 52509882575 and CMS 52509882579 passed.
 
 - in_review — APPROVE. Round 4 on PR #569. Rewrite approved in round 4. Single HTTP/1.1 response required, bounded official metadata retries, existing asset checks preserved.
+
+- done — PR #569 squash-merged at 557c02b. Rewrite approved in round 4. Single HTTP/1.1 response required, bounded official metadata retries, existing asset checks preserved.
