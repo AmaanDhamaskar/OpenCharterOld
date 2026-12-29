@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T168-signing-neutral-shell |
 | Base | milestone/M4 |
 | Depends on | T13, T92, T109, T120, T154, T166, T167 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Test the isolated guest landing against synthetic HTTPS responses.
+
+- in_progress — Implement the neutral guest landing and explicit start and redeem action. Verify fragment removal, accessibility and teardown in isolated browsers.
