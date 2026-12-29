@@ -77,10 +77,16 @@ same target and transaction.
 Call each submission guard once immediately before sending its matching
 fixed T163 issue, T163 finish or COMMIT statement, after preparing the bind.
 A guard throws on cancellation or an expired window. The worker checks
-the applicable conditions around awaited replies. Keep the original five-second
-monotonic operation cutoff and the 500 ms T88 cutoff from arrival of the
-prepare data row to submission of finish. Qualified statement, lock and
-connection timeouts apply independently. Use T87 diagnostics for every
+the applicable conditions around awaited replies. The worker maps each known
+exclusive UTC deadline to its monotonic clock using the trusted time samples
+and shortens the active timer as earlier limits become known. It aborts
+pending adapter work at the earliest of those limits and the original
+five-second operation cutoff. The separate 500 ms T88 timer starts when the
+worker receives the prepare reply, measured from arrival of the prepare
+data row. It aborts pending work until the adapter submits finish. The
+worker keeps enforcing the active operation deadline through commit
+confirmation. Qualified statement, lock and connection timeouts apply
+independently. Use T87 diagnostics for every
 bind, reply, rollback and transport event. The adapter discards causes,
 rejects unexpected, late or duplicate protocol events and rolls back an
 incomplete transaction. Close the physical connection on every outcome.
@@ -108,6 +114,7 @@ private custody slot for the exact operation, challenge, original worker
 and owner. The exclusive custody deadline is at most 30 seconds from the
 locked prepare timestamp and is also bounded by the original admission and
 challenge deadlines. Start the custody timer when the code is staged.
+Custody expiry also aborts any active work through commit confirmation.
 Cancellation, failure, uncertainty, timeout or explicit disposal drops the reference.
 Drain active handles before rotation or shutdown. Strings and adapter-owned
 copies require reference disposal in their own components.

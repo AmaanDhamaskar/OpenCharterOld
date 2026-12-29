@@ -101,6 +101,15 @@ export function loadGuestRedemptionWorker(
     let custody: ReturnType<typeof holdCode> | undefined;
     let tentative: Awaited<ReturnType<typeof issueFirstCode>> | undefined;
 
+    let deadline = performance.now() + operationLimit;
+    let timeout = setTimeout(abort, operationLimit);
+    let submitTimeout: ReturnType<typeof setTimeout> | undefined;
+
+    function finishedSubmitting() {
+      clearTimeout(submitTimeout);
+      submitTimeout = undefined;
+    }
+
     function abort() {
       custody?.dispose();
       custody = undefined;
@@ -109,14 +118,26 @@ export function loadGuestRedemptionWorker(
       closed = true;
       observation = undefined;
       clearTimeout(timeout);
+      finishedSubmitting();
       cancellation.abort();
     }
 
-    const deadline = performance.now() + operationLimit;
-    const timeout = setTimeout(abort, operationLimit);
+    function checkDeadline() {
+      if (closed) deny();
+      if (performance.now() >= deadline) {
+        abort();
+        deny();
+      }
+    }
 
-    function checkCustody() {
-      if (closed || performance.now() >= deadline) deny();
+    // A later UTC sample can shorten the monotonic lifetime already promised.
+    function limitDeadline(expiresBy: number) {
+      if (expiresBy < deadline) {
+        deadline = expiresBy;
+        clearTimeout(timeout);
+        timeout = setTimeout(abort, Math.ceil(deadline - performance.now()));
+      }
+      checkDeadline();
     }
 
     function observe<Value>(work: Promise<Value>) {
@@ -129,25 +150,27 @@ export function loadGuestRedemptionWorker(
       let completed = false;
 
       try {
-        checkCustody();
+        checkDeadline();
+        const sampledAt = performance.now();
         const initial = readActiveState();
+        limitDeadline(sampledAt + (initial.authorityExpiresAt - initial.now));
         let lastNow = initial.now;
 
         function liveNow(expiresAt = initial.authorityExpiresAt) {
+          checkDeadline();
+          const sampledAt = performance.now();
           const state = readActiveState();
-          checkCustody();
           if (
             state.authorityExpiresAt !== initial.authorityExpiresAt ||
-            state.now < lastNow ||
-            state.now >= expiresAt
+            state.now < lastNow
           ) {
             deny();
           }
+          limitDeadline(sampledAt + (expiresAt - state.now));
           lastNow = state.now;
           return state.now;
         }
 
-        checkCustody();
         if (!observation) deny();
         const selector = Object.freeze({
           companyId,
@@ -204,7 +227,7 @@ export function loadGuestRedemptionWorker(
         );
         let entered = false;
         let commitGate: ReturnType<typeof submission> | undefined;
-        checkCustody();
+        liveNow(maximumAdmission);
         const committed = await observe(
           runFirstCodeTransaction(async (commands) => {
             try {
@@ -217,7 +240,7 @@ export function loadGuestRedemptionWorker(
               const prepared = prepareReply.safeParse(result);
               if (!prepared.success || !observation) deny();
               const { arrivedAt, row: locked } = prepared.data;
-              const submitBy = Math.min(deadline, arrivedAt + submitLimit);
+              const submitBy = arrivedAt + submitLimit;
               const { checkedAt, admissionExpiresAt, challengeExpiresAt } =
                 locked;
               const lockedNow = liveNow(
@@ -261,6 +284,10 @@ export function loadGuestRedemptionWorker(
                 deny();
               }
 
+              const remainingToSubmit = submitBy - performance.now();
+              if (remainingToSubmit <= 0) deny();
+              submitTimeout = setTimeout(abort, Math.ceil(remainingToSubmit));
+
               observation = undefined;
               const resultOfIssue = await issueFirstCode({
                 args,
@@ -274,6 +301,7 @@ export function loadGuestRedemptionWorker(
                 observe,
                 liveNow,
                 submitBy,
+                finishedSubmitting,
                 signal,
                 hold(target, code) {
                   const now = liveNow(target.custodyExpiresAt);

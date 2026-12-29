@@ -71,6 +71,7 @@ export async function issueFirstCode(input: {
   observe: <Value>(work: Promise<Value>) => Promise<Value>;
   liveNow: (expiresAt: number) => number;
   submitBy: number;
+  finishedSubmitting: () => void;
   signal: AbortSignal;
   hold: (target: ScheduledTarget, code: string) => void;
 }) {
@@ -84,6 +85,7 @@ export async function issueFirstCode(input: {
     observe,
     liveNow,
     submitBy,
+    finishedSubmitting,
     signal,
     hold,
   } = input;
@@ -153,12 +155,12 @@ export async function issueFirstCode(input: {
     deny();
   }
 
-  const beforeIssue = liveNow(admissionLimit);
-  if (performance.now() >= submitBy) deny();
   const target = Object.freeze({
     ...pinned,
     custodyExpiresAt: Math.min(admissionLimit, row.checkedAt + custodyWindow),
   });
+  const beforeIssue = liveNow(target.custodyExpiresAt);
+  if (performance.now() >= submitBy) deny();
   function requireSubmission() {
     liveNow(target.custodyExpiresAt);
     if (performance.now() >= submitBy) deny();
@@ -217,7 +219,10 @@ export async function issueFirstCode(input: {
   Object.freeze(context.challenge);
   Object.freeze(context);
   Object.freeze(durable.current);
-  const finishGate = submission(requireSubmission);
+  const finishGate = submission(() => {
+    requireSubmission();
+    finishedSubmitting();
+  });
   requireSubmission();
   const finished = finishReply.safeParse(
     await observe(

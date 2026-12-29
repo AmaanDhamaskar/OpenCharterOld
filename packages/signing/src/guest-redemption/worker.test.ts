@@ -311,6 +311,49 @@ function harness(
   };
 }
 
+async function expectUnavailable(completion: Promise<unknown> | undefined) {
+  // Keep any returned proofs out of assertion diagnostics.
+  expect((await completion) === "unavailable").toBe(true);
+}
+
+function useDeadlineTimers() {
+  vi.useFakeTimers({ now, toFake: ["Date", "setTimeout", "clearTimeout"] });
+  vi.spyOn(performance, "now").mockImplementation(() => Date.now() - now);
+}
+
+function waitForDeadline() {
+  return new Promise<never>(() => {});
+}
+
+function waitAfterSubmission(
+  _target: unknown,
+  _request: unknown,
+  requireLive: () => void,
+) {
+  requireLive();
+  return waitForDeadline();
+}
+
+async function expectDeadline(
+  pending: Promise<unknown> | undefined,
+  signal: AbortSignal | undefined,
+  remaining: number,
+) {
+  let settled = false;
+  void pending?.then(() => {
+    settled = true;
+  });
+
+  await vi.advanceTimersByTimeAsync(remaining - 1);
+  expect(signal?.aborted === false).toBe(true);
+  expect(settled).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(signal?.aborted === true).toBe(true);
+  expect(settled).toBe(true);
+  await expectUnavailable(pending);
+  expect(vi.getTimerCount()).toBe(0);
+}
+
 beforeEach(() => {
   vi.stubEnv(
     "APP_SIGNING_GUEST_LANDING_KEY",
@@ -337,7 +380,7 @@ describe("initial guest redemption admission", () => {
       const handle = worker(data.redeem());
       expect(typeof (await handle?.complete())).toBe("object");
       expect(matched()).toBe(true);
-      expect(await handle?.complete()).toBe("unavailable");
+      await expectUnavailable(handle?.complete());
       handle?.abort();
       expect(prepare.mock.calls.length).toBe(1);
       expect(finish.mock.calls.length).toBe(1);
@@ -397,16 +440,15 @@ describe("initial guest redemption admission", () => {
         new AbortController().signal,
       );
       expect(response.status).toBe(200);
-      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-      expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
+      const cacheControl = response.headers.get("Cache-Control");
+      expect(cacheControl === "private, no-store").toBe(true);
+      const referrerPolicy = response.headers.get("Referrer-Policy");
+      expect(referrerPolicy === "no-referrer").toBe(true);
       expect(response.headers.has("Content-Security-Policy")).toBe(true);
       expect(response.headers.has("Set-Cookie")).toBe(false);
       expect((await response.text()) === JSON.stringify(reply.tab)).toBe(true);
-      expect(Object.keys(reply.tab).sort()).toEqual([
-        "challengeId",
-        "commands",
-        "flowId",
-      ]);
+      const tabKeys = Object.keys(reply.tab).sort().join(",");
+      expect(tabKeys === "challengeId,commands,flowId").toBe(true);
       expect(matched()).toBe(true);
 
       const stored = finish.mock.calls[0]?.[1].durable.current;
@@ -536,13 +578,13 @@ describe("initial guest redemption admission", () => {
       data.redeem(data.issueInvitation("sign", companyId, 1).credential),
     ];
     for (const command of wrong) {
-      expect(await worker(command)?.complete()).toBe("unavailable");
+      await expectUnavailable(worker(command)?.complete());
     }
     const viewer = fixture("viewer");
     const byViewer = harness(viewer);
     const signInvitation = viewer.issueInvitation("sign");
     const signOnViewer = viewer.redeem(signInvitation.credential);
-    expect(await byViewer.worker(signOnViewer)?.complete()).toBe("unavailable");
+    await expectUnavailable(byViewer.worker(signOnViewer)?.complete());
     expect(byViewer.run.mock.calls.length).toBe(0);
     expect(prepare.mock.calls.length).toBe(0);
     expect(run.mock.calls.length).toBe(0);
@@ -559,14 +601,14 @@ describe("initial guest redemption admission", () => {
       Number.NaN,
     ]) {
       state.now = invalidTime;
-      expect(await worker(command)?.complete()).toBe("unavailable");
+      await expectUnavailable(worker(command)?.complete());
     }
     state.now = now;
     state.proofKeyGeneration++;
-    expect(await worker(command)?.complete()).toBe("unavailable");
+    await expectUnavailable(worker(command)?.complete());
     state.proofKeyGeneration--;
     state.invitationKeyVersion++;
-    expect(await worker(command)?.complete()).toBe("unavailable");
+    await expectUnavailable(worker(command)?.complete());
     expect(run.mock.calls.length).toBe(0);
   });
 
@@ -575,7 +617,7 @@ describe("initial guest redemption admission", () => {
     const { worker, run } = harness(data, {
       readStart: async () => data.other.durable,
     });
-    expect(await worker(data.redeem())?.complete()).toBe("unavailable");
+    await expectUnavailable(worker(data.redeem())?.complete());
     expect(run.mock.calls.length).toBe(0);
   });
 
@@ -589,7 +631,7 @@ describe("initial guest redemption admission", () => {
     const data = fixture();
     const { worker, prepared, prepare, checkAuthority } = harness(data);
     prepared[field] = Buffer.alloc(32, 19).toString("base64url");
-    expect(await worker(data.redeem())?.complete()).toBe("unavailable");
+    await expectUnavailable(worker(data.redeem())?.complete());
     expect(prepare.mock.calls.length).toBe(1);
     expect(prepare.mock.calls[0]?.[1].aborted).toBe(true);
     expect(checkAuthority.mock.calls.length).toBe(0);
@@ -611,7 +653,7 @@ describe("initial guest redemption admission", () => {
     const data = fixture();
     const { worker, prepared, checkAuthority } = harness(data);
     Object.assign(prepared, replacement);
-    expect(await worker(data.redeem())?.complete()).toBe("unavailable");
+    await expectUnavailable(worker(data.redeem())?.complete());
     expect(checkAuthority.mock.calls.length).toBe(0);
   });
 
@@ -637,7 +679,7 @@ describe("initial guest redemption admission", () => {
         }
         return prepareReply(data.prepared);
       });
-      expect(await worker(data.redeem())?.complete()).toBe("unavailable");
+      await expectUnavailable(worker(data.redeem())?.complete());
       expect(prepare.mock.calls[0]?.[1].aborted).toBe(true);
       expect(checkAuthority.mock.calls.length).toBe(0);
     },
@@ -675,7 +717,7 @@ describe("initial guest redemption admission", () => {
       }
 
       expect(vi.getTimerCount()).toBe(0);
-      expect(await handle.complete()).toBe("unavailable");
+      await expectUnavailable(handle.complete());
       expect(readStart.mock.calls.length).toBe(0);
       expect(run.mock.calls.length).toBe(0);
     },
@@ -691,7 +733,7 @@ describe("initial guest redemption admission", () => {
 
     clock.mockReturnValue(5_100);
     expect(vi.getTimerCount()).toBe(1);
-    expect(await handle.complete()).toBe("unavailable");
+    await expectUnavailable(handle.complete());
     expect(vi.getTimerCount()).toBe(0);
     expect(readStart.mock.calls.length).toBe(0);
     expect(run.mock.calls.length).toBe(0);
@@ -711,7 +753,7 @@ describe("initial guest redemption admission", () => {
       return data.start.durable;
     });
 
-    expect(await handle.complete()).toBe("unavailable");
+    await expectUnavailable(handle.complete());
     expect(vi.getTimerCount()).toBe(0);
     expect(readStart.mock.calls.length).toBe(1);
     expect(readStart.mock.calls[0]?.[1].aborted).toBe(true);
@@ -738,11 +780,11 @@ describe("initial guest redemption admission", () => {
     if (!handle) throw new Error("Fixture handoff rejected.");
     const pending = handle.complete();
     await waiting;
-    expect(await handle.complete()).toBe("unavailable");
+    await expectUnavailable(handle.complete());
     handle.abort();
     release(data.prepared);
 
-    expect(await pending).toBe("unavailable");
+    await expectUnavailable(pending);
     expect(prepare.mock.calls.length).toBe(1);
     expect(prepare.mock.calls[0]?.[1].aborted).toBe(true);
     expect(checkAuthority.mock.calls.length).toBe(0);
@@ -752,18 +794,18 @@ describe("initial guest redemption admission", () => {
     const data = fixture();
     const { worker, state, issue, finish } = harness(data);
     issue.mockRejectedValueOnce(new Error("Fixture failure."));
-    expect(await worker(data.redeem())?.complete()).toBe("unavailable");
+    await expectUnavailable(worker(data.redeem())?.complete());
 
     finish.mockImplementationOnce(async (target, _request, requireLive) => {
       requireLive();
       state.now = target.custodyExpiresAt;
       return { command: "finish_signing_guest_first_code", target };
     });
-    expect(await worker(data.redeem())?.complete()).toBe("unavailable");
+    await expectUnavailable(worker(data.redeem())?.complete());
 
     state.now = now;
     finish.mockResolvedValueOnce(undefined);
-    expect(await worker(data.redeem())?.complete()).toBe("unavailable");
+    await expectUnavailable(worker(data.redeem())?.complete());
     const aborted = finish.mock.calls.every(([, , , signal]) => signal.aborted);
     expect(aborted).toBe(true);
   });
@@ -786,7 +828,7 @@ describe("initial guest redemption admission", () => {
           }
           return { ...observed, [check]: replacement };
         });
-        expect(await worker(data.redeem())?.complete()).toBe("unavailable");
+        await expectUnavailable(worker(data.redeem())?.complete());
       }
       expect(issue.mock.calls.length).toBe(0);
     },
@@ -800,7 +842,7 @@ describe("initial guest redemption admission", () => {
       clock.mockReturnValue(600);
       return prepareReply(data.prepared, 100);
     });
-    expect(await worker(data.redeem())?.complete()).toBe("unavailable");
+    await expectUnavailable(worker(data.redeem())?.complete());
     expect(issue.mock.calls.length).toBe(0);
   });
 
@@ -859,7 +901,7 @@ describe("initial guest redemption admission", () => {
           return { ...real, extra: true };
       }
     });
-    expect(await worker(data.redeem())?.complete()).toBe("unavailable");
+    await expectUnavailable(worker(data.redeem())?.complete());
     expect(finish.mock.calls.length).toBe(0);
   });
 
@@ -900,8 +942,8 @@ describe("initial guest redemption admission", () => {
       }
     });
     const handle = subject.worker(data.redeem());
-    expect(await handle?.complete()).toBe("unavailable");
-    expect(await handle?.complete()).toBe("unavailable");
+    await expectUnavailable(handle?.complete());
+    await expectUnavailable(handle?.complete());
     expect(subject.finish.mock.calls.length).toBe(1);
     expect(subject.finish.mock.calls[0]?.[3].aborted).toBe(true);
   });
@@ -924,33 +966,125 @@ describe("initial guest redemption admission", () => {
     handle?.abort();
   });
 
-  it("discards staged code during an expired issue", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  it("cancels a pending start lookup at the worker authority deadline", async () => {
+    useDeadlineTimers();
     const data = fixture();
-    const { worker, state, prepared, issue } = harness(data);
-    const deadline = now + 100;
-    state.authorityExpiresAt = deadline;
-    prepared.admissionExpiresAt = deadline;
-    prepared.challengeExpiresAt = deadline;
-    let submitted!: () => void;
-    const waiting = new Promise<void>((resolve) => {
-      submitted = resolve;
-    });
-    issue.mockImplementationOnce((_target, _request, requireLive) => {
+    const { worker, state, readStart, run } = harness(data);
+    state.authorityExpiresAt = now + 100;
+    readStart.mockImplementationOnce(waitForDeadline);
+
+    const pending = worker(data.redeem())?.complete();
+    await expectDeadline(pending, readStart.mock.calls[0]?.[1], 100);
+    expect(run.mock.calls.length).toBe(0);
+  });
+
+  it.each(["connection", "prepare"] as const)(
+    "cancels pending %s at the invitation deadline",
+    async (step) => {
+      useDeadlineTimers();
+      const data = fixture();
+      const { worker, state, run, prepare, checkAuthority } = harness(data);
+      state.now = invitationExpiresAt - 100;
+      if (step === "connection") {
+        run.mockImplementationOnce(waitForDeadline);
+      } else {
+        prepare.mockImplementationOnce(waitForDeadline);
+      }
+
+      const pending = worker(data.redeem())?.complete();
+      await vi.advanceTimersByTimeAsync(0);
+      const signal =
+        step === "connection"
+          ? run.mock.calls[0]?.[1]
+          : prepare.mock.calls[0]?.[1];
+      await expectDeadline(pending, signal, 100);
+      expect(run.mock.calls[0]?.[1].aborted).toBe(true);
+      expect(checkAuthority.mock.calls.length).toBe(0);
+    },
+  );
+
+  it("cancels pending authority checks at the locked admission deadline", async () => {
+    useDeadlineTimers();
+    const data = fixture();
+    const { worker, prepared, checkAuthority, issue } = harness(data);
+    prepared.admissionExpiresAt = now + 100;
+    prepared.challengeExpiresAt = now + 100;
+    checkAuthority.mockImplementationOnce(waitForDeadline);
+
+    const pending = worker(data.redeem())?.complete();
+    await vi.advanceTimersByTimeAsync(0);
+    await expectDeadline(pending, checkAuthority.mock.calls[0]?.[1], 100);
+    expect(issue.mock.calls.length).toBe(0);
+  });
+
+  it.each(["issue", "finish", "commit"] as const)(
+    "cancels pending %s at the code custody deadline",
+    async (step) => {
+      useDeadlineTimers();
+      const data = fixture();
+      const subject = harness(data);
+      const check = subject.checkAuthority.getMockImplementation();
+      if (!check) throw new Error("Fixture check missing.");
+      subject.checkAuthority.mockImplementationOnce((...args) => {
+        subject.state.now += 29_900;
+        return check(...args);
+      });
+
+      if (step === "commit") {
+        subject.run.mockImplementationOnce(async (use) => {
+          const { requireLive } = await use(subject);
+          requireLive();
+          return waitForDeadline();
+        });
+      } else {
+        subject[step].mockImplementationOnce(waitAfterSubmission);
+      }
+
+      const handle = subject.worker(data.redeem());
+      const pending = handle?.complete();
+      await vi.advanceTimersByTimeAsync(0);
+      const command = subject[step === "commit" ? "finish" : step];
+      expect(command.mock.calls.length).toBe(1);
+      await expectDeadline(pending, subject.run.mock.calls[0]?.[1], 100);
+      await expectUnavailable(handle?.complete());
+    },
+  );
+
+  it.each(["issue", "finish"] as const)(
+    "cancels pending %s at the finish submission cutoff",
+    async (step) => {
+      useDeadlineTimers();
+      const data = fixture();
+      const subject = harness(data);
+      if (step === "issue") {
+        subject.issue.mockImplementationOnce(waitAfterSubmission);
+      } else {
+        subject.finish.mockImplementationOnce(waitForDeadline);
+      }
+
+      const pending = subject.worker(data.redeem())?.complete();
+      await vi.advanceTimersByTimeAsync(0);
+      await expectDeadline(pending, subject[step].mock.calls[0]?.[3], 500);
+    },
+  );
+
+  it("keeps the transaction live after timely finish submission", async () => {
+    useDeadlineTimers();
+    const data = fixture();
+    const subject = harness(data);
+    subject.run.mockImplementationOnce(async (use) => {
+      const { target, requireLive } = await use(subject);
       requireLive();
-      submitted();
-      return new Promise(() => {});
+      await new Promise((resolve) => setTimeout(resolve, 501));
+      return committed(target);
     });
 
-    const handle = worker(data.redeem());
+    const handle = subject.worker(data.redeem());
     const pending = handle?.complete();
-    await waiting;
-    expect(vi.getTimerCount()).toBe(2);
-    vi.advanceTimersByTime(100);
-    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(501);
+    expect(typeof (await pending)).toBe("object");
+    expect(subject.run.mock.calls[0]?.[1].aborted).toBe(false);
     handle?.abort();
-    expect(await pending).toBe("unavailable");
-    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("disposes confirmed code custody independently of the reply", async () => {
@@ -963,7 +1097,7 @@ describe("initial guest redemption admission", () => {
     handle?.abort();
     handle?.abort();
     expect(vi.getTimerCount()).toBe(0);
-    expect(await handle?.complete()).toBe("unavailable");
+    await expectUnavailable(handle?.complete());
 
     const other = worker(data.redeem());
     expect(typeof (await other?.complete())).toBe("object");
@@ -993,7 +1127,8 @@ describe("initial guest redemption admission", () => {
       );
       expect(response.status).toBe(400);
       expect(response.headers.has("Set-Cookie")).toBe(false);
-      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      const cacheControl = response.headers.get("Cache-Control");
+      expect(cacheControl === "private, no-store").toBe(true);
       const body = await response.text();
       expect(body === '{"error":"Unable to continue."}').toBe(true);
     }
@@ -1022,7 +1157,7 @@ describe("initial guest redemption admission", () => {
     const data = fixture();
     const missing = harness(data);
     missing.run.mockResolvedValueOnce("committed");
-    expect(await missing.worker(data.redeem())?.complete()).toBe("unavailable");
+    await expectUnavailable(missing.worker(data.redeem())?.complete());
 
     const repeated = harness(data);
     repeated.run.mockImplementationOnce(async (use) => {
@@ -1031,7 +1166,7 @@ describe("initial guest redemption admission", () => {
       return "committed";
     });
     const outcome = await repeated.worker(data.redeem())?.complete();
-    expect(outcome).toBe("unavailable");
+    expect(outcome === "unavailable").toBe(true);
     expect(repeated.prepare.mock.calls.length).toBe(1);
     expect(repeated.finish.mock.calls.length).toBe(1);
     expect(repeated.prepare.mock.calls[0]?.[1].aborted).toBe(true);
