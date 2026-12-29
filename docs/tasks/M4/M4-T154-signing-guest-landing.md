@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 151010d. Check absent, duplicate, wrong-prefix and noncanonical tab headers against otherwise valid requests on all five routes.
 
 - in_review — PR #555 at 88e4eeb. Hosted run 52426201082 passed. Independent review assigned. Round 2 checks tab-header denials on each post-start route. Native CMS run 52426201076 passed.
+
+- in_review — APPROVE. Hosted run 52426201082 passed. Round 2 approved. Five-minute gl1 and six fixed guest requests require the configured origin. All post-start commands require the tab header.
