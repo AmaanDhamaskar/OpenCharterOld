@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #559 at fcde556. Hosted run 52439362264 passed. Independent review assigned. Check original page traversal and geometry. Inspector 52439362302 and CMS 52439362163 passed.
 
 - changes_requested — Round 1 on PR #559. Add a passing fixture inheriting both crop and rotation.
+
+- changes_requested — Fix 1 assigned at fcde556. Prove inherited fractional CropBox and nonzero Rotate, dimensions and ancestor handles.
