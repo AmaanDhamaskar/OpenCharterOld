@@ -419,7 +419,7 @@ def stage_admitted_frames(destination, node, work):
     destination.write_text("\n".join(controls), encoding="ascii")
 
 
-def page_frame(bodies, pages, *, streams=(), bindings=None):
+def page_frame(bodies, pages, *, streams=(), bindings=None, ordinal=0, document_count=1):
     """Build independent synthetic claims and run the actual T139 and T149 readers."""
     source = bytearray(b"%PDF-1.4\n")
     offsets = ["0000000000 65535 f "]
@@ -433,7 +433,9 @@ def page_frame(bodies, pages, *, streams=(), bindings=None):
     bindings = {} if bindings is None else bindings
     names = sorted({name for fonts, images in bindings.values() for name in fonts.keys() | images.keys()})
     indices = {name: i for i, name in enumerate(names)}
-    facts = bytearray(_PREFIX.pack(0, 1, digest, 1 << 16, len(bodies), len(names), len(streams), len(pages)))
+    facts = bytearray(_PREFIX.pack(
+        ordinal, document_count, digest, 1 << 16, len(bodies), len(names), len(streams), len(pages),
+    ))
     for number in range(1, len(offsets)):
         facts.extend(_ID.pack(number << 16))
     for name in names:
@@ -452,7 +454,7 @@ def page_frame(bodies, pages, *, streams=(), bindings=None):
     wire = _HEADER.pack(b"OCPDFIN\0", 1, 0, len(facts), len(source)) + facts + source
     remaining = FrameBudget()
     preflight = _read_preflight(
-        BytesIO(wire), expected_ordinal=0, expected_document_count=1, remaining=remaining,
+        BytesIO(wire), expected_ordinal=ordinal, expected_document_count=document_count, remaining=remaining,
     )
     projection = _project_preflight(preflight)
     if not isinstance(projection, bytes):

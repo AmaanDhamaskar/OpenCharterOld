@@ -145,4 +145,11 @@ def stage_resource_frames(destination):
             allow = str(images is not None).lower()
             names.append(f"    {{&{name}, {allow}, {expected}}},")
     cases.extend(("ResourceControl const resource_controls[] = {", *names, "};", ""))
+
+    _, bodies, pages, _, _, _ = next(alias_work_boundary())
+    for ordinal in range(3):
+        preflight, projection, wire = page_frame(bodies, pages, ordinal=ordinal, document_count=3)
+        cases.append(decoded_fixture(
+            f"alias_work_slot_{ordinal}", preflight.frame, projection, wire, preflight, FrameBudget(),
+        ))
     destination.write_text("\n".join(cases), encoding="ascii")

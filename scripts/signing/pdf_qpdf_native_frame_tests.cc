@@ -393,6 +393,29 @@ bool compare_admitted_resources()
         result->images().at(5).stream.getObjGen() == QPDFObjGen(5, 0);
 }
 
+bool compare_ordered_resource_work()
+{
+    FrameBudget frame_budget;
+    auto projection_budget = set_projection;
+    for (auto fixture : {&alias_work_slot_0, &alias_work_slot_1}) {
+        auto scope = scope_for(*fixture, frame_budget, projection_budget);
+        auto frame = NativeFrame::open(fixture->wire, fixture->projection, scope, live);
+        auto resources = NativeResources::check(NativePages::check(std::move(frame), live), live);
+        if (!resources || resources->remaining().resource_work != frame_budget.resource_work - 32'768 ||
+            resources->remaining().resource_bindings != frame_budget.resource_bindings) {
+            return false;
+        }
+        frame_budget = resources->remaining();
+        projection_budget = resources->pages().frame().projection().remaining();
+    }
+
+    auto const& third = alias_work_slot_2;
+    auto scope = scope_for(third, frame_budget, projection_budget);
+    auto frame = NativeFrame::open(third.wire, third.projection, scope, live);
+    auto pages = NativePages::check(std::move(frame), live);
+    return pages && !NativeResources::check(std::move(pages), live);
+}
+
 bool denies_resource_warning()
 {
     auto pages = NativePages::check(open_frame(shadowed_image), live);
@@ -425,7 +448,7 @@ bool cancels_resource_agreement()
 bool check_native_resources()
 {
     return compare_resource_controls() && compare_admitted_resources() &&
-        denies_resource_warning() && cancels_resource_agreement();
+        compare_ordered_resource_work() && denies_resource_warning() && cancels_resource_agreement();
 }
 
 bool check_native_pages()

@@ -22,12 +22,15 @@ class NativeResources
 
     NativePages const& pages() const { return *pages_; }
     std::map<int, OriginalImage> const& images() const { return images_; }
+    // The next slot uses this budget after the current owner is released.
+    FrameBudget const& remaining() const { return remaining_; }
 
   private:
     explicit NativeResources(std::unique_ptr<NativePages> pages): pages_(std::move(pages)) {}
 
     std::unique_ptr<NativePages> pages_;
     std::map<int, OriginalImage> images_;
+    FrameBudget remaining_;
 };
 
 } // namespace opencharter::signing

@@ -91,15 +91,17 @@ class Walk
         QPDF& pdf, NativePages const& pages, FrameBudget const& entering,
         std::function<void()> const& checkpoint, std::map<int, OriginalImage>& images):
         pdf_(pdf), pages_(pages), projection_(pages.frame().projection()), facts_(pages.frame().facts()),
-        checkpoint_(checkpoint), images_(images), roles_(facts_.objects.size() + 1),
-        declared_at_(roles_.size()), resource_set_(entering)
+        checkpoint_(checkpoint), images_(images), resource_set_(entering),
+        resource_work_(std::min(max_work, entering.resource_work))
     {
     }
 
-    void read()
+    FrameBudget read()
     {
         checkpoint_();
-        debit(resource_work_, facts_.objects.size());
+        spend_resource_work(facts_.objects.size());
+        roles_.resize(facts_.objects.size() + 1);
+        declared_at_.resize(roles_.size());
         claim(pdf_.getRoot(), Role::catalog, true);
         debit(structural_work_, 2); // Catalog Type and Pages were proved by T165.
         if (auto info = projection_.layout().info) {
@@ -128,13 +130,22 @@ class Walk
                 detached(projection_.values().at(object.number - 1));
             }
         }
-        auto const& remaining = facts_.remaining;
+        auto remaining = facts_.remaining;
         require(resource_set_.image_pixels == remaining.image_pixels &&
                 resource_set_.mapped_pixels == remaining.mapped_pixels &&
                 resource_set_.resource_bindings == remaining.resource_bindings);
+        remaining.resource_work = resource_set_.resource_work;
+        return remaining;
     }
 
   private:
+    void spend_resource_work(std::size_t amount)
+    {
+        // The slot starts with the smaller of the source and set balances.
+        debit(resource_work_, amount);
+        resource_set_.resource_work -= amount;
+    }
+
     // Match T49's structural visits separately from T59's resource work.
     // A reference costs one visit, with one more for a fresh target's value.
     Claim claim(
@@ -255,7 +266,7 @@ class Walk
 
     Resources read_resources(QPDFObjectHandle const& value, ProjectedValue const& token)
     {
-        debit(resource_work_, 1);
+        spend_resource_work(1);
         auto object = claim(value, Role::resource);
         auto const& projected = value_shape(token, object.number);
         if (!object.fresh) {
@@ -290,12 +301,12 @@ class Walk
         QPDFObjectHandle const& value, ProjectedValue const& token, Role role,
         std::map<int, SharedBindings<T>>& cache, Read read)
     {
-        debit(resource_work_, 1);
+        spend_resource_work(1);
         auto object = claim(value, role);
         auto const& projected = value_shape(token, object.number);
         auto count = projected.keys.size();
         // Shared name maps still charge each alias per distinct resource dictionary.
-        debit(resource_work_, count);
+        spend_resource_work(count);
         if (!object.fresh) {
             return cache.at(object.number);
         }
@@ -444,7 +455,7 @@ class Walk
         // occurrence order and every stream's payload are later gates.
         checkpoint_();
         if (token.tag == ProjectionTag::reference) {
-            debit(resource_work_, 1);
+            spend_resource_work(1);
         }
         if (value.isStream()) {
             content_stream(value, token);
@@ -453,7 +464,7 @@ class Walk
         auto object = claim(value, Role::contents);
         auto const& projected = value_shape(token, object.number);
         auto width = array_size(value, projected, std::min(resource_work_, max_entries));
-        debit(resource_work_, static_cast<std::size_t>(width));
+        spend_resource_work(static_cast<std::size_t>(width));
         if (object.fresh) {
             for (int i = 0; i < width; ++i) {
                 checkpoint_();
@@ -471,7 +482,7 @@ class Walk
         auto declaration = declared_at_.at(object);
         Resources resources;
         if (declaration) {
-            debit(resource_work_, 1);
+            spend_resource_work(1);
             auto const& original = declarations_.at(declaration);
             require(page.resources && page.resources->isSameObjectAs(original.handle));
             resources = original.resources;
@@ -482,7 +493,7 @@ class Walk
         auto const& images = resources.images ? *resources.images : empty_images;
         require(fonts.size() == expected.fonts.size() && images.size() == expected.images.size());
         auto count = fonts.size() + images.size();
-        debit(resource_work_, 1 + count);
+        spend_resource_work(1 + count);
         debit(bindings_, count);
         debit(resource_set_.resource_bindings, count);
 
@@ -521,7 +532,7 @@ class Walk
     std::vector<int> declared_at_;
     FrameBudget resource_set_;
     std::size_t structural_work_ = max_work;
-    std::size_t resource_work_ = max_work;
+    std::size_t resource_work_;
     std::size_t image_pixels_ = 16'000'000;
     std::size_t mapped_pixels_ = 32'000'000;
     std::size_t bindings_ = 32'768;
@@ -545,7 +556,8 @@ std::unique_ptr<NativeResources> NativeResources::check(
         auto& native = *projection.native_;
         std::function<void()> checkpoint = [&] { native.check_clean(cancelled); };
         checkpoint();
-        Walk(native.pdf_, result->pages(), frame.entering_, checkpoint, result->images_).read();
+        result->remaining_ =
+            Walk(native.pdf_, result->pages(), frame.entering_, checkpoint, result->images_).read();
         // Resource agreement reads the original graph without invoking resource
         // normalization. Recheck all native values before handing off the owner.
         native.compare(projection.layout(), cancelled);

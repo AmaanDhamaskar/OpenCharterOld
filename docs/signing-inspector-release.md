@@ -582,21 +582,26 @@ must agree with the frame's decoded lengths. The owner retains those native
 streams for the subsequent payload comparison.
 
 The native pass uses the separate 32,768-unit T49 structure and T59 resource
-work limits. A shared definition is checked once in its assigned role. Each
-alias counts for each distinct resource dictionary using its name map, and
-each visible binding counts in page order. Distinct image pixels and mapped
-image pixels count against the respective 16-million and 32-million per-source
-ceilings and their remaining T99 set balances. The pass checks cancellation
-during traversal and verifies the original layout and value projection before
-returning. Diagnostics are fixed inside the T138 sandbox.
+work limits per source. T59 resource work also has a 65,536-unit limit across
+the ordered T61 set. Use the smaller of the per-source limit and the remaining
+set balance, then feed the resource pass's remaining budget into the next slot.
+A shared definition is checked once in its assigned role. Every alias counts
+for each distinct resource dictionary using its name map, including fully
+shadowed dictionaries, and each visible binding counts in page order. Distinct
+and mapped image pixels count against the respective 16-million and 32-million
+per-source ceilings and their remaining T99 set balances. The pass checks
+cancellation during traversal and verifies the original layout and value
+projection before returning. Diagnostics are fixed inside the T138 sandbox.
 
 Both native inspector jobs exercise the real T61→T94 and T139→T164 pipeline
 and bounded synthetic controls for inheritance, typed aliases, warnings and
-budget boundaries. CI continues to require the T75 baseline and the T82
-staging denial. Raw and decoded stream comparison, ordered content occurrences,
-syntax and warning parity, T114 rendering, packaging and deployed sandbox
-review remain release gates. Staging stays disabled. This stage uses the
-existing qpdf and toolchain licences and adds no dependency or configuration.
+budget boundaries. The ordered work control accepts two 32,768-unit slots
+whose aliases are all shadowed, then rejects a third at resource agreement.
+CI continues to require the T75 baseline and the T82 staging denial. Raw and
+decoded stream comparison, ordered content occurrences, syntax and warning
+parity, T114 rendering, packaging and deployed sandbox review remain release
+gates. Staging stays disabled. This stage uses the existing qpdf and toolchain
+licences and adds no dependency or configuration.
 
 ## Independent alternative
 
