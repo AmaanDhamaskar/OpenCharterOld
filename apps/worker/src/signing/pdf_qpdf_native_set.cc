@@ -60,9 +60,11 @@ std::optional<NativeSetJobId> NativeSet::qualify(
         return std::nullopt;
     }
     try {
+        bool interrupted = false;
+        auto expired = [&] { return std::chrono::steady_clock::now() >= descriptor_.deadline; };
         NativeLayout::Cancelled checkpoint = [&] {
-            return std::chrono::steady_clock::now() >= descriptor_.deadline || cancelled() ||
-                std::chrono::steady_clock::now() >= descriptor_.deadline;
+            interrupted = interrupted || expired() || cancelled() || expired();
+            return interrupted;
         };
         if (checkpoint() || !valid_descriptor(descriptor_)) {
             return std::nullopt;

@@ -3,7 +3,6 @@
 #include "pdf_qpdf_native_set.hh"
 
 #include <algorithm>
-#include <iterator>
 #include <thread>
 #include <tuple>
 
@@ -1114,9 +1113,10 @@ bool denies_aggregate_set_exhaustion()
             }
             frame = *result;
         }
-        auto first = set_input(*fixtures.begin());
-        auto second = set_input(*std::next(fixtures.begin()));
-        auto third = fixtures.size() == 3 ? set_input(*std::next(fixtures.begin(), 2)) : end_of_set;
+        auto slots = fixtures.begin();
+        auto first = set_input(*slots[0]);
+        auto second = set_input(*slots[1]);
+        auto third = fixtures.size() == 3 ? set_input(*slots[2]) : end_of_set;
         auto const input = {first, second, third, end_of_set};
 
         for (auto field : all_frame_fields) {
@@ -1179,18 +1179,44 @@ bool cancels_set_and_consumes_job()
         checks_in_second_slot != 10 || interrupted.qualify(pull, live)) {
         return false;
     }
+    NativeSet signalled(descriptor);
+    bool signal = false;
+    bool observed_signal = false;
+    std::size_t signalled_reads = 0;
+    auto signal_on_read = [&](auto const& checkpoint) {
+        if (++signalled_reads == 1) {
+            return first;
+        }
+        if (signalled_reads == 2) {
+            signal = true;
+            observed_signal = checkpoint();
+            signal = false;
+            return second;
+        }
+        return end_of_set;
+    };
+    if (signalled.qualify(signal_on_read, [&] { return signal; }) || signalled_reads != 2 ||
+        !observed_signal || signalled.qualify(signal_on_read, live)) {
+        return false;
+    }
     auto timed = descriptor;
     timed.deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
     NativeSet expiring(timed);
     std::size_t timed_reads = 0;
+    bool observed_deadline = false;
     auto slow = [&](auto const& checkpoint) {
         if (++timed_reads == 1) {
             return first;
         }
-        std::this_thread::sleep_until(timed.deadline);
-        return checkpoint() ? second : NativeSetInput{};
+        if (timed_reads == 2) {
+            std::this_thread::sleep_until(timed.deadline);
+            observed_deadline = checkpoint();
+            return second;
+        }
+        return end_of_set;
     };
-    if (expiring.qualify(slow, live) || timed_reads != 2 || expiring.qualify(slow, live)) {
+    if (expiring.qualify(slow, live) || timed_reads != 2 ||
+        !observed_deadline || expiring.qualify(slow, live)) {
         return false;
     }
     NativeSet set(descriptor);

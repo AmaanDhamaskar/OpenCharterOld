@@ -776,7 +776,8 @@ handles, bytes or measurements leave the coordinator.
 
 The job is single-use and admits one synchronous reader. It checks
 cancellation and the monotonic deadline before and after reads and at the
-existing native checkpoints. The reader must honor the checkpoint while
+existing native checkpoints. An observed cancellation or deadline expiry
+stops the job permanently. The reader must honor the checkpoint while
 waiting, release the previous record before acquiring the next and
 report an exact end of both inputs. The sandbox limits synchronous
 library calls and the complete process. A denial discards provisional
