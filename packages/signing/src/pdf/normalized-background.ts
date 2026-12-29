@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type * as CantooPdfLib from "@cantoo/pdf-lib";
+import { isPdfJobAborted } from "./job-cancellation.ts";
 import { PDF_LAYOUT_MAX_XREF_ENTRIES } from "./layout.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import {
@@ -71,7 +72,7 @@ const isResizable = Object.getOwnPropertyDescriptor(
 const viewPrototype = Uint8Array.prototype;
 
 function active(signal?: AbortSignal) {
-  if (signal?.aborted) {
+  if (isPdfJobAborted(signal)) {
     throw new PdfBackgroundError("processing_unavailable");
   }
 }

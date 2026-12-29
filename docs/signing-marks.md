@@ -263,6 +263,78 @@ an acceptable exact value or the signing flow stops. Expose only scoped fixed
 failure codes under the existing protocols. Keep the page, stencil, field
 and digest evidence in the private job and authorized scope.
 
+### Private checked drawing projection
+
+[M4-T188](tasks/M4/M4-T188-signing-mark-drawing.md) prepares the page additions
+for one current signer. Create the private owner with
+`createPdfDrawingCancellation()` before admitting and normalizing a T84 set
+or reopening a T145 set. Pass its exact platform signal through those steps
+and into the drawing binding. Call `createSigningMarkDrawingJob` for the
+original T84 set or a complete reopened sealed set. Call
+`createStandardReopenedSigningMarkDrawingJob` for a complete reopened standard
+set. Bind the original review, measured set, independently verified signer
+assignment, frozen T17 draft and owned signal as fixed own data properties.
+Require fixed data throughout the original review, including every nested
+plan and grant record and array. T16 must produce the same checked projection
+from that immutable data, including any canonicalized GUIDs. The assignment
+coordinates, draft, entries array and entries must also be immutable. The
+drawing job holds its own validated signer and ordered draft.
+
+Call `build()` once. Supply the qualified unmarked renderer and remaining
+T150 budget if the exact background set still needs complete clearance. The
+unmarked check covers every planned field and page. The drawing and the T150
+pass it starts share the same owner. T150 keeps the original signal for the
+review binding and gives only the trusted renderer adapter a private signal
+from the owner. The private signal receives revocation independently of
+public signal dispatch. The adapter must settle pending work when revoked
+or when the job deadline expires, and clear all untransferred observations
+and temporary buffers on teardown. T150 checks the binding and cancellation
+before dispatching a page, after asynchronous work and before caching success.
+
+Before staging additions and again at the single-use `read()` handoff, the
+drawing checks exact T150 clearance and the owner's cancellation after review
+callbacks finish. Fresh and reopened owned jobs use only the owner's private
+revocation state from preparation through release. The original signal binds
+job identity. Unowned signals use the platform abort check. A reentrant or
+later read returns `undefined`. The trusted writer has exclusive custody of
+the exact additions and must preserve their bytes through serialization.
+
+The projection contains authorized document slots in reviewed order and
+every measured page in those slots. Each page holds the reviewed version
+and page binding through its containing slot and its measured page number
+and object. In reviewed field order, it supplies exact mask dictionaries,
+owned packed bytes and one ASCII sequence of drawing operations.
+A page without marks has an empty mask list and empty operation string.
+Use the page-local resource names and preserve the normalized background.
+
+Call the owner's `revoke()` or the drawing job's `invalidate()` before every
+draft edit, review replacement or authority change. The writer must invalidate
+in a `finally` block at the end of custody, including when serialization fails.
+Revocation clears staged or issued masks with native typed-array operations
+before aborting the renderer and public platform signals. Stopped propagation
+and throwing public dispatch cannot delay cleanup. A failed first read also
+revokes the owner. Keep mask views inside the live writer job and clear any
+temporary copies at teardown. Use a fresh owner and measured set for each new
+drawing job. Validate edited values through T17 and obtain complete clearance
+under that new binding.
+
+Before allocating stencils or assembling the page streams, preflight field
+count and fit, padded mask bytes, one object per mask plus one drawing stream
+object per marked page, eight operators per mark, and exact ASCII stream
+lengths. Give the projection the remaining job caps if other work has used part
+of the budget. The later writer must include the background and its resources,
+object framing, cross-reference data and seal reservation when projecting
+complete artifact sizes. Serialize the exact operations after the background,
+and independently read the serialized objects, dictionary values, clips and
+mask bytes back through each actual page. The marked and displayed pixel checks
+above still apply before confirmation. The projection grants no authority.
+
+This adds no deployment settings or dependencies. The code and tests are
+AGPL-3.0-or-later and the existing Spleen BSD-2-Clause notice obligations apply.
+CI tests the cancellation owner directly with synthetic bytes on Node 24.0.0
+and 24.23.0. The complete PDF drawing and reopened-background regressions use
+the qualified decoder on the pinned workspace runtime.
+
 ## Preview, finalization and export
 
 - **Individual preview.** In standard mode use the isolated qualified authoring

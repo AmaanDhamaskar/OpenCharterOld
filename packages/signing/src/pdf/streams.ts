@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {
+  isPdfJobAborted,
+  readPdfDrawingCancellation,
+} from "./job-cancellation.ts";
 import { isPdfLayoutForReader, type PdfLayout } from "./layout.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import { PdfValueError, type PdfValue, type PdfValueReader } from "./values.ts";
@@ -48,7 +52,7 @@ export class PdfStreamError extends Error {
 }
 
 function requireActive(signal?: AbortSignal) {
-  if (signal?.aborted) {
+  if (isPdfJobAborted(signal)) {
     throw new PdfStreamError("processing_unavailable");
   }
 }
@@ -91,7 +95,8 @@ async function inflate(
 
   const stop = new AbortController();
   const cancel = () => stop.abort(new PdfStreamError("processing_unavailable"));
-  signal?.addEventListener("abort", cancel, { once: true });
+  const workSignal = readPdfDrawingCancellation(signal)?.workSignal ?? signal;
+  workSignal?.addEventListener("abort", cancel, { once: true });
   const ownedInput: Uint8Array[] = [];
   try {
     const input = new ReadableStream<Uint8Array<ArrayBuffer>>(
@@ -137,7 +142,7 @@ async function inflate(
       throw stop.signal.reason;
     }
   } finally {
-    signal?.removeEventListener("abort", cancel);
+    workSignal?.removeEventListener("abort", cancel);
     // A native writable can acknowledge a write before consuming its bytes.
     // Release the owned input from this span once both pipes have settled.
     for (const chunk of ownedInput) {

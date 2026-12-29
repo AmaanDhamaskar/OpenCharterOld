@@ -6,6 +6,7 @@ import {
   openSealedReviewRendition,
   readSealedReviewRendition,
 } from "../sealed/review-rendition.ts";
+import { isPdfJobAborted } from "./job-cancellation.ts";
 import { matchReviewedPdfSet, pdfProcessingLimits } from "./limits.ts";
 import { PdfNormalizedReopenError } from "./normalized-reopen.ts";
 import { pdfGeometryPixelsPerSet } from "./page-geometry.ts";
@@ -199,7 +200,7 @@ export function readReopenedPdfSetForReview(
     !binding ||
     binding.normalized.mode !== mode ||
     binding.review !== review ||
-    binding.signal.aborted
+    isPdfJobAborted(binding.signal)
   ) {
     return undefined;
   }

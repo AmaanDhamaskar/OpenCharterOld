@@ -27,6 +27,7 @@ import { encodeSealedPdfFrame } from "../sealed/shared-pdf-frame.ts";
 import { encodeStandardPdfFrame } from "../standard-pdf-frame.ts";
 import * as fieldCoordinates from "./field-coordinates.ts";
 import { mapNormalizedPdfFields } from "./field-coordinates.ts";
+import { createPdfDrawingCancellation } from "./job-cancellation.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import {
   freezeNormalizedPdfSet,
@@ -51,6 +52,14 @@ import {
   checkStandardReopenedSigningFieldClearance,
   type RenderUnmarkedSigningPage,
 } from "./signing-field-clearance.ts";
+import {
+  freezeDrawingReview,
+  observeNodeAbortSlot,
+} from "./signing-mark-drawing.fixture.ts";
+import {
+  createSigningMarkDrawingJob,
+  createStandardReopenedSigningMarkDrawingJob,
+} from "./signing-mark-drawing.ts";
 import { admitPdfSourceSet } from "./source-admission.ts";
 import {
   openStandardReviewRendition,
@@ -393,6 +402,7 @@ it("resolves sealed stencils and clearance without Node dependencies", async () 
   const urls = [
     new URL("./signing-mark-stencils.ts", importer).href,
     new URL("./signing-field-clearance.ts", importer).href,
+    new URL("./signing-mark-drawing.ts", importer).href,
   ];
   execFileSync(process.execPath, [
     "--input-type=module",
@@ -472,7 +482,19 @@ describe.each([
       ink: 255,
       allFieldKinds: true,
     });
-    const { signal } = new AbortController();
+    const cancellation = createPdfDrawingCancellation();
+    const { signal } = cancellation;
+    let abortReads = 0;
+    Object.defineProperty(signal, "aborted", {
+      get() {
+        abortReads++;
+        return false;
+      },
+    });
+    let slotReads = 0;
+    const restoreAbortSlot = observeNodeAbortSlot(signal, () => {
+      slotReads++;
+    });
     const reopened = await openSet(
       {
         review: white.review,
@@ -490,7 +512,12 @@ describe.each([
         ? checkSigningFieldClearance
         : checkStandardReopenedSigningFieldClearance;
     const seen: number[][] = [];
-    const renderer: RenderUnmarkedSigningPage = async (request) => {
+    const renderer: RenderUnmarkedSigningPage = async (
+      request,
+      renderSignal,
+    ) => {
+      expect(renderSignal === signal).toBe(false);
+      expect(renderSignal.aborted).toBe(false);
       const { documentSlot, pageNumber, width, height } = request.page;
       expect(new Uint8Array(await request.pdf.arrayBuffer())).toEqual(
         white.plaintexts[documentSlot - 1],
@@ -515,16 +542,96 @@ describe.each([
     ]);
 
     if (purpose === "signing") {
-      const { signal } = new AbortController();
-      const inked = await openSet(setInput(signal), openFromStore);
+      const { companyId, envelopeId, reviewRevisionId } = white.context;
+      const { recipientId } = white.review.plan.fields[0];
+      const assignment = {
+        companyId,
+        envelopeId,
+        reviewRevisionId,
+        recipientId,
+      };
+      const values = {
+        signature: "A",
+        initials: "EE",
+        date: "2032-02-29",
+        text: " A ",
+        checkbox: false,
+      };
+      const assigned = white.review.plan.fields.filter(
+        (field) => field.recipientId === recipientId,
+      );
+      const validated = validateFieldSubmission(
+        { companyId, envelopeId, reviewRevisionId, plan: white.review.plan },
+        assignment,
+        {
+          ...assignment,
+          entries: assigned.map(({ id: fieldId, kind }) => ({
+            fieldId,
+            kind,
+            value: values[kind],
+          })),
+        },
+      );
+      assert(validated.success);
+      const input = Object.freeze({
+        normalized: reopened,
+        review: white.review,
+        signal,
+        assignment: Object.freeze(assignment),
+        draft: validated.draft,
+      });
+      const createJob =
+        mode === "sealed"
+          ? createSigningMarkDrawingJob
+          : createStandardReopenedSigningMarkDrawingJob;
+      expect(createJob(input)).toEqual({
+        success: false,
+        code: "review_mismatch",
+      });
+      freezeDrawingReview(white.review);
+      const job = createJob(input);
+      assert(job.success);
+      const result = await job.build();
+      assert(result.success);
+      const drawing = result.read();
+      assert(drawing);
+      const granted = white.review.grants.filter(
+        (grant) => grant.recipientId === recipientId,
+      );
+      expect(
+        drawing.documents.map(({ documentVersionId }) => documentVersionId),
+      ).toEqual(granted.map(({ documentVersionId }) => documentVersionId));
+      const masks = drawing.documents.flatMap(({ pages }) =>
+        pages.flatMap(({ masks }) => masks),
+      );
+      expect(masks.map(({ fieldId }) => fieldId).sort()).toEqual(
+        assigned.map(({ id }) => id).sort(),
+      );
+      expect(masks.some(({ bytes }) => bytes.some(Boolean))).toBe(true);
+      expect(result.read()).toBeUndefined();
+      restoreAbortSlot();
+      cancellation.revoke();
+      expect(masks.every(({ bytes }) => !bytes.some(Boolean))).toBe(true);
+      expect(result.read()).toBeUndefined();
+
+      const inkedSignal = new AbortController().signal;
+      const inked = await openSet(setInput(inkedSignal), openFromStore);
       expect(
         await clearance(
-          { normalized: inked, budget, review: reviewed.review, signal },
+          {
+            normalized: inked,
+            budget,
+            review: reviewed.review,
+            signal: inkedSignal,
+          },
           renderer,
         ),
       ).toEqual({ success: false, code: "background_not_white" });
       expect(seen).toHaveLength(3);
     }
+    restoreAbortSlot();
+    expect(abortReads).toBe(0);
+    expect(slotReads).toBe(0);
   }, 20_000);
 
   it("maps the complete set and builds the same private stencils", async () => {
