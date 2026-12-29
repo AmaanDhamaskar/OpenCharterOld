@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T191-signing-guest-code-ui |
 | Base | milestone/M4 |
 | Depends on | T120, T166, T168, T176, T181, T189, T190 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Connect the accepted T181 challenge to T190 before enabling the notice.
+
+- in_progress — Connect explicit mobile and keyboard code submission to T190 with bounded, memory-only proofs.
