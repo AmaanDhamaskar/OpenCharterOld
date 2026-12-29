@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Compare native content parsing and warnings against the established synthetic baseline on both targets.
 
 - in_review — PR #573 at 27de1c5. Hosted run 52517908222 passed. Independent review assigned. Workspace passed after a closure-proposal test retry. Inspector 52517908329 and CMS 52517908336 passed.
+
+- in_review — APPROVE. Round 1 on PR #573. Round 1 approved. Both native targets passed syntax qualification. Full warning equivalence and staging remain gated.
