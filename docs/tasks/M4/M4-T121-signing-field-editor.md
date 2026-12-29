@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T121-signing-field-editor |
 | Base | milestone/M4 |
 | Depends on | T02, T14, T16 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #574 at d632bbd. Hosted run 52531117627 passed. Independent review assigned. Round 2 checks the revision after command validation. CMS 52531117668 passed.
 
 - in_review — APPROVE. Round 2 on PR #574. Round 2 approved. Local draft operations check pinned grants and reject stale edits after validation.
+
+- done — PR #574 squash-merged at a654033. Round 2 approved. Local draft operations check pinned grants and reject stale edits after validation.
