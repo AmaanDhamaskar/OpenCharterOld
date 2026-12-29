@@ -243,7 +243,8 @@ describe("committed guest start response", () => {
         ),
       ).toBe(true);
       const storedJson = JSON.stringify(stored);
-      for (const value of [cookie!, tab.proof, ...Object.values(tab.commands)]) {
+      const rawValues = [cookie!, tab.proof, ...Object.values(tab.commands)];
+      for (const value of rawValues) {
         expect(storedJson.includes(value.split(".").at(-1)!)).toBe(false);
       }
     },
@@ -283,9 +284,8 @@ describe("committed guest start response", () => {
       ...committed(input),
       flowId: left.flowId,
     });
-    const crossed = loadGuestStartWorker(settings, () => now, wrongFlow)(
-      dispatchInput,
-    )!;
+    const beginCrossed = loadGuestStartWorker(settings, () => now, wrongFlow);
+    const crossed = beginCrossed(dispatchInput)!;
     expect(await crossed.complete()).toBeUndefined();
   });
 
@@ -315,15 +315,15 @@ describe("committed guest start response", () => {
       () => undefined,
       (input: Creation) => ({ ...committed(input), outcome: "rollback" }),
       (input: Creation) => ({ ...committed(input), outcome: "commit_unknown" }),
+      (input: Creation) => ({ ...committed(input), operationId: randomUUID() }),
       (input: Creation) => ({ ...committed(input), creation: undefined }),
       (input: Creation) => ({ ...committed(input), diagnostic: "synthetic" }),
       () => {
         throw new Error("synthetic transport failure");
       },
     ]) {
-      const begin = loadGuestStartWorker(settings, () => now, async (input) =>
-        finish(input),
-      );
+      const rejected: Create = async (input) => finish(input);
+      const begin = loadGuestStartWorker(settings, () => now, rejected);
       const operation = begin(dispatchInput)!;
       expect(await operation.complete()).toBeUndefined();
       expect(await operation.complete()).toBeUndefined();
