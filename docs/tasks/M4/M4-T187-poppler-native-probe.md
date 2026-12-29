@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T187-poppler-native-probe |
 | Base | milestone/M4 |
 | Depends on | T74, T76, T114, T138, T182 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #575 at 185dbb3. Hosted run 52532034920 passed. Independent review assigned. Check native page plan, allocation and linkage controls. Inspector 52532034767 and CMS 52532034810 passed.
 
 - in_review — APPROVE. Round 1 on PR #575. Round 1 approved. Both Inspector jobs passed. Reviewer reran arm64 and workspace and verified x86-64 after automatic review denied its duplicate run.
+
+- done — PR #575 squash-merged at a7fe6d0. Round 1 approved. Both Inspector jobs passed. Reviewer reran arm64 and workspace and verified x86-64 after automatic review denied its duplicate run.
