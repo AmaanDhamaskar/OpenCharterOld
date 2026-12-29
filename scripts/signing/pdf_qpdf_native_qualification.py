@@ -461,7 +461,9 @@ def docker_check(sandbox, role, expected, *, control=None, mount=None, library_p
                 rb"payload pipeline controls|payload cancellation controls|mixed content measurements|"
                 rb"mixed content agreement|original content measurements|original content forms|"
                 rb"original content lengths|crossed content claims|admitted content agreement|"
-                rb"ordered content limits|ordered content denial controls|unexpected error)\)\.\n", output,
+                rb"ordered content limits|ordered content denial controls|"
+                rb"ordered content raw payload replacement controls|ordered content raw callback bound|"
+                rb"unexpected error)\)\.\n", output,
         ):
             raise QualificationFailure(output.decode("ascii").strip())
         raise QualificationFailure(failure)
