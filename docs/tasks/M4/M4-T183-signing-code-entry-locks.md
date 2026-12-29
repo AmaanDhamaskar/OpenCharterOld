@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #584 at edd7e9f. Hosted run 52588409991 passed. Independent review assigned. Check committed issuance, independent deadlines and exact grant retention under contention.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #584. Missing independent code expiry case for all four commands.
+
+- changes_requested — Fix 1 assigned at edd7e9f. Prove expiry denies verification and continuation while resend and logout still resolve without effects.
