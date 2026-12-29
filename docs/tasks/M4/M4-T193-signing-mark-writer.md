@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #588 at fa655af. Hosted run 52628651073 passed. Independent review assigned. Recheck callback-free cleanup and mask staging limits in addition to full writer scope.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #588. Output checks omit PDF framing before mask and background allocation.
+
+- changes_requested — Fix 2 assigned at fa655af. Include object framing, xref and trailer in the preflight allowance. Test one-byte-short denial before staging.
