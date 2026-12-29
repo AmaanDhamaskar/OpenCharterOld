@@ -668,6 +668,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T191](M4/M4-T191-signing-guest-code-ui.md) | Verify an emailed code from the initiating guest document | in_review | `task/M4-T191-signing-guest-code-ui` | 1 | PR #583 at 77de8da. Hosted run 52585241633 passed. Independent review assigned. Round 2 checks neutral restoration. Only the two synthetic post-request history fixtures adjust caching to exercise persisted pageshow. |
 | [M4-T192](M4/M4-T192-signing-guest-session-commands.md) | Admit the verified guest notice and logout requests | todo | `task/M4-T192-signing-guest-session-commands` | 0 | Extend T166 admission for the two initial T189 session commands. |
 | [M4-T193](M4/M4-T193-signing-mark-writer.md) | Author a fresh marked PDF from the exact reviewed background | todo | `task/M4-T193-signing-mark-writer` | 0 | Use T188 under the checked job before the independent marked PDF reader. |
+| [M4-T194](M4/M4-T194-signing-verify-worker.md) | Compare a guest code and release the exact confirmed result | todo | `task/M4-T194-signing-verify-worker` | 0 | Connect T190 to the actual T110 comparison and T189 worker custody. |
+| [M4-T195](M4/M4-T195-signing-verify-admission.md) | Reserve an exclusive verification slot before comparing a code | todo | `task/M4-T195-signing-verify-admission` | 0 | Follow T184 with a committed one-use verification admission. |
 
 ## Local verification environment
 
