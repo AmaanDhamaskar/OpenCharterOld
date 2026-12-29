@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T162-signing-code-flow |
 | Base | milestone/M4 |
 | Depends on | T35, T87, T88, T120, T155, T156, T160, T161 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #557 at c894367. Hosted run 52440028455 passed. Independent review assigned. Round 2 checks exact tab admission, incomplete transactions and pending-only cleanup.
 
 - in_review — APPROVE. Hosted run 52440028455 passed. Round 2 binds the original tab and separates cleanup.
+
+- done — PR #557 squash-merged at 5f255ed. Round 2 approved. Pin the original guest tab and roll back incomplete first code issuance.
