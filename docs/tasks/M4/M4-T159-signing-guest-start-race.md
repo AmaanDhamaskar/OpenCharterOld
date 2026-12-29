@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T159-signing-guest-start-race |
 | Base | milestone/M4 |
 | Depends on | T88, T93, T120, T137, T155, T156 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #568. Avoid signaling a saved PID after a failed wait. Exercise the cleanup trap after helper launch.
 
 - changes_requested — Fix 2 assigned at e1a30d7. Use pipe closure and bounded wait on owned helper in success and failure paths. Add controlled post-launch teardown coverage.
+
+- in_review — PR #568 at 2394c6b. Hosted run 52492124306 passed. Independent review assigned. Round 3 covers owned pipes and bounded helper cleanup. Both controlled teardown probes and CMS 52492124314 passed.
