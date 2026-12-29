@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 795c447. Retire the source on bound authority invalidation under the existing lock order and prove restoration cannot revive it. Test T156 and T162 inserts against active rotations.
 
 - in_review — PR #587 at fc5753a. Hosted run 52615005147 passed. Independent review assigned. Round 2 checks permanent retirement on bound authority invalidation and reciprocal verifier guards.
+
+- in_review — APPROVE. Round 2 on PR #587. Round 2 approved. Explicit continuation rotates the bundle. The invalidation writer must commit permanent retirement with the bound authority change.
