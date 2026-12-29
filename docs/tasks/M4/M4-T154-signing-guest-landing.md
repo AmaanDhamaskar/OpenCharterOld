@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #555 at 151010d. Hosted run 52420443299 passed. Independent review assigned. Round 1 checks gl1 issuance, trusted origin and fixed route admission. CMS qualification 52420443295 passed.
 
 - changes_requested — Round 1 on PR #555. Missing tab proof denial coverage on all post-start commands.
+
+- changes_requested — Fix 1 assigned at 151010d. Check absent, duplicate, wrong-prefix and noncanonical tab headers against otherwise valid requests on all five routes.
