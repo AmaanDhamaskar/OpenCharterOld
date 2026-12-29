@@ -58,3 +58,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 0263758. Keep a separate monotonic code disposal deadline shortened by later trusted clock samples. Test shortening on confirmed commit and no extension.
 
 - in_review — PR #567 at 4a04f50. Hosted run 52493135840 passed. Independent review assigned. Round 3 verifies earlier code disposal after commit. CMS 52493135700 passed.
+
+- in_review — APPROVE. Round 3 on PR #567. Round 3 approved. Confirmed replies omit cookies, pending work cancels and clock samples can only shorten code retention. T174 still gates dispatch.
