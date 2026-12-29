@@ -5,7 +5,7 @@ from hashlib import sha256
 from zlib import compress, compressobj
 
 from pdf_qpdf_native_fixtures import FrameBudget, decoded_fixture, page_frame, page_row
-from pdf_qpdf_native_resource_fixtures import BRANCH, CATALOG, LEAF, rgb
+from pdf_qpdf_native_resource_fixtures import BRANCH, CATALOG, LEAF, rgb, shadowed_maps
 
 MIB = 1024 * 1024
 PLAIN = b"q\nQ\n"
@@ -106,5 +106,13 @@ def stage_payload_frames(destination):
         add(f"decoded_limit_slot_{ordinal}", (first, second), ordinal=ordinal, count=3)
     excess, _ = repeated_content(16 * MIB + 1)
     add("decoded_stream_overflow", (payload(4, excess, filter=direct_filter, claim=at_limit),))
+
+    _, bodies, pages, streams, bindings, _ = next(shadowed_maps())
+    preflight, projection, wire = page_frame(
+        bodies, pages, streams=streams, bindings=bindings, ordinal=1, document_count=2,
+    )
+    controls.append(decoded_fixture(
+        "ordered_shadowed_slot", preflight.frame, projection, wire, preflight, FrameBudget(),
+    ))
 
     destination.write_text("\n".join(controls), encoding="ascii")

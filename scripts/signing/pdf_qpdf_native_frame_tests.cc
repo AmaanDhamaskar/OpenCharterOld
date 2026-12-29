@@ -499,25 +499,27 @@ char const* compare_payload_controls()
     return nullptr;
 }
 
-bool compare_ordered_admitted_payloads()
+bool compare_ordered_payload_work()
 {
+    // Start with the actual T61/T94 slot and carry its remaining budget to
+    // a valid second slot built from the serialized shadowed-image fixture.
     FrameBudget exact;
-    exact.stream_work = stream_work(slot_0) + stream_work(positive_slot_1);
+    exact.stream_work = stream_work(slot_0) + stream_work(ordered_shadowed_slot);
     auto first = NativePayloads::check(open_resources(slot_0, exact), live);
-    if (!first || first->streams().size() != 3 || first->remaining().stream_work != stream_work(positive_slot_1)) {
+    if (!first || first->streams().size() != 3 || first->remaining().stream_work != stream_work(ordered_shadowed_slot)) {
         return false;
     }
     auto remaining = first->remaining();
     auto projection = first->resources().pages().frame().projection().remaining();
     first.reset();
-    auto second = NativePayloads::check(open_resources(positive_slot_1, remaining, projection), live);
+    auto second = NativePayloads::check(open_resources(ordered_shadowed_slot, remaining, projection), live);
     if (!second || second->streams().size() != 1 || second->remaining().stream_work != 0 ||
         second->resources().images().count(4) != 1) {
         return false;
     }
     second.reset();
     --remaining.stream_work;
-    auto final = open_resources(positive_slot_1, remaining, projection);
+    auto final = open_resources(ordered_shadowed_slot, remaining, projection);
     return final && !NativePayloads::check(std::move(final), live);
 }
 
@@ -600,7 +602,7 @@ char const* check_native_payloads()
     if (auto failure = compare_payload_controls()) {
         return failure;
     }
-    if (!compare_ordered_admitted_payloads()) {
+    if (!compare_ordered_payload_work()) {
         return "ordered payload work budget";
     }
     if (!compare_ordered_decoded_limits()) {

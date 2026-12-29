@@ -403,7 +403,6 @@ def stage_admitted_frames(destination, node, work):
         frame = preflight.frame
         controls.append(decoded_fixture(f"slot_{ordinal}", frame, projection, wire, preflight, remaining))
         if ordinal == 0:
-            after_first = frame.remaining
             controls.append(frame_mutations(wire, frame, remaining))
             controls.append(changed_source_fixture(wire, preflight, remaining))
             for index, (before, after) in enumerate(zip(remaining, frame.remaining, strict=True)):
@@ -417,14 +416,6 @@ def stage_admitted_frames(destination, node, work):
         else:
             controls.append(crossed_frame_claims(wire, frame, remaining))
         remaining = frame.remaining
-    positive = admitted_frame(5, node, work)
-    preflight = _read_preflight(
-        BytesIO(positive), expected_ordinal=1, expected_document_count=2, remaining=after_first,
-    )
-    projection = _project_preflight(preflight)
-    if not isinstance(projection, bytes):
-        raise QualificationFailure("Synthetic admitted second slot preflight or projection failed.")
-    controls.append(decoded_fixture("positive_slot_1", preflight.frame, projection, positive, preflight, after_first))
     destination.write_text("\n".join(controls), encoding="ascii")
 
 
