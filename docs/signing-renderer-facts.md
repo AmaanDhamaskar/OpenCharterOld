@@ -345,10 +345,14 @@ integer allocation records a noninteger Gfx width. The native interoperability a
 live preallocation tests below remain release gates, including separate clip application,
 the actual Splash matrix handoff, white edge handling, initial and resized bitmap failure,
 immutable same-process descriptor and job binding, stale grant rejection and cleanup
-of processes and scratch data. The v1 frame carries no distinct per-job freshness
-value for identical measurements. The comparison provides no draw grant or production
-entry point. It introduces no settings or dependencies, and the original TypeScript
-and tests are AGPL-3.0-or-later.
+of processes and scratch data. T187 measured the native dispatch and allocation sites on two
+synthetic profiles for both pinned architectures. Full native qualification must also verify
+the fixed opaque white RGB surface profile, including actual storage and raster bounds.
+The v1 frame carries no distinct per-job freshness value for identical measurements.
+The comparison provides no draw grant or production entry point. It introduces no
+settings or dependencies, and the original TypeScript and tests are AGPL-3.0-or-later.
+[T187 native probe](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/575) ·
+[Both native qualification jobs](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52532034767)
 
 ## Licences and distribution
 
