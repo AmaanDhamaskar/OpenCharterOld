@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T121-signing-field-editor |
 | Base | milestone/M4 |
 | Depends on | T02, T14, T16 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Build reversible field placement operations scoped to the assigned document and page.
 
 - in_review — PR #574 at a9a7ff1. Hosted run 52521706712 passed. Independent review assigned. Check draft edits, document grants and review eligibility. CMS 52521706617 passed.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #574. A selection change during command validation can invalidate the revision.
