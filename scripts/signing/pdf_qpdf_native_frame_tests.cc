@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "pdf_qpdf_native_frame.hh"
+#include "pdf_qpdf_native_pages.hh"
 
 #include <algorithm>
 #include <tuple>
@@ -25,6 +25,14 @@ struct FramePatch
 };
 
 #include "native_frame_fixtures.hh"
+
+struct PageControl
+{
+    FrameFixture const* fixture;
+    bool allowed;
+};
+
+#include "native_page_fixtures.hh"
 
 constexpr std::size_t mib = 1024 * 1024;
 constexpr ProjectionBudget set_projection{32 * mib, 36 * mib, 30'000, 4096, 16 * mib, 200'000};
@@ -231,7 +239,96 @@ bool cancels_without_a_result()
     return true;
 }
 
+std::unique_ptr<NativeFrame> open_frame(FrameFixture const& fixture)
+{
+    return NativeFrame::open(fixture.wire, fixture.projection, scope_for(fixture), live);
+}
+
+bool compare_page_controls()
+{
+    for (auto const& control : page_controls) {
+        auto frame = open_frame(*control.fixture);
+        // The T164 stage must accept every geometry and page-tree control.
+        // The T165 pass owns the independent semantic decision.
+        if (!frame || static_cast<bool>(NativePages::check(std::move(frame), live)) != control.allowed) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool compare_admitted_pages()
+{
+    auto frame = open_frame(slot_0);
+    if (!frame) {
+        return false;
+    }
+    auto second = NativeFrame::open(
+        slot_1.wire, slot_1.projection,
+        scope_for(slot_1, frame->facts().remaining, frame->projection().remaining()), live);
+    if (!second || NativePages::check(std::move(second), live)) {
+        // T61/T94 independently admit slot 1 with overridden out-of-range
+        // MediaBox and inexact CropBox declarations. T165 denies that slot.
+        return false;
+    }
+    auto pages = NativePages::check(std::move(frame), live);
+    if (!pages || pages->nodes().size() != 3 || pages->pages().size() != 2) {
+        return false;
+    }
+    auto const& branch = pages->nodes()[0].fields;
+    auto const& first = pages->pages()[0];
+    auto const& next = pages->pages()[1];
+    return pages->nodes()[first.node].object.getObjGen() == QPDFObjGen(8, 0) &&
+        pages->nodes()[next.node].object.getObjGen() == QPDFObjGen(3, 0) &&
+        first.media.isSameObjectAs(branch.at("/MediaBox")) && next.media.isSameObjectAs(first.media) &&
+        first.crop && !next.crop && first.rotation && !next.rotation &&
+        first.resources && next.resources && first.resources->isSameObjectAs(branch.at("/Resources")) &&
+        next.resources->isSameObjectAs(*first.resources) &&
+        pages->nodes()[first.node].fields.at("/Contents").isArray() &&
+        pages->nodes()[next.node].fields.at("/Contents").getObjGen() == QPDFObjGen(6, 0);
+}
+
+bool preserves_declared_handles()
+{
+    auto result = NativePages::check(open_frame(declared), live);
+    if (!result || result->nodes().size() != 2 || result->pages().size() != 1) {
+        return false;
+    }
+    auto const& page = result->pages()[0];
+    auto const& branch = result->nodes()[0].fields;
+    auto const& leaf = result->nodes()[page.node].fields;
+    return page.media.getObjGen() == QPDFObjGen(4, 0) && page.media.isSameObjectAs(leaf.at("/MediaBox")) &&
+        page.crop && page.crop->isSameObjectAs(leaf.at("/CropBox")) && page.rotation &&
+        page.rotation->getObjGen() == QPDFObjGen(5, 0) && page.rotation->isSameObjectAs(leaf.at("/Rotate")) &&
+        page.resources && page.resources->getObjGen() == QPDFObjGen(6, 0) &&
+        page.resources->isSameObjectAs(leaf.at("/Resources")) &&
+        !page.media.isSameObjectAs(branch.at("/MediaBox")) && !page.crop->isSameObjectAs(branch.at("/CropBox")) &&
+        !page.rotation->isSameObjectAs(branch.at("/Rotate")) &&
+        !page.resources->isSameObjectAs(branch.at("/Resources"));
+}
+
+bool cancels_page_agreement()
+{
+    std::size_t checkpoints = 0;
+    if (!NativePages::check(open_frame(declared), [&] { ++checkpoints; return false; })) {
+        return false;
+    }
+    for (auto cut : {std::size_t{1}, checkpoints / 4, checkpoints / 2, checkpoints}) {
+        std::size_t calls = 0;
+        if (NativePages::check(open_frame(declared), [&] { return ++calls >= cut; }) || calls != cut) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
+
+bool check_native_pages()
+{
+    return compare_page_controls() && compare_admitted_pages() &&
+        preserves_declared_handles() && cancels_page_agreement();
+}
 
 bool check_native_frame()
 {

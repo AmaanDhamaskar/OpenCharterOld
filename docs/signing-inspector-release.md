@@ -4,7 +4,7 @@
 inspection with **qpdf 12.4.4** for standard signing and secure send. The
 T61 admission, T94/T99 private frame, T75 independent agreement and T114
 renderer evidence remain mandatory. The current T73/T74 toolchain is for
-private synthetic fixtures only. Native layout qualification runs on fixed
+private synthetic fixtures only. Native layout and page agreement qualification runs on fixed
 synthetic fixtures. Release and activation remain disabled.
 
 ## Pillow remediation and provenance
@@ -448,7 +448,7 @@ and release its memory before requesting the next.
 | 2. T94/T99 frame | Preserve exact header, version, reserved field, lengths, source digest, root, ordered object IDs, byte-name table, stream roles and facts, page and resource records. Bound sections and counts before allocating, enforce canonical encodings, every reference, enum, length and geometry constraint, exact EOF, and trusted ordinal and count. Reject duplicate or unused names, incomplete records and trailing bytes. Debit independent remaining set budgets. |
 | 3. Serialized T75 preflight | Independently scan the same bytes with bounded values, nesting, token, work and object counts. Require the single classic xref and closed trailer profile, exact `startxref`, in-use offsets, object headers, spans and stream payload extents and exact end of file. Check `/Size`, `/Root`, the allowed `/Info` and `/ID` forms and all declared references. Reject extra revisions, xref or object streams, hybrid and linearized layouts, encryption, duplicate decoded keys and unresolved or conflicting references before native parsing. Identify serialized null values and direct versus indirect forms before APIs can collapse them. |
 | 4. Native open and xref | Set `setAttemptRecovery(false)`, `setIgnoreXRefStreams(true)`, `setSuppressWarnings(true)` and a private logger before `processMemoryFile`. Hold the immutable bytes for the lifetime of the parser. Use `getXRefTable()` and `QPDFXRefEntry::getType()`/`getOffset()` to compare every in-use generation-zero entry with the exact scanned offset and the frame's object set. Permit only the expected free sentinel if reported. Require type 1, exact identity and no extra or missing entry. Check encryption and linearization state, trailer and root, then resolve every object with `getObject()`. Compare every original value and the full trailer to the bounded projection, including exact reference identities, stream dictionaries, direct forms and explicit null positions. Missing objects, references that lose their identity and references resolving to null fail. The subsequent page and resource checks enforce the allowed roles. |
-| 5. Page tree and precision | Walk the native dictionary and array objects before using page helpers that may normalize the tree. Check catalog, parents, types, count, visited identities, depth and order. Validate the shape of every declared box and rotation, including shadowed ancestors. Independently derive inherited MediaBox, CropBox fallback, their visible intersection, rotation and the exact 144-DPI rounded dimensions. Require the native integer or real type, then convert `getIntValue()` and `getRealValue()` to checked integer millionths under the T48 bounds. Compare with the serialized representation and reject unrepresentable or coerced values. Compare effective boxes and origins, page ID/order, rotation and dimensions with the frame. Compare `QPDFPageDocumentHelper::getAllPages()` and public page-helper results where their fallback semantics apply. Check warnings and any changed facts after helper use. |
+| 5. Page tree and precision | T165 walks the original native catalog and bounded tree in Kids order. It checks page roles, exact keys, links, counts, reachability and each declared box and rotation, including overrides. It computes checked millionths from native integers and the T158-proven real strings. It compares every ordered T164 page identity, effective MediaBox, CropBox fallback, visible intersection, normalized rotation and upright 144-DPI dimensions. It retains the original node and attribute handles for resource and content inspection. |
 | 6. Resources and aliases | Inspect every native declaration, including overridden dictionaries and unused bindings. Inherit the nearest complete resource dictionary. Use `getDictAsMap()` after bounding it to retain explicit null entries. Compare decoded name octets as unsigned bytes through the canonical byte-string keys and `getName()`. Strip the leading slash and preserve escaped octets without Unicode conversion. Check all font IDs or the inline sentinel, base font and encoding, ProcSet values, typed image mappings and raw image properties. Cache validated shared definitions by object identity and role. Charge every reference, aliases per distinct resource dictionary, each effective page binding and every mapped image's pixels, including reuse. |
 | 7. Contents and streams | Resolve the original `/Contents` shape and ordered occurrence list, including repeats and empty forms. Check native `getPageContents()` against that order and the frame. Compare every unique classified stream, including shadowed images, to its frame identity, role, lengths, image dimensions and full decoded SHA-256. Verify its native raw payload against the serialized byte span. Charge every occurrence separately to page content and operator budgets. |
 | 8. Syntax and warnings | After the static graph, stream framing and repeated-work bounds pass, parse the original ordered page contents through the native `parseContents()` API, with bounded callback work. Check syntax and collect warning status after open, lazy object access, decoding, page enumeration and content parsing. Reject every warning, error, normalization that changes facts or recovery. Prove coverage against the existing pikepdf syntax check and `qpdf --suppress-recovery --check` in differential tests. |
@@ -531,6 +531,39 @@ the external deadline to bound synchronous native work. Discard the entire
 ordered result on disagreement, cancellation or any later slot failure.
 [Logger API](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFLogger.hh) ·
 [Deployed sandbox requirements](converter-sandbox.md)
+
+### Native page agreement
+
+The synthetic T165 stage consumes a bound T164 frame. It snapshots each original
+node's fields before consulting qpdf helpers. It permits 32 levels, 1,024 nodes
+and 128 leaves per document and rejects duplicate, cyclic or detached page
+identities. Box arrays and rotations may be indirect. Coordinates are direct
+integers or reals under the T61 profile and must fit exactly in T48 millionths.
+Each declared box must have positive extents. Only effective boxes are
+intersected. The actual T61→T94 qualification includes a slot with invalid
+geometry in fully overridden declarations. T165 denies that slot.
+
+Only after the full original walk and reachability checks does T165 call
+`QPDFPageDocumentHelper::getAllPages()`, then the public MediaBox, CropBox and
+rotation accessors with copying disabled. It checks the exact handle and values
+where the helpers implement inheritance and CropBox fallback. The original
+walk supplies clipping and upright geometry. The pinned page-order helper may
+repair a missing Resources dictionary and raise a warning. T165 denies that
+case and discards the entire frame owner. On success it verifies the original
+field handles, xref and T158 value projection again, and requires clean warning
+and private diagnostic status throughout. Later resource and content stages
+receive the saved declarations and the verified original handles.
+
+The qpdf qualification runs this stage offline in the existing T138 sandbox on
+both native targets, with the actual T61→T94 frames and additional bounded
+synthetic controls. T75 qualification and T82 staging denial remain required.
+Resource and alias agreement, raw and decoded stream agreement, syntax and
+warning parity, T114 rendering, packaging and deployed sandbox review are
+still release gates. This stage uses the existing qpdf pin, runtime limits and
+licence inventory. The adapter and fixtures carry AGPL-3.0-or-later. Configuration
+and dependency pins are unchanged.
+[Native page traversal and repair](https://github.com/qpdf/qpdf/blob/v12.4.4/libqpdf/QPDF_pages.cc) ·
+[Public page helpers](https://github.com/qpdf/qpdf/blob/v12.4.4/include/qpdf/QPDFPageObjectHelper.hh)
 
 ## Independent alternative
 

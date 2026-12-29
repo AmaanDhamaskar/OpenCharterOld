@@ -62,6 +62,7 @@ class NativeProjection
 
   private:
     friend class NativeFrame;
+    friend class NativePages;
 
     NativeProjection() = default;
     static std::unique_ptr<NativeProjection> read(
@@ -70,6 +71,8 @@ class NativeProjection
         NativeLayout::Cancelled const& cancelled);
     void open_native(
         std::string source, ProjectionScope const& scope, NativeLayout::Cancelled const& cancelled);
+
+    void verify_values(std::size_t work, NativeLayout::Cancelled const& cancelled) const;
 
     ProjectionBudget remaining_{};
     LayoutExpectations layout_{};

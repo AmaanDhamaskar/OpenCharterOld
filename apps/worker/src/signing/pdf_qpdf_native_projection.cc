@@ -518,10 +518,14 @@ void NativeProjection::open_native(
         std::move(source), layout_,
         {scope.ordinal, scope.document_count, scope.remaining.source_bytes, scope.remaining.value_work},
         cancelled);
+    verify_values(scope.remaining.value_work, cancelled);
+}
+
+void NativeProjection::verify_values(std::size_t work, NativeLayout::Cancelled const& cancelled) const
+{
     auto& native = *native_;
     std::function<void()> checkpoint = [&] { native.check_clean(cancelled); };
-    ValueAgreement(native.pdf_, layout_.objects, scope.remaining.value_work, checkpoint).compare(
-        trailer_, values_);
+    ValueAgreement(native.pdf_, layout_.objects, work, checkpoint).compare(trailer_, values_);
 }
 
 std::unique_ptr<NativeProjection> NativeProjection::open(
