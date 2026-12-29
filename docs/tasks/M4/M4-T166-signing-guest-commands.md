@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T166-signing-guest-commands |
 | Base | milestone/M4 |
 | Depends on | T13, T88, T109, T120, T154, T155 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 1d7f22f. Check duplicates separately from flow counts, isolate crossed-tab tests, update documentation and keep assertion failures data-free.
 
 - in_review — PR #558 at 19ebd82. Hosted run 52437973032 passed. Independent review assigned. Round 2 checks unselected cookie pairs, distinct flow limits and private assertion failures. CMS 52437972953 passed.
+
+- changes_requested — Round 2 on PR #558. The rejection helper can pass if it receives the wrong cookie.
