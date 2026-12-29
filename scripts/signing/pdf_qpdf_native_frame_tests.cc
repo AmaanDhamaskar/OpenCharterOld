@@ -148,6 +148,19 @@ bool rejects_invalid_frames()
         denies(slot_1.wire, slot_0.projection, scope);
 }
 
+bool binds_exact_source()
+{
+    auto alternate = NativeFrame::open(
+        changed_source.wire, changed_source.projection, scope_for(changed_source), live);
+    if (!alternate || alternate->projection().source() != changed_source.source) {
+        return false;
+    }
+
+    std::string wire(slot_0.wire);
+    wire.replace(wire.size() - slot_0.source.size(), slot_0.source.size(), changed_source.source);
+    return denies(wire, slot_0.projection, scope_for(slot_0));
+}
+
 bool rejects_conflicting_evidence()
 {
     for (auto const& patch : crossed) {
@@ -222,6 +235,6 @@ bool cancels_without_a_result()
 
 bool check_native_frame()
 {
-    return agrees_with_t99() && rejects_invalid_frames() && rejects_conflicting_evidence() &&
-        charges_independent_limits() && cancels_without_a_result();
+    return agrees_with_t99() && rejects_invalid_frames() && binds_exact_source() &&
+        rejects_conflicting_evidence() && charges_independent_limits() && cancels_without_a_result();
 }

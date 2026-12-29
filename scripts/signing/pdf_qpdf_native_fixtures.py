@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Compile fixed synthetic T99, T139 and T149 evidence into the test probe."""
 
+from dataclasses import replace
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
@@ -236,10 +237,10 @@ def admitted_frame(control, node, work):
     return frame
 
 
-def decoded_fixture(frame, projection, wire, preflight, entering):
+def decoded_fixture(name, frame, projection, wire, preflight, entering):
     digest = cpp_digest(frame.source_digest)
     body = [
-        f"FrameFixture const slot_{frame.ordinal}{{",
+        f"FrameFixture const {name}{{",
         *byte_view(wire), *byte_view(projection), *byte_view(frame.source),
         "    {",
         f"        {frame.ordinal}, {frame.document_count}, {digest}, {frame.root},",
@@ -286,7 +287,6 @@ def frame_mutations(wire, frame, remaining):
     page = streams + _STREAM.size * len(frame.streams)
     font = page + _PAGE.size + _ID.size * len(frame.pages[0].contents)
     image = font + 7 * len(frame.pages[0].fonts)
-    source = len(wire) - len(frame.source)
     mutations = (
         (0, 1, b"X"),                         # Magic.
         (9, 1, b"\x02"),                      # Version.
@@ -316,7 +316,6 @@ def frame_mutations(wire, frame, remaining):
         (page + _PAGE.size + 1, 1, b"\x05"),   # Content references RGB.
         (font + 6, 1, b"\x00"),                # Font enum.
         (image + 3, 1, b"\x06"),               # Image references contents.
-        (source + 1, 1, b"X"),                 # Source changed.
         (len(wire) - 1, 1, b""),               # Truncated source.
         (len(wire), 0, b"\x00"),               # Trailing input.
     )
@@ -332,6 +331,39 @@ def frame_mutations(wire, frame, remaining):
             f"    {{{offset}, {size}, std::string_view({cpp_octets(replacement)}, {len(replacement)})}},"
         )
     return "FramePatch const malformed[] = {\n" + "\n".join(rows) + "\n};\n"
+
+
+def changed_source_fixture(wire, preflight, remaining):
+    frame = preflight.frame
+    header = b"%PDF-1.7\n%"
+    comment = b"\x80\x81\x82\x83\n"
+    if not frame.source.startswith(header + comment):
+        raise QualificationFailure("Synthetic PDF binary comment changed.")
+
+    # One binary comment octet changes. The PDF length and all offsets are preserved.
+    octet = len(header)
+    source = frame.source[:octet] + b"\x84" + frame.source[octet + 1:]
+    changed_wire = wire[:-len(frame.source)] + source
+    scope = dict(
+        expected_ordinal=frame.ordinal, expected_document_count=frame.document_count,
+        remaining=remaining,
+    )
+    if read_frame(BytesIO(changed_wire), **scope) != "invalid_pdf_inspector_frame":
+        raise QualificationFailure("Synthetic changed source was accepted by T99.")
+
+    # With its own digest the alternate source must retain every layout and value fact.
+    digest = sha256(source).digest()
+    digest_start = _HEADER.size + 4  # The ordinal and document count are two bytes each.
+    digest_end = digest_start + len(digest)
+    rebound = changed_wire[:digest_start] + digest + changed_wire[digest_end:]
+    alternate_frame = replace(frame, source=source, source_digest=digest)
+    alternate = _read_preflight(BytesIO(rebound), **scope)
+    if alternate != replace(preflight, frame=alternate_frame):
+        raise QualificationFailure("Synthetic alternate source changed the preflight facts.")
+    projection = _project_preflight(alternate)
+    if not isinstance(projection, bytes):
+        raise QualificationFailure("Synthetic alternate source projection failed.")
+    return decoded_fixture("changed_source", alternate_frame, projection, rebound, alternate, remaining)
 
 
 def crossed_frame_claims(wire, frame, remaining):
@@ -367,9 +399,10 @@ def stage_admitted_frames(destination, node, work):
         if not isinstance(projection, bytes):
             raise QualificationFailure("Synthetic admitted frame preflight or projection failed.")
         frame = preflight.frame
-        controls.append(decoded_fixture(frame, projection, wire, preflight, remaining))
+        controls.append(decoded_fixture(f"slot_{ordinal}", frame, projection, wire, preflight, remaining))
         if ordinal == 0:
             controls.append(frame_mutations(wire, frame, remaining))
+            controls.append(changed_source_fixture(wire, preflight, remaining))
             for index, (before, after) in enumerate(zip(remaining, frame.remaining, strict=True)):
                 budget = list(remaining)
                 budget[index] = before - after - 1
