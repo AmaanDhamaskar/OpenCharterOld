@@ -4,12 +4,7 @@ import { z } from "zod";
 import type { ProofRequest } from "../guest-proofs/contracts.ts";
 import { closed, encodedSecret, flowId, uuid } from "./contracts.ts";
 
-export type PendingCommand =
-  | "redeem"
-  | "verify"
-  | "resend"
-  | "continue"
-  | "logout";
+type PendingCommand = "redeem" | "verify" | "resend" | "continue" | "logout";
 
 const decimalVersion = /^[1-9][0-9]{0,15}$/;
 const decimalTime = /^(?:0|[1-9][0-9]{0,15})$/;

@@ -535,9 +535,8 @@ describe("complete guest browser commands", () => {
     const { broker, verifyRequest } = fixture();
     const input = verifyRequest();
     const { headers, body } = input;
-    const { "content-type": media, "content-length": length, ...otherHeaders } =
-      headers;
-    const noLength = { ...otherHeaders, "content-type": media };
+    const { "content-length": length, ...noLength } = headers;
+    const { "content-type": media, ...noMedia } = noLength;
     function withHeaders(overrides: Record<string, string[]>) {
       return { ...input, headers: { ...headers, ...overrides } };
     }
@@ -551,7 +550,7 @@ describe("complete guest browser commands", () => {
       { ...input, path: "/signing/guest/verify?again" },
       { ...input, redirected: true },
       withHeaders({ origin: ["https://other.example.test"] }),
-      { ...input, headers: { ...otherHeaders, "content-length": length } },
+      { ...input, headers: { ...noMedia, "content-length": length } },
       withHeaders({ "content-type": [...media, ...media] }),
       withHeaders({ "content-type": ["application/json; charset=utf-8"] }),
       withHeaders({ "content-encoding": ["gzip"] }),
