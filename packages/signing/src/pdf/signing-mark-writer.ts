@@ -59,9 +59,11 @@ function createPreviewWriter(
   input: Binding,
   lane: Lane,
 ) {
-  const drawing = (lane === "standard"
-    ? createStandardReopenedSigningMarkDrawingJob
-    : createSigningMarkDrawingJob)(input);
+  const createDrawing =
+    lane === "standard"
+      ? createStandardReopenedSigningMarkDrawingJob
+      : createSigningMarkDrawingJob;
+  const drawing = createDrawing(input);
   if (!drawing.success) return drawing;
 
   // T188 has checked that these are fixed own data properties. Get their
@@ -115,7 +117,10 @@ function bindWriter(
       return bytes;
     };
     const clearBuffers = () => {
-      for (const bytes of buffers) Uint8Array.prototype.fill.call(bytes, 0);
+      for (const bytes of buffers) {
+        const length = Reflect.get(Uint8Array.prototype, "byteLength", bytes);
+        if (length > 0) Uint8Array.prototype.fill.call(bytes, 0);
+      }
       buffers.length = 0;
     };
 

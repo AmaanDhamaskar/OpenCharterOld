@@ -107,13 +107,12 @@ async function inspect(pdf: Blob) {
       assert(page);
       const get = entries(page.value);
       const contents = get("Contents");
+      const streams = contents.kind === "array" ? contents.items : [contents];
       const resources = entries(get("Resources"))("XObject");
       assert(resources.kind === "dictionary");
       return {
         boxes: [direct(get("MediaBox")), direct(get("CropBox"))],
-        commands: (
-          contents.kind === "array" ? contents.items : [contents]
-        ).map(stream),
+        commands: streams.map(stream),
         images: Object.fromEntries(
           [...resources.entries].map(([name, { value }]) => [
             name,
@@ -232,7 +231,8 @@ describe("exact private marked PDF writer", () => {
       },
     ]);
     const repeat = await writeFixture(await drawingFixture());
-    expect(await repeat.pdf.arrayBuffer()).toEqual(await result.pdf.arrayBuffer());
+    const repeatedBytes = await repeat.pdf.arrayBuffer();
+    expect(repeatedBytes).toEqual(await result.pdf.arrayBuffer());
   });
 
   it("keeps other fields and pages blank", async () => {
@@ -269,16 +269,18 @@ describe("exact private marked PDF writer", () => {
     });
   });
 
-  it("requires the original binding, clearance and an existing slot", async () => {
+  it("requires the live binding, clearance and a reviewed slot", async () => {
     const request = await drawingFixture();
     for (const change of [
       { normalized: { ...request.normalized } },
       { review: structuredClone(request.review) },
       { signal: createPdfDrawingCancellation().signal },
     ]) {
-      expect(
-        createSigningMarkPreviewWriter(writer, binding({ ...request, ...change })),
-      ).toEqual({ success: false, code: "review_mismatch" });
+      const detached = binding({ ...request, ...change });
+      expect(createSigningMarkPreviewWriter(writer, detached)).toEqual({
+        success: false,
+        code: "review_mismatch",
+      });
     }
     expect(
       createStandardReopenedSigningMarkPreviewWriter(writer, binding(request)),

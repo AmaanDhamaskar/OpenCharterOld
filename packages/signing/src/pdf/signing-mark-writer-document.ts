@@ -36,20 +36,18 @@ type Background = NonNullable<
 >[number];
 
 const { bytesPerSet, pagesPerSet, documents } = pdfProcessingLimits;
+const maxSetObjects = documents * (PDF_LAYOUT_MAX_XREF_ENTRIES - 1);
+const maxSetStreams = documents * pdfStreamLimits.streams;
+const maxSetOperators = documents * pdfSourceOperatorLimits.operators;
+const maxWorkingBytes = 5 * bytesPerSet;
 const budgetSchema = z.strictObject({
   remainingSetBytes: z.int().min(0).max(bytesPerSet),
   remainingSetPages: z.int().min(0).max(pagesPerSet),
-  remainingSetObjects: z
-    .int()
-    .min(0)
-    .max(documents * (PDF_LAYOUT_MAX_XREF_ENTRIES - 1)),
-  remainingSetStreams: z.int().min(0).max(documents * pdfStreamLimits.streams),
+  remainingSetObjects: z.int().min(0).max(maxSetObjects),
+  remainingSetStreams: z.int().min(0).max(maxSetStreams),
   remainingSetStreamBytes: z.int().min(0).max(bytesPerSet),
-  remainingSetOperators: z
-    .int()
-    .min(0)
-    .max(documents * pdfSourceOperatorLimits.operators),
-  remainingWorkingBytes: z.int().min(0).max(5 * bytesPerSet),
+  remainingSetOperators: z.int().min(0).max(maxSetOperators),
+  remainingWorkingBytes: z.int().min(0).max(maxWorkingBytes),
 });
 
 export function readMarkWriterBudget(input: unknown) {
@@ -74,6 +72,10 @@ export class SigningMarkWriterError extends Error {
     this.code = code;
     this.name = "SigningMarkWriterError";
   }
+}
+
+function countMaskBytes(page: DocumentPage) {
+  return page.masks.reduce((sum, { bytes }) => sum + bytes.byteLength, 0);
 }
 
 export function projectMarkWriter(
@@ -111,10 +113,7 @@ export function projectMarkWriter(
     const image = background.images[index];
     const commands = background.drawings[index];
     backgroundBytes += image.size + commands.size;
-    maskBytes += page.masks.reduce(
-      (sum, { bytes }) => sum + bytes.byteLength,
-      0,
-    );
+    maskBytes += countMaskBytes(page);
     operationBytes += page.operations.length;
     streams += 2 + page.masks.length + Number(page.masks.length > 0);
     operators += 7 + 8 * page.masks.length;
@@ -127,12 +126,7 @@ export function projectMarkWriter(
       sum +
       document.pages.reduce(
         (size, page) =>
-          size +
-          2 * page.operations.length +
-          page.masks.reduce(
-            (total, { bytes }) => total + bytes.byteLength,
-            0,
-          ),
+          size + 2 * page.operations.length + countMaskBytes(page),
         0,
       ),
     0,
@@ -260,15 +254,8 @@ export async function serializeMarkWriter(
       new Uint8Array(await background.drawings[index].arrayBuffer()),
     );
     guard();
-    appendPage(
-      writer,
-      document,
-      page,
-      slot.pages[index],
-      image,
-      drawing,
-      own,
-    );
+    const additions = slot.pages[index];
+    appendPage(writer, document, page, additions, image, drawing, own);
   }
 
   let checkedLength = 0;
