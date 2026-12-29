@@ -61,16 +61,14 @@ declare
   db_role name;
   extra_flow uuid;
   capacity_fields text[];
-  live_fields text[];
-  second_fields text[];
-  -- Shared with the worker codec test. These are deliberately unrelated
-  -- verifier markers and carry no associated key or bearer material.
-  max_fields constant text[] := array[
+  -- These verifier markers have no associated key or bearer material.
+  live_fields text[] := array[
     'oc-guest-start-v1', home::text, long_origin, 'viewer', flow::text, '4294967295',
-    home::text, long_origin, 'viewer', flow::text, '4294967295', '1', '9007199253840991', '9007199254740991',
-    repeat('A', 43), repeat('E', 43), 'redeem', flow::text, '1', '9007199253840991', '9007199254740991',
+    home::text, long_origin, 'viewer', flow::text, '4294967295', '1', fixture_started::text, fixture_expires::text,
+    repeat('A', 43), repeat('E', 43), 'redeem', flow::text, '1', fixture_started::text, fixture_expires::text,
     repeat('I', 43), repeat('M', 43), repeat('Q', 43)
   ];
+  second_fields text[];
 begin
   if not exists (select 1 from pg_catalog.pg_proc
     where oid = target and not prosecdef and provolatile = 'v'
@@ -91,24 +89,14 @@ begin
     insert into public.companies (id, name)
     values (home, 'Fictional guest start viewer'), (away, 'Fictional guest start signer');
 
-    live_fields := max_fields;
-    live_fields[13] := fixture_started::text;
-    live_fields[14] := fixture_expires::text;
-    live_fields[20:21] := live_fields[13:14];
     second_fields := live_fields;
     second_fields[2:4] := array[away::text, second_origin, 'signer'];
     second_fields[7:9] := second_fields[2:4];
-
-    if octet_length(pg_temp.t179_frame(max_fields)) <> 1563 then
-      raise exception 'Guest start frame vector has an unexpected byte length';
-    end if;
 
     for marker in
       select * from (values
         ('null', null::bytea),
         ('empty', ''::bytea),
-        ('maximum future time', pg_temp.t179_frame(max_fields)),
-        ('one byte beyond bound', pg_temp.t179_frame(max_fields) || decode('61', 'hex')),
         ('next version', pg_temp.t179_edit(live_fields, 1, 'oc-guest-start-v2')),
         ('crossed company', pg_temp.t179_edit(live_fields, 2, away::text)),
         ('crossed origin', pg_temp.t179_edit(live_fields, 3, second_origin)),
@@ -137,6 +125,9 @@ begin
         ('negative time', pg_temp.t179_edit(live_fields, 13, '-1', 20)),
         ('noncanonical time', pg_temp.t179_edit(live_fields, 13, '0' || live_fields[13], 20)),
         ('invalid lifetime', pg_temp.t179_edit(live_fields, 14, (fixture_expires - 1)::text, 21)),
+        ('future time', pg_temp.t179_frame(
+          second_fields[1:12] || array['9007199253840991', '9007199254740991'] || second_fields[15:19]
+          || array['9007199253840991', '9007199254740991'] || second_fields[22:24])),
         ('expired time', pg_temp.t179_frame(
           live_fields[1:12] || array['0', '900000'] || live_fields[15:19]
           || array['0', '900000'] || live_fields[22:24])),

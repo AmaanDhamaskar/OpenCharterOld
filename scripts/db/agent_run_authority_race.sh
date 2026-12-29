@@ -357,12 +357,16 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/tests/signing_initial_code_settlement.sql || exit 1
     cat supabase/tests/isolated/signing_initial_code_settlement_calls.sql || exit 1
     cat supabase/tests/isolated/signing_initial_code_settlement.sql || exit 1
+    cat supabase/migrations/20261201005630_signing_guest_start_frame.sql || exit 1
   } | sql redemption_commit_fixture -f - >"$work/redemption_commit_fixture.out" 2>&1; then
     sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Guest redemption fixture input line \1 SQLSTATE \2/p;
       s/^psql:<stdin>:[0-9]+: ERROR:  P0001: (Signing (invitation claim|code settlement) assertion failed: [A-Za-z0-9 ,_-]+)$/\1/p' \
       "$work/redemption_commit_fixture.out" >&2
     fail 'The disposable guest redemption fixture failed.'
   fi
+  sql signing_guest_start_frame_bounds <supabase/tests/isolated/signing_guest_start_frame.sql >/dev/null 2>&1 ||
+    fail 'The disposable guest start frame boundary fixture failed.'
+  echo 'Guest start frame verified the 1563-byte T156 handoff and 1564-byte denial in a rolled-back Repeatable Read transaction.'
   echo 'Guest redemption, first code work and flow assignment verified both invitation families, rollback and prior commits.'
   echo 'Pending start projection verified exact signer and viewer hints, scoped denials, expiry and retirement.'
   source scripts/db/signing_guest_redemption_race_cases.sh
