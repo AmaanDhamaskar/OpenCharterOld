@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at fcde556. Prove inherited fractional CropBox and nonzero Rotate, dimensions and ancestor handles.
 
 - in_review — PR #559 at 49358f2. Hosted run 52450426389 passed. Independent review assigned. Round 2 checks inherited fractional crop and rotation. Inspector 52450426388 and CMS 52450426416 passed.
+
+- in_review — APPROVE. Round 2 on PR #559. Round 2 approved. Check native page order, exact inherited geometry and retained ancestor handles.
