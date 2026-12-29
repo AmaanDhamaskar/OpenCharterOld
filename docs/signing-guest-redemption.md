@@ -1,10 +1,11 @@
-# Initial guest invitation redemption checks
+# Initial guest invitation redemption
 
 Migration 05560 gives the private credential worker a transaction-local
 check for the original sign or view invitation. It pairs the exact live
 invitation with the selected unassigned [T156 guest start](signing-guest-start.md).
-The worker must authenticate the browser proofs before proceeding to the
-separately reviewed code issuance operation.
+Migration 05590 composes that check with issuance and assignment. The
+credential worker authenticates the browser proofs before any credential,
+assignment meter or delivery effect.
 
 ## Before lookup
 
@@ -64,22 +65,65 @@ approved mailbox and source, live grants, release policy, stage and applicable
 source locks. Prepare outside the transaction and pin the rechecked identities
 before effects. Recheck live deadlines at the final authorization boundary.
 
+## First code transaction
+
+Use the three fixed invoker commands on one qualified Read Committed connection.
+Apply the [T88 session and time limits](signing-service.md) and keep the checked
+company, grants, authority sources, assignment, invitation and start locked
+through the worker's immediate commit.
+
+1. Call `prepare_signing_guest_first_code` with the authenticated T160 tuple,
+   worker-selected operation, command and fresh challenge IDs, and the earliest
+   additional worker authority deadline. Compare the returned projection with
+   that exact pending request. Verify the T155 current `redeem` command against
+   the locked cookie, tab and redeem verifiers with the pinned proof generation,
+   null challenge and fresh trusted time. Recheck the exact review, mailbox,
+   source, release policy and applicable roster under the ordered authority
+   locks described above. Only the credential worker supplies the closed
+   confirmation that both checks succeeded. The database continuation selects
+   the pending command on that backend and transaction for the same login.
+2. Derive the T13 code verifier locally using the reserved challenge expiry.
+   Call `issue_signing_guest_first_code` with the continuation, affirmative
+   confirmation, verifier and original worker custody coordinates. T162 repeats
+   T160 with the same locked identity and exact T118 issuance ID. The T42
+   assignment meter must admit one issuance against the new challenge UUID.
+   After the meter lock, SQL checks time again, consumes that invitation once
+   and inserts the T35 challenge and [T161 work](signing-code-work.md) in one
+   statement. The T160 admission expires with the invitation. The challenge
+   has its own expiry, bounded by ten minutes, the flow and live authority.
+   The work dispatch deadline also fits the admission, custody, challenge and
+   30-second windows. SQL returns the challenge issuance and expiry timestamps
+   and the T162 bundle expiry to this worker.
+3. Use those database stamps and the pinned request to mint the exact T155
+   code-entry bundle. Give only its durable verifier projection to
+   `finish_signing_guest_first_code` on the same connection. T162 checks the
+   bundle and installs the assigned flow in place of the unassigned start.
+   The pending command closes only against the exact assigned flow, immutable
+   issuance work and live deadlines. The T161 operation, including its
+   tenant-qualified links to the authorized decision, review, assignment,
+   challenge and converted flow, is the private issuance audit. ADR 0030 has
+   no code issuance event. The T10 journal head advances only on a separate
+   operation with a defined journal event.
+
+The worker must roll back on failed confirmation, missing finish, deadline,
+cancellation, invalid result or any SQL failure. The database rejects an
+unfinished commit. Apply the [T87 diagnostic profile](signing-sql-privacy.md)
+to private binds, each reply, rollback and commit. Map stale authority and
+rejected input to generic unavailability. Keep plaintext codes, proofs and
+pending values in the credential worker. Release the browser result only
+after a confirmed commit. Resolve an uncertain commit through a fresh,
+qualified exact receipt lookup before any retry.
+
 ## Integration and qualification
 
-The later issuance transaction must consume the invitation, charge the
-[T42 assignment meter](signing-guest-storage.md), create the T35 challenge,
-assign the flow, and persist the agreed T98 delivery work and audit atomically.
-Release any browser result only after confirmed commit. Dispatch delivery
-work through the existing fenced T98 path. This lock only serves initial
-delivery; subsequent serial slots, sealed final confirmation and continuation
-require their own reviewed authority.
-
-The function is invoker-only with no application execute grants. Keep the
-returned projection in the worker transaction and apply the
-[T87 diagnostic profile](signing-sql-privacy.md) to private binding, results,
-rollback and commit. Map rejected validation and stale authority to the
-generic unavailable result. Authentication, transport, timing, RLS and
-privileges require qualification of the integrating worker before activation.
+The fixed commands have no application execute grants. Before activation,
+qualify the T88 role and driver permissions, T120 browser admission, proof
+verification and recovery, code verification and resend, and the browser
+hand-off. Dispatch through the later fenced T98 gate with the committed work
+and original live code custody. Initial redemption covers the original
+parallel or first serial signer and the reviewed secure-send viewer.
+Subsequent serial slots and sealed final confirmation require their own
+authority.
 
 The shared database test checks routine metadata and effective privileges.
 The T147 network-free harness checks both credential families with prior
@@ -90,6 +134,8 @@ after successful and denied lookups. Separate sessions confirm the
 assignment lock mode while redemption waits on the invitation, then check
 that the wait rejects a committed revocation. A second race holds a live
 flow until its deadline and verifies rejection after the lock releases.
+First-code probes roll back interrupted effects, test forced RLS and effective
+ACLs, and exercise both redemption families and competing transactions.
 
 Deployment reuses the existing signing worker keys and configuration. This
 migration adds no dependencies and uses the repository's AGPL-3.0-or-later
