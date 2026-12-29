@@ -135,7 +135,10 @@ begin
     (p_company_id, p_envelope_id, p_review_revision_id);
 
   checked_at_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
-  if checked_at_ms < projection.checked_at_ms then
+  -- T162 stamps the bundle from the immutable start and review deadlines.
+  -- Deny a shorter worker authority window until conversion can preserve it.
+  if checked_at_ms < projection.checked_at_ms
+    or p_authority_expires_at_ms < least(projection.expires_at_ms, review_expires_at_ms) then
     raise check_violation;
   end if;
   admission_expires_at_ms := least(projection.live_expires_at_ms, p_authority_expires_at_ms);

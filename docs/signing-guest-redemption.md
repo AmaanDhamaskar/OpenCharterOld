@@ -74,8 +74,11 @@ through the worker's immediate commit.
 
 1. Call `prepare_signing_guest_first_code` with the authenticated T160 tuple,
    worker-selected operation, command and fresh challenge IDs, and the earliest
-   additional worker authority deadline. Compare the returned projection with
-   that exact pending request. Verify the T155 current `redeem` command against
+   additional worker authority deadline. Prepare requires that deadline to
+   cover the T162 bundle lifetime, which T162 derives from the start and
+   review deadlines. Supporting shorter worker authority requires a conversion
+   that carries the shorter bound into the T155 bundle. Compare the returned
+   projection with that exact pending request. Verify the T155 current `redeem` command against
    the locked cookie, tab and redeem verifiers with the pinned proof generation,
    null challenge and fresh trusted time. Recheck the exact review, mailbox,
    source, release policy and applicable roster under the ordered authority

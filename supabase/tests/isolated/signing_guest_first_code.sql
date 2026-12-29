@@ -48,7 +48,8 @@ declare
   journal_before jsonb;
   invalid constant text := 'Invalid signing first code';
   effect_sql text;
-  bound bigint;
+  bundle_deadline bigint;
+  custody_deadline timestamptz;
 begin
   foreach fixture_name in array array['signing', 'viewer'] loop
     select r.args into strict args from pg_temp.redemption_inputs as r where r.name = fixture_name;
@@ -56,6 +57,15 @@ begin
     a := pg_temp.first_code_input(tenant, args->>'verifier', (args->>'flow')::uuid);
     before_state := pg_temp.first_code_snapshot(tenant);
     journal_before := pg_temp.redemption_snapshot(array[tenant])->5;
+    select least(s.expires_at_ms, floor(extract(epoch from t.expires_at) * 1000)::bigint)
+      into strict bundle_deadline
+    from opencharter_private.signing_guest_starts as s
+    join opencharter_private.signing_review_terms as t on t.company_id = s.company_id
+    where (s.company_id, s.flow_id, t.envelope_id, t.review_revision_id) =
+      (tenant, (a->>'flow')::uuid, (a->>'envelope')::uuid, (a->>'review')::uuid);
+
+    perform pg_temp.deny_signing_claim(format('select pg_temp.first_code_prepare(%L, %L)', a, bundle_deadline - 1),
+      '23514', 'first code rejects a bundle beyond checked worker authority', invalid);
 
     perform pg_temp.deny_signing_claim(format('select pg_temp.first_code_prepare(%L)', a ||
       jsonb_build_object('scopeCompany', gen_random_uuid())), '23514', 'first code rejects crossed tenant', invalid);
@@ -82,13 +92,14 @@ begin
     end loop;
 
     begin
-      p := pg_temp.first_code_prepare(a);
+      p := pg_temp.first_code_prepare(a, bundle_deadline);
       perform pg_temp.deny_signing_claim(format('select pg_temp.first_code_issue(%L, %L, false)', a, p),
         '23514', 'first code requires worker confirmation', invalid);
       perform pg_temp.deny_signing_claim(format('select pg_temp.first_code_finish(%L, %L, %L)', a, p, '{}'),
         '23514', 'first code finish requires issuance', invalid);
       i := pg_temp.first_code_issue(a, p);
       perform pg_temp.assert_signing_claim(p->'challenge_expires_at_ms' = i->'challenge_expires_at_ms'
+        and (i->>'bundle_expires_at_ms')::bigint = bundle_deadline
         and p->'invitation_id' = a->'issuance'
         and (i->>'challenge_expires_at_ms')::bigint - (i->>'issued_at_ms')::bigint between 1 and 600000,
         'first code worker projection pins the invitation and T35 expiry');
@@ -145,11 +156,12 @@ begin
     end loop;
 
     begin
-      bound := floor(extract(epoch from clock_timestamp()) * 1000)::bigint + 500;
-      p := pg_temp.first_code_prepare(a, bound);
-      perform pg_sleep_until(timestamptz 'epoch' + bound * interval '1 millisecond');
-      perform pg_temp.deny_signing_claim(format('select pg_temp.first_code_issue(%L, %L)', a, p),
-        '23514', 'first code rejects expired worker authority before consumption', invalid);
+      p := pg_temp.first_code_prepare(a);
+      custody_deadline := clock_timestamp() + interval '500 milliseconds';
+      perform pg_sleep_until(custody_deadline);
+      perform pg_temp.deny_signing_claim(format('select pg_temp.first_code_issue(%L, %L)',
+        a || jsonb_build_object('custodyExpiry', custody_deadline), p),
+        '23514', 'first code rejects expired custody before consumption', invalid);
       raise exception 'Rollback first code deadline probe' using errcode = 'OC163';
     exception when sqlstate 'OC163' then null;
     end;
@@ -237,7 +249,6 @@ declare
   verifier text;
   issued opencharter_private.signing_invitation_closures;
   position integer := 0;
-  started_at bigint := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
 begin
   select m.* into strict administrator from public.memberships as m
   join opencharter_private.signing_invitation_intents as i
@@ -256,9 +267,6 @@ begin
     verifier := rpad('race' || position, 43, 'A');
     perform pg_temp.signing_dispatch_fixture(tenant, intent_id, verifier);
   end loop;
-  perform pg_temp.redemption_start(tenant, 'signer', 45, started_at);
-  perform pg_temp.redemption_start(tenant, 'signer', 46, started_at);
-  perform pg_temp.redemption_start(tenant, 'signer', 47, started_at);
   commit;
 
   for issued in select c.* from opencharter_private.signing_invitation_closures as c

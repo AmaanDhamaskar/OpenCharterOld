@@ -1,4 +1,19 @@
 # Runs only after the disposable T160 harness commits the synthetic dispatches.
+# Install the additional signer starts after T160's original single-start races.
+if ! sql first_code_start_fixture >/dev/null 2>&1 <<SQL
+with sample as (select floor(extract(epoch from clock_timestamp()) * 1000)::bigint as now_ms)
+insert into opencharter_private.signing_guest_starts
+  (company_id, flow_id, origin, family, key_generation, binding_generation, command_generation,
+    started_at_ms, expires_at_ms, cookie_verifier, tab_verifier, redeem_verifier, continue_verifier, logout_verifier)
+select $redemption_company, gen_random_uuid(), 'https://signing.example.test', 'signer', 7, 1, 1,
+  now_ms, now_ms + 900000, rpad(to_hex(n * 5 + 1), 43, 'A'), rpad(to_hex(n * 5 + 2), 43, 'A'),
+  rpad(to_hex(n * 5 + 3), 43, 'A'), rpad(to_hex(n * 5 + 4), 43, 'A'), rpad(to_hex(n * 5 + 5), 43, 'A')
+from sample cross join generate_series(45, 47) as proof(n);
+SQL
+then
+  fail 'Could not commit the first code race starts.'
+fi
+
 first_code_calls=$(cat supabase/tests/isolated/signing_guest_first_code_calls.sql)
 
 first_code_run() {
