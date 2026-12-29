@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #582 at 2d224b0. Hosted run 52563848460 passed. Independent review assigned. Check migration 05630, exact frame and fixed diagnostics against T156 and T167.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #582. SQL maximum vector rejection could conceal a one-byte cap error.
+
+- changes_requested — Fix 1 assigned at 2d224b0. Prove 1,563 bytes reaches T156 and 1,564 does not, using separate rollback-only Repeatable Read in the disposable suite. Allow directly related scripts/db test wiring.
