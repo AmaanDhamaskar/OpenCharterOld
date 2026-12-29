@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 0121e41. Bind each offer to fresh activation across input modes and check its own cancellation on navigation.
 
 - in_review — PR #571 at 38d3032. Hosted run 52514728464 passed. Independent review assigned. Round 3 checks fresh activation for each offer and navigation aborts. CMS 52514728483 passed.
+
+- in_review — APPROVE. Round 3 on PR #571. Round 3 approved. Explicit fresh activation, original tab binding, monotonic expiry and navigation teardown verified.
