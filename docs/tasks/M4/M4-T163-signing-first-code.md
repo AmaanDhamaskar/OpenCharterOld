@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T163-signing-first-code |
 | Base | milestone/M4 |
 | Depends on | T13, T34, T35, T42, T87, T88, T98, T120, T155, T156, T160, T161, T162 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #560. Support shorter live authority and prove command deduplication.
 
 - changes_requested — Fix 1 assigned at 1b2c950. Use migration 05590 to extend T162 conversion for earlier worker bounds, preserve the independent invitation cutoff and prove repeated issue and command reuse denials.
+
+- in_review — PR #560 at cc6b489. Hosted run 52459563890 passed. Independent review assigned. Round 2 checks shorter live authority, independent challenge expiry and duplicate command denial.
