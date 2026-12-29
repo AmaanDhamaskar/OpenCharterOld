@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T170-signing-qpdf-streams |
 | Base | milestone/M4 |
 | Depends on | T50, T59, T61, T75, T94, T99, T131, T157, T158, T164, T165, T169, T178 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #566. Same-length stream replacement can invalidate T178 measurements without changing object identity.
 
 - changes_requested — Fix 1 assigned at 83a59ed. Prove original payloads remain unchanged through the handoff including shadowed images. Bound the checks and cover same-length replacements.
+
+- in_review — PR #566 at 5e212d6. Hosted run 52483372161 passed. Independent review assigned. Round 2 verifies raw payload agreement after native helper access. Inspector 52483372200 passed on retry, CMS 52483372179 passed.
