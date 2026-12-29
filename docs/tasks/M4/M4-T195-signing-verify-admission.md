@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T195-signing-verify-admission |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T112, T120, T155, T162, T183, T184 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #590 at 0632515. Hosted run 52631835528 passed. Independent review assigned. Check committed admission, locked reads, permanent invalidation and receipt count controls.
 
 - in_review — APPROVE. Round 2 on PR #590. Round 2 approved. Admission requires a separate commit and live locks. Authority loss permanently invalidates the admission through the T184 writer.
+
+- done — PR #590 squash-merged at 09c545d. Round 2 approved. Admission requires a separate commit and live locks. Authority loss permanently invalidates the admission through the T184 writer.
