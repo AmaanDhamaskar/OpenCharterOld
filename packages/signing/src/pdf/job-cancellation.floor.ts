@@ -88,7 +88,8 @@ test("cleans before the final check and closes without abort dispatch", () => {
     job.complete(() => {
       assert.equal(held[0], 0);
       assert.equal(isPdfJobAborted(owner.signal), false);
-      assert.equal(job.claim(() => assert.fail("Job claimed twice")), false);
+      const duplicate = job.claim(() => assert.fail("Job claimed twice"));
+      assert.equal(duplicate, false);
     }),
     true,
   );

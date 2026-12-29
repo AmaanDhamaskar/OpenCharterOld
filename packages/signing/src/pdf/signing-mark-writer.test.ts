@@ -242,12 +242,15 @@ describe("exact private marked PDF writer", () => {
 
   it("hands off without dispatching an authority change", async () => {
     const request = await drawingFixture();
-    const changeAuthority = vi.fn(() => request.cancellation.revoke());
-    request.signal.addEventListener("abort", changeAuthority);
+    let currentSigner = request.assignment.recipientId;
+    request.signal.addEventListener("abort", () => {
+      currentSigner = request.other;
+      request.cancellation.revoke();
+    });
 
     await writeFixture(request);
 
-    expect(changeAuthority).not.toHaveBeenCalled();
+    expect(currentSigner).toBe(request.assignment.recipientId);
     expect(createSigningMarkPreviewWriter(writer, binding(request))).toEqual({
       success: false,
       code: "processing_unavailable",
