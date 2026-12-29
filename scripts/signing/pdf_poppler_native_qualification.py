@@ -13,7 +13,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pdf_inspector_qualification import (
-    QualificationFailure, check_host, interrupted, require_bounded_curl,
+    MIB, QualificationFailure, check_host, interrupted, require_bounded_curl,
 )
 from pdf_qpdf_native_sandbox import DOCKER, bind_readonly, client_command, client_environment, disposable_sandbox
 from pdf_renderer_inputs import DEBIAN, fetch
@@ -98,11 +98,13 @@ COPY --from=build /out/ /
     for name in ("pdf_poppler_native_probe.cc", "pdf_poppler_native_build.sh"):
         shutil.copyfile(SOURCE / name, context / name)
     exported = work / "exported"
+    # Buildx writes exported libraries in the client. Its file limit must fit a
+    # library as well as the private build transcript.
     with tempfile.TemporaryFile(dir=work) as diagnostics:
         try:
             outcome = subprocess.run(
                 client_command([DOCKER, "buildx", "build", "--progress=plain", "--network=default",
-                                "--no-cache", "--output", f"type=local,dest={exported}", context], 2 * 1024 * 1024),
+                                "--no-cache", "--output", f"type=local,dest={exported}", context], 128 * MIB),
                 cwd=work, env=client_environment(work), stdin=subprocess.DEVNULL, stdout=diagnostics,
                 stderr=subprocess.STDOUT, start_new_session=True, timeout=280, check=False,
             )
@@ -115,7 +117,16 @@ COPY --from=build /out/ /
                 rb"(?m)^#[0-9]+ [0-9.]+ Poppler build phase failed \((packages|elf|symbols|compile|loader|closure|inventory)\)\.$",
                 raw,
             )
-            phase = phases[-1].decode("ascii") if phases else "snapshot or export"
+            if phases:
+                phase = phases[-1].decode("ascii")
+            elif re.search(rb"(?mi)(?:^#\d+ |^ERROR: ).*(file too large|size limit)", raw):
+                phase = "export size"
+            elif re.search(rb"(?mi)(?:^#\d+ |^ERROR: ).*(lchown|failed to chown)", raw):
+                phase = "export ownership"
+            elif re.search(rb"(?m)^#\d+ [0-9.]+ (?:E:|W:) .*snapshot\.debian\.org", raw):
+                phase = "snapshot transport"
+            else:
+                phase = "snapshot or export"
             source = re.search(rb"(?m)^#[0-9]+ [0-9.]+ Poppler compiler rejected source line ([0-9]{1,3})\.$", raw)
             detail = f" Compiler source line {int(source[1])}." if source else ""
             raise QualificationFailure(f"Pinned Poppler build failed ({phase}).{detail}")
