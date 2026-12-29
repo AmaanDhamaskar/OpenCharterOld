@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at edd7e9f. Prove expiry denies verification and continuation while resend and logout still resolve without effects.
 
 - in_review — PR #584 at 9141998. Hosted run 52596364836 passed. Independent review assigned. Round 2 includes independent expiry of the code under live invitation and flow deadlines.
+
+- in_review — APPROVE. Round 2 on PR #584. Round 2 approved. Verify and continue require a live challenge. Logout and resend can resolve an expired challenge under live authority.
