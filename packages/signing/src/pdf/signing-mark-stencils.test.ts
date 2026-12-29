@@ -987,12 +987,14 @@ describe("exact private signing mark drawing", () => {
       expect(maskBase64(mask)).toBe(expected);
     }
 
-    // A transfer invalidates the held projection without altering any source.
+    // Even if a writer transfers a mask, teardown clears the remaining bytes.
     const transferred = structuredClone(projected[0].bytes, {
       transfer: [projected[0].bytes.buffer],
     });
     expect(maskBase64({ bytes: transferred })).toBe(masks.sign);
+    transferred.fill(0);
     expect(result.read()).toBeUndefined();
+    result.discard();
     expect(projected[1].bytes.every((byte) => byte === 0)).toBe(true);
     expect(await source.arrayBuffer()).toEqual(sourceBefore);
 
@@ -1166,7 +1168,7 @@ describe("exact private signing mark drawing", () => {
         clearance: {
           budget: request.clearance.budget,
           async render(source, signal) {
-            expect(signal).toBe(request.signal);
+            expect(signal).not.toBe(request.signal);
             seen.push([source.page.documentSlot, source.page.pageNumber]);
             const observation = whiteRender(source);
             observed.push(observation.rgba);
@@ -1205,7 +1207,95 @@ describe("exact private signing mark drawing", () => {
     },
   );
 
-  it("rejects a detached mask with a shadowed length and clears the remaining masks", async () => {
+  it.each(["stopped propagation", "throwing dispatch"] as const)(
+    "settles the first pending render on revocation with %s",
+    async (fault) => {
+      const request = await drawingFixture();
+      const job = createSigningMarkDrawingJob(drawingBinding(request));
+      assert(job.success);
+      let publicDispatches = 0;
+      if (fault === "stopped propagation") {
+        request.signal.addEventListener("abort", (event) => {
+          publicDispatches++;
+          event.stopImmediatePropagation();
+        });
+      } else {
+        Object.defineProperty(request.signal, "dispatchEvent", {
+          value() {
+            publicDispatches++;
+            throw new Error("Synthetic dispatch failure");
+          },
+        });
+      }
+
+      const seen: number[][] = [];
+      let renderStarted!: (bytes: Uint8Array) => void;
+      const started = new Promise<Uint8Array>((resolve) => {
+        renderStarted = resolve;
+      });
+      const pending = job.build({
+        clearance: {
+          budget: request.clearance.budget,
+          render(source, signal) {
+            seen.push([source.page.documentSlot, source.page.pageNumber]);
+            const { rgba } = whiteRender(source);
+            return new Promise((_, reject) => {
+              signal.addEventListener(
+                "abort",
+                () => {
+                  rgba.fill(0);
+                  reject(new Error("Synthetic renderer cancellation"));
+                },
+                { once: true },
+              );
+              renderStarted(rgba);
+            });
+          },
+        },
+      });
+
+      const rgba = await started;
+      expect(rgba.some(Boolean)).toBe(true);
+      job.invalidate();
+      expect(await pending).toEqual({
+        success: false,
+        code: "processing_unavailable",
+      });
+      expect(publicDispatches).toBe(1);
+      expect(rgba.every((byte) => byte === 0)).toBe(true);
+      expect(seen).toEqual([[1, 1]]);
+      expect(
+        readSigningFieldClearance(request, "normalized-or-sealed"),
+      ).toBeUndefined();
+    },
+  );
+
+  it.each(["pixel", "padding"] as const)(
+    "does not reissue a mask after a same-length %s edit in writer custody",
+    async (part) => {
+      const request = await drawingFixture();
+      const result = await buildDrawing(request);
+      assert(result.success);
+      const drawing = result.read();
+      assert(drawing);
+      const { bytes, dictionary } = drawing.documents[0].pages[0].masks[0];
+      expect(maskBase64({ bytes })).toBe(masks.sign);
+
+      expect(dictionary.Width).toBe(38);
+      const offset = part === "pixel" ? 0 : 4;
+      bytes[offset] ^= part === "pixel" ? 0x80 : 0x01;
+      expect(bytes.byteLength).toBe(dictionary.Length);
+      expect(maskBase64({ bytes })).not.toBe(masks.sign);
+      expect(result.read()).toBeUndefined();
+      expect(bytes.some(Boolean)).toBe(true);
+
+      result.discard();
+      expect(bytes.every((byte) => byte === 0)).toBe(true);
+      expect(result.read()).toBeUndefined();
+    },
+  );
+
+  it("clears the remaining masks at teardown after detachment with a shadowed length", async () => {
     const request = await drawingFixture();
     const result = await buildDrawing(request);
     assert(result.success);
@@ -1223,6 +1313,7 @@ describe("exact private signing mark drawing", () => {
     });
 
     expect(result.read()).toBeUndefined();
+    result.discard();
     for (const { bytes } of remaining) {
       expect(bytes.every((byte) => byte === 0)).toBe(true);
     }
@@ -1310,11 +1401,6 @@ describe("exact private signing mark drawing", () => {
     assert(job.success);
     const result = await job.build(request);
     assert(result.success);
-    const drawing = result.read();
-    assert(drawing);
-    const held = drawing.documents.flatMap(({ pages }) =>
-      pages.flatMap(({ masks }) => masks),
-    );
     const assignment = Object.freeze({
       ...request.assignment,
       recipientId: request.other,
@@ -1344,9 +1430,7 @@ describe("exact private signing mark drawing", () => {
     expect(result.read()).toBeUndefined();
     expect(callback.switched).toBe(true);
     expect(callback.reentrant).toBeUndefined();
-    for (const { bytes } of held) {
-      expect(bytes.every((byte) => byte === 0)).toBe(true);
-    }
+    expect(request.signal.aborted).toBe(true);
     expect(result.read()).toBeUndefined();
 
     expect(callback.replacement).toEqual({
@@ -1532,12 +1616,25 @@ describe("exact private signing mark drawing", () => {
         job.invalidate();
         request.draft = editedDrawingDraft(request);
       }
-      if (change === "review") request.revokeReview();
-      expect(result.read()).toBeUndefined();
+      if (change === "review") {
+        job.invalidate();
+        request.revokeReview();
+      }
       expect(bytes.every((byte) => byte === 0)).toBe(true);
       expect(result.read()).toBeUndefined();
     },
   );
+
+  it("denies the first read and revokes the job after review binding loss", async () => {
+    const request = await revocableDrawingFixture();
+    const result = await buildDrawing(request);
+    assert(result.success);
+    request.revokeReview();
+
+    expect(result.read()).toBeUndefined();
+    expect(request.signal.aborted).toBe(true);
+    expect(result.read()).toBeUndefined();
+  });
 
   it("rejects cancellation before creation and revocation before building", async () => {
     const request = await drawingFixture();

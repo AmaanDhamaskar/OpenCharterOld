@@ -505,7 +505,12 @@ describe.each([
         ? checkSigningFieldClearance
         : checkStandardReopenedSigningFieldClearance;
     const seen: number[][] = [];
-    const renderer: RenderUnmarkedSigningPage = async (request) => {
+    const renderer: RenderUnmarkedSigningPage = async (
+      request,
+      renderSignal,
+    ) => {
+      expect(renderSignal).not.toBe(signal);
+      expect(renderSignal.aborted).toBe(false);
       const { documentSlot, pageNumber, width, height } = request.page;
       expect(new Uint8Array(await request.pdf.arrayBuffer())).toEqual(
         white.plaintexts[documentSlot - 1],
@@ -596,6 +601,7 @@ describe.each([
         assigned.map(({ id }) => id).sort(),
       );
       expect(masks.some(({ bytes }) => bytes.some(Boolean))).toBe(true);
+      expect(result.read()).toBeUndefined();
       cancellation.revoke();
       expect(masks.every(({ bytes }) => !bytes.some(Boolean))).toBe(true);
       expect(result.read()).toBeUndefined();

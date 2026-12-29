@@ -416,7 +416,6 @@ function bindDrawingJob(
   cancellation: Cancellation,
 ) {
   let started = false;
-  let checking = false;
   let staged: Stencils = [];
   let drawing: ReturnType<typeof createDrawing> | undefined;
 
@@ -431,8 +430,11 @@ function bindDrawingJob(
   }
 
   function read() {
-    if (!drawing || checking) return undefined;
-    checking = true;
+    const candidate = drawing;
+    // Consume the handoff before any review callbacks can reenter it.
+    // Keep the staged buffers registered for cleanup until writer teardown.
+    drawing = undefined;
+    if (!candidate) return undefined;
     try {
       if (
         readSigningFieldClearance(bound, lane) === true &&
@@ -442,12 +444,10 @@ function bindDrawingJob(
             maskByteLength(bytes) === rowBytes * height,
         )
       ) {
-        return drawing;
+        return candidate;
       }
     } catch {
       // Keep errors from caller-owned inputs inside the job.
-    } finally {
-      checking = false;
     }
     cancellation.revoke();
     return undefined;

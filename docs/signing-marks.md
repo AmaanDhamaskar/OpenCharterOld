@@ -283,13 +283,20 @@ drawing job holds its own validated signer and ordered draft.
 Call `build()` once. Supply the qualified unmarked renderer and remaining
 T150 budget if the exact background set still needs complete clearance. The
 unmarked check covers every planned field and page. The drawing and the T150
-pass it starts share the same owner. T150 checks the binding and cancellation
+pass it starts share the same owner. T150 keeps the original signal for the
+review binding and gives only the trusted renderer adapter a private signal
+from the owner. The private signal receives revocation independently of
+public signal dispatch. The adapter must settle pending work when revoked
+or when the job deadline expires, and clear all untransferred observations
+and temporary buffers on teardown. T150 checks the binding and cancellation
 before dispatching a page, after asynchronous work and before caching success.
-Before publishing additions and on every `read()`, the drawing checks exact
-T150 clearance and the owner's cancellation after review callbacks finish.
-Clearance reads cancellation without invoking signal accessors in both fresh
-and reopened jobs. A read during an in-progress release check returns no
-additions.
+
+Before staging additions and again at the single-use `read()` handoff, the
+drawing checks exact T150 clearance and the owner's cancellation after review
+callbacks finish. Clearance reads cancellation without invoking signal
+accessors in both fresh and reopened jobs. A reentrant or later read returns
+`undefined`. The trusted writer has exclusive custody of the exact additions
+and must preserve their bytes through serialization.
 
 The projection contains authorized document slots in reviewed order and
 every measured page in those slots. Each page holds the reviewed version
@@ -300,13 +307,15 @@ A page without marks has an empty mask list and empty operation string.
 Use the page-local resource names and preserve the normalized background.
 
 Call the owner's `revoke()` or the drawing job's `invalidate()` before every
-draft edit, review replacement or authority change and at teardown. Revocation
-clears issued masks with native typed-array operations before aborting the
-platform signal. Stopped propagation and throwing dispatch cannot delay
-cleanup. A stale read or detached mask also revokes the owner. Retain prior
-views only within the live job. Use a fresh owner and measured set for each
-new drawing job. Validate edited values through T17 and obtain complete
-clearance under that new binding.
+draft edit, review replacement or authority change. The writer must invalidate
+in a `finally` block at the end of custody, including when serialization fails.
+Revocation clears staged or issued masks with native typed-array operations
+before aborting the renderer and public platform signals. Stopped propagation
+and throwing public dispatch cannot delay cleanup. A failed first read also
+revokes the owner. Keep mask views inside the live writer job and clear any
+temporary copies at teardown. Use a fresh owner and measured set for each new
+drawing job. Validate edited values through T17 and obtain complete clearance
+under that new binding.
 
 Before allocating stencils or assembling the page streams, preflight field
 count and fit, padded mask bytes, one object per mask plus one drawing stream

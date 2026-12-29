@@ -2,7 +2,10 @@
 
 import { boundedBytes, recordData } from "../sealed/browser-data.ts";
 import { readPdfFieldSetForReview } from "./field-coordinates.ts";
-import { isPdfJobAborted } from "./job-cancellation.ts";
+import {
+  isPdfJobAborted,
+  readPdfDrawingCancellation,
+} from "./job-cancellation.ts";
 import { checkPdfRenderDimensions } from "./limits.ts";
 import { readNormalizedPdfBackgroundsForReview } from "./normalized-freeze.ts";
 import { pdfGeometryPixelsPerDocument } from "./page-geometry.ts";
@@ -47,6 +50,8 @@ type RenderRequest = Readonly<{
 
 // The private adapter checks artifact and page identity in its renderer lane,
 // then transfers a single owned top-down RGBA page and attests its request.
+// In an owned job the adapter gets a private signal. It must settle on abort
+// or its deadline and clear any buffers it has not transferred.
 export type RenderUnmarkedSigningPage = (
   request: RenderRequest,
   signal: AbortSignal,
@@ -251,6 +256,8 @@ async function checkClearance(
   try {
     if (!(signal instanceof AbortSignal)) return failure("review_mismatch");
     if (isPdfJobAborted(signal)) return failure("processing_unavailable");
+    const renderSignal =
+      readPdfDrawingCancellation(signal)?.renderSignal ?? signal;
     const backgrounds = readBackgrounds(normalized, review, signal, lane);
     if (!backgrounds) {
       return failure("review_mismatch");
@@ -298,7 +305,7 @@ async function checkClearance(
       }
 
       requireCurrent();
-      const observation = await render(request, signal);
+      const observation = await render(request, renderSignal);
       const rgba = takeRender(observation, request, pixels * 4);
       try {
         requireCurrent();

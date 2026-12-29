@@ -26,9 +26,13 @@ test("reads the owned signal and its private cancellation state", () => {
   });
   assert.equal(isPdfJobAborted(owner.signal), false);
   assert.equal(isPdfJobAborted(job.workSignal), false);
+  assert.equal(isPdfJobAborted(job.renderSignal), false);
+  assert.notEqual(job.renderSignal, owner.signal);
+  assert.notEqual(job.renderSignal, job.workSignal);
   owner.revoke();
   assert.equal(isPdfJobAborted(owner.signal), true);
   assert.equal(isPdfJobAborted(job.workSignal), true);
+  assert.equal(isPdfJobAborted(job.renderSignal), true);
   assert.equal(reads, 0);
   const clear = () => assert.fail("Revoked job claimed");
   assert.equal(job.claim(clear), false);
@@ -45,15 +49,18 @@ for (const fault of ["stopped propagation", "throwing dispatch"]) {
     job.workSignal.addEventListener("abort", () => {
       observed.push([held[0], isPdfJobAborted(owner.signal)]);
     });
+    job.renderSignal.addEventListener("abort", () => {
+      observed.push([held[0], isPdfJobAborted(owner.signal)]);
+    });
     if (fault === "stopped propagation") {
       owner.signal.addEventListener("abort", (event) => {
-        observed.push([held[0], isPdfJobAborted(job.workSignal)]);
+        observed.push([held[0], isPdfJobAborted(job.renderSignal)]);
         event.stopImmediatePropagation();
       });
     } else {
       Object.defineProperty(owner.signal, "dispatchEvent", {
         value() {
-          observed.push([held[0], isPdfJobAborted(job.workSignal)]);
+          observed.push([held[0], isPdfJobAborted(job.renderSignal)]);
           throw new Error("Synthetic dispatch failure");
         },
       });
@@ -72,6 +79,7 @@ for (const fault of ["stopped propagation", "throwing dispatch"]) {
     owner.revoke();
     owner.revoke();
     assert.deepEqual(observed, [
+      [0, true],
       [0, true],
       [0, true],
     ]);

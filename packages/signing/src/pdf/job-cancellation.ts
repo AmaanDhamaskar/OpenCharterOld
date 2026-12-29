@@ -9,6 +9,7 @@ const abort = AbortController.prototype.abort;
 type DrawingCancellation = Readonly<{
   signal: AbortSignal;
   workSignal: AbortSignal;
+  renderSignal: AbortSignal;
   isRevoked: () => boolean;
   claim: (cleanup: () => void) => boolean;
   revoke: () => void;
@@ -20,6 +21,7 @@ const drawingJobs = new WeakMap<object, DrawingCancellation>();
 export function createPdfDrawingCancellation() {
   const controller = new AbortController();
   const work = new AbortController();
+  const renderer = new AbortController();
   const { signal } = controller;
   let revoked = false;
   let cleanup: (() => void) | undefined;
@@ -30,6 +32,7 @@ export function createPdfDrawingCancellation() {
     cleanup?.();
     cleanup = undefined;
     abort.call(work);
+    abort.call(renderer);
     try {
       abort.call(controller);
     } catch {
@@ -42,6 +45,7 @@ export function createPdfDrawingCancellation() {
     Object.freeze({
       signal,
       workSignal: work.signal,
+      renderSignal: renderer.signal,
       isRevoked: () => revoked,
       claim(clear: () => void) {
         if (revoked || cleanup) return false;
