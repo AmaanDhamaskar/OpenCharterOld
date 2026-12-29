@@ -152,6 +152,73 @@ class Agreement
         }
     }
 
+    void check_syntax(std::vector<NativePageContents> const& joined_bounds, FrameBudget& remaining)
+    {
+        constexpr std::size_t document_work = 128 * 1024 * 1024;
+        auto callbacks = std::min(remaining.syntax_callbacks, syntax_document_callbacks);
+        auto operators = std::min(remaining.syntax_operators, syntax_document_operators);
+        auto work = std::min(remaining.syntax_work, document_work);
+        auto initial_callbacks = callbacks;
+        auto initial_operators = operators;
+        auto initial_work = work;
+        auto const& expected = pages().frame().facts().pages;
+        require(expected.size() == joined_bounds.size());
+
+        struct Plan {
+            std::size_t bytes = 0;
+            std::vector<ContentPlacement> streams;
+        };
+        std::vector<Plan> plans(expected.size());
+        for (std::size_t pos = 0; pos < expected.size(); ++pos) {
+            checkpoint_();
+            auto const& page = expected[pos];
+            auto const& bound = joined_bounds[pos];
+            require(bound.object == page.object && bound.joined_bytes_bound <= syntax_page_bytes);
+            debit(work, 1 + 2 * bound.joined_bytes_bound);
+            auto& plan = plans[pos];
+            plan.streams.reserve(page.contents.size());
+            bool newline = false;
+            for (int object : page.contents) {
+                checkpoint_();
+                auto measured = slots_.at(object);
+                require(measured && measured->lexemes);
+                auto const& lexemes = *measured->lexemes;
+                auto const& lengths = measured->facts;
+                debit(callbacks, lexemes.tokens.size());
+                debit(operators, lexemes.operators);
+                // The parser decodes again per occurrence, including repeats.
+                debit(work, 1 + lengths.raw_length + (lengths.raw_length + 1023) / 1024);
+                debit(work, lexemes.tokens.size() + lexemes.operators);
+                if (newline) {
+                    ++plan.bytes;
+                }
+                plan.streams.push_back({&lexemes, plan.bytes});
+                plan.bytes += lengths.decoded_length;
+                if (lengths.decoded_length) {
+                    require(page.contents.size() == 1 || lexemes.ends_in_lf);
+                    newline = !lexemes.ends_in_lf;
+                } else {
+                    // qpdf tests the last byte of its per-occurrence buffer,
+                    // which also contains the separator when one was inserted.
+                    newline = !newline;
+                }
+            }
+            require(bound.decoded_bytes <= plan.bytes && plan.bytes <= bound.joined_bytes_bound);
+        }
+
+        debit(remaining.syntax_callbacks, initial_callbacks - callbacks);
+        debit(remaining.syntax_operators, initial_operators - operators);
+        debit(remaining.syntax_work, initial_work - work);
+        for (std::size_t pos = 0; pos < expected.size(); ++pos) {
+            checkpoint_();
+            auto const& node = original_page(pos);
+            original_contents(node, expected[pos].object);
+            auto const& plan = plans[pos];
+            verify_page_syntax(node.object, plan.bytes, plan.streams, checkpoint_);
+            original_contents(node, expected[pos].object);
+        }
+    }
+
     void recheck_payloads(std::size_t reserved_raw)
     {
         auto const& projection = pages().frame().projection();
@@ -242,6 +309,20 @@ class Agreement
 std::unique_ptr<NativeContents> NativeContents::check(
     std::unique_ptr<NativePayloads> payloads, NativeLayout::Cancelled const& cancelled) noexcept
 {
+    return check_slot(std::move(payloads), cancelled, false);
+}
+
+std::optional<FrameBudget> NativeContents::qualify(
+    std::unique_ptr<NativePayloads> payloads, NativeLayout::Cancelled const& cancelled) noexcept
+{
+    auto result = check_slot(std::move(payloads), cancelled, true);
+    return result ? std::optional{result->remaining()} : std::nullopt;
+}
+
+std::unique_ptr<NativeContents> NativeContents::check_slot(
+    std::unique_ptr<NativePayloads> payloads, NativeLayout::Cancelled const& cancelled,
+    bool syntax) noexcept
+{
     try {
         require(payloads && !cancelled());
         auto result = std::unique_ptr<NativeContents>(new NativeContents(std::move(payloads)));
@@ -267,7 +348,16 @@ std::unique_ptr<NativeContents> NativeContents::check(
 
         // Stream and dictionary identity do not detect replacement of raw data.
         require(result->remaining_.raw_bytes <= frame.entering_.raw_bytes);
-        agreement.recheck_payloads(frame.entering_.raw_bytes - result->remaining_.raw_bytes);
+        auto raw_bytes = frame.entering_.raw_bytes - result->remaining_.raw_bytes;
+        agreement.recheck_payloads(raw_bytes);
+        if (syntax) {
+            debit(result->remaining_.syntax_work, raw_bytes);
+            agreement.check_syntax(result->pages_, result->remaining_);
+            agreement.check_helpers();
+            native.compare(projection.layout(), cancelled);
+            projection.verify_values(100'000, cancelled);
+            agreement.recheck_payloads(raw_bytes);
+        }
         checkpoint();
         return result;
     } catch (...) {

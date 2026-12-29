@@ -26,6 +26,9 @@ struct FrameBudget
     std::size_t resource_work = 65'536;
     std::size_t stream_work = 160 * 1024 * 1024;
     std::size_t content_separators = 16'383;
+    std::size_t syntax_callbacks = 1'400'000;
+    std::size_t syntax_operators = 200'000;
+    std::size_t syntax_work = 256 * 1024 * 1024;
 };
 
 struct FrameScope

@@ -59,6 +59,7 @@ COPY --from=qpdf-notices-build /tmp/qpdf-notices /opt/qpdf/notices
 COPY qpdf-notices/ /opt/qpdf/notices/
 COPY --chmod=0444 qpdf-library pdf_renderer_fonts.conf pdf_renderer_probe.py pdf_inspector_pins.py pdf_inspector_probe.py /opt/probe/
 COPY --chmod=0444 pdf_inspector_frame.py pdf_inspector_preflight.py pdf_inspector_projection.py pdf_inspector_agreement.py /opt/probe/
+COPY --chmod=0444 pdf_qpdf_native_syntax_fixtures.py /opt/probe/
 COPY --chmod=0444 pdf_inspector_frame_controls.py pdf_inspector_preflight_controls.py /opt/probe/
 COPY --chmod=0444 pdf_standard_renderer.py pdf_renderer_controls.py /opt/probe/
 ENV PATH=/usr/bin:/bin \

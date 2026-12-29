@@ -2,6 +2,7 @@
 #pragma once
 
 #include "pdf_qpdf_native_resources.hh"
+#include "pdf_qpdf_native_syntax.hh"
 
 namespace opencharter::signing {
 
@@ -14,6 +15,7 @@ struct MeasuredStream
     FrameStream facts;
     QPDFObjectHandle stream;
     QPDFObjectHandle dictionary;
+    std::optional<ContentLexemes> lexemes;
 };
 
 // This owner keeps the original frame, resource declarations and parser alive.
