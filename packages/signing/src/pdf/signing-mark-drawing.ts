@@ -30,18 +30,18 @@ type Stencils = Extract<
   { success: true }
 >["stencils"];
 
-const drawingBudget = z.strictObject({
-  remainingMaskBytes: z.int().min(0).max(pdfProcessingLimits.bytesPerSet),
-  remainingObjects: z.int().min(0).max(2 * pdfStreamLimits.streams),
-  remainingOperators: z.int().min(0).max(2 * pdfSourceOperatorLimits.operators),
-  remainingStreamBytes: z.int().min(0).max(2 * pdfStreamLimits.rawBytes),
-});
-
 const defaults = Object.freeze({
   remainingMaskBytes: pdfProcessingLimits.bytesPerSet,
   remainingObjects: 2 * pdfStreamLimits.streams,
   remainingOperators: 2 * pdfSourceOperatorLimits.operators,
   remainingStreamBytes: 2 * pdfStreamLimits.rawBytes,
+});
+
+const drawingBudget = z.strictObject({
+  remainingMaskBytes: z.int().min(0).max(defaults.remainingMaskBytes),
+  remainingObjects: z.int().min(0).max(defaults.remainingObjects),
+  remainingOperators: z.int().min(0).max(defaults.remainingOperators),
+  remainingStreamBytes: z.int().min(0).max(defaults.remainingStreamBytes),
 });
 
 type DrawingBudget = z.output<typeof drawingBudget>;
