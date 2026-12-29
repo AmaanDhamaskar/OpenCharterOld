@@ -93,3 +93,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Rewrite assigned at 23b55b1 on PR #580. I confirmed that the renderer receives the exposed signal and that later reads check only the mask length. Require private renderer cancellation and a single-use drawing handoff to T193. Keep the earlier checks and require independent approval.
 
 - in_review — PR #580 at 95d5426. Hosted run 52602435446 passed. Independent review assigned. Round 7 checks single-use custody, teardown and in-flight renderer revocation.
+
+- in_review — Round 7 on #580 at 95d5426. Automated cybersecurity screening interrupted the reviewer after the independent rerun began. The same reviewer is limited to read-only review of the published changes and existing CI evidence, including job 162784748463. No approval yet.
