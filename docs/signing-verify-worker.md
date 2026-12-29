@@ -1,0 +1,94 @@
+# Guest code verification worker
+
+[M4-T194](tasks/M4/M4-T194-signing-verify-worker.md) connects the private
+[T190 response](signing-verified-flow.md#project-the-original-verification-response)
+to the T155 proofs, T110 comparison and T13 and T189 session helpers. The
+broker supplies the authenticated T166 handoff and owns its clock,
+cancellation and original response. The worker accepts the initial signer
+and viewer lanes with a null attempt. It has no listener or runtime database
+bindings.
+
+## Adapter sequence
+
+1. Read the pending binding and code-entry generation for the configured
+   company, HTTPS origin, flow and challenge. Independently resolve live
+   authority and the exact reviewed assignment, redeemed invitation and
+   its committed issuance identity, pending challenge, active key versions,
+   and T42 eligibility. Match these against the T155 binding and command
+   proof. The scope of the preflight read is the selector only.
+2. Pin a fresh worker operation UUID. Commit exclusive admission for the
+   same flow and command generation under the company and flow locks.
+   The admission retires the retained source independently of the eventual
+   verification outcome. Duplicate admissions of the generation are
+   unavailable. Require the worker's deadline guard before committing.
+3. Use a dedicated qualified guest connection with the
+   [T88 lock order](signing-service.md#locked-guest-verification). After
+   acquiring the locks, prepare once in a fresh statement. Take the
+   [T42](signing-guest-storage.md) assignment budget lock and confirm both
+   limits. Return the exact current proof projection, independent scope and
+   challenge rows, locked verifier coordinates, fresh database time, the
+   short finish cutoff, and one continuation. The worker compares the
+   backend PID, authenticated login and full top-level transaction ID
+   against the physical transaction presented to the callback. It matches
+   the admission, pending proof projection and independent live state
+   before pinning the checked original transaction in T190. The T113
+   projected-row arrival and submission limits remain adapter obligations.
+4. The worker runs T110 once under lock. A rejected comparison closes the
+   operation. Only unequal can charge the individual challenge and shared
+   assignment budget, each once. It prepares a new T155 command generation
+   for the identical challenge if both budgets remain eligible. An equal
+   comparison prepares a T13 session and T189 verifiers. The independent
+   live session deadline and the fifteen-minute T13 maximum bound the
+   exclusive session expiry. The pending proof and challenge deadlines
+   govern the original verification exchange.
+5. Call the finish guard at the actual submission boundary. In the same
+   transaction, consume the continuation once and recheck current authority,
+   scope, key versions and both limits at fresh database time. Apply the
+   applicable effects, evidence and exact T112 receipt atomically. Call the
+   commit guard immediately before submission and require T113's actual
+   protocol `COMMIT` followed by idle `ReadyForQuery` on the original
+   physical connection. A tentative finish result or a history lookup
+   conveys no release evidence. Close the dedicated connection on every
+   path. Roll back and close on precommit failure.
+6. Independently observe the committed receipt and current result on the
+   qualified primary. Source this projection from the committed rows and
+   contemporaneous authority checks. Match the original operation and
+   transaction and the receipt's complete scope and outcome. For a
+   denial, require current eligibility for the same challenge and match
+   the binding, exact new generation, dates and all four command verifiers.
+   For a session, match the session ID, expiry, key version and verifier,
+   and all three installed T189 proof verifiers. Reauthenticate the held
+   bearer against the committed session and consume the T189 holder once.
+   Confirm the precise presentation through the original T190 callbacks.
+
+The adapter receives durable metadata and verifiers only. Codes, presented
+authenticators, cookie bearers, commands and tab secrets remain in worker
+custody. Cancel or release each pending adapter operation promptly on abort.
+The worker drops its transient references and discards its T189 holder on
+every terminal path. A lost receipt, incomplete commit, changed projection
+or expired or canceled response gives the generic unavailable response.
+Historical T112 recovery may resolve an outcome in private, with no
+second comparison, charge, proof bundle or cookie.
+
+## Configuration and qualification
+
+Configure the canonical HTTPS origin, company, qualified guest login and
+active credential and proof key versions. Use independent canonical
+32-byte base64 secrets from the existing `APP_SIGNING_GUEST_KEY` and
+`APP_SIGNING_GUEST_PROOF_KEY` settings. Coordinate key rotations with
+admission shutdown and proof retirement. The worker uses Node platform
+crypto and utilities and the existing MIT-licensed Zod dependency.
+AGPL-3.0-or-later applies and there are no new dependencies.
+
+The synthetic adapter drives the real T166 admission and T190 response
+with the production credential and proof helpers. It models the fixed
+receipt, independent postcommit projection and qualified transport
+evidence. Before activation, qualify the actual PostgreSQL adapter and
+physical transport on isolated PostgreSQL under
+[T88](signing-service.md#qualification-before-activation),
+[T112](signing-code-receipts.md#qualification-still-required) and
+[T113](signing-transaction.md#activation-gates). Cover locked duplicate
+admissions, retained-source retirement, crossed continuations, budget and
+authority races, exact receipt writes, rollback, commit loss and observed
+projection changes. Qualify the original T120 browser and HTTPS ingress
+response under both supported deployment profiles.

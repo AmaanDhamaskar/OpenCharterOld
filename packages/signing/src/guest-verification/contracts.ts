@@ -36,7 +36,7 @@ export const verifyHandoff = closed({
   }),
 }).refine(({ request }) => readCookie(request.cookie)?.id === request.flowId);
 
-const receiptTarget = closed({
+export const receiptTarget = closed({
   command: z.literal("verify_code"),
   operationId: flowId,
   companyId: uuid,
