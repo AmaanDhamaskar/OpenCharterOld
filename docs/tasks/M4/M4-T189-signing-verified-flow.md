@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T189-signing-verified-flow |
 | Base | milestone/M4 |
 | Depends on | T13, T36, T88, T110, T112, T120, T155, T166, T176 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #578. Require the independently committed verifier projection at release.
 
 - changes_requested — Fix 1 assigned at b3847ce. Match all installed proofs before one-use release and prove rejection consumes a detached holder for the same session.
+
+- in_review — PR #578 at 75a8fec. Hosted run 52548796372 passed. Independent review assigned. Round 2 checks release against all three committed verifiers.
