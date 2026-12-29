@@ -265,6 +265,7 @@ export function createVerifiedFlowProofs(
           "base64url",
         );
         const freshTab = tabMac(identity, tabSecret).toString("base64url");
+        const logout = commandMac(identity, freshTab, "logout", logoutSecret);
         const durable = Object.freeze({
           generation: identity.generation,
           verifiedAt: now,
@@ -275,9 +276,7 @@ export function createVerifiedFlowProofs(
             "open-notice",
             noticeSecret,
           ).toString("base64url"),
-          logout: commandMac(identity, freshTab, "logout", logoutSecret).toString(
-            "base64url",
-          ),
+          logout: logout.toString("base64url"),
         });
         const tab = Object.freeze({
           flowId: anchor.flowId,
