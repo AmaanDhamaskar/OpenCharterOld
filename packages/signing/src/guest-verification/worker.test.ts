@@ -428,8 +428,12 @@ function fixture(
     counts,
     operations,
     handoff,
-    request: (input = handoff()) =>
-      respondToGuestVerification(input, options, worker),
+    request: (...inputs: [] | [ReturnType<typeof handoff>]) =>
+      respondToGuestVerification(
+        inputs.length === 0 ? handoff() : inputs[0],
+        options,
+        worker,
+      ),
     verifyResponse(
       cookie: string,
       tab: { proof: string; commands: { logout: string } },
