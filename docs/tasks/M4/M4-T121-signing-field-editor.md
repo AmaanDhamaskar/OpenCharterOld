@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at a9a7ff1. Check revision again after validation and cover selection changes during validation with a regression test.
 
 - in_review — PR #574 at d632bbd. Hosted run 52531117627 passed. Independent review assigned. Round 2 checks the revision after command validation. CMS 52531117668 passed.
+
+- in_review — APPROVE. Round 2 on PR #574. Round 2 approved. Local draft operations check pinned grants and reject stale edits after validation.
