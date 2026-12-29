@@ -194,6 +194,7 @@
   const isLanding = () =>
     window.location.href === window.location.origin + path;
   let action;
+  let pressedPointer;
   let status;
   let pending;
   let timer;
@@ -218,6 +219,7 @@
     invitation = "";
     shellProof = "";
     tab = undefined;
+    pressedPointer = undefined;
     stopRequest();
     if (action) {
       action.disabled = true;
@@ -248,8 +250,12 @@
     timer = window.setTimeout(reset, remaining());
     status.textContent =
       "The reply was interrupted. You can continue this request.";
-    action.textContent = "Continue";
-    action.disabled = false;
+    // Give each offer a new activation target before moving focus to it.
+    const nextAction = action.cloneNode();
+    nextAction.textContent = "Continue";
+    action.replaceWith(nextAction);
+    action = nextAction;
+    enableAction();
     action.focus();
   }
 
@@ -359,8 +365,49 @@
     }
   }
 
+  function enableAction() {
+    pressedPointer = undefined;
+    let spacePressed = false;
+    action.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      if (event.repeat) {
+        event.preventDefault();
+      } else if (event.key === " ") {
+        spacePressed = event.isTrusted;
+      }
+    });
+    action.addEventListener("keyup", (event) => {
+      if (event.key !== " ") return;
+      if (!spacePressed) event.preventDefault();
+      spacePressed = false;
+    });
+    action.addEventListener("blur", () => {
+      spacePressed = false;
+    });
+    action.addEventListener("click", activate);
+    action.disabled = false;
+  }
+
   function activate(event) {
-    if (!event.isTrusted || action.disabled || pending) return;
+    if (
+      !event.isTrusted ||
+      event.currentTarget !== action ||
+      action.disabled ||
+      pending
+    ) {
+      return;
+    }
+    const pointerId = event.pointerId;
+    const isPointerClick =
+      pointerId === undefined ? event.detail > 0 : pointerId >= 0;
+    if (
+      isPointerClick &&
+      (pressedPointer === undefined ||
+        (pointerId !== undefined && pressedPointer !== pointerId))
+    ) {
+      return;
+    }
+    pressedPointer = undefined;
     if (ready) {
       ready = false;
       flowDeadline = performance.now() + flowBudget;
@@ -380,6 +427,26 @@
     continueCodeRequest(beginRequest("Continuing your verification request…"));
   }
 
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (!event.isTrusted) return;
+      pressedPointer =
+        event.target === action && !action.disabled && event.button === 0
+          ? event.pointerId
+          : undefined;
+    },
+    true,
+  );
+  document.addEventListener(
+    "pointercancel",
+    (event) => {
+      if (event.isTrusted && event.pointerId === pressedPointer) {
+        pressedPointer = undefined;
+      }
+    },
+    true,
+  );
   window.addEventListener("pagehide", () => reset());
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) reset();
@@ -409,14 +476,7 @@
         return;
       }
       timer = window.setTimeout(reset, budget);
-      action.addEventListener("keydown", (event) => {
-        // Cancel the native click from a key held when Continue gains focus.
-        if (event.repeat && (event.key === "Enter" || event.key === " ")) {
-          event.preventDefault();
-        }
-      });
-      action.addEventListener("click", activate);
-      action.disabled = false;
+      enableAction();
     },
     { once: true },
   );

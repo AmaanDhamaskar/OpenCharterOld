@@ -60,11 +60,13 @@ families stay bound to their own document and start request. The worker
 authenticates the invitation and determines its scope.
 
 If the redeem reply is interrupted or times out, the shell announces the
-interruption and focuses **Continue**. A fresh trusted keyboard, touch or
-pointer activation sends only the [T166 continuation](signing-browser-requests.md#private-pending-command-handoff).
-Keyboard auto-repeat cannot trigger the focused action. The request reuses
-the original flow, tab proof and source continue proof with a null source
-challenge. Sequences start at one and increase with each attempt. The
+interruption and focuses a new **Continue** button for each offer. A fresh
+trusted activation sends only the [T166 continuation](signing-browser-requests.md#private-pending-command-handoff).
+Mouse and touch presses must begin on the enabled button. Enter auto-repeat
+and a Space release from an earlier press leave the offer idle. The button
+also accepts trusted native activation without a pointer. The request
+reuses the original flow, tab proof and source continue proof with a null
+source challenge. Sequences start at one and increase with each attempt. The
 shell allows up to three explicit continuation attempts, each with at most
 15 seconds. The action and proof state expire 60 seconds after the initial
 activation or at the earlier shell expiry. The shell sets its monotonic
@@ -88,8 +90,9 @@ reserved synthetic HTTPS origin. They exercise both landing paths, browser
 history, keyboard, touch, exact request spelling, cookie transport, loss and
 cancellation. The Chromium history check requires a persisted `pageshow`
 on the original document. The continuation checks exercise repeated loss,
-out-of-order replies, simultaneous flow cookies, held Enter, clock rollback
-and teardown. The synthetic browser fixture checks that the winning bundle
+out-of-order replies, simultaneous flow cookies, held keyboard and pointer
+presses across successive offers, trusted activation without a pointer,
+clock rollback and teardown. The synthetic browser fixture checks that the winning bundle
 and original tab proof remain in memory after acceptance and that the source
 continuation has been released. The tests retain only data-free assertions
 and disable the snapshot, trace, screenshot and video capture paths. Run

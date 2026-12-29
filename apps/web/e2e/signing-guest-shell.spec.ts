@@ -115,14 +115,18 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-async function tapAction(page: Page) {
-  const center = await page.evaluate(() => {
-    const bounds = document.querySelector("button")?.getBoundingClientRect();
-    return bounds
-      ? [bounds.x + bounds.width / 2, bounds.y + bounds.height / 2]
-      : [0, 0];
+async function actionCenter(page: Page) {
+  return page.evaluate(() => {
+    const button = document.querySelector("button");
+    if (!button) throw new Error("Missing guest shell action.");
+    const bounds = button.getBoundingClientRect();
+    return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
   });
-  await page.touchscreen.tap(center[0], center[1]);
+}
+
+async function tapAction(page: Page) {
+  const { x, y } = await actionCenter(page);
+  await page.touchscreen.tap(x, y);
 }
 
 async function expectContinuation(page: Page) {
@@ -148,7 +152,7 @@ test("clears the fragment and submits one signer request", async ({
   const gate = holdReply();
   const events = await installBroker(context, {
     invitation,
-    hold: { step: "start", until: gate.until },
+    hold: { start: gate.until },
   });
   try {
     await openLanding(page, "/s", invitation);
@@ -349,8 +353,17 @@ for (const family of ["signer", "viewer"] as const) {
         await page.evaluate(() => document.querySelector("button")?.click());
         expect(events.continuations).toBe(0);
 
-        await activate();
+        if (input === "keyboard") {
+          await page.keyboard.down("Enter");
+        } else {
+          await activate();
+        }
         await expectContinuation(page);
+        if (input === "keyboard") {
+          await page.keyboard.down("Enter");
+          await page.keyboard.up("Enter");
+          expect(await actionEnabled(page)).toBe(true);
+        }
         expect(events.continuations).toBe(1);
         await activate();
         await assertStatus(page, accepted);
@@ -393,6 +406,145 @@ for (const family of ["signer", "viewer"] as const) {
     });
   }
 }
+
+for (const input of ["mouse", "touch", "space"] as const) {
+  test.describe(`${input} activation across offers`, () => {
+    if (input === "touch") {
+      test.use({
+        hasTouch: true,
+        isMobile: true,
+        viewport: { width: 360, height: 640 },
+      });
+    }
+
+    test("requires a fresh activation for each Continue offer", async ({
+      context,
+      page,
+    }) => {
+      const invitation = makeInvitation("sign");
+      const redeem = holdReply();
+      const continuation = holdReply();
+      const events = await installBroker(context, {
+        invitation,
+        redeem: "lost",
+        continuations: ["lost"],
+        hold: { redeem: redeem.until, continue: continuation.until },
+      });
+      const session =
+        input === "touch" ? await context.newCDPSession(page) : undefined;
+
+      async function press() {
+        if (input === "space") {
+          await page.keyboard.down("Space");
+          return;
+        }
+        const point = await actionCenter(page);
+        if (session) {
+          await session.send("Input.dispatchTouchEvent", {
+            type: "touchStart",
+            touchPoints: [point],
+          });
+        } else {
+          await page.mouse.move(point.x, point.y);
+          await page.mouse.down();
+        }
+      }
+
+      async function release() {
+        if (input === "space") {
+          await page.keyboard.up("Space");
+        } else if (session) {
+          await session.send("Input.dispatchTouchEvent", {
+            type: "touchEnd",
+            touchPoints: [],
+          });
+        } else {
+          await page.mouse.up();
+        }
+      }
+
+      async function releaseAfterOffer(gate: ReturnType<typeof holdReply>) {
+        expect(await actionEnabled(page)).toBe(false);
+        await press();
+        gate.release();
+        await expectContinuation(page);
+        await release();
+        expect(await actionEnabled(page)).toBe(true);
+      }
+
+      try {
+        await openLanding(page, "/s", invitation);
+        await arm(page);
+        await page.keyboard.press("Enter");
+        await expect.poll(() => events.redeems).toBe(1);
+        await releaseAfterOffer(redeem);
+        expect(events.continuations).toBe(0);
+
+        await press();
+        await release();
+        await expect.poll(() => events.continuations).toBe(1);
+        await releaseAfterOffer(continuation);
+        expect(events.continuations).toBe(1);
+
+        await press();
+        await release();
+        await assertStatus(page, accepted);
+      } finally {
+        redeem.release();
+        continuation.release();
+      }
+      expect(events.starts).toBe(1);
+      expect(events.redeems).toBe(1);
+      expect(events.continuationsValid).toBe(true);
+      expect(events.sequences).toEqual([1, 2]);
+      expect(events.unexpected).toBe(0);
+    });
+  });
+}
+
+test("accepts a native non-pointer activation on each offer", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const events = await installBroker(context, {
+    invitation,
+    redeem: "lost",
+    continuations: ["lost"],
+  });
+  const session = await context.newCDPSession(page);
+  // Chromium uses Alt for access keys and adds Control on macOS.
+  const key = {
+    key: "c",
+    code: "KeyC",
+    windowsVirtualKeyCode: 67,
+    modifiers: process.platform === "darwin" ? 3 : 1,
+  };
+  await openLanding(page, "/s", invitation);
+  await arm(page);
+  await page.keyboard.press("Enter");
+  for (const sequence of [1, 2]) {
+    await expectContinuation(page);
+    await page.getByRole("button", { name: "Continue" }).evaluate((button) => {
+      button.setAttribute("accesskey", "c");
+    });
+    // This test-only shortcut lets the browser activate the button directly.
+    await session.send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      ...key,
+      text: "c",
+      unmodifiedText: "c",
+    });
+    await session.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+    await expect.poll(() => events.continuations).toBe(sequence);
+  }
+  await assertStatus(page, accepted);
+  expect(events.starts).toBe(1);
+  expect(events.redeems).toBe(1);
+  expect(events.continuationsValid).toBe(true);
+  expect(events.sequences).toEqual([1, 2]);
+  expect(events.unexpected).toBe(0);
+});
 
 test("keeps invitations for another landing family inert", async ({
   context,
@@ -562,7 +714,7 @@ test("ends continuation at the document deadline", async ({
   const events = await installBroker(context, {
     invitation,
     redeem: "lost",
-    hold: { step: "continue", until: gate.until },
+    hold: { continue: gate.until },
   });
   try {
     await openLanding(page, "/s", invitation);
@@ -601,7 +753,7 @@ for (const correction of [0, 10_000]) {
     const events = await installBroker(context, {
       invitation,
       redeem: "lost",
-      hold: { step: "continue", until: gate.until },
+      hold: { continue: gate.until },
     });
     try {
       await openLanding(page, "/s", invitation);
@@ -751,7 +903,7 @@ for (const step of ["start", "redeem", "continue"] as const) {
     const gate = holdReply();
     const events = await installBroker(context, {
       invitation,
-      hold: { step, until: gate.until },
+      hold: { [step]: gate.until },
       redeem: step === "continue" ? "lost" : undefined,
     });
     let cancelled = false;
@@ -764,21 +916,28 @@ for (const step of ["start", "redeem", "continue"] as const) {
     try {
       await openLanding(page, "/s", invitation);
       await arm(page);
-      await page.evaluate(() => {
+      const marker = step === "continue" ? "continuationAborted" : "aborted";
+      await page.evaluate((marker) => {
         window.addEventListener("pagehide", (event) => {
-          const aborted = document.documentElement.dataset.aborted === "yes";
+          const aborted = document.documentElement.dataset[marker] === "yes";
           if (event.isTrusted && aborted) {
             // Expose only a test marker to the same-origin exit document.
             sessionStorage.setItem("synthetic-navigation-abort", "yes");
           }
         });
-      });
+      }, marker);
       await page.keyboard.press("Enter");
       if (step === "continue") {
         await expectContinuation(page);
         await page.keyboard.press("Enter");
       }
       await expect.poll(() => count(events)).toBe(1);
+      expect(
+        await page.evaluate(
+          (marker) => document.documentElement.dataset[marker] === "yes",
+          marker,
+        ),
+      ).toBe(false);
       await openLanding(page, "/exit");
       await expect.poll(() => cancelled).toBe(true);
       expect(
@@ -800,7 +959,7 @@ for (const step of ["start", "redeem", "continue"] as const) {
     const gate = holdReply();
     const events = await installBroker(context, {
       invitation,
-      hold: { step, until: gate.until },
+      hold: { [step]: gate.until },
       redeem: step === "continue" ? "lost" : undefined,
     });
     try {
@@ -838,7 +997,7 @@ for (const step of ["start", "redeem", "continue"] as const) {
 test("aborts a start at its deadline", async ({ context, page }) => {
   const gate = holdReply();
   const events = await installBroker(context, {
-    hold: { step: "start", until: gate.until },
+    hold: { start: gate.until },
   });
   try {
     await page.clock.install();

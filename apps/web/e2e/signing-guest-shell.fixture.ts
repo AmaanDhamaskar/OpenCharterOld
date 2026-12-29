@@ -129,7 +129,7 @@ type ContinuePlan = (page: Page) => readonly ContinueReply[];
 type Options = {
   family?: "signer" | "viewer";
   invitation?: string | ((page: Page) => string | undefined);
-  hold?: { step: "start" | "redeem" | "continue"; until: Promise<void> };
+  hold?: Partial<Record<"start" | "redeem" | "continue", Promise<void>>>;
   start?: "duplicate" | "oversized" | "redirect" | "lost" | "denied";
   redeem?: "crossed" | "lost";
   continuations?: readonly ContinueReply[] | ContinuePlan;
@@ -258,7 +258,7 @@ export async function installBroker(
             proof: headers["x-opencharter-csrf"],
             now: Date.now(),
           });
-        if (options.hold?.step === "start") await options.hold.until;
+        if (options.hold?.start) await options.hold.start;
         switch (options.start) {
           case "lost":
             await route.abort();
@@ -338,7 +338,7 @@ export async function installBroker(
           return;
         }
 
-        if (options.hold?.step === "redeem") await options.hold.until;
+        if (options.hold?.redeem) await options.hold.redeem;
         flow.redeemed = true;
         if (options.redeem === "lost") {
           await route.abort();
@@ -386,7 +386,7 @@ export async function installBroker(
 
       flow.sequence = normalized.sequence;
       events.sequences.push(flow.sequence);
-      if (options.hold?.step === "continue") await options.hold.until;
+      if (options.hold?.continue) await options.hold.continue;
       const continuations =
         typeof options.continuations === "function"
           ? options.continuations(page)
