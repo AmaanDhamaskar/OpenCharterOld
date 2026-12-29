@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at e1a30d7. Use pipe closure and bounded wait on owned helper in success and failure paths. Add controlled post-launch teardown coverage.
 
 - in_review — PR #568 at 2394c6b. Hosted run 52492124306 passed. Independent review assigned. Round 3 covers owned pipes and bounded helper cleanup. Both controlled teardown probes and CMS 52492124314 passed.
+
+- in_review — APPROVE. Round 3 on PR #568. Round 3 approved. Locked reads, company limits and both cleanup probes passed with T155 worker proofs.
