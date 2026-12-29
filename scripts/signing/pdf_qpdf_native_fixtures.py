@@ -508,6 +508,20 @@ def page_controls():
     geometry_row = (3, media, crop, visible, 90, 8, 36)
     yield "declared", geometry, [geometry_row], True
 
+    # Inherit the explicit crop and rotation across an intermediate Pages node.
+    # The media clips the lower edge, and each visible extent rounds up before
+    # the 270-degree rotation swaps the 144-DPI dimensions.
+    inherited_crop = (1_250_001, -250_001, 21_500_002, 3_500_001)
+    inherited_visible = (1_250_001, 0, 21_500_002, 3_500_001)
+    yield "inherited_geometry", [
+        catalog,
+        branch,
+        "<< /Type /Pages /Parent 2 0 R /Kids [4 0 R] /Count 1 /CropBox 6 0 R /Rotate -90 >>",
+        "<< /Type /Pages /Parent 3 0 R /Kids [5 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 4 0 R >>",
+        "[1.250001 -0.250001 21.500002 3.500001]",
+    ], [(5, BOX, inherited_crop, inherited_visible, 270, 8, 41)], True
+
     # Shift only an unclipped MediaBox edge, and then only an unclipped
     # CropBox edge. Both forged projections still pass T164's math.
     yield "media_claim", geometry, [(3, (*media[:2], media[2] + 1, media[3]),

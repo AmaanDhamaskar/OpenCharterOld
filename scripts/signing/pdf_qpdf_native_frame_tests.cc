@@ -307,6 +307,27 @@ bool preserves_declared_handles()
         !page.resources->isSameObjectAs(branch.at("/Resources"));
 }
 
+bool preserves_inherited_geometry_handles()
+{
+    // The accepted fixture compares exact visible bounds and upright dimensions
+    // in NativePages::check. Also check each retained declaration's identity.
+    auto result = NativePages::check(open_frame(inherited_geometry), live);
+    if (!result || result->nodes().size() != 4 || result->pages().size() != 1) {
+        return false;
+    }
+    auto const& page = result->pages()[0];
+    auto const& nodes = result->nodes();
+    auto const& ancestor = nodes[1];
+    auto const& leaf = nodes[page.node];
+    return ancestor.object.getObjGen() == QPDFObjGen(3, 0) &&
+        leaf.object.getObjGen() == QPDFObjGen(5, 0) &&
+        page.media.isSameObjectAs(nodes[0].fields.at("/MediaBox")) &&
+        page.crop && page.crop->getObjGen() == QPDFObjGen(6, 0) &&
+        page.crop->isSameObjectAs(ancestor.fields.at("/CropBox")) &&
+        page.rotation && page.rotation->isSameObjectAs(ancestor.fields.at("/Rotate")) &&
+        leaf.fields.count("/CropBox") == 0 && leaf.fields.count("/Rotate") == 0;
+}
+
 bool cancels_page_agreement()
 {
     std::size_t checkpoints = 0;
@@ -327,7 +348,7 @@ bool cancels_page_agreement()
 bool check_native_pages()
 {
     return compare_page_controls() && compare_admitted_pages() &&
-        preserves_declared_handles() && cancels_page_agreement();
+        preserves_declared_handles() && preserves_inherited_geometry_handles() && cancels_page_agreement();
 }
 
 bool check_native_frame()
