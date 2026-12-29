@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T168-signing-neutral-shell |
 | Base | milestone/M4 |
 | Depends on | T13, T92, T109, T120, T154, T166, T167 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement the neutral guest landing and explicit start and redeem action. Verify fragment removal, accessibility and teardown in isolated browsers.
 
 - in_review — PR #563 at 260a7e1. Hosted run 52465687323 passed. Independent review assigned. 16 intercepted browser cases and CMS run 52465687326 passed. Independent check of both landings and lifecycle assigned.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #563. Prove same-document restoration and abort on navigation. Suppress the body on a rejected HEAD.
