@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at b4bcf75. Start the single monotonic budget at handoff, tear down unused handles and prove no lookup occurs on late completion, even if timers have yet to run.
 
 - in_review — PR #564 at 366e4b3. Hosted run 52471716046 passed. Independent review assigned. Round 2 covers the single custody deadline from handoff. CMS run 52471716057 passed.
+
+- in_review — APPROVE. Round 2 on PR #564. Round 2 approved. One five-second deadline covers the entire handoff. Signer and viewer admissions verified.
