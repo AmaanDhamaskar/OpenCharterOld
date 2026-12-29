@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T182-signing-qpdf-release-record |
 | Base | milestone/M4 |
 | Depends on | T100, T138, T170 |
@@ -63,3 +63,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 3 on PR #569. Final curl metadata cannot establish the response version or the full header sequence.
 
 - changes_requested — Rewrite assigned at c8aa5ea after two fixes. Require a single bounded HTTP/1.1 header block on PR #569. I checked the implementation and confirmed that the final header summary discards information needed for the promised decision. The input contract must change. The rewritten task keeps every existing check, PR and review record and will need fresh approval before merge.
+
+- in_review — PR #569 at b1ffaf6. Hosted run 52509882566 passed. Independent review assigned. Rewrite review covers the complete curl response sequence. Inspector 52509882575 and CMS 52509882579 passed.
