@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T183-signing-code-entry-locks |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T120, T141, T155, T161, T162, T163, T174, T175, T176, T179 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #584. Missing independent code expiry case for all four commands.
 
 - changes_requested — Fix 1 assigned at edd7e9f. Prove expiry denies verification and continuation while resend and logout still resolve without effects.
+
+- in_review — PR #584 at 9141998. Hosted run 52596364836 passed. Independent review assigned. Round 2 includes independent expiry of the code under live invitation and flow deadlines.
