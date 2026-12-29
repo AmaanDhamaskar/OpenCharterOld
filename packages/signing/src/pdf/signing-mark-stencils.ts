@@ -6,6 +6,7 @@ import {
   mapStandardReopenedPdfFields,
   readPdfFieldSetForReview,
 } from "./field-coordinates.ts";
+import { isPdfJobAborted } from "./job-cancellation.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import { hasSigningGlyph, lookupSigningGlyph } from "./signing-glyphs.ts";
 
@@ -68,7 +69,7 @@ export function checkSigningMarkLayout(
   signal: AbortSignal | undefined,
   lane: Lane,
 ) {
-  if (signal?.aborted) return failure("processing_unavailable");
+  if (isPdfJobAborted(signal)) return failure("processing_unavailable");
   const layout =
     lane === "standard"
       ? mapStandardReopenedPdfFields(normalized, review)
@@ -79,7 +80,7 @@ export function checkSigningMarkLayout(
       return failure("mark_does_not_fit");
     }
   }
-  return signal?.aborted ? failure("processing_unavailable") : layout;
+  return isPdfJobAborted(signal) ? failure("processing_unavailable") : layout;
 }
 
 function preflightLayout(
@@ -240,7 +241,7 @@ function buildStencils(
       assignment,
       draft,
     );
-    if (signal?.aborted) return failure("processing_unavailable");
+    if (isPdfJobAborted(signal)) return failure("processing_unavailable");
     if (!validated.success) return failure(validated.code);
     // Snapshotting decoded entries may run caller code on a non-plain input.
     if (!readPdfFieldSetForReview(normalized, review, lane)) {
@@ -308,7 +309,7 @@ function buildStencils(
     // T14 and T17 bound field count and text lengths. Fit bounds dimensions,
     // and the complete padded byte count bounds raster work.
     for (const { geometry, value } of pending) {
-      if (signal?.aborted) return failure("processing_unavailable");
+      if (isPdfJobAborted(signal)) return failure("processing_unavailable");
       const stencil = Object.freeze({
         ...geometry,
         bytes: new Uint8Array(geometry.rowBytes * geometry.height),
@@ -317,7 +318,7 @@ function buildStencils(
       if (typeof value === "boolean") paintCheckbox(stencil, value);
       else paintText(stencil, value);
     }
-    if (signal?.aborted) return failure("processing_unavailable");
+    if (isPdfJobAborted(signal)) return failure("processing_unavailable");
 
     if (!readPdfFieldSetForReview(normalized, review, lane)) {
       return failure("review_mismatch");

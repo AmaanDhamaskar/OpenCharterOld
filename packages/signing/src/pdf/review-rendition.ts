@@ -3,6 +3,7 @@
 import { z } from "zod";
 import type { Artifact, Projection } from "../review-commitment-projections.ts";
 import { boundedBytes, recordData } from "../sealed/browser-data.ts";
+import { isPdfJobAborted } from "./job-cancellation.ts";
 import { sealedKeyParametersSchema } from "../sealed/payloads.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import {
@@ -113,7 +114,7 @@ export function parseReviewRenditionBudget(input: unknown) {
 }
 
 export function requireActiveRendition(signal: AbortSignal) {
-  if (signal.aborted) {
+  if (isPdfJobAborted(signal)) {
     throw new ReviewRenditionError("processing_unavailable");
   }
 }

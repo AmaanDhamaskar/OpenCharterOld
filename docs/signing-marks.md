@@ -271,15 +271,18 @@ the original T84 set or a complete reopened sealed set. Use
 `createStandardReopenedSigningMarkDrawingJob` for a complete reopened standard
 set. Bind the exact checked review, measured set, independently verified signer
 assignment, frozen T17 draft and originating cancellation signal as fixed own
-data properties. The assignment coordinates, draft, entries array and every
-entry must be immutable. The job holds its own validated signer and ordered
-draft throughout its lifetime.
+data properties. The review and every nested plan and grant record or array
+must be immutable. The original T84 or T145 review identity and its checked
+values still have to match. The assignment coordinates, draft, entries array
+and entries must also be immutable. The job holds its own validated signer
+and ordered draft throughout its lifetime.
 
 Call `build()` once. Supply the qualified unmarked renderer and remaining
 T150 budget if the exact background set still needs complete clearance. The
 unmarked check covers every planned field and page. Before making additions
 available and on every `read()`, the job rechecks exact T150 clearance and then
-its cancellation and revocation state. A read during an in-progress release
+its cancellation and revocation state. Clearance reads native cancellation
+state in both fresh and reopened jobs. A read during an in-progress release
 check returns no additions.
 
 The projection contains authorized document slots in reviewed order and
@@ -290,13 +293,15 @@ owned packed bytes and one ASCII sequence of drawing operations.
 A page without marks has an empty mask list and empty operation string.
 Use the page-local resource names and preserve the normalized background.
 
-The caller calls `invalidate()` before every draft edit or authority change
-and at teardown. Validate edited values through T17 before creating a new job.
-Each measured set permits one live drawing job at a time. A stale read,
+The caller calls `invalidate()` before every draft edit, review replacement or
+authority change and at teardown. Validate edited values through T17 before
+creating a new job. Each measured set permits one live drawing job at a time. A stale read,
 detached mask or cancellation invalidates the job and clears the remaining
-owned buffers using native typed-array operations. Retain prior views only
-within the live job. T150 clearance for the exact background and originating
-signal can be reused by a new drawing job after invalidation.
+owned buffers using native typed-array operations. A private dependent signal
+clears issued masks at abort even if a listener stops the originating event.
+Retain prior views only within the live job. T150 clearance for the exact
+background and originating signal can be reused by a new drawing job after
+invalidation.
 
 Before allocating stencils or assembling the page streams, preflight field
 count and fit, padded mask bytes, one object per mask plus one drawing stream

@@ -2,6 +2,7 @@
 
 import { boundedBytes, recordData } from "../sealed/browser-data.ts";
 import { readPdfFieldSetForReview } from "./field-coordinates.ts";
+import { isPdfJobAborted } from "./job-cancellation.ts";
 import { checkPdfRenderDimensions } from "./limits.ts";
 import { readNormalizedPdfBackgroundsForReview } from "./normalized-freeze.ts";
 import { pdfGeometryPixelsPerDocument } from "./page-geometry.ts";
@@ -218,9 +219,13 @@ export function readSigningFieldClearance(
   { normalized, review, signal }: Omit<ClearanceInput, "budget">,
   lane: Lane,
 ) {
-  if (!(signal instanceof AbortSignal) || signal.aborted) return undefined;
+  if (!(signal instanceof AbortSignal) || isPdfJobAborted(signal)) {
+    return undefined;
+  }
   const backgrounds = readBackgrounds(normalized, review, signal, lane);
-  return backgrounds && cleared.has(backgrounds);
+  return backgrounds && !isPdfJobAborted(signal)
+    ? cleared.has(backgrounds)
+    : undefined;
 }
 
 /** Check every field on the exact fresh or browser-reopened background set. */
@@ -245,7 +250,7 @@ async function checkClearance(
 ) {
   try {
     if (!(signal instanceof AbortSignal)) return failure("review_mismatch");
-    if (signal.aborted) return failure("processing_unavailable");
+    if (isPdfJobAborted(signal)) return failure("processing_unavailable");
     const backgrounds = readBackgrounds(normalized, review, signal, lane);
     if (!backgrounds) {
       return failure("review_mismatch");
@@ -266,19 +271,22 @@ async function checkClearance(
     );
 
     function requireCurrent() {
-      if (signal.aborted) throw new ClearanceError("processing_unavailable");
+      if (isPdfJobAborted(signal)) {
+        throw new ClearanceError("processing_unavailable");
+      }
       if (readBackgrounds(normalized, review, signal, lane) !== backgrounds) {
         throw new ClearanceError("review_mismatch");
       }
     }
 
     requireCurrent();
+    const decodingSignal = AbortSignal.any([signal]);
     if (attempted.has(backgrounds)) return failure("review_mismatch");
     attempted.add(backgrounds);
     for (const { request, image, pixels, fields } of pages) {
       requireCurrent();
       const { width } = request.page;
-      const rgb = await decodeNormalizedRgb(image, pixels, signal);
+      const rgb = await decodeNormalizedRgb(image, pixels, decodingSignal);
       try {
         requireCurrent();
         requireWhite(rgb, 3, width, fields);
@@ -305,7 +313,7 @@ async function checkClearance(
     cleared.add(backgrounds);
     return Object.freeze({ success: true as const });
   } catch (error) {
-    if (signal.aborted) return failure("processing_unavailable");
+    if (isPdfJobAborted(signal)) return failure("processing_unavailable");
     if (error instanceof ClearanceError) return failure(error.code);
     if (error instanceof PdfStreamError) {
       if (error.code === "pdf_stream_limit") return failure("processing_limit");

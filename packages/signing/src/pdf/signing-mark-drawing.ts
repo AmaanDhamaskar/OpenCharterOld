@@ -5,6 +5,7 @@ import { envelopePlanLimits } from "../envelope-plan.ts";
 import { validateFieldSubmission } from "../field-submissions.ts";
 import { recordData } from "../sealed/browser-data.ts";
 import { readPdfFieldSetForReview } from "./field-coordinates.ts";
+import { isPdfJobAborted } from "./job-cancellation.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import {
   checkSigningFieldClearance,
@@ -237,6 +238,26 @@ function isFrozenRecord(value: unknown): value is object {
   return value !== null && typeof value === "object" && Object.isFrozen(value);
 }
 
+// Walk the bounded T16 snapshot and require the original review to contain
+// exactly those values as fixed data, including nested plan and grant rows.
+function isImmutableReview(value: unknown, checked: unknown): boolean {
+  if (checked === null || typeof checked !== "object") {
+    return Object.is(value, checked);
+  }
+  if (!isFrozenRecord(value)) return false;
+  const keys = Reflect.ownKeys(checked);
+  return (
+    Reflect.ownKeys(value).length === keys.length &&
+    keys.every((key) => {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      return (
+        descriptor?.writable === false &&
+        isImmutableReview(descriptor.value, Reflect.get(checked, key))
+      );
+    })
+  );
+}
+
 function isImmutableDraft(value: unknown) {
   if (!isFrozenRecord(value)) return false;
   // Read fixed own data properties so proxy getters cannot substitute entries.
@@ -294,10 +315,6 @@ function fixedData<K extends string>(input: unknown, keys: readonly K[]) {
   return Object.fromEntries(entries) as Record<K, unknown>;
 }
 
-function isAborted(signal: AbortSignal) {
-  return Reflect.get(AbortSignal.prototype, "aborted", signal) === true;
-}
-
 /** Bind one signer to a fresh or browser-reopened sealed drawing job. */
 export function createSigningMarkDrawingJob(input: DrawingBinding) {
   return createDrawingJob(input, "normalized-or-sealed");
@@ -316,7 +333,7 @@ function createDrawingJob(input: DrawingBinding, lane: Lane) {
     const { normalized, review, assignment, draft, signal } = binding;
     if (!(signal instanceof AbortSignal)) return failure("review_mismatch");
     const bound = Object.freeze({ normalized, review, signal });
-    if (isAborted(signal)) return failure("processing_unavailable");
+    if (isPdfJobAborted(signal)) return failure("processing_unavailable");
 
     const coordinates = fixedData(assignment, signerKeys);
     if (
@@ -328,7 +345,9 @@ function createDrawingJob(input: DrawingBinding, lane: Lane) {
     if (!isImmutableDraft(draft)) return failure("invalid_submission");
 
     const checked = readPdfFieldSetForReview(normalized, review, lane);
-    if (!checked?.reviewScope) return failure("review_mismatch");
+    if (!checked?.reviewScope || !isImmutableReview(review, checked.review)) {
+      return failure("review_mismatch");
+    }
     const scope = { ...checked.reviewScope, plan: checked.review.plan };
     const validated = validateFieldSubmission(
       scope,
@@ -346,7 +365,7 @@ function createDrawingJob(input: DrawingBinding, lane: Lane) {
     });
 
     const clearance = readSigningFieldClearance(bound, lane);
-    if (isAborted(signal)) return failure("processing_unavailable");
+    if (isPdfJobAborted(signal)) return failure("processing_unavailable");
     if (clearance === undefined || activeJobs.has(checked.normalized)) {
       return failure("review_mismatch");
     }
@@ -363,7 +382,9 @@ function bindDrawingJob(
   signer: Readonly<Assignment>,
   draft: Draft,
 ) {
-  const { signal } = bound;
+  // A listener on the originating signal can stop that signal's abort event.
+  // Keep the dependent signal private so cancellation still clears held masks.
+  const cancellation = AbortSignal.any([bound.signal]);
   let invalidated = false;
   let started = false;
   let checking = false;
@@ -371,7 +392,7 @@ function bindDrawingJob(
   let drawing: ReturnType<typeof createDrawing> | undefined;
 
   function active() {
-    return !isAborted(signal) && !invalidated;
+    return !invalidated && !isPdfJobAborted(cancellation);
   }
 
   function invalidate() {
@@ -382,11 +403,7 @@ function bindDrawingJob(
     invalidated = true;
     activeJobs.delete(checked.normalized);
     try {
-      EventTarget.prototype.removeEventListener.call(
-        signal,
-        "abort",
-        invalidate,
-      );
+      cancellation.removeEventListener("abort", invalidate);
     } catch {
       // The job is already revoked and its owned bytes have been cleared.
     }
@@ -477,9 +494,7 @@ function bindDrawingJob(
 
   activeJobs.add(checked.normalized);
   try {
-    EventTarget.prototype.addEventListener.call(signal, "abort", invalidate, {
-      once: true,
-    });
+    cancellation.addEventListener("abort", invalidate, { once: true });
     if (!active()) {
       invalidate();
       return failure("processing_unavailable");

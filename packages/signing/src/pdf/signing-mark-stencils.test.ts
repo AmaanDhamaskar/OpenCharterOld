@@ -15,6 +15,7 @@ import {
   checkSigningFieldClearance,
   type RenderUnmarkedSigningPage,
 } from "./signing-field-clearance.ts";
+import { freezeDrawingReview } from "./signing-mark-drawing.fixture.ts";
 import { createSigningMarkDrawingJob } from "./signing-mark-drawing.ts";
 import {
   buildSigningMarkStencils,
@@ -26,6 +27,8 @@ const require = createRequire(import.meta.url);
 const writer: typeof CantooPdfLib = require("@cantoo/pdf-lib");
 
 type PixelEdit = (bytes: Uint8Array, page: number, width: number) => void;
+type Review = ReturnType<typeof inspectorControlSet>["review"];
+type PrepareReview = (review: Review) => void;
 
 function makeRaster(edit?: PixelEdit): OpenPdfRaster {
   return async (source) => {
@@ -64,6 +67,7 @@ async function fixture(
   edit?: (fields: EnvelopePlan["fields"]) => void,
   signal?: AbortSignal,
   openRaster = raster,
+  prepareReview?: PrepareReview,
 ) {
   const { projection, review, sources } = inspectorControlSet({
     mode: "sealed",
@@ -123,6 +127,7 @@ async function fixture(
     field(36, "checkbox", 0, 1, { x: 3_000, y: 0, width: 1_000, height: 600 }),
   ];
   edit?.(plan.fields);
+  prepareReview?.(review);
 
   const sourceSet = await admitPdfSourceSet(
     projection,
@@ -814,10 +819,11 @@ function drawingDraft(
 async function drawingFixture(
   routing: "serial" | "parallel" = "parallel",
   edit?: Parameters<typeof fixture>[1],
+  prepareReview: PrepareReview = freezeDrawingReview,
 ) {
   const controller = new AbortController();
   const { signal } = controller;
-  const request = await fixture(routing, edit, signal);
+  const request = await fixture(routing, edit, signal, raster, prepareReview);
   const clearance = {
     budget: clearanceBudget,
     render: async (request: RenderRequest) => whiteRender(request),
@@ -825,6 +831,18 @@ async function drawingFixture(
   const assignment = Object.freeze(request.assignment);
   const draft = drawingDraft(request, assignment, request.draft);
   return { ...request, assignment, draft, signal, clearance, controller };
+}
+
+async function revocableDrawingFixture() {
+  const probe: { revoke?: () => void } = {};
+  const request = await drawingFixture("parallel", undefined, (review) => {
+    const { proxy, revoke } = Proxy.revocable(review.plan.fields[0], {});
+    review.plan.fields[0] = proxy;
+    probe.revoke = revoke;
+    freezeDrawingReview(review);
+  });
+  assert(probe.revoke);
+  return { ...request, revokeReview: probe.revoke };
 }
 
 type TestDrawingBinding = Parameters<typeof createSigningMarkDrawingJob>[0];
@@ -1139,7 +1157,7 @@ describe("exact private signing mark drawing", () => {
   it.each(["abort", "revoke", "review"] as const)(
     "discards the full drawing after a %s during clearance",
     async (change) => {
-      const request = await drawingFixture();
+      const request = await revocableDrawingFixture();
       const job = createSigningMarkDrawingJob(drawingBinding(request));
       assert(job.success);
       const observed: Uint8Array[] = [];
@@ -1150,9 +1168,7 @@ describe("exact private signing mark drawing", () => {
             if (source.page.documentSlot === 2) {
               if (change === "abort") request.controller.abort();
               if (change === "revoke") job.invalidate();
-              if (change === "review") {
-                request.review.plan.fields[0].rect.width -= 1;
-              }
+              if (change === "review") request.revokeReview();
             }
             const observation = whiteRender(source);
             observed.push(observation.rgba);
@@ -1268,7 +1284,16 @@ describe("exact private signing mark drawing", () => {
   });
 
   it("checks independent revocation after release callbacks and denies reentrant reads", async () => {
-    const request = await drawingFixture();
+    let onReviewRead: (() => void) | undefined;
+    const request = await drawingFixture("parallel", undefined, (review) => {
+      review.plan.fields[0] = new Proxy(review.plan.fields[0], {
+        getOwnPropertyDescriptor(target, key) {
+          if (key === "id") onReviewRead?.();
+          return Reflect.getOwnPropertyDescriptor(target, key);
+        },
+      });
+      freezeDrawingReview(review);
+    });
     const job = createSigningMarkDrawingJob(drawingBinding(request));
     assert(job.success);
     const result = await job.build(request);
@@ -1297,18 +1322,13 @@ describe("exact private signing mark drawing", () => {
       reentrant?: ReturnType<typeof result.read>;
       replacement?: ReturnType<typeof createSigningMarkDrawingJob>;
     } = { switched: false };
-    const field = request.review.plan.fields[0];
-    request.review.plan.fields[0] = new Proxy(field, {
-      getOwnPropertyDescriptor(target, key) {
-        if (key === "id" && !callback.switched) {
-          callback.switched = true;
-          callback.reentrant = result.read();
-          job.invalidate();
-          callback.replacement = createSigningMarkDrawingJob(next);
-        }
-        return Reflect.getOwnPropertyDescriptor(target, key);
-      },
-    });
+    onReviewRead = () => {
+      if (callback.switched) return;
+      callback.switched = true;
+      callback.reentrant = result.read();
+      job.invalidate();
+      callback.replacement = createSigningMarkDrawingJob(next);
+    };
     expect(result.read()).toBeUndefined();
     expect(callback.switched).toBe(true);
     expect(callback.reentrant).toBeUndefined();
@@ -1324,6 +1344,73 @@ describe("exact private signing mark drawing", () => {
     const nextPage = updated.read()?.documents[0].pages[0];
     expect(nextPage?.masks.map(maskBase64)).toEqual([masks.other]);
     replacement.invalidate();
+  });
+
+  it("rejects a mutable reviewed rectangle even after exact clearance", async () => {
+    const request = await drawingFixture("parallel", undefined, (review) => {
+      freezeDrawingReview(review, review.plan.fields[0].rect);
+    });
+    expect(
+      await checkSigningFieldClearance(
+        { ...request, budget: request.clearance.budget },
+        request.clearance.render,
+      ),
+    ).toEqual({ success: true });
+
+    expect(createSigningMarkDrawingJob(drawingBinding(request))).toEqual({
+      success: false,
+      code: "review_mismatch",
+    });
+  });
+
+  it("does not call a shadowed cancellation getter during clearance or release", async () => {
+    const request = await drawingFixture();
+    const { rect } = request.review.plan.fields[0];
+    const width = rect.width;
+    let abortReads = 0;
+    Object.defineProperty(request.signal, "aborted", {
+      get() {
+        abortReads++;
+        Reflect.set(rect, "width", width - 1);
+        return false;
+      },
+    });
+
+    const result = await buildDrawing(request);
+    assert(result.success);
+    expect(result.read()?.documents[0].pages[0].operations).toBe(
+      expectedPageOne,
+    );
+    expect(abortReads).toBe(0);
+    expect(rect.width).toBe(width);
+    result.discard();
+  });
+
+  it("clears held masks when an earlier listener stops the source abort event", async () => {
+    const request = await drawingFixture();
+    let sourceAborts = 0;
+    request.signal.addEventListener("abort", (event) => {
+      sourceAborts++;
+      event.stopImmediatePropagation();
+    });
+    const result = await buildDrawing(request);
+    assert(result.success);
+    const drawing = result.read();
+    assert(drawing);
+    const held = drawing.documents.flatMap(({ pages }) =>
+      pages.flatMap(({ masks }) => masks),
+    );
+    expect(held.some(({ bytes }) => bytes.some((byte) => byte !== 0))).toBe(
+      true,
+    );
+    Object.defineProperty(request.signal, "aborted", { value: false });
+
+    request.controller.abort();
+    expect(sourceAborts).toBe(1);
+    for (const { bytes } of held) {
+      expect(bytes.every((byte) => byte === 0)).toBe(true);
+    }
+    expect(result.read()).toBeUndefined();
   });
 
   it("rejects mutable draft containers", async () => {
@@ -1365,7 +1452,7 @@ describe("exact private signing mark drawing", () => {
   it.each(["abort", "edit", "review"] as const)(
     "invalidates an issued drawing on %s and clears its buffers",
     async (change) => {
-      const request = await drawingFixture();
+      const request = await revocableDrawingFixture();
       const job = createSigningMarkDrawingJob(drawingBinding(request));
       assert(job.success);
       const result = await job.build(request);
@@ -1378,7 +1465,7 @@ describe("exact private signing mark drawing", () => {
         job.invalidate();
         request.draft = editedDrawingDraft(request);
       }
-      if (change === "review") request.review.plan.fields[0].rect.width -= 1;
+      if (change === "review") request.revokeReview();
       expect(result.read()).toBeUndefined();
       expect(bytes.every((byte) => byte === 0)).toBe(true);
       expect(result.read()).toBeUndefined();

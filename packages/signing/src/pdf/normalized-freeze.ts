@@ -3,6 +3,7 @@
 import type * as CantooPdfLib from "@cantoo/pdf-lib";
 import { checkDocumentGrants } from "../document-grants.ts";
 import type { validateFieldSubmission } from "../field-submissions.ts";
+import { isPdfJobAborted } from "./job-cancellation.ts";
 import { PDF_LAYOUT_MAX_XREF_ENTRIES } from "./layout.ts";
 import { PdfLayoutError } from "./layout-syntax.ts";
 import { matchReviewedPdfSet, pdfProcessingLimits } from "./limits.ts";
@@ -77,13 +78,13 @@ export function readNormalizedPdfSetForReview(
     input !== null && typeof input === "object"
       ? frozenJobs.get(input)
       : undefined;
-  if (!job || job.review !== review || job.signal?.aborted) {
+  if (!job || job.review !== review || isPdfJobAborted(job.signal)) {
     return undefined;
   }
   const checked = checkDocumentGrants(review);
   if (
     !checked.success ||
-    job.signal?.aborted ||
+    isPdfJobAborted(job.signal) ||
     job.reviewState !== JSON.stringify(checked.review)
   ) {
     return undefined;
@@ -108,7 +109,7 @@ export function readNormalizedPdfBackgroundsForReview(
 }
 
 function active(signal?: AbortSignal) {
-  if (signal?.aborted) {
+  if (isPdfJobAborted(signal)) {
     throw new PdfNormalizedSetError("processing_unavailable");
   }
 }

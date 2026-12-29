@@ -51,6 +51,7 @@ import {
   checkStandardReopenedSigningFieldClearance,
   type RenderUnmarkedSigningPage,
 } from "./signing-field-clearance.ts";
+import { freezeDrawingReview } from "./signing-mark-drawing.fixture.ts";
 import {
   createSigningMarkDrawingJob,
   createStandardReopenedSigningMarkDrawingJob,
@@ -494,6 +495,13 @@ describe.each([
       mode === "sealed"
         ? checkSigningFieldClearance
         : checkStandardReopenedSigningFieldClearance;
+    let abortReads = 0;
+    Object.defineProperty(signal, "aborted", {
+      get() {
+        abortReads++;
+        return false;
+      },
+    });
     const seen: number[][] = [];
     const renderer: RenderUnmarkedSigningPage = async (request) => {
       const { documentSlot, pageNumber, width, height } = request.page;
@@ -562,6 +570,11 @@ describe.each([
         mode === "sealed"
           ? createSigningMarkDrawingJob
           : createStandardReopenedSigningMarkDrawingJob;
+      expect(createJob(input)).toEqual({
+        success: false,
+        code: "review_mismatch",
+      });
+      freezeDrawingReview(white.review);
       const job = createJob(input);
       assert(job.success);
       const result = await job.build();
@@ -595,6 +608,7 @@ describe.each([
       ).toEqual({ success: false, code: "background_not_white" });
       expect(seen).toHaveLength(3);
     }
+    expect(abortReads).toBe(0);
   }, 20_000);
 
   it("maps the complete set and builds the same private stencils", async () => {
