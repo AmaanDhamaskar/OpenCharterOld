@@ -15,7 +15,11 @@ import { loadGuestProofs } from "../guest-proofs/worker.ts";
 import { respondToGuestStart } from "../guest-start/response.ts";
 import { loadGuestStartWorker } from "../guest-start/worker.ts";
 import { isolatedAdapter, type Observation } from "./isolated-adapter.ts";
-import { codeEntryReply, type RedeemHandoff } from "./contracts.ts";
+import {
+  codeEntryReply,
+  redeemHandoff,
+  type RedeemHandoff,
+} from "./contracts.ts";
 import { fixtureSession, requireFixture, values } from "./isolated-session.ts";
 import { respondToGuestRedemption } from "./response.ts";
 import { loadGuestRedemptionWorker } from "./worker.ts";
@@ -202,7 +206,7 @@ function handoff(tab: Tab, delivered: Invitation, tabProof = tab.proof) {
     tab.cookie,
   );
   requireFixture(input.command === "redeem");
-  return input;
+  return redeemHandoff.parse(input);
 }
 
 function operation(
@@ -417,7 +421,10 @@ async function verifyResponse(
       response.headers.get("referrer-policy") === "no-referrer" &&
       !response.headers.has("set-cookie"),
   );
-  const tab = codeEntryReply.shape.tab.parse(await response.json());
+  const { tab } = codeEntryReply.parse({
+    expiresAt: Date.now(),
+    tab: await response.json(),
+  });
   const { binding, current } = saved;
   const { context } = current;
   requireFixture(
