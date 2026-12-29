@@ -1120,7 +1120,6 @@ test("aborts a start at its deadline", async ({ context, page }) => {
   expect(events.redeems).toBe(0);
 });
 
-
 test("verifies an exact code and keeps the result private", async ({
   context,
   page,
@@ -1137,8 +1136,9 @@ test("verifies an exact code and keeps the result private", async ({
   let consolePrivate = false;
   page.on("console", (message) => {
     const output = message.text();
-    consolePrivate ||=
+    const privateOutput =
       privateMarker.test(output) || output.includes(syntheticCode);
+    consolePrivate ||= privateOutput;
   });
   await requestVerificationCode(page, invitation);
   expect(events.verifications).toBe(0);
@@ -1170,11 +1170,10 @@ test("verifies an exact code and keeps the result private", async ({
   await pasteVerification(page, syntheticCode);
   await page.evaluate(() => {
     document.querySelector("button")?.click();
-    document
-      .querySelector("input")
-      ?.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-      );
+    const input = document.querySelector("input");
+    input?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
   });
   expect(events.verifications).toBe(0);
   await page.keyboard.press("Enter");

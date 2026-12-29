@@ -12,6 +12,7 @@ const startPath = "/signing/guest/start";
 const redeemPath = "/signing/guest/redeem";
 const continuePath = "/signing/guest/continue";
 const verifyPath = "/signing/guest/verify";
+const guestCommands = [startPath, redeemPath, continuePath, verifyPath];
 export const syntheticCode = "00123456";
 const json = "application/json; charset=utf-8";
 const secret = () => randomBytes(32).toString("base64url");
@@ -302,18 +303,13 @@ export async function installBroker(
           target,
           redirected: false,
         };
-        await send(
-          route,
-          render(observation, Date.now()),
-          (body) => {
-            const observed = options.observeCodeEntry
-              ? observeCodeEntry(body)
-              : body;
-            return options.observeVerified
-              ? observeVerified(observed)
-              : observed;
-          },
-        );
+        const rendered = render(observation, Date.now());
+        await send(route, rendered, (body) => {
+          const observed = options.observeCodeEntry
+            ? observeCodeEntry(body)
+            : body;
+          return options.observeVerified ? observeVerified(observed) : observed;
+        });
         return;
       }
       if (method === "GET" && target === "/exit") {
@@ -324,10 +320,7 @@ export async function installBroker(
         });
         return;
       }
-      const command = [startPath, redeemPath, continuePath, verifyPath].includes(
-        target,
-      );
-      if (method !== "POST" || !command) {
+      if (method !== "POST" || !guestCommands.includes(target)) {
         events.unexpected++;
         await route.abort();
         return;

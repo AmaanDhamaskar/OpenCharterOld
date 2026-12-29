@@ -114,9 +114,8 @@
 
   function hasFreshCommands(reply, tab, names) {
     if (!hasCommands(reply.commands, names)) return false;
-    const prior = [tab.proof, ...Object.values(tab.commands)].map(
-      (proof) => proof.slice(4),
-    );
+    const priorProofs = [tab.proof, ...Object.values(tab.commands)];
+    const prior = priorProofs.map((proof) => proof.slice(4));
     const next = Object.values(reply.commands).map((proof) => proof.slice(4));
     if (reply.proof) next.push(reply.proof.slice(4));
     return (
