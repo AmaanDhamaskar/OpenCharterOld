@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T195-signing-verify-admission |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T112, T120, T155, T162, T183, T184 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #590. Admitted correlation requires live locks, invalidation must persist for consumed slots and T112 receipt counts need coverage.
 
 - changes_requested — Fix 1 assigned at 87d2ff9. Confine admitted reads to locked state, persist admission invalidation across restoration, and prove receipt counts unchanged.
+
+- in_review — PR #590 at 0632515. Hosted run 52631835528 passed. Independent review assigned. Check committed admission, locked reads, permanent invalidation and receipt count controls.
