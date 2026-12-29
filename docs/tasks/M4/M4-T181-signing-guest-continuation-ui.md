@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #571 at 842b4f5. Hosted run 52501166747 passed. Independent review assigned. Review tab isolation, late responses, explicit continuation and teardown. CMS 52501166668 passed.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #571. Require fresh activation and monotonic expiry. Prove winning bundle retention and correct the marker check.
+
+- changes_requested — Fix 1 assigned at 842b4f5. Address all four findings in the shell and synthetic fixture without a production proof inspection hook.
