@@ -656,7 +656,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T179](M4/M4-T179-signing-start-frame.md) | Bind the guest start to one bounded PostgreSQL command | todo | `task/M4-T179-signing-start-frame` | 0 | Keep the T167 start coordinates and T156 durable record in a single bounded binary bind. |
 | [M4-T180](M4/M4-T180-signing-start-driver.md) | Run a guest start through the checked PostgreSQL transaction | todo | `task/M4-T180-signing-start-driver` | 0 | Run the exact T167 confirmation path on the pinned driver before live role qualification. |
 | [M4-T181](M4/M4-T181-signing-guest-continuation-ui.md) | Recover a lost code-entry reply in the initiating document | todo | `task/M4-T181-signing-guest-continuation-ui` | 0 | Keep lost-reply recovery explicit and limited to the original tab and source proof. |
-| [M4-T182](M4/M4-T182-signing-qpdf-release-record.md) | Classify intermittent official qpdf metadata failures | changes_requested | `task/M4-T182-signing-qpdf-release-record` | 1 | REQUEST_CHANGES. Round 1 on PR #569. Constrain transport retries and validate lengths on every status. |
+| [M4-T182](M4/M4-T182-signing-qpdf-release-record.md) | Classify intermittent official qpdf metadata failures | changes_requested | `task/M4-T182-signing-qpdf-release-record` | 1 | Fix 1 assigned at 194ef85. Use HTTP/1.1 for the official TLS lookup, check supplied message lengths before retry decisions and add offline tests. |
 
 ## Local verification environment
 

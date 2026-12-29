@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #569 at 194ef85. Hosted run 52490083788 passed. Independent review assigned. Review fixed-source metadata controls and bounded retries. Inspector 52490084365 and CMS 52490083762 passed.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #569. Constrain transport retries and validate lengths on every status.
+
+- changes_requested — Fix 1 assigned at 194ef85. Use HTTP/1.1 for the official TLS lookup, check supplied message lengths before retry decisions and add offline tests.
