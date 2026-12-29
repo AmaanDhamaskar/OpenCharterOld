@@ -302,7 +302,8 @@ A failed check returns the same unavailable result, with no header, body, select
 or proof echoes. Send the generic response below. Keep request and proof values out
 of caches, logs, persistent state and diagnostic payloads. Continue to use T154's
 configuration for the broker and reserve the existing T13 and T155 keys for the
-worker. This uses the existing Node and Zod dependencies under AGPL-3.0-or-later.
+worker. The handoff module uses AGPL-3.0-or-later. It uses the existing Node.js
+runtime and Zod dependency.
 Qualify the ingress adapter, mTLS dispatch and live worker locks and commit handling.
 Run isolated HTTPS browser, database and mailbox journeys for both deployment
 profiles, including session-cookie installation, pending-cookie clearing, parallel
