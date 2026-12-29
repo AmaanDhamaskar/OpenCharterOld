@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T194-signing-verify-worker |
 | Base | milestone/M4 |
 | Depends on | T13, T35, T36, T42, T88, T110, T112, T113, T120, T155, T166, T189, T190 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #586. Denial responses can be lost on long-lived challenges and when earlier failures age out.
 
 - changes_requested — Fix 1 assigned at bcee1b2. Separate T190 reply custody from T155 rotation and check the exact T112 charge independently of the rolling T42 count.
+
+- in_review — PR #586 at 27073a3. Hosted run 52613384147 passed. Independent review assigned. Round 2 checks retry custody and rolling failure limits at finish and observation.
