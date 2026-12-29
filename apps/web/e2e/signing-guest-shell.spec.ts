@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { expect, test, type Page } from "@playwright/test";
+import { chromium, expect, test, type Page } from "@playwright/test";
 import {
   installBroker,
   makeInvitation,
@@ -289,16 +289,14 @@ test("keeps ordinary history traversal and reload inert", async ({
   expect(events.starts + events.redeems + events.unexpected).toBe(0);
 });
 
-test.describe("Chromium back-forward cache", () => {
-  test.use({
+test("keeps the original landing inert when restored", async () => {
+  const browser = await chromium.launch({
     channel: "chromium",
-    launchOptions: { ignoreDefaultArgs: ["--disable-back-forward-cache"] },
+    ignoreDefaultArgs: ["--disable-back-forward-cache"],
   });
-
-  test("keeps the original landing inert when restored", async ({
-    context,
-    page,
-  }) => {
+  try {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const page = await context.newPage();
     const events = await installBroker(context);
     await openLanding(page, "/s", makeInvitation("sign"));
     expect(await actionEnabled(page)).toBe(true);
@@ -339,7 +337,9 @@ test.describe("Chromium back-forward cache", () => {
         denied: true,
       });
     expect(events.starts + events.redeems + events.unexpected).toBe(0);
-  });
+  } finally {
+    await browser.close();
+  }
 });
 
 for (const step of ["start", "redeem"] as const) {
