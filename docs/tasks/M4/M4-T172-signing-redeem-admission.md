@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T172-signing-redeem-admission |
 | Base | milestone/M4 |
 | Depends on | T13, T87, T88, T120, T155, T156, T160, T162, T163, T166 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Consume T163 prepare directly and keep its exact continuation private to this credential transaction.
 
 - in_progress — Worker admission assigned against the approved T163 prepare and issuance boundary.
+
+- in_review — PR #564 at b4bcf75. Hosted run 52465946262 passed. Independent review assigned. CMS 52465946293 passed. Review both landing families, worker proofs and locked T163 admission.
