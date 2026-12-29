@@ -38,20 +38,21 @@ rollback;
 SQL
 }
 
-start_writer code_rotation_flow_holder "
-select 1 from opencharter_private.signing_guest_code_flows as f
+start_writer code_rotation_overlay_holder "
+select 1 from opencharter_private.signing_code_entry_current as c
+join opencharter_private.signing_guest_code_flows as f using (company_id, flow_id)
 join opencharter_private.signing_initial_code_work as w
   on (w.company_id, w.operation_id) = (f.company_id, f.code_operation_id)
 join opencharter_private.signing_guest_invitations as v
   on (v.company_id, v.issuance_id) = (w.company_id, w.issuance_id)
 where v.verifier = rpad('t183entry-viewer', 43, 'A')
-for update of f;" 'The code rotation flow control did not acquire its lock.'
+for update of c;" 'The current-state row control did not acquire its lock.'
 rotation_waiter code_rotation_expiry 'floor(extract(epoch from clock_timestamp()) * 1000)::bigint + 2000' 1 &
 contender_pid=$!
-wait_for_blocker code_rotation_expiry code_rotation_flow_holder 'The code rotation did not wait on the assigned flow.'
+wait_for_blocker code_rotation_expiry code_rotation_overlay_holder 'The code rotation did not wait on the current-state row.'
 printf '%s\n' 'select pg_sleep(2);' 'rollback;' '\q' >&3
 exec 3>&-
-wait "$writer_pid" || fail 'The flow control did not release after expiry.'
+wait "$writer_pid" || fail 'The current-state row control did not release after expiry.'
 writer_pid=''
 wait "$contender_pid" || fail 'The rotation did not reject authority expiry after a row wait.'
 contender_pid=''

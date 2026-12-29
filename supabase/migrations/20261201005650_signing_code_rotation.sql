@@ -483,7 +483,7 @@ begin
   transaction_id := pg_current_xact_id();
 
   select c.* into strict state from opencharter_private.signing_code_entry_current as c
-  where (c.company_id, c.flow_id) = (p_company_id, p_flow_id);
+  where (c.company_id, c.flow_id) = (p_company_id, p_flow_id) for update of c;
   if state.pending is not null or state.change_transaction_id = transaction_id
     or state.generation is distinct from (locked #>> '{entry,current,context,generation}')::bigint
     or (p_command collate "C" = 'continue' and

@@ -138,7 +138,6 @@ declare
   verdict jsonb;
   snapshot jsonb;
   operation uuid;
-  dispatch jsonb;
   pending_flow uuid;
   pending_verifier text;
   invalid constant text := 'Invalid signing code entry transition';
@@ -210,21 +209,6 @@ begin
     perform pg_temp.deny_signing_claim(format('select pg_temp.code_rotation_prepare(%L, %L, %L, %L, 2)',
       a, result, 'continue', gen_random_uuid()), '23514', 'second transition requires prior commit', invalid);
 
-    -- Keep the original T174 custody and operation after rotation.
-    dispatch := pg_temp.code_dispatch_args(rpad('t183entry-' || fixture.name, 43, 'A'), gen_random_uuid());
-    if clock_timestamp() < (dispatch->>'deadline')::timestamptz then
-      begin
-        execute pg_temp.code_dispatch_call(dispatch);
-        perform pg_temp.assert_signing_claim(exists (
-          select 1 from opencharter_private.signing_code_dispatch_attempts as d
-          where (d.company_id, d.operation_id, d.dispatch_id) =
-            ((a->>'company')::uuid, (a->>'operation')::uuid, (dispatch->>'dispatch')::uuid)),
-          'rotated command bundle preserves original dispatch custody');
-        raise exception 'Roll back dispatch control' using errcode = 'OC200';
-      exception when sqlstate 'OC200' then
-        null;
-      end;
-    end if;
   end loop;
 end;
 $rotation_checks$;
@@ -258,4 +242,171 @@ begin
     '23514', 'retirement cannot be undone', invalid);
 end;
 $rotation_invalidation$;
+rollback;
+
+-- Fresh T163 work supplies two live first-dispatch windows independently of
+-- the short T183 fixtures. Both controls use the same worker and custody.
+create temporary table code_rotation_dispatch_fixture (
+  name text primary key,
+  closure opencharter_private.signing_invitation_closures not null,
+  args jsonb,
+  snapshot jsonb
+);
+
+begin;
+do $rotation_dispatch_invitations$
+declare
+  administrator public.memberships;
+  kind text;
+  intent uuid;
+  invitation opencharter_private.signing_invitation_closures;
+begin
+  select m.* into strict administrator
+  from pg_temp.code_entry_fixture as f
+  join opencharter_private.signing_invitation_intents as i
+    on (i.company_id, i.operation_id) = ((f.closure).company_id, (f.closure).intent_operation_id)
+  join public.memberships as m on (m.company_id, m.id) = (i.company_id, i.authorizing_membership_id)
+  where f.name = 'viewer';
+  foreach kind in array array['rotated', 'retired'] loop
+    intent := (pg_temp.signing_claim_fixture(administrator, administrator, null, 'secure-send', 'parallel',
+      clock_timestamp() + interval '1 hour', 'approve_share'))[1];
+    invitation := pg_temp.signing_dispatch_fixture(administrator.company_id, intent, rpad('t184-' || kind, 43, 'A'));
+    insert into pg_temp.code_rotation_dispatch_fixture (name, closure) values (kind, invitation);
+  end loop;
+end;
+$rotation_dispatch_invitations$;
+commit;
+
+begin;
+do $rotation_dispatch_invitations_delivered$
+declare
+  f record;
+begin
+  for f in select * from pg_temp.code_rotation_dispatch_fixture order by name loop
+    execute 'select opencharter_private.record_initial_signing_invitation_dispatch(' ||
+      pg_temp.signing_dispatch_args(f.closure, gen_random_uuid()) || ')';
+  end loop;
+end;
+$rotation_dispatch_invitations_delivered$;
+commit;
+
+begin;
+do $rotation_dispatch_code_issued$
+declare
+  f record;
+  tenant uuid;
+  flow uuid;
+  a jsonb;
+  proof_set integer := 18402;
+begin
+  for f in select * from pg_temp.code_rotation_dispatch_fixture order by name loop
+    tenant := (f.closure).company_id;
+    flow := pg_temp.redemption_start(tenant, 'viewer', proof_set,
+      floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
+    a := pg_temp.stage_code_dispatch(tenant, rpad('t184-' || f.name, 43, 'A'), flow, interval '25 seconds');
+    update pg_temp.code_rotation_dispatch_fixture as d set args = a where d.name = f.name;
+    proof_set := proof_set + 1;
+  end loop;
+end;
+$rotation_dispatch_code_issued$;
+commit;
+
+begin;
+do $rotation_dispatch_admission$
+declare
+  f record;
+  a jsonb;
+  hint jsonb;
+  locked jsonb;
+  before_dispatch jsonb;
+  operation uuid;
+  expected text;
+  sequence bigint;
+  candidate jsonb;
+begin
+  for f in select * from pg_temp.code_rotation_dispatch_fixture order by name loop
+    a := f.args;
+    hint := pg_temp.code_entry_read(a);
+    before_dispatch := pg_temp.code_entry_snapshot(a);
+    operation := gen_random_uuid();
+    expected := case when f.name = 'rotated' then 'continue' else 'logout' end;
+    sequence := case when f.name = 'rotated' then 1 end;
+
+    -- This live attempt proves eligibility before retirement. Roll back its
+    -- marker so the same exact dispatch can be tested after admission.
+    if f.name = 'retired' then
+      begin
+        execute pg_temp.code_dispatch_call(a);
+        perform pg_temp.assert_signing_claim(exists (
+          select 1 from opencharter_private.signing_code_dispatch_attempts as d
+          where (d.company_id, d.operation_id, d.dispatch_id) =
+            ((a->>'company')::uuid, (a->>'operation')::uuid, (a->>'dispatch')::uuid)),
+          'unretired source has a live T174 dispatch control');
+        raise exception 'Roll back live dispatch control' using errcode = 'OC200';
+      exception when sqlstate 'OC200' then
+        null;
+      end;
+    end if;
+
+    locked := pg_temp.code_rotation_prepare(a, hint, expected, operation, sequence);
+    candidate := case when f.name = 'rotated' then pg_temp.code_rotation_candidate(locked, 't184-dispatch') end;
+    perform pg_temp.code_rotation_finish(a, hint, expected, operation, sequence,
+      locked->'proofCheck' || '{"verified":true}'::jsonb, candidate);
+    perform pg_temp.assert_signing_claim(pg_temp.code_entry_snapshot(a) = before_dispatch,
+      'rotation and retirement preserve original dispatch and receipt counts');
+    update pg_temp.code_rotation_dispatch_fixture as d set snapshot = before_dispatch where d.name = f.name;
+  end loop;
+end;
+$rotation_dispatch_admission$;
+commit;
+
+begin;
+do $rotation_dispatch_after_admission$
+declare
+  f record;
+  a jsonb;
+begin
+  for f in select * from pg_temp.code_rotation_dispatch_fixture order by name loop
+    a := f.args;
+    perform pg_temp.assert_signing_claim(clock_timestamp() < (a->>'deadline')::timestamptz
+      and pg_temp.code_entry_snapshot(a) = f.snapshot, 'original T174 custody is still live after commit');
+
+    if f.name = 'retired' then
+      perform pg_temp.deny_signing_claim(pg_temp.code_dispatch_call(a), '23514',
+        'retirement fences an otherwise eligible T174 dispatch', 'Invalid signing code dispatch');
+      perform pg_temp.assert_signing_claim(pg_temp.code_entry_snapshot(a) = f.snapshot,
+        'retirement fence commits no dispatch attempt or identity');
+    else
+      execute pg_temp.code_dispatch_call(a);
+      perform pg_temp.assert_signing_claim(exists (
+        select 1 from opencharter_private.signing_code_dispatch_attempts as d
+        where (d.company_id, d.operation_id, d.dispatch_id) =
+          ((a->>'company')::uuid, (a->>'operation')::uuid, (a->>'dispatch')::uuid)),
+        'rotation preserves the eligible original T174 dispatch');
+    end if;
+  end loop;
+end;
+$rotation_dispatch_after_admission$;
+commit;
+
+begin;
+do $rotation_dispatch_recovery$
+declare
+  a jsonb;
+  hint jsonb;
+  locked jsonb;
+  operation uuid := gen_random_uuid();
+  marker record;
+begin
+  select f.args into strict a from pg_temp.code_rotation_dispatch_fixture as f where f.name = 'rotated';
+  hint := pg_temp.code_entry_read(a);
+  locked := pg_temp.code_rotation_prepare(a, hint, 'logout', operation, null);
+  perform pg_temp.code_rotation_finish(a, hint, 'logout', operation, null,
+    locked->'proofCheck' || '{"verified":true}'::jsonb, null);
+  execute pg_temp.code_dispatch_call(a, true) into strict marker;
+  perform pg_temp.assert_signing_claim(marker.attempted_at is not null
+    and marker.dispatch_transaction_id is distinct from pg_current_xact_id_if_assigned(),
+    'historical T174 recovery survives retirement of a rotated source');
+end;
+$rotation_dispatch_recovery$;
 rollback;
