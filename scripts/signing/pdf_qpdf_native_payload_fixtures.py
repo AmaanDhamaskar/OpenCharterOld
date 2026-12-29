@@ -97,6 +97,8 @@ def stage_payload_frames(destination):
     empty = payload(6, b"")
     hidden = rgb(7, compressed=True)
     add("mixed_payloads", (plain, compressed, empty), hidden=hidden)
+    for ordinal in range(3):
+        add(f"content_limit_slot_{ordinal}", (plain, compressed, empty), ordinal=ordinal, count=3)
     add("empty_flate", (payload(4, compress(b""), filter=array_filter, decoded=b""),))
     add("changed_serialized_data", (payload(4, b"q\nq\n", decoded=PLAIN),))
 

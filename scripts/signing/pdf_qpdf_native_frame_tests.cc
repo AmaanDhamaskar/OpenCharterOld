@@ -646,7 +646,9 @@ bool compare_admitted_contents()
 {
     FrameBudget budget;
     auto projection = set_projection;
-    for (auto fixture : {&slot_0, &slot_1}) {
+    // T165 intentionally rejects the second admitted frame's overridden
+    // geometry. Use the qualified shadowed-image fixture as the second slot.
+    for (auto fixture : {&slot_0, &ordered_shadowed_slot}) {
         auto payloads = open_payloads(*fixture, budget, projection);
         if (!payloads) {
             return false;
@@ -705,15 +707,15 @@ bool compare_content_limits()
     FrameBudget budget;
     budget.content_separators = 4;
     auto projection = set_projection;
-    for (int i = 0; i < 2; ++i) {
-        auto result = NativeContents::check(open_payloads(mixed_payloads, budget, projection), live);
-        if (!result || result->remaining().content_separators != static_cast<std::size_t>(2 - 2 * i)) {
+    for (auto fixture : {&content_limit_slot_0, &content_limit_slot_1}) {
+        auto result = NativeContents::check(open_payloads(*fixture, budget, projection), live);
+        if (!result || result->remaining().content_separators != budget.content_separators - 2) {
             return false;
         }
         budget = result->remaining();
         projection = result->payloads().resources().pages().frame().projection().remaining();
     }
-    auto overflow = open_payloads(mixed_payloads, budget, projection);
+    auto overflow = open_payloads(content_limit_slot_2, budget, projection);
     return overflow && !NativeContents::check(std::move(overflow), live);
 }
 
