@@ -28,6 +28,10 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Make the drawing job and the T150 pass it starts share one authoritative revocation boundary. Recheck before every page dispatch, after asynchronous work and before caching. Revoke on the first page in a test. Clear that observation, withhold later calls and leave no reusable clearance.
+- [ ] Own cancellation and cleanup inside trusted code. The contract may require a dedicated platform signal created by a private job owner before normalization or reopening. Make cleanup independent of caller-controlled event dispatch, including an overridden throwing dispatch method and stopped propagation. Preserve identity and denial guarantees, test cancellation and shadowed getters at the declared Node 24 floor and on the pinned CI runtime, and keep browser isolation. For floor testing only, a focused synthetic CI job in .github/workflows/verify.yml with the repository's existing pinned actions, read-only permissions and no secrets is in scope. Keep all existing checks and runtime pins.
+- [ ] Check immutable review data independently of T16 canonicalization. Preserve original review identity and require the same validated projection. Include a frozen original review with an uppercase GUID.
+
 - [ ] Bind the job to immutable reviewed data as well as immutable signer inputs. Reject mutable review data before authoring or use the exact privately held immutable review version with a trusted invalidation boundary. Preserve T84 and T145 review identity and T150 clearance. Use native cancellation reads throughout release, including the fresh and reopened clearance paths. Require prompt cleanup of previously returned masks on cancellation even when another listener stops propagation. Cover both round 4 findings and keep the earlier denial and cleanup guarantees.
 
 - [ ] Create a single immutable job binding. Require fixed own data properties for the exact assignment, draft, review, normalized set and signal. Reject replaceable or accessor-based bindings before producing a drawing. Keep the independently verified signer coordinates immutable too. Capture the validated inputs in private job state and keep T17 draft immutability. Further edits or authority changes require invalidation before any new job. Never change signers on an existing job.
@@ -76,3 +80,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #580 at c904e2b. Hosted run 52585129853 passed. Independent review assigned. Round 5 checks nested review immutability and independent mask cleanup.
 
 - changes_requested — REQUEST_CHANGES. Round 5 on PR #580. Revocation during clearance, cancellation across supported runtimes and canonicalized IDs require changes.
+
+- changes_requested — Rewrite assigned at c904e2b on PR #580. Use a trusted cancellation owner for the entire drawing lifecycle. I confirmed that the T150 loop can outlive the drawing job, that the current API depends on signal dispatch and that the immutability comparison conflates original and normalized values. Change the ownership contract to cover the whole pass. Preserve earlier safeguards and obtain fresh independent approval.
