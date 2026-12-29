@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T185-signing-code-continue |
 | Base | milestone/M4 |
 | Depends on | T13, T88, T113, T120, T155, T166, T176, T181, T183, T184 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #591 at 168a44e. Hosted run 52632396153 passed. Independent review assigned. Check the original tab, monotonic sequence and exact T184 rotation on the confirmed connection.
 
 - in_review — APPROVE. Round 1 on PR #591. Round 1 approved. Original tab recovery rotates code-entry proofs on a confirmed transaction. T204 covers PostgreSQL integration.
+
+- done — PR #591 squash-merged at 77d20d0. Round 1 approved. Original tab recovery rotates code-entry proofs on a confirmed transaction. T204 covers PostgreSQL integration.
