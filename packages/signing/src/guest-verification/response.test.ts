@@ -450,7 +450,9 @@ describe("guest verification reply", () => {
           const tab = {
             ...(fault === "stale proofs" ? f.codeEntry.tab : rotated.tab),
             challengeId:
-              fault === "other challenge" ? randomUUID() : f.challenge.challengeId,
+              fault === "other challenge"
+                ? randomUUID()
+                : f.challenge.challengeId,
           };
           return {
             ...f.correlate(request),

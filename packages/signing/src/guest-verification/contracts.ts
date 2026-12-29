@@ -24,7 +24,7 @@ const commandProof = z
 
 export const verifyHandoff = closed({
   command: z.literal("verify"),
-  code: z.string().length(8).regex(/^[0-9]{8}$/),
+  code: z.string().regex(/^[0-9]{8}$/),
   request: closed({
     origin: canonicalOrigin,
     flowId,

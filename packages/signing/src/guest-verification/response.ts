@@ -53,7 +53,9 @@ function watchRequest(
       const sampledAt = performance.now();
       const now = time.parse(trustedNow());
       deadline = Math.min(deadline, time.parse(earlierDeadline));
-      if (last === undefined) deadline = Math.min(deadline, now + custodyWindow);
+      if (last === undefined) {
+        deadline = Math.min(deadline, now + custodyWindow);
+      }
 
       const nextStop = Math.min(stopAt, sampledAt + (deadline - now));
       const remaining = nextStop - performance.now();
