@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T136-signing-member-bearer |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T109, T111 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Require the verified worker-side lookup before accepting a broker's member request.
+
+- in_progress — Bind the verified member identity to its exact broker session and T88 Auth profile using synthetic lookups only.
