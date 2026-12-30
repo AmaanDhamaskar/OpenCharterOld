@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T226-worker-startup-test |
 | Base | milestone/M4 |
 | Depends on | T80, T151 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T151 and T216 needed unrelated worker startup retries. Preserve the production timing checks.
 
 - in_progress — Give the real worker startup checks bounded time for readiness and shutdown without changing production behavior.
+
+- in_review — PR #619 at 67671b9. Hosted run 52772369928 passed. Independent review assigned. Check observable readiness, negative controls and cleanup deadlines on the real worker suite.
