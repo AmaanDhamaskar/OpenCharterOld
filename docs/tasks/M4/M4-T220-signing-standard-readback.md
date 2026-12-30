@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #611 at 03f6d78. Hosted run 52741356114 passed. Independent review assigned. Recheck the authentication allowance and valid changed submission under the original receipt.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #611. The supplied draft can exceed the reviewed field count before parsing. The low-budget test stops at the outer check.
+
+- changes_requested — Fix 2 assigned at 03f6d78. Bound each draft before T17 parsing and test the exact approval memory deficit separately from the outer check.
