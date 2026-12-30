@@ -2,7 +2,6 @@
 
 import assert from "node:assert/strict";
 import { Blob, Buffer } from "node:buffer";
-import { readFileSync } from "node:fs";
 import process from "node:process";
 import { checkDocumentGrants } from "../../packages/signing/src/document-grants.ts";
 import { checkPdfRendererCoordinates } from "../../packages/signing/src/pdf/renderer-coordinate-replay.ts";
@@ -25,10 +24,10 @@ const objects = [
 ];
 
 function fixturePdf(pages) {
-  const paint = "1 1 1 1 re f\n";
+  const content = "q\nQ\n";
   const bodies = [
     ...pages,
-    "<< /Length " + paint.length + " >>\nstream\n" + paint + "endstream",
+    "<< /Length " + content.length + " >>\nstream\n" + content + "\nendstream",
   ];
   let text = "%PDF-1.7\n%\x80\x81\x82\x83\n";
   const offsets = ["0000000000 65535 f "];
@@ -62,7 +61,19 @@ function id(index) {
   return "ad209000-0000-4000-8000-" + String(index).padStart(12, "0");
 }
 
-async function qualify(fixtures, frame, profile) {
+async function readFrame(length) {
+  const frame = Buffer.alloc(length);
+  let offset = 0;
+  for await (const chunk of process.stdin) {
+    assert(chunk.length <= length - offset);
+    chunk.copy(frame, offset);
+    offset += chunk.length;
+  }
+  assert.equal(offset, length);
+  return frame;
+}
+
+async function qualify(fixtures, profile) {
   const recipientId = id(9);
   const documents = fixtures.map((bytes, slot) => ({
     documentId: id(slot + 1),
@@ -111,6 +122,16 @@ async function qualify(fixtures, frame, profile) {
   );
   assert(admission.success);
 
+  const admittedBytes = [];
+  for (const document of admission.documents) {
+    admittedBytes.push(Buffer.from(await document.copyBytes()));
+  }
+  process.stdout.write(Buffer.concat(admittedBytes));
+  const frame = await readFrame(
+    setBytes +
+      admission.documents.length * documentBytes +
+      admission.totalPages * pageBytes,
+  );
   const compare = (bytes) =>
     checkPdfRendererDraw(bytes, profile, admission, review, signal);
   const accepted = await compare(frame);
@@ -179,18 +200,12 @@ async function qualify(fixtures, frame, profile) {
 }
 
 try {
-  const fixtures = objects.map(fixturePdf);
-  const [role, profile, framePath] = process.argv.slice(2);
-  if (role === "fixtures" && process.argv.length === 3) {
-    process.stdout.write(Buffer.concat(fixtures));
-  } else {
-    assert(role === "check" && process.argv.length === 5);
-    assert(/^[0-9a-f]{64}$/.test(profile));
-    await qualify(fixtures, readFileSync(framePath), profile);
-    process.stdout.write(
-      "Poppler ordered facts passed independent draw replay.\n",
-    );
-  }
+  const [profile] = process.argv.slice(2);
+  assert(process.argv.length === 3 && /^[0-9a-f]{64}$/.test(profile));
+  await qualify(objects.map(fixturePdf), profile);
+  process.stdout.write(
+    "Poppler ordered facts passed independent draw replay.\n",
+  );
 } catch {
   process.stderr.write("Poppler synthetic facts verification failed.\n");
   process.exitCode = 1;

@@ -203,6 +203,7 @@ public:
         clipped = true;
     }
 
+    void saveState(GfxState *) override { result("Poppler planning interpreted a page operator.\n", 1); }
     void fill(GfxState *) override { result("Poppler planning interpreted a page operator.\n", 1); }
     void dump() override { result("Poppler planning interpreted a page operator.\n", 1); }
 

@@ -1,6 +1,7 @@
 """Qualify the signed T74 Poppler build on fixed PDFs in the T138 sandbox."""
 
 import argparse
+from contextlib import ExitStack
 import hashlib
 import os
 from pathlib import Path
@@ -16,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pdf_inspector_qualification import (
     MIB, QualificationFailure, check_host, interrupted, require_bounded_curl,
 )
-from pdf_poppler_native_facts import check_facts, stage_facts
+from pdf_poppler_native_facts import admitted_job, check_facts, profile_digest, stage_facts
 from pdf_qpdf_native_sandbox import DOCKER, bind_readonly, client_command, client_environment, disposable_sandbox
 from pdf_renderer_inputs import DEBIAN, fetch
 
@@ -270,13 +271,16 @@ def identities(exported, architecture, *, from_source=False):
 
 
 def exercise(work, exported, architecture, node):
-    archive = work / "offline.tar"
-    with tarfile.open(archive, "w") as image:
-        for name in ("runtime", "closure", "probe"):
-            image.add(exported / name, arcname=name)
-        profile = stage_facts(image, work, exported, architecture, node)
-    with disposable_sandbox(work, archive) as sandbox:
-        check_facts(sandbox, work, node, profile)
+    profile = profile_digest(exported, architecture)
+    with ExitStack() as stack:
+        fixtures, accept = stack.enter_context(admitted_job(work, node, profile))
+        archive = work / "offline.tar"
+        with tarfile.open(archive, "w") as image:
+            for name in ("runtime", "closure", "probe"):
+                image.add(exported / name, arcname=name)
+            stage_facts(image, profile, fixtures)
+        sandbox = stack.enter_context(disposable_sandbox(work, archive))
+        check_facts(sandbox, work, accept)
         for role, status, expected in CONTROLS:
             output = work / "probe.log"
             extra = []

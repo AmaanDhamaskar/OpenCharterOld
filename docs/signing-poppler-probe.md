@@ -162,8 +162,10 @@ boxes, a partially out-of-media crop, and fractional padding. The order of
 the page tree differs from the order of the objects. The original
 generation-one T187 PDF remains a separate plan and draw control.
 
-The launcher checks the fixture sizes, SHA-256 digests and order against
-independent constants. It stages the exact bytes and a private descriptor in
+The bridge first admits the complete ordered set through T61 and holds the
+original job and review while the native sandbox runs. The launcher checks
+the admitted copies' sizes, SHA-256 digests and order against independent
+constants. It stages the exact bytes and a private descriptor in
 the read-only sandbox image. The descriptor contains the 32-byte profile
 digest followed by one 39-byte record per slot with its ordinal, length,
 digest and expected page count. The launcher derives that architecture-specific
