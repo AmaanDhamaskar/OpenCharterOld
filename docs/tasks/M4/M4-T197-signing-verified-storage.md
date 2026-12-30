@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T197-signing-verified-storage |
 | Base | milestone/M4 |
 | Depends on | T35, T36, T87, T88, T112, T189, T195, T196 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Store the successful flow binding separately from both T36 and the outcome receipt.
+
+- in_progress — Migration 05680. Store the verified projection with T36 and T112 history. Use exact T196 operation, session timing and authenticated login.
