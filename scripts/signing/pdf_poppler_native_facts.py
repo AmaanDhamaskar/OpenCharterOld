@@ -41,17 +41,17 @@ PROBE_FAILURES = frozenset((
 ))
 
 
-def fixture_command(node, argument):
-    return client_command([node, BRIDGE, argument], 4096)
+def fixture_command(node, argument, file_limit=4096):
+    return client_command([node, BRIDGE, argument], file_limit)
 
 
 def fixture_environment(work):
     return {"PATH": "/usr/bin:/bin", "HOME": str(work), "LC_ALL": "C"}
 
 
-def pinned_sources(contents):
+def pinned_sources(contents, slots=SLOTS):
     with BytesIO(contents) as fixtures:
-        for length, expected, _ in SLOTS:
+        for length, expected, _ in slots:
             source = fixtures.read(length)
             if len(source) != length or hashlib.sha256(source).hexdigest() != expected:
                 raise QualificationFailure("Pinned Poppler facts fixture disagreed.")
@@ -60,27 +60,28 @@ def pinned_sources(contents):
             raise QualificationFailure("Pinned Poppler facts fixtures contained trailing input.")
 
 
-def fixture_header(work, node, target):
+def fixture_header(work, node, target, *, slots=SLOTS, argument="--fixtures"):
+    expected_size = sum(length for length, _, _ in slots)
     with tempfile.TemporaryFile(dir=work) as output:
         try:
             subprocess.run(
-                fixture_command(node, "--fixtures"), cwd=work, env=fixture_environment(work),
+                fixture_command(node, argument, max(4096, expected_size + 1)), cwd=work, env=fixture_environment(work),
                 stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.DEVNULL,
                 preexec_fn=disable_network, timeout=20, check=True,
             )
         except (OSError, subprocess.SubprocessError) as error:
             raise QualificationFailure("Synthetic Poppler facts fixture generation failed.") from error
-        contents = os.pread(output.fileno(), SOURCE_BYTES + 1, 0)
+        contents = os.pread(output.fileno(), expected_size + 1, 0)
     with target.open("w", encoding="ascii") as header:
         header.write("// Generated from independently measured synthetic fixtures.\n")
-        for slot, source in enumerate(pinned_sources(contents)):
+        for slot, source in enumerate(pinned_sources(contents, slots)):
             header.write(f"constexpr std::array<unsigned char, {len(source)}> fixture{slot}{{\n")
             for offset in range(0, len(source), 16):
                 values = ", ".join(f"0x{byte:02x}" for byte in source[offset:offset + 16])
                 header.write(f"    {values},\n")
             header.write("};\n")
         header.write("constexpr std::array fixtures{\n")
-        for slot, (_, expected, _) in enumerate(SLOTS):
+        for slot, (_, expected, _) in enumerate(slots):
             values = ", ".join(f"0x{byte:02x}" for byte in bytes.fromhex(expected))
             header.write(f"    Fixture{{fixture{slot}, Digest{{{values}}}}},\n")
         header.write("};\n")
@@ -126,9 +127,9 @@ def archive_file(archive, name, contents, mode=0o444):
     archive.addfile(file, BytesIO(contents))
 
 
-def stage_facts(archive, profile, admitted):
+def stage_facts(archive, profile, admitted, slots=SLOTS):
     job = bytearray(profile)
-    for slot, (source, (_, expected, pages)) in enumerate(zip(pinned_sources(admitted), SLOTS, strict=True)):
+    for slot, (source, (_, expected, pages)) in enumerate(zip(pinned_sources(admitted, slots), slots, strict=True)):
         archive_file(archive, f"facts-source-{slot}", source)
         job.extend(DESCRIPTOR.pack(slot, len(source), bytes.fromhex(expected), pages))
         if slot == 1:

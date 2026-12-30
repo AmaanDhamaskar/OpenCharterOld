@@ -73,6 +73,10 @@ unsigned readInteger(std::span<const unsigned char> bytes)
     return value;
 }
 
+#ifdef POPPLER_DRAW_GRANT_CONTROL
+#include "pdf_poppler_native_grant.hh"
+#endif
+
 class Frame {
 public:
     void integer(Bits value, std::size_t length)
@@ -103,6 +107,16 @@ public:
             real(value);
         }
     }
+
+#ifdef POPPLER_DRAW_GRANT_CONTROL
+    [[noreturn]] void finishGrant(std::size_t pageCount, const DrawContext &context) const
+    {
+        require(used == setBytes + sources.size() * documentBytes + pageCount * pageBytes, invalidPlan);
+        publishing = 1;
+        requireActive();
+        acceptGrant(context, std::span(bytes).first(used));
+    }
+#endif
 
     [[noreturn]] void finish(std::size_t pageCount, std::string_view role) const
     {
@@ -280,6 +294,12 @@ void observe(Page &page, ObservePage &output)
     struct sigaction action {};
     action.sa_handler = cancel;
     require(sigemptyset(&action.sa_mask) == 0 && sigaction(SIGTERM, &action, nullptr) == 0, invalidJob);
+#ifdef POPPLER_DRAW_GRANT_CONTROL
+    DrawContext context{};
+    if (grantRole(role)) {
+        takeGrantContext(context);
+    }
+#endif
     Job job{};
     readExact(role == "facts-descriptor-deny" ? "/facts-changed-job" : "/facts-job", job);
     Frame frame;
@@ -291,6 +311,11 @@ void observe(Page &page, ObservePage &output)
     int totalPages = 0;
     unsigned totalBytes = 0, totalPixels = 0;
     for (std::size_t slot = 0; slot < sources.size(); ++slot) {
+#ifdef POPPLER_DRAW_GRANT_CONTROL
+        if (role == "draw-grant-cancel" && slot == 1) {
+            require(std::raise(SIGTERM) == 0, invalidJob);
+        }
+#endif
         if (role == "facts-cancel" && slot == 1) {
             require(std::raise(SIGTERM) == 0, invalidJob);
         }
@@ -306,6 +331,11 @@ void observe(Page &page, ObservePage &output)
         const std::string source = [&] {
             std::string bytes(length, '\0');
             const char *path = role == "facts-source-deny" && slot == 1 ? "/facts-changed-source" : sources[slot];
+#ifdef POPPLER_DRAW_GRANT_CONTROL
+            if (role == "draw-grant-source-deny" && slot == 1) {
+                path = "/facts-changed-source";
+            }
+#endif
             readExact(path, {reinterpret_cast<unsigned char *>(bytes.data()), bytes.size()});
             return bytes;
         }();
@@ -339,6 +369,11 @@ void observe(Page &page, ObservePage &output)
         totalPages += expectedPages;
         totalPixels += pixels;
     }
+#ifdef POPPLER_DRAW_GRANT_CONTROL
+    if (grantRole(role)) {
+        frame.finishGrant(totalPages, context);
+    }
+#endif
     frame.finish(totalPages, role);
 }
 } // namespace facts

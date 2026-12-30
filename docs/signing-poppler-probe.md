@@ -279,6 +279,72 @@ passing T128. The controls also reject a missing required clip, changed
 source and profile descriptors, missing or extra facts, a different review
 and cancelled input. Only fixed control outcomes leave scratch.
 
+## Whole-set acceptance before draw
+
+[M4-T217](tasks/M4/M4-T217-signing-poppler-draw-grant.md) adds a separate
+acceptance-only matrix for the pinned Debian library and checked allocation
+build on native x86-64 and arm64. Use the matching PDF Inspector step with
+`--draw-grant` and, for the checked source lane, `--allocation-profile`.
+The original T209 fixtures, ordered replay and T210 allocation denials
+continue in their original jobs.
+[Independent native profile measurements](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52697967391)
+
+The ordered colored fixture set has two PDFs with five pages. Four larger
+pages use translated crop boxes and the four rotations. Each larger page
+has red, green, blue and magenta marks identifying its four PDF-space
+corners. Black marks outside the crop expose a missing clip on a fractional
+edge when T211 draws the same bytes. The 1 × 1 page has a blank crop with
+two fractional edges because its only pixel must stay white under T76.
+The launcher checks the admitted blank page content and the planned 1 × 1
+extent. The generator uses T61-admitted image operations and reusable 1 × 1
+DeviceRGB samples for the colored pages. The launcher independently pins
+each PDF's exact size, digest, page count and position before compilation
+and after T61 admission.
+
+An independently measured complete native profile is required before the
+launcher stages any job. The coordinator holds a fresh job context with
+a random identity, a monotonic deadline, the verified profile and fixed
+144 DPI crop, top-down RGB8, opaque white, antialiasing-off and annotation-off
+settings. Node performs actual T61 admission and holds the original review
+and cancellation signal while Poppler plans the complete ordered set. The
+bridge runs T186, including T128 and T127, and serializes its full accepted
+result. This includes the ordered source descriptors and every binary64,
+geometry and dispatch fact. The coordinator checks exact equality with the
+original frame and consumes its private authority for any terminal outcome,
+including failure or cancellation. A duplicate dispatch cannot re-use it.
+
+Only a successful handoff makes the private grant bytes available through a
+read-only scratch mount. The native caller takes an exclusive lock on the
+separate per-job state file and empties it before planning. This file is the
+only writable mount in the synthetic consumer. It lives inside the
+coordinator's private scratch directory, and the coordinator empties and
+removes it on exit, including launch failure. A fresh consumer gets the same
+spent state and rejects the identical approved record on replay.
+The consumer checks every immutable source against its compiled fixture and
+runs the actual T209 planning path again. It compares the complete frame,
+job context and fixed settings and checks the live deadline before
+returning with zero page operators and bitmap allocations. The coordinator
+removes the scratch grant and the sandbox verifies container and image
+teardown. Fixture bytes, frame bytes and grants stay private. The grant
+consumer uses the existing 4 KiB capture bound, an 8 KiB bridge limit and
+fixed diagnostics.
+
+Controls deny a late matrix change that passes T128, a different review or
+cancellation signal, cancellation, stale deadlines, changed profile and source
+descriptors, changed native source bytes, a different job identity, a changed
+replanned frame, identical native replay, duplicate dispatch and short,
+surplus or absent bytes. T211
+will use the checked allocation profile for the first actual draw and qualify
+pixel positions, active clipping and white fractional edges. Independent T200
+agreement on the complete source set and the trusted service handoff are
+explicit release gates. T82 staging stays closed.
+
+The added fixture bridge, coordinator and native consumer are
+AGPL-3.0-or-later and use the existing pinned inputs. The native linkage and
+modified allocation build retain the notices and corresponding-source
+obligations below, including the exact Debian sources, reviewed edits and
+build inputs. The workflow does not publish qualification artifacts.
+
 ## Limits of qualification
 
 The checked allocation lane covers the synthetic page and its startup mask.
@@ -292,8 +358,8 @@ qualification covers the bitmap surfaces, pixel and alpha storage and separation
 Parser, font and other internal allocations need their own bounds
 and failure qualification.
 
-The release path still needs a whole-set handoff from an accepted plan to
-draw, visible clip and fractional edge checks on the drawn output, complete
+The release path still needs a trusted whole-set handoff for actual draw,
+visible clip and fractional edge checks on the drawn output, complete
 resource bounds, pinned fonts and the remaining T114 release checks. The
 probe uses only synthetic PDFs and keeps all frames in disposable scratch.
 Existing T74 renderer, T76 render checks and T82 staging denial continue to run.

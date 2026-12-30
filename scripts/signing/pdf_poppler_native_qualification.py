@@ -18,6 +18,9 @@ from pdf_inspector_qualification import (
     MIB, QualificationFailure, check_host, interrupted, require_bounded_curl,
 )
 from pdf_poppler_native_facts import admitted_job, archive_file, check_facts, fixture_header, stage_facts
+from pdf_poppler_native_grant import (
+    SLOTS as GRANT_SLOTS, admitted_grant, qualify_bridge_denials, qualify_draw_job,
+)
 from pdf_poppler_native_runtime import (
     check_profile_mismatch, check_runtime_mismatch, profile_digest, read_regular,
     runtime_manifest, stage_runtime, verified_profile,
@@ -100,11 +103,15 @@ def require(condition, message):
         raise QualificationFailure(message)
 
 
-def build(work, architecture, node, *, from_source, allocation):
+def build(work, architecture, node, *, from_source, allocation, draw_grant=False):
     require_bounded_curl(work)
     context = work / "context"
     context.mkdir()
-    fixture_header(work, node, context / "pdf_poppler_native_fixture_bytes.hh")
+    header = context / "pdf_poppler_native_fixture_bytes.hh"
+    if draw_grant:
+        fixture_header(work, node, header, slots=GRANT_SLOTS, argument="--grant-fixtures")
+    else:
+        fixture_header(work, node, header)
     revision, count, digest = DEBIAN[architecture]
     fetch(
         "https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts/"
@@ -161,9 +168,20 @@ RUN --network=none /bin/bash /build.sh
 FROM scratch
 COPY --from=build /out/ /
 """
+    probe = SOURCE / "pdf_poppler_native_probe.cc"
+    if draw_grant:
+        header_name = "pdf_poppler_native_grant.hh"
+        header_path = "/" + ("qualification/" if from_source else "")
+        stages = stages.replace("FROM system AS build\n", f"FROM system AS build\nCOPY --chmod=0444 {header_name} {header_path}\n")
+        shutil.copyfile(SOURCE.parents[1] / "apps/worker/src/signing" / header_name, context / header_name)
+        (context / probe.name).write_text(
+            "#define POPPLER_DRAW_GRANT_CONTROL\n" + probe.read_text(encoding="ascii"),
+            encoding="ascii",
+        )
+    else:
+        shutil.copyfile(probe, context / probe.name)
     (context / "Dockerfile").write_text(system + stages, encoding="ascii")
-    for name in ("pdf_poppler_native_probe.cc", "pdf_poppler_native_build.sh"):
-        shutil.copyfile(SOURCE / name, context / name)
+    shutil.copyfile(SOURCE / "pdf_poppler_native_build.sh", context / "pdf_poppler_native_build.sh")
     shutil.copyfile(SOURCE.parents[1] / "apps/worker/src/signing/pdf_poppler_native_facts.hh",
                     context / "pdf_poppler_native_facts.hh")
     exported = work / "exported"
@@ -311,7 +329,7 @@ def identities(records, exported, architecture, *, from_source):
     print(f"Native package and library inventory SHA-256 {lines[-1].split()[0]}.")
 
 
-def exercise(work, exported, architecture, node, *, from_source, allocation):
+def exercise(work, exported, architecture, node, *, from_source, allocation, draw_grant=False):
     limits = {"probe": 128 * MIB, "identity": 2048, "closure": 16384, "runtime-digests": 16384}
     if from_source:
         limits["source-identity"] = 2048
@@ -322,17 +340,20 @@ def exercise(work, exported, architecture, node, *, from_source, allocation):
         for name, limit in limits.items()
     }
     inventory = hashlib.sha256(records["runtime-digests"]).hexdigest()
-    if allocation:
+    if draw_grant:
+        measured = profile_digest(records, architecture, allocation, draw_grant).hex()
+        print(f"Poppler draw grant complete profile SHA-256 {measured}.")
+    elif allocation:
         # This reports only public digests. Measurement never stages or admits
         # documents until the independent pins match in both verifiers below.
         print(f"Poppler allocation runtime manifest SHA-256 {inventory}.")
         print(f"Poppler allocation complete profile SHA-256 {profile_digest(records, architecture, allocation).hex()}.")
     loader, files = runtime_manifest(records, architecture, from_source, allocation)
-    profile = verified_profile(records, architecture, from_source, allocation)
+    profile = verified_profile(records, architecture, from_source, allocation, draw_grant)
     identities(records, exported, architecture, from_source=from_source)
     if allocation:
         print("Poppler verified the reviewed allocation source changes and complete profile.")
-    check_profile_mismatch(records, architecture, from_source, allocation)
+    check_profile_mismatch(records, architecture, from_source, allocation, draw_grant)
     print(f"Native runtime manifest SHA-256 {inventory}.")
     check_runtime_mismatch(work, exported / "runtime", loader, files)
     with ExitStack() as stack:
@@ -341,9 +362,17 @@ def exercise(work, exported, architecture, node, *, from_source, allocation):
             stage_runtime(image, exported / "runtime", loader, files)
             archive_file(image, "probe", records["probe"], 0o555)
             archive_file(image, "closure", records["closure"])
-            fixtures, accept = stack.enter_context(admitted_job(work, node, profile))
-            stage_facts(image, profile, fixtures)
+            if draw_grant:
+                fixtures, job = stack.enter_context(admitted_grant(work, node, profile))
+                stage_facts(image, profile, fixtures, GRANT_SLOTS)
+            else:
+                fixtures, accept = stack.enter_context(admitted_job(work, node, profile))
+                stage_facts(image, profile, fixtures)
         sandbox = stack.enter_context(disposable_sandbox(work, archive))
+        if draw_grant:
+            frame = qualify_draw_job(sandbox, work, job)
+            qualify_bridge_denials(work, node, profile, frame)
+            return
         check_facts(sandbox, work, accept)
         controls = [(role, status, [expected]) for role, status, expected in CONTROLS
                     if not allocation or status not in (22, 23)]
@@ -388,6 +417,7 @@ def main():
     profile = parser.add_mutually_exclusive_group()
     profile.add_argument("--from-source", action="store_true", help="Qualify the signed T114 source build.")
     profile.add_argument("--allocation-profile", action="store_true", help="Qualify the private T210 allocation build.")
+    parser.add_argument("--draw-grant", action="store_true", help="Qualify a single private acceptance-only handoff.")
     parser.add_argument("--work-parent", type=Path, required=True)
     parser.add_argument("--expected-architecture", choices=TARGET, required=True)
     args = parser.parse_args()
@@ -403,16 +433,18 @@ def main():
         with tempfile.TemporaryDirectory(prefix="opencharter-poppler-", dir=parent) as directory:
             work = Path(directory)
             from_source = args.from_source or args.allocation_profile
-            exported = build(work, architecture, node, from_source=from_source, allocation=args.allocation_profile)
-            exercise(work, exported, architecture, node, from_source=from_source, allocation=args.allocation_profile)
+            options = dict(from_source=from_source, allocation=args.allocation_profile, draw_grant=args.draw_grant)
+            exported = build(work, architecture, node, **options)
+            exercise(work, exported, architecture, node, **options)
     except QualificationFailure as error:
         print(error, file=sys.stderr)
         return 1
     except (OSError, ValueError, tarfile.TarError):
         print("Poppler qualification scratch could not be processed.", file=sys.stderr)
         return 1
-    profile = "allocation " if args.allocation_profile else ("source " if args.from_source else "")
-    print(f"Qualified the pinned offline Poppler {profile}probe on native Linux {architecture}.")
+    lane = "allocation " if args.allocation_profile else ("source " if args.from_source else "")
+    qualification = "draw-grant " if args.draw_grant else ""
+    print(f"Qualified the pinned offline Poppler {lane}{qualification}probe on native Linux {architecture}.")
     return 0
 
 

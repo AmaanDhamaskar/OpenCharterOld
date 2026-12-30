@@ -51,6 +51,18 @@ PROFILE_PINS = {
         "rebuilt": "08d8ccd10cb1cce2ba09ba14ec49240d8b99a9b84ea1cb8cad3c2c46f11d3956",
     },
 }
+# The exact updated fixture and consumer were measured before staging either lane.
+# https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52697967391
+DRAW_PROFILE_PINS = {
+    "x86_64": {
+        "packaged": "fd27d2948f4654a3da6c3320c234ed98617ad17f28210ddeb6cafb608bcf16ec",
+        "allocation": "67c5b9b0c1e954b71631bc181dc5cc10b27ac569f18956d9be6e654144b017c3",
+    },
+    "aarch64": {
+        "packaged": "a0262eb783c979611907bbf13f9fc5167f0d51001df9820c9ae5ce0b4ca8d1bb",
+        "allocation": "b34048b0ef344d3a020f5973986e398a56071a374c1b44d4b8d61ac45453d157",
+    },
+}
 INVALID_PROFILE = "Poppler complete native profile disagreed or was unpinned."
 INVALID_RUNTIME = "Poppler staged runtime bytes disagreed with the native manifest."
 INVALID_MANIFEST = "Poppler native runtime manifest disagreed."
@@ -95,32 +107,37 @@ def runtime_manifest(records, architecture, from_source, allocation=False):
     return loader, files
 
 
-def profile_digest(records, architecture, allocation=False):
+def profile_digest(records, architecture, allocation=False, draw_grant=False):
     digest = hashlib.sha256(b"opencharter-poppler-facts-v1\0dpi=144;crop;top-down\0")
     digest.update(architecture.encode("ascii") + b"\0")
     if allocation:
         digest.update(b"opencharter-poppler-allocation-v1\0")
+    if draw_grant:
+        digest.update(b"opencharter-poppler-draw-grant-v1\0")
     for name, contents in records.items():
         digest.update(name.encode("ascii") + b"\0" + hashlib.sha256(contents).digest())
     return digest.digest()
 
 
-def verified_profile(records, architecture, from_source, allocation=False):
+def verified_profile(records, architecture, from_source, allocation=False, draw_grant=False):
     lane = "rebuilt" if from_source else "packaged"
-    expected = ALLOCATION_PROFILE_PINS.get(architecture) if allocation else PROFILE_PINS.get(architecture, {}).get(lane)
-    profile = profile_digest(records, architecture, allocation)
+    if draw_grant:
+        expected = DRAW_PROFILE_PINS.get(architecture, {}).get("allocation" if allocation else lane)
+    else:
+        expected = ALLOCATION_PROFILE_PINS.get(architecture) if allocation else PROFILE_PINS.get(architecture, {}).get(lane)
+    profile = profile_digest(records, architecture, allocation, draw_grant)
     if profile.hex() != expected:
         raise QualificationFailure(INVALID_PROFILE)
     return profile
 
 
-def check_profile_mismatch(records, architecture, from_source, allocation=False):
+def check_profile_mismatch(records, architecture, from_source, allocation=False, draw_grant=False):
     probe = records["probe"]
     changed_probe = probe[:-1] + bytes([probe[-1] ^ 1])
     changed_records = records | {"probe": changed_probe}
     runtime_manifest(changed_records, architecture, from_source, allocation)
     try:
-        verified_profile(changed_records, architecture, from_source, allocation)
+        verified_profile(changed_records, architecture, from_source, allocation, draw_grant)
     except QualificationFailure as error:
         if str(error) != INVALID_PROFILE:
             raise
