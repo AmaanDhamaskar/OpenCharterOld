@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T197-signing-verified-storage |
 | Base | milestone/M4 |
 | Depends on | T35, T36, T87, T88, T112, T189, T195, T196 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #596. Missing controls for generation two and for the T196 deadline elapsing before binding.
 
 - changes_requested — Fix 1 assigned at d9e4d52. Exercise a real unrotated admission through generation three and a delayed binding with live credentials.
+
+- in_review — PR #596 at 7ed8867. Hosted run 52660036493 passed. Independent review assigned. Check generation two and the elapsed T196 cutoff independently of challenge and session expiry.
