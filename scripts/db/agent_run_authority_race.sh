@@ -411,6 +411,15 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
   source scripts/db/signing_guest_redemption_race_cases.sh
   source scripts/db/signing_guest_first_code_race_cases.sh
   source scripts/db/signing_initial_code_dispatch_race_cases.sh
+  if ! {
+    printf '%s\n' '\set VERBOSITY verbose' 'begin;'
+    cat scripts/db/signing/receipt_recovery.sql || exit 1
+    printf '%s\n' 'commit;'
+  } | sql worker_receipt_install -f - >"$work/worker-receipt-install.out" 2>&1; then
+    sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Receipt installer input line \1 SQLSTATE \2/p' \
+      "$work/worker-receipt-install.out" >&2
+    fail 'The isolated receipt recovery installer failed.'
+  fi
   timeout --kill-after=2s 60s env -u APP_SIGNING_GUEST_KEY -u APP_SIGNING_GUEST_PROOF_KEY \
     -u APP_SIGNING_GUEST_LANDING_KEY -u NODE_OPTIONS \
     node packages/signing/src/guest-redemption/isolated-exchange.ts "$container" ||

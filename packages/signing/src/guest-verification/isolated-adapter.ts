@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual as same } from "node:util";
 import {
   fixtureSession,
@@ -9,6 +10,7 @@ import {
   type FixtureSession,
 } from "../guest-redemption/isolated-session.ts";
 import { transaction } from "../guest-redemption/contracts.ts";
+import { receiptRecoveryFrame, recoveryOutcome } from "./receipt-recovery.ts";
 import {
   admission,
   committed,
@@ -42,7 +44,10 @@ export function isolatedVerificationAdapter(
     beforeCommit?: () => Promise<void>;
     expectPrepareDenial?: boolean;
     rollBack?: boolean;
-    loseCommit?: boolean;
+    loseCommit?: "acknowledgement" | "readiness";
+    recoveryFault?: "lost" | "crossed";
+    afterRecoveryRead?: () => void;
+    expectedRecovery?: Committed["outcome"];
   },
 ) {
   const {
@@ -59,6 +64,10 @@ export function isolatedVerificationAdapter(
     physical?: Transaction;
     outcome?: Finish["result"]["verdict"];
     committed?: boolean;
+    originalClosed?: boolean;
+    originalAck?: "tag-only" | "lost";
+    recoveryReads?: number;
+    recoveryConfirmed?: boolean;
     projection?: Committed;
   } = { phase: "preflight" };
 
@@ -190,6 +199,7 @@ export function isolatedVerificationAdapter(
       const hint = { ...entry, retained: null };
       const session = fixtureSession(container, "verify_locked");
       trace.phase = "physical transaction";
+      let commitSubmitted = false;
       try {
         await session.tag("begin isolation level read committed;", "BEGIN");
         await session.tag("set local lock_timeout = '2500ms';", "SET");
@@ -232,9 +242,16 @@ export function isolatedVerificationAdapter(
         if (controls.rollBack)
           throw new Error("Controlled verification rollback.");
         trace.phase = "original commit";
-        await session.tag("commit;", "COMMIT", guard.beforeCommit);
+        await session.tag("commit;", "COMMIT", () => {
+          guard.beforeCommit();
+          commitSubmitted = true;
+        });
         trace.committed = true;
-        if (controls.loseCommit) return undefined;
+        if (controls.loseCommit) {
+          trace.originalAck =
+            controls.loseCommit === "readiness" ? "tag-only" : "lost";
+          return { status: "commit_unknown" };
+        }
         requireFixture(
           await observer.row(`
             select to_jsonb(exists (select from pg_stat_activity
@@ -248,12 +265,105 @@ export function isolatedVerificationAdapter(
           commandTag: "COMMIT",
           readyStatus: "I",
         };
+      } catch (error) {
+        if (commitSubmitted) return { status: "commit_unknown" };
+        throw error;
       } finally {
         try {
-          if (!trace.committed) await session.tag("rollback;", "ROLLBACK");
+          if (!commitSubmitted) await session.tag("rollback;", "ROLLBACK");
         } finally {
           await session.close();
+          trace.originalClosed = true;
         }
+      }
+    },
+    async recoverReceipt(request, guard) {
+      const { target, original } = request;
+      trace.phase = "fresh historical receipt lookup";
+      requireFixture(
+        trace.originalClosed &&
+          !trace.recoveryReads &&
+          same(original, trace.physical) &&
+          target.companyId === settings.companyId &&
+          target.loginRole === settings.loginRole &&
+          target.purpose === purpose &&
+          trace.claim &&
+          target.operationId === trace.claim.operationId &&
+          target.challengeId === trace.claim.challengeId,
+      );
+      const frame = receiptRecoveryFrame(
+        controls.recoveryFault === "crossed"
+          ? { ...target, assignmentId: randomUUID() }
+          : target,
+      );
+      const session = fixtureSession(container, "verify_receipt_recovery");
+      const close = () => void session.close();
+      guard.signal.addEventListener("abort", close, { once: true });
+      try {
+        await session.tag(
+          "begin isolation level read committed;",
+          "BEGIN",
+          guard.requireLive,
+        );
+        await session.tag("set local lock_timeout = '500ms';", "SET");
+        await session.tag("set local statement_timeout = '1200ms';", "SET");
+        const qualification = await session.row<{
+          qualified: boolean;
+          backendPid: number;
+        }>(`
+          select jsonb_build_object('backendPid', pg_backend_pid(),
+            'qualified', current_database() = 'postgres' and session_user = current_user
+              and session_user = ${values(target.loginRole)} and current_setting('role') = 'none'
+              and inet_client_addr() is null and not pg_is_in_recovery()
+              and current_setting('row_security') = 'on'
+              and current_setting('transaction_read_only') = 'off'
+              and current_setting('transaction_isolation') = 'read committed'
+              and exists (select from signing_receipt_recovery.workload
+                where (company_id, guest_login) = (${values(target.companyId)}, session_user))
+              and not exists (select from pg_stat_activity where pid = ${original.backendPid}));
+        `);
+        const { qualified, backendPid } = qualification;
+        requireFixture(qualified && backendPid !== original.backendPid);
+        const statement =
+          purpose === "sign"
+            ? "signing_receipt_recovery.recover_sign"
+            : "signing_receipt_recovery.recover_view";
+        const result = await session.row(
+          `select coalesce(to_jsonb(${statement}(decode('${frame.toString("hex")}', 'hex'))), 'null'::jsonb);`,
+          () => {
+            guard.requireLive();
+            trace.recoveryReads = 1;
+          },
+        );
+        controls.afterRecoveryRead?.();
+        if (result === null) {
+          requireFixture(controls.recoveryFault === "crossed");
+          return undefined;
+        }
+        const outcome = recoveryOutcome.parse(result);
+        requireFixture(outcome === controls.expectedRecovery);
+        await session.tag("commit;", "COMMIT", guard.requireLive);
+        if (controls.recoveryFault === "lost") return undefined;
+        requireFixture(
+          await observer.row(`
+            select to_jsonb(exists (select from pg_stat_activity
+              where pid = ${backendPid} and state = 'idle' and backend_xid is null));
+          `),
+        );
+        guard.requireLive();
+        trace.recoveryConfirmed = true;
+        return {
+          source: "recovery",
+          target,
+          backendPid,
+          commandTag: "COMMIT",
+          readyStatus: "I",
+          outcome,
+        };
+      } finally {
+        frame.fill(0);
+        guard.signal.removeEventListener("abort", close);
+        await session.close();
       }
     },
     async observeCommitted(claim, physical, signal) {

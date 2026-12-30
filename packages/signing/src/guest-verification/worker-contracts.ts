@@ -23,6 +23,7 @@ import {
 } from "../guest-proofs/verified-contracts.ts";
 import { transaction } from "../guest-redemption/contracts.ts";
 import { receiptTarget } from "./contracts.ts";
+import type { RecoverReceipt } from "./receipt-recovery.ts";
 
 const keyVersion = z.int().positive();
 const loginRole = z
@@ -130,6 +131,8 @@ export const commit = closed({
   readyStatus: z.literal("I"),
 });
 
+export const uncertainCommit = closed({ status: z.literal("commit_unknown") });
+
 export const committed = z.union([
   closed({
     outcome: z.literal("session_created"),
@@ -189,11 +192,14 @@ export type VerificationAdapter = Readonly<{
     signal: AbortSignal,
   ) => Promise<unknown>;
   admit: (claim: Claim, guard: Guard) => Promise<unknown>;
+  // Set commit_unknown only after possible COMMIT dispatch. Settle after
+  // closing the dedicated physical connection, including on uncertainty.
   runLocked: (
     claim: Claim,
     use: (physical: unknown, commands: LockedCommands) => Promise<void>,
     guard: Guard & Readonly<{ beforeCommit: () => void }>,
   ) => Promise<unknown>;
+  recoverReceipt?: RecoverReceipt;
   observeCommitted: (
     claim: Claim,
     physical: Transaction,

@@ -1,5 +1,10 @@
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
+import {
+  resolveVerificationReceipt,
+  type RecoveryRequest,
+} from "../../../../packages/signing/src/guest-verification/receipt-recovery.ts";
+import { recoverGuestCodeReceipt } from "./guest-code-recovery.ts";
 import { createGuestCodeTransaction } from "./guest-code-transaction.ts";
 import {
   PgFixture,
@@ -16,7 +21,10 @@ import {
 } from "./pg-driver.fixture.ts";
 import { createSyntheticGuestTransport } from "./signing-pg-transaction.ts";
 import type { SyntheticGuestConnection } from "./signing-pg-transaction.ts";
-import { syntheticGuestTarget } from "./signing-session-profile.ts";
+import {
+  syntheticGuestRecoveryTarget,
+  syntheticGuestTarget,
+} from "./signing-session-profile.ts";
 import type { SyntheticGuestQualification } from "./signing-session-profile.ts";
 
 const scope = {
@@ -151,7 +159,9 @@ function checked(
 }
 
 function expectedBind(sql: string, value: object) {
-  const bytes = Buffer.from(JSON.stringify(value), "utf8");
+  const bytes = Buffer.isBuffer(value)
+    ? value
+    : Buffer.from(JSON.stringify(value), "utf8");
   return [
     frame("P", cString(""), cString(sql), int16(0)),
     frame(
@@ -178,6 +188,21 @@ function project(value: object) {
 function selected(fields: Buffer[]) {
   return [frame("1"), frame("2"), ...fields, command("SELECT 1"), ready("T")];
 }
+
+const startupRequest = startup(
+  "user",
+  "fixture",
+  "database",
+  "fixture",
+  "application_name",
+  "fixture",
+  "replication",
+  "false",
+  "options",
+  "-c TimeZone=UTC",
+  "client_encoding",
+  "UTF8",
+);
 
 function startFlow(
   options: {
@@ -220,22 +245,7 @@ function startFlow(
     sessionDeadlineAt: now + 20_000,
   };
 
-  wire.expectWrite(
-    startup(
-      "user",
-      "fixture",
-      "database",
-      "fixture",
-      "application_name",
-      "fixture",
-      "replication",
-      "false",
-      "options",
-      "-c TimeZone=UTC",
-      "client_encoding",
-      "UTF8",
-    ),
-  );
+  wire.expectWrite(startupRequest);
 
   let visible = false;
   const done = operation
@@ -296,10 +306,12 @@ function startFlow(
         expectedBind(finish, { operationId, continuation, ...verdict }),
       );
     },
-    async committing() {
-      await this.finishing();
+    async committing(verdict: Verdict = { verdict: "unequal" }) {
+      await this.finishing(verdict);
+      const outcome =
+        verdict.verdict === "equal" ? "session_created" : "metered_denial";
       await replyThen(
-        selected(project({ operationId, outcome: "metered_denial" })),
+        selected(project({ operationId, outcome })),
         [simpleQuery("COMMIT")],
       );
     },
@@ -1136,6 +1148,130 @@ describe("private guest code transaction", () => {
       } finally {
         replacement.destroy();
       }
+    },
+  );
+});
+
+describe("private guest verification recovery", () => {
+  it.each([
+    ["sign", "session_created", "confirmed"],
+    ["view", "metered_denial", "confirmed"],
+    ["view", "metered_denial", "lost"],
+    ["sign", "session_created", "rolled back"],
+  ] as const)(
+    "handles %s receipt %s with recovery %s after an uncertain commit",
+    async (purpose, outcome, result) => {
+      const verdict =
+        outcome === "session_created"
+          ? ({
+              verdict: "equal",
+              session: {
+                id: sessionId,
+                expiresAt: Date.now() + 60_000,
+                verifier: encodedVerifier,
+              },
+            } as const)
+          : ({ verdict: "unequal" } as const);
+      const original = startFlow({ compare: () => verdict });
+      await original.committing(verdict);
+      original.wire.reply(command("COMMIT"));
+      original.wire.destroy();
+      await redactedResult(original, { status: "commit_unknown" });
+
+      const request: RecoveryRequest = Object.freeze({
+        target: Object.freeze({
+          ...scope,
+          purpose,
+          challengeId,
+          operationId: original.operation.operationId,
+          command: "verify_code",
+          loginRole: "fixture",
+        }),
+        original: Object.freeze({
+          backendPid,
+          loginRole: "fixture",
+          xid: "4294967419",
+        }),
+      });
+      const freshPid = backendPid + 1;
+      const wire = createSyntheticGuestTransport();
+      const run = vi.fn(
+        (
+          target: RecoveryRequest,
+          guard: Parameters<typeof recoverGuestCodeReceipt>[2],
+        ) =>
+          recoverGuestCodeReceipt(
+            {
+              transport: wire,
+              startup: "qualified-synthetic",
+              role: "qualified-guest-recovery",
+              qualification: {
+                ...qualification(),
+                companyId: scope.companyId,
+                target: syntheticGuestRecoveryTarget,
+              },
+            },
+            target,
+            guard,
+          ),
+      );
+      const observer = new AbortController();
+      const receipt = resolveVerificationReceipt(run, request, {
+        signal: observer.signal,
+        requireLive: Date.now,
+      });
+      wire.expectWrite(startupRequest);
+      await setImmediate();
+      const send = async (reply: Buffer[], next: Buffer[]) => {
+        wire.reply(...reply);
+        wire.expectWrite(...next);
+        await setImmediate();
+        wire.assertWritten();
+      };
+      await send(
+        [
+          authentication,
+          ...startupStatuses,
+          frame("K", int32(freshPid), int32(0)),
+          ready("I"),
+        ],
+        [probe],
+      );
+      const values = withStrictParams("off", {
+        ...profileValues,
+        backend: freshPid,
+      });
+      await send(profileReply("I", values), [simpleQuery(begin)]);
+      await send([command("BEGIN"), ready("T")], [probe]);
+      const { envelopeId, reviewRevisionId, assignmentId, operationId } =
+        request.target;
+      const expected = Buffer.from(
+        [envelopeId, reviewRevisionId, assignmentId, challengeId, operationId]
+          .join("")
+          .replaceAll("-", ""),
+        "hex",
+      );
+      const statement =
+        purpose === "sign"
+          ? "SELECT signing_receipt_recovery.recover_sign($1::bytea) AS outcome"
+          : "SELECT signing_receipt_recovery.recover_view($1::bytea) AS outcome";
+      await send(profileReply("T", values), expectedBind(statement, expected));
+      await send(selected(projectedText(outcome, "outcome")), [
+        simpleQuery("COMMIT"),
+      ]);
+      if (result === "lost") {
+        wire.reply(command("COMMIT"));
+        wire.destroy();
+      } else {
+        wire.reply(
+          command(result === "confirmed" ? "COMMIT" : "ROLLBACK"),
+          ready("I"),
+        );
+      }
+      expect(await receipt).toBe(result === "confirmed" ? outcome : undefined);
+      expect(wire.destroyed).toBe(true);
+      expect(original.compared()).toBe(1);
+      expect(run).toHaveBeenCalledTimes(1);
     },
   );
 });

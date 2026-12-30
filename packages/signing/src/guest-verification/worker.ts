@@ -18,6 +18,10 @@ import {
   type VerifyWorker,
 } from "./contracts.ts";
 import {
+  resolveVerificationReceipt,
+  type RecoveryRequest,
+} from "./receipt-recovery.ts";
+import {
   admission,
   commit,
   committed,
@@ -25,6 +29,7 @@ import {
   finished,
   prepared,
   pending,
+  uncertainCommit,
   type Configuration,
   type Finish,
   type Pending,
@@ -126,11 +131,16 @@ export function loadGuestVerificationWorker(
         physical: Transaction;
         receipt: ReturnType<typeof finished.parse>["receipt"];
         locked: Pending;
+        target: RecoveryRequest["target"];
+        expiresAt: number;
       };
     } = {};
     let called = false;
     let unusable = false;
     let transactionOpen = false;
+    let recovery:
+      | Readonly<{ request: RecoveryRequest; expiresAt: number }>
+      | undefined;
 
     function discard() {
       unusable = true;
@@ -139,10 +149,11 @@ export function loadGuestVerificationWorker(
         custody.candidate.holder.discard();
       }
       custody.candidate = undefined;
+      custody.completed = undefined;
     }
     signal.addEventListener("abort", discard, { once: true });
 
-    try {
+    async function verifyOnce() {
       requireEvidence(dispatch);
       const { requestId } = dispatch;
       custody.input = verifyHandoff.parse({
@@ -234,13 +245,13 @@ export function loadGuestVerificationWorker(
             const locked = row.pending;
             const live = checkPending(locked, settings, selector, checkedAt);
             const expiresAt = Math.min(claim.expiresAt, live.expiresAt);
-            const target = {
+            const target = Object.freeze({
               command: "verify_code" as const,
               operationId: claim.operationId,
               ...locked.live.scope,
               challengeId,
               loginRole: physical.loginRole,
-            };
+            });
             requireEvidence(
               custody.input &&
                 proofs.verifyCurrent(
@@ -385,7 +396,13 @@ export function loadGuestVerificationWorker(
                 same(reply.receipt.target, target) &&
                 reply.receipt.outcome === custody.candidate.outcome,
             );
-            custody.completed = { physical, receipt: reply.receipt, locked };
+            custody.completed = {
+              physical,
+              receipt: reply.receipt,
+              locked,
+              target,
+              expiresAt,
+            };
           } catch {
             discard();
             throw new Error("Guest verification unavailable.");
@@ -405,7 +422,20 @@ export function loadGuestVerificationWorker(
       requireEvidence(
         !unusable && commitSubmitted && custody.completed && custody.candidate,
       );
-      const { physical, receipt: matchedReceipt, locked } = custody.completed;
+      const {
+        physical,
+        receipt: matchedReceipt,
+        locked,
+        target,
+        expiresAt,
+      } = custody.completed;
+      if (uncertainCommit.safeParse(rawCommit).success) {
+        recovery = Object.freeze({
+          request: Object.freeze({ target, original: Object.freeze(physical) }),
+          expiresAt,
+        });
+        return undefined;
+      }
       const ack = commit.parse(rawCommit);
       requireEvidence(
         same(ack.claim, claim) && same(ack.transaction, physical),
@@ -504,6 +534,19 @@ export function loadGuestVerificationWorker(
         resultDigest: verificationResultDigest(result),
       });
       return { ...correlation, result };
+    }
+
+    try {
+      const reply = await verifyOnce();
+      if (recovery && adapter.recoverReceipt) {
+        const { request, expiresAt } = recovery;
+        discard();
+        await resolveVerificationReceipt(adapter.recoverReceipt, request, {
+          signal,
+          requireLive: () => requireLive(expiresAt),
+        });
+      }
+      return reply;
     } catch {
       return undefined;
     } finally {

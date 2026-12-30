@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Buffer } from "node:buffer";
-import { randomUUID } from "node:crypto";
+import crypto, { randomUUID } from "node:crypto";
+import { syncBuiltinESMExports } from "node:module";
 import { isDeepStrictEqual as same } from "node:util";
 import { loadGuestBrowserBoundary } from "../guest-browser/request-admission.ts";
 import {
@@ -51,6 +52,33 @@ type Options = {
   configure: <T>(load: () => T) => T;
   issue: (family: Family, scenario: string) => Promise<Fixture>;
 };
+
+async function countComparisons<Value>(
+  observer: FixtureSession,
+  fixture: Fixture,
+  run: () => Promise<Value>,
+) {
+  const encoded = await observer.row<string>(`
+    select to_jsonb(verifier) from opencharter_private.signing_guest_challenges
+    where (company_id, id) = (${values(fixture.scope.companyId, fixture.entry.challengeId)});
+  `);
+  const verifier = Buffer.from(encoded, "base64url");
+  const timingSafeEqual = crypto.timingSafeEqual;
+  let comparisons = 0;
+  try {
+    crypto.timingSafeEqual = (left, right) => {
+      if (Buffer.isBuffer(right) && right.equals(verifier)) comparisons++;
+      return timingSafeEqual(left, right);
+    };
+    syncBuiltinESMExports();
+    const result = await run();
+    return { result, comparisons };
+  } finally {
+    crypto.timingSafeEqual = timingSafeEqual;
+    syncBuiltinESMExports();
+    verifier.fill(0);
+  }
+}
 
 async function unavailable(response: Response) {
   requireFixture(
@@ -447,14 +475,30 @@ export async function runIsolatedVerification(options: Options) {
     async function verify(
       entry: Entry,
       equal: boolean,
-      controls: Controls = {},
+      controls: Controls & { expireRecovery?: boolean } = {},
       proof = entry.commands.verify,
     ) {
+      if (controls.loseCommit) {
+        await observer.tag(
+          `
+          insert into signing_receipt_recovery.workload (company_id, guest_login)
+          values (${values(settings.companyId, settings.loginRole)})
+          on conflict (guest_login) do update set company_id = excluded.company_id;
+        `,
+          "INSERT 0 1",
+        );
+      }
+      let clockOffset = 0;
       const isolated = isolatedVerificationAdapter(
         container,
         observer,
         settings,
-        controls,
+        {
+          ...controls,
+          afterRecoveryRead() {
+            if (controls.expireRecovery) clockOffset = 12_000;
+          },
+        },
       );
       trace = isolated.trace;
       const worker = configure(() =>
@@ -475,16 +519,21 @@ export async function runIsolatedVerification(options: Options) {
       );
       trace.phase = "command admission";
       requireFixture(input?.command === "verify");
-      const response = await respondToGuestVerification(
-        input,
-        {
-          trustedNow: Date.now,
-          requestExpiresAt: Date.now() + 12_000,
-          signal: new AbortController().signal,
-        },
-        worker,
+      const { result: response, comparisons } = await countComparisons(
+        observer,
+        fixture,
+        () =>
+          respondToGuestVerification(
+            input,
+            {
+              trustedNow: () => Date.now() + clockOffset,
+              requestExpiresAt: Date.now() + 12_000,
+              signal: new AbortController().signal,
+            },
+            worker,
+          ),
       );
-      return { response, isolated };
+      return { response, isolated, comparisons };
     }
     return { fixture, verify, credentials, proofs, verified, settings };
   }
@@ -667,26 +716,73 @@ export async function runIsolatedVerification(options: Options) {
       admissions: 1,
     });
 
-    for (const equal of [true, false]) {
-      const lost = await setup(
-        "viewer",
-        equal ? "lost session commit" : "lost denial commit",
-      );
+    const lostCommits = [
+      {
+        name: "lost session commit",
+        family: "signer",
+        equal: true,
+        loseCommit: "acknowledgement",
+      },
+      {
+        name: "lost denial commit",
+        family: "viewer",
+        equal: false,
+        loseCommit: "readiness",
+      },
+      {
+        name: "lost receipt recovery",
+        family: "viewer",
+        equal: true,
+        loseCommit: "acknowledgement",
+        recoveryFault: "lost",
+      },
+      {
+        name: "expired receipt recovery",
+        family: "signer",
+        equal: true,
+        loseCommit: "readiness",
+        expireRecovery: true,
+      },
+      {
+        name: "crossed receipt recovery",
+        family: "viewer",
+        equal: false,
+        loseCommit: "acknowledgement",
+        recoveryFault: "crossed",
+      },
+    ] as const;
+    for (const { name, family, equal, ...controls } of lostCommits) {
+      const lost = await setup(family, name);
+      const expectedRecovery = equal ? "session_created" : "metered_denial";
       const result = await lost.verify(lost.fixture.entry, equal, {
-        loseCommit: true,
+        ...controls,
+        expectedRecovery,
       });
       await unavailable(result.response);
       const { claim, physical, committed, projection } = result.isolated.trace;
-      requireFixture(committed && claim && physical && !projection);
+      const resolved =
+        name === "lost session commit" || name === "lost denial commit";
+      requireFixture(
+        committed &&
+          claim &&
+          physical &&
+          !projection &&
+          result.comparisons === 1 &&
+          result.isolated.trace.recoveryReads === 1 &&
+          Boolean(result.isolated.trace.recoveryConfirmed) === resolved &&
+          result.isolated.trace.originalAck ===
+            (controls.loseCommit === "readiness" ? "tag-only" : "lost"),
+      );
       const saved = await result.isolated.observe(claim);
       requireFixture(
-        same(saved.claim, claim) && same(saved.transaction, physical),
+        same(saved.claim, claim) &&
+          same(saved.transaction, physical) &&
+          saved.outcome === expectedRecovery,
       );
+      const replay = await lost.verify(lost.fixture.entry, equal);
+      await unavailable(replay.response);
       requireFixture(
-        saved.outcome === (equal ? "session_created" : "metered_denial"),
-      );
-      await unavailable(
-        (await lost.verify(lost.fixture.entry, equal)).response,
+        replay.comparisons === 0 && !replay.isolated.trace.recoveryReads,
       );
       await expectCounts(observer, lost.fixture, {
         admissions: 1,
@@ -711,6 +807,6 @@ export async function runIsolatedVerification(options: Options) {
     throw new Error("Isolated guest verification failed.", { cause: error });
   }
   process.stdout.write(
-    "Guest verification matched committed signer and viewer sessions, shorter retries, browser commands and journal evidence. Exhaustion, stale authority, rollback and lost commits released no extra proof.\n",
+    "Guest verification matched committed signer and viewer sessions, shorter retries, browser commands and journal evidence. Uncertain commits used one scoped historical read on a fresh primary and released the same unavailable reply.\n",
   );
 }

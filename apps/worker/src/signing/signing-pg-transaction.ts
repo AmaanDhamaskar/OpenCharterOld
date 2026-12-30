@@ -20,6 +20,7 @@ import {
 } from "./signing-session-profile.ts";
 import type {
   SyntheticGuestQualification,
+  SyntheticGuestRecoveryQualification,
   SyntheticGuestStartQualification,
 } from "./signing-session-profile.ts";
 
@@ -30,16 +31,24 @@ const sql = {
   finish:
     "SELECT pg_catalog.replace(pg_catalog.encode(signing_private.finish_guest_code($1::bytea), 'base64'), pg_catalog.chr(10), '')::text AS frame",
   createStart: signingGuestStartStatement,
+  recoverSign:
+    "SELECT signing_receipt_recovery.recover_sign($1::bytea) AS outcome",
+  recoverView:
+    "SELECT signing_receipt_recovery.recover_view($1::bytea) AS outcome",
   commit: "COMMIT",
   rollback: "ROLLBACK",
 } as const;
 
-type Workload = "guest-code" | "guest-start";
+type Workload = "guest-code" | "guest-start" | "guest-recovery";
 type Command<W extends Workload> =
   | "begin"
   | "commit"
   | "rollback"
-  | (W extends "guest-start" ? "createStart" : "prepare" | "finish");
+  | (W extends "guest-start"
+      ? "createStart"
+      : W extends "guest-recovery"
+        ? "recoverSign" | "recoverView"
+        : "prepare" | "finish");
 
 type WireEvidence = {
   read: (bytes: Buffer) => void;
@@ -86,6 +95,13 @@ export type SyntheticGuestStartConnection = Readonly<{
   startup: "qualified-synthetic";
   role: "qualified-guest-start";
   qualification: SyntheticGuestStartQualification;
+}>;
+
+export type SyntheticGuestRecoveryConnection = Readonly<{
+  transport: SyntheticGuestTransport;
+  startup: "qualified-synthetic";
+  role: "qualified-guest-recovery";
+  qualification: SyntheticGuestRecoveryQualification;
 }>;
 
 const availableTransports = new WeakMap<SyntheticGuestTransport, PgFixture>();
@@ -218,11 +234,24 @@ const guestStartReplies = {
   rollback: [Buffer.concat([commandFrame("ROLLBACK"), readyFrame("I")])],
 } as const;
 
-function observeStartFrames(
+const receiptReplies = ["session_created", "metered_denial"].map((outcome) =>
+  Buffer.concat([
+    frame("1"),
+    frame("2"),
+    ...projectedText(outcome, "outcome"),
+    commandFrame("SELECT 1"),
+    readyFrame("T"),
+  ]),
+);
+
+function observeBoundedFrames(
   command: keyof typeof sql,
 ): WireEvidence | undefined {
   if (command === "prepare" || command === "finish") return undefined;
-  let candidates: readonly Buffer[] = guestStartReplies[command];
+  let candidates: readonly Buffer[] =
+    command === "recoverSign" || command === "recoverView"
+      ? receiptReplies
+      : guestStartReplies[command];
   let offset = 0;
   return {
     read(bytes) {
@@ -283,8 +312,17 @@ export function openSyntheticGuestStartConnection(
   return openGuestConnection(supplied, "guest-start");
 }
 
+export function openSyntheticGuestRecoveryConnection(
+  supplied: SyntheticGuestRecoveryConnection,
+) {
+  return openGuestConnection(supplied, "guest-recovery");
+}
+
 function openGuestConnection<W extends Workload>(
-  supplied: SyntheticGuestConnection | SyntheticGuestStartConnection,
+  supplied:
+    | SyntheticGuestConnection
+    | SyntheticGuestStartConnection
+    | SyntheticGuestRecoveryConnection,
   workload: W,
 ) {
   let owned: PgFixture | undefined;
@@ -296,7 +334,8 @@ function openGuestConnection<W extends Workload>(
     availableTransports.delete(handle);
 
     const forStart = workload === "guest-start";
-    const role = forStart ? "qualified-guest-start" : "qualified-guest-code";
+    const forRecovery = workload === "guest-recovery";
+    const role = `qualified-${workload}`;
     if (
       supplied.startup !== "qualified-synthetic" ||
       supplied.role !== role ||
@@ -346,6 +385,8 @@ function openGuestConnection<W extends Workload>(
     let admitted = false;
     let startDispatched = false;
     let startAccepted = false;
+    let recoveryDispatched = false;
+    let recoveryAccepted = false;
 
     function lost() {
       unusable = true;
@@ -595,9 +636,11 @@ function openGuestConnection<W extends Workload>(
       } = {},
     ) {
       const createStart = command === "createStart";
+      const recover = command === "recoverSign" || command === "recoverView";
       const extended =
-        createStart || command === "prepare" || command === "finish";
-      const requireCurrent = extended || (forStart && command !== "rollback");
+        createStart || recover || command === "prepare" || command === "finish";
+      const bounded = forStart || forRecovery;
+      const requireCurrent = extended || (bounded && command !== "rollback");
       if (
         !synchronized ||
         extended !== (bind !== undefined) ||
@@ -605,12 +648,18 @@ function openGuestConnection<W extends Workload>(
         (extended &&
           (!admitted ||
             createStart !== forStart ||
+            recover !== forRecovery ||
+            (recover &&
+              (recoveryDispatched ||
+                bind?.length !== 80 ||
+                client.getTransactionStatus() !== "T")) ||
             (createStart &&
               (startDispatched ||
                 !bind?.length ||
                 bind.length > maxSigningGuestStartFrameBytes ||
                 client.getTransactionStatus() !== "T")))) ||
         (forStart && command === "commit" && !startAccepted) ||
+        (forRecovery && command === "commit" && !recoveryAccepted) ||
         (command === "begin" &&
           (backendPid === undefined || client.getTransactionStatus() !== "I"))
       ) {
@@ -618,10 +667,10 @@ function openGuestConnection<W extends Workload>(
       }
       if (!extended) admitted = false;
 
-      const wireEvidence = forStart ? observeStartFrames(command) : undefined;
+      const wireEvidence = bounded ? observeBoundedFrames(command) : undefined;
       const query = {
         text: sql[command],
-        ...(createStart ? { queryMode: "extended" as const } : {}),
+        ...(createStart || recover ? { queryMode: "extended" as const } : {}),
         ...(bind ? { values: [bind] as [Buffer] } : {}),
         rowMode: "array" as const,
         // Use the checked text column without global parser overrides.
@@ -632,6 +681,7 @@ function openGuestConnection<W extends Workload>(
         signal,
         () => {
           if (createStart) startDispatched = true;
+          if (recover) recoveryDispatched = true;
           onDispatch?.();
           return client.query<unknown[], [Buffer]>(query);
         },
@@ -645,7 +695,7 @@ function openGuestConnection<W extends Workload>(
         Array.isArray(result) ||
         objectId !== null ||
         (wireEvidence && !wireEvidence.complete()) ||
-        (forStart && requireCurrent && !qualificationCurrent())
+        (bounded && requireCurrent && !qualificationCurrent())
       ) {
         return undefined;
       }
@@ -660,13 +710,14 @@ function openGuestConnection<W extends Workload>(
           result.rowCount === 1 &&
           result.rows.length === 1 &&
           row?.length === 1 &&
-          singleField(result, createStart ? "outcome" : "frame") &&
+          singleField(result, createStart || recover ? "outcome" : "frame") &&
           client.getTransactionStatus() === "T" &&
           typeof row[0] === "string" &&
           (!createStart || row[0] === signingGuestStartSuccess) &&
           completed.projectionReceivedAt !== undefined
         ) {
           if (createStart) startAccepted = true;
+          if (recover) recoveryAccepted = true;
           return { text: row[0], receivedAt: completed.projectionReceivedAt };
         }
         return undefined;
@@ -692,6 +743,9 @@ function openGuestConnection<W extends Workload>(
       run,
       admitTransaction,
       qualificationCurrent,
+      get backendPid() {
+        return backendPid;
+      },
       canRollback: () =>
         !unusable &&
         synchronized &&
