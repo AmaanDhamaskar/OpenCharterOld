@@ -63,6 +63,30 @@ No credentials, job bodies or database responses appear in diagnostics.
 OpenCharter uses AGPL-3.0-or-later. Polling adds no dependencies and uses the
 existing MIT-licensed Node.js, Zod and LangGraph.
 
+## Worker entry point tests
+
+The startup tests run the real Node entry point with a closed environment and
+synthetic credentials against isolated loopback listeners. The private polling
+test “rejects invalid opt-in configuration before startup” took 5,034 ms and hit
+Vitest’s 5-second deadline on [run 52745220245][invalid-startup-run]. The
+extraction test “does not read or settle a lease returned for a different
+company” took 4,017 ms on the [first attempt of run 52762917769][extraction-startup-run],
+and its 4-second assertion window elapsed before the loopback claims arrived.
+
+The startup suite gives each case 15 seconds for startup, assertions and
+graceful shutdown. The restart case gets 30 seconds for two complete worker
+lifecycles. Positive checks wait for the listener message, the required RPCs,
+child exit or connection closure. The interactive queue case observes the
+subsequent claim after settlement. Disabled extraction still observes one poll
+interval. Cancellation stops pending waits, and teardown terminates leftover
+children and closes loopback listeners under a separate 5-second hook deadline.
+
+The bounds are local to the entry point tests. The tests use Node.js and Vitest
+from the existing workspace under the project’s AGPL-3.0-or-later licence.
+
+[invalid-startup-run]: https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52745220245/job/163260513812
+[extraction-startup-run]: https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52762917769/attempts/1
+
 [Queue](decisions/0021-agent-queue.md) ·
 [Invocation guard](agent-invocation-guard.md) ·
 [Leased journal](leased-journal.md) ·
