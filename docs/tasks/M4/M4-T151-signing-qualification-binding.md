@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T151-signing-qualification-binding |
 | Base | milestone/M4 |
 | Depends on | T103, T104, T105, T106, T108, T140, T143 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #614 at df2f991. Hosted run 52745220245 passed. Independent review assigned. Check original and fresh qualification bindings, issuer clock boundaries and historical receipts.
 
 - in_review — APPROVE. Round 1 on PR #614. Round 1 approved. Distinct owner and issuer report bindings passed. The reviewer reran an unrelated worker index test timeout successfully.
+
+- done — PR #614 squash-merged at 2cacde5. Round 1 approved. Distinct owner and issuer report bindings passed. The reviewer reran an unrelated worker index test timeout successfully.
