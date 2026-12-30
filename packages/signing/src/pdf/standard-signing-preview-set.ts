@@ -480,9 +480,13 @@ export async function stageStandardSigningPreviewSet(
                 throw new PreviewError("review_mismatch");
               }
             };
-            const incoming = await loadRelease(
-              Object.freeze({ id: id.data, request, slot: observed, expiresAt }),
-            );
+            const authorized = Object.freeze({
+              id: id.data,
+              request,
+              slot: observed,
+              expiresAt,
+            });
+            const incoming = await loadRelease(authorized);
             requireRelease();
             const { frame, key } = recordData(incoming, 2);
             const opened = await open(observed, frame, key);
@@ -575,37 +579,32 @@ export async function stageStandardSigningPreviewSet(
       const available = residual.remainingWorkingBytes - metadataBytes;
       let allocated: Usage | undefined;
       let sourceBytes = 0;
-      const writing = withReopened(
-        slot,
-        "write",
-        available,
-        async (source) => {
-          const { cost, clearance } = prepareClearance(source, available);
-          sourceBytes =
-            cost.checked.normalized.documents[slot.documentSlot - 1].byteLength;
-          const job = createStandardReopenedSigningMarkPreviewWriter(
-            writer,
-            source,
-          );
-          if (!job.success) return job;
-          return await job.write({
-            documentSlot: slot.documentSlot,
-            clearance,
-            requireCurrent,
-            budget: {
-              ...residual,
-              remainingWorkingBytes: available - cost.bytes,
-            },
-            reserve(usage) {
-              requireCurrent();
-              // Leave the same parser budget available to T202 on its own pass.
-              charge(usage);
-              allocated = usage;
-              return true;
-            },
-          });
-        },
-      );
+      const writing = withReopened(slot, "write", available, async (source) => {
+        const { cost, clearance } = prepareClearance(source, available);
+        sourceBytes =
+          cost.checked.normalized.documents[slot.documentSlot - 1].byteLength;
+        const job = createStandardReopenedSigningMarkPreviewWriter(
+          writer,
+          source,
+        );
+        if (!job.success) return job;
+        return await job.write({
+          documentSlot: slot.documentSlot,
+          clearance,
+          requireCurrent,
+          budget: {
+            ...residual,
+            remainingWorkingBytes: available - cost.bytes,
+          },
+          reserve(usage) {
+            requireCurrent();
+            // Leave the same parser budget available to T202 on its own pass.
+            charge(usage);
+            allocated = usage;
+            return true;
+          },
+        });
+      });
       const written = await waitForRetirement(trackWork(writing), workSignal);
       if (!written.success) return written;
       requireCurrent();

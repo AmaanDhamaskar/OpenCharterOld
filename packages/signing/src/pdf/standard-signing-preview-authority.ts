@@ -115,7 +115,7 @@ function readPreviewReview(
   if (!session.success) return undefined;
 
   const verified = readVerifiedReviewProjection(reviewInput, storedReview);
-  if (!verified.success || !isRecord(reviewInput)) return undefined;
+  if (!verified.success) return undefined;
   const { assignment: checked, commitment, expiresAt } = verified.projection;
   const { context, grantReview, assignments } = checked;
   const {
@@ -166,7 +166,8 @@ export function readStandardSigningPreviewAuthority(
   if (
     !registered ||
     registered.authority !== authority ||
-    registered.retirement.aborted
+    registered.retirement.aborted ||
+    !isRecord(reviewInput)
   ) {
     return undefined;
   }

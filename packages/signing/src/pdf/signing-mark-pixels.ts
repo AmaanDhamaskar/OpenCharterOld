@@ -187,7 +187,7 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
   let deadline = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let evidence: SlotEvidence | undefined;
-  let displayPdf: Blob | undefined;
+  const result = Object.freeze({ success: true as const });
   const owned = new Set<Uint8Array<ArrayBuffer>>();
   const pages: SlotEvidence["pages"][number][] = [];
 
@@ -201,7 +201,7 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
     clearOwned();
     pages.length = 0;
     evidence = undefined;
-    displayPdf = undefined;
+    checkedSlots.delete(result);
   }
 
   function isLive() {
@@ -381,8 +381,7 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
       pages: Object.freeze(pages.slice()),
     });
     pages.length = 0;
-    const result = Object.freeze({ success: true as const });
-    displayPdf =
+    const displayPdf =
       lane === "standard" && !("stencils" in pair) ? pair.pdf : undefined;
     checkedSlots.set(result, (currentRuntime, take) => {
       if (currentRuntime !== runtime || !isLive()) {
@@ -390,13 +389,11 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
         return undefined;
       }
       const checked = evidence;
-      const pdf = displayPdf;
       if (take) {
-        checkedSlots.delete(result);
         owner.workSignal.removeEventListener("abort", clear);
         clear();
       }
-      return checked && Object.freeze({ facts: checked, pdf });
+      return checked && Object.freeze({ facts: checked, pdf: displayPdf });
     });
     return result;
   } catch (error) {

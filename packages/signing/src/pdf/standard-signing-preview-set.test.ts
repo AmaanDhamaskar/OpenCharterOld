@@ -336,7 +336,7 @@ describe("complete standard signing previews", () => {
     const { authority, snapshot } = options;
     const altered = structuredClone(snapshot.reviewInput);
     const field = altered.assignment.review.plan.fields[0];
-    field.rect.y += 1;
+    field.rect.y += 20;
     altered.assignment.fields[0].y = field.rect.y;
     const commitment = computeReviewCommitment(altered);
     assert(commitment.success);
@@ -541,9 +541,8 @@ describe("complete standard signing previews", () => {
     run.owner.revoke();
     expect(await staging).toEqual(unavailable);
     try {
-      expect(await stageStandardSigningPreviewSet(writer, next.options)).toEqual(
-        unavailable,
-      );
+      const busy = await stageStandardSigningPreviewSet(writer, next.options);
+      expect(busy).toEqual(unavailable);
       expect(next.authorizeRelease).not.toHaveBeenCalled();
     } finally {
       waiting.resolve(undefined);
@@ -612,9 +611,8 @@ describe("complete standard signing previews", () => {
     expect(await consuming).toBe(false);
     const bytes = Uint8Array.of(37).buffer;
     try {
-      expect(await stageStandardSigningPreviewSet(writer, next.options)).toEqual(
-        unavailable,
-      );
+      const busy = await stageStandardSigningPreviewSet(writer, next.options);
+      expect(busy).toEqual(unavailable);
     } finally {
       waiting.resolve(bytes);
     }
@@ -642,9 +640,8 @@ describe("complete standard signing previews", () => {
     const staged = await stageStandardSigningSet(writer, sealing.options);
     assert(staged.success, staged.success ? undefined : staged.code);
     try {
-      expect(await stageStandardSigningPreviewSet(writer, next.options)).toEqual(
-        unavailable,
-      );
+      const busy = await stageStandardSigningPreviewSet(writer, next.options);
+      expect(busy).toEqual(unavailable);
     } finally {
       sealing.owner.revoke();
     }
