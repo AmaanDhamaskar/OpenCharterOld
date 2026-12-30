@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T205-signing-guest-exit |
 | Base | milestone/M4 |
 | Depends on | T120, T154, T166, T168, T181, T189, T190, T191, T192 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Provide explicit local exit on each stable post-redemption screen.
 
 - in_progress — Provide an explicit guest exit for the current code-entry or verified stage and clear local state even after a lost reply.
+
+- in_review — PR #601 at bc6f2cf. Hosted run 52681672185 passed. Independent review assigned. Check explicit exit, keyboard focus after verification, proof scope and immediate teardown on lost reply.
