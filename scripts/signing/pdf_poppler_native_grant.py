@@ -3,6 +3,7 @@
 
 from contextlib import contextmanager
 import os
+from pathlib import Path
 import struct
 import subprocess
 import tempfile
@@ -10,17 +11,18 @@ import time
 
 from pdf_inspector_qualification import QualificationFailure, disable_network
 from pdf_poppler_native_facts import (
-    BRIDGE, DESCRIPTOR, archive_file, fixture_environment, pinned_sources, stage_facts,
+    BRIDGE, DESCRIPTOR, fixture_environment, pinned_sources,
 )
 from pdf_qpdf_native_sandbox import bind_readonly, client_command
 
 
 # Independently computed from the public synthetic PDFs, in approved order.
 SLOTS = (
-    (2394, "5cfecc482b46b6e0a570824069a2fb1bdcbd7be7076a542a936f3be1ad1fc470", 3),
+    (2352, "2c6ca2c3464ec5a540a64bd1c168591fe857783df192a6ca088289befc871813", 3),
     (2102, "f7eb7c48e43d48cc8571a06416748a97a64f5fce778775af9803084d5f6a6959", 2),
 )
 SOURCE_BYTES = sum(length for length, _, _ in SLOTS)
+FIRST_DOCUMENT_END = 43 + DESCRIPTOR.size + SLOTS[0][2] * 221
 FRAME_BYTES = 43 + len(SLOTS) * DESCRIPTOR.size + sum(count * 221 for _, _, count in SLOTS)
 NATIVE_OUTPUT_LIMIT = 4096
 BRIDGE_OUTPUT_LIMIT = 8192
@@ -104,7 +106,12 @@ def admitted_grant(work, node, profile, control="accept", *, stale=False):
                         time.sleep(0.05)
                     # Independent input pins apply to the bytes returned by T61,
                     # as well as those compiled into the native plan executable.
-                    tuple(pinned_sources(admitted, SLOTS))
+                    first, _ = pinned_sources(admitted, SLOTS)
+                    require(
+                        b"/CropBox [1.125 2.125 1.5 2.5] /Rotate 0 /Contents 6 0 R" in first
+                        and b"\n6 0 obj\n<< /Length 4 >>\nstream\nq\nQ\n\nendstream\nendobj\n" in first,
+                        "Poppler fractional 1x1 fixture must be blank.",
+                    )
 
                     def approve(frame):
                         require(len(frame) <= FRAME_BYTES + 1, BRIDGE_FAILURE)
@@ -127,9 +134,21 @@ def admitted_grant(work, node, profile, control="accept", *, stale=False):
             raise QualificationFailure(BRIDGE_FAILURE) from error
 
 
-def stage_draw_job(archive, profile, fixtures, job):
-    stage_facts(archive, profile, fixtures, SLOTS)
-    archive_file(archive, "draw-context", job.context)
+@contextmanager
+def native_context(work, context):
+    with tempfile.NamedTemporaryFile(dir=work) as state:
+        state.write(context)
+        state.flush()
+        path = Path(state.name)
+        # Only the state file is accessible to the non-root consumer. Its
+        # enclosing scratch directory remains private to the coordinator.
+        path.chmod(0o666)
+        try:
+            yield path
+        finally:
+            # Also retire the inode if launch fails or the consumer dies
+            # before claiming it. A bind mount may outlive the path.
+            os.ftruncate(state.fileno(), 0)
 
 
 def run_probe(sandbox, work, name, role, status, *, mounts=()):
@@ -150,19 +169,20 @@ def run_probe(sandbox, work, name, role, status, *, mounts=()):
         output.unlink(missing_ok=True)
 
 
-def deliver(sandbox, work, name, grant, *, role="draw-grant", status=0, expected=ACCEPTED, extra=()):
+def deliver(sandbox, work, name, context, grant, *, role="draw-grant", status=0, expected=ACCEPTED):
     path = work / "private-draw-grant"
+    flag, spec = bind_readonly(context, "/draw-context")
+    mounts = [flag, spec.removesuffix(",readonly")]
     try:
-        # The task-owned container opens this read-only mount. The coordinator
-        # never sends a grant through an argument, variable, or diagnostic.
-        with path.open("xb") as stream:
-            stream.write(grant)
-        path.chmod(0o444)
-        data = run_probe(
-            sandbox, work, name, role, status,
-            mounts=(*bind_readonly(path, "/draw-grant"), *extra),
-        )
-        require(data == expected, CALLER_FAILURE)
+        if grant is not None:
+            # Only the per-job state file is writable. Grant bytes stay on a
+            # read-only mount and never enter arguments, variables, or diagnostics.
+            with path.open("xb") as stream:
+                stream.write(grant)
+            path.chmod(0o444)
+            mounts.extend(bind_readonly(path, "/draw-grant"))
+        data = run_probe(sandbox, work, name, role, status, mounts=mounts)
+        require(data == expected and context.stat().st_size == 0, CALLER_FAILURE)
     finally:
         path.unlink(missing_ok=True)
 
@@ -178,58 +198,56 @@ def changed(data, offset):
 def qualify_draw_job(sandbox, work, job):
     frame = run_probe(sandbox, work, "grant-plan", "facts", 0)
     require(len(frame) == FRAME_BYTES, CALLER_FAILURE)
-    require(
-        job.consume(frame, lambda grant: deliver(sandbox, work, "grant-consume", grant)),
-        BRIDGE_FAILURE,
-    )
+    # The last page in slot 0 is the blank crop with two fractional edges.
+    require(struct.unpack_from(">HH", frame, FIRST_DOCUMENT_END - 5) == (1, 1), CALLER_FAILURE)
+
+    def dispatch(grant):
+        with native_context(work, job.context) as context:
+            deliver(sandbox, work, "grant-consume", context, grant)
+            # Keep the exact bytes and state inode, but launch a fresh consumer.
+            deliver(sandbox, work, "grant-replay", context, grant, status=30, expected=DENIED)
+        require(not context.exists(), CALLER_FAILURE)
+
+    require(job.consume(frame, dispatch), BRIDGE_FAILURE)
     require(not job.consume(frame, denied_dispatch), CALLER_FAILURE)
     require(not (work / "private-draw-grant").exists(), CALLER_FAILURE)
     print(ACCEPTED.decode("ascii"), end="")
-    print("Poppler consumed and removed the private grant and denied duplicate dispatch.")
+    print("Poppler denied identical native replay and duplicate coordinator dispatch.")
 
-    # Fault records are passed directly to the native qualification consumer to
-    # exercise preallocation checks. They cannot be dispatched by DrawJob.
-    record = job.context + frame
+    # A fresh state file for each fault proves it is denied before allocation
+    # and that even a rejected first delivery consumes the native context.
+    profile = CONTEXT.unpack(job.context)[3]
     controls = (
-        ("grant-context", changed(record, 8)),
-        ("grant-profile", changed(record, 48)),
-        ("grant-settings", changed(record, 80)),
-        ("grant-frame", changed(record, len(record) - 5)),
-        ("grant-short", record[:-1]),
-        ("grant-surplus", record + b"\0"),
+        ("grant-context", lambda record: changed(record, 8)),
+        ("grant-profile", lambda record: changed(record, 48)),
+        ("grant-settings", lambda record: changed(record, 80)),
+        ("grant-frame", lambda record: changed(record, len(record) - 5)),
+        ("grant-short", lambda record: record[:-1]),
+        ("grant-surplus", lambda record: record + b"\0"),
+        ("grant-absent", lambda _record: None),
+        ("grant-stale", lambda record: record),
     )
-    for name, invalid in controls:
-        deliver(sandbox, work, name, invalid, status=30, expected=DENIED)
-    require(
-        run_probe(sandbox, work, "grant-absent", "draw-grant", 30) == DENIED,
-        CALLER_FAILURE,
-    )
+    for name, corrupt in controls:
+        deadline = 0 if name == "grant-stale" else now_ms() + 120_000
+        live = new_context(profile, deadline)
+        with native_context(work, live) as context:
+            deliver(sandbox, work, name, context, corrupt(live + frame), status=30, expected=DENIED)
 
-    stale = new_context(job.context[48:80], 0)
-    path = work / "stale-context"
-    path.write_bytes(stale)
-    path.chmod(0o444)
-    try:
-        deliver(
-            sandbox, work, "grant-stale", stale + frame, status=30, expected=DENIED,
-            extra=bind_readonly(path, "/draw-context"),
-        )
-    finally:
-        path.unlink()
-
-    for name, role, status, expected in (
-        ("grant-source", "draw-grant-source-deny", 27,
+    for role, status, expected in (
+        ("draw-grant-source-deny", 27,
          b"Poppler facts source denied with zero bitmap allocations.\n"),
-        ("grant-cancel", "draw-grant-cancel", 26,
+        ("draw-grant-cancel", 26,
          b"Poppler facts cancelled with zero bitmap allocations.\n"),
     ):
-        deliver(sandbox, work, name, changed(record, 8), role=role, status=status, expected=expected)
+        live = new_context(profile, now_ms() + 120_000)
+        with native_context(work, live) as context:
+            deliver(sandbox, work, role, context, live + frame, role=role, status=status, expected=expected)
     print("Poppler native handoff denied wrong context, profile, settings, frame, source, lengths, cancellation and expiry.")
     return frame
 
 
 def qualify_bridge_denials(work, node, profile, frame):
-    second_slot = 43 + DESCRIPTOR.size + SLOTS[0][2] * 221
+    second_slot = FIRST_DOCUMENT_END
     controls = (
         ("late", frame),
         ("wrong-review", frame),

@@ -32,8 +32,9 @@ function stream(page) {
   const [left, bottom, right, top] = page.box;
   const side = 1;
   const inset = 0.5;
+  // Both axes of the tiny page end partway through its only pixel.
   const commands = page.tiny
-    ? [mark("K", left, bottom, 0.375, 0.375)]
+    ? []
     : [
         mark("R", left + inset, bottom + inset, side, side),
         mark("G", right - inset - side, bottom + inset, side, side),

@@ -19,7 +19,7 @@ from pdf_inspector_qualification import (
 )
 from pdf_poppler_native_facts import admitted_job, archive_file, check_facts, fixture_header, stage_facts
 from pdf_poppler_native_grant import (
-    SLOTS as GRANT_SLOTS, admitted_grant, qualify_bridge_denials, qualify_draw_job, stage_draw_job,
+    SLOTS as GRANT_SLOTS, admitted_grant, qualify_bridge_denials, qualify_draw_job,
 )
 from pdf_poppler_native_runtime import (
     check_profile_mismatch, check_runtime_mismatch, profile_digest, read_regular,
@@ -364,7 +364,7 @@ def exercise(work, exported, architecture, node, *, from_source, allocation, dra
             archive_file(image, "closure", records["closure"])
             if draw_grant:
                 fixtures, job = stack.enter_context(admitted_grant(work, node, profile))
-                stage_draw_job(image, profile, fixtures, job)
+                stage_facts(image, profile, fixtures, GRANT_SLOTS)
             else:
                 fixtures, accept = stack.enter_context(admitted_job(work, node, profile))
                 stage_facts(image, profile, fixtures)

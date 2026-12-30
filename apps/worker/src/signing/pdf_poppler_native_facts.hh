@@ -108,16 +108,19 @@ public:
         }
     }
 
+#ifdef POPPLER_DRAW_GRANT_CONTROL
+    [[noreturn]] void finishGrant(std::size_t pageCount, const DrawContext &context) const
+    {
+        require(used == setBytes + sources.size() * documentBytes + pageCount * pageBytes, invalidPlan);
+        publishing = 1;
+        requireActive();
+        acceptGrant(context, std::span(bytes).first(used));
+    }
+#endif
+
     [[noreturn]] void finish(std::size_t pageCount, std::string_view role) const
     {
         require(used == setBytes + sources.size() * documentBytes + pageCount * pageBytes, invalidPlan);
-#ifdef POPPLER_DRAW_GRANT_CONTROL
-        if (grantRole(role)) {
-            publishing = 1;
-            requireActive();
-            acceptGrant(std::span(bytes).first(used));
-        }
-#endif
         publishing = 1;
         requireActive();
         const auto split = used / 2;
@@ -291,6 +294,12 @@ void observe(Page &page, ObservePage &output)
     struct sigaction action {};
     action.sa_handler = cancel;
     require(sigemptyset(&action.sa_mask) == 0 && sigaction(SIGTERM, &action, nullptr) == 0, invalidJob);
+#ifdef POPPLER_DRAW_GRANT_CONTROL
+    DrawContext context{};
+    if (grantRole(role)) {
+        takeGrantContext(context);
+    }
+#endif
     Job job{};
     readExact(role == "facts-descriptor-deny" ? "/facts-changed-job" : "/facts-job", job);
     Frame frame;
@@ -360,6 +369,11 @@ void observe(Page &page, ObservePage &output)
         totalPages += expectedPages;
         totalPixels += pixels;
     }
+#ifdef POPPLER_DRAW_GRANT_CONTROL
+    if (grantRole(role)) {
+        frame.finishGrant(totalPages, context);
+    }
+#endif
     frame.finish(totalPages, role);
 }
 } // namespace facts

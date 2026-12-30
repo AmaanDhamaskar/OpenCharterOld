@@ -293,11 +293,13 @@ The ordered colored fixture set has two PDFs with five pages. Four larger
 pages use translated crop boxes and the four rotations. Each larger page
 has red, green, blue and magenta marks identifying its four PDF-space
 corners. Black marks outside the crop expose a missing clip on a fractional
-edge when T211 draws the same bytes. The fifth page requests 1 × 1. The
-generator uses only T61's admitted image operations and reusable 1 × 1
-DeviceRGB samples. The launcher independently
-pins each PDF's exact size, digest, page count and position both before
-compilation and after T61 admission.
+edge when T211 draws the same bytes. The 1 × 1 page has a blank crop with
+two fractional edges because its only pixel must stay white under T76.
+The launcher checks the admitted blank page content and the planned 1 × 1
+extent. The generator uses T61-admitted image operations and reusable 1 × 1
+DeviceRGB samples for the colored pages. The launcher independently pins
+each PDF's exact size, digest, page count and position before compilation
+and after T61 admission.
 
 An independently measured complete native profile is required before the
 launcher stages any job. The coordinator holds a fresh job context with
@@ -311,21 +313,27 @@ geometry and dispatch fact. The coordinator checks exact equality with the
 original frame and consumes its private authority for any terminal outcome,
 including failure or cancellation. A duplicate dispatch cannot re-use it.
 
-Only a successful handoff makes the private grant bytes available to the
-native caller through its read-only, single-container scratch mount. The
-consumer opens the same read-only image, checks every immutable source
-against its compiled fixture and runs the actual T209 planning path again.
-It checks the entire resulting frame against the grant alongside the pinned
-job context, settings and live deadline. It ends before page operators or
-bitmap allocation. The scratch grant is removed after dispatch and the
-existing sandbox verifies container and image teardown. Fixture bytes, frame
-bytes and grants stay private. The grant consumer uses the existing 4 KiB
-capture bound, an 8 KiB bridge limit and fixed diagnostics.
+Only a successful handoff makes the private grant bytes available through a
+read-only scratch mount. The native caller takes an exclusive lock on the
+separate per-job state file and empties it before planning. This file is the
+only writable mount in the synthetic consumer. It lives inside the
+coordinator's private scratch directory, and the coordinator empties and
+removes it on exit, including launch failure. A fresh consumer gets the same
+spent state and rejects the identical approved record on replay.
+The consumer checks every immutable source against its compiled fixture and
+runs the actual T209 planning path again. It compares the complete frame,
+job context and fixed settings and checks the live deadline before
+returning with zero page operators and bitmap allocations. The coordinator
+removes the scratch grant and the sandbox verifies container and image
+teardown. Fixture bytes, frame bytes and grants stay private. The grant
+consumer uses the existing 4 KiB capture bound, an 8 KiB bridge limit and
+fixed diagnostics.
 
 Controls deny a late matrix change that passes T128, a different review or
 cancellation signal, cancellation, stale deadlines, changed profile and source
 descriptors, changed native source bytes, a different job identity, a changed
-replanned frame, duplicate dispatch and short, surplus or absent bytes. T211
+replanned frame, identical native replay, duplicate dispatch and short,
+surplus or absent bytes. T211
 will use the checked allocation profile for the first actual draw and qualify
 pixel positions, active clipping and white fractional edges. Independent T200
 agreement on the complete source set and the trusted service handoff are

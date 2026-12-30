@@ -8,6 +8,8 @@ constexpr std::size_t profileOffset = 48;
 constexpr std::size_t settingsOffset = 80;
 constexpr std::size_t contextSize = settingsOffset + grantSettings.size();
 constexpr std::size_t grantLimit = 4096;
+constexpr char grantDenied[] = "Poppler draw grant denied with zero bitmap allocations.\n";
+using DrawContext = std::array<unsigned char, contextSize>;
 
 bool grantRole(std::string_view role)
 {
@@ -26,6 +28,27 @@ bool readGrantRecord(const char *path, std::span<unsigned char> bytes)
     return exact && closed;
 }
 
+void takeGrantContext(DrawContext &context)
+{
+    const int fd = open("/draw-context", O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) {
+        result(grantDenied, 30);
+    }
+    struct stat state {};
+    if (fstat(fd, &state) != 0 || !S_ISREG(state.st_mode) || flock(fd, LOCK_EX | LOCK_NB) != 0) {
+        result(grantDenied, 30);
+    }
+    // Keep the lock until the shared record is empty, even when its length is wrong.
+    unsigned char excess{};
+    const bool exact = pread(fd, context.data(), context.size(), 0) == static_cast<ssize_t>(context.size())
+        && pread(fd, &excess, 1, context.size()) == 0;
+    const bool retired = ftruncate(fd, 0) == 0;
+    const bool closed = close(fd) == 0;
+    if (!exact || !retired || !closed) {
+        result(grantDenied, 30);
+    }
+}
+
 bool liveGrant(std::span<const unsigned char, 8> deadline)
 {
     Bits expires = 0;
@@ -40,15 +63,13 @@ bool liveGrant(std::span<const unsigned char, 8> deadline)
     return millis < expires;
 }
 
-[[noreturn]] void acceptGrant(std::span<const unsigned char> frame)
+[[noreturn]] void acceptGrant(const DrawContext &context, std::span<const unsigned char> frame)
 {
-    std::array<unsigned char, contextSize> context{};
     std::array<unsigned char, grantLimit> grant{};
     const auto expected = std::span(context);
     require(contextSize + frame.size() <= grant.size() && frame.size() >= setBytes, invalidJob);
     const auto record = std::span(grant).first(contextSize + frame.size());
-    if (!readGrantRecord("/draw-context", context)
-        || !std::ranges::equal(expected.first<8>(), grantMagic)
+    if (!std::ranges::equal(expected.first<8>(), grantMagic)
         || !std::ranges::equal(expected.subspan<settingsOffset>(), grantSettings)
         || !std::ranges::equal(expected.subspan<profileOffset, digestBytes>(), frame.subspan(10, digestBytes))
         || !liveGrant(expected.subspan<deadlineOffset, 8>())
@@ -57,7 +78,7 @@ bool liveGrant(std::span<const unsigned char, 8> deadline)
         || !std::ranges::equal(record.subspan<contextSize>(), frame)
         || !liveGrant(expected.subspan<deadlineOffset, 8>())) {
         requireActive();
-        result("Poppler draw grant denied with zero bitmap allocations.\n", 30);
+        result(grantDenied, 30);
     }
     requireActive();
     result("Poppler approved the complete replanned set with zero bitmap allocations.\n", 0);

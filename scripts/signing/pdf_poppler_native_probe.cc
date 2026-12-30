@@ -13,6 +13,9 @@
 #include <cstring>
 #ifdef POPPLER_DRAW_GRANT_CONTROL
 #include <ctime>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
 #endif
 #include <dlfcn.h>
 #include <limits>
