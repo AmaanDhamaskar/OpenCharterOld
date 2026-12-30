@@ -162,7 +162,7 @@ begin
   from (values (home, home_user), (away, away_user)) as fixture(company, actor);
 
   for fixture in select * from (values
-    ('redeem-first', 'signer'), ('exit-first', 'viewer'), ('independent-start', 'viewer'),
+    ('redeem-first', 'signer'), ('exit-first', 'viewer'), ('independent-start', 'viewer'), ('signer-exit', 'signer'),
     ('initial', 'signer'), ('rotated', 'viewer'), ('retry', 'signer'),
     ('exhausted', 'viewer'), ('expired', 'viewer'), ('verify-first', 'viewer'), ('verified', 'signer')
   ) as cases(name, family) loop
@@ -210,7 +210,7 @@ begin;
 update signing_pending_logout_fixture.targets as t
 set args = pg_temp.stage_code_dispatch(t.company_id, t.args->>'verifier', t.flow_id, interval '29 seconds',
   case when t.name = 'expired' then interval '1800 milliseconds' end)
-where t.name not in ('redeem-first', 'exit-first', 'independent-start');
+where t.name not in ('redeem-first', 'exit-first', 'independent-start', 'signer-exit');
 commit;
 
 begin;
@@ -249,24 +249,40 @@ end;
 $pending_logout_generations$;
 commit;
 
+-- T196 permits only one preparation in a physical transaction, even when
+-- the selected flows and verification operations are independent.
+create procedure pg_temp.pending_logout_verification(fixture_name text)
+language plpgsql as $
+declare
+  f signing_pending_logout_fixture.targets;
+  prepared jsonb;
+begin
+  select * into strict f from signing_pending_logout_fixture.targets as t where t.name = fixture_name;
+  prepared := pg_temp.verification_prepare(f.args, f.hint, f.claim);
+  if fixture_name = 'retry' then
+    perform pg_temp.verification_finish_apply(prepared, f.hint, pg_temp.signing_denial_result(prepared, 't215-retry'));
+    update signing_pending_logout_fixture.targets as t set hint = pg_temp.code_entry_read(f.args) where t.name = fixture_name;
+  else
+    perform pg_temp.verification_finish_apply(prepared, f.hint, pg_temp.verification_equal_result(prepared, 't215-verified'));
+  end if;
+end;
+$;
+
+begin;
+call pg_temp.pending_logout_verification('retry');
+commit;
+
+begin;
+call pg_temp.pending_logout_verification('verified');
+commit;
+
 begin;
 do $pending_logout_prior_evidence$
 declare
   f signing_pending_logout_fixture.targets;
-  prepared jsonb;
   step integer;
   marker record;
 begin
-  for f in select * from signing_pending_logout_fixture.targets where claim is not null order by name loop
-    prepared := pg_temp.verification_prepare(f.args, f.hint, f.claim);
-    if f.name = 'retry' then
-      perform pg_temp.verification_finish_apply(prepared, f.hint, pg_temp.signing_denial_result(prepared, 't215-retry'));
-      update signing_pending_logout_fixture.targets as t set hint = pg_temp.code_entry_read(f.args) where t.name = f.name;
-    else
-      perform pg_temp.verification_finish_apply(prepared, f.hint, pg_temp.verification_equal_result(prepared, 't215-verified'));
-    end if;
-  end loop;
-
   select t.* into strict f from signing_pending_logout_fixture.targets as t where t.name = 'rotated';
   execute pg_temp.code_dispatch_call(f.args) into strict marker;
   perform signing_pending_logout_fixture.assert_result(marker.attempted_at is not null, 'live T174 marker before logout');

@@ -356,12 +356,17 @@ wait "$contender_pid" || fail 'Pending logout did not check the deadline after w
 contender_pid=''
 
 if ! sql pending_logout_final_state >/dev/null 2>&1 <<'SQL'
+begin;
+select signing_pending_logout_fixture.accept(t, gen_random_uuid()) from signing_pending_logout_fixture.targets as t
+where t.name = 'signer-exit';
+commit;
+
 select signing_pending_logout_fixture.assert_result(
   not exists (select 1 from opencharter_private.signing_guest_start_logout_pending)
   and not exists (
     select 1 from signing_pending_logout_fixture.targets as t
     join opencharter_private.signing_guest_starts as s using (company_id, flow_id)
-    where t.name in ('redeem-first', 'exit-first')
+    where t.name in ('redeem-first', 'exit-first', 'signer-exit')
   )
   and exists (
     select 1 from signing_pending_logout_fixture.targets as t
