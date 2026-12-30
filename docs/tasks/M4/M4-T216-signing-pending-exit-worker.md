@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T216-signing-pending-exit-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T120, T155, T166, T173, T184, T190, T205, T208, T215 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #615. Worker failures leave the final broker confirmation check untested.
 
 - changes_requested — Fix 1 assigned at bb8bb46. Exercise well-formed replies without confirmation and with a different exchange’s confirmation. Verify fixed failure and no cookies.
+
+- in_review — PR #615 at c0a13d5. Hosted run 52762917769 passed. Independent review assigned. Check omitted and crossed confirmations at the broker. Worker startup passed on retry.
