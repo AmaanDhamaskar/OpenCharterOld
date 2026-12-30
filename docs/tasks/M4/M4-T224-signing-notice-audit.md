@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T224-signing-notice-audit |
 | Base | milestone/M4 |
 | Depends on | T10, T77, T79, T87, T88, T116, T120, T192, T197, T206, T207, T215, T229 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #628. The positive SQL fixtures do not exercise committed T79 reviews with genuine T229 proofs and independent journal history.
 
 - changes_requested — Fix 1 assigned at d2b24c7. Extend the T199 isolated test harness including directly related private test support in packages/signing/src/. Exercise genuine T79, T231 and T229 together for both committed guest families. No production activation.
+
+- in_review — PR #628 at 91997bf. Hosted run 52845712887 passed. Independent review assigned. Check committed T79 signer and viewer reviews through T231 journal and T229 receipt binding in addition to the original SQL controls.
