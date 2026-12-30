@@ -37,8 +37,8 @@ const retentionRule =
 const sealedCustody =
   "Use a trusted browser and OpenCharter origin. The passphrase, decryption keys and decrypted documents stay in authorized browsers. Only you and the designated administrator's assembler browser can open your private field submissions. Signatures, initials and other completed fields intended to be visible appear on the completed documents and can be seen by authorized document recipients.";
 
-/** Project one notice from independently verified state held by the private service. */
-export function buildGuestNotice(
+/** Prepare the display and its exact private scope from the same checked review. */
+export function readGuestNotice(
   reviewInput: unknown,
   storedReview: unknown,
   historyInput: unknown,
@@ -48,12 +48,12 @@ export function buildGuestNotice(
   try {
     access = lockedAccessSchema.parse(snapshot(lockedAccess));
   } catch {
-    return unavailable;
+    return undefined;
   }
   const { scope, expiresAt, checkedAt } = access;
   // T77 instants are canonical UTC strings with six fractional digits.
   if (checkedAt >= expiresAt) {
-    return unavailable;
+    return undefined;
   }
 
   const { stage, review } = readVerifiedRecipientProgress(
@@ -62,7 +62,7 @@ export function buildGuestNotice(
     historyInput,
   );
   if (!review || !stage.success || expiresAt !== review.expiresAt) {
-    return unavailable;
+    return undefined;
   }
   const { context, assignments, documents, grantReview } = review.assignment;
   if (
@@ -70,13 +70,13 @@ export function buildGuestNotice(
     scope.envelopeId !== context.envelopeId ||
     scope.reviewRevisionId !== context.reviewRevisionId
   ) {
-    return unavailable;
+    return undefined;
   }
   const recipient = assignments.find(
     ({ assignmentId }) => assignmentId === scope.assignmentId,
   );
   if (!recipient) {
-    return unavailable;
+    return undefined;
   }
   const signing = context.purpose === "signing";
   if (
@@ -89,7 +89,7 @@ export function buildGuestNotice(
         recipient.role !== "viewer" ||
         stage.stage !== "viewer-only"
   ) {
-    return unavailable;
+    return undefined;
   }
 
   const grants = new Map(
@@ -98,33 +98,41 @@ export function buildGuestNotice(
       .map(({ documentId, access }) => [documentId, access]),
   );
   const permissions = [];
+  const assignedDocuments = [];
   // The verified assignment projection orders documents by reviewed slot.
-  for (const { documentId } of documents) {
+  for (const { documentId, documentVersionId } of documents) {
     const access = grants.get(documentId);
     if (access) {
+      assignedDocuments.push({ documentId, documentVersionId, access });
       permissions.push(
         Object.freeze({ label: `Document ${permissions.length + 1}`, access }),
       );
     }
   }
+  const privateScope = {
+    scope,
+    checkedAt,
+    commitment: review.commitment.toString("hex"),
+    assignedDocuments,
+  };
   const common = {
     expiresAt,
     accessNotice,
     documents: Object.freeze(permissions),
   };
   if (!signing) {
-    return Object.freeze({
-      success: true,
+    return {
+      ...privateScope,
       notice: Object.freeze({
         ...common,
         purpose: "secure-send",
         mode: "standard",
-      }),
-    } as const);
+      } as const),
+    };
   }
   const { consentVersion, retentionDays } = review;
   if (consentVersion === null || retentionDays === null) {
-    return unavailable;
+    return undefined;
   }
   const signingNotice = {
     ...common,
@@ -149,5 +157,23 @@ export function buildGuestNotice(
           sealedCustody,
         })
       : Object.freeze({ ...signingNotice, mode: "standard" as const });
-  return Object.freeze({ success: true, notice } as const);
+  return { ...privateScope, notice };
+}
+
+/** Project only the display for the initial notice. */
+export function buildGuestNotice(
+  reviewInput: unknown,
+  storedReview: unknown,
+  historyInput: unknown,
+  lockedAccess: unknown,
+) {
+  const result = readGuestNotice(
+    reviewInput,
+    storedReview,
+    historyInput,
+    lockedAccess,
+  );
+  return result
+    ? Object.freeze({ success: true, notice: result.notice } as const)
+    : unavailable;
 }

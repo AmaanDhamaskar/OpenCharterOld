@@ -78,6 +78,7 @@ export const sessionRequest = closed({
   proof: z.string().length(47),
 });
 
+export type SessionRequest = z.output<typeof sessionRequest>;
 export type Slot = z.output<typeof slot>;
 export type Session = z.output<typeof session>;
 export type Active = z.output<typeof active>;
