@@ -440,8 +440,11 @@ immutable PDFs. For both roles it independently attests the artifact, slot,
 page object, physical box, raster dimensions, settings and current runtime.
 It hands off two distinct fixed ArrayBuffers of the exact required length.
 Settle outstanding requests when the private signal aborts and clear
-untransferred output. One page pair can be outstanding. The checker takes
-exclusive custody of accepted buffers and clears them as each page settles.
+untransferred output. One page pair can be outstanding. The checker captures
+each response descriptor once and uses the same values to validate the
+response, take exclusive custody of its buffers and clear them. It clears
+bounded buffers captured from a rejected response and clears accepted buffers
+as each page settles.
 
 The full unmarked render must remain opaque, with white across every
 reviewed field rectangle. Every planned stencil bit requires opaque black

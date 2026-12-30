@@ -382,6 +382,69 @@ describe("private checked preview pixels", () => {
     },
   );
 
+  it("rejects and clears an aliased response snapshot", async () => {
+    const { checked, owner } = await checkedPreview();
+    let handedBackground: Uint8Array | undefined;
+    let listed = false;
+    const getOwnPropertyDescriptor = vi.fn(
+      (target: Observation, key: PropertyKey) => {
+        const descriptor = Reflect.getOwnPropertyDescriptor(target, key);
+        if (listed && key === "markedRgba") {
+          return { ...descriptor, value: target.backgroundRgba };
+        }
+        return descriptor;
+      },
+    );
+    const render = vi.fn(async (request: SigningMarkRenderRequest) => {
+      const pair = syntheticPair(request);
+      handedBackground = pair.background;
+      return new Proxy(pair.observation, {
+        ownKeys(target) {
+          listed = true;
+          return Reflect.ownKeys(target);
+        },
+        getOwnPropertyDescriptor,
+      });
+    });
+    const run = options(render);
+    const result = await checkSigningMarkPixels(checked, run);
+    expect(result).toEqual({ success: false, code: "render_mismatch" });
+    expect(render).toHaveBeenCalledOnce();
+    const readKeys = getOwnPropertyDescriptor.mock.calls.map(([, key]) => key);
+    for (const pixelKey of ["backgroundRgba", "markedRgba"]) {
+      expect(readKeys.filter((key) => key === pixelKey)).toHaveLength(1);
+    }
+    assert(handedBackground);
+    expect(handedBackground.byteLength).toBeGreaterThan(0);
+    expect(handedBackground.every((byte) => byte === 0)).toBe(true);
+    expect(readCheckedSigningMarkPixels(result, run.runtime)).toBeUndefined();
+    expect(owner.signal.aborted).toBe(true);
+  });
+
+  it("clears the other buffer when a descriptor throws", async () => {
+    const { checked, owner } = await checkedPreview();
+    let handedMarked: Uint8Array | undefined;
+    const render = vi.fn(async (request: SigningMarkRenderRequest) => {
+      const pair = syntheticPair(request);
+      handedMarked = pair.marked;
+      return new Proxy(pair.observation, {
+        getOwnPropertyDescriptor(target, key) {
+          if (key === "backgroundRgba") throw new Error("Unreadable buffer.");
+          return Reflect.getOwnPropertyDescriptor(target, key);
+        },
+      });
+    });
+    expect(await checkSigningMarkPixels(checked, options(render))).toEqual({
+      success: false,
+      code: "render_mismatch",
+    });
+    expect(render).toHaveBeenCalledOnce();
+    assert(handedMarked);
+    expect(handedMarked.byteLength).toBeGreaterThan(0);
+    expect(handedMarked.every((byte) => byte === 0)).toBe(true);
+    expect(owner.signal.aborted).toBe(true);
+  });
+
   it("rejects a repeated earlier result after a valid first page", async () => {
     const { checked, owner } = await checkedPreview();
     let earlier: Observation | undefined;

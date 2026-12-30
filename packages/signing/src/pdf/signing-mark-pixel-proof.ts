@@ -57,9 +57,47 @@ const resizable = Object.getOwnPropertyDescriptor(
   "resizable",
 )?.get;
 
-function suppliedBuffer(value: unknown, key: string) {
-  if (value === null || typeof value !== "object") return undefined;
-  const buffer: unknown = Object.getOwnPropertyDescriptor(value, key)?.value;
+const renderObservationKeys = [
+  "backgroundRgba",
+  "markedRgba",
+  "request",
+  "backgroundObserved",
+  "markedObserved",
+] as const;
+
+function snapshotRenderObservation(value: object) {
+  let keys: (string | symbol)[] = [];
+  try {
+    if (!Array.isArray(value) && !ArrayBuffer.isView(value)) {
+      keys = Reflect.ownKeys(value);
+    }
+  } catch {
+    // Reject the shape but still collect any supplied buffers for cleanup.
+  }
+  const descriptors = Object.fromEntries(
+    renderObservationKeys.map((key) => {
+      try {
+        return [key, Object.getOwnPropertyDescriptor(value, key)] as const;
+      } catch {
+        // One unreadable descriptor must not prevent capture of the others.
+        return [key, undefined] as const;
+      }
+    }),
+  );
+  const complete =
+    keys.length === renderObservationKeys.length &&
+    renderObservationKeys.every((key) => {
+      const descriptor = descriptors[key];
+      return (
+        keys.includes(key) &&
+        descriptor?.enumerable &&
+        Object.hasOwn(descriptor, "value")
+      );
+    });
+  return { descriptors, complete };
+}
+
+function suppliedBuffer(buffer: unknown) {
   try {
     const length: unknown = bufferLength?.call(buffer);
     if (
@@ -121,15 +159,17 @@ export function takeSigningMarkRender(
   owned: OwnedBytes,
   isLive: () => boolean,
 ) {
+  if (value === null || typeof value !== "object") return undefined;
   let background: PixelBytes | undefined;
   let marked: PixelBytes | undefined;
   try {
-    background = suppliedBuffer(value, "backgroundRgba");
-    marked = suppliedBuffer(value, "markedRgba");
-    const data = recordData(value, 5);
+    const { descriptors, complete } = snapshotRenderObservation(value);
+    background = suppliedBuffer(descriptors.backgroundRgba?.value);
+    marked = suppliedBuffer(descriptors.markedRgba?.value);
     const length = 4 * request.width * request.height;
     if (
-      data.request !== request ||
+      !complete ||
+      descriptors.request?.value !== request ||
       !background ||
       !marked ||
       background.buffer === marked.buffer ||
@@ -137,8 +177,16 @@ export function takeSigningMarkRender(
       marked.byteLength !== length ||
       resizable?.call(background.buffer) ||
       resizable?.call(marked.buffer) ||
-      !matchesSurface(data.backgroundObserved, request, request.background) ||
-      !matchesSurface(data.markedObserved, request, request.marked) ||
+      !matchesSurface(
+        descriptors.backgroundObserved?.value,
+        request,
+        request.background,
+      ) ||
+      !matchesSurface(
+        descriptors.markedObserved?.value,
+        request,
+        request.marked,
+      ) ||
       !isLive()
     ) {
       return undefined;
