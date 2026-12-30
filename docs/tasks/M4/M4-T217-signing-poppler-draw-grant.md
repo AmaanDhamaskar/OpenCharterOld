@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 0fe7084. Retire the native context on every terminal path. Exercise a repeated identical delivery and fix the tiny page for T76. Remeasure both native profiles.
 
 - in_review — PR #604 at 1ba12ef. Hosted run 52698500278 passed. Independent review assigned. Recheck native context retirement, unchanged replay denial, the blank fractional edge and independent pins.
+
+- in_review — APPROVE. Round 2 on PR #604. Round 2 approved. A second native consumer rejects the same approval. The tiny fractional crop is blank. Synthetic only.
