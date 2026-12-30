@@ -252,7 +252,7 @@ commit;
 -- T196 permits only one preparation in a physical transaction, even when
 -- the selected flows and verification operations are independent.
 create procedure pg_temp.pending_logout_verification(fixture_name text)
-language plpgsql as $
+language plpgsql as $$
 declare
   f signing_pending_logout_fixture.targets;
   prepared jsonb;
@@ -266,7 +266,7 @@ begin
     perform pg_temp.verification_finish_apply(prepared, f.hint, pg_temp.verification_equal_result(prepared, 't215-verified'));
   end if;
 end;
-$;
+$$;
 
 begin;
 call pg_temp.pending_logout_verification('retry');
