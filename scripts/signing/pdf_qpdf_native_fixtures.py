@@ -223,7 +223,7 @@ def cpp_digest(digest):
     return initializer(f"0x{byte:02x}" for byte in digest)
 
 
-def admitted_frame(control, node, work):
+def admitted_input(control, node, work):
     script = Path(__file__).with_name("pdf-inspector-fixtures.mjs")
     limit = 64 * 1024  # The fixed controls each fit in a few KiB.
     with (work / "admitted-frame").open("w+b") as output:
@@ -238,6 +238,39 @@ def admitted_frame(control, node, work):
     if result.returncode or not 0 < len(frame) < limit:
         raise QualificationFailure("Synthetic admitted frame generation failed.")
     return frame
+
+
+def stage_admitted_set(node, work):
+    wire_set = BytesIO(admitted_input("native-set", node, work))
+    remaining = FrameBudget()
+    controls = []
+    for ordinal in range(2):
+        header = wire_set.read(40)
+        if len(header) != 40:
+            raise QualificationFailure("Synthetic native set expectation missing.")
+        wire_size = int.from_bytes(header[:4], "big")
+        source_size = int.from_bytes(header[4:8], "big")
+        digest = header[8:]
+        wire = wire_set.read(wire_size)
+        if wire_size != len(wire):
+            raise QualificationFailure("Synthetic native set frame missing.")
+        preflight = _read_preflight(
+            BytesIO(wire), expected_ordinal=ordinal, expected_document_count=2, remaining=remaining,
+        )
+        projection = _project_preflight(preflight)
+        if not isinstance(projection, bytes):
+            raise QualificationFailure("Synthetic native set preflight or projection failed.")
+        frame = preflight.frame
+        if source_size != len(frame.source) or digest != frame.source_digest:
+            raise QualificationFailure("Synthetic native set expectation disagreed with admission.")
+        controls.append(decoded_fixture(f"set_slot_{ordinal}", frame, projection, wire, preflight, remaining))
+        controls.append(
+            f"NativeSetSlot const set_expected_{ordinal}{{{ordinal}, {source_size}, {cpp_digest(digest)}}};",
+        )
+        remaining = frame.remaining
+    if wire_set.read(1):
+        raise QualificationFailure("Synthetic native set contains extra data.")
+    return controls
 
 
 def decoded_fixture(name, frame, projection, wire, preflight, entering):
@@ -394,7 +427,7 @@ def stage_admitted_frames(destination, node, work):
     remaining = FrameBudget()
     controls = []
     for ordinal in range(2):
-        wire = admitted_frame(ordinal, node, work)
+        wire = admitted_input(ordinal, node, work)
         preflight = _read_preflight(
             BytesIO(wire), expected_ordinal=ordinal, expected_document_count=2, remaining=remaining,
         )
@@ -417,6 +450,7 @@ def stage_admitted_frames(destination, node, work):
         else:
             controls.append(crossed_frame_claims(wire, frame, remaining))
         remaining = frame.remaining
+    controls.extend(stage_admitted_set(node, work))
     destination.write_text("\n".join(controls), encoding="ascii")
 
 

@@ -749,6 +749,65 @@ runtime dependency or setting.
 [Qpdf CLI checks](https://github.com/qpdf/qpdf/blob/v12.4.4/libqpdf/QPDFJob.cc#L736-L807) ·
 [Pikepdf syntax checks](https://github.com/pikepdf/pikepdf/blob/v10.19.0/src/pikepdf/_methods.py#L389-L435)
 
+### Complete native document set
+
+[T200](tasks/M4/M4-T200-signing-qpdf-set.md) takes a trusted, immutable
+descriptor inside the synthetic T138 sandbox. The descriptor contains an
+opaque 32-byte job identifier, a document count from 1 through 8, one
+entry per active slot and an absolute monotonic deadline. A slot contains
+its zero-based ordinal, exact source byte length and 32-byte SHA-256.
+The descriptor can narrow the existing set limits. The active ordinals
+must match the descriptor order and all lengths must fit the per-source
+and aggregate source limits. The producer supplies the descriptor
+independently of the T94 frame and T149 projection.
+
+The private coordinator pulls one pair of immutable views at a time.
+T164 binds the exact source and projection to the descriptor. T165 checks
+original pages, T169 checks resources, T178 measures unique stream
+payloads, and T170 and T171 check ordered contents and syntax. The
+T164–T171 frame balances carry forward together, including native
+resource and stream work, separators, syntax callbacks, syntax operators
+and syntax work. The separate T149 balances carry forward for source
+bytes, projection bytes, objects, streams, raw bytes and value work.
+These start at the existing 32 MiB, 36 MiB, 30,000, 4,096, 16 MiB and
+200,000 set ceilings respectively. Syntax consumes the native slot owner
+before the coordinator advances either balance or pulls again. No native
+handles, bytes or measurements leave the coordinator.
+
+The job is single-use and admits one synchronous reader. It checks
+cancellation and the monotonic deadline before and after reads and at the
+existing native checkpoints. An observed cancellation or deadline expiry
+stops the job permanently. The reader must honor the checkpoint while
+waiting, release the previous record before acquiring the next and
+report an exact end of both inputs. The sandbox limits synchronous
+library calls and the complete process. A denial discards provisional
+balances and consumes the job. After the final expected slot, a further
+read must report end with empty views. The only successful value is the
+original private job identifier. Binding its uniqueness and lifetime to
+a trusted caller is required for deployment.
+
+Both native lanes exercise a single genuine T61 admission and T94
+handoff over two ordered documents. T139 and T149 generate a separate
+projection for each. The second source contains a shadowed image and
+detached nulls with representable overridden geometry. The hosted
+T75 controls compare the same two source slots individually. They
+exercise the same page, resource and stream evidence, including exact
+inherited crop and rotation, repeated contents and shadowed resources.
+The native set controls cover reordered, skipped, replayed and extra
+slots, changed source and projection, late failures, cumulative budget
+exhaustion, cancellation and exact end. The existing T165 refusal of
+unrepresentable overridden geometry and T171 warning controls still
+apply. Full warning equivalence, including pikepdf's writer traversal and
+dependency fallback, remains open.
+
+Deployment requires a trusted source-version descriptor and job identity,
+bounded authenticated transport with cancellable reads and exact end,
+a verified process lifecycle and the independent T114 renderer check.
+T82 still denies the affected lock for staging. The coordinator and
+synthetic controls carry AGPL-3.0-or-later and use the existing qpdf,
+zlib and qualification toolchains. There are no new runtime settings or
+dependencies.
+
 ### Official qpdf release record
 
 [T182](tasks/M4/M4-T182-signing-qpdf-release-record.md) applies the T100

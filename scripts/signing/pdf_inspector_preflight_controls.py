@@ -158,20 +158,21 @@ def _dict(*entries):
     return b"\x0a" + _u32(len(entries)) + b"".join(_u32(len(key)) + key + value for key, value in entries)
 
 
-def _expected_projection(source, extra_objects=(), optional_trailer=()):
+def _expected_projection(source, extra_objects=(), optional_trailer=(), *, bounded_boxes=False):
     """Independently specify every projected byte of the shadowed fixture."""
+    box = _array(*(_blob(3, octets) for octets in (b"0", b"0", b"20", b"20")))
+    media = box if bounded_boxes else _array(*(_blob(3, b) for b in (b"40000", b"0", b"0", b"20")))
+    crop = box if bounded_boxes else _array(_blob(3, b"0"), _blob(3, b"0"), _blob(4, b"20.0000001"), _blob(3, b"20"))
     values = (
         _dict((b"Type", _blob(5, b"Catalog")), (b"Pages", _ref(2))),
         _dict(
             (b"Type", _blob(5, b"Pages")), (b"Count", _blob(3, b"1")), (b"Kids", _array(_ref(3))),
-            (b"MediaBox", _array(*(_blob(3, b) for b in (b"40000", b"0", b"0", b"20")))),
-            (b"CropBox", _array(*(_blob(3, b"0"), _blob(3, b"0"), _blob(4, b"20.0000001"), _blob(3, b"20")))),
+            (b"MediaBox", media), (b"CropBox", crop),
             (b"Resources", _dict((b"XObject", _dict((b"Hidden", _ref(4)))))),
         ),
         _dict(
             (b"Type", _blob(5, b"Page")), (b"Parent", _ref(2)),
-            (b"MediaBox", _array(*(_blob(3, b) for b in (b"0", b"0", b"20", b"20")))),
-            (b"CropBox", _array(*(_blob(3, b) for b in (b"0", b"0", b"20", b"20")))),
+            (b"MediaBox", box), (b"CropBox", box),
             (b"Resources", _dict()),
         ),
         _dict(
@@ -255,7 +256,9 @@ def _check_projection(wire, result, control, read):
         (b"[(B) <0d e>]", _array(_blob(6, b"B"), _blob(7, b"\x0d\xe0"))),
     ):
         modified = source.replace(b"/Root 1 0 R >>", b"/Root 1 0 R /Info 3 0 R /ID " + ids + b" >>", 1)
-        expected = _expected_projection(modified, extra, ((b"Info", _ref(3)), (b"ID", decoded_ids)))
+        expected = _expected_projection(
+            modified, extra, ((b"Info", _ref(3)), (b"ID", decoded_ids)), bounded_boxes=True,
+        )
         candidate = read(BytesIO(bind_source(wire, modified)))
         _require(projection._project_preflight(candidate) == expected)
 

@@ -604,7 +604,7 @@ def stage_runtime(work, architecture, libraries, headers, node):
         SOURCE / "pdf_qpdf_native_frame_tests.cc", ADAPTER / "pdf_qpdf_native_frame.cc",
         ADAPTER / "pdf_qpdf_native_pages.cc", ADAPTER / "pdf_qpdf_native_resources.cc",
         ADAPTER / "pdf_qpdf_native_payloads.cc", ADAPTER / "pdf_qpdf_native_contents.cc",
-        ADAPTER / "pdf_qpdf_native_syntax.cc",
+        ADAPTER / "pdf_qpdf_native_syntax.cc", ADAPTER / "pdf_qpdf_native_set.cc",
     ):
         deps = work / (source.stem + ".d")
         obj = work / (source.stem + ".o")
@@ -689,7 +689,8 @@ def docker_check(sandbox, role, expected, *, control=None, mount=None, library_p
                 rb"ordered content limits|ordered content denial controls|"
                 rb"ordered content raw payload replacement controls|ordered content raw callback bound|"
                 rb"native syntax differential|native syntax ordered budget|native syntax callback controls|"
-                rb"unexpected error)\)\.\n", output,
+                rb"native set admitted agreement|native set input denial|native set aggregate budget|"
+                rb"native set cancellation|unexpected error)\)\.\n", output,
         ):
             raise QualificationFailure(output.decode("ascii").strip())
         raise QualificationFailure(failure)
@@ -709,6 +710,7 @@ def exercise(work, runtime, executable):
         b"Native unique stream payload and ordered set budget controls passed.\n"
         b"Native original content occurrences and joined byte bounds passed.\n"
         b"Native bounded page syntax qualification controls passed.\n"
+        b"Native complete ordered set qualification controls passed.\n"
     )
     with disposable_sandbox(work, archive) as sandbox:
         docker_check(sandbox, "API", (0, success))

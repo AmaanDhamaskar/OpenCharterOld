@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Blob, Buffer } from "node:buffer";
+import { createHash } from "node:crypto";
 import process from "node:process";
 import { inspectorControlSet } from "../../packages/signing/src/pdf/inspector-handoff-fixtures.ts";
 import { createPdfInspectorHandoff } from "../../packages/signing/src/pdf/inspector-handoff.ts";
@@ -74,12 +75,19 @@ function resourceControl(index) {
       ? shadowedSource(Array(8).fill(`/Font ${fontMap}`), [font])
       : shadowedSource(Array(8).fill("/Font 5 0 R"), [fontMap]);
   }
-  return shadowedSource([""], index === "5" ? ["null", detachedArray] : []);
+  if (index === "5") {
+    const box = "[0 0 20 20]";
+    return shadowedSource([""], ["null", detachedArray], box, box);
+  }
+  return shadowedSource([""]);
 }
 
 try {
   const [index = "0", ...extra] = process.argv.slice(2);
-  if (extra.length !== 0 || !["0", "1", "2", "3", "4", "5"].includes(index)) {
+  if (
+    extra.length !== 0 ||
+    !["0", "1", "2", "3", "4", "5", "native-set"].includes(index)
+  ) {
     throw new Error("invalid_fixture_index");
   }
   const { projection, review, sources } = inspectorControlSet();
@@ -116,18 +124,38 @@ try {
     }
   }
   if (ordinal === 1) {
-    setSecondSource(resourceControl(index));
+    setSecondSource(resourceControl(index === "native-set" ? "5" : index));
   }
   const admission = await admitPdfSourceSet(projection, review, sources);
   if (!admission.success) {
     throw new Error("invalid_positive_control");
   }
   const handoff = createPdfInspectorHandoff(admission, projection, review);
-  if (ordinal === 1) {
-    await handoff.nextFrame(0);
+  if (index === "native-set") {
+    for (const [slot, { snapshot }] of sources.entries()) {
+      // Record the trusted source expectation independently of the T94 frame.
+      const digest = createHash("sha256")
+        .update(Buffer.from(await snapshot.arrayBuffer()))
+        .digest();
+      const frame = await handoff.nextFrame(slot);
+      const header = Buffer.alloc(40);
+      header.writeUInt32BE(frame.byteLength);
+      header.writeUInt32BE(snapshot.size, 4);
+      digest.copy(header, 8);
+      process.stdout.write(header);
+      await new Promise((resolve, reject) => {
+        process.stdout.write(frame, (error) =>
+          error ? reject(error) : resolve(),
+        );
+      });
+    }
+  } else {
+    if (ordinal === 1) {
+      await handoff.nextFrame(0);
+    }
+    const frame = await handoff.nextFrame(ordinal);
+    process.stdout.write(frame);
   }
-  const frame = await handoff.nextFrame(ordinal);
-  process.stdout.write(frame);
 } catch {
   process.stderr.write("pdf_inspector_fixture_unavailable\n");
   process.exitCode = 1;
