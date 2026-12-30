@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T206-signing-session-lock |
 | Base | milestone/M4 |
 | Depends on | T36, T87, T88, T112, T120, T141, T189, T192, T197, T198 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #606. T195 can invalidate the pending admission after successful verification. The T36 session has an independent lifetime.
 
 - changes_requested — Fix 1 assigned at 8ff7b07. Commit the actual historical retirement before lookup. Preserve exact committed binding and all current revocation checks. Update fixture projections where needed.
+
+- in_review — PR #606 at 3e16aa4. Hosted run 52707730402 passed. Independent review assigned. Recheck the independent T36 lifetime after a committed T195 retirement.
