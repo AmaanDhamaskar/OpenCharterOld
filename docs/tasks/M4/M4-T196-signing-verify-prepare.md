@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T196-signing-verify-prepare |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T112, T163, T183, T184, T194, T195 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #593 at fcde14f. Hosted run 52647181672 passed. Independent review assigned. Verify tenant scoping and exact session ceilings under both deadline orderings.
 
 - in_review — APPROVE. Round 2 on PR #593. Round 2 approved. Transaction uniqueness and independent authority deadlines verified. T198 supplies finish.
+
+- done — PR #593 squash-merged at ba55056. Round 2 approved. Transaction uniqueness and independent authority deadlines verified. T198 supplies finish.
