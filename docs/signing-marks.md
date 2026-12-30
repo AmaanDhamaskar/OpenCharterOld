@@ -460,7 +460,8 @@ Supply the outer monotonic deadline and the remaining page, cumulative
 raster pixel and working-byte budgets after prior work and other live
 allocations. The checker caps the slot pass at 20 seconds, charges both
 surfaces to the pixel budget and preflights owned stencils, surfaces,
-comparison scratch, footprints and digest input copies. Count renderer
+comparison scratch, footprints and all native digest input copies for the
+slot. Digest input lifetimes can overlap across continuations. Count renderer
 scratch, pending input copies and any later display bitmap separately in the
 same job's remaining allowances. Revoke the original owner before edits,
 authority changes or cancellation. Expiry or disagreement clears partial
@@ -610,8 +611,9 @@ the full authorized set and charges two surfaces per page, one decoded RGB
 background and one rendered background. The exact slot pixel check charges
 two additional surfaces per page. The preflight reserves the two reopened
 background copies used for comparison, the clearance scratch, the staged
-drawing, the candidate buffers and digest scratch, then the paired rasters
-and pixel-check scratch. Count other retained artifacts, renderer allocations
+drawing, the candidate buffers and digest scratch, then the paired rasters,
+pixel-check scratch and every native page and footprint digest input. Count
+other retained artifacts, renderer allocations
 and input copies against the same outer job before passing its residual
 working allowance.
 

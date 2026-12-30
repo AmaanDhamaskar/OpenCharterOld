@@ -228,7 +228,7 @@ export async function checkStandardSigningCandidate(
     if (!drawing.success) return drawing;
     owner = current;
 
-    let release: (() => void) | undefined;
+    const result = Object.freeze({ success: true as const });
     // Slice very distant deadlines to the range of a platform timer.
     const timeout = Math.min(
       2_147_483_647,
@@ -241,7 +241,7 @@ export async function checkStandardSigningCandidate(
         clearTimeout(timer);
         clearReader();
         retirementSignal.removeEventListener("abort", revoke);
-        release?.();
+        checkedCandidates.delete(result);
       },
       { once: true },
     );
@@ -476,8 +476,6 @@ export async function checkStandardSigningCandidate(
     if (!pixels.success) return pixels;
     requireCurrent();
 
-    const result = Object.freeze({ success: true as const });
-    release = () => checkedCandidates.delete(result);
     checkedCandidates.set(result, (runtime) => {
       try {
         requireCurrent();

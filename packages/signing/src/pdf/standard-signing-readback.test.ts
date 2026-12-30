@@ -4,8 +4,17 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { pdfProcessingLimits } from "./limits.ts";
+import { PDF_SEAL_TOKEN_LENGTH } from "./seal-reservation.ts";
 import type { SigningMarkRenderRequest } from "./signing-mark-pixel-proof.ts";
-import { id, masks, writer } from "./signing-mark-preview.fixture.ts";
+import { readbackChunkBytes } from "./signing-mark-readback-profile.ts";
+import {
+  expectedOtherDocument,
+  expectedPageOne,
+  expectedPageTwo,
+  id,
+  masks,
+  writer,
+} from "./signing-mark-preview.fixture.ts";
 import * as candidates from "./standard-signing-candidate.ts";
 import { standardDrawingFixture } from "./standard-signing-mark-drawing.fixture.ts";
 import {
@@ -140,9 +149,9 @@ function observe(
   };
 }
 
-async function prepare(
-  { slot = 1, emptyPage = false }: { slot?: number; emptyPage?: boolean } = {},
-) {
+type Selection = { slot?: number; emptyPage?: boolean };
+
+async function prepare({ slot = 1, emptyPage = false }: Selection = {}) {
   const fixture = await standardDrawingFixture({
     routing: "serial",
     reverse: true,
@@ -323,8 +332,8 @@ describe("private standard candidate readback", () => {
         expect(clearance).not.toHaveBeenCalled();
         expect(render).not.toHaveBeenCalled();
         expect(
-      readCheckedStandardSigningCandidate(result, options.runtime),
-    ).toBeUndefined();
+          readCheckedStandardSigningCandidate(result, runtime),
+        ).toBeUndefined();
       } finally {
         independent.owner.revoke();
       }
@@ -461,6 +470,72 @@ describe("private standard candidate readback", () => {
     expect(
       readCheckedStandardSigningCandidate(result, options.runtime),
     ).toBeUndefined();
+  });
+
+  it("charges all mask bytes and overlapping native digest inputs", async () => {
+    const measure = await standardDrawingFixture();
+    const { handoff } = await write(measure);
+    const artifact = handoff.read();
+    assert(artifact);
+    const backgrounds = measure.fresh.documents.reduce(
+      (sum, { pdf }) => sum + pdf.size,
+      0,
+    );
+    const structuralBytes =
+      6 * artifact.pdf.size +
+      artifact.originalBackground.size +
+      backgrounds +
+      5 * PDF_SEAL_TOKEN_LENGTH +
+      2 * readbackChunkBytes;
+    const operations =
+      expectedPageOne +
+      expectedPageTwo +
+      expectedOtherDocument +
+      "q\n23.5009765625 284.5009765625 24.498046875 15.9990234375 re W n\n" +
+      "0 g\n6 0 0 12 25.5 286.500001 cm\n/M1 Do\nQ\n";
+    const stencils = [...firstPage, ...secondPage, ...otherSlot].reduce(
+      (sum, [, , , , mask]) => sum + Buffer.byteLength(mask, "base64"),
+      0,
+    );
+    const digestFootprints = [...firstPage, ...secondPage].reduce(
+      (sum, [, , , width]) => sum + 4 * width * 24,
+      0,
+    );
+    const exact =
+      structuralBytes +
+      2 * operations.length +
+      stencils +
+      8 * slotPixels +
+      digestFootprints +
+      3 * (4 * 801 * 610);
+
+    for (const deficit of [1, 0]) {
+      const { handoff, independent, options } = await prepare();
+      const render = vi.fn(
+        async (request: SigningMarkRenderRequest) =>
+          observe(request).observation,
+      );
+      try {
+        const result = await checkStandardSigningCandidate(
+          handoff,
+          independent.input,
+          {
+            ...options,
+            budget: { ...budget, remainingWorkingBytes: exact - deficit },
+            render,
+          },
+        );
+        if (deficit) {
+          expect(result).toEqual({ success: false, code: "processing_limit" });
+          expect(render).not.toHaveBeenCalled();
+        } else {
+          expect(result.success).toBe(true);
+          expect(render).toHaveBeenCalledTimes(2);
+        }
+      } finally {
+        independent.owner.revoke();
+      }
+    }
   });
 
   it.each(["pixels", "pages", "objects", "working bytes"] as const)(

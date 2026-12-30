@@ -108,27 +108,30 @@ function fitsBuffers(
   slot: number,
 ) {
   let maskBytes = 0;
+  let digestInputs = pages.reduce((total, { pixels }) => total + 8 * pixels, 0);
   const largestFootprint = pages.map(() => 0);
   for (const mark of marks) {
     maskBytes += mark.rowBytes * mark.height;
     if (mark.documentIndex === slot - 1) {
       const index = mark.page - 1;
-      largestFootprint[index] = Math.max(
-        largestFootprint[index],
-        4 * mark.width * mark.height,
-      );
+      const footprint = 4 * mark.width * mark.height;
+      digestInputs += footprint;
+      largestFootprint[index] = Math.max(largestFootprint[index], footprint);
     }
   }
   return pages.every(({ pixels }, index) => {
     const rgba = 4 * pixels;
-    // Two owned surfaces plus the peak of comparison scratch, transfer,
-    // a Web Crypto input copy, or the footprint and its input copy.
+    // Native digest input lifetimes can overlap after promise continuations.
+    // Reserve both full-surface inputs for every page and all mark inputs.
+    // Only one pair and one footprint can be owned at a time in JavaScript.
     const scratch = Math.max(
       Math.ceil(pixels / 8),
       rgba,
-      2 * largestFootprint[index],
+      largestFootprint[index],
     );
-    return maskBytes + 2 * rgba + scratch <= remainingWorkingBytes;
+    return (
+      maskBytes + digestInputs + 2 * rgba + scratch <= remainingWorkingBytes
+    );
   });
 }
 

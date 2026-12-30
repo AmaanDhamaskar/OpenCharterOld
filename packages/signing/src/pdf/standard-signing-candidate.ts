@@ -49,14 +49,13 @@ type Candidate = Awaited<ReturnType<typeof freezePdfBlankCandidate>> &
     retirementSignal: AbortSignal;
   }>;
 
-const candidates = new WeakMap<
-  object,
-  () => Readonly<{
-    artifact: Candidate;
-    sourceSignal: AbortSignal;
-    approval: string;
-  }> | undefined
->();
+type OwnedCandidate = Readonly<{
+  artifact: Candidate;
+  sourceSignal: AbortSignal;
+  approval: string;
+}>;
+
+const candidates = new WeakMap<object, () => OwnedCandidate | undefined>();
 
 /** Consume only a genuine, live T219 handoff, including its private source binding. */
 export function readStandardSigningCandidateForReadback(handoff: object) {
