@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind fresh proofs to T222 grants and T189 verified state. Retain the T120 separation of commands and the original deadlines.
 
 - in_review — PR #624 at 9686dfa. Hosted run 52809255025 passed. Independent review assigned. Check fresh proof separation, exact private scope, one-time handoff and recipient-specific permissions.
+
+- in_review — APPROVE. Round 1 on PR #624. Round 1 approved. One private response carries the separate reviewed preview, download and consent proofs. Subsequent operations require independent authorization.

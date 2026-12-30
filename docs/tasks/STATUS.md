@@ -706,7 +706,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T226](M4/M4-T226-worker-startup-test.md) | Make worker startup checks reliable under CI load | done | `task/M4-T226-worker-startup-test` | 1 | PR #619 squash-merged at 5783531. Round 1 approved. All 22 real worker startup tests passed using bounded waits for observed events. |
 | [M4-T227](M4/M4-T227-signing-notice-ui.md) | Show the committed access notice in the initiating guest document | todo | `task/M4-T227-signing-notice-ui` | 0 | Keep the fresh T229 bundle private to the initiating guest document. |
 | [M4-T228](M4/M4-T228-signing-inspector-input.md) | Feed the native inspector from the independent preflight on bounded private pipes | todo | `task/M4-T228-signing-inspector-input` | 0 | Connect the two independent synthetic inspector processes before integrating with the renderer. |
-| [M4-T229](M4/M4-T229-signing-notice-proofs.md) | Bind document and consent requests to the exact verified notice | in_review | `task/M4-T229-signing-notice-proofs` | 0 | PR #624 at 9686dfa. Hosted run 52809255025 passed. Independent review assigned. Check fresh proof separation, exact private scope, one-time handoff and recipient-specific permissions. |
+| [M4-T229](M4/M4-T229-signing-notice-proofs.md) | Bind document and consent requests to the exact verified notice | in_review | `task/M4-T229-signing-notice-proofs` | 1 | APPROVE. Round 1 on PR #624. Round 1 approved. One private response carries the separate reviewed preview, download and consent proofs. Subsequent operations require independent authorization. |
 
 ## Local verification environment
 
