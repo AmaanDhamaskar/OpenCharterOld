@@ -333,14 +333,9 @@ are host-only. Every unconfirmed path has the same fixed HTTP 400 with no cookie
 fields. The replies use private no-store, no-referrer and the restrictive
 verification response headers.
 
-This wiring uses a synthetic adapter. Before deployment, run the qualified
-driver with the real T206/T207 pair and T87 diagnostics and role checks.
-Qualify both families on isolated PostgreSQL, including independent sessions in
-the same company, lock waits, authority changes, rollback and loss of idle
-readiness or of the original reply. Run the HTTPS logout journey in both hosting
-profiles and verify exact cookie expiry, parallel tab isolation and the generic
-local exit. The worker uses the existing T13 and T189 key settings under
-AGPL-3.0-or-later and adds no dependency or environment variable.
+The worker uses the existing T13 and T189 key settings under AGPL-3.0-or-later.
+See the [isolated logout qualification](#isolated-logout-qualification) for
+the cases covered by the fixture and the remaining deployment checks.
 
 ### Confirmed pending logout
 
@@ -370,14 +365,44 @@ lost commit confirmation deliver the fixed HTTP 400 without cookie fields.
 T205 clears the initiating tab and presents the same local exit after a lost
 response.
 
-The adapter is synthetic. Before activation, qualify both families on the real
-T215 pairs through the checked T113 driver with T87 diagnostics, workload role
-checks and consistent trusted clocks. Exercise independent same-company sessions,
-assignment changes while waiting, proof rotation, expiry, rollback and disconnect
-before and after commit. Check the mail fence, exact cookie expiry and local exit
-after a dropped reply in both HTTPS hosting profiles. This wiring uses the
-existing T155 settings under AGPL-3.0-or-later. It adds no dependency or
-environment variable.
+This wiring uses the existing T155 settings under AGPL-3.0-or-later.
+
+### Isolated logout qualification
+
+The T199 invitation suite exercises both signer and viewer with real disposable
+PostgreSQL and the checked browser request gate, broker responses and workers.
+It proves original-exchange revocation for the unassigned start, the current
+rotated code proof and a verified session issued after retry. A separate
+observer reads committed state before and after logout. A second verified flow
+in the same company can still present its own cookie and proofs to T206 and
+T189 after the first flow ends. A rollback-only dispatch probe succeeds before
+the pending challenge is revoked. The dispatch attempt is fenced after
+revocation while the earlier dispatch, verification receipts, journal, attempts
+and charges remain intact.
+
+A known rollback and a commit with suppressed acknowledgement both produce the
+same unavailable response without cookie changes. The fixture also checks
+crossed or superseded proofs and fresh and original replays. The intercepted
+HTTPS shell tests exercise the generic local exit after a lost verified logout
+reply while another verified tab remains usable.
+
+Run the database fixture with
+`bash scripts/db/agent_run_authority_race.sh --signing-invitation-claims` and
+the intercepted shell with `pnpm exec playwright test signing-guest-shell.spec.ts`.
+The database fixture uses the pinned network-free container, a Unix socket and
+bounded `psql` pipes under the disposable owner role. It discards SQL diagnostics
+and releases only fixed failures, source locations and SQLSTATE. Its ordered
+commit marker stands in for protocol readiness in this fixture. Its temporary
+keys and guest material are synthetic, and it sends no mail. The tests add no
+dependency, configuration variable or licence.
+
+Before enabling the lane, qualify the least-privilege workload roles, audited
+T87 diagnostics, trusted clocks and the T113 driver on the deployed direct
+primary. Exercise authority changes during lock waits, disconnects before and
+after commit and loss of protocol idle readiness. The two production HTTPS
+profiles still need full browser, database and mailbox journeys including
+cookie expiry, tab isolation, local exit after response loss and dispatch
+fencing.
 
 ## Authority, issuance and replay
 
