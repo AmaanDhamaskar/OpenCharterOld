@@ -313,3 +313,61 @@ discards its private state.
 This migration adds no dependencies or runtime configuration. The existing
 T120 and T189 keys, T87 diagnostics and T88 and T113 qualification still
 apply. The repository's AGPL-3.0-or-later licence applies.
+
+## Commit the guest notice receipt
+
+[Migration 05730](../supabase/migrations/20261201005730_signing_guest_notice_audit.sql)
+adds the private invoker pair `prepare_verified_signing_guest_notice` and
+`finish_verified_signing_guest_notice`. Use the original T192 open-notice
+request and the authenticated T113 Read Committed connection. Supply the
+T206 selectors, the current workload deadline, the original exclusive
+response deadline in epoch milliseconds and a fresh worker UUIDv4 for the
+T229 notice operation. Keep the T206 company, grant, envelope, review and
+session locks through commit. The envelope lock also holds the T10
+checkpoint. Preparation returns the locked proof inputs, a bounded
+`noticeScope` snapshot and a `proofCheck` for that physical transaction.
+Use the full UTC database time in `proofCheck.checkedAt` for the T222
+access input. Keep every presented credential, proof and notice in worker
+memory.
+
+Independently authenticate the original T13 and T189 inputs. Verify the
+complete T79 review against the independently loaded T04 row, including the
+review GUID and number, commitment, exact expiry, policy versions and
+assigned documents and permissions. Independently verify the complete
+committed journal through `noticeScope.journal` and join the scoped
+signature and consent evidence at that exact head and count for T116.
+Require the eligible individual signer or viewer-only stage for the same
+assignment and approved scope. The worker constructs the positive verdict
+from both verified results. Echo `proofCheck` with `verified: true`, a
+`review` projection matching `noticeScope` without its journal, and a
+`progress` projection carrying that independently checked `scope`, exact
+`journal`, `stage` and `eligible: true`. Attach only the exact holder's
+`verifiers` produced by T229 on that operation. The database validates
+agreement and permitted verifier positions. The authenticated worker checks
+the proof and verifies the keyed binding with the T229 helper.
+
+Finish rechecks the same session, live authority, review, policy references,
+ordered grants and journal after any waits. The retired T184 overlay
+prevents a preparation from committing unfinished. A rejected operation
+requires rollback. The immutable receipt has one row per session, flow and
+tenant-qualified notice operation. It records a fresh database time before
+the review, live authority, session and response deadlines. It adds no
+document access events. SQL returns only the tentative
+`{"status":"recorded"}` outcome. Keep the T87 protected diagnostic boundary
+and enforce cancellation and the deadlines through commit submission.
+
+Confirm the actual commit tag and idle readiness on the same T113
+connection. Independently load the exact committed audit using the
+original tenant, flow, session, operation, assignment, review, workload,
+backend, transaction and role correlation. Recheck the current private
+authorization and response deadline. Pass only the qualified
+`{ operationId, verifiers }` projection to the original
+[T229 holder](signing-guest-notice.md#next-command-proofs) once. Discard the
+held presentation if commit, correlation or the original exchange fails.
+The newly confirmed response is the only release path. Historical recovery
+can establish audit status. Each document access, consent and signing
+operation requires separate authorization and its own committed effect.
+
+The migration adds no runtime grants, configuration or dependencies. T87,
+T88, T113 and the existing T120 and T189 worker configuration still apply.
+The repository's AGPL-3.0-or-later licence applies.
