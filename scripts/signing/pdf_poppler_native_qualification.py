@@ -140,7 +140,8 @@ COPY --from=build /out/ /
                 rb"\((packages|elf|symbols|compile|loader|closure|inventory|source verification|"
                 rb"extraction|configuration|flags|repeatability|probe headers|core compilation|"
                 rb"compiler input missing|compiler flags rejected|binary64 compiler guard|"
-                rb"compiler resource limit|native linker rejected)\)\.$",
+                rb"compiler resource limit|native linker rejected|missing build prerequisite|"
+                rb"compiler process rejected|missing CLI build target|compiler rejected source)\)\.$",
                 raw,
             )
             if phases:
@@ -158,11 +159,19 @@ COPY --from=build /out/ /
             source = re.search(rb"(?m)^#[0-9]+ [0-9.]+ Poppler compiler rejected source line ([0-9]{1,3})\.$", raw)
             native = re.search(
                 rb"(?m)^#[0-9]+ [0-9.]+ Poppler compiler rejected public source "
-                rb"([A-Za-z_0-9]{1,40}\.cc) line ([0-9]{1,5})\.$", raw,
+                rb"([A-Za-z_0-9]{1,40}\.(?:c|cc|h)) line ([0-9]{1,5})\.$", raw,
             )
             detail = f" Compiler source line {int(source[1])}." if source else ""
             if native:
                 detail = f" Public source {native[1].decode('ascii')} line {int(native[2])}."
+            prerequisite = re.search(
+                rb"(?m)^#[0-9]+ [0-9.]+ Poppler build prerequisite missing: ([A-Za-z0-9_.+-]{1,59})\.$", raw,
+            )
+            if prerequisite:
+                detail += f" Missing build prerequisite {prerequisite[1].decode('ascii')}."
+            started = re.search(rb"(?m)^#[0-9]+ [0-9.]+ Poppler source build commands started: ([0-9]{1,4})\.$", raw)
+            if started:
+                detail += f" Build commands started {int(started[1])}."
             raise QualificationFailure(f"Pinned Poppler build failed ({phase}).{detail}")
     expected = {"runtime", "closure", "probe", "identity"}
     if from_source:

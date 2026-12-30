@@ -84,7 +84,14 @@ PINS
   phase='core compilation'
   if ! cmake --build "$obj" --parallel 4 --verbose --target pdftoppm > "$work/compile.log" 2>&1; then
     diagnostics=$work/compile.log
-    if grep -Eq 'No such file or directory|file not found' "$diagnostics"; then
+    if grep -Eq 'missing and no known rule to make it' "$diagnostics"; then
+      phase='missing build prerequisite'
+      awk -F"'" '/missing and no known rule to make it/ {
+          parts = split($2, path, "/")
+          if (path[parts] ~ /^[A-Za-z0-9_.+-]+$/ && length(path[parts]) < 60)
+            printf "Poppler build prerequisite missing: %s.\n", path[parts]
+        }' "$diagnostics" >&2
+    elif grep -Eq 'No such file or directory|file not found' "$diagnostics"; then
       phase='compiler input missing'
     elif grep -Eq 'unrecognized command.line option|is not supported|not valid for' "$diagnostics"; then
       phase='compiler flags rejected'
@@ -92,15 +99,23 @@ PINS
       phase='binary64 compiler guard'
     elif grep -Eq 'Killed signal|Cannot allocate memory|virtual memory exhausted|No space left on device' "$diagnostics"; then
       phase='compiler resource limit'
+    elif grep -Eq 'ninja: .*posix_spawn|Resource temporarily unavailable|Permission denied' "$diagnostics"; then
+      phase='compiler process rejected'
+    elif grep -Eq 'ninja: .*unknown target' "$diagnostics"; then
+      phase='missing CLI build target'
+    elif grep -Eq '^[^:]+:.*(fatal error:|error:)' "$diagnostics"; then
+      phase='compiler rejected source'
     elif grep -Eq 'undefined reference|cannot find -l' "$diagnostics"; then
       phase='native linker rejected'
     fi
-    awk -F: '$1 ~ /^\/tmp\/poppler\/source\/(poppler|splash|goo|utils)\/[A-Za-z_0-9]+[.]cc$/ &&
+    awk -F: '$1 ~ /^\/tmp\/poppler\/source\/(poppler|splash|goo|utils)\/[A-Za-z_0-9]+[.](h|c|cc)$/ &&
         $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $4 ~ /error/ {
         sub(/^.*\//, "", $1)
         printf "Poppler compiler rejected public source %s line %d.\n", $1, $2
         exit
       }' "$diagnostics" >&2
+    printf 'Poppler source build commands started: %s.\n' \
+      "$(grep -Ec '^\[[0-9]+/[0-9]+\] ' "$diagnostics" || true)" >&2
     false
   fi
   phase=flags
