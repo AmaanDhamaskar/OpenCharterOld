@@ -45,6 +45,7 @@ type Background = NonNullable<
 
 export type SigningMarkReadbackOptions = Readonly<{
   budget: unknown;
+  requireCurrent?: () => void;
   clearance: NonNullable<DrawingOptions["clearance"]>;
 }>;
 
@@ -150,6 +151,7 @@ export async function verifyOwnedSigningMarkPreview(
   }
 
   try {
+    options.requireCurrent?.();
     if (isPdfJobAborted(retirementSignal)) {
       return failure("processing_unavailable");
     }
@@ -248,6 +250,7 @@ export async function verifyOwnedSigningMarkPreview(
     clearDrawing = staged.clear;
 
     function requireActive() {
+      options.requireCurrent?.();
       if (isPdfJobAborted(signal) || isPdfJobAborted(retirementSignal)) {
         throw new ReadbackError("processing_unavailable");
       }

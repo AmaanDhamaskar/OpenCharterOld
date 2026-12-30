@@ -191,12 +191,14 @@ export async function standardDrawingFixture({
   differentFrame = false,
   blankSecondPage = false,
   openRaster = raster,
+  expiresAt,
 }: Readonly<{
   routing?: "serial" | "parallel";
   reverse?: boolean;
   differentFrame?: boolean;
   blankSecondPage?: boolean;
   openRaster?: typeof raster;
+  expiresAt?: string;
 }> = {}) {
   const cancellation = createPdfDrawingCancellation();
   const { signal } = cancellation;
@@ -222,6 +224,7 @@ export async function standardDrawingFixture({
   const { review, normalized: fresh } = request;
   const { identity, reviewInput, slots, frames } =
     await prepareReviewInput(request);
+  if (expiresAt) reviewInput.terms.expiresAt = expiresAt;
   if (differentFrame) {
     frames[0] = encrypt(
       request.reviewScope,
@@ -394,6 +397,9 @@ export async function standardDrawingFixture({
     keyVersion,
     fresh,
     changedGrant,
+    loadPreviewSlot(documentSlot: number) {
+      return { slot: slots[documentSlot - 1], frame: frames[documentSlot - 1], key };
+    },
     openIndependent,
     async independent(secondDirectorValue?: string) {
       const owner = createPdfDrawingCancellation();

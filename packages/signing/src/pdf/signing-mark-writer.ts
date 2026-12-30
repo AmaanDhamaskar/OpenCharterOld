@@ -34,6 +34,15 @@ type Options = Readonly<{
   documentSlot: number;
   budget: unknown;
   clearance?: DrawingOptions["clearance"];
+  requireCurrent?: () => void;
+  reserve?: (usage: Readonly<{
+    bytes: number;
+    pages: number;
+    objects: number;
+    streams: number;
+    streamBytes: number;
+    operators: number;
+  }>) => boolean;
 }>;
 
 type Checked = Extract<
@@ -165,7 +174,8 @@ function bindWriter(
   const { workSignal, retirementSignal } = owner;
   let started = false;
 
-  function requireActive() {
+  function requireActive(requireCurrent?: () => void) {
+    requireCurrent?.();
     if (owner.isRevoked()) {
       throw new SigningMarkWriterError("processing_unavailable");
     }
@@ -189,8 +199,9 @@ function bindWriter(
     };
 
     try {
-      requireActive();
-      const { documentSlot, budget, clearance } = options;
+      const { documentSlot, budget, clearance, requireCurrent, reserve } = options;
+      const guardOwner = () => requireActive(requireCurrent);
+      guardOwner();
       const limits = readMarkWriterBudget(budget);
       if (!limits?.success) return failure("processing_limit");
       const checked = readPdfFieldSetForReview(normalized, review, lane);
@@ -200,7 +211,7 @@ function bindWriter(
         signal,
         lane,
       );
-      requireActive();
+      guardOwner();
       if (!checked || !backgrounds) return failure("review_mismatch");
       if (
         !Number.isSafeInteger(documentSlot) ||
@@ -225,15 +236,17 @@ function bindWriter(
         { clearance },
         (documents, stagedBytes) => {
           sizing = measure(documents.get(documentSlot - 1), stagedBytes);
-          return sizing !== undefined;
+          if (!sizing) return false;
+          const { measured, exactBytes, objects, streams, streamBytes, operators } = sizing;
+          return reserve?.({ bytes: exactBytes, pages: measured.pageCount, objects, streams, streamBytes, operators }) ?? true;
         },
       );
       if (!staged.success) return staged;
-      requireActive();
+      guardOwner();
       if (!sizing) return failure("verification_failed");
 
       const projection = staged.read();
-      requireActive();
+      guardOwner();
       const slot = projection?.documents.find(
         (doc) => doc.documentSlot === documentSlot,
       );
@@ -254,7 +267,7 @@ function bindWriter(
 
       const guard = () => {
         const current = readSigningFieldClearance(binding, lane);
-        requireActive();
+        guardOwner();
         if (current !== true) {
           throw new SigningMarkWriterError("review_mismatch");
         }

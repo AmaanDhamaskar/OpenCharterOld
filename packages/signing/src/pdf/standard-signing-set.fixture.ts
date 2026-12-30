@@ -41,7 +41,7 @@ export function digest(bytes: Uint8Array) {
 
 export function observe(
   request: SigningMarkRenderRequest,
-  { omitSecondDirector = false, emptyPage = false } = {},
+  { omitSecondDirector = false, emptyPage = false, onlySecondDirector = false } = {},
 ) {
   const { width, height } = request;
   const background = new Uint8Array(4 * width * height).fill(255);
@@ -57,6 +57,7 @@ export function observe(
   const marks = [];
   for (const [field, left, top, columns, ink] of vectors) {
     if (field === 31 && omitSecondDirector) continue;
+    if (field !== 31 && onlySecondDirector) continue;
     const mask = Buffer.from(ink, "base64");
     const rowBytes = Math.ceil(columns / 8);
     const footprint = new Uint8Array(4 * columns * 24).fill(255);

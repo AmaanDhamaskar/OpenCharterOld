@@ -476,6 +476,42 @@ current consent, authority and signature confirmation. This change adds no
 dependencies or configuration. The code and tests use AGPL-3.0-or-later and
 retain the existing writer and Spleen notices.
 
+### Private complete standard signer preview
+
+[M4-T238](tasks/M4/M4-T238-signing-standard-preview-set.md) checks the
+entire granted set for one eligible standard signer and one T17 draft.
+The private service supplies the live authenticated session, exact T79
+review and stored commitment, current T231 checkpoint with its full
+journal and T116 history, and a qualified renderer identity. Compare the
+session's assignment, principal and contact version against the checked
+projection. Use that projection's document order and the signer's own
+grants. Every edit replaces the draft identity and revokes the old preview,
+even when the edit restores the original values.
+
+The service must independently confirm every release from a committed
+T88 receipt. Bind the release to the session, assignment, review,
+checkpoint, scope and exact source and ciphertext slot. Authenticate
+and reopen the entire T145 background set for each T193 write and fresh
+T202 readback. T150 must clear every planned field on each pass. Reopen
+ungranted backgrounds only within the trusted clearance lane. T203 compares
+every page of each granted slot, including those with no marks. Charge
+repeated opens, all clearances, writer and reader work, both rendered surfaces,
+and staged and transfer copies against the cumulative limits. Current
+authority, expiry, cancellation and runtime checks bracket each wait.
+
+Only a complete set becomes available through a one-use private lease.
+The lease carries page facts and revocable byte readers. Failure discards
+all partial results. The future service must verify current authority,
+activation and commit status in its real release path, couple edits and
+revocation to the private owner, and qualify independent Poppler observations
+on the pinned native runtimes. The fixture observations use literal masks.
+The display integration still needs to show and acknowledge the exact
+checked pages under live authority. Electronic consent and individual
+signature confirmation require their separate recorded decisions after
+their own checks. Carry the [writer notices](signing-writer.md#dependency-and-notices)
+and [Spleen notice](#glyph-table-build-and-redistribution).
+This adds no dependencies or deployment configuration.
+
 ### Private complete standard drawing
 
 [M4-T218](tasks/M4/M4-T218-signing-standard-drawing.md) prepares one drawing
