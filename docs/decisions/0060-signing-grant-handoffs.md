@@ -31,9 +31,17 @@ for the exact immutable review.
   Equity approval and atomic posting operations authorize ledger entry.
 - Extend T79 with one link discriminator for each grant origin. Apply a
   versioned encoding and compare independently loaded, tenant-scoped
-  projections and commitments. Require the T95 send decision and live
-  source, contact and authority checks through completion. Serialize
-  evidence links and proposal reservations with Equity and signing state.
+  projections and commitments. Require the T95 send decision, live
+  source, contact and authority checks, and committed signature field
+  evidence on the exact instrument slot for each required party.
+  Serialize evidence links and proposal reservations with Equity and
+  signing state.
+- Recheck linked candidate eligibility under the company lock in the
+  same transaction as the Equity approval and its audit. After ledger
+  drift, retire a linked undecided predecessor's active claim only on
+  authoritative checks under that lock. Keep its original proposal
+  and evidence as history and require fresh signing and Equity review
+  for the replacement.
 - Limit linked Equity use to standard signing. The signing service can
   verify and deposit the exact standard final instrument under Equity
   Vault controls. Sealed content stays within the existing browser

@@ -163,13 +163,13 @@ resolves the immutable candidate and exact completion independently of the
 submitted batch and checks that the reserved submission, company, actor
 grant, expected revision, bytes and final evidence agree. Compare the
 command's exact source-byte digest at the verified worker boundary and
-the resulting batch and evidence again at the database boundary. Read reservations for matching transaction and security IDs under the
-same company lock as Equity posting, including when an otherwise
-ordinary submission omits a grant reference. A reserved ID requires its
-eligible linked candidate. Apply this check to submission and posting
-and leave unrelated native and imported batches on their normal paths.
-Bind
-the proposal's `request_id`, `submission_id`, `expected_revision`,
+the resulting batch and evidence again at the database boundary. Read
+reservations for matching transaction and security IDs under the same
+company lock as Equity posting, including when an otherwise ordinary
+submission omits a grant reference. A reserved ID requires its eligible
+linked candidate. Apply this check to submission, approval and posting.
+Unrelated native and imported batches keep their normal paths. Bind the
+proposal's `request_id`, `submission_id`, `expected_revision`,
 `batch_sha256` and `review_sha256` to the candidate in the same
 transaction as the proposal and audit. A failed comparison, link or
 receipt insert rolls back the proposal. This guard and link require a
@@ -182,14 +182,42 @@ Check that the proposal, candidate and evidence reconcile with
 [`reconcileTransactionEvidence`](equity-evidence.md), including the null
 row ID for the proposed issuance. Require a current administrator's
 explicit [`record_equity_decision`](equity-approvals.md#record-a-decision)
-for those exact inputs. The worker reads the approved proposal through
-`read_approved_equity_proposal`, checks the exact signed link and
-reruns the preview. `commit_equity_posting` remains the only ledger
-write in the handoff. Future integration must recheck the proposal link,
-authority, grant origin, final evidence and expected ledger revision
-under the existing posting locks. The posting, approval and evidence
-must join through the exact request and review digest. Keep ordinary
-legacy proposals and fully posted awards on their established read paths.
+for those exact inputs. The review read supplies the display and exact
+decision inputs. Approval eligibility is determined again in the
+decision transaction.
+
+### Atomic approval
+
+Extend the existing authenticated `record_equity_decision` approval
+path. Keep its exact current administrator and proposer grant checks,
+active account locks, immutable request and review digest match, single
+decision rule and expected ledger revision check. In that same READ
+COMMITTED transaction, acquire the existing conflicting company lock
+before reading private link state. After lock waits, independently
+resolve the tenant-qualified request, reservation, active candidate and
+origin revision using the established authority, source and signing lock
+order. Require the exact request, submission, batch and review
+bindings, a current unretired candidate, reviewed signer contacts and
+authority, eligible pinned source and final Vault evidence, and the
+verified completion and instrument field evidence. Check live expiry
+against fresh database time at the final gate. Resolve all these facts
+from authoritative state, including the completion and send decision,
+without trusting a candidate projection or eligibility flag from the
+browser. Writers that can change eligibility must conflict with these
+locks. Hold the locks through the decision, event and audit commit.
+If a check fails, leave those three records absent. Apply the guard
+whenever the request is linked or overlaps a reserved ID, including
+direct RPC calls. Preserve the existing rejection checks for requests
+at their expected ledger revision.
+
+The worker reads the approved proposal through
+`read_approved_equity_proposal`, checks the signed link and reruns the
+preview. `commit_equity_posting` remains the only ledger write in this
+handoff. Recheck the proposal link, authority, grant origin, final
+evidence and expected ledger revision under the existing posting locks.
+The posting, approval and evidence must join through the exact request
+and review digest. Ordinary legacy proposals and fully posted awards
+keep their established read paths.
 
 ## Review commitment and live checks
 
@@ -238,8 +266,12 @@ Pending:
   identity, person identity, organization if applicable, and authority
   kind, record ID, full version and evidence document and version.
   Include the authoritative contact record, revision and evidence version,
-  recipient assignment and exact protected delivery contact version.
-  Use null only for declared inapplicable fields, such as an organization
+  recipient assignment, exact protected delivery contact version and
+  the boolean `requiresInstrumentSignature`. Derive that requirement
+  from the authoritative party and execution requirements for the
+  instrument at review. The holder and each issuer or other signatory
+  required to execute the instrument must have it set. It is independent
+  of other reviewed PDF grants. Use null only for declared inapplicable fields, such as an organization
   for an individual grantee. Check exact coverage of authoritative
   signatories, unique assignments and mailbox bindings without allowing
   one party's binding to satisfy another party's requirement. Sort
@@ -248,6 +280,13 @@ Pending:
   Verify the delivery copy against the authoritative mailbox in the
   qualified private service. Keep the raw address and authority evidence
   in their protected records.
+- Require at least one T78 field of kind `signature` for each party
+  required to execute the instrument. Join by assignment and the exact
+  instrument document ID and version mapped to its reviewed T79 slot.
+  Verify that the field belongs to that slot and the party has its
+  signer grant. Enforce this before the linked review can be approved
+  or sent. A signature placement on a separate consent PDF, a different
+  instrument version or another assignment leaves the coverage incomplete.
 - Commit the complete v2 projection alongside T04 and verify it against
   fresh reads as in T79. The exact stored T04 commitment also binds the
   [T95 `approve_send` decision](signing-decisions.md) and its T10 event.
@@ -264,12 +303,24 @@ Require committed verification, electronic consent and signature
 receipts bound by company, envelope, review and commitment, assignment,
 contact version and principal, with exact journal sequence and consent
 reference. Use the [committed history checks](signing-stages.md) and trusted
-journal head and count. Require every signer, the complete verified
-standard artifact set, its authorized publication and the independently
-read completion receipt. A provider response, browser claim, invitation,
-agreement to electronic signing or partial signature set cannot supply
-completion evidence. Final artifact and receipt identities bind the
-completion link and proposal evidence. The original review stays immutable.
+journal head and count. For each required instrument party, load the
+protected field submissions from its exact committed signature receipt
+and event. Match the reviewed field IDs and kinds to the assignment,
+instrument document ID, version and slot under the same review
+commitment. Require a valid committed value for every reviewed
+instrument signature placement for that party. An envelope-level
+signed stage, a view grant or a signature on another slot leaves the
+instrument evidence incomplete. The standard finalizer must use those
+verified fields on that slot and bind the result to its issued and
+independently verified final artifact. Check the same slot and field
+evidence before making either Equity handoff eligible.
+
+Require every signer, the complete verified standard artifact set, its
+authorized publication and the independently read completion receipt.
+A provider response, browser claim, invitation, agreement to electronic
+signing or partial signature set cannot supply completion evidence.
+Final artifact and receipt identities bind the completion link and
+proposal evidence. The original review stays immutable.
 
 ## Stale inputs, replay and access
 
@@ -295,11 +346,14 @@ completion link and proposal evidence. The original review stays immutable.
   Recover only an exact linked proposal with the same signing completion,
   batch, review and evidence. A prior unlinked proposal or different
   signed evidence cannot be adopted or amended. Preserve the original
-  proposal and its decision. An unreviewed duplicate needs an explicit
-  rejection of the prior request before a fresh submission, subject to
-  current eligibility and fresh review. An already approved competing
-  request needs manual resolution through Equity before a signing-linked
-  submission can proceed. A posted transaction ends the pending path.
+  proposal and its decision. An undecided predecessor at the current
+  ledger revision needs a valid explicit Equity rejection before
+  replacement. Use the [stale predecessor transition](#retire-a-stale-predecessor)
+  for an undecided linked proposal after ledger drift. Any other
+  undecided duplicate keeps blocking if it cannot be rejected. An
+  already approved competing request needs manual resolution through
+  Equity before a signing-linked submission can proceed. A posted
+  transaction ends the pending path.
 - Keep either linked Equity profile unavailable in sealed mode. Sealed
   signing receipts can attest to browser-mediated signing of an exact
   protected review. They cannot verify the server-readable final
@@ -315,10 +369,11 @@ completion link and proposal evidence. The original review stays immutable.
   company lock with concurrent grant and evidence changes and Equity
   posting. Keep one completion link per company and original posted
   issuance, one active candidate per company and logical pending grant,
-  and one proposal per candidate. Permit a new candidate revision only
-  when any earlier proposal is confirmed ineligible to post. Retain
-  each retired candidate and its original proposal link as history.
-  Enforce each winner with tenant-qualified uniqueness on the active
+  and one proposal per candidate. Before admitting a replacement,
+  require every earlier linked proposal to have an authoritative
+  rejection or stale retirement and resolve any other competing
+  proposals. Retain each retired candidate and its original proposal
+  link as history. Enforce each winner with tenant-qualified uniqueness on the active
   target and completion receipt, plus uniqueness of each candidate's
   submission and request references. Exact retries re-read and match the
   committed result after authorization. Changed identities or evidence
@@ -343,6 +398,43 @@ completion link and proposal evidence. The original review stays immutable.
   current authority. Keep contact details, source bytes, tokens,
   digests, keys and private diagnostics out of logs and shared URLs.
   [Security checklist](SECURITY.md#5-security-review-checklist-reviewer)
+
+### Retire a stale predecessor
+
+The [M2 decision RPC](../supabase/migrations/20261201003600_active_equity_decisions.sql)
+rejects both approval and rejection after the expected ledger revision
+changes. A fresh submission must never depend on rejecting that request.
+For a linked, undecided predecessor, define an audited retirement of
+the active candidate reservation when an authorized Equity proposer
+explicitly starts a replacement. Use the same company lock and fresh
+tenant-qualified reads as decision and posting. Verify the exact
+candidate, proposal, request, review digest and reserved transaction and
+security IDs. Require a ledger head strictly greater than the immutable
+proposal's expected revision, no decision for that request, and no
+posting for the request or matching transaction or security ID. Client
+state, a failed review read, a timeout or a transient contact or
+evidence failure cannot establish permanent revision drift.
+
+Atomically append one retirement keyed by company and predecessor
+request, binding the exact candidate and review digest, observed head,
+actor and time. Remove only the predecessor's active-candidate claim
+and admit the new origin revision in the same transaction. Keep the
+company's ID reservation bound to the same logical grant throughout.
+Preserve the original proposal, candidate, review and signing evidence
+as history and show the prior request as stale in the authorized review
+path. A retirement carries no Equity approval or rejection. Decision
+and posting must leave the retired request ineligible. A failed check
+or audit leaves the claim and histories as they were. Recover an
+ambiguous outcome from the committed retirement and replacement
+identities before retrying. If a decision or competing posting wins
+the lock, reapply the duplicate rules to the observed state.
+
+Use new origin, review, signing completion and submission identities
+for the replacement. Rebuild from the fresh ledger, resolve current
+evidence and authority, and obtain a new send decision and signatures
+before the eligible human submits the replacement. The replacement
+retains the logical grant and its originally reserved transaction and
+security IDs. It requires its own Equity approval and posting.
 
 ## Synthetic verification traces
 
@@ -401,12 +493,50 @@ traces for the future implementation.
    existing unlinked proposal, substitution of `D/v2`, an altered
    exercise price, a missing consent receipt and a sealed completion.
    Require denial in each case and preserve any earlier proposal and
-   decision unchanged. Race a changed evidence version against
-   submission under the company lock, then repeat between decision
-   and posting. Check the live join through the review reader and
-   require the operation to fail when the ineligible change wins.
-   Deny cross-tenant proposal access and direct Vault access using
-   the signing link by itself.
+   decision. Race a change that makes an evidence version ineligible
+   against submission, then repeat between decision and posting. Require
+   the operation to fail when the ineligible change wins. Deny
+   cross-tenant proposal access and direct Vault access using the
+   signing link by itself.
+5. **Two PDFs, instrument coverage denied.** Use the exact instrument
+   in slot 1 and optional corporate consent in slot 2. Both the issuer
+   and holder must execute the instrument. Give the issuer a signature
+   field on slot 1 and the holder a signature field only on slot 2.
+   Deny linked review or send even with valid grants to both slots.
+   With a valid two-PDF plan, inject a committed-history fixture with
+   both signer receipts but only the holder's slot 2 field evidence.
+   Also try substituting the holder's field from another assignment
+   or instrument version. Require denial at finalization and at the
+   independent Equity link check for both origins. Confirm that neither
+   a supplemental posted link nor a pending candidate appears.
+6. **Approval after the review read, denied.** At revision `"12"`,
+   submit a valid linked candidate and read the proposal and evidence
+   at `/equity/review`. On a separate connection acquire the company
+   lock and supersede the holder contact version. Start the exact
+   authenticated `record_equity_decision` approval while it waits.
+   Commit the contact update without changing the ledger, admin grant,
+   proposal or digest. Require denial after the lock wait and no
+   decision, approval event or approval audit. Verify the proposal
+   remains and cannot be posted. With the inverse order, allow the
+   eligible approval to commit first, then commit the contact update
+   and require the posting guard to deny execution.
+7. **Undecided stale predecessor, replaced.** Submit a valid linked
+   request at revision `"12"` and leave it undecided. Post an unrelated
+   change to advance the head to `"13"`. Verify through the existing
+   decision entry point that both approval and rejection of the first
+   request fail due to revision drift. Start the explicit replacement
+   under the company lock. Require one retirement for the original
+   request, with its proposal, signing evidence and absent decision
+   preserved. Have two connections attempt replacement and require only
+   one new active origin revision. After a new review, send approval
+   and verified completion at `"13"`, use `submitEquityProposal` with
+   a fresh submission ID and the same reserved OCF IDs. Reopen the
+   new request through `readBoundPendingEquityProposal`, approve it
+   separately and post through the existing worker. Require exactly
+   one issuance at revision `"14"`, linked to the fresh instrument and
+   consent, and retain the stale request as history. Repeat the
+   retirement attempt with an already approved competing predecessor
+   and require it to stay blocked for Equity resolution.
 
 Run the existing grant and posting browser tests, T73 evidence and Equity
 proposal, decision and posting database tests as regression checks.
