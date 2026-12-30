@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T214-signing-verification-recovery |
 | Base | milestone/M4 |
 | Depends on | T88, T112, T113, T123, T190, T194, T198, T199, T213 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Check lost-commit handling through the real receipt path on a new connection.
+
+- in_progress — Resolve the single T194 uncertain commit through T213 on a fresh qualified primary connection. Keep the public outcome unavailable.
