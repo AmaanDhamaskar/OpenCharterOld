@@ -46,8 +46,9 @@ export function createStandardSigningCandidateJob(
   writer: Writer,
   input: Input,
 ) {
-  const drawing = createStandardSigningMarkDrawingJob(input);
-  if (!drawing.success) return drawing;
+  const created = createStandardSigningMarkDrawingJob(input);
+  if (!created.success) return created;
+  const drawing = created;
   const owner = readPdfDrawingCancellation(readData(input, "signal"));
   if (!owner || owner.isRevoked()) {
     drawing.invalidate();

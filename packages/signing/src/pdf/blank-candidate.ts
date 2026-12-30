@@ -394,12 +394,13 @@ export async function freezePdfBlankCandidate(
 
     reader.clearPdfBytes();
     reader = new PdfValueReader(bytes);
+    bytes.fill(0);
     const coverage = await verifyCandidatePdfSealCoverage(
       reader,
       custody?.signal,
     );
     custody?.requireCurrent();
-    const pdf = Object.freeze(new Blob([bytes], { type: "application/pdf" }));
+    const pdf = reader.copyPdfBlob();
     Object.freeze(coverage.signature);
     Object.freeze(coverage.reservation);
     Object.freeze(coverage.byteRange);

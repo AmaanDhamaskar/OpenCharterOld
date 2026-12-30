@@ -568,9 +568,9 @@ job for another slot or a retry.
 
 Finalization still requires ordered whole-set accounting, independent structure
 and actual pixel checks, current authority and recorded decisions, and
-separate issuance and publication gates. No configuration, dependency or
-licence is added. The AGPL-3.0-or-later and Spleen BSD-2-Clause distribution
-requirements above apply.
+separate issuance and publication gates. The job uses the existing writer
+budgets and pinned workspace packages. The AGPL-3.0-or-later and Spleen
+BSD-2-Clause distribution requirements above apply.
 
 ## Preview, finalization and export
 
