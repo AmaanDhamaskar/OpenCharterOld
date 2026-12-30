@@ -1299,7 +1299,7 @@ test("verifies an exact code and keeps the result private", async ({
 
   expect(events.verifications).toBe(1);
   expect(events.verificationsValid).toBe(true);
-  expect(events.continuations + events.unexpected).toBe(0);
+  expect(events.continuations + events.logouts + events.unexpected).toBe(0);
   expect(consolePrivate).toBe(false);
   expect(
     await page.evaluate(
@@ -1587,8 +1587,8 @@ for (const family of ["signer", "viewer"] as const) {
           if (stage !== "verified") {
             await fillVerification(page);
             await page.keyboard.press("Tab");
-            await page.keyboard.press("Tab");
           }
+          await page.keyboard.press("Tab");
           await expect(exit).toBeFocused();
           expect(
             await exit.evaluate(
@@ -1668,6 +1668,7 @@ test("requires fresh exit activation after verification", async ({
     await expect(exit).toBeDisabled();
     gate.release();
     await assertStatus(page, checked);
+    await page.keyboard.press("Tab");
     await expect(exit).toBeFocused();
     await page.keyboard.up("Space");
     await assertStatus(page, checked);

@@ -130,7 +130,7 @@ The shell clears the code and retires the local flow on activation. It
 removes the command controls and focuses the same status for every result.
 It sends at most one [T120 logout POST](signing-browser-requests.md#broker-and-browser-proofs)
 with the current stage's tab and logout proofs. At code entry, the compact
-[T166 body](signing-browser-requests.md#private-pending-command-handoff)
+[T166 body](signing-browser-requests.md#private-command-handoff)
 contains `flowId` followed by the exact current `challengeId`. After
 verification, the [T192 body](signing-browser-requests.md#verified-session-commands)
 contains only `flowId` and the request uses the new verified proofs.

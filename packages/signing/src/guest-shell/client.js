@@ -387,7 +387,7 @@
         action.hidden = true;
         status.textContent = "Code verified.";
         offerExit();
-        exitAction.focus();
+        status.focus();
       } else if (isCodeEntry(reply, tab)) {
         offerCodeEntry(
           reply,
