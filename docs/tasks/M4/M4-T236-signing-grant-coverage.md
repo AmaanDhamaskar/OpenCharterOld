@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T236-signing-grant-coverage |
 | Base | milestone/M4 |
 | Depends on | T16, T22, T78, T79, T89 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #631 at 83604f7. Hosted run 52851578293 passed. Independent review assigned. Check consistent holder identity, distinct organizational representatives and regression for the T78 version check.
 
 - in_review — APPROVE. Round 2 on PR #631. Round 2 approved. Exact instrument signatures, consistent holder identity and distinct authorized representatives checked against T78.
+
+- done — PR #631 squash-merged at 9c9ac4e. Round 2 approved. Exact instrument signatures, consistent holder identity and distinct authorized representatives checked against T78.
