@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #631 at df6f1c7. Hosted run 52844478554 passed. Independent review assigned. Review authoritative party coverage and signature fields on the instrument’s exact version.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #631. One holder can have inconsistent self identities. The version test misses the independent T78 comparison.
+
+- changes_requested — Fix 1 assigned at df6f1c7. Require a consistent person or organization for each logical party. Test multiple representatives, duplicate self authority and both projections agreeing on the wrong version.
