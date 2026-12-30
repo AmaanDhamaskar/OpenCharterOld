@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T209-signing-poppler-facts |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T94, T114, T127, T128, T186, T187, T200, T201 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #597. The header archive adds a build input. Runtime inventory and frame publication need stronger checks.
 
 - changes_requested — Fix 1 assigned at e3d8f9e. Remove the added header archive without using a guessed ABI. Verify exact runtime bytes and exercise cancellation during publication.
+
+- in_review — PR #597 at 62d77ac. Hosted run 52665260257 passed. Independent review assigned. Round 2 checks pinned manifests and exact fixtures without a new dependency and cancellation through frame publication.
