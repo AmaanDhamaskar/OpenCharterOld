@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T199-signing-verify-integration |
 | Base | milestone/M4 |
 | Depends on | T166, T177, T189, T190, T192, T194, T198 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check the original verification reply and T10 evidence with a shorter T212 retry lifetime.
 
 - in_progress — Exercise the actual T194 worker and T198 transaction against the T177 harness. Include shorter retry expiry, committed projections and event-chain checks.
+
+- in_review — PR #603 at 2692c6f. Hosted run 52692898579 passed. Independent review assigned. Check the synthetic PostgreSQL worker exchange, T212 deadline and exact T10 evidence.
