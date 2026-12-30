@@ -1680,6 +1680,7 @@ test("sends one logout for overlapping trusted pointer clicks", async ({
 
     await page.mouse.click(x, y);
     await expect.poll(() => events.logouts).toBe(1);
+    await expectLocalExit(page);
     // The button disappears on exit. Click its original location again.
     await page.mouse.click(x, y);
     expect(
@@ -1688,7 +1689,7 @@ test("sends one logout for overlapping trusted pointer clicks", async ({
         return fields.trustedExitClicks === "2" && !fields.logoutResult;
       }),
     ).toBe(true);
-    await expectLocalExit(page);
+    await assertStatus(page, exited);
   } finally {
     gate.release();
   }
@@ -1698,7 +1699,8 @@ test("sends one logout for overlapping trusted pointer clicks", async ({
       page.evaluate(() => document.documentElement.dataset.logoutResult),
     )
     .toBe("204");
-  await expectLocalExit(page);
+  await assertStatus(page, exited);
+  await expectCodeCleared(page);
   expect(events.starts).toBe(1);
   expect(events.redeems).toBe(1);
   expect(events.logouts).toBe(1);
