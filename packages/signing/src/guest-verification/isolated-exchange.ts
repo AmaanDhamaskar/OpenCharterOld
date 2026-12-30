@@ -23,6 +23,7 @@ import {
   type SigningEvent,
 } from "../signing-events.ts";
 import { isolatedVerificationAdapter } from "./isolated-adapter.ts";
+import { runIsolatedLogout } from "./isolated-logout.ts";
 import { respondToGuestVerification } from "./response.ts";
 import type { Pending } from "./worker-contracts.ts";
 import { loadGuestVerificationWorker } from "./worker.ts";
@@ -33,12 +34,13 @@ type Controls = Parameters<typeof isolatedVerificationAdapter>[3];
 type Scope = Extract<GuestCredentialScope, { attemptId: null }>;
 type Family = "signer" | "viewer";
 type GuestProofs = ReturnType<typeof loadGuestProofs>;
-type Fixture = {
+export type Fixture = {
   scope: Scope;
   entry: Entry;
   code: string;
   cookie: string;
   tabProof: string;
+  continueProof: string;
   bundleExpiresAt: number;
 };
 
@@ -51,6 +53,8 @@ type Options = {
   servicePrincipalId: string;
   configure: <T>(load: () => T) => T;
   issue: (family: Family, scenario: string) => Promise<Fixture>;
+  issueLogout: (family: Family, scenario: string) => Promise<Fixture[]>;
+  openTab: Parameters<typeof runIsolatedLogout>[0]["openTab"];
 };
 
 async function countComparisons<Value>(
@@ -307,7 +311,7 @@ async function checkRetry(
 
 type Browser = ReturnType<typeof loadGuestBrowserBoundary>;
 
-function command(
+export function command(
   browser: Browser,
   origin: string,
   path: string,
@@ -423,6 +427,12 @@ async function checkSession(
       ),
     );
   }
+  return {
+    ...tab,
+    cookie: `${name}=${bearer}`,
+    sessionId: session.id,
+    verificationOperationId: projection.claim.operationId,
+  };
 }
 
 export async function runIsolatedVerification(options: Options) {
@@ -441,10 +451,10 @@ export async function runIsolatedVerification(options: Options) {
   let scenario = "signer retry";
   let trace: Adapter["trace"] | undefined;
 
-  async function setup(family: Family, name: string) {
+  async function setup(family: Family, name: string, supplied?: Fixture) {
     scenario = name;
     trace = undefined;
-    const fixture = await options.issue(family, name);
+    const fixture = supplied ?? (await options.issue(family, name));
     const configuration = {
       companyId: fixture.scope.companyId,
       origin,
@@ -816,4 +826,39 @@ export async function runIsolatedVerification(options: Options) {
   process.stdout.write(
     "Guest verification matched committed signer and viewer sessions, shorter retries, browser commands and journal evidence. Uncertain commits used one scoped historical read on a fresh primary and released the same unavailable reply.\n",
   );
+
+  await runIsolatedLogout({
+    ...options,
+    browser,
+    admit: command,
+    issue: options.issueLogout,
+    async rotate(fixture) {
+      const family = fixture.scope.purpose === "sign" ? "signer" : "viewer";
+      const guest = await setup(family, "logout retry", fixture);
+      const result = await guest.verify(fixture.entry, false);
+      const projection = result.isolated.trace.projection;
+      requireFixture(projection?.outcome === "metered_denial");
+      return checkRetry(
+        result.response,
+        fixture,
+        projection.state,
+        guest.proofs,
+      );
+    },
+    async verify(fixture, entry) {
+      const family = fixture.scope.purpose === "sign" ? "signer" : "viewer";
+      const guest = await setup(family, "logout session", fixture);
+      const result = await guest.verify(entry, true);
+      const projection = result.isolated.trace.projection;
+      requireFixture(projection?.outcome === "session_created");
+      return checkSession(
+        result.response,
+        fixture,
+        projection,
+        browser,
+        guest.verified,
+        guest.credentials,
+      );
+    },
+  });
 }

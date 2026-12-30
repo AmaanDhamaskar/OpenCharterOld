@@ -1790,6 +1790,44 @@ test("exits one tab while a separate guest flow remains usable", async ({
   expect(events.continuations + events.unexpected).toBe(0);
 });
 
+test("keeps the other verified tab usable after a lost logout reply", async ({
+  context,
+  page,
+}) => {
+  const invitations = new WeakMap<Page, string>();
+  const events = await installBroker(context, {
+    invitation: (initiator) => invitations.get(initiator),
+    logout: "lost",
+  });
+  const other = await context.newPage();
+  for (const initiator of [page, other]) {
+    const invitation = makeInvitation("sign");
+    invitations.set(initiator, invitation);
+    await requestVerificationCode(initiator, invitation);
+    await fillVerification(initiator);
+    await initiator.keyboard.press("Enter");
+    await assertStatus(initiator, checked);
+  }
+  expect((await context.cookies()).length).toBe(2);
+
+  await exitButton(page).press("Enter");
+  await expectLocalExit(page);
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.dataset.logoutResult),
+    )
+    .toBe("lost");
+  await expectLocalExit(page);
+  expect(events.logouts).toBe(1);
+  expect((await context.cookies()).length).toBe(2);
+  await assertStatus(other, checked);
+  await exitButton(other).press("Enter");
+  await expectLocalExit(other);
+  await expect.poll(() => events.verifiedLogouts).toBe(2);
+  expect(events.logoutsValid && events.verificationsValid).toBe(true);
+  expect(events.continuations + events.unexpected).toBe(0);
+});
+
 for (const [deadline, advance, budget] of [
   ["request", 0, 15_000],
   ["code entry", 299_000, 1_000],

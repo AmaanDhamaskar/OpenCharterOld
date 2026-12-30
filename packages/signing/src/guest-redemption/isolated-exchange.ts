@@ -557,9 +557,7 @@ function gate() {
 
 // Observe only the one synthetic T13 code drawn by the existing first-code
 // worker. The real random source and production custody remain in use.
-async function issueForVerification(family: Family, scenario: string) {
-  const [intent] = await eligible(family, scenario);
-  requireFixture(intent);
+async function issueForVerification(family: Family, intent: Intent) {
   const delivered = await deliverInvitation(intent, family);
   const tab = await openTab(intent.scope.companyId, family);
   const redemption = operation("worker_verify_issuance", delivered);
@@ -597,6 +595,7 @@ async function issueForVerification(family: Family, scenario: string) {
     code,
     cookie: tab.cookie,
     tabProof: tab.proof,
+    continueProof: tab.commands.continue,
     bundleExpiresAt: context.expiresAt,
   };
 }
@@ -826,7 +825,19 @@ try {
     credentialKeyVersion: invitationKeyVersion,
     servicePrincipalId,
     configure,
-    issue: issueForVerification,
+    openTab,
+    async issue(family, name) {
+      const [intent] = await eligible(family, name);
+      requireFixture(intent);
+      return issueForVerification(family, intent);
+    },
+    async issueLogout(family, name) {
+      const fixtures = [];
+      for (const intent of await eligible(family, name, "logout")) {
+        fixtures.push(await issueForVerification(family, intent));
+      }
+      return fixtures;
+    },
   });
 } catch (error) {
   const location =
