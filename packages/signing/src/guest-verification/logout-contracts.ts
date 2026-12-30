@@ -66,7 +66,7 @@ const proofCheck = closed({
   loginRole,
   executionRole: loginRole,
   checkedAt: time,
-  projection: z.string().length(64).regex(/^[0-9a-f]+$/),
+  projection: z.string().regex(/^[0-9a-f]{64}$/),
 });
 
 export const preparedLogout = closed({

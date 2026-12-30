@@ -275,6 +275,9 @@ describe("confirmed guest session logout", () => {
   it("rejects invalid proofs and crossed credentials", async () => {
     const f = fixture("view");
     const { request } = f.handoff;
+    const [version, locator] = request.cookie.split(".");
+    const otherNonce = f.other.credential.split(".")[2];
+    const forgedCookie = [version, locator, otherNonce].join(".");
     const worker = vi.fn(f.worker);
     for (const patch of [
       { proof: "malformed" },
@@ -282,6 +285,7 @@ describe("confirmed guest session logout", () => {
       { proof: f.browser.tab.commands["open-notice"] },
       { tab: f.other.tab.proof },
       { cookie: f.other.credential },
+      { cookie: forgedCookie },
     ]) {
       await expectUnavailable(
         await respondToGuestLogout(
@@ -291,7 +295,7 @@ describe("confirmed guest session logout", () => {
         ),
       );
     }
-    expect(worker).toHaveBeenCalledTimes(4);
+    expect(worker).toHaveBeenCalledTimes(5);
     expect(f.phases).not.toContain("finish");
   });
 
