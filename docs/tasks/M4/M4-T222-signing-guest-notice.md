@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T222-signing-guest-notice |
 | Base | milestone/M4 |
 | Depends on | T16, T77, T78, T79, T116, T120, T189, T192, T206 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Prepare only the exact reviewed access and consent disclosures for a single eligible guest.
 
 - in_progress — Derive the T77 notice for one eligible assignment and check the exact T79 commitment and T116 progress.
+
+- in_review — PR #620 at ccb0378. Hosted run 52781582566 passed. Independent review assigned. Check exact eligibility, scope, reviewed wording and recipient-specific document grants.
