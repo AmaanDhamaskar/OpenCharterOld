@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T199-signing-verify-integration |
 | Base | milestone/M4 |
 | Depends on | T166, T177, T189, T190, T192, T194, T198 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #603 at 2692c6f. Hosted run 52692898579 passed. Independent review assigned. Check the synthetic PostgreSQL worker exchange, T212 deadline and exact T10 evidence.
 
 - in_review — APPROVE. Round 1 on PR #603. Round 1 approved. Verified both families, earlier retry deadline and T10 chain against committed state. T88 and T113 qualification still required.
+
+- done — PR #603 squash-merged at 7894e99. Round 1 approved. Verified both families, earlier retry deadline and T10 chain against committed state. T88 and T113 qualification still required.
