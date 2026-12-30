@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T89-signing-grant-contract |
 | Base | milestone/M4 |
 | Depends on | T11, T16, T27, T52, T66, T79, T88, T95 |
@@ -61,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #623 at 3eedb99. Hosted run 52820619115 passed. Independent review assigned. Review the full grant contract including the distinction between OCF issuance and a later reference.
 
 - in_review — APPROVE. Round 3 on PR #623. Round 3 approved. Posted evidence and pending standard grant candidates remain separate. OCF reservations distinguish identity creation from later references. Implementation pending.
+
+- done — PR #623 squash-merged at 3f19265. Round 3 approved. Posted evidence and pending standard grant candidates remain separate. OCF reservations distinguish identity creation from later references. Implementation pending.
