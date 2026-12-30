@@ -692,6 +692,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T212](M4/M4-T212-signing-verify-denial.md) | Apply one unequal comparison and rotate only eligible retry proofs | done | `task/M4-T212-signing-verify-denial` | 2 | PR #599 squash-merged at 07209be. Round 2 approved. Receipt-dependent retry rotation keeps the source retired. The complete T198 finish is still required for commit. |
 | [M4-T213](M4/M4-T213-signing-receipt-recovery.md) | Recover the exact guest verification outcome on a fresh primary connection | todo | `task/M4-T213-signing-receipt-recovery` | 0 | Qualify the private historical receipt read with restricted roles before integrating worker recovery. |
 | [M4-T214](M4/M4-T214-signing-verification-recovery.md) | Resolve an uncertain verification commit without replaying the request | todo | `task/M4-T214-signing-verification-recovery` | 0 | Check lost-commit handling through the real receipt path on a new connection. |
+| [M4-T215](M4/M4-T215-signing-pending-exit.md) | End the exact pending start or code entry on guest logout | todo | `task/M4-T215-signing-pending-exit` | 0 | Complete both pending logout shapes under the same locks used for conversion and code entry. |
+| [M4-T216](M4/M4-T216-signing-pending-exit-worker.md) | Confirm the pending logout before expiring the guest cookies | todo | `task/M4-T216-signing-pending-exit-worker` | 0 | Join the pending guest logout to the same confirmed-response rule as the verified flow. |
 
 ## Local verification environment
 
