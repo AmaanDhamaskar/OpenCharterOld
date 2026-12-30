@@ -1165,7 +1165,7 @@ describe("private guest verification recovery", () => {
               verdict: "equal",
               session: {
                 id: sessionId,
-                expiresAt: Date.now() + 60_000,
+                expiresAt: Date.now() + 10_000,
                 verifier: encodedVerifier,
               },
             } as const)

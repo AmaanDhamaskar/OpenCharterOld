@@ -660,6 +660,7 @@ describe("guest verification worker", () => {
     expect(f.counts.charged).toBe(0);
     expect(f.counts.minted).toBe(0);
     expect(f.counts.observed).toBe(0);
+    expect(f.recoveryCalls()).toBe(0);
   });
 
   it("discards the admitted slot after a rejected T110 comparison", async () => {

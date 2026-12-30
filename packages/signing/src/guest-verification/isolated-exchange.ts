@@ -769,7 +769,14 @@ export async function runIsolatedVerification(options: Options) {
           !projection &&
           result.comparisons === 1 &&
           result.isolated.trace.recoveryReads === 1 &&
-          Boolean(result.isolated.trace.recoveryConfirmed) === resolved &&
+          result.isolated.trace.recoveryRow ===
+            (name === "crossed receipt recovery" ? "absent" : "matched") &&
+          result.isolated.trace.recoveryAck ===
+            (resolved
+              ? "confirmed"
+              : name === "lost receipt recovery"
+                ? "lost"
+                : undefined) &&
           result.isolated.trace.originalAck ===
             (controls.loseCommit === "readiness" ? "tag-only" : "lost"),
       );

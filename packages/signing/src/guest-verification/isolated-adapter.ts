@@ -67,7 +67,8 @@ export function isolatedVerificationAdapter(
     originalClosed?: boolean;
     originalAck?: "tag-only" | "lost";
     recoveryReads?: number;
-    recoveryConfirmed?: boolean;
+    recoveryRow?: "matched" | "absent";
+    recoveryAck?: "lost" | "confirmed";
     projection?: Committed;
   } = { phase: "preflight" };
 
@@ -339,12 +340,17 @@ export function isolatedVerificationAdapter(
         controls.afterRecoveryRead?.();
         if (result === null) {
           requireFixture(controls.recoveryFault === "crossed");
+          trace.recoveryRow = "absent";
           return undefined;
         }
         const outcome = recoveryOutcome.parse(result);
         requireFixture(outcome === controls.expectedRecovery);
+        trace.recoveryRow = "matched";
         await session.tag("commit;", "COMMIT", guard.requireLive);
-        if (controls.recoveryFault === "lost") return undefined;
+        if (controls.recoveryFault === "lost") {
+          trace.recoveryAck = "lost";
+          return undefined;
+        }
         requireFixture(
           await observer.row(`
             select to_jsonb(exists (select from pg_stat_activity
@@ -352,7 +358,7 @@ export function isolatedVerificationAdapter(
           `),
         );
         guard.requireLive();
-        trace.recoveryConfirmed = true;
+        trace.recoveryAck = "confirmed";
         return {
           source: "recovery",
           target,
