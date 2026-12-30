@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #604 at 0fe7084. Hosted run 52692451345 passed. Independent review assigned. Verify T186 one-use acceptance and native replan with the pinned colored set.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #604. Native acceptance needs a one-use context and the fractional 1 × 1 fixture needs a white edge.
+
+- changes_requested — Fix 1 assigned at 0fe7084. Retire the native context on every terminal path. Exercise a repeated identical delivery and fix the tiny page for T76. Remeasure both native profiles.
