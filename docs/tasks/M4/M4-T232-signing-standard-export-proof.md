@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T232-signing-standard-export-proof |
 | Base | milestone/M4 |
 | Depends on | T37, T40, T41, T46, T58, T62, T63, T81, T218, T219, T220, T223 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #630 at 72222b0. Hosted run 52838988411 passed. Independent review assigned. Verify disposable two-director T223 standard exports with T37 CMS and T62 PDFBox checks.
 
 - in_review — APPROVE. Round 1 on PR #630. Round 1 approved. Both synthetic T223 marked exports passed real T37 CMS, encrypted reopen and independent PDFBox checks on both native targets. Production issuance remains gated.
+
+- done — PR #630 squash-merged at 5147c01. Round 1 approved. Both synthetic T223 marked exports passed real T37 CMS, encrypted reopen and independent PDFBox checks on both native targets. Production issuance remains gated.
