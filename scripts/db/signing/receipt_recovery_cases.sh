@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Sourced by the network-free invitation suite after the other guest cases.
 if ! {
-  printf '%s\n' 'begin;'
+  printf '%s\n' '\set VERBOSITY verbose' 'begin;'
   cat scripts/db/signing/receipt_recovery.sql || exit 1
   cat <<'SQL'
 insert into signing_receipt_recovery.workload (company_id, guest_login)
@@ -9,7 +9,9 @@ select distinct company_id, guest_login from signing_receipt_fixture.cases;
 SQL
   cat supabase/tests/isolated/signing_receipt_recovery_acl_fixture.sql || exit 1
   printf '%s\n' 'commit;'
-} | sql receipt_install >/dev/null 2>&1; then
+} | sql receipt_install -f - >"$work/receipt-install.out" 2>&1; then
+  sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Receipt installer input line \1 SQLSTATE \2/p' \
+    "$work/receipt-install.out" >&2
   fail 'The isolated receipt recovery installer failed.'
 fi
 
@@ -143,8 +145,14 @@ wait "$writer_pid" || fail 'The interruption fixture did not release its company
 writer_pid=''
 
 sql receipt_lifecycle -v "sign_frame=$sign_frame" -v "view_frame=$view_frame" -v "rollback_frame=$rollback_frame" \
-  <supabase/tests/isolated/signing_receipt_recovery.sql >"$work/receipt-lifecycle.out" 2>&1 ||
+  -f supabase/tests/isolated/signing_receipt_recovery.sql >"$work/receipt-lifecycle.out" 2>&1 || {
+  sed -nE 's/^psql:.*:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Receipt lifecycle input line \1 SQLSTATE \2/p' \
+    "$work/receipt-lifecycle.out" >&2
   fail 'The isolated receipt lifecycle or context qualification failed.'
-sql receipt_acl <supabase/tests/isolated/signing_receipt_recovery_acl.sql >/dev/null 2>&1 ||
+}
+sql receipt_acl -f supabase/tests/isolated/signing_receipt_recovery_acl.sql >"$work/receipt-acl.out" 2>&1 || {
+  sed -nE 's/^psql:.*:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Receipt ACL input line \1 SQLSTATE \2/p' \
+    "$work/receipt-acl.out" >&2
   fail 'The isolated receipt recovery effective ACL or RLS qualification failed.'
+}
 echo 'Exact signer and viewer receipt recovery passed with restricted logins, committed and rolled-back writers, interrupted reads and historical credential state.'

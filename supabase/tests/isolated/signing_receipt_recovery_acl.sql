@@ -1,7 +1,8 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
+\set VERBOSITY verbose
 begin;
 create role oc_receipt_unrelated_worker nologin noinherit;
-grant usage on schema signing_receipt_recovery, opencharter_private
+grant usage on schema signing_receipt_recovery, opencharter_private, signing_receipt_fixture
   to anon, authenticated, service_role, authenticator, oc_receipt_unrelated_worker;
 
 create function pg_temp.assert_recovery(p_ok boolean, p_message text)
@@ -26,14 +27,13 @@ $reject$;
 do $acl$
 declare
   relations constant text[] := array['signing_receipt_recovery.workload', 'signing_receipt_recovery.read_context',
-    'opencharter_private.signing_guest_code_receipts'];
+    'opencharter_private.signing_guest_code_receipts', 'signing_receipt_fixture.cases'];
   denied_roles constant text[] := array['anon', 'authenticated', 'service_role', 'authenticator',
     'oc_receipt_unrelated_worker', 'oc_receipt_guest_sign', 'oc_receipt_guest_view'];
   table_rights constant text := 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN';
   column_rights constant text := 'SELECT, INSERT, UPDATE, REFERENCES';
   relation_name text;
   role_name text;
-  f signing_receipt_fixture.cases;
   own_company uuid;
   other_company uuid;
   test_row jsonb;
@@ -45,11 +45,10 @@ begin
 
   -- Populate a protected context with an exact physical identity. The test
   -- transaction independently rolls back this row and all temporary grants.
-  select * into strict f from signing_receipt_fixture.cases where label = 'recovery-signing';
-  insert into signing_receipt_recovery.read_context values (
-    f.company_id, f.guest_login, pg_backend_pid(), pg_current_xact_id(), f.envelope_id,
+  insert into signing_receipt_recovery.read_context
+  select f.company_id, f.guest_login, pg_backend_pid(), pg_current_xact_id(), f.envelope_id,
     f.review_revision_id, f.assignment_id, f.purpose, f.challenge_id, f.operation_id
-  );
+  from signing_receipt_fixture.cases as f where f.label in ('recovery-signing', 'recovery-viewer');
 
   foreach relation_name in array relations loop
     perform pg_temp.assert_recovery((select relrowsecurity and relforcerowsecurity
@@ -59,11 +58,9 @@ begin
     execute format('select to_jsonb(t) from %s t where company_id = $1 limit 1', relation_name)
       into test_row using own_company;
     perform pg_temp.assert_recovery(test_row is not null, 'owner sees a populated in-tenant row');
-    if relation_name <> relations[2] then
-      execute format('select to_jsonb(t) from %s t where company_id = $1 limit 1', relation_name)
-        into test_row using other_company;
-      perform pg_temp.assert_recovery(test_row is not null, 'owner sees a populated other-tenant row');
-    end if;
+    execute format('select to_jsonb(t) from %s t where company_id = $1 limit 1', relation_name)
+      into test_row using other_company;
+    perform pg_temp.assert_recovery(test_row is not null, 'owner sees a populated other-tenant row');
 
     foreach role_name in array denied_roles loop
       perform pg_temp.assert_recovery(not has_table_privilege(role_name, relation_name, table_rights)

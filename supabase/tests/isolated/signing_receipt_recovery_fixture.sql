@@ -68,7 +68,7 @@ $pin$;
 
 create function signing_receipt_fixture.finish_input(p_case text)
 returns table (args jsonb, hint jsonb, claim jsonb)
-language sql stable set search_path = pg_catalog, pg_temp as $
+language sql stable set search_path = pg_catalog, pg_temp as $input$
   select
     jsonb_build_object('company', f.company_id, 'origin', f.origin, 'flow', f.flow_id,
       'proofKeyGeneration', f.key_generation, 'keyVersion', v.key_version,
@@ -117,10 +117,10 @@ language sql stable set search_path = pg_catalog, pg_temp as $
   join opencharter_private.signing_guest_invitations as v
     on (v.company_id, v.verifier, v.issuance_id, v.initial_intent_operation_id, v.initial_closure_command_id) =
       (h.company_id, h.invitation_verifier, w.issuance_id, w.intent_operation_id, w.closure_command_id)
-    join signing_receipt_fixture.cases as fixture on (fixture.company_id, fixture.challenge_id, fixture.operation_id) =
+  join signing_receipt_fixture.cases as fixture on (fixture.company_id, fixture.challenge_id, fixture.operation_id) =
     (a.company_id, a.challenge_id, a.operation_id)
   where fixture.label = p_case and a.login_role = session_user and a.generation = 2;
-$$;
+$input$;
 
 create function signing_receipt_fixture.finish(p_case text)
 returns void language plpgsql volatile security definer
