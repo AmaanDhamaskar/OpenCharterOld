@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T200-signing-qpdf-set |
 | Base | milestone/M4 |
 | Depends on | T61, T94, T99, T131, T138, T139, T149, T164, T165, T169, T170, T171, T178 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #592 at 842a34a. Hosted run 52639781649 passed. Independent review assigned. Verify full ordered set, cancellation, aggregate limits and end of input on both architectures.
 
 - in_review — APPROVE. Round 1 on PR #592. Round 1 approved. Both native lanes check the complete synthetic ordered set and all aggregate limits. T82 staging stays closed.
+
+- done — PR #592 squash-merged at effbbc6. Round 1 approved. Both native lanes check the complete synthetic ordered set and all aggregate limits. T82 staging stays closed.
