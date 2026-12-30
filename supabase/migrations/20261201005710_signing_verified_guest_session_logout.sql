@@ -64,6 +64,7 @@ declare
   proof_check jsonb;
   locked jsonb;
   target_challenge_id uuid;
+  verification_operation_id uuid;
   deadline_ms bigint;
   revoked_time timestamptz;
 begin
@@ -111,6 +112,7 @@ begin
   end if;
 
   target_challenge_id := (locked #>> '{state,slot,source,challenge,challengeId}')::uuid;
+  verification_operation_id := (locked #>> '{state,slot,operationId}')::uuid;
   deadline_ms := least((locked #>> '{state,authorityExpiresAt}')::bigint,
     (locked #>> '{state,session,expiresAt}')::bigint);
 
@@ -119,9 +121,16 @@ begin
   -- irreversibly, including when another retirement invalidated it first.
   update opencharter_private.signing_code_verification_admissions as a set invalidated = true
   where (a.company_id, a.flow_id, a.challenge_id, a.operation_id, a.generation, a.login_role) =
-    (p_company_id, p_flow_id, target_challenge_id, (locked #>> '{state,slot,operationId}')::uuid,
+    (p_company_id, p_flow_id, target_challenge_id, verification_operation_id,
       (locked #>> '{state,slot,source,generation}')::bigint, session_user)
     and not a.invalidated;
+  if not found and not exists (
+    select 1 from opencharter_private.signing_code_verification_admissions as a
+    where (a.company_id, a.operation_id) = (p_company_id, verification_operation_id)
+      and a.invalidated
+  ) then
+    raise check_violation;
+  end if;
 
   revoked_time := clock_timestamp();
   if floor(extract(epoch from revoked_time) * 1000)::bigint not between (locked->>'checkedAt')::bigint and deadline_ms - 1 then

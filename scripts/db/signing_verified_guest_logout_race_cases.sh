@@ -35,6 +35,7 @@ declare
   other_flow record;
   operation uuid;
   prepared jsonb;
+  expected jsonb;
   verdict jsonb;
   changed jsonb;
 begin
@@ -49,11 +50,11 @@ begin
       perform pg_temp.assert_guest_logout_denied(target.args || jsonb_build_object('session', other_flow.args->'session'),
         operation, null, true);
       perform pg_temp.assert_guest_logout_denied(target.args, target.verify_operation, null, true);
+      expected := signing_verify_fixture.expected_active(
+        (target.args->>'company')::uuid, target.verify_operation, (target.args->>'authority')::bigint);
       prepared := pg_temp.prepare_guest_logout(target.args, operation);
       verdict := prepared->'proofCheck' || '{"verified":true}';
-      if prepared - 'proofCheck' - 'checkedAt' is distinct from signing_verify_fixture.expected_active(
-        (target.args->>'company')::uuid, target.verify_operation, (target.args->>'authority')::bigint)
-      then
+      if expected is null or prepared - 'proofCheck' - 'checkedAt' is distinct from expected then
         raise exception 'The logout preparation differs from its committed state';
       end if;
 
