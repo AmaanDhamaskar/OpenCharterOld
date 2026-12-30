@@ -13,26 +13,37 @@ the same process. A copied record cannot substitute for verification. Verify the
 again at process boundaries using the independently provisioned owner identity.
 Use `preflightCertificateChange` before staged issuer access and
 `proposeCertificateChange` with fresh evidence for locked acceptance. Evidence
-is a bounded projection from these private sources.
+combines bounded projections from these private sources and checked report handles.
 
 | Evidence | Source and binding |
 | --- | --- |
 | Primary, target and operation lookup | The verified writable primary, queried under the company and certificate state locks. Resolve exact scoped rows, including the current selection and any historical target. Match the target's exact status, version, leaf pin and key identity to independently retained history at the confirmed checkpoint. Establish operation absence in both the primary and independent journal before attempting it. |
 | Checkpoint and transition journal | Authenticated and current data from independent deployment custody outside the primary's restore domain. Match the exact scope, generation, current selection, latest record commitment, last deactivation and the latest revocation generation, certificate version, leaf pin and key identity. Use the provisioned genesis checkpoint for setup. |
 | Live transition and incident | The fenced supervisor and authenticated incident controller. The transition binds the exact attempt and supervisor epoch. Resolve the last revocation against the exact checkpoint. An incident latch admits only its exact owner-authorized revocation, with admission closed. A regular change cannot resolve an incident. |
-| Prior qualification and stage | Independently authenticated retained report and a trusted, public-only projection of the immutable staged material. Resolve the exact bundle and secret version IDs through their separate custody channels. Inspect the exact public leaf and ordered certificate set before opening the staged secret. |
+| Prior qualification and stage | Authenticate the retained report and its digest from independent owner custody. Obtain the stage projection and measure the exact protected bundle independently of the reports. Resolve the immutable bundle and secret versions through their separate custody channels. Inspect the public leaf and ordered certificate set before opening the staged secret. |
+| Revocation status | Obtain current evidence for the exact scope and certificate path from the deployment-approved revocation source at both gates. Supply it separately from the native reports. |
+| Staged qualification | Authenticate the issuer result and its report digest for the exact pending binding and the matching qualified issuer reading. Independently confirm its live attempt, epoch, reservation and custody versions. |
 | Key ownership and reservation | The protected primary key registry and independent deployment-wide journal. Both must prove the canonical leaf public-key identity is unassigned. The pending journal entry holds a durable reservation for the exact transition and key through reconciliation. Permanent assignment survives retirement and revocation. |
 | Clock and policy | The trusted [clock adapters](signing-clocks.md) and independent deployment policy. Supply fresh qualified readings, the pinned runtime and policy identities, and the maximum allowed age for the authenticated requalification. |
 
-Use the T25-qualified RSA public parameters to obtain the profile's canonical SPKI key
-identity from the exact leaf. A reissued certificate with the same key has the same
-identity and cannot qualify for a new activation after that key has been assigned.
-Before private access, compare the leaf pin, certificate set, protected bundle, original
-report, runtime, policy, profile and every certificate interval. The leaf expiry must
-equal the signed expiry. The qualified evidence must establish the applicable revocation
-status. Check the whole T105 service and issuer uncertainty intervals against the owner
-window and every certificate interval. Retirement and revocation use the control-only
-clock check and require no staged key access.
+For setup, replacement and reactivation, call the [T140 reader](signing-qualification-report.md#private-typescript-interfaces)
+with the retained bytes, independently authenticated digest and independently configured
+runtime and policy pins. Supply its in-process result as `candidate.approved.report`.
+The helper checks the result against all signed candidate fields, including leaf expiry,
+and against `candidate.approved.material` and `candidate.approved.qualifiedAtMs`. The
+original digest stays in `material.qualificationReportSha256` and the original evaluation
+time stays in `candidate.approved.qualifiedAtMs`.
+
+Supply the independently observed leaf, ordered certificate set, canonical SPKI key
+identity, certificate intervals, runtime, policy, profile and original report binding
+in `candidate.staged.material`. Supply the independent measurement of the immutable
+protected bundle as `candidate.staged.measuredBundleSha256`. The stage and bundle
+measurement must agree with the checked retained report and the owner decision. A reissued
+certificate with the same key has the same identity and cannot qualify for a new activation
+after that key has been assigned. Supply `candidate.revocation` with the current clear
+status bound to the exact scope and certificate set. Check the whole T105 service and issuer
+uncertainty intervals against the owner window and every certificate interval. Retirement
+and revocation use the control-only clock check and require no staged key access.
 
 The pending journal entry and reservation commit to the independent checkpoint, next
 generation, scope, exact signed decision digest, attempt, supervisor epoch and, for a
@@ -40,15 +51,26 @@ selection, the exact material and bundle and secret version IDs. A preflight com
 carries only the digest of that binding. The issuer still verifies the authenticated
 control request, live fence, exact reservation and custody versions before obtaining
 private material. Qualify capacity on the fixed internal input specified in the activation
-contract and discard the CMS bytes. Associate the authenticated result with the exact
-binding and independently observed time of requalification. At locked acceptance compare
-the exact result, repeat the preflight checks with fresh measurements and require the
-entire requalification interval to precede acceptance and remain within the configured
-age bound. Check the elapsed progress between captures in one service, issuer and
-observer continuity epoch. The local counters, observer brackets and UTC readings must
-agree within their qualified drift and measurement bounds. Keep each full uncertainty
-interval for the time-window and age checks. Treat disagreement, missing evidence,
-expiry and uncertain outcomes as denials.
+contract and discard the CMS bytes. Authenticate the issuer's qualified outcome, exact
+binding, fresh report digest and corresponding clock evidence before supplying the result.
+Pass the T140 result from the fresh bytes and authenticated issuer digest as
+`stagedResult.report`. Continue to supply the original material commitments in
+`stagedResult.material`.
+
+Locked acceptance repeats preflight with current measurements, checks the issuer binding
+against the live transition, and compares both checked reports for the exact candidate,
+including the lifetime CMS capacity bound. The fresh evaluation milliseconds must equal
+the authenticated T105 issuer capture's corrected UTC nanoseconds rounded down to whole
+Unix seconds and converted to milliseconds. Use the reading captured for this
+qualification, before advancing it to the comparison instant. Require the full qualified
+intervals to precede acceptance and remain within the configured age bound, including the
+issuer capture interval. Check the elapsed progress between captures in one service,
+issuer and observer continuity epoch. The local counters, observer brackets and UTC
+readings must agree within their qualified drift and measurement bounds. Keep each full
+uncertainty interval for the time-window and age checks. Treat disagreement, missing
+evidence, expiry and uncertain outcomes as denials. The staged commitment includes
+`freshQualificationReportSha256` and `freshQualifiedAtMs` alongside the original
+material, exact binding and clock evidence. The proposal carries only the commitment.
 
 ## State proposals and replay
 
@@ -106,11 +128,14 @@ reservation or assumes rollback from an absent row.
 
 ## Integration boundary
 
-The helpers receive authenticated evidence from future private adapters. Production
-integration must verify the actual primary, source authenticity, exact report and
-artifact bytes, revocation and incident evidence, historical journal membership,
-supervisor ownership, clock freshness and immutable custody versions before constructing
-the projection. Retain and load the intervening history records from protected custody
+Call these helpers from the authenticated private control service. Production
+integration must verify the writable primary and its locked rows, independent checkpoint
+and journal membership, authenticated owner custody for the retained bytes and digest,
+and immutable stage and bundle measurement from their separate custody sources. Verify
+the issuer result's authenticity and exact attempt, epoch, reservation, custody versions,
+report bytes and clock exchange before passing the checked handle and bounded result
+to the helper. Verify current revocation and incident evidence, supervisor ownership
+and clock freshness before each gate. Retain and load the intervening history records from protected custody
 in bounded batches. The primary and independent confirmations must come from their
 respective sources. Acquire exclusive scoped transition ownership, close and drain
 admission, and acquire the documented primary locks in order. Revalidate under the

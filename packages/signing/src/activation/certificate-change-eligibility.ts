@@ -27,6 +27,10 @@ import {
 } from "./clock-bounds.ts";
 import type { OwnerDecision } from "./owner-decision.ts";
 import { isVerifiedOwnerDecision } from "./owner-verification.ts";
+import { compareSealQualificationReports } from "./qualification-report.ts";
+
+const nsPerSecond = 1_000_000_000n;
+const msPerSecond = 1_000n;
 
 type Candidate = NonNullable<CertificateChangeEvidence["candidate"]>;
 type CandidateDecision = Extract<OwnerDecision, { leafPinSha256: string }>;
@@ -48,30 +52,39 @@ function freeze<T>(value: T): Readonly<T> {
 }
 
 function checkCandidate(decision: CandidateDecision, evidence: Candidate) {
-  const { approved, staged, policy, registration } = evidence;
-  const { material } = approved;
+  const { approved, staged, revocation, policy, registration } = evidence;
+  const { material, report } = approved;
+  const { ownerCandidate } = report;
+  const { candidateExpiresAtMs, ...candidateFacts } = ownerCandidate;
+  const reportMaterial = {
+    ...candidateFacts,
+    keyIdentitySha256: report.keyIdentitySha256,
+    runtimeSha256: report.runtimeSha256,
+    policySha256: report.policySha256,
+    windows: report.windows,
+  };
   const materialSha256 = certificateChangeCommitment("material", material);
   requireChange(
     sameScope(approved.scope, decision) &&
       sameScope(staged.scope, decision) &&
+      sameScope(revocation.scope, decision) &&
+      revocation.certificateSetSha256 === ownerCandidate.certificateSetSha256 &&
+      staged.measuredBundleSha256 === ownerCandidate.bundleSha256 &&
       materialSha256 ===
         certificateChangeCommitment("material", staged.material) &&
-      decision.bundleSha256 === material.bundleSha256 &&
-      decision.leafPinSha256 === material.leafPinSha256 &&
-      decision.certificateSetSha256 === material.certificateSetSha256 &&
+      materialSha256 ===
+        certificateChangeCommitment("material", reportMaterial) &&
+      decision.leafPinSha256 === ownerCandidate.leafPinSha256 &&
+      decision.bundleSha256 === ownerCandidate.bundleSha256 &&
+      decision.certificateSetSha256 === ownerCandidate.certificateSetSha256 &&
       decision.qualificationReportSha256 ===
-        material.qualificationReportSha256 &&
-      decision.sealProfile === material.sealProfile &&
-      material.runtimeSha256 === policy.runtimeSha256 &&
-      material.policySha256 === policy.policySha256 &&
-      BigInt(decision.candidateExpiresAtMs) ===
-        material.windows[0].notAfterSeconds * 1000n &&
+        ownerCandidate.qualificationReportSha256 &&
+      decision.candidateExpiresAtMs === candidateExpiresAtMs &&
+      decision.sealProfile === ownerCandidate.sealProfile &&
+      report.runtimeSha256 === policy.runtimeSha256 &&
+      report.policySha256 === policy.policySha256 &&
+      approved.qualifiedAtMs === report.qualifiedAtMs &&
       approved.qualifiedAtMs <= BigInt(decision.decidedAtMs) &&
-      material.windows.every(
-        ({ notBeforeSeconds, notAfterSeconds }) =>
-          notBeforeSeconds * 1000n <= approved.qualifiedAtMs &&
-          approved.qualifiedAtMs < notAfterSeconds * 1000n,
-      ) &&
       registration.deploymentId === decision.deploymentId &&
       registration.keyIdentitySha256 === material.keyIdentitySha256 &&
       registration.primary === "unassigned" &&
@@ -255,20 +268,39 @@ function checkRequalification(
   }
 
   const { candidate, window, clock } = prepared;
-  const result = stagedRequalification.parse(snapshotChangeEvidence(input));
+  const { report, ...result } = stagedRequalification.parse(
+    snapshotChangeEvidence(input),
+  );
+  const comparison = compareSealQualificationReports(
+    candidate.approved.report,
+    report,
+  );
+  requireChange(comparison !== null);
   requireChange(
     result.bindingSha256 === prepared.bindingSha256 &&
       certificateChangeCommitment("material", result.material) ===
         certificateChangeCommitment("material", candidate.approved.material),
   );
-  const { earlier: qualified, later: current } = checkIssuerClockSequence(
+  const {
+    earlier: qualified,
+    later: current,
+    earlierIssuer,
+  } = checkIssuerClockSequence(
     clock.policy,
     result.clocks,
     clock.evidence,
     window,
     result.material.windows,
   );
-  for (const actual of [qualified.service, qualified.issuer]) {
+  const { freshQualifiedAtMs, freshQualificationReportSha256 } = comparison;
+  requireChange(
+    freshQualifiedAtMs === (earlierIssuer.utcNs / nsPerSecond) * msPerSecond,
+  );
+  for (const actual of [
+    qualified.service,
+    qualified.issuer,
+    earlierIssuer.interval,
+  ]) {
     for (const fresh of [current.service, current.issuer]) {
       requireChange(
         actual.latestUtcNs <= fresh.earliestUtcNs &&
@@ -277,7 +309,11 @@ function checkRequalification(
       );
     }
   }
-  return certificateChangeCommitment("staged-qualification", result);
+  return certificateChangeCommitment("staged-qualification", {
+    ...result,
+    freshQualifiedAtMs,
+    freshQualificationReportSha256,
+  });
 }
 
 function propose(

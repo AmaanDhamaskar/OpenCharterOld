@@ -49,7 +49,7 @@ type CertificateWindow = Readonly<{
 }>;
 
 declare const checkedReport: unique symbol;
-type CheckedSealQualificationReport = Readonly<{
+export type CheckedSealQualificationReport = Readonly<{
   ownerCandidate: OwnerCandidate;
   qualifiedAtMs: bigint;
   keyIdentitySha256: string;
@@ -263,7 +263,8 @@ export function readSealQualificationReport(
   }
 }
 
-function isCheckedReport(
+/** Recognize a report checked by the reader in this process. */
+export function isCheckedSealQualificationReport(
   input: unknown,
 ): input is CheckedSealQualificationReport {
   return checkedReports.has(input as CheckedSealQualificationReport);
@@ -276,8 +277,8 @@ export function compareSealQualificationReports(
 ) {
   if (
     retained === fresh ||
-    !isCheckedReport(retained) ||
-    !isCheckedReport(fresh)
+    !isCheckedSealQualificationReport(retained) ||
+    !isCheckedSealQualificationReport(fresh)
   ) {
     return null;
   }
