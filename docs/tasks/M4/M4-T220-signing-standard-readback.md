@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T220-signing-standard-readback |
 | Base | milestone/M4 |
 | Depends on | T40, T54, T86, T202, T203, T218, T219 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Extend checked readback and pixel comparison to the complete frozen standard slot.
+
+- in_progress — Check the frozen T219 candidate against independently derived T218 approvals and T203 pixel observations.
