@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at d9e4d52. Exercise a real unrotated admission through generation three and a delayed binding with live credentials.
 
 - in_review — PR #596 at 7ed8867. Hosted run 52660036493 passed. Independent review assigned. Check generation two and the elapsed T196 cutoff independently of challenge and session expiry.
+
+- in_review — APPROVE. Round 2 on PR #596. Round 2 approved. Verified initial and rotated generations, exact issuance time and T196 cutoff under forced RLS.
