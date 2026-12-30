@@ -387,9 +387,7 @@ describe("immutable grant signing coverage", () => {
       ...coverage,
       selected: { ...coverage.selected, parties: new Array(65) },
     };
-    expect(projectGrantSigningCoverage(oversized, assignment)).toEqual(
-      invalid,
-    );
+    expect(projectGrantSigningCoverage(oversized, assignment)).toEqual(invalid);
     let reads = 0;
     const accessor = Object.defineProperty({ ...coverage }, "selected", {
       get() {
