@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T89-signing-grant-contract |
 | Base | milestone/M4 |
 | Depends on | T11, T16, T27, T52, T66, T79, T88, T95 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Define exact grant evidence and proposal links before extending the review digest.
 
 - todo — Trace T79 and the approved delivery decision through both handoffs.
+
+- in_progress — Trace posted awards and pending proposals separately through the exact Equity operations and reviewed signing evidence.
