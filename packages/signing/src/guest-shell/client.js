@@ -18,10 +18,12 @@
   document.currentScript.remove();
   const unavailable =
     "We couldn't continue. Check your message or ask the sender for a new link.";
+  const exited = "You exited guest access in this tab.";
   const startPath = "/signing/guest/start";
   const redeemPath = "/signing/guest/redeem";
   const continuePath = "/signing/guest/continue";
   const verifyPath = "/signing/guest/verify";
+  const logoutPath = "/signing/guest/logout";
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab]/;
   const secret = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
@@ -215,6 +217,7 @@
   const isLanding = () =>
     window.location.href === window.location.origin + path;
   let action;
+  let exitAction;
   let instructions;
   let pressedPointer;
   let status;
@@ -246,7 +249,7 @@
     codeInput.removeAttribute("aria-invalid");
   }
 
-  function reset() {
+  function retire() {
     ready = false;
     invitation = "";
     shellProof = "";
@@ -257,6 +260,14 @@
       clearCode();
       codeEntry.hidden = true;
     }
+    if (exitAction) {
+      exitAction.disabled = true;
+      exitAction.hidden = true;
+    }
+  }
+
+  function reset() {
+    retire();
     if (instructions) instructions.hidden = false;
     if (action) {
       action.disabled = true;
@@ -311,6 +322,7 @@
   function beginRequest(message) {
     window.clearTimeout(timer);
     action.disabled = true;
+    exitAction.disabled = true;
     status.textContent = message;
     const budget = Math.min(requestBudget, remaining());
     const request = {
@@ -354,6 +366,7 @@
     codeInput.autocomplete = "one-time-code";
     status.textContent = message;
     replaceAction("Verify code");
+    offerExit();
     codeInput.focus();
   }
 
@@ -373,6 +386,8 @@
         codeEntry.hidden = true;
         action.hidden = true;
         status.textContent = "Code verified.";
+        offerExit();
+        exitAction.focus();
       } else if (isCodeEntry(reply, tab)) {
         offerCodeEntry(
           reply,
@@ -478,18 +493,74 @@
   }
 
   function replaceAction(label) {
-    // Each offer needs a new activation target and a new pointer press.
     const nextAction = action.cloneNode();
     nextAction.textContent = label;
     action.replaceWith(nextAction);
     action = nextAction;
-    enableAction();
+    enableAction(action, activate);
   }
 
-  function enableAction() {
+  function offerExit() {
+    const nextAction = exitAction.cloneNode(true);
+    exitAction.replaceWith(nextAction);
+    exitAction = nextAction;
+    exitAction.hidden = false;
+    enableAction(exitAction, activateExit);
+  }
+
+  async function receiveExit(work, request) {
+    try {
+      const response = await work;
+      discard(response.body);
+    } catch {
+      // All outcomes leave the same local exit in place.
+    } finally {
+      if (pending === request) stopRequest();
+    }
+  }
+
+  function activateExit() {
+    if (tab?.stage !== "code-entry" && tab?.stage !== "verified") return;
+    if (!isLive()) {
+      reset();
+      return;
+    }
+
+    const deadline = performance.now() + Math.min(requestBudget, remaining());
+    const { flowId, proof } = tab;
+    const logoutProof = tab.commands.logout;
+    const body =
+      tab.stage === "code-entry"
+        ? { flowId, challengeId: tab.challengeId }
+        : { flowId };
+
+    retire();
+    instructions.hidden = true;
+    action.disabled = true;
+    action.hidden = true;
+    status.textContent = exited;
+    status.focus();
+
+    const budget = deadline - performance.now();
+    if (budget <= 0) return;
+    const request = { controller: new AbortController() };
+    pending = request;
+    timer = window.setTimeout(stopRequest, budget);
+    try {
+      void receiveExit(
+        post(logoutPath, request.controller.signal, logoutProof, body, proof),
+        request,
+      );
+    } catch {
+      stopRequest();
+    }
+  }
+
+  function enableAction(button, command) {
+    // Each offer needs a new activation target and a new pointer press.
     pressedPointer = undefined;
     let spacePressed = false;
-    action.addEventListener("keydown", (event) => {
+    button.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" && event.key !== " ") return;
       if (event.repeat) {
         event.preventDefault();
@@ -497,38 +568,41 @@
         spacePressed = event.isTrusted;
       }
     });
-    action.addEventListener("keyup", (event) => {
+    button.addEventListener("keyup", (event) => {
       if (event.key !== " ") return;
       if (!spacePressed) event.preventDefault();
       spacePressed = false;
     });
-    action.addEventListener("blur", () => {
+    button.addEventListener("blur", () => {
       spacePressed = false;
     });
-    action.addEventListener("click", activate);
-    action.disabled = false;
+    button.addEventListener("click", (event) => {
+      if (
+        !event.isTrusted ||
+        (button !== action && button !== exitAction) ||
+        button.disabled ||
+        button.hidden ||
+        pending
+      ) {
+        return;
+      }
+      const pointerId = event.pointerId;
+      const isPointerClick =
+        pointerId === undefined ? event.detail > 0 : pointerId >= 0;
+      if (
+        isPointerClick &&
+        (pressedPointer?.button !== button ||
+          (pointerId !== undefined && pressedPointer.id !== pointerId))
+      ) {
+        return;
+      }
+      pressedPointer = undefined;
+      command();
+    });
+    button.disabled = false;
   }
 
-  function activate(event) {
-    if (
-      !event.isTrusted ||
-      event.currentTarget !== action ||
-      action.disabled ||
-      pending
-    ) {
-      return;
-    }
-    const pointerId = event.pointerId;
-    const isPointerClick =
-      pointerId === undefined ? event.detail > 0 : pointerId >= 0;
-    if (
-      isPointerClick &&
-      (pressedPointer === undefined ||
-        (pointerId !== undefined && pressedPointer !== pointerId))
-    ) {
-      return;
-    }
-    pressedPointer = undefined;
+  function activate() {
     if (ready) {
       ready = false;
       const now = performance.now();
@@ -559,9 +633,13 @@
     "pointerdown",
     (event) => {
       if (!event.isTrusted) return;
+      const button = event.target;
       pressedPointer =
-        event.target === action && !action.disabled && event.button === 0
-          ? event.pointerId
+        (button === action || button === exitAction) &&
+        !button.disabled &&
+        !button.hidden &&
+        event.button === 0
+          ? { button, id: event.pointerId }
           : undefined;
     },
     true,
@@ -569,7 +647,7 @@
   document.addEventListener(
     "pointercancel",
     (event) => {
-      if (event.isTrusted && event.pointerId === pressedPointer) {
+      if (event.isTrusted && event.pointerId === pressedPointer?.id) {
         pressedPointer = undefined;
       }
     },
@@ -597,6 +675,7 @@
     "DOMContentLoaded",
     () => {
       action = document.querySelector("button");
+      exitAction = document.querySelector("#exit-action");
       instructions = document.querySelector("#request-instructions");
       status = document.querySelector("#status");
       codeEntry = document.querySelector("#code-entry");
@@ -625,7 +704,7 @@
         return;
       }
       timer = window.setTimeout(reset, budget);
-      enableAction();
+      enableAction(action, activate);
     },
     { once: true },
   );

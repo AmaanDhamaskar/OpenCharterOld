@@ -119,6 +119,31 @@ has one request per explicit attempt. Navigation, history restoration,
 visibility loss and expiry cancel work, clear the field and retire local
 proofs.
 
+## Exit guest access
+
+The code-entry screen, including each eligible retry, and the verified
+screen offer **Exit guest access** to signers and viewers. The button is
+available while the current stage is idle. Every offer requires a fresh
+trusted activation. It works with keyboard, mouse and touch.
+
+The shell clears the code and retires the local flow on activation. It
+removes the command controls and focuses the same status for every result.
+It sends at most one [T120 logout POST](signing-browser-requests.md#broker-and-browser-proofs)
+with the current stage's tab and logout proofs. At code entry, the compact
+[T166 body](signing-browser-requests.md#private-pending-command-handoff)
+contains `flowId` followed by the exact current `challengeId`. After
+verification, the [T192 body](signing-browser-requests.md#verified-session-commands)
+contains only `flowId` and the request uses the new verified proofs.
+The browser supplies HttpOnly cookies under its normal rules.
+
+The request gets up to 15 seconds within the original local code-entry
+deadline. The shell discards every response body. An unconfirmed reply
+leaves the same local exit message. Navigation, hiding the document and
+history traversal abort the outstanding request and restore the neutral
+landing. A late reply cannot restore local access. Each tab owns its own
+flow. The broker and worker are responsible for confirming server
+revocation and expiring the selected flow's cookies.
+
 ## Qualification and remaining gates
 
 The browser checks intercept every request in a dedicated context using a
@@ -139,20 +164,24 @@ keyboard and pointer presses across offers, trusted native activation,
 clock rollback and teardown. The verification checks exercise pasted and
 invalid input, leading zeroes, eligible denial, fresh proof rotation, a
 held Enter key, expired and crossed replies, navigation and visibility
-loss. A synthetic fixture observes proof installation through data-free
-booleans. Snapshot, trace, screenshot and video capture are disabled.
+loss. The exit checks exercise both landing families, pending and verified
+request bytes, rotated proofs, keyboard and touch, separate tabs, failed
+and confirmed replies, request deadlines and teardown. Synthetic fixtures
+observe proof installation and retirement through data-free booleans.
+Snapshot, trace, screenshot and video capture are disabled.
 Run with transport debugging off.
 
 Verification ends at the private T189 tab state. A subsequent explicit
 open-notice action needs its own qualified session admission, live
-authorization and committed audit before any protected response. Resend,
-logout and protected document operations require their own qualified
-flows. Before deployment, qualify authenticated ingress, same-exchange
-single dispatch, continuation correlation and proof rotation, and T190
-original transaction and response handling. Verify cookie installation
-and isolation on each supported hosting profile and exercise an isolated
-mailbox journey. Prove the guest scope is free of controlling service
-workers and disable credential-bearing capture at the browser, proxy,
+authorization and committed audit before any protected response. Resend
+and protected document operations require qualified flows. Before deployment,
+qualify authenticated ingress, same-exchange single dispatch, continuation
+correlation and proof rotation, T190 verification handling and the pending
+and verified logout transactions. On each supported hosting profile, verify
+cookie installation, isolation and expiry after confirmed logout. Exercise
+an isolated mailbox journey and check server expiry after a lost logout
+reply. Prove the guest scope is free of controlling service workers and
+disable credential-bearing capture at the browser, proxy,
 broker and worker. See the [T120 qualification plan](signing-browser-requests.md#qualification-plan).
 
 The change uses the existing guest shell configuration and adds no

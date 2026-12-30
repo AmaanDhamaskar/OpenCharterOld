@@ -12,7 +12,14 @@ const startPath = "/signing/guest/start";
 const redeemPath = "/signing/guest/redeem";
 const continuePath = "/signing/guest/continue";
 const verifyPath = "/signing/guest/verify";
-const guestCommands = [startPath, redeemPath, continuePath, verifyPath];
+const logoutPath = "/signing/guest/logout";
+const guestCommands = [
+  startPath,
+  redeemPath,
+  continuePath,
+  verifyPath,
+  logoutPath,
+];
 export const syntheticCode = "00123456";
 const json = "application/json; charset=utf-8";
 const secret = () => randomBytes(32).toString("base64url");
@@ -147,6 +154,17 @@ function observeVerified(html: string) {
   );
 }
 
+function observeExit(html: string) {
+  const localExit = "retire();\n    instructions.hidden = true;";
+  return html.replace(
+    localExit,
+    `${localExit}
+    document.documentElement.dataset.exitRetired = String(
+      !ready && !invitation && !shellProof && !tab && !pending,
+    );`,
+  );
+}
+
 type ContinueReply =
   | "lost"
   | "crossed"
@@ -173,11 +191,16 @@ type VerifyReply =
   | "oversized"
   | "wrong-type";
 
+type VerifiedSession = Extract<
+  VerificationResult,
+  { outcome: "session_created" }
+>;
+
 type Options = {
   family?: "signer" | "viewer";
   invitation?: string | ((page: Page) => string | undefined);
   hold?: Partial<
-    Record<"start" | "redeem" | "continue" | "verify", Promise<void>>
+    Record<"start" | "redeem" | "continue" | "verify" | "logout", Promise<void>>
   >;
   start?: "duplicate" | "oversized" | "redirect" | "lost" | "denied";
   redeem?: "crossed" | "lost";
@@ -187,6 +210,7 @@ type Options = {
   observeVerified?: boolean;
   verifications?: readonly VerifyReply[];
   codes?: readonly string[];
+  logout?: "lost" | "denied" | "redirect";
 };
 
 function createFlow() {
@@ -207,6 +231,7 @@ function createFlow() {
     sequence: 0,
     entry: undefined as ReturnType<typeof codeEntry> | undefined,
     verifications: 0,
+    session: undefined as VerifiedSession | undefined,
   };
 }
 
@@ -276,12 +301,15 @@ export async function installBroker(
     redeems: 0,
     continuations: 0,
     verifications: 0,
+    logouts: 0,
+    verifiedLogouts: 0,
     unexpected: 0,
     exits: 0,
     startValid: false,
     redeemValid: false,
     continuationsValid: true,
     verificationsValid: true,
+    logoutsValid: true,
     sequences: [] as number[],
   };
 
@@ -314,7 +342,9 @@ export async function installBroker(
           const observed = options.observeCodeEntry
             ? observeCodeEntry(body)
             : body;
-          return options.observeVerified ? observeVerified(observed) : observed;
+          return observeExit(
+            options.observeVerified ? observeVerified(observed) : observed,
+          );
         });
         return;
       }
@@ -415,6 +445,54 @@ export async function installBroker(
         common &&
         tabProof === tab.proof &&
         headers.cookie?.split("; ").includes(cookiePair) === true;
+      if (target === logoutPath) {
+        events.logouts++;
+        const { entry, session } = flow;
+        const cookies = headers.cookie?.split("; ") ?? [];
+        const pendingName = "__Secure-oc-guest-pre-" + flowId;
+        const sessionName = "__Secure-oc-guest-session-" + flowId;
+        const cookieName = session ? sessionName : pendingName;
+        const cookieValue = session ? session.cookie : cookie;
+        const otherName = session ? pendingName : sessionName;
+        const expectedBody = session
+          ? JSON.stringify({ flowId })
+          : JSON.stringify({ flowId, challengeId: entry?.challengeId });
+        const valid =
+          common &&
+          entry !== undefined &&
+          body === expectedBody &&
+          tabProof === (session?.tab.proof ?? tab.proof) &&
+          proof === (session?.tab.commands.logout ?? entry.commands.logout) &&
+          cookies.includes(cookieName + "=" + cookieValue) &&
+          !cookies.some((pair) => pair.startsWith(otherName + "="));
+        events.logoutsValid &&= valid;
+        if (session) events.verifiedLogouts++;
+        if (options.hold?.logout) await options.hold.logout;
+        if (!valid || options.logout === "lost") {
+          await route.abort();
+          return;
+        }
+        if (options.logout === "denied") {
+          await route.fulfill({ status: 400, contentType: json, body: "{}" });
+          return;
+        }
+        if (options.logout === "redirect") {
+          await route.fulfill({ status: 302, headers: { Location: "/exit" } });
+          return;
+        }
+
+        await route.fulfill({
+          status: 204,
+          headers: {
+            "cache-control": "private, no-store",
+            "set-cookie":
+              cookieName +
+              "=; Max-Age=0; Path=/signing/guest/; Secure; HttpOnly; SameSite=Strict",
+          },
+        });
+        return;
+      }
+
       if (target === redeemPath) {
         events.redeems++;
         const normalized = readPendingBody("redeem", body);
@@ -529,6 +607,7 @@ export async function installBroker(
             };
             exchange.pin({ ...operation, expiresAt: requestExpiresAt });
             const result = verificationResult(flow, kind !== "success", now);
+            if (result.outcome === "session_created") flow.session = result;
             if (kind !== "denied") {
               exchange.confirm({
                 ...operation,
