@@ -68,34 +68,69 @@ admission lock rejects the earlier generation, and T195 requires a
 separate transaction for the new admission.
 
 The writer returns the tentative T194 transaction, continuation and
-receipt projection. The unchanged T196 deferred guard rejects commit
-even after all denial effects. Errors abort the writer and require
-outer rollback. T198 must complete the paired finish, record its
-required evidence and force the deferred checks before any committed
-result can be observed. T88 still requires qualified restricted roles
-with exact read and write permissions, and T87 covers arguments,
-diagnostics, rollback and commit logging. There are no new runtime
-grants, settings or dependencies. The repository's AGPL-3.0-or-later
-licence applies.
+receipt projection to the paired finish. The deferred guard requires
+immutable finish evidence even after all denial effects. A writer error
+requires rollback of the original transaction.
+
+## Paired finish
+
+[Migration 05690](../supabase/migrations/20261201005690_signing_code_verification_finish.sql)
+adds the private invoker `finish_signing_code_verification`. On the
+original Read Committed transaction, pass the configured company, T196
+continuation, exact T194 transaction object, admitted T195 hint and
+closed T194 comparison result. The credential worker runs T110 once
+under the T196 locks and submits only a completed comparison. It checks
+the exact physical backend, top-level transaction and authenticated
+login, the locked proof and credential projection, and the command's
+exclusive deadline at submission. For equality, it authenticates the
+fresh session candidate and prepares the three T189 verifiers. Its code,
+presented proofs, cookie and tab secrets remain in worker custody.
+
+The finish matches the original preparation, rechecks the committed
+admission and its locked authority and scope, and checks live versions,
+the original challenge count, the rolling T42 count and current database
+time. T212 increments and meters an unequal result once and inserts
+the plain denial receipt. A retry is installed only with both limits
+still open. Use the shorter T212 expiry in the independently observed
+T155 generation and keep the retained source retired.
+
+For equality, consume the challenge, add the database-stamped T36
+session, insert the plain T112 receipt and install the T197 binding.
+The retained source and admitted generation stay retired. Append one
+T10 `verified` event under the same locks, using the exact recipient
+assignment and immutable review commitment. The opaque evidence UUID
+selects the finish row, which binds the T196 preparation, T112 receipt
+and journal sequence in the same tenant. The preparation identifies the
+original challenge, invitation and assignment. Follow the T161 issuance
+and immutable invitation intent to the approval and delivery history.
+The original reviewed recipient retains the contact version, which
+allows later certificate qualification to match the exact contact
+without storing a contact or credential in the event.
+
+The finish records its immutable pairing and forces deferred checks
+before returning the bounded T194 transaction, continuation and receipt
+projection. The preparation stays immutable and cannot be reused. An
+unpaired T196 prepare, T197 insertion or complete T212 denial cannot
+commit. Receipt insertion uses plain `INSERT` without `RETURNING`.
+A conflict or other finish error requires rollback and closure of the
+original transaction. The protected write maps errors to fixed
+`42501` unavailable and `40001` contention diagnostics under
+[T87](signing-sql-privacy.md#required-write-boundary). Qualify pre-entry
+errors, constraint checks, commit and logging under the same boundary.
+
+Before activating a restricted writer, qualify its authority, locks,
+meter, session, journal, marker and deferred-guard reads under the actual
+T88 execution roles. Qualify an internal T112 evidence guard with
+separately scoped parent reads and no callable credential projection so
+the receipt writer retains the insert rights prescribed in
+[ADR 0059](decisions/0059-signing-service-authority.md).
+Confirm the actual T113 commit on the original connection and
+independently observe the committed state before any original response.
+The migration uses forced RLS, deny policies for all four table operations
+and append-only history protections. It adds no runtime grants, settings
+or dependencies. The repository's AGPL-3.0-or-later licence applies.
 
 ## Qualified insert and recovery
-
-Finish will derive every insert field from the protected, same-backend
-record for the matched continuation and authenticated guest login.
-After the two failure writes, or after consumption, session creation
-and required evidence writes, the fixed writer must issue one plain
-insert without `RETURNING`. A conflict or rejected insert aborts the
-transaction with its effects. The evidence trigger currently uses
-invoker rights. Before activating a restricted writer, qualify an
-internal evidence guard with separately scoped parent reads and no
-callable credential projection so the insert owner retains only the
-receipt insert rights prescribed in
-[ADR 0059](decisions/0059-signing-service-authority.md).
-Map native constraint errors and protected transaction failures at the
-[T87 write boundary](signing-sql-privacy.md#required-write-boundary).
-The guard uses fixed `42501` unavailable and `40001` contention
-diagnostics. Qualify pre-entry errors, deferred checks, commit and
-logging under T87 as well.
 
 Recover only from the worker's pinned tuple on a fresh qualified primary
 connection. The fixed reader resolves company, command, purpose and
@@ -105,11 +140,6 @@ Committed statement. Return only the outcome or the fixed unavailable
 result. Recovery takes no credential or budget locks and replays no
 effect. If success committed and its response was lost, discard the
 transient cookie even after recovery finds the receipt.
-
-This migration uses forced RLS with deny policies for all four table
-operations. It adds no runtime grants, recovery functions, browser
-lookup or service activation. There are no new settings or dependencies.
-The repository's AGPL-3.0-or-later licence applies.
 
 ## Qualification still required
 

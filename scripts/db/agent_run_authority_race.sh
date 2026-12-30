@@ -371,11 +371,14 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/tests/isolated/signing_code_verification_admission.sql || exit 1
     cat supabase/tests/isolated/signing_code_verification_prepare.sql || exit 1
     cat supabase/migrations/20261201005680_signing_verified_guest_flows.sql || exit 1
+    cat supabase/migrations/20261201005685_signing_code_verification_denial.sql || exit 1
+    cat supabase/migrations/20261201005690_signing_code_verification_finish.sql || exit 1
     cat supabase/tests/signing_verified_guest_flows.sql || exit 1
     cat supabase/tests/isolated/signing_verified_guest_flows.sql || exit 1
-    cat supabase/migrations/20261201005685_signing_code_verification_denial.sql || exit 1
     cat supabase/tests/signing_code_verification_denial.sql || exit 1
     cat supabase/tests/isolated/signing_code_verification_denial.sql || exit 1
+    cat supabase/tests/signing_code_verification_finish.sql || exit 1
+    cat supabase/tests/isolated/signing_code_verification_finish.sql || exit 1
   } | sql redemption_commit_fixture -f - >"$work/redemption_commit_fixture.out" 2>&1; then
     sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Guest redemption fixture input line \1 SQLSTATE \2/p;
       s/^psql:<stdin>:[0-9]+: ERROR:  P0001: (Signing (invitation claim|code settlement) assertion failed: [A-Za-z0-9 ,_-]+)$/\1/p' \
@@ -394,6 +397,7 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
   echo 'Pending start projection verified exact signer and viewer hints, scoped denials, expiry and retirement.'
   echo 'Verified guest flow checks passed with real signer and viewer admissions on disposable PostgreSQL.'
   echo 'Code verification denial checks passed with the real preparation and deferred commit guard.'
+  source scripts/db/signing_code_verification_finish_race_cases.sh
   source scripts/db/signing_guest_redemption_race_cases.sh
   source scripts/db/signing_guest_first_code_race_cases.sh
   source scripts/db/signing_initial_code_dispatch_race_cases.sh
