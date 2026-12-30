@@ -22,12 +22,14 @@ import { PDF_SEAL_TOKEN_LENGTH } from "./seal-reservation.ts";
 import {
   readSigningFieldBackgrounds,
   readSigningFieldClearance,
+  signingFieldClearanceScratchBytes,
   type RenderUnmarkedSigningPage,
 } from "./signing-field-clearance.ts";
 import type { SigningMarkDrawingUsage } from "./signing-mark-drawing.ts";
 import {
   checkStandardSigningMarkPixels,
   readCheckedSigningMarkPixels,
+  takeCheckedSigningMarkPixels,
 } from "./signing-mark-pixels.ts";
 import {
   checkMarkedPdfProfile,
@@ -41,6 +43,7 @@ import { readStandardSigningCandidateForReadback } from "./standard-signing-cand
 import {
   createStandardSigningMarkDrawingJob,
   readStandardSigningMarkApproval,
+  type FrozenStandardSigningReview,
 } from "./standard-signing-mark-drawing.ts";
 import { pdfStreamLimits } from "./streams.ts";
 import { PdfValueReader } from "./values.ts";
@@ -60,6 +63,8 @@ type Options = Omit<PixelOptions, "budget"> &
     remainingRenderPages: number;
     remainingRenderPixels: number;
     clearance: RenderUnmarkedSigningPage;
+    frozen?: FrozenStandardSigningReview;
+    reserveObjects?: (objects: number) => boolean;
   }>;
 
 type FailureCode =
@@ -94,11 +99,12 @@ type CheckedCandidate = Readonly<{
   pixels: Pixels;
   usage: Usage;
   retirementSignal: AbortSignal;
+  sourceRetirementSignal: AbortSignal;
 }>;
 
 const checkedCandidates = new WeakMap<
   object,
-  (runtime: object) => CheckedCandidate | undefined
+  (runtime: object, take?: boolean) => CheckedCandidate | undefined
 >();
 
 function failure(code: FailureCode) {
@@ -235,19 +241,17 @@ export async function checkStandardSigningCandidate(
       Math.ceil(deadline - performance.now()),
     );
     const timer = setTimeout(revoke, timeout);
-    workSignal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        clearReader();
-        retirementSignal.removeEventListener("abort", revoke);
-        checkedCandidates.delete(result);
-      },
-      { once: true },
-    );
+    function cleanup() {
+      clearTimeout(timer);
+      clearReader();
+      retirementSignal.removeEventListener("abort", revoke);
+      checkedCandidates.delete(result);
+    }
+    workSignal.addEventListener("abort", cleanup, { once: true });
     retirementSignal.addEventListener("abort", revoke, { once: true });
 
     function requireActive() {
+      options.requireCurrent?.();
       if (
         isRevoked() ||
         isPdfJobAborted(retirementSignal) ||
@@ -313,7 +317,10 @@ export async function checkStandardSigningCandidate(
         clearancePixels += 2 * pixels;
         clearanceScratch = Math.max(
           clearanceScratch,
-          10 * pixels + backgrounds[slot].images[index].size,
+          signingFieldClearanceScratchBytes(
+            pixels,
+            backgrounds[slot].images[index].size,
+          ),
         );
       }
     }
@@ -323,7 +330,7 @@ export async function checkStandardSigningCandidate(
         (sum, page) => sum + page.pixelWidth * page.pixelHeight,
         0,
       );
-    const renderPages = clearancePages + pageCount;
+    const renderPages = clearancePages + 2 * pageCount;
     const renderPixels = clearancePixels + pairPixels;
     const residentBytes = pdf.size + originalBackground.size + clearanceBytes;
     // Charge the Blob, input snapshot, strict reader, digest input and both
@@ -359,10 +366,14 @@ export async function checkStandardSigningCandidate(
 
     requireActive();
     let approvalBytes = 0;
-    const drawing = createStandardSigningMarkDrawingJob(input, (bytes) => {
-      approvalBytes = bytes;
-      return bytes <= approvalAllowance;
-    });
+    const drawing = createStandardSigningMarkDrawingJob(
+      input,
+      (bytes) => {
+        approvalBytes = bytes;
+        return bytes <= approvalAllowance;
+      },
+      options.frozen,
+    );
     if (!drawing.success) return drawing;
     requireActive();
     if (readStandardSigningMarkApproval(drawing) !== approval) {
@@ -388,6 +399,7 @@ export async function checkStandardSigningCandidate(
             remainingSetPixels: clearancePixels,
           },
           render: clearance,
+          requireCurrent: requireActive,
         },
       },
       (documents, bytes) => {
@@ -419,6 +431,9 @@ export async function checkStandardSigningCandidate(
     ) {
       return failure("review_mismatch");
     }
+    if (options.reserveObjects && !options.reserveObjects(usage.objects)) {
+      return failure("processing_limit");
+    }
     inputBytes = new Uint8Array(await pdf.arrayBuffer());
     requireCurrent();
     reader = new PdfValueReader(inputBytes);
@@ -431,14 +446,22 @@ export async function checkStandardSigningCandidate(
         drawing: slot,
         stencils: evidence.stencils,
         background,
-        remainingSetObjects: budget.remainingSetObjects,
+        remainingSetObjects: usage.objects,
         blankSeal: true,
       },
       requireActive,
     );
     requireCurrent();
 
-    const coverage = await verifyCandidatePdfSealCoverage(reader, workSignal);
+    if (options.reserveObjects && !options.reserveObjects(usage.objects)) {
+      return failure("processing_limit");
+    }
+    const coverage = await verifyCandidatePdfSealCoverage(
+      reader,
+      workSignal,
+      requireCurrent,
+      usage.objects,
+    );
     requireCurrent();
     const expected = coverageValues(artifact.coverage);
     if (
@@ -477,7 +500,7 @@ export async function checkStandardSigningCandidate(
         budget: {
           remainingSetPages: Math.min(
             remainingRenderPages - clearancePages,
-            pdfProcessingLimits.pagesPerSet,
+            2 * pdfProcessingLimits.pagesPerSet,
           ),
           remainingSetPixels: Math.min(
             remainingRenderPixels - clearancePixels,
@@ -488,23 +511,31 @@ export async function checkStandardSigningCandidate(
         deadline,
         runtime,
         render,
+        requireCurrent,
       },
     );
     staged.clear();
     if (!pixels.success) return pixels;
     requireCurrent();
 
-    checkedCandidates.set(result, (runtime) => {
+    checkedCandidates.set(result, (runtime, take) => {
       try {
         requireCurrent();
-        const proof = readCheckedSigningMarkPixels(pixels, runtime);
-        if (proof) {
+        const proof = take
+          ? takeCheckedSigningMarkPixels(pixels, runtime)
+          : readCheckedSigningMarkPixels(pixels, runtime);
+        if (proof && (!take || current.complete(requireCurrent))) {
+          if (take) {
+            workSignal.removeEventListener("abort", cleanup);
+            cleanup();
+          }
           return Object.freeze({
             pdf,
             coverage,
             pixels: proof,
             usage,
             retirementSignal: current.retirementSignal,
+            sourceRetirementSignal: retirementSignal,
           });
         }
       } catch {
@@ -545,4 +576,12 @@ export function readCheckedStandardSigningCandidate(
   runtime: object,
 ) {
   return checkedCandidates.get(result)?.(runtime);
+}
+
+/** Consume a genuine checked candidate and detach its settled per-slot work. */
+export function takeCheckedStandardSigningCandidate(
+  result: object,
+  runtime: object,
+) {
+  return checkedCandidates.get(result)?.(runtime, true);
 }

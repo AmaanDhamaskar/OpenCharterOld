@@ -234,8 +234,11 @@ export async function standardDrawingFixture({
       frameSha256: digest(frames[0]).toString("hex"),
     });
   }
-  function reopen(signal: AbortSignal) {
-    return openStandardReviewRenditionSet(
+  function reopen(
+    signal: AbortSignal,
+    openSet = openStandardReviewRenditionSet,
+  ) {
+    return openSet(
       {
         review,
         verifiedAssignment: {
@@ -369,24 +372,33 @@ export async function standardDrawingFixture({
     });
   }
 
+  async function openIndependent(
+    signal: AbortSignal,
+    secondDirectorValue?: string,
+    openSet = openStandardReviewRenditionSet,
+  ) {
+    const submittedDrafts =
+      secondDirectorValue === undefined
+        ? drafts
+        : [drafts[0], otherDraft(secondDirectorValue)];
+    return Object.freeze({
+      ...bindReview(reviewInput, submittedDrafts),
+      normalized: await reopen(signal, openSet),
+      signal,
+    });
+  }
+
   return {
     input: bindReview(reviewInput),
     cancellation,
     fresh,
     changedGrant,
+    openIndependent,
     async independent(secondDirectorValue?: string) {
       const owner = createPdfDrawingCancellation();
-      const submittedDrafts =
-        secondDirectorValue === undefined
-          ? drafts
-          : [drafts[0], otherDraft(secondDirectorValue)];
       return {
         owner,
-        input: Object.freeze({
-          ...bindReview(reviewInput, submittedDrafts),
-          normalized: await reopen(owner.signal),
-          signal: owner.signal,
-        }),
+        input: await openIndependent(owner.signal, secondDirectorValue),
       };
     },
     clearance: {

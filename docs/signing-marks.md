@@ -636,6 +636,80 @@ recorded human decisions, issuance and publication have separate gates.
 This stage adds no dependencies or settings. The AGPL-3.0-or-later code and
 tests retain the existing writer and Spleen BSD-2-Clause notices.
 
+### Private checked standard sets
+
+[M4-T223](tasks/M4/M4-T223-signing-standard-set.md) stages the full ordered
+standard set for one frozen finalization attempt. The locked service supplies
+an immutable attempt identity, owner, monotonic deadline, frozen journal head
+and complete T116 history, T79 commitment and ordered source versions. It
+loads the independently authorized inputs for writing and readback under that
+same fence and reports its current attempt and qualified runtime at each
+handoff. Retiring the attempt or runtime invalidates its identity for future
+checks. Each slot rechecks the exact review and receipt history and
+authenticates its own T218 submission evidence. A private comparison requires
+the same approved values across the complete set. T219 freezes each slot
+once and T220 independently reads the exact candidate, blank token, coverage
+and checked pixels. The set consumes only the private result of that check.
+
+The residual budget charges bytes, pages, objects, streams, encoded stream
+bytes and operators for the candidate and each authenticated T145 reopen.
+Each candidate scan debits its exact object count before parsing and caps the
+xref at that count plus object zero. The writer checks the serialized layout
+before filling the range, then T40 scans the updated bytes for coverage.
+Independent readback separately checks the candidate profile and runs its
+own T40 scan. The same residual object budget covers all four scans and
+carries through subsequent slots.
+Both loaders must use the supplied reopen operation. It reserves the closed
+background profile's work before fetching a frame and caps measured pixels
+before inflation. It uses the full encoded PDF length as an upper bound on
+encoded stream bytes. Each clearance pass also debits one stream and the
+exact encoded image length for every page it decodes. The same pixel
+allowance covers reopening, both full-set clearance passes for every slot
+and every independent comparison. A marked and unmarked render pair costs
+two page visits and both surfaces' pixels. The live attempt and runtime
+guard runs between the token, full-file and covered-byte digests in both
+writing and readback and continues through the pixel digests. In both phases
+the T145 and clearance decoders recheck the live fence after image reads and
+between inflater reads, writes, output handling and flush. Retirement stops
+further work and clears the owned encoded and decoded buffers as the decoder
+settles. After clearance returns, both phases check the live attempt, runtime
+and deadline again before constructing stencils.
+
+One active set owns the artifact process and writes or checks one slot at a
+time. The reopen preflight reserves the closed background PDFs, frame and
+parser copies, and a fixed allowance for the inflater before loading a frame.
+Each loader callback expires when the loader settles. The phase drains its
+reopen and releases the complete T145 background registration when writing
+or readback settles. Staged PDFs and evidence remain charged. The reservation
+for each staged PDF includes both copies made by the Node Blob reader,
+allowing transfers from different slots to overlap. The T29 per-stage limits
+and T88 one-frame limits apply to input loads, frame and driver copies, and
+renderer transfers. The transfer and verification process ceiling is
+384 MiB, including the caller's reserved allocations. Rendering stays inside
+its separate qualified sandbox.
+
+A private consumer receives its single-use lease after the complete set
+checks. Each slot offers one transfer operation with a revocation-checked
+byte reader scoped to the receiver callback. The lease owns the underlying
+PDF and read buffer. The attempt owner, either owner of any slot, the live
+deadline and the qualified runtime can retire the lease. Retirement drops
+pending PDFs, disables the readers, and clears and detaches their buffers.
+The process reservation lasts through the consumer and every started
+transfer. The locked receiver observes the retirement signal, rechecks
+liveness before any authorized downstream use, and reserves and clears its
+own transfer copies.
+
+The locked service still authenticates the journal head, resolves complete
+review and receipt rows, checks live authority and the finalization fence
+under locks, and enforces input and process limits during transfer. The
+actual isolated renderer must independently attest the requested PDF bytes,
+page and pixel format under the pinned runtime and qualify on both supported
+architectures. The approved issuer verifies the current exact attempt, slot,
+manifest, covered digest and pinned certificate. Final publication rechecks the
+live decision and verifies the complete issuance and artifact set under fresh
+locks before atomically recording completion. The stage adds no settings or
+dependencies. The AGPL-3.0-or-later code and Spleen BSD-2-Clause notices apply.
+
 ## Preview, finalization and export
 
 - **Individual preview.** In standard mode use the isolated qualified authoring

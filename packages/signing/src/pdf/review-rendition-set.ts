@@ -62,6 +62,18 @@ type OpenSlot = (
   frame: unknown,
   secret: unknown,
 ) => Promise<object>;
+type ReopenWork = Readonly<{
+  requireCurrent: () => void;
+  reserve: (
+    cost: Readonly<{
+      bytes: number;
+      pages: number;
+      documents: number;
+      largestFrame: number;
+    }>,
+  ) => number;
+  spendPixels: (pixels: number) => void;
+}>;
 export type OpenReviewedSlot = (
   expected: Slot,
   openSlot: OpenSlot,
@@ -191,6 +203,19 @@ function checkSlots(
 
 const reopenedSets = new WeakMap<object, SetBinding>();
 
+/** Release the complete background set when its owning standard phase settles. */
+export function releaseStandardReviewRenditionSet(
+  handle: object,
+  signal: AbortSignal,
+) {
+  const binding = reopenedSets.get(handle);
+  return (
+    binding?.normalized.mode === "standard" &&
+    binding.signal === signal &&
+    reopenedSets.delete(handle)
+  );
+}
+
 /** Resolve a complete set only for the original, still-current checked review. */
 export function readReopenedPdfSetForReview(
   input: unknown,
@@ -271,12 +296,13 @@ async function openSet(
     signal,
   }: OpenSetInput,
   openReviewedSlot: OpenReviewedSlot,
+  work?: ReopenWork,
 ) {
   const [open, read] =
     mode === "sealed"
       ? [openSealedReviewRendition, readSealedReviewRendition]
       : [openStandardReviewRendition, readStandardReviewRendition];
-  const job = createReviewRenditionJob(mode, signal);
+  const job = createReviewRenditionJob(mode, signal, work?.requireCurrent);
   try {
     // The trusted caller projects both facts from the same verified T79
     // assignment. A structurally valid T16 review alone carries no scope.
@@ -326,11 +352,27 @@ async function openSet(
       throw new ReviewRenditionError("processing_limit");
     }
 
+    if (work) {
+      const pixels = work.reserve({
+        bytes: projected.totalBytes,
+        pages: projected.totalPages,
+        documents: slots.length,
+        largestFrame: Math.max(
+          ...slots.map(({ frameByteLength }) => frameByteLength),
+        ),
+      });
+      remaining.remainingSetPixels = Math.min(
+        remaining.remainingSetPixels,
+        pixels,
+      );
+    }
+
     const documents = [];
     const backgrounds = [];
     for (const slot of slots) {
       requireReview(review, reviewState);
       requireActiveRendition(signal);
+      work?.requireCurrent();
       if (slot.pageCount > remaining.remainingSetPixels) {
         throw new ReviewRenditionError("processing_limit");
       }
@@ -343,6 +385,7 @@ async function openSet(
           if (!available) throw new ReviewRenditionError("verification_failed");
           available = false;
           requireReview(review, reviewState);
+          work?.requireCurrent();
           operation.pending = open(
             job,
             { expected: slot, observed, frame, budget: slotBudget },
@@ -367,6 +410,7 @@ async function openSet(
       }
       requireReview(review, reviewState);
       requireActiveRendition(signal);
+      work?.requireCurrent();
       const attested = read(job, measured);
       if (
         result !== receipt ||
@@ -380,6 +424,7 @@ async function openSet(
       remaining.remainingSetBytes -= measured.byteLength;
       remaining.remainingSetPages -= measured.pageCount;
       remaining.remainingSetPixels -= measured.pixels;
+      work?.spendPixels(measured.pixels);
       documents.push(snapshotMeasurement(slot, measured));
       backgrounds.push(
         Object.freeze({
@@ -437,6 +482,7 @@ export function openSealedReviewRenditionSet(
 export function openStandardReviewRenditionSet(
   input: OpenSetInput,
   openReviewedSlot: OpenReviewedSlot,
+  work?: ReopenWork,
 ) {
-  return openSet("standard", input, openReviewedSlot);
+  return openSet("standard", input, openReviewedSlot, work);
 }

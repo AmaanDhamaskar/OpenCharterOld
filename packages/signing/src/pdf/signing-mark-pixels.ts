@@ -63,6 +63,7 @@ type Options = Readonly<{
   deadline: number;
   runtime: object;
   render: Render;
+  requireCurrent?: () => void;
 }>;
 
 type FailureCode =
@@ -83,14 +84,17 @@ class PixelCheckError extends Error {
 const maxSlotMilliseconds = 20_000;
 const maxWorkingBytes = 256 * 1024 * 1024;
 const budgetSchema = z.strictObject({
-  remainingSetPages: z.int().nonnegative().max(pdfProcessingLimits.pagesPerSet),
+  remainingSetPages: z
+    .int()
+    .nonnegative()
+    .max(2 * pdfProcessingLimits.pagesPerSet),
   remainingSetPixels: z.int().nonnegative().max(pdfGeometryPixelsPerSet),
   remainingWorkingBytes: z.int().nonnegative().max(maxWorkingBytes),
 });
 
 const checkedSlots = new WeakMap<
   object,
-  (runtime: object) => SlotEvidence | undefined
+  (runtime: object, take?: boolean) => SlotEvidence | undefined
 >();
 
 function failure(code: FailureCode) {
@@ -196,7 +200,12 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
   }
 
   function isLive() {
-    return !owner?.isRevoked() && performance.now() < deadline;
+    try {
+      options.requireCurrent?.();
+      return !owner?.isRevoked() && performance.now() < deadline;
+    } catch {
+      return false;
+    }
   }
 
   function requireLive() {
@@ -225,7 +234,10 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
     const usedPixels =
       2 * pair.markedPages.reduce((total, { pixels }) => total + pixels, 0);
     if (
-      pair.pageCount > remainingSetPages ||
+      ("stencils" in pair
+        ? 2 * pair.pageCount > remainingSetPages
+        : pair.pageCount > remainingSetPages ||
+          remainingSetPages > pdfProcessingLimits.pagesPerSet) ||
       usedPixels > Math.min(remainingSetPixels, pdfGeometryPixelsPerDocument)
     ) {
       return failure("processing_limit");
@@ -365,12 +377,18 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
     });
     pages.length = 0;
     const result = Object.freeze({ success: true as const });
-    checkedSlots.set(result, (currentRuntime) => {
+    checkedSlots.set(result, (currentRuntime, take) => {
       if (currentRuntime !== runtime || !isLive()) {
         owner.revoke();
         return undefined;
       }
-      return evidence;
+      const checked = evidence;
+      if (take) {
+        checkedSlots.delete(result);
+        owner.workSignal.removeEventListener("abort", clear);
+        clear();
+      }
+      return checked;
     });
     return result;
   } catch (error) {
@@ -388,4 +406,9 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
 /** Read only live, complete slot digests for the exact private runtime. */
 export function readCheckedSigningMarkPixels(result: object, runtime: object) {
   return checkedSlots.get(result)?.(runtime);
+}
+
+/** Release the per-slot pixel job when its evidence enters the private set. */
+export function takeCheckedSigningMarkPixels(result: object, runtime: object) {
+  return checkedSlots.get(result)?.(runtime, true);
 }

@@ -79,7 +79,11 @@ const budgetSchema = z.strictObject({
 type Mode = Artifact["mode"];
 type Slot<M extends Mode> = Extract<z.output<typeof slotSchema>, { mode: M }>;
 type Opened = Awaited<ReturnType<typeof reopenNormalizedPdf>>;
-type Job = Readonly<{ mode: Mode; signal: AbortSignal }>;
+type Job = Readonly<{
+  mode: Mode;
+  signal: AbortSignal;
+  requireCurrent?: () => void;
+}>;
 type Input = Readonly<{
   expected: unknown;
   observed: unknown;
@@ -120,7 +124,11 @@ export function requireActiveRendition(signal: AbortSignal) {
 }
 
 /** Keep one cancellation signal and identity for sequential opens in this job. */
-export function createReviewRenditionJob(mode: Mode, signal: AbortSignal): Job {
+export function createReviewRenditionJob(
+  mode: Mode,
+  signal: AbortSignal,
+  requireCurrent?: () => void,
+): Job {
   if (
     (mode !== "standard" && mode !== "sealed") ||
     !(signal instanceof AbortSignal)
@@ -128,7 +136,7 @@ export function createReviewRenditionJob(mode: Mode, signal: AbortSignal): Job {
     throw new ReviewRenditionError("verification_failed");
   }
   requireActiveRendition(signal);
-  const job = Object.freeze({ mode, signal });
+  const job = Object.freeze({ mode, signal, requireCurrent });
   jobs.add(job);
   return job;
 }
@@ -166,6 +174,7 @@ export function createReviewRenditionOpener<M extends Mode>(
       }
       signal = job.signal;
       requireActiveRendition(signal);
+      job.requireCurrent?.();
 
       const fields = recordData(input, 4);
       const expected = readReviewRenditionSlot(fields.expected);
@@ -209,6 +218,7 @@ export function createReviewRenditionOpener<M extends Mode>(
       let pending: Promise<Opened>;
       try {
         requireActiveRendition(signal);
+        job.requireCurrent?.();
         if (plaintext.byteLength !== pdfLength) {
           throw new ReviewRenditionError("verification_failed");
         }
@@ -217,12 +227,17 @@ export function createReviewRenditionOpener<M extends Mode>(
           ...budget.data,
           mode,
           signal,
+          ...(job.requireCurrent && {
+            expectedPageCount: slot.pageCount,
+            requireCurrent: job.requireCurrent,
+          }),
         });
       } finally {
         plaintext.fill(0);
       }
       const result = await pending;
       requireActiveRendition(signal);
+      job.requireCurrent?.();
       if (
         result.byteLength !== pdfLength ||
         result.pageCount !== slot.pageCount

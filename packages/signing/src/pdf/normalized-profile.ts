@@ -178,8 +178,9 @@ export function readNormalizedBackgroundProfile(
   reader: PdfValueReader,
   remainingPages: number,
   remainingPixels: number,
+  maxXrefEntries?: number,
 ) {
-  const layout = readPdfLayout(reader);
+  const layout = readPdfLayout(reader, maxXrefEntries);
   fields(layout.trailer, ["Size", "Root"]);
   const catalog = objectAt(layout, layout.root.objectNumber);
   const catalogFields = fields(catalog.value, ["Type", "Pages"]);

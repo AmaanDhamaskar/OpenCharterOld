@@ -12,7 +12,11 @@ import { pdfGeometryPixelsPerDocument } from "./page-geometry.ts";
 import { readReopenedPdfBackgroundsForReview } from "./review-rendition-set.ts";
 import { parseReviewRenditionBudget } from "./review-rendition.ts";
 import { checkSigningMarkLayout } from "./signing-mark-stencils.ts";
-import { decodeNormalizedRgb, PdfStreamError } from "./streams.ts";
+import {
+  decodeNormalizedRgb,
+  PDF_FLATE_FIXED_WORKING_BYTES,
+  PdfStreamError,
+} from "./streams.ts";
 
 type Lane = NonNullable<Parameters<typeof readPdfFieldSetForReview>[2]>;
 type CheckedSet = NonNullable<ReturnType<typeof readPdfFieldSetForReview>>;
@@ -62,6 +66,7 @@ type ClearanceInput = Readonly<{
   review: unknown;
   budget: unknown;
   signal: AbortSignal;
+  requireCurrent?: () => void;
 }>;
 
 type FailureCode =
@@ -85,6 +90,16 @@ const cleared = new WeakSet<Backgrounds>();
 
 function failure(code: FailureCode) {
   return Object.freeze({ success: false as const, code });
+}
+
+export function signingFieldClearanceScratchBytes(
+  pixels: number,
+  imageBytes: number,
+) {
+  return Math.max(
+    2 * imageBytes,
+    10 * pixels + imageBytes + PDF_FLATE_FIXED_WORKING_BYTES,
+  );
 }
 
 function planPages(
@@ -254,13 +269,20 @@ export function checkStandardReopenedSigningFieldClearance(
 }
 
 async function checkClearance(
-  { normalized, review, budget, signal }: ClearanceInput,
+  {
+    normalized,
+    review,
+    budget,
+    signal,
+    requireCurrent: requireAttempt,
+  }: ClearanceInput,
   render: RenderUnmarkedSigningPage,
   lane: Lane,
 ) {
   try {
     if (!(signal instanceof AbortSignal)) return failure("review_mismatch");
     if (isPdfJobAborted(signal)) return failure("processing_unavailable");
+    requireAttempt?.();
     const renderSignal =
       readPdfDrawingCancellation(signal)?.renderSignal ?? signal;
     const backgrounds = readSigningFieldBackgrounds(
@@ -288,6 +310,7 @@ async function checkClearance(
     );
 
     function requireCurrent() {
+      requireAttempt?.();
       if (isPdfJobAborted(signal)) {
         throw new ClearanceError("processing_unavailable");
       }
@@ -311,7 +334,12 @@ async function checkClearance(
     for (const { request, image, pixels, fields } of pages) {
       requireCurrent();
       const { width } = request.page;
-      const rgb = await decodeNormalizedRgb(image, pixels, signal);
+      const rgb = await decodeNormalizedRgb(
+        image,
+        pixels,
+        signal,
+        requireAttempt,
+      );
       try {
         requireCurrent();
         requireWhite(rgb, 3, width, fields);
