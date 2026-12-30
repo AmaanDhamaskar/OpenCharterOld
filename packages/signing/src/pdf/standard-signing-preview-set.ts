@@ -417,9 +417,7 @@ export async function stageStandardSigningPreviewSet(
       children.push(child);
       const cancellation = readPdfDrawingCancellation(child.signal);
       if (!cancellation) throw new PreviewError("processing_unavailable");
-      cancellation.retirementSignal.addEventListener("abort", revoke, {
-        once: true,
-      });
+      // Child cleanup on a failed check must allow that check to return its error.
       const { signal } = child;
       let normalized: Rendition | undefined;
       try {
@@ -486,6 +484,7 @@ export async function stageStandardSigningPreviewSet(
               slot: observed,
               expiresAt,
             });
+            requireRelease();
             const incoming = await loadRelease(authorized);
             requireRelease();
             const { frame, key } = recordData(incoming, 2);
@@ -742,8 +741,10 @@ export async function stageStandardSigningPreviewSet(
       const slots = Object.freeze(
         pending.map(({ facts }, index) => {
           let started = false;
-          async function transferPdf(transfer: Transfer) {
-            if (started || !accepting || !isCurrent()) return false;
+          function transferPdf(transfer: Transfer) {
+            if (started || !accepting || !isCurrent()) {
+              return Promise.resolve(false);
+            }
             started = true;
             const reading = trackWork(
               pending[index].pdf.arrayBuffer().then((buffer) => {
@@ -790,7 +791,7 @@ export async function stageStandardSigningPreviewSet(
             })();
             void transferring.catch(revoke);
             transfers.push(transferring);
-            return await transferring;
+            return transferring;
           }
           return Object.freeze({ facts, transferPdf });
         }),
