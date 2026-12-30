@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #596 at d9e4d52. Hosted run 52654361104 passed. Independent review assigned. Check T189 history, T112 receipt and T36 session under the same preparation and login.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #596. Missing controls for generation two and for the T196 deadline elapsing before binding.
+
+- changes_requested — Fix 1 assigned at d9e4d52. Exercise a real unrotated admission through generation three and a delayed binding with live credentials.
