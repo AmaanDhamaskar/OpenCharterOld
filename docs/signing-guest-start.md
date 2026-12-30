@@ -113,6 +113,35 @@ handling. The role permitted to activate this lane still needs independent
 qualification. Keep selectors, proof metadata and database diagnostics out of
 browser errors and operational logs.
 
+## End the exact unassigned start
+
+Migration 05720 adds `prepare_signing_guest_start_logout` and
+`finish_signing_guest_start_logout`. This pair accepts the T166 logout shape
+with a null challenge selector. Use the independently pinned company, HTTPS
+origin, signer or viewer family, active proof-key generation, service
+principal and workload deadline. Supply the exact flow selector, T173 hint
+and a fresh worker operation UUID. The company lock serializes the request
+with redemption. The worker rechecks the current generation-one binding
+and proof projection after the wait. A converted flow is unavailable to
+this pair.
+
+T216 verifies the original T166 request and checks the fresh cookie,
+initiating tab and logout proofs with T155 `verifyCurrent` using the returned
+projection and live time. A positive verdict is valid only on the same
+qualified Read Committed session, using the same authenticated login,
+execution role, operation, transaction and workload. Finish removes only the
+exact live start. It returns `{"status":"revoked"}` and clears its private
+preparation. An unfinished preparation prevents commit. A rollback restores
+the start, and the original bounded expiry cleanup and T162 conversion
+retain their lock order and eligibility rules.
+
+Commit the original revocation before expiring the selected flow's cookies.
+T216 keeps denied and unconfirmed outcomes generic. A non-null challenge
+uses the [assigned code-entry operation](signing-code-entry.md#end-the-exact-pending-code-entry).
+T87 protects the SQL boundary. Selectors, proof checks and durable
+projections stay inside the credential worker. T215 adds no dependency,
+licence change or runtime configuration.
+
 ## Independent database sessions
 
 The workspace CI step runs `bash scripts/db/signing_guest_start_races.sh` on the
@@ -216,8 +245,8 @@ verifiers or bearer material.
 The replacement and removal of the exact admission and start happen in one
 write. The admission can only clear against the matching assigned row and
 receipt. An unfinished admission rejects commit, rolling back consumption,
-the challenge and initial work together. The T156 delete guard permits
-removal of a live row only alongside that exact same-transaction replacement.
+the challenge and initial work together. The T156 delete guard permits removal of a live row alongside that exact
+same-transaction replacement or the checked T215 logout.
 The original expiry retirement command retires batches of unassigned starts
 using pending privileges. The company lock covers
 both stores and prevents duplicate assignment and proof reuse while the

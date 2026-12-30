@@ -145,12 +145,40 @@ sequence. Verify the exact current T155 command under lock. Finish with
 the checked verdict and null durable payload. The finish records an
 irreversible retirement and fences any new T174 first dispatch while
 preserving the latest command bundle and the historical dispatch lookup.
-Resend and logout retirement leave the ordinary command deadlines in place.
+Resend retirement leaves the ordinary command deadlines in place.
 Verification retirement also consumes the generation as described below.
-Commit successor admission and retirement before doing subsequent work.
-A later failure must occur in a separate transaction so it cannot roll
-back the committed retirement. Retirement alone confers no permission to
-compare a code or release a response.
+For logout, T215 revokes the challenge in the same transaction as source
+retirement. Commit successor admission and retirement before doing subsequent
+work. A later failure must occur in a separate transaction. Source retirement
+alone confers no permission to compare a code or release a response.
+
+### End the exact pending code entry
+
+For a T166 logout with a non-null challenge selector, T216 uses the current
+hint and the T184 prepare and finish calls with command `logout`, a fresh
+worker operation UUID and null sequence and durable payload. Under the locks,
+match the exact company, origin, route family, active key generations and
+challenge. Use T155 `verifyCurrent` to establish the cookie, initiating tab
+and logout command proofs against the locked projection and live time. Submit
+the positive verdict only on the same physical session, under the original
+workload and in the original transaction.
+
+T215 retires the retained source and revokes the exact pending T35 challenge
+together. The locked generation can be the original bundle, a T184
+continuation or a T212 retry. The guest may exit after the challenge expires
+or reaches five failures while the current logout deadline and live review
+and workload authority still hold. Verification and replacement are fenced.
+An already admitted verification owns its generation. Logout preserves that
+admission, verified sessions, counters, receipts, journal and existing delivery
+evidence. Historical dispatch recovery remains available for the exact attempt.
+
+Finish returns only `{"status":"revoked"}`, which is tentative until the
+original transaction commits. T216 must confirm that commit before expiring
+only the selected flow's cookies. A denied or unconfirmed request gets the
+generic response without cookie expiry. The null challenge shape uses the
+[unassigned start operation](signing-guest-start.md#end-the-exact-unassigned-start).
+T87 applies to all private binds and diagnostics. T215 adds no configuration,
+dependencies or licence changes.
 
 Call `retire_invalidated_signing_code_source` with the exact tenant, flow,
 challenge, issuance command, code operation and service principal when
