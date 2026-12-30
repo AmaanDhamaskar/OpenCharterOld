@@ -7,7 +7,7 @@ create table opencharter_private.signing_guest_start_logout_pending (
   verified boolean not null default false,
   primary key (company_id, flow_id),
   foreign key (company_id, flow_id) references opencharter_private.signing_guest_starts (company_id, flow_id)
-    deferrable initially deferred
+    on delete cascade
 );
 
 alter table opencharter_private.signing_guest_start_logout_pending enable row level security;
@@ -30,6 +30,13 @@ language plpgsql volatile security invoker
 set search_path = pg_catalog, pg_temp
 as $$
 begin
+  if tg_op = 'DELETE' then
+    if not old.verified then
+      raise exception 'Invalid signing guest start logout' using errcode = '23514';
+    end if;
+    return old;
+  end if;
+
   if exists (
     select 1 from opencharter_private.signing_guest_start_logout_pending as p
     where (p.company_id, p.flow_id) = (new.company_id, new.flow_id)
@@ -46,6 +53,14 @@ create constraint trigger signing_guest_start_logout_no_pending_commit
   execute function opencharter_private.check_signing_guest_start_logout_pending();
 alter table opencharter_private.signing_guest_start_logout_pending
   enable always trigger signing_guest_start_logout_no_pending_commit;
+
+-- The exact start deletion clears the checked preparation with the FK.
+-- A cleanup or conversion cannot clear an unfinished preparation.
+create trigger signing_guest_start_logout_require_verdict
+  before delete on opencharter_private.signing_guest_start_logout_pending
+  for each row execute function opencharter_private.check_signing_guest_start_logout_pending();
+alter table opencharter_private.signing_guest_start_logout_pending
+  enable always trigger signing_guest_start_logout_require_verdict;
 
 create or replace function opencharter_private.guard_signing_guest_start()
 returns trigger
@@ -324,12 +339,10 @@ begin
   where (p.company_id, p.flow_id) = (p_company_id, p_flow_id);
   delete from opencharter_private.signing_guest_starts as s
   where (s.company_id, s.flow_id) = (p_company_id, p_flow_id);
-  if not found then
-    raise check_violation;
-  end if;
-  delete from opencharter_private.signing_guest_start_logout_pending as p
-  where (p.company_id, p.flow_id) = (p_company_id, p_flow_id);
-  if not found or floor(extract(epoch from clock_timestamp()) * 1000) >= (locked->>'eligibleUntil')::bigint then
+  if not found or exists (
+    select 1 from opencharter_private.signing_guest_start_logout_pending as p
+    where (p.company_id, p.flow_id) = (p_company_id, p_flow_id)
+  ) or floor(extract(epoch from clock_timestamp()) * 1000) >= (locked->>'eligibleUntil')::bigint then
     raise check_violation;
   end if;
 

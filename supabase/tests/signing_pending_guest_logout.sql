@@ -69,7 +69,7 @@ begin
   perform pg_temp.t215_assert(exists (
     select 1 from pg_constraint as c
     where c.conrelid = target and c.confrelid = 'opencharter_private.signing_guest_starts'::regclass
-      and c.contype = 'f' and c.condeferrable and c.condeferred
+      and c.contype = 'f' and c.confdeltype = 'c' and not c.condeferrable
       and c.conkey = array[1, 2]::smallint[] and c.confkey = array[1, 2]::smallint[]
   ), 'tenant-qualified pending parent');
   perform pg_temp.t215_assert(exists (
@@ -77,6 +77,12 @@ begin
     where t.tgrelid = target and t.tgname = 'signing_guest_start_logout_no_pending_commit'
       and t.tgenabled = 'A' and t.tgdeferrable and t.tginitdeferred
   ), 'unfinished preparation guard');
+  perform pg_temp.t215_assert(exists (
+    select 1 from pg_trigger as t
+    where t.tgrelid = target and t.tgname = 'signing_guest_start_logout_require_verdict'
+      and t.tgenabled = 'A' and t.tgtype = 1 + 2 + 8
+      and t.tgfoid = 'opencharter_private.check_signing_guest_start_logout_pending()'::regprocedure
+  ), 'guarded cascade requires a verdict');
   perform pg_temp.t215_assert((
     select count(*) = 4 from pg_trigger as t
     where t.tgrelid in ('opencharter_private.signing_guest_challenges'::regclass,
@@ -149,6 +155,8 @@ begin
       'both populated owner controls');
     perform pg_temp.t215_deny('set constraints opencharter_private.signing_guest_start_logout_no_pending_commit immediate',
       '23514', 'unfinished operation denied', blocked);
+    perform pg_temp.t215_deny(format('delete from %s where company_id = %L', target, home),
+      '23514', 'unfinished operation cannot be removed', blocked);
     perform pg_temp.t215_deny(format('select opencharter_private.finish_signing_guest_start_logout(
       %L,%L,%L,%L,7,%L,null,%L,%L,%L,%L)', home, origin, 'signer', flow, principal, cutoff, hint, operation,
       prepared->'proofCheck' || '{"verified":false}'::jsonb), '23514', 'negative worker verdict', blocked);
