@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 12a3503. Test the resolver’s two successful historical outcomes directly while preserving the joined exchange and denial controls.
 
 - in_review — PR #622 at c4994b1. Hosted run 52813314630 passed. Independent review assigned. Recheck direct private resolution of both valid outcomes, joined transaction and denial paths.
+
+- in_review — APPROVE. Round 3 on PR #622. Round 3 approved. Both exact historical outcomes resolve privately after a single original effect. The browser remains signed out of the attempted session.
