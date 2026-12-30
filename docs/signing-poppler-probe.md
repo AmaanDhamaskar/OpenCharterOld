@@ -333,9 +333,8 @@ Controls deny a late matrix change that passes T128, a different review or
 cancellation signal, cancellation, stale deadlines, changed profile and source
 descriptors, changed native source bytes, a different job identity, a changed
 replanned frame, identical native replay, duplicate dispatch and short,
-surplus or absent bytes. T211
-will use the checked allocation profile for the first actual draw and qualify
-pixel positions, active clipping and white fractional edges. Independent T200
+surplus or absent bytes. T211 uses the checked allocation profile for actual draw and verifies
+pixel positions, active clipping and white fractional edges below. Independent T200
 agreement on the complete source set and the trusted service handoff are
 explicit release gates. T82 staging stays closed.
 
@@ -344,6 +343,50 @@ AGPL-3.0-or-later and use the existing pinned inputs. The native linkage and
 modified allocation build retain the notices and corresponding-source
 obligations below, including the exact Debian sources, reviewed edits and
 build inputs. The workflow does not publish qualification artifacts.
+
+## Reproduce the checked draw
+
+Run the **Qualify the verified, repeatable offline Poppler checked draw build**
+step with `--checked-draw` on native Linux x86-64 and arm64. The separate lane
+requires the original T210 source checks before it extends the bitmap allowlist
+to the exact T217 surface sizes. It checks the pinned source edits, strict
+compiler profile, two clean builds and complete pinned manifest for each
+architecture before T61 admits any fixtures. Both earlier draw-grant lanes
+continue to test the acceptance-only handoff.
+
+The synthetic probe consumes a fresh T217 grant after T186 approves the entire
+frame. It retains the exact two admitted sources and ordered plan. Before each
+page allocation it checks the dispatch source and repeats the real Poppler plan
+for that page against the approved binary64 record. The live Splash device
+checks the actual dispatch and Gfx state, allocation result, RGB8 stride,
+matrix and rectangular clip. It checks the geometric crop first, then
+intersects the live clip with the complete pixel cells before any draw operator.
+The T76 reader independently requires a white trailing row or column on
+fractional edges. The probe uses a white background, top-down RGB, 144 DPI and
+a callback that denies annotation drawing. Font loading, font and vector
+antialiasing during page draw are disabled.
+
+The sandbox processes one PDF at a time, writes one provisional P6 page at a
+time and releases each page, initial mask and scaled marker bitmap. Source,
+surface and RGB byte limits apply to each page and to remaining work across
+each PDF and the set. The coordinator waits for a successful terminal status,
+consumed native state and exact total capture size. It checks one provisional
+page at a time with the same T76 reader used by the standard renderer.
+Color samples independently identify each PDF-space corner at all rotations.
+Wrong or absent crop, wrong matrix, a changed second source, cancellation,
+expiry, extra output and a fault after the first page cause a terminal
+denial. Successful qualification returns fixed control diagnostics only.
+The sandbox, grant and provisional captures are disposable.
+
+The synthetic checked draw and shared raster checker use AGPL-3.0-or-later
+and the existing pinned dependencies. Retain the exact source edits, Debian
+sources, per-architecture build inputs and corresponding source and notices
+described below before distribution. The qualification publishes no artifacts.
+T82 remains closed. Production still requires independent T200 agreement for
+the complete set, a trusted and authenticated service transport with revocation,
+a separately constrained parser and rendering process, checked font and CMap
+inputs, broader operation and allocation limits, and the remaining T114 release
+checks.
 
 ## Limits of qualification
 
@@ -358,9 +401,8 @@ qualification covers the bitmap surfaces, pixel and alpha storage and separation
 Parser, font and other internal allocations need their own bounds
 and failure qualification.
 
-The release path still needs a trusted whole-set handoff for actual draw,
-visible clip and fractional edge checks on the drawn output, complete
-resource bounds, pinned fonts and the remaining T114 release checks. The
+The release path still needs a trusted whole-set handoff, complete resource
+bounds, pinned fonts and the remaining T114 release checks. The
 probe uses only synthetic PDFs and keeps all frames in disposable scratch.
 Existing T74 renderer, T76 render checks and T82 staging denial continue to run.
 

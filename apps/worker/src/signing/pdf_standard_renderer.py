@@ -14,6 +14,7 @@ from typing import BinaryIO, Callable, NamedTuple
 
 from pdf_inspector_agreement import _read_checked_frame
 from pdf_inspector_frame import Frame, FrameBudget, Page
+from pdf_poppler_native_raster import check_fractional_edges, read_rgb
 
 
 _FAILURE = "pdf_standard_render_unavailable"
@@ -26,7 +27,6 @@ _POPPLER_ENV = {
     "LC_ALL": "C",
     "MALLOC_ARENA_MAX": "2",
 }
-_WHITE = b"\xff\xff\xff"
 _MAX_PAGE_SECONDS = 20
 
 
@@ -61,28 +61,8 @@ def _check_crop(page):
             _require((page.visible[start], page.visible[end]) == (page.media[start], page.media[end]))
 
 
-def _read_rgb(channel, header, size):
-    _require(os.fstat(channel.fileno()).st_size == len(header) + size)
-    channel.seek(0)
-    _require(channel.read(len(header)) == header)
-    pixels = channel.read(size)
-    _require(len(pixels) == size and channel.read(1) == b"")
-    return pixels
-
-
 def _check_fractional_edges(page, pixels):
-    left, bottom, right, top = page.visible
-    extents = (right - left, top - bottom)
-    if page.rotation in (90, 270):
-        extents = extents[::-1]
-    width, height = page.pixel_width, page.pixel_height
-    row_bytes = width * 3
-    # The integer Poppler slice can include the fractional padding. Require
-    # white at a fractional edge instead of passing through unsupported marks.
-    if extents[0] % 500_000:
-        _require(all(pixels[end - 3:end] == _WHITE for end in range(row_bytes, len(pixels) + 1, row_bytes)))
-    if extents[1] % 500_000:
-        _require(pixels[-row_bytes:] == _WHITE * width)
+    check_fractional_edges(page, pixels, _require)
 
 
 def _render(source, index, page, size, deadline, cancelled):
@@ -123,7 +103,7 @@ def _render(source, index, page, size, deadline, cancelled):
         _time_left(deadline, cancelled)
         _require(status == 0 and os.fstat(diagnostics.fileno()).st_size == 0)
         _require(all(path == source for path in work.iterdir()))
-        pixels = _read_rgb(output, header, size)
+        pixels = read_rgb(output, header, size, _require)
         _check_fractional_edges(page, pixels)
         _time_left(deadline, cancelled)
         return RasterPage(width, height, pixels)

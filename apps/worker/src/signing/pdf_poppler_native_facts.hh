@@ -118,6 +118,10 @@ public:
     }
 #endif
 
+#ifdef POPPLER_CHECKED_DRAW
+    auto view() const { return std::span(bytes).first(used); }
+#endif
+
     [[noreturn]] void finish(std::size_t pageCount, std::string_view role) const
     {
         require(used == setBytes + sources.size() * documentBytes + pageCount * pageBytes, invalidPlan);
@@ -262,6 +266,11 @@ public:
         return pixels;
     }
 
+#ifdef POPPLER_CHECKED_DRAW
+    std::array<int, 2> geometry() const { return {width, height}; }
+    friend class CheckedDraw;
+#endif
+
 private:
     bool dispatched = false, started = false, ended = false, clipped = false;
     bool cropRequested = false, usedMediaBox = false, topDown = false;
@@ -289,6 +298,10 @@ void observe(Page &page, ObservePage &output)
                       [](Annot *, void *) { return false; });
 }
 
+#ifdef POPPLER_CHECKED_DRAW
+#include "pdf_poppler_native_draw.hh"
+#endif
+
 [[noreturn]] void qualify(std::string_view role)
 {
     struct sigaction action {};
@@ -308,6 +321,9 @@ void observe(Page &page, ObservePage &output)
     frame.append(std::span(job).first<digestBytes>());
     frame.integer(sources.size(), 1);
 
+#ifdef POPPLER_CHECKED_DRAW
+    std::array<std::string, sources.size()> retained{};
+#endif
     int totalPages = 0;
     unsigned totalBytes = 0, totalPixels = 0;
     for (std::size_t slot = 0; slot < sources.size(); ++slot) {
@@ -328,7 +344,11 @@ void observe(Page &page, ObservePage &output)
         totalBytes += length;
 
         const auto &fixture = fixtures[slot];
+#ifdef POPPLER_CHECKED_DRAW
+        const std::string &source = retained[slot] = [&] {
+#else
         const std::string source = [&] {
+#endif
             std::string bytes(length, '\0');
             const char *path = role == "facts-source-deny" && slot == 1 ? "/facts-changed-source" : sources[slot];
 #ifdef POPPLER_DRAW_GRANT_CONTROL
@@ -369,6 +389,15 @@ void observe(Page &page, ObservePage &output)
         totalPages += expectedPages;
         totalPixels += pixels;
     }
+#ifdef POPPLER_CHECKED_DRAW
+    if (checkedRole(role)) {
+        require(frame.view().size() == setBytes + sources.size() * documentBytes + totalPages * pageBytes, invalidPlan);
+        requireActive();
+        publishing = 1;
+        acceptGrant(context, frame.view(), true);
+        drawCheckedSet(role, context, retained, frame.view());
+    }
+#endif
 #ifdef POPPLER_DRAW_GRANT_CONTROL
     if (grantRole(role)) {
         frame.finishGrant(totalPages, context);

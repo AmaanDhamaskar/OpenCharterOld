@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pdf_inspector_qualification import (
     MIB, QualificationFailure, check_host, interrupted, require_bounded_curl,
 )
+from pdf_poppler_native_draw import qualify_checked_draw
 from pdf_poppler_native_facts import admitted_job, archive_file, check_facts, fixture_header, stage_facts
 from pdf_poppler_native_grant import (
     SLOTS as GRANT_SLOTS, admitted_grant, qualify_bridge_denials, qualify_draw_job,
@@ -103,7 +104,7 @@ def require(condition, message):
         raise QualificationFailure(message)
 
 
-def build(work, architecture, node, *, from_source, allocation, draw_grant=False):
+def build(work, architecture, node, *, from_source, allocation, draw_grant=False, checked_draw=False):
     require_bounded_curl(work)
     context = work / "context"
     context.mkdir()
@@ -157,6 +158,17 @@ COPY --from=build --chown=0:0 /out/ /
             shutil.copyfile(SOURCE / "pdf_poppler_native_allocation.py", context / "pdf_poppler_native_allocation.py")
             addition = "pdf_poppler_native_allocation.hh"
             shutil.copyfile(SOURCE.parents[1] / "apps/worker/src/signing" / addition, context / addition)
+        if checked_draw:
+            draw_script = "pdf_poppler_native_draw_source.py"
+            native_headers = ("pdf_poppler_native_draw.hh", "pdf_poppler_native_draw_allocation.hh")
+            stages = stages.replace(
+                "RUN --network=none install",
+                f"COPY --chmod=0444 {draw_script} {' '.join(native_headers)} /qualification/\n"
+                "RUN --network=none install",
+            ).replace("pdf_poppler_native_source.sh allocation", "pdf_poppler_native_source.sh checked-draw")
+            shutil.copyfile(SOURCE / draw_script, context / draw_script)
+            for name in native_headers:
+                shutil.copyfile(SOURCE.parents[1] / "apps/worker/src/signing" / name, context / name)
     else:
         stages = """
 FROM system AS build
@@ -252,6 +264,8 @@ COPY --from=build /out/ /
         expected.add("source-identity")
     if allocation:
         expected.add("allocation-identity")
+    if checked_draw:
+        expected.add("draw-identity")
     require(set(p.name for p in exported.iterdir()) == expected, "Poppler build export was unexpected.")
     return exported
 
@@ -329,18 +343,24 @@ def identities(records, exported, architecture, *, from_source):
     print(f"Native package and library inventory SHA-256 {lines[-1].split()[0]}.")
 
 
-def exercise(work, exported, architecture, node, *, from_source, allocation, draw_grant=False):
+def exercise(work, exported, architecture, node, *, from_source, allocation, draw_grant=False, checked_draw=False):
     limits = {"probe": 128 * MIB, "identity": 2048, "closure": 16384, "runtime-digests": 16384}
     if from_source:
         limits["source-identity"] = 2048
     if allocation:
         limits["allocation-identity"] = 1024
+    if checked_draw:
+        limits["draw-identity"] = 1024
     records = {
         name: read_regular(exported / name, limit, "Poppler build record was invalid.")
         for name, limit in limits.items()
     }
     inventory = hashlib.sha256(records["runtime-digests"]).hexdigest()
-    if draw_grant:
+    if checked_draw:
+        measured = profile_digest(records, architecture, allocation, draw_grant, checked_draw).hex()
+        print(f"Poppler checked draw runtime manifest SHA-256 {inventory}.")
+        print(f"Poppler checked draw complete profile SHA-256 {measured}.")
+    elif draw_grant:
         measured = profile_digest(records, architecture, allocation, draw_grant).hex()
         print(f"Poppler draw grant complete profile SHA-256 {measured}.")
     elif allocation:
@@ -348,12 +368,12 @@ def exercise(work, exported, architecture, node, *, from_source, allocation, dra
         # documents until the independent pins match in both verifiers below.
         print(f"Poppler allocation runtime manifest SHA-256 {inventory}.")
         print(f"Poppler allocation complete profile SHA-256 {profile_digest(records, architecture, allocation).hex()}.")
-    loader, files = runtime_manifest(records, architecture, from_source, allocation)
-    profile = verified_profile(records, architecture, from_source, allocation, draw_grant)
+    loader, files = runtime_manifest(records, architecture, from_source, allocation, checked_draw)
+    profile = verified_profile(records, architecture, from_source, allocation, draw_grant, checked_draw)
     identities(records, exported, architecture, from_source=from_source)
     if allocation:
         print("Poppler verified the reviewed allocation source changes and complete profile.")
-    check_profile_mismatch(records, architecture, from_source, allocation, draw_grant)
+    check_profile_mismatch(records, architecture, from_source, allocation, draw_grant, checked_draw)
     print(f"Native runtime manifest SHA-256 {inventory}.")
     check_runtime_mismatch(work, exported / "runtime", loader, files)
     with ExitStack() as stack:
@@ -369,6 +389,9 @@ def exercise(work, exported, architecture, node, *, from_source, allocation, dra
                 fixtures, accept = stack.enter_context(admitted_job(work, node, profile))
                 stage_facts(image, profile, fixtures)
         sandbox = stack.enter_context(disposable_sandbox(work, archive))
+        if checked_draw:
+            qualify_checked_draw(work, node, profile, sandbox, job)
+            return
         if draw_grant:
             frame = qualify_draw_job(sandbox, work, job)
             qualify_bridge_denials(work, node, profile, frame)
@@ -418,9 +441,14 @@ def main():
     profile.add_argument("--from-source", action="store_true", help="Qualify the signed T114 source build.")
     profile.add_argument("--allocation-profile", action="store_true", help="Qualify the private T210 allocation build.")
     parser.add_argument("--draw-grant", action="store_true", help="Qualify a single private acceptance-only handoff.")
+    parser.add_argument("--checked-draw", action="store_true", help="Qualify the checked T211 allocation and draw build.")
     parser.add_argument("--work-parent", type=Path, required=True)
     parser.add_argument("--expected-architecture", choices=TARGET, required=True)
     args = parser.parse_args()
+    if args.checked_draw and (args.from_source or args.allocation_profile or args.draw_grant):
+        parser.error("--checked-draw selects its own checked allocation and grant profile")
+    if args.from_source and args.draw_grant:
+        parser.error("--draw-grant is supported by the packaged and checked allocation builds")
     try:
         architecture, _ = check_host(args.expected_architecture)
         node = Path(os.environ.get("PDF_POPPLER_FIXTURE_NODE", ""))
@@ -432,8 +460,11 @@ def main():
         os.umask(0o077)
         with tempfile.TemporaryDirectory(prefix="opencharter-poppler-", dir=parent) as directory:
             work = Path(directory)
-            from_source = args.from_source or args.allocation_profile
-            options = dict(from_source=from_source, allocation=args.allocation_profile, draw_grant=args.draw_grant)
+            allocation = args.allocation_profile or args.checked_draw
+            options = dict(
+                from_source=args.from_source or allocation, allocation=allocation,
+                draw_grant=args.draw_grant or args.checked_draw, checked_draw=args.checked_draw,
+            )
             exported = build(work, architecture, node, **options)
             exercise(work, exported, architecture, node, **options)
     except QualificationFailure as error:
@@ -443,7 +474,7 @@ def main():
         print("Poppler qualification scratch could not be processed.", file=sys.stderr)
         return 1
     lane = "allocation " if args.allocation_profile else ("source " if args.from_source else "")
-    qualification = "draw-grant " if args.draw_grant else ""
+    qualification = "checked draw " if args.checked_draw else ("draw-grant " if args.draw_grant else "")
     print(f"Qualified the pinned offline Poppler {lane}{qualification}probe on native Linux {architecture}.")
     return 0
 

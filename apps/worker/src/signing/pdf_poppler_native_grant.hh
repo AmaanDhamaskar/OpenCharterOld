@@ -13,6 +13,11 @@ using DrawContext = std::array<unsigned char, contextSize>;
 
 bool grantRole(std::string_view role)
 {
+#ifdef POPPLER_CHECKED_DRAW
+    if (role.starts_with("checked-")) {
+        return true;
+    }
+#endif
     return role == "draw-grant" || role == "draw-grant-cancel" || role == "draw-grant-source-deny";
 }
 
@@ -63,7 +68,11 @@ bool liveGrant(std::span<const unsigned char, 8> deadline)
     return millis < expires;
 }
 
+#ifdef POPPLER_CHECKED_DRAW
+void acceptGrant(const DrawContext &context, std::span<const unsigned char> frame, bool draw = false)
+#else
 [[noreturn]] void acceptGrant(const DrawContext &context, std::span<const unsigned char> frame)
+#endif
 {
     std::array<unsigned char, grantLimit> grant{};
     const auto expected = std::span(context);
@@ -81,5 +90,10 @@ bool liveGrant(std::span<const unsigned char, 8> deadline)
         result(grantDenied, 30);
     }
     requireActive();
+#ifdef POPPLER_CHECKED_DRAW
+    if (draw) {
+        return;
+    }
+#endif
     result("Poppler approved the complete replanned set with zero bitmap allocations.\n", 0);
 }
