@@ -46,7 +46,7 @@ declare
   intent uuid;
   invitation opencharter_private.signing_invitation_closures;
   intent_row opencharter_private.signing_invitation_intents;
-  claim uuid := gen_random_uuid();
+  claim uuid;
   worker uuid := gen_random_uuid();
   lease_end timestamptz;
   verifier text;
@@ -73,7 +73,8 @@ begin
       case target.family when 'signing' then 'approve_send' else 'approve_share' end))[1];
     verifier := rpad('t195entry-' || target.name, 43, 'A');
     if target.name in ('source-expiry', 'verified-first-slot') then
-      -- Give each consumed invitation its own historical deadline.
+      -- Give each consumed invitation its own historical deadline and claim.
+      claim := gen_random_uuid();
       select i.* into strict intent_row from opencharter_private.signing_invitation_intents as i
       where (i.company_id, i.operation_id) = (administrator.company_id, intent);
       perform opencharter_private.append_signing_invitation_claim(intent_row.company_id, intent, claim, worker, 1);
