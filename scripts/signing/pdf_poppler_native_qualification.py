@@ -233,12 +233,17 @@ COPY --from=build /out/ /
                 phase = "snapshot transport"
             else:
                 phase = "snapshot or export"
-            source = re.search(rb"(?m)^#[0-9]+ [0-9.]+ Poppler compiler rejected source line ([0-9]{1,3})\.$", raw)
+            probe_locations = re.findall(
+                rb"(?m)^#[0-9]+ [0-9.]+ Poppler probe compiler rejected (probe|facts|draw|grant) line ([0-9]{1,4})\.$",
+                raw,
+            )
             native = re.search(
                 rb"(?m)^#[0-9]+ [0-9.]+ Poppler compiler rejected public source "
                 rb"([A-Za-z_0-9]{1,40}\.(?:c|cc|h)) line ([0-9]{1,5})\.$", raw,
             )
-            detail = f" Compiler source line {int(source[1])}." if source else ""
+            detail = "".join(
+                f" Probe {file.decode('ascii')} line {int(line)}." for file, line in probe_locations[:4]
+            )
             if native:
                 detail = f" Public source {native[1].decode('ascii')} line {int(native[2])}."
             prerequisite = re.search(

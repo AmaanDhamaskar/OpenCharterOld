@@ -115,6 +115,9 @@ public:
         publishing = 1;
         requireActive();
         acceptGrant(context, std::span(bytes).first(used));
+#ifdef POPPLER_CHECKED_DRAW
+        _Exit(1);
+#endif
     }
 #endif
 

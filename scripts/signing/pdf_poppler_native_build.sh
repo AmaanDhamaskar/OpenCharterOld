@@ -108,11 +108,21 @@ g++ -std=c++20 -O2 -fno-fast-math -ffp-contract=off -frounding-math -fPIE -pie \
   "-DPROBE_LOADER=\"$loader\"" "-DREAL_BITMAP_CTOR=\"$constructor\"" \
   "-Wl,--dynamic-linker=/runtime/$loader" -Wl,-z,now -Wl,--export-dynamic \
   "$probe_source" "${link[@]}" -o /out/probe 2>/tmp/poppler-compiler.log || {
-    awk -F: -v source="$probe_source" '($1 == source || $1 ~ /\/pdf_poppler_native_(facts|draw|grant)\.hh$/) &&
+    awk -F: -v source="$probe_source" '
       $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $4 ~ /error/ {
-      printf "Poppler compiler rejected source line %d.\n", $2
-      exit
-    }' /tmp/poppler-compiler.log >&2
+        file = ""
+        if ($1 == source) {
+          file = "probe"
+        } else if ($1 ~ /\/pdf_poppler_native_(facts|draw|grant)\.hh$/) {
+          file = $1
+          sub(/^.*\/pdf_poppler_native_/, "", file)
+          sub(/\.hh$/, "", file)
+        }
+        if (file != "") {
+          printf "Poppler probe compiler rejected %s line %d.\n", file, $2
+          if (++reported == 4) exit
+        }
+      }' /tmp/poppler-compiler.log >&2
     false
   }
 

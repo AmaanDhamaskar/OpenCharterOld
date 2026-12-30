@@ -554,7 +554,7 @@ SplashBitmap::SplashBitmap(int w, int h, int pad, SplashColorMode color, bool al
 #ifdef POPPLER_CHECKED_DRAW
     require(realBitmap && !insideBitmap && !allocatingImage && topDown && drawArmed,
             "Poppler checked bitmap dispatch disagreed.\n");
-    auto owner = std::ranges::find(bitmapOwners, nullptr);
+    auto owner = std::ranges::find(bitmapOwners, static_cast<SplashBitmap *>(nullptr));
     require(owner != bitmapOwners.end(), "Poppler checked bitmap concurrency disagreed.\n");
     *owner = this;
     ++liveBitmaps;

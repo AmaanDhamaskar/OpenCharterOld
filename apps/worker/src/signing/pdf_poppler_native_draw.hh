@@ -115,7 +115,7 @@ public:
         requireDraw(path->getNumSubpaths() == 1);
         const auto *line = path->getSubpath(0);
         requireDraw(line->getNumPoints() == 5 && line->isClosed());
-        constexpr std::array xs{0, 2, 2, 0, 0}, ys{1, 1, 3, 3, 1};
+        constexpr std::array<int, 5> xs{0, 2, 2, 0, 0}, ys{1, 1, 3, 3, 1};
         for (int i = 0; i < 5; ++i) {
             requireDraw(equalBits(std::array{line->getX(i), line->getY(i)},
                                   std::array{plan.clipBox[xs[i]], plan.clipBox[ys[i]]}));
