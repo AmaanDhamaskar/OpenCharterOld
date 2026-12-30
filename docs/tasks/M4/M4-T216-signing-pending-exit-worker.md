@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at bb8bb46. Exercise well-formed replies without confirmation and with a different exchange’s confirmation. Verify fixed failure and no cookies.
 
 - in_review — PR #615 at c0a13d5. Hosted run 52762917769 passed. Independent review assigned. Check omitted and crossed confirmations at the broker. Worker startup passed on retry.
+
+- in_review — APPROVE. Round 2 on PR #615. Round 2 approved. Pending logout clears cookies only after the original committed revocation. Crossed or missing confirmation returns no cookies.
