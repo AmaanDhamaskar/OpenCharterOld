@@ -703,7 +703,7 @@ export async function runIsolatedVerification(options: Options) {
     if (location) process.stderr.write(location.join(" ") + "\n");
     if (sqlState)
       process.stderr.write("Guest verification SQLSTATE " + sqlState + "\n");
-    throw new Error("Isolated guest verification failed.");
+    throw new Error("Isolated guest verification failed.", { cause: error });
   }
   process.stdout.write(
     "Guest verification matched committed signer and viewer sessions, shorter retries, browser commands and journal evidence. Exhaustion, stale authority, rollback and lost commits released no extra proof.\n",
