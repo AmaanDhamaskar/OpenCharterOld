@@ -96,7 +96,7 @@ COPY --chmod=0444 pdf_poppler_native_probe.cc pdf_poppler_native_build.sh /quali
 COPY --chmod=0444 pdf_poppler_native_source.sh pdf_poppler_native_flags.py /qualification/
 RUN --network=none install -d -o 65532 -g 65532 /out
 USER 65532:65532
-RUN --network=none --mount=type=tmpfs,target=/tmp,tmpfs-size=1073741824 \\
+RUN --network=none --mount=type=tmpfs,target=/tmp,size=1073741824 \\
     /usr/bin/prlimit --as=1610612736 --fsize=134217728 --nofile=256 --nproc=128 --core=0 -- \\
     /usr/bin/timeout --kill-after=10s 18m /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C TZ=UTC \\
     HOME=/nonexistent TMPDIR=/tmp /bin/bash /qualification/pdf_poppler_native_source.sh
@@ -145,6 +145,8 @@ COPY --from=build /out/ /
                 phase = phases[0].decode("ascii")
             elif re.search(rb"(?mi)(?:^#\d+ |^ERROR: ).*(file too large|size limit)", raw):
                 phase = "export size"
+            elif re.search(rb"(?mi)(?:^#\d+ |^ERROR: ).*(dockerfile parse error|unexpected key|unknown flag)", raw):
+                phase = "build recipe syntax"
             elif re.search(rb"(?mi)(?:^#\d+ |^ERROR: ).*(lchown|failed to chown)", raw):
                 phase = "export ownership"
             elif re.search(rb"(?m)^#\d+ [0-9.]+ (?:E:|W:) .*snapshot\.debian\.org", raw):
