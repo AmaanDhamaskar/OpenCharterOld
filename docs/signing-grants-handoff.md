@@ -163,13 +163,29 @@ resolves the immutable candidate and exact completion independently of the
 submitted batch and checks that the reserved submission, company, actor
 grant, expected revision, bytes and final evidence agree. Compare the
 command's exact source-byte digest at the verified worker boundary and
-the resulting batch and evidence again at the database boundary. Read
-reservations for matching transaction and security IDs under the same
-company lock as Equity posting, including when an otherwise ordinary
-submission omits a grant reference. A reserved ID requires its eligible
-linked candidate. Apply this check to submission, approval and posting.
-Unrelated native and imported batches keep their normal paths. Bind the
-proposal's `request_id`, `submission_id`, `expected_revision`,
+the resulting batch and evidence again at the database boundary.
+
+Under the same company lock as Equity posting, derive the identities
+the batch creates from its exact validated OCF rows. The
+[M2 reference index](../packages/equity/src/ocf/reference-index.ts)
+registers each new object's `id` (including each transaction ID) and
+registers a new security only from the `security_id` on an issuance row
+under the [issuance policy](../packages/equity/src/ocf/security-relationships.ts).
+Compare those identities with both reserved IDs in that company because
+the OCF index disallows collisions between object and security IDs.
+On a cancellation or exercise, `security_id` identifies the existing
+award. Subject, result and balance references add no created identity.
+When a result or balance has a new issuance row in the batch, count the
+security ID on that row.
+
+Apply the reservation check to the submitted batch at submission and
+to the immutable request batch at approval and posting. Any collision
+requires the exact eligible linked candidate, including when a caller
+omits a grant reference. Always check a linked request against its
+exact candidate, regardless of the reservation check result. A lifecycle
+operation that only references a posted award's reserved ID follows the
+ordinary native or import path, with normal OCF validation, evidence
+review, approval and posting. Bind the proposal's `request_id`, `submission_id`, `expected_revision`,
 `batch_sha256` and `review_sha256` to the candidate in the same
 transaction as the proposal and audit. A failed comparison, link or
 receipt insert rolls back the proposal. This guard and link require a
@@ -206,8 +222,8 @@ without trusting a candidate projection or eligibility flag from the
 browser. Writers that can change eligibility must conflict with these
 locks. Hold the locks through the decision, event and audit commit.
 If a check fails, leave those three records absent. Apply the guard
-whenever the request is linked or overlaps a reserved ID, including
-direct RPC calls. Preserve the existing rejection checks for requests
+whenever the request is linked or creates an identity that collides
+with a reserved ID, including direct RPC calls. Preserve the existing rejection checks for requests
 at their expected ledger revision.
 
 The worker reads the approved proposal through
@@ -339,10 +355,11 @@ proposal evidence. The original review stays immutable.
   Another Vault version alone leaves an independently eligible pinned
   version usable. Keep historical receipts without treating them as
   current permission.
-- Before pending admission, submission and posting, check for an existing
-  posted transaction or a prior proposed batch for the logical grant,
-  transaction ID or security ID in that company. Treat a prior proposal
-  as a potential duplicate even if it has a different submission UUID.
+- Before pending admission, submission and posting, check the company
+  for a posting or prior proposal for the logical grant, or one that
+  creates a colliding identity under the reservation rule above.
+  Treat a prior proposal as a potential duplicate even if it has a
+  different submission UUID.
   Recover only an exact linked proposal with the same signing completion,
   batch, review and evidence. A prior unlinked proposal or different
   signed evidence cannot be adopted or amended. Preserve the original
@@ -411,9 +428,10 @@ tenant-qualified reads as decision and posting. Verify the exact
 candidate, proposal, request, review digest and reserved transaction and
 security IDs. Require a ledger head strictly greater than the immutable
 proposal's expected revision, no decision for that request, and no
-posting for the request or matching transaction or security ID. Client
-state, a failed review read, a timeout or a transient contact or
-evidence failure cannot establish permanent revision drift.
+posting for the request or creating a colliding identity under the
+reservation rule above. Client state, a failed review read, a timeout
+or a transient contact or evidence failure cannot establish permanent
+revision drift.
 
 Atomically append one retirement keyed by company and predecessor
 request, binding the exact candidate and review digest, observed head,
@@ -537,6 +555,32 @@ traces for the future implementation.
    consent, and retain the stale request as history. Repeat the
    retirement attempt with an already approved competing predecessor
    and require it to stay blocked for Equity resolution.
+8. **Posted option, later cancellation accepted.** Continue trace 3 at
+   revision `"13"` with all `"1000"` options still outstanding. Propose
+   `TX_EQUITY_COMPENSATION_CANCELLATION` with a fresh transaction ID
+   `tx-A3`, a later effective date, `security_id: "sec-A2"`, quantity
+   `"1000"`, a fictional reason and the cancellation's own evidence.
+   This full cancellation needs no balance issuance. Submit the validated
+   native batch through `submitEquityProposal` without a signing link.
+   Read it through `readBoundPendingEquityProposal`, record the separate
+   administrator approval through `record_equity_decision` and execute
+   through the existing worker and `commit_equity_posting`. Require
+   revision `"14"`, one cancellation and no remaining options for
+   `sec-A2`. Read the original issuance's signed instrument and consent
+   through the posted evidence reader and require its signing link and
+   original proposal and posting to remain intact.
+9. **Reserved identity creation, unlinked batch denied.** At revision
+   `"12"` after trace 3 reserves the grant IDs and before it posts,
+   attempt an unlinked issuance with transaction ID `tx-A2` and a fresh
+   security ID. Repeat with a fresh transaction ID and a new issuance of
+   `sec-A2`. Require both submissions to fail, even if the batches
+   otherwise pass the M2 preview. In a decision or posting fixture with
+   a competing stored request, require the same creation check to deny
+   approval or posting without a valid candidate link. Also attempt
+   submission using the linked candidate with both reserved IDs changed.
+   Require the exact candidate check to deny it even though it avoids
+   the reservation collision. Require no new proposal, approval or
+   posting from any denied attempt.
 
 Run the existing grant and posting browser tests, T73 evidence and Equity
 proposal, decision and posting database tests as regression checks.
