@@ -22,6 +22,8 @@ type Options = Readonly<{
   remainingSetPages?: number;
   remainingSetPixels?: number;
   signal?: AbortSignal;
+  expectedPageCount?: number;
+  requireCurrent?: () => void;
 }>;
 
 type Failure =
@@ -57,9 +59,12 @@ export async function reopenNormalizedPdf(bytes: unknown, options: Options) {
       remainingSetBytes = pdfProcessingLimits.bytesPerSet,
       remainingSetPages = pdfProcessingLimits.pagesPerSet,
       remainingSetPixels = pdfGeometryPixelsPerSet,
+      expectedPageCount,
+      requireCurrent,
     } = options;
     signal = options.signal;
     guard(signal);
+    requireCurrent?.();
     if (mode !== "standard" && mode !== "sealed") {
       throw new PdfNormalizedReopenError("verification_failed");
     }
@@ -87,13 +92,19 @@ export async function reopenNormalizedPdf(bytes: unknown, options: Options) {
       reader,
       remainingSetPages,
       remainingSetPixels,
+      expectedPageCount === undefined ? undefined : 3 + 3 * expectedPageCount,
     );
+    if (expectedPageCount !== undefined && pages.length !== expectedPageCount) {
+      throw new PdfNormalizedReopenError("verification_failed");
+    }
 
     // T29 caps all encoded input. T48 charges every page's expected
     // expansion against the document and remaining set before inflation.
     for (const { geometry, image } of pages) {
       guard(signal);
+      requireCurrent?.();
       await checkPdfFlateLength(reader, image, 3 * geometry.pixels, signal);
+      requireCurrent?.();
       if (signal) {
         // Even a small compressed page can consume substantial decoder work.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -101,6 +112,7 @@ export async function reopenNormalizedPdf(bytes: unknown, options: Options) {
     }
 
     guard(signal);
+    requireCurrent?.();
     const pdf = reader.copyPdfBlob();
     return Object.freeze({
       pdf,

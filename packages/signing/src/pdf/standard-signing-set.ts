@@ -20,6 +20,9 @@ import {
   readSigningFieldBackgrounds,
   readSigningFieldClearance,
 } from "./signing-field-clearance.ts";
+import { PdfNormalizedReopenError } from "./normalized-reopen.ts";
+import { openStandardReviewRenditionSet } from "./review-rendition-set.ts";
+import { ReviewRenditionError } from "./review-rendition.ts";
 import { readMarkWriterBudget } from "./signing-mark-writer-document.ts";
 import { createStandardSigningCandidateJob } from "./standard-signing-candidate.ts";
 import {
@@ -52,6 +55,10 @@ type Selection = Readonly<{
   phase: "write" | "readback";
   signal: AbortSignal;
   remainingWorkingBytes: number;
+  reopen: (
+    input: Parameters<typeof openStandardReviewRenditionSet>[0],
+    openSlot: Parameters<typeof openStandardReviewRenditionSet>[1],
+  ) => ReturnType<typeof openStandardReviewRenditionSet>;
 }>;
 type Options = Readonly<{
   attempt: Attempt;
@@ -61,7 +68,7 @@ type Options = Readonly<{
   budget: unknown;
   remainingClearanceBytes: number;
   remainingRenderPages: number;
-  remainingRenderPixels: number;
+  remainingPixels: number;
   reservedProcessBytes: number;
   open: (
     selection: Selection,
@@ -90,18 +97,23 @@ const slotSchema = z.strictObject({
 const maxProcessBytes = 384 * 1024 * 1024;
 const clearancePasses = 2 * pdfProcessingLimits.documents;
 const maxClearanceBytes = clearancePasses * pdfProcessingLimits.bytesPerSet;
-const maxRenderPages = (clearancePasses + 1) * pdfProcessingLimits.pagesPerSet;
+const maxRenderPages = (clearancePasses + 2) * pdfProcessingLimits.pagesPerSet;
+type LeasedSlot = Omit<CheckedSlot, "pdf"> &
+  Readonly<{
+    readPdf: () => Promise<Uint8Array<ArrayBuffer> | undefined>;
+  }>;
 type StagedSet = Readonly<{
   attemptId: string;
   journalHead: string;
-  slots: readonly CheckedSlot[];
+  slots: readonly LeasedSlot[];
   retirementSignal: AbortSignal;
   isCurrent: () => boolean;
 }>;
 let activeSet: object | undefined;
+type ConsumeSet = (set: StagedSet) => void | Promise<void>;
 const stagedSets = new WeakMap<
   object,
-  (attempt: object, runtime: object) => StagedSet | undefined
+  (attempt: object, runtime: object, consume: ConsumeSet) => Promise<boolean>
 >();
 
 type ProcessingFailure = "processing_limit" | "processing_unavailable";
@@ -242,6 +254,8 @@ export async function stageStandardSigningSet(
   const result = Object.freeze({ success: true as const });
   const children: ReturnType<typeof createPdfDrawingCancellation>[] = [];
   const pending: CheckedSlot[] = [];
+  const reads: Promise<Uint8Array<ArrayBuffer> | undefined>[] = [];
+  const readBuffers = new Set<Uint8Array<ArrayBuffer>>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running = true;
 
@@ -253,6 +267,13 @@ export async function stageStandardSigningSet(
     clearTimeout(timer);
     stagedSets.delete(result);
     pending.length = 0;
+    for (const bytes of readBuffers) {
+      if (bytes.byteLength) {
+        bytes.fill(0);
+        structuredClone(bytes.buffer, { transfer: [bytes.buffer] });
+      }
+    }
+    readBuffers.clear();
     for (const child of children) child.revoke();
     children.length = 0;
     releaseProcess();
@@ -288,36 +309,6 @@ export async function stageStandardSigningSet(
     if (!isCurrent()) throw new SetError("processing_unavailable");
   }
 
-  async function load(
-    slot: StandardSigningSlot,
-    phase: Selection["phase"],
-    remainingWorkingBytes: number,
-  ) {
-    requireCurrent();
-    if (remainingWorkingBytes <= 0) throw new SetError("processing_limit");
-    const child = createPdfDrawingCancellation();
-    const signal = child.signal;
-    const childOwner = readPdfDrawingCancellation(signal);
-    childOwner?.retirementSignal.addEventListener("abort", revoke, {
-      once: true,
-    });
-    children.push(child);
-    const opened = await open(
-      Object.freeze({ attempt, slot, phase, signal, remainingWorkingBytes }),
-    );
-    requireCurrent();
-    if (!isRecord(opened) || readData(opened, "attempt") !== attempt) {
-      throw new SetError("review_mismatch");
-    }
-    const input = readData(opened, "input");
-    if (!isRecord(input) || !Object.isFrozen(input)) {
-      throw new SetError("review_mismatch");
-    }
-    const { signal: observed } = recordData(input, 8);
-    if (observed !== signal) throw new SetError("review_mismatch");
-    return opened.input;
-  }
-
   const guardedClearance: ReadbackOptions["clearance"] = async (
     request,
     signal,
@@ -349,7 +340,7 @@ export async function stageStandardSigningSet(
     const limits = readMarkWriterBudget(options.budget);
     let clearanceBytes = options.remainingClearanceBytes;
     let renderPages = options.remainingRenderPages;
-    let renderPixels = options.remainingRenderPixels;
+    let pixels = options.remainingPixels;
     const { reservedProcessBytes } = options;
     if (
       !limits?.success ||
@@ -359,9 +350,9 @@ export async function stageStandardSigningSet(
       !Number.isSafeInteger(renderPages) ||
       renderPages < 0 ||
       renderPages > maxRenderPages ||
-      !Number.isSafeInteger(renderPixels) ||
-      renderPixels < 0 ||
-      renderPixels > pdfGeometryPixelsPerSet ||
+      !Number.isSafeInteger(pixels) ||
+      pixels < 0 ||
+      pixels > pdfGeometryPixelsPerSet ||
       !Number.isSafeInteger(reservedProcessBytes) ||
       reservedProcessBytes < 0 ||
       reservedProcessBytes > maxProcessBytes
@@ -374,6 +365,101 @@ export async function stageStandardSigningSet(
       residual.remainingWorkingBytes,
       maxProcessBytes - reservedProcessBytes,
     );
+    async function load(
+      slot: StandardSigningSlot,
+      phase: Selection["phase"],
+      remainingWorkingBytes: number,
+    ) {
+      requireCurrent();
+      if (remainingWorkingBytes <= 0) throw new SetError("processing_limit");
+      const child = createPdfDrawingCancellation();
+      const { signal } = child;
+      const childOwner = readPdfDrawingCancellation(signal);
+      childOwner?.retirementSignal.addEventListener("abort", revoke, {
+        once: true,
+      });
+      children.push(child);
+      let available = true;
+      let reopening: ReturnType<Selection["reopen"]> | undefined;
+      const reopen: Selection["reopen"] = (input, openSlot) => {
+        requireCurrent();
+        if (!available || reopening || input.signal !== signal) {
+          throw new SetError("review_mismatch");
+        }
+        reopening = openStandardReviewRenditionSet(input, openSlot, {
+          requireCurrent,
+          reserve({ bytes, pages, documents, largestFrame }) {
+            requireCurrent();
+            const objects = 2 * documents + 3 * pages;
+            const streams = 2 * pages;
+            const operators = 7 * pages;
+            // The encoded PDF bounds its combined raw stream bytes. Keep
+            // the reopened set, frame, decode and parser scratch reserved.
+            if (
+              bytes > residual.remainingSetBytes ||
+              pages > residual.remainingSetPages ||
+              objects > residual.remainingSetObjects ||
+              streams > residual.remainingSetStreams ||
+              bytes > residual.remainingSetStreamBytes ||
+              operators > residual.remainingSetOperators ||
+              bytes + 8 * largestFrame > remainingWorkingBytes ||
+              pages > pixels
+            ) {
+              throw new ReviewRenditionError("processing_limit");
+            }
+            residual.remainingSetBytes -= bytes;
+            residual.remainingSetPages -= pages;
+            residual.remainingSetObjects -= objects;
+            residual.remainingSetStreams -= streams;
+            residual.remainingSetStreamBytes -= bytes;
+            residual.remainingSetOperators -= operators;
+            return pixels;
+          },
+          spendPixels(used) {
+            pixels -= used;
+          },
+        });
+        void reopening.catch(() => {});
+        return reopening;
+      };
+      let opened: Awaited<ReturnType<Options["open"]>>;
+      try {
+        opened = await open(
+          Object.freeze({
+            attempt,
+            slot,
+            phase,
+            signal,
+            remainingWorkingBytes,
+            reopen,
+          }),
+        );
+      } finally {
+        available = false;
+        // An adapter can fail while a bounded reopen is still in progress.
+        await reopening?.catch(() => undefined);
+      }
+      requireCurrent();
+      const normalized = await reopening;
+      requireCurrent();
+      if (
+        !normalized ||
+        !isRecord(opened) ||
+        readData(opened, "attempt") !== attempt
+      ) {
+        throw new SetError("review_mismatch");
+      }
+      const input = readData(opened, "input");
+      if (!isRecord(input) || !Object.isFrozen(input)) {
+        throw new SetError("review_mismatch");
+      }
+      const { signal: observed, normalized: bound } = recordData(input, 8);
+      if (observed !== signal || normalized !== bound) {
+        throw new SetError("review_mismatch");
+      }
+      return opened.input;
+    }
+
     let approval: string | undefined;
     function approve(binding: string) {
       approval ??= binding;
@@ -382,6 +468,7 @@ export async function stageStandardSigningSet(
 
     async function write(slot: StandardSigningSlot) {
       const source = await load(slot, "write", residual.remainingWorkingBytes);
+      requireCurrent();
       const cost = clearanceCost(source);
       const page = cost.checked.normalized.documents[slot.documentSlot - 1];
       if (!page) throw new SetError("review_mismatch");
@@ -395,14 +482,14 @@ export async function stageStandardSigningSet(
       // separately visits the exact slot with its independent page pairs.
       if (
         2 * cost.bytes > clearanceBytes ||
-        2 * cost.pages + page.pageCount > renderPages ||
-        2 * cost.pixels + pairPixels > renderPixels
+        2 * (cost.pages + page.pageCount) > renderPages ||
+        2 * cost.pixels + pairPixels > pixels
       ) {
         throw new SetError("processing_limit");
       }
       clearanceBytes -= cost.bytes;
       renderPages -= cost.pages;
-      renderPixels -= cost.pixels;
+      pixels -= cost.pixels;
       const metadataBytes =
         4_096 +
         512 * page.pageCount +
@@ -410,6 +497,7 @@ export async function stageStandardSigningSet(
       const workingBytes = residual.remainingWorkingBytes - metadataBytes;
       let approvalBytes = 0;
       let candidateBytes = 0;
+      requireCurrent();
       const job = createStandardSigningCandidateJob(writer, source, {
         frozen,
         approve,
@@ -462,6 +550,7 @@ export async function stageStandardSigningSet(
         "readback",
         remainingWorkingBytes - costBytes - candidateBytes,
       );
+      requireCurrent();
       const cost = clearanceCost(independent);
       if (cost.bytes > clearanceBytes) return failure("processing_limit");
       const checked = await checkStandardSigningCandidate(
@@ -475,7 +564,7 @@ export async function stageStandardSigningSet(
           deadline: frozen.deadline,
           budget: { ...residual, remainingWorkingBytes },
           remainingRenderPages: renderPages,
-          remainingRenderPixels: renderPixels,
+          remainingRenderPixels: pixels,
           clearance: guardedClearance,
           render: guardedRender,
         },
@@ -495,25 +584,34 @@ export async function stageStandardSigningSet(
         return failure("review_mismatch");
       }
 
-      const { pdf, coverage, pixels, usage } = evidence;
+      const { pdf, coverage, pixels: proof, usage } = evidence;
       if (usage.bytes !== candidateBytes) return failure("review_mismatch");
+      const retainedBytes = 2 * usage.bytes + metadataBytes;
+      if (retainedBytes > residual.remainingWorkingBytes) {
+        return failure("processing_limit");
+      }
       residual.remainingSetBytes -= usage.bytes;
       residual.remainingSetPages -= usage.pages;
       residual.remainingSetObjects -= usage.objects;
       residual.remainingSetStreams -= usage.streams;
       residual.remainingSetStreamBytes -= usage.streamBytes;
       residual.remainingSetOperators -= usage.operators;
-      residual.remainingWorkingBytes -= usage.bytes + metadataBytes;
+      // Reserve the staged Blob and at most one consumer read per slot.
+      residual.remainingWorkingBytes -= retainedBytes;
       clearanceBytes -= cost.bytes;
       renderPages -= usage.renderPages;
-      renderPixels -= usage.renderPixels;
-      pending.push(Object.freeze({ pdf, coverage, pixels, usage }));
+      pixels -= usage.renderPixels;
+      pending.push(Object.freeze({ pdf, coverage, pixels: proof, usage }));
       await setImmediate();
       requireCurrent();
     }
 
     requireCurrent();
-    stagedSets.set(result, (expectedAttempt, expectedRuntime) => {
+    async function consumeSet(
+      expectedAttempt: object,
+      expectedRuntime: object,
+      consume: ConsumeSet,
+    ) {
       stagedSets.delete(result);
       if (
         expectedAttempt !== attempt ||
@@ -521,22 +619,67 @@ export async function stageStandardSigningSet(
         !isCurrent()
       ) {
         revoke();
-        return undefined;
+        return false;
       }
-      const slots = Object.freeze(pending.splice(0));
-      return Object.freeze({
-        attemptId: frozen.attemptId,
-        journalHead: frozen.journalHead,
-        slots,
-        retirementSignal,
-        isCurrent,
-      });
-    });
+      running = true;
+      try {
+        const slots = Object.freeze(
+          pending.map(({ coverage, pixels, usage }, index) => {
+            let read = false;
+            return Object.freeze({
+              coverage,
+              pixels,
+              usage,
+              readPdf() {
+                if (read || !isCurrent()) return Promise.resolve(undefined);
+                read = true;
+                const reading = (async () => {
+                  const pdf = pending[index].pdf;
+                  const bytes = new Uint8Array(await pdf.arrayBuffer());
+                  if (!isCurrent()) {
+                    bytes.fill(0);
+                    return undefined;
+                  }
+                  readBuffers.add(bytes);
+                  return bytes;
+                })();
+                void reading.catch(revoke);
+                reads.push(reading);
+                return reading;
+              },
+            });
+          }),
+        );
+        await consume(
+          Object.freeze({
+            attemptId: frozen.attemptId,
+            journalHead: frozen.journalHead,
+            slots,
+            retirementSignal,
+            isCurrent,
+          }),
+        );
+        return isCurrent();
+      } finally {
+        revoke();
+        await Promise.allSettled(reads);
+        reads.length = 0;
+        running = false;
+        releaseProcess();
+      }
+    }
+    stagedSets.set(result, consumeSet);
     complete = true;
     return result;
   } catch (error) {
     return failure(
-      error instanceof SetError ? error.code : "processing_unavailable",
+      error instanceof SetError ||
+        error instanceof ReviewRenditionError ||
+        error instanceof PdfNormalizedReopenError
+        ? error.code === "verification_failed"
+          ? "review_mismatch"
+          : error.code
+        : "processing_unavailable",
     );
   } finally {
     running = false;
@@ -547,11 +690,12 @@ export async function stageStandardSigningSet(
   }
 }
 
-/** Consume a complete set once and pass retirement on to its private holder. */
+/** Consume a complete set once through a revocable private lease. */
 export function readStagedStandardSigningSet(
   result: object,
   attempt: object,
   runtime: object,
+  consume: ConsumeSet,
 ) {
-  return stagedSets.get(result)?.(attempt, runtime);
+  return stagedSets.get(result)?.(attempt, runtime, consume);
 }

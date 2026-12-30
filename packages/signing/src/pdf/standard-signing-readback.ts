@@ -63,7 +63,6 @@ type Options = Omit<PixelOptions, "budget"> &
     remainingRenderPixels: number;
     clearance: RenderUnmarkedSigningPage;
     frozen?: FrozenStandardSigningReview;
-    requireCurrent?: () => void;
   }>;
 
 type FailureCode =
@@ -326,7 +325,7 @@ export async function checkStandardSigningCandidate(
         (sum, page) => sum + page.pixelWidth * page.pixelHeight,
         0,
       );
-    const renderPages = clearancePages + pageCount;
+    const renderPages = clearancePages + 2 * pageCount;
     const renderPixels = clearancePixels + pairPixels;
     const residentBytes = pdf.size + originalBackground.size + clearanceBytes;
     // Charge the Blob, input snapshot, strict reader, digest input and both
@@ -484,7 +483,7 @@ export async function checkStandardSigningCandidate(
         budget: {
           remainingSetPages: Math.min(
             remainingRenderPages - clearancePages,
-            pdfProcessingLimits.pagesPerSet,
+            2 * pdfProcessingLimits.pagesPerSet,
           ),
           remainingSetPixels: Math.min(
             remainingRenderPixels - clearancePixels,
@@ -495,6 +494,7 @@ export async function checkStandardSigningCandidate(
         deadline,
         runtime,
         render,
+        requireCurrent,
       },
     );
     staged.clear();

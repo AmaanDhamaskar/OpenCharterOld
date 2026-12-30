@@ -63,6 +63,7 @@ type Options = Readonly<{
   deadline: number;
   runtime: object;
   render: Render;
+  requireCurrent?: () => void;
 }>;
 
 type FailureCode =
@@ -83,7 +84,10 @@ class PixelCheckError extends Error {
 const maxSlotMilliseconds = 20_000;
 const maxWorkingBytes = 256 * 1024 * 1024;
 const budgetSchema = z.strictObject({
-  remainingSetPages: z.int().nonnegative().max(pdfProcessingLimits.pagesPerSet),
+  remainingSetPages: z
+    .int()
+    .nonnegative()
+    .max(2 * pdfProcessingLimits.pagesPerSet),
   remainingSetPixels: z.int().nonnegative().max(pdfGeometryPixelsPerSet),
   remainingWorkingBytes: z.int().nonnegative().max(maxWorkingBytes),
 });
@@ -196,7 +200,12 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
   }
 
   function isLive() {
-    return !owner?.isRevoked() && performance.now() < deadline;
+    try {
+      options.requireCurrent?.();
+      return !owner?.isRevoked() && performance.now() < deadline;
+    } catch {
+      return false;
+    }
   }
 
   function requireLive() {
@@ -225,7 +234,10 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
     const usedPixels =
       2 * pair.markedPages.reduce((total, { pixels }) => total + pixels, 0);
     if (
-      pair.pageCount > remainingSetPages ||
+      ("stencils" in pair
+        ? 2 * pair.pageCount > remainingSetPages
+        : pair.pageCount > remainingSetPages ||
+          remainingSetPages > pdfProcessingLimits.pagesPerSet) ||
       usedPixels > Math.min(remainingSetPixels, pdfGeometryPixelsPerDocument)
     ) {
       return failure("processing_limit");

@@ -234,8 +234,11 @@ export async function standardDrawingFixture({
       frameSha256: digest(frames[0]).toString("hex"),
     });
   }
-  function reopen(signal: AbortSignal) {
-    return openStandardReviewRenditionSet(
+  function reopen(
+    signal: AbortSignal,
+    openSet = openStandardReviewRenditionSet,
+  ) {
+    return openSet(
       {
         review,
         verifiedAssignment: {
@@ -372,6 +375,7 @@ export async function standardDrawingFixture({
   async function openIndependent(
     signal: AbortSignal,
     secondDirectorValue?: string,
+    openSet = openStandardReviewRenditionSet,
   ) {
     const submittedDrafts =
       secondDirectorValue === undefined
@@ -379,7 +383,7 @@ export async function standardDrawingFixture({
         : [drafts[0], otherDraft(secondDirectorValue)];
     return Object.freeze({
       ...bindReview(reviewInput, submittedDrafts),
-      normalized: await reopen(signal),
+      normalized: await reopen(signal, openSet),
       signal,
     });
   }

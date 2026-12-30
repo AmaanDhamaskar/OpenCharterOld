@@ -651,22 +651,33 @@ the same approved values across the complete set. T219 freezes each slot
 once and T220 independently reads the exact candidate, blank token, coverage
 and checked pixels. The set consumes only the private result of that check.
 
-The residual budget covers candidate bytes, pages, objects, streams, stream
-bytes and operators. It also charges both full-set clearance passes for every
-slot and every independent comparison of two full pages. One active set
-owns the artifact process and writes or checks one slot at a time. Staged PDF
-and digest evidence continues to consume working space. Charge resident frame and driver copies, authenticated input
-loads and renderer transfer occupancies before assigning the residual allowance
-to the job. Enforce the T29 per-stage limits and the T88 one-frame transfer
-limits when loading data. The transfer and verification process ceiling is
-384 MiB, including the caller's reserved allocations. Rendering stays inside
-its separate qualified sandbox.
+The residual budget charges bytes, pages, objects, streams, encoded stream
+bytes and operators for the candidate and each authenticated T145 reopen.
+Both loaders must use the supplied reopen operation. It reserves the closed
+background profile's work before fetching a frame and caps measured pixels
+before inflation. It uses the full encoded PDF length as an upper bound on
+encoded stream bytes. The same pixel allowance covers reopening, both
+full-set clearance passes for every slot and every independent comparison.
+A marked and unmarked render pair costs two page visits and both surfaces'
+pixels. Attempt and runtime checks continue through the pixel digests.
 
-No slot result becomes available before the entire set checks. The complete
-handoff is single use and remains subject to the attempt owner, both owners
-of every slot, the live deadline and the qualified runtime. On failure or
-retirement the staging job discards every pending PDF and its evidence. A
-private consumer must observe retirement and recheck liveness through use.
+One active set owns the artifact process and writes or checks one slot at a
+time. Staged PDFs, digest evidence and one scoped read copy per slot consume
+working space. Charge resident frame and driver copies, authenticated input
+loads and renderer transfer occupancies before assigning the residual
+allowance to the job. Enforce the T29 per-stage limits and the T88 one-frame
+transfer limits when loading data. The transfer and verification process
+ceiling is 384 MiB, including the caller's reserved allocations. Rendering
+stays inside its separate qualified sandbox.
+
+The entire set must check before a private consumer receives its single-use
+lease. The lease exposes evidence and revocation-checked PDF reads during one
+consumer callback. The attempt owner, both owners of every slot, the live
+deadline and the qualified runtime can retire the lease. Retirement drops
+pending PDFs and clears and detaches outstanding read buffers. The process
+reservation lasts through consumer settlement and all started reads. The
+locked consumer must observe retirement, recheck liveness through each use,
+and reserve any copies needed for authorized transfer.
 
 The locked service still authenticates the journal head, resolves complete
 review and receipt rows, checks live authority and the finalization fence
