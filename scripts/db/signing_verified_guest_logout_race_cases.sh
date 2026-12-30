@@ -110,7 +110,7 @@ begin
           raise exception using errcode = 'OC214';
         exception when others then
           get stacked diagnostics error_context = pg_exception_context;
-          error_line := substring(error_context from 'logout_finish_probe.* line ([0-9]+) at');
+          error_line := substring(error_context from '(?n)logout_finish_probe.* line ([0-9]+) at');
           raise exception 'Isolated finish probe line % SQLSTATE %', coalesce(error_line, '0'), sqlstate
             using errcode = 'OC213';
         end;
@@ -159,9 +159,9 @@ select signing_verify_fixture.lock_session(:'args') is not null;
 rollback;
 SQL
 then
-  sed -nE 's/^(psql:<stdin>:[0-9]+: )?ERROR:  ([A-Z0-9]{5}): .*$/Guest logout rollback probe SQLSTATE \2/p;
-    s/^(psql:<stdin>:[0-9]+: )?ERROR:  OC213: (Isolated finish probe line [0-9]+ SQLSTATE [A-Z0-9]{5})$/\2/p;
-    s/^(psql:<stdin>:[0-9]+: )?ERROR:  OC215: (Isolated guest logout denied at phase [a-z ]+)$/\2/p' \
+  sed -nE 's/^(psql:<stdin>:[0-9]+: )?ERROR:  OC213: (Isolated finish probe line [0-9]+ SQLSTATE [A-Z0-9]{5})$/\2/p;
+    s/^(psql:<stdin>:[0-9]+: )?ERROR:  OC215: (Isolated guest logout denied at phase [a-z ]+).*$/\2/p;
+    s/^(psql:<stdin>:[0-9]+: )?ERROR:  ([A-Z0-9]{5}): .*$/Guest logout rollback probe SQLSTATE \2/p' \
     "$work/signing-logout-rollback.out" >&2
   fail 'Verified guest logout rollback or exact proof-binding checks failed.'
 fi
