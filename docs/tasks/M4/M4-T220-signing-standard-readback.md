@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T220-signing-standard-readback |
 | Base | milestone/M4 |
 | Depends on | T40, T54, T86, T202, T203, T218, T219 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Check the frozen T219 candidate against independently derived T218 approvals and T203 pixel observations.
 
 - in_review — PR #611 at abebf57. Hosted run 52734770875 passed. Independent review assigned. Check approval binding, exact page and token evidence, revocation and overlapping native memory use.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #611. The readback budget is checked after opening submissions. The changed-value test fails before checking the full approval binding.
