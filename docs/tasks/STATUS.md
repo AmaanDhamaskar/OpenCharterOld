@@ -713,6 +713,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T233](M4/M4-T233-signing-disclosed-lock.md) | Lock the disclosed guest command and resolve exact document scope | todo | `task/M4-T233-signing-disclosed-lock` | 0 | Serialize the exact document or consent selection with logout and current authority. |
 | [M4-T234](M4/M4-T234-signing-consent-receipt.md) | Commit explicit electronic consent before a separate signature | todo | `task/M4-T234-signing-consent-receipt` | 0 | Bind consent to the exact disclosed set and verified signer in the journal. |
 | [M4-T235](M4/M4-T235-signing-consent-worker.md) | Confirm the guest's electronic consent on the original exchange | todo | `task/M4-T235-signing-consent-worker` | 0 | Acknowledge only confirmed consent and keep the final signing action separate. |
+| [M4-T236](M4/M4-T236-signing-grant-coverage.md) | Match authoritative grant signers to the exact instrument | todo | `task/M4-T236-signing-grant-coverage` | 0 | Enforce each authoritative party's own signature coverage before encoding a grant review. |
+| [M4-T237](M4/M4-T237-signing-grant-commitment.md) | Bind posted and pending grant origins to immutable signing reviews | todo | `task/M4-T237-signing-grant-commitment` | 0 | Encode ADR 0060 without enabling effects on the basis of a digest alone. |
 
 ## Local verification environment
 
