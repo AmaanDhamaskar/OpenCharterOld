@@ -1,0 +1,43 @@
+# M4-T238 Check all granted marked previews for one current signer draft
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T238-signing-standard-preview-set |
+| Base | milestone/M4 |
+| Depends on | T17, T79, T86, T116, T145, T150, T188, T193, T202, T203, T231 |
+| Requirements | SIG-1, SIG-2, SIG-3, SIG-4, SIG-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Prepare a complete checked standard preview for the current eligible signer's own draft and exact granted pages before enabling display.
+
+## Scope
+
+Private internal TypeScript, fixtures and tests under packages/signing/src/pdf/ and docs/signing-marks.md. Reuse T193, T202 and T203 with T145. No public exports, activation, network, storage, browser, release, signature, new dependencies or changes to the T232 qualification.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Require a single live signer session, authenticated T79 standard signing review and matching T231 checkpoint and eligible assignment. Resolve only that assignment's ordered grants from the checked projection. Bind each selected slot and normalized artifact to its own independently authenticated committed release reference. Bind a fresh version of a single complete T17 draft to its own assignment, fields and exact review. Reject viewers, other people's data and unsupported scopes.
+- [ ] Use the real T193 preview writer, T202 independent reader and T203 pixel comparison for every granted slot with the same draft version, authority and qualified runtime. Verify complete page coverage, including pages without marks. Account for cumulative T29, T88 and T203 budgets and every repeated clearance. Discard all partial results on error. Return only revocable private display inputs and checked facts after full success. Recheck cancellation, deadline, runtime, owner and current version through waits and handoff. Retire on any edit, including an edit back to an old value.
+- [ ] Test a two-director multi-document review, all field kinds, independent synthetic renderer observations, partial grants, crossing drafts, stale journal and releases, wrong slot or assignment, changed pixels, blank pages, budget exhaustion and cancellation while waiting. Document the live service checks, renderer qualification, actual display and separate electronic consent and signature gates. Retain Spleen and writer notices.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Bind the complete authorized standard preview set to a single signer and draft version.

@@ -715,6 +715,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T235](M4/M4-T235-signing-consent-worker.md) | Confirm the guest's electronic consent on the original exchange | todo | `task/M4-T235-signing-consent-worker` | 0 | Acknowledge only confirmed consent and keep the final signing action separate. |
 | [M4-T236](M4/M4-T236-signing-grant-coverage.md) | Match authoritative grant signers to the exact instrument | in_progress | `task/M4-T236-signing-grant-coverage` | 0 | Resolve the complete grant signatory set and require each necessary signature on the exact instrument version under ADR 0060. |
 | [M4-T237](M4/M4-T237-signing-grant-commitment.md) | Bind posted and pending grant origins to immutable signing reviews | todo | `task/M4-T237-signing-grant-commitment` | 0 | Encode ADR 0060 without enabling effects on the basis of a digest alone. |
+| [M4-T238](M4/M4-T238-signing-standard-preview-set.md) | Check all granted marked previews for one current signer draft | todo | `task/M4-T238-signing-standard-preview-set` | 0 | Bind the complete authorized standard preview set to a single signer and draft version. |
+| [M4-T239](M4/M4-T239-signing-draft-display.md) | Require current page display before enabling signature confirmation | todo | `task/M4-T239-signing-draft-display` | 0 | Keep display readiness separate from electronic consent and final human confirmation. |
 
 ## Local verification environment
 
