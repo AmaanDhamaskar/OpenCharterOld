@@ -60,9 +60,10 @@ function setup(
   fault?: Fault,
 ) {
   const review = fixture(mode, purpose === "sign" ? "signing" : "secure-send");
-  const [firstGrant] = review.assignment.grants;
-  firstGrant.access = "preview-only";
-  review.assignment.review.grants[0].access = "preview-only";
+  if (mode === "standard") {
+    review.assignment.grants[0].access = "preview-only";
+    review.assignment.review.grants[0].access = "preview-only";
+  }
   const { companyId, envelopeId, reviewRevisionId, reviewRevisionNumber } =
     review.review;
   const { assignmentId } = review.assignment.assignments[0];
@@ -448,7 +449,12 @@ describe("original committed guest notice", () => {
     expect(payload.proofs.documents.length).toBe(2);
     expect(Object.keys(first)).toEqual(["preview", "download"]);
     expect(Object.keys(second)).toEqual(["preview", "download"]);
-    expect(first.download === null).toBe(true);
+    expect(
+      mode === "sealed"
+        ? first.download !== null &&
+            worker.verify(first.download, { command: "download", ordinal: 1 })
+        : first.download === null,
+    ).toBe(true);
     expect(
       worker.verify(first.preview, { command: "preview", ordinal: 1 }) &&
         worker.verify(second.preview, { command: "preview", ordinal: 2 }) &&
