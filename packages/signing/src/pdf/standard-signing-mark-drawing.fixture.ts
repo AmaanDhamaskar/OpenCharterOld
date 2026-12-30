@@ -398,7 +398,11 @@ export async function standardDrawingFixture({
     fresh,
     changedGrant,
     loadPreviewSlot(documentSlot: number) {
-      return { slot: slots[documentSlot - 1], frame: frames[documentSlot - 1], key };
+      return {
+        slot: slots[documentSlot - 1],
+        frame: frames[documentSlot - 1],
+        key,
+      };
     },
     openIndependent,
     async independent(secondDirectorValue?: string) {

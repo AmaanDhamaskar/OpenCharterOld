@@ -47,11 +47,15 @@ import {
 } from "./standard-signing-preview-authority.ts";
 import { PDF_FLATE_FIXED_WORKING_BYTES } from "./streams.ts";
 
-type Bound = NonNullable<ReturnType<typeof readStandardSigningPreviewAuthority>>;
+type Bound = NonNullable<
+  ReturnType<typeof readStandardSigningPreviewAuthority>
+>;
 type Slot = Bound["slots"][number];
 type PixelOptions = Parameters<typeof checkSigningMarkPixels>[1];
 type Display = NonNullable<ReturnType<typeof takeCheckedSigningMarkDisplay>>;
-type Binding = Parameters<typeof createStandardReopenedSigningMarkPreviewWriter>[1];
+type Binding = Parameters<
+  typeof createStandardReopenedSigningMarkPreviewWriter
+>[1];
 type Writer = Extract<
   ReturnType<typeof createStandardReopenedSigningMarkPreviewWriter>,
   { success: true }
@@ -76,50 +80,65 @@ type Live = Readonly<{
   runtime: object;
   draftVersion: object;
 }>;
-type Options = Live & Readonly<{
-  owner: AbortSignal;
-  snapshot: PreviewSnapshot;
-  current: () => Live | undefined;
-  // The adapter independently authenticates one committed, one-use release.
-  release: (request: ReleaseRequest) => Promise<unknown>;
-  clearance: (
-    ...args: [...Parameters<RenderUnmarkedSigningPage>, runtime: object]
-  ) => Promise<unknown>;
-  render: PixelOptions["render"];
-  budget: unknown;
-  remainingClearanceBytes: number;
-  remainingRenderPages: number;
-  remainingPixels: number;
-  reservedProcessBytes: number;
-}>;
+type Options = Live &
+  Readonly<{
+    owner: AbortSignal;
+    snapshot: PreviewSnapshot;
+    current: () => Live | undefined;
+    // The adapter independently authenticates one committed, one-use release.
+    release: (request: ReleaseRequest) => Promise<unknown>;
+    clearance: (
+      ...args: [...Parameters<RenderUnmarkedSigningPage>, runtime: object]
+    ) => Promise<unknown>;
+    render: PixelOptions["render"];
+    budget: unknown;
+    remainingClearanceBytes: number;
+    remainingRenderPages: number;
+    remainingPixels: number;
+    reservedProcessBytes: number;
+  }>;
 
 type ByteSource = Readonly<{
   byteLength: number;
   byteAt: (offset: number) => number | undefined;
 }>;
-type Transfer = (source: ByteSource, signal: AbortSignal) => void | Promise<void>;
+type Transfer = (
+  source: ByteSource,
+  signal: AbortSignal,
+) => void | Promise<void>;
 type SlotLease = Readonly<{
   facts: Display["facts"];
   transferPdf: (transfer: Transfer) => Promise<boolean>;
 }>;
-type Consume = (lease: Readonly<{
-  slots: readonly SlotLease[];
-  retirementSignal: AbortSignal;
-  isCurrent: () => boolean;
-}>) => void | Promise<void>;
+type Consume = (
+  lease: Readonly<{
+    slots: readonly SlotLease[];
+    retirementSignal: AbortSignal;
+    isCurrent: () => boolean;
+  }>,
+) => void | Promise<void>;
 
 const maximumProcessBytes = 384 * 1024 * 1024;
 const maximumClearancePasses = 2 * pdfProcessingLimits.documents;
 const remainingWork = z.strictObject({
-  bytes: z.int().min(0).max(maximumClearancePasses * pdfProcessingLimits.bytesPerSet),
-  pages: z.int().min(0).max((maximumClearancePasses + 2) * pdfProcessingLimits.pagesPerSet),
+  bytes: z
+    .int()
+    .min(0)
+    .max(maximumClearancePasses * pdfProcessingLimits.bytesPerSet),
+  pages: z
+    .int()
+    .min(0)
+    .max((maximumClearancePasses + 2) * pdfProcessingLimits.pagesPerSet),
   pixels: z.int().min(0).max(pdfGeometryPixelsPerSet),
   reserved: z.int().min(0).max(maximumProcessBytes),
 });
 const releaseId = z
   .string()
   .regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
-const staged = new WeakMap<object, (live: Live, consume: Consume) => Promise<boolean>>();
+const staged = new WeakMap<
+  object,
+  (live: Live, consume: Consume) => Promise<boolean>
+>();
 let active: object | undefined;
 
 type Code = "processing_limit" | "processing_unavailable" | "review_mismatch";
@@ -138,7 +157,12 @@ function fail<C extends string>(code: C) {
 function clearanceCost(binding: Binding) {
   const { normalized, review, signal } = binding;
   const checked = readPdfFieldSetForReview(normalized, review, "standard");
-  const backgrounds = readSigningFieldBackgrounds(normalized, review, signal, "standard");
+  const backgrounds = readSigningFieldBackgrounds(
+    normalized,
+    review,
+    signal,
+    "standard",
+  );
   if (!checked || !backgrounds) throw new PreviewError("review_mismatch");
   let bytes = 0;
   let pages = 0;
@@ -155,7 +179,10 @@ function clearanceCost(binding: Binding) {
       const imageBytes = background.images[pageIndex].size;
       pagePixels += count;
       streamBytes += imageBytes;
-      scratch = Math.max(scratch, signingFieldClearanceScratchBytes(count, imageBytes));
+      scratch = Math.max(
+        scratch,
+        signingFieldClearanceScratchBytes(count, imageBytes),
+      );
     }
     if (2 * pagePixels > pdfGeometryPixelsPerDocument) {
       throw new PreviewError("processing_limit");
@@ -175,7 +202,15 @@ export async function stageStandardSigningPreviewSet(
   writer: SigningMarkWriter,
   options: Options,
 ) {
-  const { authority, runtime, draftVersion, current, release, clearance, render } = options;
+  const {
+    authority,
+    runtime,
+    draftVersion,
+    current,
+    release,
+    clearance,
+    render,
+  } = options;
   if (active || !runtime || typeof runtime !== "object") {
     return fail("processing_unavailable");
   }
@@ -253,7 +288,11 @@ export async function stageStandardSigningPreviewSet(
     if (!matches(current()) || owner.isRevoked()) {
       return fail("processing_unavailable");
     }
-    bound = readStandardSigningPreviewAuthority(authority, draftVersion, options.snapshot);
+    bound = readStandardSigningPreviewAuthority(
+      authority,
+      draftVersion,
+      options.snapshot,
+    );
     if (!bound) return fail("review_mismatch");
     const checked = bound;
     expiresAt = checked.expiresAt;
@@ -282,7 +321,12 @@ export async function stageStandardSigningPreviewSet(
     );
 
     function charge({
-      bytes, pages, objects, streams, streamBytes, operators,
+      bytes,
+      pages,
+      objects,
+      streams,
+      streamBytes,
+      operators,
     }: Usage) {
       if (
         bytes > residual.remainingSetBytes ||
@@ -321,7 +365,9 @@ export async function stageStandardSigningPreviewSet(
       children.push(child);
       const cancellation = readPdfDrawingCancellation(child.signal);
       if (!cancellation) throw new PreviewError("processing_unavailable");
-      cancellation.retirementSignal.addEventListener("abort", revoke, { once: true });
+      cancellation.retirementSignal.addEventListener("abort", revoke, {
+        once: true,
+      });
       const { signal } = child;
       let normalized: Rendition | undefined;
       try {
@@ -335,10 +381,16 @@ export async function stageStandardSigningPreviewSet(
           async (expected, open) => {
             requireCurrent();
             const request = Object.freeze({
-              authority, runtime, draftVersion, target, expected, phase,
-              scope: target.documentSlot === expected.documentSlot
-                ? "preview" as const
-                : "clearance" as const,
+              authority,
+              runtime,
+              draftVersion,
+              target,
+              expected,
+              phase,
+              scope:
+                target.documentSlot === expected.documentSlot
+                  ? ("preview" as const)
+                  : ("clearance" as const),
               signal: cancellation.renderSignal,
               deadline,
             });
@@ -380,8 +432,12 @@ export async function stageStandardSigningPreviewSet(
               }
               try {
                 charge({
-                  bytes, pages, objects: 2 * documents + 3 * pages,
-                  streams: 2 * pages, streamBytes: bytes, operators: 7 * pages,
+                  bytes,
+                  pages,
+                  objects: 2 * documents + 3 * pages,
+                  streams: 2 * pages,
+                  streamBytes: bytes,
+                  operators: 7 * pages,
                 });
               } catch {
                 throw new ReviewRenditionError("processing_limit");
@@ -394,10 +450,15 @@ export async function stageStandardSigningPreviewSet(
           },
         );
         requireCurrent();
-        return await use(Object.freeze({
-          normalized, review: checked.review, assignment: checked.assignment,
-          draft: checked.draft, signal,
-        }));
+        return await use(
+          Object.freeze({
+            normalized,
+            review: checked.review,
+            assignment: checked.assignment,
+            draft: checked.draft,
+            signal,
+          }),
+        );
       } finally {
         if (normalized) releaseStandardReviewRenditionSet(normalized, signal);
       }
@@ -410,8 +471,14 @@ export async function stageStandardSigningPreviewSet(
       }
       work.bytes -= cost.bytes;
       chargeRender(cost.pages, cost.pixels);
-      charge({ bytes: 0, pages: 0, objects: 0, streams: cost.pages,
-        streamBytes: cost.streamBytes, operators: 0 });
+      charge({
+        bytes: 0,
+        pages: 0,
+        objects: 0,
+        streams: cost.pages,
+        streamBytes: cost.streamBytes,
+        operators: 0,
+      });
       return {
         cost,
         clearance: {
@@ -433,33 +500,48 @@ export async function stageStandardSigningPreviewSet(
     }
 
     for (const slot of checked.selected) {
-      const metadataBytes = 4_096 + 512 * slot.pageCount + 256 * checked.review.plan.fields.length;
+      const metadataBytes =
+        4_096 + 512 * slot.pageCount + 256 * checked.review.plan.fields.length;
       const available = residual.remainingWorkingBytes - metadataBytes;
       let allocated: Usage | undefined;
       let sourceBytes = 0;
-      const written = await withReopened(slot, "write", available, async (source) => {
-        const { cost, clearance } = prepareClearance(source, available);
-        sourceBytes = cost.checked.normalized.documents[slot.documentSlot - 1].byteLength;
-        const job = createStandardReopenedSigningMarkPreviewWriter(writer, source);
-        if (!job.success) return job;
-        return await job.write({
-          documentSlot: slot.documentSlot,
-          clearance,
-          requireCurrent,
-          budget: { ...residual, remainingWorkingBytes: available - cost.bytes },
-          reserve(usage) {
-            requireCurrent();
-            // Leave the same parser budget available to T202 on its own pass.
-            charge(usage);
-            allocated = usage;
-            return true;
-          },
-        });
-      });
+      const written = await withReopened(
+        slot,
+        "write",
+        available,
+        async (source) => {
+          const { cost, clearance } = prepareClearance(source, available);
+          sourceBytes =
+            cost.checked.normalized.documents[slot.documentSlot - 1].byteLength;
+          const job = createStandardReopenedSigningMarkPreviewWriter(
+            writer,
+            source,
+          );
+          if (!job.success) return job;
+          return await job.write({
+            documentSlot: slot.documentSlot,
+            clearance,
+            requireCurrent,
+            budget: {
+              ...residual,
+              remainingWorkingBytes: available - cost.bytes,
+            },
+            reserve(usage) {
+              requireCurrent();
+              // Leave the same parser budget available to T202 on its own pass.
+              charge(usage);
+              allocated = usage;
+              return true;
+            },
+          });
+        },
+      );
       if (!written.success) return written;
       requireCurrent();
       const usage = allocated;
-      if (!usage || written.pageCount !== slot.pageCount ||
+      if (
+        !usage ||
+        written.pageCount !== slot.pageCount ||
         written.documentId !== slot.documentId ||
         written.documentVersionId !== slot.documentVersionId
       ) {
@@ -470,9 +552,14 @@ export async function stageStandardSigningPreviewSet(
       requireCurrent();
       const originalBytes = sourceBytes + usage.bytes;
       const accepted = await withReopened(
-        slot, "readback", available - originalBytes,
+        slot,
+        "readback",
+        available - originalBytes,
         async (independent) => {
-          const { cost, clearance } = prepareClearance(independent, available - originalBytes);
+          const { cost, clearance } = prepareClearance(
+            independent,
+            available - originalBytes,
+          );
           const readbackBudget = {
             ...residual,
             remainingWorkingBytes: available - cost.bytes,
@@ -488,11 +575,14 @@ export async function stageStandardSigningPreviewSet(
           });
           if (!read.success) return read;
           requireCurrent();
-          const document = cost.checked.normalized.documents[slot.documentSlot - 1];
-          const pairPixels = 2 * document.pages.reduce(
-            (sum, page) => sum + page.pixelWidth * page.pixelHeight,
-            0,
-          );
+          const document =
+            cost.checked.normalized.documents[slot.documentSlot - 1];
+          const pairPixels =
+            2 *
+            document.pages.reduce(
+              (sum, page) => sum + page.pixelWidth * page.pixelHeight,
+              0,
+            );
           chargeRender(2 * slot.pageCount, pairPixels);
           const pixelWorkingBytes = available - cost.bytes - originalBytes;
           if (pixelWorkingBytes < 0) return fail("processing_limit");
@@ -544,10 +634,15 @@ export async function stageStandardSigningPreviewSet(
     return result;
   } catch (error) {
     return fail(
-      owner.isRevoked() ? "processing_unavailable"
-        : error instanceof PreviewError ? error.code
-          : error instanceof ReviewRenditionError || error instanceof PdfNormalizedReopenError
-            ? error.code === "verification_failed" ? "review_mismatch" : error.code
+      owner.isRevoked()
+        ? "processing_unavailable"
+        : error instanceof PreviewError
+          ? error.code
+          : error instanceof ReviewRenditionError ||
+              error instanceof PdfNormalizedReopenError
+            ? error.code === "verification_failed"
+              ? "review_mismatch"
+              : error.code
             : "processing_unavailable",
     );
   } finally {
@@ -573,37 +668,41 @@ export async function stageStandardSigningPreviewSet(
     let accepting = true;
     const transfers: Promise<boolean>[] = [];
     try {
-      const slots = Object.freeze(pending.map(({ facts }, index) => {
-        let started = false;
-        async function transferPdf(transfer: Transfer) {
-          if (started || !accepting || !isCurrent()) return false;
-          started = true;
-          const transferring = (async () => {
-            const bytes = new Uint8Array(await pending[index].pdf.arrayBuffer());
-            try {
-              if (!isCurrent()) return false;
-              buffers.add(bytes);
-              const source = Object.freeze({
-                byteLength: bytes.byteLength,
-                byteAt(offset: number) {
-                  return Number.isSafeInteger(offset) && isCurrent()
-                    ? bytes[offset]
-                    : undefined;
-                },
-              });
-              await transfer(source, retirementSignal);
-              return isCurrent();
-            } finally {
-              buffers.delete(bytes);
-              clearBytes(bytes);
-            }
-          })();
-          void transferring.catch(revoke);
-          transfers.push(transferring);
-          return await transferring;
-        }
-        return Object.freeze({ facts, transferPdf });
-      }));
+      const slots = Object.freeze(
+        pending.map(({ facts }, index) => {
+          let started = false;
+          async function transferPdf(transfer: Transfer) {
+            if (started || !accepting || !isCurrent()) return false;
+            started = true;
+            const transferring = (async () => {
+              const bytes = new Uint8Array(
+                await pending[index].pdf.arrayBuffer(),
+              );
+              try {
+                if (!isCurrent()) return false;
+                buffers.add(bytes);
+                const source = Object.freeze({
+                  byteLength: bytes.byteLength,
+                  byteAt(offset: number) {
+                    return Number.isSafeInteger(offset) && isCurrent()
+                      ? bytes[offset]
+                      : undefined;
+                  },
+                });
+                await transfer(source, retirementSignal);
+                return isCurrent();
+              } finally {
+                buffers.delete(bytes);
+                clearBytes(bytes);
+              }
+            })();
+            void transferring.catch(revoke);
+            transfers.push(transferring);
+            return await transferring;
+          }
+          return Object.freeze({ facts, transferPdf });
+        }),
+      );
       await consume(Object.freeze({ slots, retirementSignal, isCurrent }));
       accepting = false;
       const completed = await Promise.all(transfers);

@@ -19,7 +19,11 @@ import {
   readStagedStandardSigningPreviewSet,
   stageStandardSigningPreviewSet,
 } from "./standard-signing-preview-set.ts";
-import { budget, observe, wholeSetPixels } from "./standard-signing-set.fixture.ts";
+import {
+  budget,
+  observe,
+  wholeSetPixels,
+} from "./standard-signing-set.fixture.ts";
 
 type Options = Parameters<typeof stageStandardSigningPreviewSet>[1];
 type Request = Parameters<Options["release"]>[0];
@@ -115,12 +119,13 @@ async function setup({ partial = false, blank = false } = {}) {
   }
   const release = vi.fn(async (request: Request) => receipt(request));
   const clearance = vi.fn(fixture.clearance.render);
-  const render = vi.fn(async (request: Parameters<Options["render"]>[0]) =>
-    observe(request, {
-      omitSecondDirector: !partial,
-      emptyPage: blank,
-      onlySecondDirector: partial,
-    }).observation,
+  const render = vi.fn(
+    async (request: Parameters<Options["render"]>[0]) =>
+      observe(request, {
+        omitSecondDirector: !partial,
+        emptyPage: blank,
+        onlySecondDirector: partial,
+      }).observation,
   );
   const options = {
     authority,
@@ -143,7 +148,12 @@ async function setup({ partial = false, blank = false } = {}) {
     reservedProcessBytes: 128 * 1024 * 1024,
   } satisfies Options;
   return {
-    options, owner, release, clearance, render, receipt,
+    options,
+    owner,
+    release,
+    clearance,
+    render,
+    receipt,
     replace(value: unknown = submission) {
       draftVersion = draft.replace(value);
     },
@@ -153,7 +163,8 @@ async function setup({ partial = false, blank = false } = {}) {
     changeAuthority() {
       liveAuthority = Object.freeze({ ...authority });
     },
-    crossing: input.submissions.find((item) => item.draft !== submission)?.draft,
+    crossing: input.submissions.find((item) => item.draft !== submission)
+      ?.draft,
   };
 }
 
@@ -164,22 +175,46 @@ describe("complete standard signing previews", () => {
     assert(result.success, result.success ? undefined : result.code);
     expect(run.release).toHaveBeenCalledTimes(8);
     expect(run.clearance).toHaveBeenCalledTimes(12);
-    expect(run.render.mock.calls.map(([request]) => [
-      request.documentSlot, request.pageNumber,
-    ])).toEqual([[1, 1], [1, 2], [2, 1]]);
-    expect(await readStagedStandardSigningPreviewSet(result, run.options, async ({ slots }) => {
-      expect(slots.map(({ facts }) => facts.documentSlot)).toEqual([1, 2]);
-      expect(slots.flatMap(({ facts }) =>
-        facts.pages.flatMap(({ marks }) => marks.map(({ fieldId }) => fieldId)),
-      )).toEqual([30, 34, 36, 33, 35, 32].map(id));
-      for (const slot of slots) {
-        expect(await slot.transferPdf((source) => {
-          expect(Array.from({ length: 5 }, (_, offset) => source.byteAt(offset)))
-            .toEqual([37, 80, 68, 70, 45]);
-        })).toBe(true);
-      }
-    })).toBe(true);
-    expect(readStagedStandardSigningPreviewSet(result, run.options, () => {})).toBeUndefined();
+    expect(
+      run.render.mock.calls.map(([request]) => [
+        request.documentSlot,
+        request.pageNumber,
+      ]),
+    ).toEqual([
+      [1, 1],
+      [1, 2],
+      [2, 1],
+    ]);
+    expect(
+      await readStagedStandardSigningPreviewSet(
+        result,
+        run.options,
+        async ({ slots }) => {
+          expect(slots.map(({ facts }) => facts.documentSlot)).toEqual([1, 2]);
+          expect(
+            slots.flatMap(({ facts }) =>
+              facts.pages.flatMap(({ marks }) =>
+                marks.map(({ fieldId }) => fieldId),
+              ),
+            ),
+          ).toEqual([30, 34, 36, 33, 35, 32].map(id));
+          for (const slot of slots) {
+            expect(
+              await slot.transferPdf((source) => {
+                expect(
+                  Array.from({ length: 5 }, (_, offset) =>
+                    source.byteAt(offset),
+                  ),
+                ).toEqual([37, 80, 68, 70, 45]);
+              }),
+            ).toBe(true);
+          }
+        },
+      ),
+    ).toBe(true);
+    expect(
+      readStagedStandardSigningPreviewSet(result, run.options, () => {}),
+    ).toBeUndefined();
   });
 
   it("includes blank pages but only hands off the other director's partial grants", async () => {
@@ -187,15 +222,26 @@ describe("complete standard signing previews", () => {
     const result = await stageStandardSigningPreviewSet(writer, run.options);
     assert(result.success, result.success ? undefined : result.code);
     expect(run.release.mock.calls.map(([request]) => request.scope)).toEqual([
-      "preview", "clearance", "preview", "clearance",
+      "preview",
+      "clearance",
+      "preview",
+      "clearance",
     ]);
     expect(run.render).toHaveBeenCalledTimes(2);
-    expect(await readStagedStandardSigningPreviewSet(result, run.options, ({ slots }) => {
-      expect(slots).toHaveLength(1);
-      expect(slots[0].facts.pages.map(({ marks }) =>
-        marks.map(({ fieldId }) => fieldId),
-      )).toEqual([[id(31)], []]);
-    })).toBe(true);
+    expect(
+      await readStagedStandardSigningPreviewSet(
+        result,
+        run.options,
+        ({ slots }) => {
+          expect(slots).toHaveLength(1);
+          expect(
+            slots[0].facts.pages.map(({ marks }) =>
+              marks.map(({ fieldId }) => fieldId),
+            ),
+          ).toEqual([[id(31)], []]);
+        },
+      ),
+    ).toBe(true);
   });
 
   it.each(["journal", "release", "assignment", "crossing", "viewer"] as const)(
@@ -208,7 +254,9 @@ describe("complete standard signing previews", () => {
           options.snapshot.checkpoint.head = "a".repeat(64);
           break;
         case "release":
-          run.release.mockImplementationOnce(async (request) => run.receipt(request, 2));
+          run.release.mockImplementationOnce(async (request) =>
+            run.receipt(request, 2),
+          );
           break;
         case "assignment":
           run.release.mockImplementationOnce(async (request) => {
@@ -221,7 +269,10 @@ describe("complete standard signing previews", () => {
           run.replace(run.crossing);
           break;
         case "viewer": {
-          const authority = Object.freeze({ ...options.authority, role: "viewer" });
+          const authority = Object.freeze({
+            ...options.authority,
+            role: "viewer",
+          });
           Object.assign(options, {
             authority,
             current: () => ({ ...options, authority }),
@@ -231,7 +282,9 @@ describe("complete standard signing previews", () => {
       }
       const result = await stageStandardSigningPreviewSet(writer, options);
       expect(result.success).toBe(false);
-      expect(readStagedStandardSigningPreviewSet(result, options, () => {})).toBeUndefined();
+      expect(
+        readStagedStandardSigningPreviewSet(result, options, () => {}),
+      ).toBeUndefined();
       expect(run.render).not.toHaveBeenCalled();
     },
   );
@@ -240,34 +293,45 @@ describe("complete standard signing previews", () => {
     const run = await setup();
     run.render.mockImplementation(async (request) => {
       const result = observe(request, { omitSecondDirector: true });
-      if (request.documentSlot === 2) result.marked[result.marked.length - 4] = 250;
+      if (request.documentSlot === 2)
+        result.marked[result.marked.length - 4] = 250;
       return result.observation;
     });
     const result = await stageStandardSigningPreviewSet(writer, run.options);
     expect(result).toEqual({ success: false, code: "render_mismatch" });
     expect(run.render).toHaveBeenCalledTimes(3);
-    expect(readStagedStandardSigningPreviewSet(result, run.options, () => {})).toBeUndefined();
+    expect(
+      readStagedStandardSigningPreviewSet(result, run.options, () => {}),
+    ).toBeUndefined();
   });
 
-  it.each(["remainingRenderPages", "remainingPixels", "remainingClearanceBytes"] as const)(
-    "enforces the cumulative %s",
-    async (counter) => {
-      const run = await setup();
-      run.options[counter] = counter === "remainingClearanceBytes" ? 0 : run.options[counter] - 1;
-      const result = await stageStandardSigningPreviewSet(writer, run.options);
-      expect(result).toEqual({ success: false, code: "processing_limit" });
-      expect(readStagedStandardSigningPreviewSet(result, run.options, () => {})).toBeUndefined();
-    },
-  );
+  it.each([
+    "remainingRenderPages",
+    "remainingPixels",
+    "remainingClearanceBytes",
+  ] as const)("enforces the cumulative %s", async (counter) => {
+    const run = await setup();
+    run.options[counter] =
+      counter === "remainingClearanceBytes" ? 0 : run.options[counter] - 1;
+    const result = await stageStandardSigningPreviewSet(writer, run.options);
+    expect(result).toEqual({ success: false, code: "processing_limit" });
+    expect(
+      readStagedStandardSigningPreviewSet(result, run.options, () => {}),
+    ).toBeUndefined();
+  });
 
   it.each(["owner", "runtime", "authority", "edit"] as const)(
     "retires while waiting after %s changes",
     async (change) => {
       const run = await setup();
       let entered: (() => void) | undefined;
-      const waiting = new Promise<void>((resolve) => { entered = resolve; });
+      const waiting = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
       let finish: (() => void) | undefined;
-      const held = new Promise<void>((resolve) => { finish = resolve; });
+      const held = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
       let observation: ReturnType<typeof observe> | undefined;
       run.options.render = async (request, signal) => {
         observation = observe(request, { omitSecondDirector: true });
@@ -291,7 +355,10 @@ describe("complete standard signing previews", () => {
         run.replace();
       }
       finish?.();
-      expect(await running).toEqual({ success: false, code: "processing_unavailable" });
+      expect(await running).toEqual({
+        success: false,
+        code: "processing_unavailable",
+      });
       expect(observation.marked.every((byte) => byte === 0)).toBe(true);
       expect(observation.background.every((byte) => byte === 0)).toBe(true);
     },
@@ -301,14 +368,22 @@ describe("complete standard signing previews", () => {
     const run = await setup();
     const result = await stageStandardSigningPreviewSet(writer, run.options);
     assert(result.success, result.success ? undefined : result.code);
-    expect(await readStagedStandardSigningPreviewSet(result, run.options, async ({ slots }) => {
-      expect(await slots[0].transferPdf((source, signal) => {
-        expect(source.byteAt(0)).toBe(37);
-        run.replace(run.crossing);
-        run.replace();
-        expect(signal.aborted).toBe(true);
-        expect(source.byteAt(0)).toBeUndefined();
-      })).toBe(false);
-    })).toBe(false);
+    expect(
+      await readStagedStandardSigningPreviewSet(
+        result,
+        run.options,
+        async ({ slots }) => {
+          expect(
+            await slots[0].transferPdf((source, signal) => {
+              expect(source.byteAt(0)).toBe(37);
+              run.replace(run.crossing);
+              run.replace();
+              expect(signal.aborted).toBe(true);
+              expect(source.byteAt(0)).toBeUndefined();
+            }),
+          ).toBe(false);
+        },
+      ),
+    ).toBe(false);
   });
 });

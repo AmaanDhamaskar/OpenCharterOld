@@ -41,7 +41,11 @@ export function digest(bytes: Uint8Array) {
 
 export function observe(
   request: SigningMarkRenderRequest,
-  { omitSecondDirector = false, emptyPage = false, onlySecondDirector = false } = {},
+  {
+    omitSecondDirector = false,
+    emptyPage = false,
+    onlySecondDirector = false,
+  } = {},
 ) {
   const { width, height } = request;
   const background = new Uint8Array(4 * width * height).fill(255);

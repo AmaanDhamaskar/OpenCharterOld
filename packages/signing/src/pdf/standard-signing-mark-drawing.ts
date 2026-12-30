@@ -197,7 +197,10 @@ function matchesFrozenReview(
   );
 }
 
-export function renditionSlots(reviewInput: object, assignment: VerifiedAssignment) {
+export function renditionSlots(
+  reviewInput: object,
+  assignment: VerifiedAssignment,
+) {
   const artifacts = projectionSchema.shape.artifacts.parse(
     snapshot(readData(reviewInput, "artifacts")),
   );

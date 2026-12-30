@@ -94,7 +94,10 @@ const budgetSchema = z.strictObject({
 
 const checkedSlots = new WeakMap<
   object,
-  (runtime: object, take?: boolean) => Readonly<{ facts: SlotEvidence; pdf?: Blob }> | undefined
+  (
+    runtime: object,
+    take?: boolean,
+  ) => Readonly<{ facts: SlotEvidence; pdf?: Blob }> | undefined
 >();
 
 function failure(code: FailureCode) {
@@ -377,7 +380,8 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
     });
     pages.length = 0;
     const result = Object.freeze({ success: true as const });
-    const displayPdf = lane === "standard" && !("stencils" in pair) ? pair.pdf : undefined;
+    const displayPdf =
+      lane === "standard" && !("stencils" in pair) ? pair.pdf : undefined;
     checkedSlots.set(result, (currentRuntime, take) => {
       if (currentRuntime !== runtime || !isLive()) {
         owner.revoke();

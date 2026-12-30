@@ -35,14 +35,16 @@ type Options = Readonly<{
   budget: unknown;
   clearance?: DrawingOptions["clearance"];
   requireCurrent?: () => void;
-  reserve?: (usage: Readonly<{
-    bytes: number;
-    pages: number;
-    objects: number;
-    streams: number;
-    streamBytes: number;
-    operators: number;
-  }>) => boolean;
+  reserve?: (
+    usage: Readonly<{
+      bytes: number;
+      pages: number;
+      objects: number;
+      streams: number;
+      streamBytes: number;
+      operators: number;
+    }>,
+  ) => boolean;
 }>;
 
 type Checked = Extract<
@@ -199,7 +201,8 @@ function bindWriter(
     };
 
     try {
-      const { documentSlot, budget, clearance, requireCurrent, reserve } = options;
+      const { documentSlot, budget, clearance, requireCurrent, reserve } =
+        options;
       const guardOwner = () => requireActive(requireCurrent);
       guardOwner();
       const limits = readMarkWriterBudget(budget);
@@ -237,8 +240,24 @@ function bindWriter(
         (documents, stagedBytes) => {
           sizing = measure(documents.get(documentSlot - 1), stagedBytes);
           if (!sizing) return false;
-          const { measured, exactBytes, objects, streams, streamBytes, operators } = sizing;
-          return reserve?.({ bytes: exactBytes, pages: measured.pageCount, objects, streams, streamBytes, operators }) ?? true;
+          const {
+            measured,
+            exactBytes,
+            objects,
+            streams,
+            streamBytes,
+            operators,
+          } = sizing;
+          return (
+            reserve?.({
+              bytes: exactBytes,
+              pages: measured.pageCount,
+              objects,
+              streams,
+              streamBytes,
+              operators,
+            }) ?? true
+          );
         },
       );
       if (!staged.success) return staged;
