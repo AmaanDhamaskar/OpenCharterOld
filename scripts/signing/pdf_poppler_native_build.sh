@@ -56,9 +56,27 @@ readelf -h "$interpreter" | grep -E "Machine:[[:space:]]+$machine$" >/dev/null
 readelf -d "$library" | grep -F 'Library soname: [libpoppler.so.147]' >/dev/null
 test "$(dpkg-query -S "$packaged")" = "libpoppler147:$architecture: $packaged"
 if [[ "$library" != "$packaged" ]]; then
-  # The isolated source profile must preserve the packaged direct runtime links.
-  diff <(readelf -d "$library" | awk '/NEEDED/ { print $NF }' | sort) \
-       <(readelf -d "$packaged" | awk '/NEEDED/ { print $NF }' | sort)
+  phase=dependencies
+  # The compiler may move a loader or GCC unwind dependency between a direct
+  # edge and the transitive closure. All other core SONAMEs must match.
+  direct_links() {
+    readelf -d "$1" | awk '/NEEDED/ {print $NF}' | sort
+  }
+  direct_links "$library" > /tmp/poppler-source-needed
+  direct_links "$packaged" > /tmp/poppler-packaged-needed
+  functional_links() {
+    awk -v loader="[$loader]" '$0 != loader && $0 != "[libgcc_s.so.1]"' "$1"
+  }
+  diff <(functional_links /tmp/poppler-source-needed) <(functional_links /tmp/poppler-packaged-needed)
+  for soname in "$loader" libgcc_s.so.1; do
+    edge=equal
+    if grep -Fxq "[$soname]" /tmp/poppler-source-needed; then
+      if ! grep -Fxq "[$soname]" /tmp/poppler-packaged-needed; then edge=source-direct; fi
+    elif grep -Fxq "[$soname]" /tmp/poppler-packaged-needed; then
+      edge=packaged-direct
+    fi
+    printf '%s %s\n' "$soname" "$edge" >> /tmp/poppler-system-links
+  done
 fi
 
 phase=symbols
@@ -90,6 +108,15 @@ readelf -d /out/probe | grep -F 'Shared library: [libpoppler.so.147]' >/dev/null
 readelf -Ws /out/probe | grep -F "$constructor" >/dev/null
 "$interpreter" "${loader_options[@]}" --list "$pdftoppm" > /tmp/poppler-cli-closure
 "$interpreter" "${loader_options[@]}" --list /out/probe > /tmp/poppler-probe-closure
+if [[ "$library" != "$packaged" ]]; then
+  phase=dependencies
+  "$interpreter" --list /out/probe > /tmp/poppler-packaged-closure
+  resolved_links() {
+    awk '$2 == "=>" && $1 != "libpoppler.so.147" {print $1, $3}' "$1" | sort
+  }
+  diff <(resolved_links /tmp/poppler-probe-closure) <(resolved_links /tmp/poppler-packaged-closure)
+  phase=loader
+fi
 for manifest in /tmp/poppler-cli-closure /tmp/poppler-probe-closure; do
   resolved=$(awk '$1 == "libpoppler.so.147" && $2 == "=>" && NF == 4 { print $3 }' "$manifest")
   test "$(realpath "$resolved")" = "$library"

@@ -137,7 +137,7 @@ COPY --from=build /out/ /
             raw = diagnostics.read(2 * 1024 * 1024)
             phases = re.findall(
                 rb"(?m)^#[0-9]+ [0-9.]+ Poppler (?:source )?build phase failed "
-                rb"\((packages|elf|symbols|compile|loader|closure|inventory|source verification|"
+                rb"\((packages|elf|symbols|compile|loader|closure|dependencies|inventory|source verification|"
                 rb"extraction|configuration|flags|repeatability|probe headers|core compilation|"
                 rb"compiler input missing|compiler flags rejected|binary64 compiler guard|"
                 rb"compiler resource limit|native linker rejected|missing build prerequisite|"
@@ -222,8 +222,11 @@ def source_identity(exported, architecture):
         b"source-library", b"source-pdftoppm", b"fp-commands", b"fp-objects",
         b"build-and-runtime-inputs",
     )
+    loader = b"ld-linux-x86-64.so.2" if architecture == "x86_64" else b"ld-linux-aarch64.so.1"
+    edge = rb" (?:equal|source-direct|packaged-direct)\n"
     pattern = (
         pin + rb"\nGNU build ID [0-9a-f]{40}\.\n"
+        + re.escape(loader) + edge + rb"libgcc_s\.so\.1" + edge
         + b"".join(rb"[0-9a-f]{64}  " + field + rb"\n" for field in fields)
     )
     require(re.fullmatch(pattern, raw), "Poppler source build identity was invalid.")
@@ -231,7 +234,7 @@ def source_identity(exported, architecture):
     require(library.is_file() and not library.is_symlink() and 0 < library.stat().st_size < 128 * MIB,
             "Poppler source library export was invalid.")
     with library.open("rb") as stream:
-        require(hashlib.file_digest(stream, "sha256").hexdigest().encode("ascii") == raw.splitlines()[2][:64],
+        require(hashlib.file_digest(stream, "sha256").hexdigest().encode("ascii") == raw.splitlines()[4][:64],
                 "Poppler source library export digest disagreed.")
     print(raw.decode("ascii"), end="")
     print("Poppler signed source, Debian patches and strict binary64 compilation passed.")

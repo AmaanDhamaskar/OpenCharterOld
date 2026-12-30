@@ -88,8 +88,10 @@ and unsafe overrides as denial controls.
 
 The probe compiles against the rebuilt private headers and generated
 configuration. ELF inspection checks the architecture, SONAME, exported
-binary64 matrix and bitmap symbols, and the native dependency profile. The
-glibc loader must resolve the actual source-built library for both the
+binary64 matrix and bitmap symbols, and the native dependency profile. A loader or GCC unwind dependency may
+move between a direct and transitive edge. The complete resolved dependency
+set and paths must match the packaged probe's closure apart from the rebuilt
+core. The glibc loader must resolve the actual source-built library for both the
 rebuilt CLI and probe. The build compares the staged core bytes with that
 file. The launcher rechecks the exported core SHA-256 before importing the
 read-only offline runtime. The probe checks the loaded closure, loader and

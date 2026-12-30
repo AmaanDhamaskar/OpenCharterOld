@@ -145,6 +145,7 @@ phase=inventory
   build_id=$(readelf -n /out/runtime/libpoppler.so.147 | awk '$1 == "Build" && $2 == "ID:" {print $3}')
   [[ "$build_id" =~ ^[a-f0-9]{40}$ ]]
   printf 'GNU build ID %s.\n' "$build_id"
+  cat /tmp/poppler-system-links
   sed -n 's/  libpoppler\.so\.147\.0\.0$/  source-library/p; s#  utils/pdftoppm$#  source-pdftoppm#p' second
   sed -n '/  fp-commands$/p; /  fp-objects$/p' second
   {
