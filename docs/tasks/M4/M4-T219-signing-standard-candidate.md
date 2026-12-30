@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T219-signing-standard-candidate |
 | Base | milestone/M4 |
 | Depends on | T29, T40, T54, T86, T193, T218 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Freeze a T54 candidate from the T218 approved drawing with all confirmed fields. Preflight all artifact and working-byte limits.
 
 - in_review — PR #608 at cd2365d. Hosted run 52711497998 passed. Independent review assigned. Verify the exact blank reservation and T40 coverage, working memory and cancellation through handoff.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #608. The first layout may retain another whole PDF through coverage hashing.
