@@ -709,6 +709,10 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T229](M4/M4-T229-signing-notice-proofs.md) | Bind document and consent requests to the exact verified notice | done | `task/M4-T229-signing-notice-proofs` | 1 | PR #624 squash-merged at afae1ab. Round 1 approved. One private response carries the separate reviewed preview, download and consent proofs. Subsequent operations require independent authorization. |
 | [M4-T230](M4/M4-T230-signing-disclosed-requests.md) | Admit exact preview, download and electronic consent requests | todo | `task/M4-T230-signing-disclosed-requests` | 0 | Admit only the specific proof-bearing requests selected after a committed notice. |
 | [M4-T231](M4/M4-T231-signing-journal-progress.md) | Reconcile committed signer receipts with the authenticated journal | todo | `task/M4-T231-signing-journal-progress` | 0 | Account for every committed signature when verifying progress and bind the result to the trusted chain. |
+| [M4-T232](M4/M4-T232-signing-standard-export-proof.md) | Verify real seals on the checked two-director standard set | todo | `task/M4-T232-signing-standard-export-proof` | 0 | Run the real independent PDF and seal checks on the two marked standard slots used in the exit test. |
+| [M4-T233](M4/M4-T233-signing-disclosed-lock.md) | Lock the disclosed guest command and resolve exact document scope | todo | `task/M4-T233-signing-disclosed-lock` | 0 | Serialize the exact document or consent selection with logout and current authority. |
+| [M4-T234](M4/M4-T234-signing-consent-receipt.md) | Commit explicit electronic consent before a separate signature | todo | `task/M4-T234-signing-consent-receipt` | 0 | Bind consent to the exact disclosed set and verified signer in the journal. |
+| [M4-T235](M4/M4-T235-signing-consent-worker.md) | Confirm the guest's electronic consent on the original exchange | todo | `task/M4-T235-signing-consent-worker` | 0 | Acknowledge only confirmed consent and keep the final signing action separate. |
 
 ## Local verification environment
 
