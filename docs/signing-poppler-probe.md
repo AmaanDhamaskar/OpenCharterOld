@@ -179,12 +179,17 @@ The pinned Debian build measures each resolved ELF before exporting it and
 records the digest under its runtime SONAME in the architecture-specific
 manifest. The launcher checks the full manifest against the independently
 recorded SHA-256 for that architecture and build lane, then compares its
-entries with the exact closure. It verifies and archives the same bytes for
-each ELF and derives the profile from that manifest, the measured probe,
-native build identity, closure and source identity where applicable. The
-runtime mismatch control changes one byte under the original loader name
-and requires denial against the same manifest before import.
-[Native manifest baselines](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52664594989)
+entries with the exact closure. Before staging, the launcher verifies the
+complete profile against a separate pin for each architecture and build
+lane. That profile covers the measured probe, native build identity, closure,
+runtime manifest and source identity for the rebuilt lane. An unpinned or
+changed profile fails before image creation or T186 admission. The launcher
+archives the verified probe and closure bytes and checks each runtime ELF
+against the manifest as it archives it. One control changes the probe with
+the original runtime manifest. Another changes the loader bytes under the
+original name. Both must be denied before import.
+[Native manifest baselines](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52664594989) ·
+[Separate complete profile measurements](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52670899696)
 
 At 144 DPI the actual slice dispatch supplies the selected boxes, rotation,
 page reference and slice. Gfx supplies the live draw window, transform and

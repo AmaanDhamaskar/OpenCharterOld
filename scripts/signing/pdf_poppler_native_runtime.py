@@ -26,6 +26,19 @@ PINS = {
         "f444da3556b6b5d0219b4f9489216bb7d26f5cccfc4d11bb711b26bc0d0ba5c8",
     ),
 }
+# Complete profiles measured before the independent pins were installed.
+# https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52670899696
+PROFILE_PINS = {
+    "x86_64": {
+        "packaged": "953386b0f39410716bb805eeaec0399bd8b9129675222dc2b8d0b11f3f4b432d",
+        "rebuilt": "cd5d40c2883e01080f960fd97e557c3e50eeb8843ac6d6ec10eb4649318c2007",
+    },
+    "aarch64": {
+        "packaged": "e634d1524c4976fc63044d5518ee2c07445c038c73c443b364448a1a0bae39e9",
+        "rebuilt": "08d8ccd10cb1cce2ba09ba14ec49240d8b99a9b84ea1cb8cad3c2c46f11d3956",
+    },
+}
+INVALID_PROFILE = "Poppler complete native profile disagreed or was unpinned."
 INVALID_RUNTIME = "Poppler staged runtime bytes disagreed with the native manifest."
 INVALID_MANIFEST = "Poppler native runtime manifest disagreed."
 
@@ -74,6 +87,30 @@ def profile_digest(records, architecture):
     for name, contents in records.items():
         digest.update(name.encode("ascii") + b"\0" + hashlib.sha256(contents).digest())
     return digest.digest()
+
+
+def verified_profile(records, architecture, from_source):
+    lane = "rebuilt" if from_source else "packaged"
+    expected = PROFILE_PINS.get(architecture, {}).get(lane)
+    profile = profile_digest(records, architecture)
+    if profile.hex() != expected:
+        raise QualificationFailure(INVALID_PROFILE)
+    return profile
+
+
+def check_profile_mismatch(records, architecture, from_source):
+    probe = records["probe"]
+    changed_probe = probe[:-1] + bytes([probe[-1] ^ 1])
+    changed_records = records | {"probe": changed_probe}
+    runtime_manifest(changed_records, architecture, from_source)
+    try:
+        verified_profile(changed_records, architecture, from_source)
+    except QualificationFailure as error:
+        if str(error) != INVALID_PROFILE:
+            raise
+    else:
+        raise QualificationFailure("Poppler accepted a changed probe with the original runtime manifest.")
+    print("Poppler denied a changed probe with the original runtime manifest.")
 
 
 def stage_elf(archive, path, digest, mode):

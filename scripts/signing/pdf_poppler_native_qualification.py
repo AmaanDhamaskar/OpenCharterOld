@@ -19,7 +19,8 @@ from pdf_inspector_qualification import (
 )
 from pdf_poppler_native_facts import admitted_job, archive_file, check_facts, fixture_header, stage_facts
 from pdf_poppler_native_runtime import (
-    check_runtime_mismatch, profile_digest, read_regular, runtime_manifest, stage_runtime,
+    check_profile_mismatch, check_runtime_mismatch, read_regular, runtime_manifest,
+    stage_runtime, verified_profile,
 )
 from pdf_qpdf_native_sandbox import DOCKER, bind_readonly, client_command, client_environment, disposable_sandbox
 from pdf_renderer_inputs import DEBIAN, fetch
@@ -224,9 +225,7 @@ def source_system(system):
 {cleanup}""")
 
 
-def source_identity(exported, architecture):
-    with (exported / "source-identity").open("rb") as report:
-        raw = report.read(2049)
+def source_identity(raw, exported, architecture):
     pin = re.escape(f"Poppler source {VERSION} {TARGET[architecture]}; GNU C++ 14.2.0.".encode("ascii"))
     fields = (
         b"source-library", b"source-pdftoppm", b"fp-commands", b"fp-objects",
@@ -251,9 +250,8 @@ def source_identity(exported, architecture):
     print("Poppler clean rebuild produced identical core library and pdftoppm bytes.")
 
 
-def identities(exported, architecture, *, from_source=False):
-    with (exported / "identity").open("rb") as report:
-        raw = report.read(2049)
+def identities(records, exported, architecture, *, from_source):
+    raw = records["identity"]
     target = TARGET[architecture]
     loader = "ld-linux-x86-64.so.2" if architecture == "x86_64" else "ld-linux-aarch64.so.1"
     version = re.escape(VERSION.encode("ascii"))
@@ -265,7 +263,7 @@ def identities(exported, architecture, *, from_source=False):
     )
     require(len(raw) <= 2048 and re.fullmatch(pattern, raw), "Poppler public build identity was invalid.")
     if from_source:
-        source_identity(exported, architecture)
+        source_identity(records["source-identity"], exported, architecture)
     lines = raw.decode("ascii").splitlines()
     if not from_source:
         print(lines[0])
@@ -284,16 +282,12 @@ def exercise(work, exported, architecture, node, *, from_source):
         for name, limit in limits.items()
     }
     loader, files = runtime_manifest(records, architecture, from_source)
+    profile = verified_profile(records, architecture, from_source)
+    identities(records, exported, architecture, from_source=from_source)
+    check_profile_mismatch(records, architecture, from_source)
     inventory = hashlib.sha256(records["runtime-digests"]).hexdigest()
     print(f"Native runtime manifest SHA-256 {inventory}.")
     check_runtime_mismatch(work, exported / "runtime", loader, files)
-    profile = profile_digest(records, architecture)
-    lane = "rebuilt" if from_source else "packaged"
-    print(f"Measured Poppler complete profile SHA-256 {architecture} {lane} {profile.hex()}.")
-    raise QualificationFailure("Poppler complete profile is unpinned.")
-
-
-def stage_and_exercise(work, exported, node, records, loader, files, profile):
     with ExitStack() as stack:
         archive = work / "offline.tar"
         with tarfile.open(archive, "w") as image:
@@ -348,7 +342,6 @@ def main():
         with tempfile.TemporaryDirectory(prefix="opencharter-poppler-", dir=parent) as directory:
             work = Path(directory)
             exported = build(work, architecture, node, from_source=args.from_source)
-            identities(exported, architecture, from_source=args.from_source)
             exercise(work, exported, architecture, node, from_source=args.from_source)
     except QualificationFailure as error:
         print(error, file=sys.stderr)
