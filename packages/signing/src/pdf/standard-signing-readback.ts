@@ -22,6 +22,7 @@ import { PDF_SEAL_TOKEN_LENGTH } from "./seal-reservation.ts";
 import {
   readSigningFieldBackgrounds,
   readSigningFieldClearance,
+  signingFieldClearanceScratchBytes,
   type RenderUnmarkedSigningPage,
 } from "./signing-field-clearance.ts";
 import type { SigningMarkDrawingUsage } from "./signing-mark-drawing.ts";
@@ -315,7 +316,10 @@ export async function checkStandardSigningCandidate(
         clearancePixels += 2 * pixels;
         clearanceScratch = Math.max(
           clearanceScratch,
-          10 * pixels + backgrounds[slot].images[index].size,
+          signingFieldClearanceScratchBytes(
+            pixels,
+            backgrounds[slot].images[index].size,
+          ),
         );
       }
     }
@@ -444,7 +448,11 @@ export async function checkStandardSigningCandidate(
     );
     requireCurrent();
 
-    const coverage = await verifyCandidatePdfSealCoverage(reader, workSignal);
+    const coverage = await verifyCandidatePdfSealCoverage(
+      reader,
+      workSignal,
+      requireCurrent,
+    );
     requireCurrent();
     const expected = coverageValues(artifact.coverage);
     if (

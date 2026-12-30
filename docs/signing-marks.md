@@ -656,28 +656,37 @@ bytes and operators for the candidate and each authenticated T145 reopen.
 Both loaders must use the supplied reopen operation. It reserves the closed
 background profile's work before fetching a frame and caps measured pixels
 before inflation. It uses the full encoded PDF length as an upper bound on
-encoded stream bytes. The same pixel allowance covers reopening, both
-full-set clearance passes for every slot and every independent comparison.
-A marked and unmarked render pair costs two page visits and both surfaces'
-pixels. Attempt and runtime checks continue through the pixel digests.
+encoded stream bytes. Each clearance pass also debits one stream and the
+exact encoded image length for every page it decodes. The same pixel
+allowance covers reopening, both full-set clearance passes for every slot
+and every independent comparison. A marked and unmarked render pair costs
+two page visits and both surfaces' pixels. The live attempt and runtime
+guard runs between the token, full-file and covered-byte digests in both
+writing and readback and continues through the pixel digests.
 
 One active set owns the artifact process and writes or checks one slot at a
-time. Staged PDFs, digest evidence and one scoped read copy per slot consume
-working space. Charge resident frame and driver copies, authenticated input
-loads and renderer transfer occupancies before assigning the residual
-allowance to the job. Enforce the T29 per-stage limits and the T88 one-frame
-transfer limits when loading data. The transfer and verification process
-ceiling is 384 MiB, including the caller's reserved allocations. Rendering
-stays inside its separate qualified sandbox.
+time. The reopen preflight reserves the closed background PDFs, frame and
+parser copies, and a fixed allowance for the inflater before loading a frame.
+Each loader callback expires when the loader settles. The phase drains its
+reopen and releases the complete T145 background registration when writing
+or readback settles. Staged PDFs and evidence remain charged. The reservation
+for each staged PDF includes both copies made by the Node Blob reader,
+allowing transfers from different slots to overlap. The T29 per-stage limits
+and T88 one-frame limits apply to input loads, frame and driver copies, and
+renderer transfers. The transfer and verification process ceiling is
+384 MiB, including the caller's reserved allocations. Rendering stays inside
+its separate qualified sandbox.
 
-The entire set must check before a private consumer receives its single-use
-lease. The lease exposes evidence and revocation-checked PDF reads during one
-consumer callback. The attempt owner, both owners of every slot, the live
+A private consumer receives its single-use lease after the complete set
+checks. Each slot offers one transfer operation with a revocation-checked
+byte reader scoped to the receiver callback. The lease owns the underlying
+PDF and read buffer. The attempt owner, either owner of any slot, the live
 deadline and the qualified runtime can retire the lease. Retirement drops
-pending PDFs and clears and detaches outstanding read buffers. The process
-reservation lasts through consumer settlement and all started reads. The
-locked consumer must observe retirement, recheck liveness through each use,
-and reserve any copies needed for authorized transfer.
+pending PDFs, disables the readers, and clears and detaches their buffers.
+The process reservation lasts through the consumer and every started
+transfer. The locked receiver observes the retirement signal, rechecks
+liveness before any authorized downstream use, and reserves and clears its
+own transfer copies.
 
 The locked service still authenticates the journal head, resolves complete
 review and receipt rows, checks live authority and the finalization fence

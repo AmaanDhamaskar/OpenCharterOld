@@ -203,6 +203,19 @@ function checkSlots(
 
 const reopenedSets = new WeakMap<object, SetBinding>();
 
+/** Release the complete background set when its owning standard phase settles. */
+export function releaseStandardReviewRenditionSet(
+  handle: object,
+  signal: AbortSignal,
+) {
+  const binding = reopenedSets.get(handle);
+  return (
+    binding?.normalized.mode === "standard" &&
+    binding.signal === signal &&
+    reopenedSets.delete(handle)
+  );
+}
+
 /** Resolve a complete set only for the original, still-current checked review. */
 export function readReopenedPdfSetForReview(
   input: unknown,

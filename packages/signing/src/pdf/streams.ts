@@ -10,6 +10,9 @@ import { PdfValueError, type PdfValue, type PdfValueReader } from "./values.ts";
 
 const mebibyte = 1024 * 1024;
 export const PDF_STREAM_CHUNK_BYTES = 1024;
+// Default Node Inflate uses a 32 KiB window, a 16 KiB slab and native
+// stream state. Reserve headroom for queued chunks and decoder setup.
+export const PDF_FLATE_FIXED_WORKING_BYTES = 128 * 1024;
 const outputChunksPerStream = 32_768;
 
 export const pdfStreamLimits = Object.freeze({

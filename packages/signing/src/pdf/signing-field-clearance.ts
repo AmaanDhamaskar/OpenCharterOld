@@ -12,7 +12,11 @@ import { pdfGeometryPixelsPerDocument } from "./page-geometry.ts";
 import { readReopenedPdfBackgroundsForReview } from "./review-rendition-set.ts";
 import { parseReviewRenditionBudget } from "./review-rendition.ts";
 import { checkSigningMarkLayout } from "./signing-mark-stencils.ts";
-import { decodeNormalizedRgb, PdfStreamError } from "./streams.ts";
+import {
+  decodeNormalizedRgb,
+  PDF_FLATE_FIXED_WORKING_BYTES,
+  PdfStreamError,
+} from "./streams.ts";
 
 type Lane = NonNullable<Parameters<typeof readPdfFieldSetForReview>[2]>;
 type CheckedSet = NonNullable<ReturnType<typeof readPdfFieldSetForReview>>;
@@ -85,6 +89,16 @@ const cleared = new WeakSet<Backgrounds>();
 
 function failure(code: FailureCode) {
   return Object.freeze({ success: false as const, code });
+}
+
+export function signingFieldClearanceScratchBytes(
+  pixels: number,
+  imageBytes: number,
+) {
+  return Math.max(
+    2 * imageBytes,
+    10 * pixels + imageBytes + PDF_FLATE_FIXED_WORKING_BYTES,
+  );
 }
 
 function planPages(

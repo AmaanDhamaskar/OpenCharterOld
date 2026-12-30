@@ -54,6 +54,7 @@ async function measureCoverage(
   reader: PdfValueReader,
   expectation: SealExpectation,
   signal?: AbortSignal,
+  requireCurrent?: () => void,
 ): Promise<PdfSealCoverage> {
   let token: Uint8Array<ArrayBuffer> | undefined;
   let file: Uint8Array<ArrayBuffer> | undefined;
@@ -61,8 +62,12 @@ async function measureCoverage(
     token?.fill(0);
     file?.fill(0);
   };
-  try {
+  const checkpoint = () => {
     signal?.throwIfAborted();
+    requireCurrent?.();
+  };
+  try {
+    checkpoint();
     signal?.addEventListener("abort", clear, { once: true });
     const location = readPdfSealLocation(reader);
     const { start, end } = location.reservation;
@@ -93,7 +98,7 @@ async function measureCoverage(
       tokenSha256 = expected;
     }
 
-    signal?.throwIfAborted();
+    checkpoint();
     // Use only the reader's original snapshot and respect its per-copy limit.
     file = new Uint8Array(reader.byteLength);
     for (
@@ -108,12 +113,12 @@ async function measureCoverage(
     }
 
     const fileSha256 = await sha256(file);
-    signal?.throwIfAborted();
+    checkpoint();
     // Compact the copy in place after hashing the complete original file.
     file.copyWithin(start, end);
     const covered = file.subarray(0, file.length - (end - start));
     const coveredSha256 = await sha256(covered);
-    signal?.throwIfAborted();
+    checkpoint();
     return { ...location, coveredSha256, tokenSha256, fileSha256 };
   } catch (error) {
     if (error instanceof PdfSealCoverageError) {
@@ -137,8 +142,9 @@ async function measureCoverage(
 export function verifyCandidatePdfSealCoverage(
   reader: PdfValueReader,
   signal?: AbortSignal,
+  requireCurrent?: () => void,
 ): Promise<PdfSealCoverage> {
-  return measureCoverage(reader, { kind: "candidate" }, signal);
+  return measureCoverage(reader, { kind: "candidate" }, signal, requireCurrent);
 }
 
 /** Measure an issued file against independently validated DER and trusted evidence. */

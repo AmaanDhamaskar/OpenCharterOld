@@ -10,6 +10,8 @@ import {
   readPdfDrawingCancellation,
 } from "./job-cancellation.ts";
 import { pdfProcessingLimits } from "./limits.ts";
+import { releaseStandardReviewRenditionSet } from "./review-rendition-set.ts";
+import { reviewRenditionFrameOverhead } from "./review-rendition.ts";
 import { PDF_SEAL_TOKEN_LENGTH } from "./seal-reservation.ts";
 import { readSigningFieldBackgrounds } from "./signing-field-clearance.ts";
 import type { SigningMarkRenderRequest } from "./signing-mark-pixel-proof.ts";
@@ -30,8 +32,11 @@ import {
 } from "./standard-signing-readback.ts";
 import {
   readStagedStandardSigningSet,
+  reserveStandardSigningPdfWorkingBytes,
   stageStandardSigningSet,
 } from "./standard-signing-set.ts";
+import { PDF_FLATE_FIXED_WORKING_BYTES } from "./streams.ts";
+import { PdfValueReader } from "./values.ts";
 
 const budget = {
   remainingSetBytes: pdfProcessingLimits.bytesPerSet,
@@ -682,7 +687,12 @@ describe("private standard candidate readback", () => {
     const measuredPages = [500 * 602, 801 * 610, 40 * 40];
     const images = backgrounds.flatMap(({ images }) => images);
     const clearanceScratch = Math.max(
-      ...images.map(({ size }, index) => 10 * measuredPages[index] + size),
+      ...images.map(({ size }, index) =>
+        Math.max(
+          2 * size,
+          10 * measuredPages[index] + size + PDF_FLATE_FIXED_WORKING_BYTES,
+        ),
+      ),
     );
     const resident =
       artifact.pdf.size + artifact.originalBackground.size + backgroundBytes;
@@ -818,7 +828,7 @@ async function setFixture() {
 
 describe("private standard signing set", () => {
   it("checks two directors and two PDFs before staging the set", async () => {
-    const { owner, options, attempt, runtime, slots, render, open } =
+    const { owner, options, attempt, runtime, slots, render, open, fixture } =
       await setFixture();
     const clearance = vi.fn(
       async (...args: Parameters<SetOptions["clearance"]>) => {
@@ -858,8 +868,10 @@ describe("private standard signing set", () => {
             ([selection]) => selection,
           );
           const firstBytes = evidence.slots[0].usage.bytes;
-          expect(nextWrite.remainingWorkingBytes).toBeLessThan(
-            write.remainingWorkingBytes - 2 * firstBytes,
+          const firstMetadata =
+            4_096 + 512 * 2 + 256 * fixture.input.review.plan.fields.length;
+          expect(nextWrite.remainingWorkingBytes).toBe(
+            write.remainingWorkingBytes - 3 * firstBytes - firstMetadata,
           );
           expect(readback.remainingWorkingBytes).toBeLessThan(
             write.remainingWorkingBytes - firstBytes,
@@ -876,25 +888,53 @@ describe("private standard signing set", () => {
               pages: pages.map((request) => observe(request).expected),
             });
             expect(checked).not.toHaveProperty("pdf");
-            const bytes = await checked.readPdf();
-            assert(bytes);
-            expect(await checked.readPdf()).toBeUndefined();
-            expect(checked.coverage.fileSha256).toBe(digest(bytes));
-            for (const { marked } of pages) {
-              const rendered = new Uint8Array(await marked.pdf.arrayBuffer());
-              expect(digest(rendered)).toBe(checked.coverage.fileSha256);
-            }
-            const { reservation } = checked.coverage;
-            const token = bytes.subarray(reservation.start, reservation.end);
-            expect(Buffer.from(token).toString()).toBe(
-              `<${"0".repeat(PDF_SEAL_TOKEN_LENGTH - 2)}>`,
-            );
-            expect(checked.coverage.tokenSha256).toBe(digest(token));
-            const covered = Buffer.concat([
-              bytes.subarray(0, reservation.start),
-              bytes.subarray(reservation.end),
-            ]);
-            expect(checked.coverage.coveredSha256).toBe(digest(covered));
+            let readAfterTransfer: (() => number | undefined) | undefined;
+            const transferred = await checked.transferPdf(async (source) => {
+              readAfterTransfer = () => source.byteAt(0);
+              const bytes = Uint8Array.from(
+                { length: source.byteLength },
+                (_, offset) => {
+                  const byte = source.byteAt(offset);
+                  assert(byte !== undefined);
+                  return byte;
+                },
+              );
+              try {
+                expect(checked.coverage.fileSha256).toBe(digest(bytes));
+                for (const { marked } of pages) {
+                  const rendered = new Uint8Array(
+                    await marked.pdf.arrayBuffer(),
+                  );
+                  try {
+                    expect(digest(rendered)).toBe(checked.coverage.fileSha256);
+                  } finally {
+                    rendered.fill(0);
+                  }
+                }
+                const { reservation } = checked.coverage;
+                const token = bytes.subarray(
+                  reservation.start,
+                  reservation.end,
+                );
+                expect(Buffer.from(token).toString()).toBe(
+                  `<${"0".repeat(PDF_SEAL_TOKEN_LENGTH - 2)}>`,
+                );
+                expect(checked.coverage.tokenSha256).toBe(digest(token));
+                const covered = createHash("sha256")
+                  .update(bytes.subarray(0, reservation.start))
+                  .update(bytes.subarray(reservation.end))
+                  .digest("hex");
+                expect(checked.coverage.coveredSha256).toBe(covered);
+              } finally {
+                bytes.fill(0);
+              }
+            });
+            expect(transferred).toBe(true);
+            assert(readAfterTransfer);
+            expect(readAfterTransfer()).toBeUndefined();
+            const replayTransfer = vi.fn();
+            expect(await checked.transferPdf(replayTransfer)).toBe(false);
+            expect(replayTransfer).not.toHaveBeenCalled();
           }
           expect(
             readStagedStandardSigningSet(result, attempt, runtime, replay),
@@ -1192,13 +1232,13 @@ describe("private standard signing set", () => {
         first.attempt,
         first.runtime,
         async (lease) => {
-          const bytes = await lease.slots[0].readPdf();
+          const lateReader = vi.fn();
           handOff();
           await gate;
-          expect(bytes?.byteLength).toBe(0);
           expect(lease.retirementSignal.aborted).toBe(true);
           expect(lease.isCurrent()).toBe(false);
-          expect(await lease.slots[1].readPdf()).toBeUndefined();
+          expect(await lease.slots[1].transferPdf(lateReader)).toBe(false);
+          expect(lateReader).not.toHaveBeenCalled();
         },
       );
       assert(consuming);
@@ -1216,6 +1256,100 @@ describe("private standard signing set", () => {
       finish();
       first.owner.revoke();
       second.owner.revoke();
+    }
+  });
+
+  it("drains overlapping transfers after retirement", async () => {
+    const first = await setFixture();
+    const second = await setFixture();
+    let receiveBoth = () => {};
+    let finishFirst = () => {};
+    let finishSecond = () => {};
+    const receivedBoth = new Promise<void>((resolve) => {
+      receiveBoth = resolve;
+    });
+    const gates = [
+      new Promise<void>((resolve) => {
+        finishFirst = resolve;
+      }),
+      new Promise<void>((resolve) => {
+        finishSecond = resolve;
+      }),
+    ];
+
+    try {
+      const result = await stageStandardSigningSet(writer, first.options);
+      assert(result.success);
+      const transfers: Promise<boolean>[] = [];
+      let started = 0;
+      const consuming = readStagedStandardSigningSet(
+        result,
+        first.attempt,
+        first.runtime,
+        (lease) => {
+          const { slots } = lease;
+          for (const [index, slot] of slots.entries()) {
+            transfers.push(
+              slot.transferPdf(async (source, signal) => {
+                // Only the guarded reader can cross the handoff boundary.
+                expect(source).not.toHaveProperty("buffer");
+                expect(() => structuredClone(source)).toThrow();
+                expect(source.byteAt(0)).toBe(0x25);
+                if (++started === slots.length) receiveBoth();
+                await gates[index];
+                expect(signal.aborted).toBe(true);
+                expect(source.byteAt(0)).toBeUndefined();
+              }),
+            );
+          }
+        },
+      );
+      assert(consuming);
+      await receivedBoth;
+      first.owner.revoke();
+      expect(await stageStandardSigningSet(writer, second.options)).toEqual(
+        unavailable,
+      );
+      finishFirst();
+      expect(await transfers[0]).toBe(false);
+      expect(await stageStandardSigningSet(writer, second.options)).toEqual(
+        unavailable,
+      );
+      expect(second.open).not.toHaveBeenCalled();
+      finishSecond();
+      expect(await transfers[1]).toBe(false);
+      expect(await consuming).toBe(false);
+      const replacement = await stageStandardSigningSet(writer, second.options);
+      expect(replacement.success).toBe(true);
+    } finally {
+      finishFirst();
+      finishSecond();
+      first.owner.revoke();
+      second.owner.revoke();
+    }
+  });
+
+  it("reserves the staged Blob and both read copies for each transfer", () => {
+    const first = { pdfBytes: 1_023, metadataBytes: 4_096 };
+    const second = { pdfBytes: 2_048, metadataBytes: 5_120 };
+    const total =
+      3 * (first.pdfBytes + second.pdfBytes) +
+      first.metadataBytes +
+      second.metadataBytes;
+
+    for (const deficit of [0, 1]) {
+      const afterFirst = reserveStandardSigningPdfWorkingBytes(
+        total - deficit,
+        first.pdfBytes,
+        first.metadataBytes,
+      );
+      assert(afterFirst !== undefined);
+      const afterSecond = reserveStandardSigningPdfWorkingBytes(
+        afterFirst,
+        second.pdfBytes,
+        second.metadataBytes,
+      );
+      expect(afterSecond).toBe(deficit === 0 ? 0 : undefined);
     }
   });
 
@@ -1245,6 +1379,223 @@ describe("private standard signing set", () => {
       owner.revoke();
     }
   });
+
+  it.each([0, 1])(
+    "checks the fixed inflater scratch with a %i-byte deficit",
+    async (deficit) => {
+      const { options, fixture, attempt, owner } = await setFixture();
+      const sizes = fixture.fresh.documents.map(({ pdf }) => pdf.size);
+      const setBytes = sizes.reduce((sum, bytes) => sum + bytes, 0);
+      const largestFrame = Math.max(...sizes) + reviewRenditionFrameOverhead;
+      const exact =
+        setBytes + 8 * largestFrame + PDF_FLATE_FIXED_WORKING_BYTES;
+      const frame = vi.fn();
+      try {
+        const result = await stageStandardSigningSet(writer, {
+          ...options,
+          budget: { ...options.budget, remainingWorkingBytes: exact - deficit },
+          async open({ signal, reopen }) {
+            const input = await fixture.openIndependent(
+              signal,
+              undefined,
+              (selection, openSlot) =>
+                reopen(selection, (...args) => {
+                  frame();
+                  return openSlot(...args);
+                }),
+            );
+            return { attempt, input };
+          },
+        });
+        // Even an admitted reopen has too little remaining space for writing.
+        expect(result).toEqual({ success: false, code: "processing_limit" });
+        expect(frame).toHaveBeenCalledTimes(deficit === 0 ? sizes.length : 0);
+      } finally {
+        owner.revoke();
+      }
+    },
+  );
+
+  it("charges clearance decodes against both stream limits", async () => {
+    const baseline = await setFixture();
+    const { normalized, review, signal } = baseline.fixture.input;
+    const backgrounds = readSigningFieldBackgrounds(
+      normalized,
+      review,
+      signal,
+      "standard",
+    );
+    assert(backgrounds);
+    const passes = 4;
+    const allImages = backgrounds.flatMap(({ images }) => images);
+    const reopenStreamsPerPage = 2;
+    let exactStreams = passes * (reopenStreamsPerPage + 1) * allImages.length;
+    let exactBytes =
+      passes *
+      (backgrounds.reduce((sum, { pdf }) => sum + pdf.size, 0) +
+        allImages.reduce((sum, { size }) => sum + size, 0));
+
+    try {
+      const result = await stageStandardSigningSet(writer, baseline.options);
+      assert(result.success);
+      expect(
+        await readStagedStandardSigningSet(
+          result,
+          baseline.attempt,
+          baseline.runtime,
+          ({ slots }) => {
+            for (const { usage } of slots) {
+              exactStreams += usage.streams;
+              exactBytes += usage.streamBytes;
+            }
+          },
+        ),
+      ).toBe(true);
+    } finally {
+      baseline.owner.revoke();
+    }
+
+    const deficits = [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+    ];
+    for (const [streams, bytes] of deficits) {
+      const { options, owner, render } = await setFixture();
+      try {
+        const result = await stageStandardSigningSet(writer, {
+          ...options,
+          budget: {
+            ...options.budget,
+            remainingSetStreams: exactStreams - streams,
+            remainingSetStreamBytes: exactBytes - bytes,
+          },
+        });
+        if (streams || bytes) {
+          expect(result).toEqual({ success: false, code: "processing_limit" });
+          expect(render.mock.calls.length).toBeLessThan(3);
+          expect(owner.signal.aborted).toBe(true);
+        } else {
+          expect(result.success).toBe(true);
+          expect(render).toHaveBeenCalledTimes(3);
+        }
+      } finally {
+        owner.revoke();
+      }
+    }
+  });
+
+  it.each([false, true])(
+    "releases each background registration with loader failure set to %s",
+    async (failLoader) => {
+      const { options, attempt, fixture, owner } = await setFixture();
+      const history: {
+        handle: object;
+        signal: AbortSignal;
+        reopenAgain: () => Promise<object>;
+      }[] = [];
+      try {
+        const result = await stageStandardSigningSet(writer, {
+          ...options,
+          async open({ signal, reopen, phase }) {
+            for (const prior of history) {
+              expect(
+                releaseStandardReviewRenditionSet(prior.handle, prior.signal),
+              ).toBe(false);
+              expect(prior.reopenAgain).toThrow("review_mismatch");
+            }
+
+            const input = await fixture.openIndependent(
+              signal,
+              undefined,
+              async (selection, openSlot) => {
+                const handle = await reopen(selection, openSlot);
+                history.push({
+                  handle,
+                  signal,
+                  reopenAgain: () => reopen(selection, openSlot),
+                });
+                return handle;
+              },
+            );
+            expect(
+              readSigningFieldBackgrounds(
+                input.normalized,
+                input.review,
+                signal,
+                "standard",
+              ),
+            ).toHaveLength(2);
+            if (failLoader && phase === "readback") {
+              throw new Error("Synthetic loader failure");
+            }
+            return { attempt, input };
+          },
+        });
+        expect(result).toEqual(failLoader ? unavailable : { success: true });
+        expect(history).toHaveLength(failLoader ? 2 : 4);
+        owner.revoke();
+        for (const prior of history) {
+          expect(
+            releaseStandardReviewRenditionSet(prior.handle, prior.signal),
+          ).toBe(false);
+          expect(prior.reopenAgain).toThrow("review_mismatch");
+        }
+      } finally {
+        owner.revoke();
+      }
+    },
+  );
+
+  it.each(["write", "readback"] as const)(
+    "stops %s coverage when the runtime changes in the token digest",
+    async (phase) => {
+      const { options, attempt, runtime, owner, render } = await setFixture();
+      let qualified = runtime;
+      let tokenDigests = 0;
+      let laterDigests = 0;
+      let laterCopies = 0;
+      const digestBytes = crypto.subtle.digest.bind(crypto.subtle);
+      const copyBytes = PdfValueReader.prototype.copyBytes;
+      const copySpy = vi
+        .spyOn(PdfValueReader.prototype, "copyBytes")
+        .mockImplementation(function (this: PdfValueReader, start, end) {
+          if (qualified !== runtime) laterCopies += 1;
+          return copyBytes.call(this, start, end);
+        });
+      const digestSpy = vi
+        .spyOn(crypto.subtle, "digest")
+        .mockImplementation(async (algorithm, bytes) => {
+          if (qualified !== runtime) laterDigests += 1;
+          const result = await digestBytes(algorithm, bytes);
+          if (
+            bytes.byteLength === PDF_SEAL_TOKEN_LENGTH &&
+            ++tokenDigests === (phase === "write" ? 1 : 2)
+          ) {
+            qualified = Object.freeze({});
+          }
+          return result;
+        });
+
+      try {
+        expect(
+          await stageStandardSigningSet(writer, {
+            ...options,
+            current: () => ({ attempt, runtime: qualified }),
+          }),
+        ).toEqual(unavailable);
+        expect(tokenDigests).toBe(phase === "write" ? 1 : 2);
+        expect(laterDigests).toBe(0);
+        expect(laterCopies).toBe(0);
+        expect(render).not.toHaveBeenCalled();
+        expect(owner.signal.aborted).toBe(true);
+      } finally {
+        copySpy.mockRestore();
+        digestSpy.mockRestore();
+        owner.revoke();
+      }
+    },
+  );
 
   it("rechecks the runtime during a digest after rendering", async () => {
     const { options, attempt, runtime, owner } = await setFixture();

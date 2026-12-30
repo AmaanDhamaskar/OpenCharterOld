@@ -398,6 +398,7 @@ export async function freezePdfBlankCandidate(
     const coverage = await verifyCandidatePdfSealCoverage(
       reader,
       custody?.signal,
+      custody?.requireCurrent,
     );
     custody?.requireCurrent();
     const pdf = reader.copyPdfBlob();
