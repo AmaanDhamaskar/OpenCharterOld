@@ -45,6 +45,10 @@ import {
   type PreviewAuthority,
   type PreviewSnapshot,
 } from "./standard-signing-preview-authority.ts";
+import {
+  reserveStandardSigningProcess,
+  standardSigningProcessLimitBytes,
+} from "./standard-signing-process.ts";
 import { PDF_FLATE_FIXED_WORKING_BYTES } from "./streams.ts";
 
 type Bound = NonNullable<
@@ -75,6 +79,12 @@ type ReleaseRequest = Readonly<{
   signal: AbortSignal;
   deadline: number;
 }>;
+type AuthorizedRelease = Readonly<{
+  id: string;
+  request: ReleaseRequest;
+  slot: Slot;
+  expiresAt: number;
+}>;
 type Live = Readonly<{
   authority: PreviewAuthority;
   runtime: object;
@@ -85,8 +95,10 @@ type Options = Live &
     owner: AbortSignal;
     snapshot: PreviewSnapshot;
     current: () => Live | undefined;
-    // The adapter independently authenticates one committed, one-use release.
-    release: (request: ReleaseRequest) => Promise<unknown>;
+    // The authority adapter verifies and atomically spends the committed
+    // release. It handles metadata only and is independent of the byte loader.
+    authorizeRelease: (request: ReleaseRequest) => Promise<unknown>;
+    loadRelease: (receipt: AuthorizedRelease) => Promise<unknown>;
     clearance: (
       ...args: [...Parameters<RenderUnmarkedSigningPage>, runtime: object]
     ) => Promise<unknown>;
@@ -118,7 +130,6 @@ type Consume = (
   }>,
 ) => void | Promise<void>;
 
-const maximumProcessBytes = 384 * 1024 * 1024;
 const maximumClearancePasses = 2 * pdfProcessingLimits.documents;
 const remainingWork = z.strictObject({
   bytes: z
@@ -130,7 +141,7 @@ const remainingWork = z.strictObject({
     .min(0)
     .max((maximumClearancePasses + 2) * pdfProcessingLimits.pagesPerSet),
   pixels: z.int().min(0).max(pdfGeometryPixelsPerSet),
-  reserved: z.int().min(0).max(maximumProcessBytes),
+  reserved: z.int().min(0).max(standardSigningProcessLimitBytes),
 });
 const releaseId = z
   .string()
@@ -139,7 +150,23 @@ const staged = new WeakMap<
   object,
   (live: Live, consume: Consume) => Promise<boolean>
 >();
-let active: object | undefined;
+const spentReleaseIds = new Map<string, number>();
+
+function spendRelease(id: string, expiresAt: number) {
+  const now = performance.now();
+  for (const [prior, expiry] of spentReleaseIds) {
+    if (expiry <= now) spentReleaseIds.delete(prior);
+  }
+  if (
+    expiresAt <= now ||
+    spentReleaseIds.has(id) ||
+    spentReleaseIds.size >= 4_096
+  ) {
+    return false;
+  }
+  spentReleaseIds.set(id, expiresAt);
+  return true;
+}
 
 type Code = "processing_limit" | "processing_unavailable" | "review_mismatch";
 class PreviewError extends Error {
@@ -152,6 +179,18 @@ class PreviewError extends Error {
 }
 function fail<C extends string>(code: C) {
   return Object.freeze({ success: false as const, code });
+}
+
+function waitForRetirement<T>(work: Promise<T>, signal: AbortSignal) {
+  let abort: (() => void) | undefined;
+  const retired = new Promise<never>((_, reject) => {
+    abort = () => reject(new PreviewError("processing_unavailable"));
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
+  });
+  return Promise.race([work, retired]).finally(() => {
+    if (abort) signal.removeEventListener("abort", abort);
+  });
 }
 
 function clearanceCost(binding: Binding) {
@@ -207,36 +246,47 @@ export async function stageStandardSigningPreviewSet(
     runtime,
     draftVersion,
     current,
-    release,
+    authorizeRelease,
+    loadRelease,
     clearance,
     render,
   } = options;
-  if (active || !runtime || typeof runtime !== "object") {
+  if (!runtime || typeof runtime !== "object") {
     return fail("processing_unavailable");
   }
   const owner = readPdfDrawingCancellation(options.owner);
   if (!owner) return fail("processing_unavailable");
+  const releaseReservation = reserveStandardSigningProcess();
+  if (!releaseReservation) return fail("processing_unavailable");
 
+  const { revoke, isRevoked, retirementSignal, workSignal } = owner;
   const result = Object.freeze({ success: true as const });
   const pending: Display[] = [];
   const buffers = new Set<Uint8Array<ArrayBuffer>>();
-  const releases = new Set<string>();
   const children: ReturnType<typeof createPdfDrawingCancellation>[] = [];
   let running = true;
+  let outstanding = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let bound: Bound | undefined;
 
   function releaseProcess() {
-    if (!running && active === result) active = undefined;
+    if (!running && outstanding === 0 && isRevoked()) releaseReservation?.();
   }
 
-  const { revoke, retirementSignal } = owner;
+  // Caller-facing waits can retire before the owned resource work drains.
+  function trackWork<T>(work: Promise<T>) {
+    outstanding++;
+    return work.finally(() => {
+      outstanding--;
+      releaseProcess();
+    });
+  }
+
   function cleanup() {
     staged.delete(result);
     clearTimeout(timer);
     bound?.retirement.removeEventListener("abort", revoke);
     bound = undefined;
-    releases.clear();
     pending.length = 0;
     for (const bytes of buffers) clearBytes(bytes);
     buffers.clear();
@@ -245,8 +295,10 @@ export async function stageStandardSigningPreviewSet(
     releaseProcess();
   }
 
-  if (!owner.claim(cleanup)) return fail("processing_unavailable");
-  active = result;
+  if (!owner.claim(cleanup)) {
+    releaseReservation();
+    return fail("processing_unavailable");
+  }
   let deadline = 0;
   let expiresAt = 0;
 
@@ -260,13 +312,13 @@ export async function stageStandardSigningPreviewSet(
   }
 
   function isCurrent() {
-    if (owner?.isRevoked()) return false;
+    if (isRevoked()) return false;
     try {
       if (
         performance.now() < deadline &&
         Date.now() < expiresAt &&
         matches(current()) &&
-        !owner?.isRevoked() &&
+        !isRevoked() &&
         performance.now() < deadline &&
         Date.now() < expiresAt
       ) {
@@ -285,7 +337,7 @@ export async function stageStandardSigningPreviewSet(
 
   let stagedComplete = false;
   try {
-    if (!matches(current()) || owner.isRevoked()) {
+    if (!matches(current()) || isRevoked()) {
       return fail("processing_unavailable");
     }
     bound = readStandardSigningPreviewAuthority(
@@ -317,7 +369,7 @@ export async function stageStandardSigningPreviewSet(
     const work = allowance.data;
     residual.remainingWorkingBytes = Math.min(
       residual.remainingWorkingBytes,
-      maximumProcessBytes - work.reserved,
+      standardSigningProcessLimitBytes - work.reserved,
     );
 
     function charge({
@@ -394,29 +446,47 @@ export async function stageStandardSigningPreviewSet(
               signal: cancellation.renderSignal,
               deadline,
             });
-            const incoming = await release(request);
+            const reference = await waitForRetirement(
+              authorizeRelease(request),
+              workSignal,
+            );
             requireCurrent();
-            const { reference, frame, key } = recordData(incoming, 3);
-            const receipt = recordData(reference, 9);
+            const receipt = recordData(reference, 11);
             const id = releaseId.safeParse(receipt.id);
             const observed = readReviewRenditionSlot(receipt.slot);
+            const { expiresAt } = receipt;
             if (
               !id.success ||
-              releases.has(id.data) ||
               receipt.request !== request ||
               receipt.sessionId !== checked.session.sessionId ||
               receipt.assignmentId !== checked.session.assignmentId ||
               receipt.reviewCommitment !== checked.session.reviewCommitment ||
               receipt.journalHead !== checked.session.journalHead ||
+              receipt.phase !== phase ||
               receipt.scope !== request.scope ||
               receipt.targetDocumentSlot !== target.documentSlot ||
-              JSON.stringify(observed) !== JSON.stringify(expected)
+              JSON.stringify(observed) !== JSON.stringify(expected) ||
+              typeof expiresAt !== "number" ||
+              !Number.isFinite(expiresAt) ||
+              expiresAt > deadline ||
+              !spendRelease(id.data, expiresAt)
             ) {
               throw new PreviewError("review_mismatch");
             }
-            releases.add(id.data);
+
+            const requireRelease = () => {
+              requireCurrent();
+              if (performance.now() >= expiresAt) {
+                throw new PreviewError("review_mismatch");
+              }
+            };
+            const incoming = await loadRelease(
+              Object.freeze({ id: id.data, request, slot: observed, expiresAt }),
+            );
+            requireRelease();
+            const { frame, key } = recordData(incoming, 2);
             const opened = await open(observed, frame, key);
-            requireCurrent();
+            requireRelease();
             return opened;
           },
           {
@@ -505,7 +575,7 @@ export async function stageStandardSigningPreviewSet(
       const available = residual.remainingWorkingBytes - metadataBytes;
       let allocated: Usage | undefined;
       let sourceBytes = 0;
-      const written = await withReopened(
+      const writing = withReopened(
         slot,
         "write",
         available,
@@ -536,6 +606,7 @@ export async function stageStandardSigningPreviewSet(
           });
         },
       );
+      const written = await waitForRetirement(trackWork(writing), workSignal);
       if (!written.success) return written;
       requireCurrent();
       const usage = allocated;
@@ -551,7 +622,7 @@ export async function stageStandardSigningPreviewSet(
       await setImmediate();
       requireCurrent();
       const originalBytes = sourceBytes + usage.bytes;
-      const accepted = await withReopened(
+      const reading = withReopened(
         slot,
         "readback",
         available - originalBytes,
@@ -619,6 +690,7 @@ export async function stageStandardSigningPreviewSet(
           return { success: true as const, display };
         },
       );
+      const accepted = await waitForRetirement(trackWork(reading), workSignal);
       if (!accepted.success) return accepted;
       requireCurrent();
       // Keep the staged Blob and both Node read copies charged until retirement.
@@ -634,7 +706,7 @@ export async function stageStandardSigningPreviewSet(
     return result;
   } catch (error) {
     return fail(
-      owner.isRevoked()
+      isRevoked()
         ? "processing_unavailable"
         : error instanceof PreviewError
           ? error.code
@@ -674,26 +746,47 @@ export async function stageStandardSigningPreviewSet(
           async function transferPdf(transfer: Transfer) {
             if (started || !accepting || !isCurrent()) return false;
             started = true;
-            const transferring = (async () => {
-              const bytes = new Uint8Array(
-                await pending[index].pdf.arrayBuffer(),
-              );
-              try {
-                if (!isCurrent()) return false;
+            const reading = trackWork(
+              pending[index].pdf.arrayBuffer().then((buffer) => {
+                const bytes = new Uint8Array(buffer);
+                if (!isCurrent()) {
+                  clearBytes(bytes);
+                  return undefined;
+                }
                 buffers.add(bytes);
+                return bytes;
+              }),
+            );
+            const transferring = (async () => {
+              let bytes: Uint8Array<ArrayBuffer> | undefined;
+              try {
+                bytes = await waitForRetirement(reading, workSignal);
+                if (!bytes || !isCurrent()) return false;
+                const owned = bytes;
                 const source = Object.freeze({
-                  byteLength: bytes.byteLength,
+                  byteLength: owned.byteLength,
                   byteAt(offset: number) {
                     return Number.isSafeInteger(offset) && isCurrent()
-                      ? bytes[offset]
+                      ? owned[offset]
                       : undefined;
                   },
                 });
-                await transfer(source, retirementSignal);
+                await waitForRetirement(
+                  Promise.resolve().then(() => {
+                    requireCurrent();
+                    return transfer(source, retirementSignal);
+                  }),
+                  workSignal,
+                );
                 return isCurrent();
+              } catch (error) {
+                if (isRevoked()) return false;
+                throw error;
               } finally {
-                buffers.delete(bytes);
-                clearBytes(bytes);
+                if (bytes) {
+                  buffers.delete(bytes);
+                  clearBytes(bytes);
+                }
               }
             })();
             void transferring.catch(revoke);
@@ -703,16 +796,23 @@ export async function stageStandardSigningPreviewSet(
           return Object.freeze({ facts, transferPdf });
         }),
       );
-      await consume(Object.freeze({ slots, retirementSignal, isCurrent }));
+      const lease = Object.freeze({ slots, retirementSignal, isCurrent });
+      const consuming = Promise.resolve().then(() => {
+        requireCurrent();
+        return consume(lease);
+      });
+      await waitForRetirement(consuming, workSignal);
       accepting = false;
-      const completed = await Promise.all(transfers);
+      const completed = await waitForRetirement(
+        Promise.all(transfers),
+        workSignal,
+      );
       return completed.every(Boolean) && isCurrent();
     } catch {
       return false;
     } finally {
       accepting = false;
       revoke();
-      await Promise.allSettled(transfers);
       running = false;
       releaseProcess();
     }

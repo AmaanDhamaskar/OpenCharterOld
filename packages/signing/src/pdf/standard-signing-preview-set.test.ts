@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
+import { computeReviewCommitment } from "../review-commitment.ts";
 import {
   digestSigningEvent,
   SIGNING_EVENT_GENESIS,
@@ -22,11 +24,29 @@ import {
 import {
   budget,
   observe,
+  standardSetFixture,
   wholeSetPixels,
 } from "./standard-signing-set.fixture.ts";
+import { stageStandardSigningSet } from "./standard-signing-set.ts";
 
 type Options = Parameters<typeof stageStandardSigningPreviewSet>[1];
-type Request = Parameters<Options["release"]>[0];
+type Request = Parameters<Options["authorizeRelease"]>[0];
+type AuthorizedRelease = Parameters<Options["loadRelease"]>[0];
+const unavailable = { success: false, code: "processing_unavailable" };
+let nextReceiptId = 600;
+
+function deferred<T>() {
+  let finish: ((value: T) => void) | undefined;
+  const promise = new Promise<T>((resolve) => {
+    finish = resolve;
+  });
+  return {
+    promise,
+    resolve(value: T) {
+      finish?.(value);
+    },
+  };
+}
 
 async function setup({ partial = false, blank = false } = {}) {
   const fixture = await standardDrawingFixture({
@@ -35,7 +55,7 @@ async function setup({ partial = false, blank = false } = {}) {
     expiresAt: "2099-01-01T00:00:00.000000Z",
   });
   const { input } = fixture;
-  const { reviewInput, review, storedReview } = input;
+  const { reviewInput, storedReview } = input;
   const { companyId, envelopeId, reviewRevisionId } = reviewInput.review;
   const [first] = input.history.signatures;
   const { reviewCommitment } = first.signature;
@@ -81,13 +101,8 @@ async function setup({ partial = false, blank = false } = {}) {
     journalCount: checkpoint.count,
     deadline: performance.now() + 15_000,
   });
-  const scope = { companyId, envelopeId, reviewRevisionId };
-  const assignment = { ...scope, recipientId: selected.assignmentId };
-  const draft = createStandardSigningPreviewDraft(
-    authority,
-    { ...scope, plan: review.plan },
-    assignment,
-  );
+  const draft = createStandardSigningPreviewDraft(authority, snapshot);
+  assert(draft);
   const submission = input.submissions.find(
     (item) => item.draft.recipientId === selected.assignmentId,
   )?.draft;
@@ -98,26 +113,30 @@ async function setup({ partial = false, blank = false } = {}) {
   let liveRuntime = runtime;
   let liveAuthority = authority;
   const owner = createPdfDrawingCancellation();
-  let index = 0;
   function receipt(request: Request, source = request.expected.documentSlot) {
-    const { slot, frame, key } = fixture.loadPreviewSlot(source);
+    const { slot } = fixture.loadPreviewSlot(source);
     return {
-      reference: {
-        id: id(600 + index++),
-        request,
-        slot,
-        sessionId: authority.sessionId,
-        assignmentId: authority.assignmentId,
-        reviewCommitment,
-        journalHead: head,
-        scope: request.scope,
-        targetDocumentSlot: request.target.documentSlot,
-      },
-      frame,
-      key,
+      id: id(nextReceiptId++),
+      request,
+      slot,
+      sessionId: authority.sessionId,
+      assignmentId: authority.assignmentId,
+      reviewCommitment,
+      journalHead: head,
+      phase: request.phase,
+      scope: request.scope,
+      targetDocumentSlot: request.target.documentSlot,
+      expiresAt: request.deadline,
     };
   }
-  const release = vi.fn(async (request: Request) => receipt(request));
+  function bytes(source: number) {
+    const { frame, key } = fixture.loadPreviewSlot(source);
+    return { frame, key };
+  }
+  const authorizeRelease = vi.fn(async (request: Request) => receipt(request));
+  const loadRelease = vi.fn(async ({ slot }: AuthorizedRelease) =>
+    bytes(slot.documentSlot),
+  );
   const clearance = vi.fn(fixture.clearance.render);
   const render = vi.fn(
     async (request: Parameters<Options["render"]>[0]) =>
@@ -138,7 +157,8 @@ async function setup({ partial = false, blank = false } = {}) {
         ? { authority: liveAuthority, runtime: liveRuntime, draftVersion }
         : undefined;
     },
-    release,
+    authorizeRelease,
+    loadRelease,
     clearance,
     render,
     budget,
@@ -150,12 +170,15 @@ async function setup({ partial = false, blank = false } = {}) {
   return {
     options,
     owner,
-    release,
+    authorizeRelease,
+    loadRelease,
     clearance,
     render,
     receipt,
+    bytes,
     replace(value: unknown = submission) {
       draftVersion = draft.replace(value);
+      return draftVersion;
     },
     changeRuntime() {
       liveRuntime = Object.freeze({});
@@ -173,7 +196,8 @@ describe("complete standard signing previews", () => {
     const run = await setup();
     const result = await stageStandardSigningPreviewSet(writer, run.options);
     assert(result.success, result.success ? undefined : result.code);
-    expect(run.release).toHaveBeenCalledTimes(8);
+    expect(run.authorizeRelease).toHaveBeenCalledTimes(8);
+    expect(run.loadRelease).toHaveBeenCalledTimes(8);
     expect(run.clearance).toHaveBeenCalledTimes(12);
     expect(
       run.render.mock.calls.map(([request]) => [
@@ -221,12 +245,9 @@ describe("complete standard signing previews", () => {
     const run = await setup({ partial: true, blank: true });
     const result = await stageStandardSigningPreviewSet(writer, run.options);
     assert(result.success, result.success ? undefined : result.code);
-    expect(run.release.mock.calls.map(([request]) => request.scope)).toEqual([
-      "preview",
-      "clearance",
-      "preview",
-      "clearance",
-    ]);
+    expect(
+      run.authorizeRelease.mock.calls.map(([request]) => request.scope),
+    ).toEqual(["preview", "clearance", "preview", "clearance"]);
     expect(run.render).toHaveBeenCalledTimes(2);
     expect(
       await readStagedStandardSigningPreviewSet(
@@ -244,55 +265,105 @@ describe("complete standard signing previews", () => {
     ).toBe(true);
   });
 
-  it.each(["journal", "release", "assignment", "crossing", "viewer"] as const)(
-    "refuses a crossed or stale %s",
-    async (defect) => {
-      const run = await setup();
-      const { options } = run;
-      switch (defect) {
-        case "journal":
-          options.snapshot.checkpoint.head = "a".repeat(64);
-          break;
-        case "release":
-          run.release.mockImplementationOnce(async (request) =>
-            run.receipt(request, 2),
-          );
-          break;
-        case "assignment":
-          run.release.mockImplementationOnce(async (request) => {
-            const released = run.receipt(request);
-            released.reference.assignmentId = id(999);
-            return released;
-          });
-          break;
-        case "crossing":
-          run.replace(run.crossing);
-          break;
-        case "viewer": {
-          const authority = Object.freeze({
-            ...options.authority,
-            role: "viewer",
-          });
-          Object.assign(options, {
-            authority,
-            current: () => ({ ...options, authority }),
-          });
-          break;
-        }
+  it.each([
+    "journal",
+    "release",
+    "assignment",
+    "frame",
+    "phase",
+    "expiry",
+    "crossing",
+    "viewer",
+  ] as const)("refuses a crossed or stale %s", async (defect) => {
+    const run = await setup();
+    const { options } = run;
+    switch (defect) {
+      case "journal":
+        options.snapshot.checkpoint.head = "a".repeat(64);
+        break;
+      case "release":
+        run.authorizeRelease.mockImplementationOnce(async (request) =>
+          run.receipt(request, 2),
+        );
+        break;
+      case "assignment":
+        run.authorizeRelease.mockImplementationOnce(async (request) => {
+          const released = run.receipt(request);
+          released.assignmentId = id(999);
+          return released;
+        });
+        break;
+      case "frame":
+        run.loadRelease.mockImplementationOnce(async () => run.bytes(2));
+        break;
+      case "phase":
+        run.authorizeRelease.mockImplementationOnce(async (request) => ({
+          ...run.receipt(request),
+          phase: "readback",
+        }));
+        break;
+      case "expiry":
+        run.authorizeRelease.mockImplementationOnce(async (request) => ({
+          ...run.receipt(request),
+          expiresAt: performance.now(),
+        }));
+        break;
+      case "crossing":
+        run.replace(run.crossing);
+        break;
+      case "viewer": {
+        const authority = Object.freeze({
+          ...options.authority,
+          role: "viewer",
+        });
+        Object.assign(options, {
+          authority,
+          current: () => ({ ...options, authority }),
+        });
+        break;
       }
-      const result = await stageStandardSigningPreviewSet(writer, options);
-      expect(result.success).toBe(false);
-      expect(
-        readStagedStandardSigningPreviewSet(result, options, () => {}),
-      ).toBeUndefined();
-      expect(run.render).not.toHaveBeenCalled();
-    },
-  );
+    }
+    const result = await stageStandardSigningPreviewSet(writer, options);
+    expect(result.success).toBe(false);
+    expect(
+      readStagedStandardSigningPreviewSet(result, options, () => {}),
+    ).toBeUndefined();
+    expect(run.render).not.toHaveBeenCalled();
+  });
+
+  it("creates draft versions only from the exact authenticated geometry", async () => {
+    const { options } = await setup();
+    const { authority, snapshot } = options;
+    const altered = structuredClone(snapshot.reviewInput);
+    const field = altered.assignment.review.plan.fields[0];
+    field.rect.y += 1;
+    altered.assignment.fields[0].y = field.rect.y;
+    const commitment = computeReviewCommitment(altered);
+    assert(commitment.success);
+    expect(commitment.commitment).not.toEqual(
+      snapshot.storedReview.reviewCommitment,
+    );
+    expect(
+      createStandardSigningPreviewDraft(authority, {
+        reviewInput: altered,
+        storedReview: snapshot.storedReview,
+      }),
+    ).toBeUndefined();
+    expect(
+      createStandardSigningPreviewDraft(authority, {
+        reviewInput: altered,
+        storedReview: {
+          ...snapshot.storedReview,
+          reviewCommitment: commitment.commitment,
+        },
+      }),
+    ).toBeUndefined();
+  });
 
   it("rejects a release replay for the same slot during readback", async () => {
     const run = await setup();
     let prior: ReturnType<typeof run.receipt> | undefined;
-    run.release.mockImplementation(async (request) => {
+    run.authorizeRelease.mockImplementation(async (request) => {
       const receipt = run.receipt(request);
       if (request.expected.documentSlot !== 1) return receipt;
       prior ??= receipt;
@@ -301,6 +372,35 @@ describe("complete standard signing previews", () => {
     const result = await stageStandardSigningPreviewSet(writer, run.options);
     expect(result).toEqual({ success: false, code: "review_mismatch" });
     expect(run.render).not.toHaveBeenCalled();
+  });
+
+  it("rejects a spent release ID echoed with a fresh draft request", async () => {
+    const run = await setup();
+    let spent: string | undefined;
+    run.authorizeRelease.mockImplementationOnce(async (request) => {
+      const receipt = run.receipt(request);
+      spent = receipt.id;
+      return receipt;
+    });
+    run.loadRelease.mockRejectedValueOnce(new Error("unavailable"));
+    const first = await stageStandardSigningPreviewSet(writer, run.options);
+    expect(first.success).toBe(false);
+    assert(spent);
+
+    const draftVersion = run.replace();
+    assert(draftVersion);
+    const owner = createPdfDrawingCancellation();
+    run.authorizeRelease.mockImplementationOnce(async (request) => ({
+      ...run.receipt(request),
+      id: spent ?? "",
+    }));
+    const replay = await stageStandardSigningPreviewSet(writer, {
+      ...run.options,
+      owner: owner.signal,
+      draftVersion,
+    });
+    expect(replay).toEqual({ success: false, code: "review_mismatch" });
+    expect(run.loadRelease).toHaveBeenCalledTimes(1);
   });
 
   it("retires a complete preview at the exact review expiry", async () => {
@@ -394,10 +494,164 @@ describe("complete standard signing previews", () => {
         success: false,
         code: "processing_unavailable",
       });
+      await setImmediate();
       expect(observation.marked.every((byte) => byte === 0)).toBe(true);
       expect(observation.background.every((byte) => byte === 0)).toBe(true);
     },
   );
+
+  it("retires a stalled release authorization and admits the next preview", async () => {
+    const run = await setup();
+    const next = await setup({ partial: true });
+    const waiting = deferred<void>();
+    const entered = deferred<Request>();
+    run.authorizeRelease.mockImplementationOnce(async (request) => {
+      entered.resolve(request);
+      await waiting.promise;
+      return run.receipt(request);
+    });
+
+    const staging = stageStandardSigningPreviewSet(writer, run.options);
+    const request = await entered.promise;
+    run.owner.revoke();
+    expect(await staging).toEqual(unavailable);
+    expect(request.signal.aborted).toBe(true);
+    await setImmediate();
+    const later = await stageStandardSigningPreviewSet(writer, next.options);
+    expect(later.success).toBe(true);
+    next.owner.revoke();
+    waiting.resolve(undefined);
+    await setImmediate();
+    expect(run.loadRelease).not.toHaveBeenCalled();
+  });
+
+  it("keeps the process reserved until an outstanding byte load settles", async () => {
+    const run = await setup();
+    const next = await setup({ partial: true });
+    const waiting = deferred<void>();
+    const entered = deferred<void>();
+    run.loadRelease.mockImplementationOnce(async ({ slot }) => {
+      entered.resolve(undefined);
+      await waiting.promise;
+      return run.bytes(slot.documentSlot);
+    });
+
+    const staging = stageStandardSigningPreviewSet(writer, run.options);
+    await entered.promise;
+    run.owner.revoke();
+    expect(await staging).toEqual(unavailable);
+    try {
+      expect(await stageStandardSigningPreviewSet(writer, next.options)).toEqual(
+        unavailable,
+      );
+      expect(next.authorizeRelease).not.toHaveBeenCalled();
+    } finally {
+      waiting.resolve(undefined);
+    }
+    await setImmediate();
+    const later = await stageStandardSigningPreviewSet(writer, next.options);
+    expect(later.success).toBe(true);
+    next.owner.revoke();
+    expect(run.clearance).not.toHaveBeenCalled();
+  });
+
+  it("retires stalled handoff callbacks and disables their byte reader", async () => {
+    const run = await setup({ partial: true });
+    const next = await setup({ partial: true });
+    const waiting = deferred<void>();
+    const entered = deferred<() => number | undefined>();
+    const result = await stageStandardSigningPreviewSet(writer, run.options);
+    assert(result.success, result.success ? undefined : result.code);
+    const consuming = readStagedStandardSigningPreviewSet(
+      result,
+      run.options,
+      async ({ slots }) => {
+        await slots[0].transferPdf(async (source) => {
+          entered.resolve(() => source.byteAt(0));
+          await waiting.promise;
+        });
+        await waiting.promise;
+      },
+    );
+    const read = await entered.promise;
+    expect(read()).toBe(37);
+    run.owner.revoke();
+    expect(await consuming).toBe(false);
+    expect(read()).toBeUndefined();
+    const later = await stageStandardSigningPreviewSet(writer, next.options);
+    expect(later.success).toBe(true);
+    next.owner.revoke();
+    waiting.resolve(undefined);
+  });
+
+  it("drains and detaches a late Blob read before releasing the process", async () => {
+    const run = await setup({ partial: true });
+    const next = await setup({ partial: true });
+    const result = await stageStandardSigningPreviewSet(writer, run.options);
+    assert(result.success, result.success ? undefined : result.code);
+    const entered = deferred<void>();
+    const waiting = deferred<ArrayBuffer>();
+    const transfer = vi.fn();
+    const read = vi
+      .spyOn(Blob.prototype, "arrayBuffer")
+      .mockImplementationOnce(() => {
+        entered.resolve(undefined);
+        return waiting.promise;
+      });
+    const consuming = readStagedStandardSigningPreviewSet(
+      result,
+      run.options,
+      async ({ slots }) => {
+        await slots[0].transferPdf(transfer);
+      },
+    );
+    await entered.promise;
+    read.mockRestore();
+
+    run.owner.revoke();
+    expect(await consuming).toBe(false);
+    const bytes = Uint8Array.of(37).buffer;
+    try {
+      expect(await stageStandardSigningPreviewSet(writer, next.options)).toEqual(
+        unavailable,
+      );
+    } finally {
+      waiting.resolve(bytes);
+    }
+    await setImmediate();
+    expect(bytes.byteLength).toBe(0);
+    expect(transfer).not.toHaveBeenCalled();
+    const later = await stageStandardSigningPreviewSet(writer, next.options);
+    expect(later.success).toBe(true);
+    next.owner.revoke();
+  });
+
+  it("shares the process reservation with standard finalization in both directions", async () => {
+    const run = await setup({ partial: true });
+    const next = await setup({ partial: true });
+    const sealing = await standardSetFixture();
+    const result = await stageStandardSigningPreviewSet(writer, run.options);
+    assert(result.success, result.success ? undefined : result.code);
+    try {
+      expect(await stageStandardSigningSet(writer, sealing.options)).toEqual(
+        unavailable,
+      );
+    } finally {
+      run.owner.revoke();
+    }
+    const staged = await stageStandardSigningSet(writer, sealing.options);
+    assert(staged.success, staged.success ? undefined : staged.code);
+    try {
+      expect(await stageStandardSigningPreviewSet(writer, next.options)).toEqual(
+        unavailable,
+      );
+    } finally {
+      sealing.owner.revoke();
+    }
+    const later = await stageStandardSigningPreviewSet(writer, next.options);
+    expect(later.success).toBe(true);
+    next.owner.revoke();
+  });
 
   it("revokes a running transfer after an edit back to the original draft", async () => {
     const run = await setup();

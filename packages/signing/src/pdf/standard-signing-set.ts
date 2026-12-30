@@ -35,6 +35,10 @@ import {
   type StandardSigningSlot,
 } from "./standard-signing-mark-drawing.ts";
 import {
+  reserveStandardSigningProcess,
+  standardSigningProcessLimitBytes,
+} from "./standard-signing-process.ts";
+import {
   checkStandardSigningCandidate,
   takeCheckedStandardSigningCandidate,
 } from "./standard-signing-readback.ts";
@@ -99,7 +103,6 @@ const slotSchema = z.strictObject({
   documentId: id,
   documentVersionId: id,
 });
-const maxProcessBytes = 384 * 1024 * 1024;
 const clearancePasses = 2 * pdfProcessingLimits.documents;
 const maxClearanceBytes = clearancePasses * pdfProcessingLimits.bytesPerSet;
 const maxRenderPages = (clearancePasses + 2) * pdfProcessingLimits.pagesPerSet;
@@ -122,7 +125,6 @@ type StagedSet = Readonly<{
   retirementSignal: AbortSignal;
   isCurrent: () => boolean;
 }>;
-let activeSet: object | undefined;
 type ConsumeSet = (set: StagedSet) => void | Promise<void>;
 const stagedSets = new WeakMap<
   object,
@@ -285,13 +287,16 @@ export async function stageStandardSigningSet(
   writer: Writer,
   options: Options,
 ) {
-  if (activeSet) return failure("processing_unavailable");
   const { attempt, runtime, current, open, clearance, render } = options;
+  const releaseReservation = reserveStandardSigningProcess();
+  if (!releaseReservation) return failure("processing_unavailable");
   const parsed = readAttempt(attempt);
   if (!parsed || !runtime || typeof runtime !== "object") {
+    releaseReservation();
     return failure("review_mismatch");
   }
   const { cancellation: owner, frozen } = parsed;
+
   const result = Object.freeze({ success: true as const });
   const children: ReturnType<typeof createPdfDrawingCancellation>[] = [];
   const pending: CheckedSlot[] = [];
@@ -300,7 +305,7 @@ export async function stageStandardSigningSet(
   let running = true;
 
   function releaseProcess() {
-    if (!running && activeSet === result) activeSet = undefined;
+    if (!running) releaseReservation?.();
   }
 
   function cleanup() {
@@ -315,8 +320,10 @@ export async function stageStandardSigningSet(
   }
 
   const { revoke, retirementSignal, isRevoked } = owner;
-  if (!owner.claim(cleanup)) return failure("processing_unavailable");
-  activeSet = result;
+  if (!owner.claim(cleanup)) {
+    releaseReservation();
+    return failure("processing_unavailable");
+  }
 
   function isCurrent() {
     if (isRevoked()) return false;
@@ -390,7 +397,7 @@ export async function stageStandardSigningSet(
       pixels > pdfGeometryPixelsPerSet ||
       !Number.isSafeInteger(reservedProcessBytes) ||
       reservedProcessBytes < 0 ||
-      reservedProcessBytes > maxProcessBytes
+      reservedProcessBytes > standardSigningProcessLimitBytes
     ) {
       return failure("processing_limit");
     }
@@ -398,7 +405,7 @@ export async function stageStandardSigningSet(
     const residual = limits.data;
     residual.remainingWorkingBytes = Math.min(
       residual.remainingWorkingBytes,
-      maxProcessBytes - reservedProcessBytes,
+      standardSigningProcessLimitBytes - reservedProcessBytes,
     );
     function reserveObjects(objects: number) {
       requireCurrent();

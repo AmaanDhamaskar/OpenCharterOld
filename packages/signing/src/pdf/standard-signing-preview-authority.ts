@@ -32,8 +32,7 @@ export type PreviewSnapshot = Readonly<{
   rows: unknown;
   history: unknown;
 }>;
-type ReviewedPlan = Parameters<typeof validateFieldSubmission>[0];
-type Assignment = Parameters<typeof validateFieldSubmission>[1];
+type ReviewInput = Pick<PreviewSnapshot, "reviewInput" | "storedReview">;
 type Draft = Extract<
   ReturnType<typeof validateFieldSubmission>,
   { success: true }
@@ -51,9 +50,18 @@ const drafts = new WeakMap<
 /** Create a fresh draft identity on every edit, including an invalid edit. */
 export function createStandardSigningPreviewDraft(
   authority: PreviewAuthority,
-  review: ReviewedPlan,
-  assignment: Assignment,
+  snapshot: ReviewInput,
 ) {
+  const authenticated = readPreviewReview(authority, snapshot);
+  if (!authenticated) return undefined;
+  const { session, review, assignment, expiresAt } = authenticated;
+  const { companyId, envelopeId, reviewRevisionId } = session;
+  const reviewed = {
+    companyId,
+    envelopeId,
+    reviewRevisionId,
+    plan: review.plan,
+  };
   let version: AbortController | undefined;
 
   function retire() {
@@ -67,7 +75,11 @@ export function createStandardSigningPreviewDraft(
     const previous = version;
     version = next;
     previous?.abort();
-    const checked = validateFieldSubmission(review, assignment, submission);
+    if (performance.now() >= session.deadline || Date.now() >= expiresAt) {
+      retire();
+      return undefined;
+    }
+    const checked = validateFieldSubmission(reviewed, assignment, submission);
     if (!checked.success || next !== version) return undefined;
     const token = Object.freeze({});
     drafts.set(
@@ -94,28 +106,18 @@ function freezeReview(value: object) {
   Object.freeze(value);
 }
 
-export function readStandardSigningPreviewAuthority(
+function readPreviewReview(
   authority: PreviewAuthority,
-  version: object,
-  { reviewInput, storedReview, checkpoint, rows, history }: PreviewSnapshot,
+  { reviewInput, storedReview }: ReviewInput,
 ) {
-  const registered = drafts.get(version);
-  if (
-    !registered ||
-    registered.authority !== authority ||
-    registered.retirement.aborted ||
-    !isRecord(authority) ||
-    !Object.isFrozen(authority)
-  ) {
-    return undefined;
-  }
+  if (!isRecord(authority) || !Object.isFrozen(authority)) return undefined;
   const session = authoritySchema.safeParse(recordData(authority, 12));
   if (!session.success) return undefined;
 
   const verified = readVerifiedReviewProjection(reviewInput, storedReview);
   if (!verified.success || !isRecord(reviewInput)) return undefined;
   const { assignment: checked, commitment, expiresAt } = verified.projection;
-  const { context, grantReview, documents, assignments } = checked;
+  const { context, grantReview, assignments } = checked;
   const {
     companyId,
     envelopeId,
@@ -124,8 +126,6 @@ export function readStandardSigningPreviewAuthority(
     principalId,
     contactVersionId,
     reviewCommitment,
-    journalHead,
-    journalCount,
   } = session.data;
   const signer = assignments.find((row) => row.assignmentId === assignmentId);
   if (
@@ -142,6 +142,49 @@ export function readStandardSigningPreviewAuthority(
     return undefined;
   }
 
+  freezeReview(grantReview);
+  return {
+    checked,
+    session: Object.freeze(session.data),
+    expiresAt: Date.parse(expiresAt),
+    review: grantReview,
+    assignment: Object.freeze({
+      companyId,
+      envelopeId,
+      reviewRevisionId,
+      recipientId: assignmentId,
+    }),
+  };
+}
+
+export function readStandardSigningPreviewAuthority(
+  authority: PreviewAuthority,
+  version: object,
+  { reviewInput, storedReview, checkpoint, rows, history }: PreviewSnapshot,
+) {
+  const registered = drafts.get(version);
+  if (
+    !registered ||
+    registered.authority !== authority ||
+    registered.retirement.aborted
+  ) {
+    return undefined;
+  }
+  const authenticated = readPreviewReview(authority, {
+    reviewInput,
+    storedReview,
+  });
+  if (!authenticated) return undefined;
+  const { checked, review, assignment, session } = authenticated;
+  const { context, documents } = checked;
+  const {
+    companyId,
+    envelopeId,
+    reviewRevisionId,
+    assignmentId,
+    journalHead,
+    journalCount,
+  } = session;
   const progress = verifyRecipientJournalProgress(
     reviewInput,
     storedReview,
@@ -159,14 +202,6 @@ export function readStandardSigningPreviewAuthority(
     return undefined;
   }
 
-  const assignment = Object.freeze({
-    companyId,
-    envelopeId,
-    reviewRevisionId,
-    recipientId: assignmentId,
-  });
-  const review = grantReview;
-  freezeReview(review);
   const submission = validateFieldSubmission(
     { companyId, envelopeId, reviewRevisionId, plan: review.plan },
     assignment,
@@ -192,10 +227,10 @@ export function readStandardSigningPreviewAuthority(
     return undefined;
   }
   return {
-    session: Object.freeze(session.data),
-    expiresAt: Date.parse(expiresAt),
+    session,
+    expiresAt: authenticated.expiresAt,
     review,
-    verifiedAssignment: Object.freeze({ context, grantReview }),
+    verifiedAssignment: Object.freeze({ context, grantReview: review }),
     assignment,
     draft: submission.draft,
     retirement: registered.retirement,
