@@ -81,8 +81,28 @@ PINS
     -DENABLE_CPP=OFF -DENABLE_GLIB=OFF -DENABLE_QT5=OFF -DENABLE_QT6=OFF \
     -DBUILD_MANUAL_TESTS=OFF -DRUN_GPERF_IF_PRESENT=OFF
 
-  phase=compile
-  cmake --build "$obj" --parallel 4 --verbose --target pdftoppm > "$work/compile.log" 2>&1
+  phase='core compilation'
+  if ! cmake --build "$obj" --parallel 4 --verbose --target pdftoppm > "$work/compile.log" 2>&1; then
+    diagnostics=$work/compile.log
+    if grep -Eq 'No such file or directory|file not found' "$diagnostics"; then
+      phase='compiler input missing'
+    elif grep -Eq 'unrecognized command.line option|is not supported|not valid for' "$diagnostics"; then
+      phase='compiler flags rejected'
+    elif grep -Eq 'strict binary64 arithmetic' "$diagnostics"; then
+      phase='binary64 compiler guard'
+    elif grep -Eq 'Killed signal|Cannot allocate memory|virtual memory exhausted|No space left on device' "$diagnostics"; then
+      phase='compiler resource limit'
+    elif grep -Eq 'undefined reference|cannot find -l' "$diagnostics"; then
+      phase='native linker rejected'
+    fi
+    awk -F: '$1 ~ /^\/tmp\/poppler\/source\/(poppler|splash|goo|utils)\/[A-Za-z_0-9]+[.]cc$/ &&
+        $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $4 ~ /error/ {
+        sub(/^.*\//, "", $1)
+        printf "Poppler compiler rejected public source %s line %d.\n", $1, $2
+        exit
+      }' "$diagnostics" >&2
+    false
+  fi
   phase=flags
   python3 -IB /qualification/pdf_poppler_native_flags.py "$architecture" "$work" > "$work/$build"
   cd "$obj"
@@ -97,7 +117,7 @@ phase=repeatability
 cmp -s first second
 
 # Use the rebuilt private headers and generated configuration for T187's probe.
-phase=compile
+phase='probe headers'
 mkdir -p "$work/include/poppler"
 ln -s "$src"/poppler/*.h "$src/splash" "$src/goo" \
   "$obj/poppler/poppler-config.h" "$obj/poppler_private_export.h" "$work/include/poppler/"
