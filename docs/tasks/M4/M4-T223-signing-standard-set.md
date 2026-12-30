@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T223-signing-standard-set |
 | Base | milestone/M4 |
 | Depends on | T29, T40, T54, T79, T86, T88, T116, T218, T219, T220 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #617. The consumer retains raw PDFs after retirement. Render visits, reopen work and runtime checks need stronger coverage.
 
 - changes_requested — Fix 1 assigned at 58b246c. Keep access revocable through consumer settlement. Reserve every reopen and render visit, and recheck the runtime and attempt through digest work.
+
+- in_review — PR #617 at e8ee453. Hosted run 52770487217 passed. Independent review assigned. Recheck revocation during consumption, process reservation, reopened work, paired render charges and the live runtime during digest.
