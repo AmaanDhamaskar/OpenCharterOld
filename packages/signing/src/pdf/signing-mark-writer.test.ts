@@ -541,6 +541,7 @@ describe("exact private marked PDF writer", () => {
       drawing: evidence.drawing.documents[0],
       stencils: evidence.stencils,
       background,
+      remainingSetObjects: 18,
       blankSeal: true,
     };
     let document: CantooPdfLib.PDFDocument | undefined;

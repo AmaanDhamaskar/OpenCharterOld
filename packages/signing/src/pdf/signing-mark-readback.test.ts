@@ -113,7 +113,11 @@ describe("private signed field preview readback", () => {
 
       const { binding, owner } = await fresh(source);
       const render = vi.fn(source.clearance.render);
-      const options = { budget, clearance: { ...source.clearance, render } };
+      const remainingSetObjects = routing === "serial" ? 10 : 15;
+      const options = {
+        budget: { ...budget, remainingSetObjects },
+        clearance: { ...source.clearance, render },
+      };
       const checked = await checkSigningMarkPreview(preview, binding, options);
       assert(checked.success, checked.success ? undefined : checked.code);
       expect(render).toHaveBeenCalledTimes(3);
@@ -383,6 +387,7 @@ describe("independent closed PDF fixture", () => {
       drawing: evidence.drawing.documents[0],
       stencils: evidence.stencils,
       background,
+      remainingSetObjects: budget.remainingSetObjects,
     };
     const bytes = async (blob: Blob) =>
       Buffer.from(await blob.arrayBuffer()).toString("latin1");
@@ -426,6 +431,25 @@ describe("independent closed PDF fixture", () => {
 
   it("accepts independent objects and both fractional pages", async () => {
     expect(await check(classicPdf(objects))).toBe(true);
+  });
+
+  it("rejects an xref over the remaining object allowance before reading values", async () => {
+    const pdf = classicPdf([...objects, "null"]);
+    const reader = new PdfValueReader(Buffer.from(pdf, "latin1"));
+    const read = vi.spyOn(reader, "read");
+    try {
+      await expect(
+        checkMarkedPdfProfile(
+          reader,
+          { ...fixture, remainingSetObjects: objects.length },
+          () => {},
+        ),
+      ).rejects.toThrow("pdf_layout_limit");
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+      reader.clearPdfBytes();
+    }
   });
 
   it("allows only the explicitly expected blank T54 reservation", async () => {

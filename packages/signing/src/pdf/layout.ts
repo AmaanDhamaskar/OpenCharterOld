@@ -82,7 +82,12 @@ function readFooter(reader: PdfValueReader) {
   return { xrefStart, startXrefStart: startXref.start, eofStart };
 }
 
-function readXref(reader: PdfValueReader, start: number, end: number) {
+function readXref(
+  reader: PdfValueReader,
+  start: number,
+  end: number,
+  maxXrefEntries: number,
+) {
   const header = readLayoutLine(reader, start, end);
   if (header.text !== "xref") {
     return invalidLayout();
@@ -104,7 +109,7 @@ function readXref(reader: PdfValueReader, start: number, end: number) {
       return invalidLayout();
     }
     const count = readUnsignedDecimal(section[2]);
-    if (count > PDF_LAYOUT_MAX_XREF_ENTRIES - offsets.length) {
+    if (count > maxXrefEntries - offsets.length) {
       throw new PdfLayoutError("pdf_layout_limit");
     }
 
@@ -293,8 +298,14 @@ function checkReferences(
   }
 }
 
-/** Prove the complete serialized layout using one bounded PDF snapshot. */
-export function readPdfLayout(reader: PdfValueReader): PdfLayout {
+/** Prove the complete serialized layout. The xref limit includes object zero. */
+export function readPdfLayout(
+  reader: PdfValueReader,
+  maxXrefEntries = PDF_LAYOUT_MAX_XREF_ENTRIES,
+): PdfLayout {
+  if (!Number.isSafeInteger(maxXrefEntries) || maxXrefEntries < 1) {
+    throw new PdfLayoutError("pdf_layout_limit");
+  }
   try {
     const { version, bodyStart } = readHeader(reader);
     const footer = readFooter(reader);
@@ -306,6 +317,7 @@ export function readPdfLayout(reader: PdfValueReader): PdfLayout {
       reader,
       xrefStart,
       startXrefStart,
+      Math.min(maxXrefEntries, PDF_LAYOUT_MAX_XREF_ENTRIES),
     );
     const { trailer, root, info } = readTrailer(
       reader,

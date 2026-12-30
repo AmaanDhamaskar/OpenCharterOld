@@ -390,14 +390,16 @@ clearance for every reviewed page and field, checks that the selected
 normalized PDF is byte-identical to the original, and regenerates the marks
 from the independently checked draft.
 
-The strict reader accounts for the classic cross-reference table, actual
-page tree and every object and stream in the selected slot. It requires the
-writer's exact framing from each object header through its value and any
-stream, between objects, and through the cross-reference table, trailer and
-end marker. It checks the physical media and crop boxes, image dictionaries,
-exact compressed RGB bytes and background placement. It also checks resource
-order, each mask dictionary and packed byte including padding, and every
-clipped mark operation and matrix in field order. The preview profile has
+The strict reader checks the cross-reference count against the remaining
+object allowance before parsing any indirect object. It accounts for the
+classic cross-reference table, actual page tree and every object and stream
+in the selected slot. It requires the writer's exact framing from each
+object header through its value and any stream, between objects, and through
+the cross-reference table, trailer and end marker. It checks the physical
+media and crop boxes, image dictionaries, exact compressed RGB bytes and
+background placement. It also checks resource order, each mask dictionary
+and packed byte including padding, and every clipped mark operation and
+matrix in field order. The preview profile has
 no seal reservation. For an explicitly selected blank T54 profile the same
 structural checker admits only the canonical form, field and blank
 reservation with its exact file ranges and fixed-width ASCII padding.

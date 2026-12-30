@@ -83,8 +83,8 @@ function fixture(options: FixtureOptions = {}) {
   return { text, offsets, rows, xrefStart };
 }
 
-function parse(text: string) {
-  return readPdfLayout(new PdfValueReader(bytes(text)));
+function parse(text: string, maxXrefEntries?: number) {
+  return readPdfLayout(new PdfValueReader(bytes(text)), maxXrefEntries);
 }
 
 describe("single classic PDF revision", () => {
@@ -146,7 +146,8 @@ describe("single classic PDF revision", () => {
     const split = text
       .replace(between, rows[2] + "\n3 4\n" + rows[3])
       .replace("xref\n0 7\n", "xref\n0 3\n");
-    const layout = parse(split);
+    const layout = parse(split, rows.length);
+    expect(() => parse(split, rows.length - 1)).toThrow("pdf_layout_limit");
     const start = text.indexOf("\nstream\n\nendstream") + "\nstream\n".length;
     expect(layout.objects.get(4)?.stream).toEqual({ start, end: start });
     expect(layout.trailer.entries.has("Info")).toBe(true);
@@ -319,9 +320,9 @@ describe("single classic PDF revision", () => {
 
   it("returns a fixed limit failure for xref and shared value budgets", () => {
     const { text } = fixture();
-    expect(() => parse(text.replace("xref\n0 6", "xref\n0 16385"))).toThrow(
-      "pdf_layout_limit",
-    );
+    const overLimit = text.replace("xref\n0 6", "xref\n0 16385");
+    expect(() => parse(overLimit)).toThrow("pdf_layout_limit");
+    expect(() => parse(overLimit, 16_385)).toThrow("pdf_layout_limit");
     const nested = "[".repeat(33) + "null" + "]".repeat(33);
     const objects = { ...controlObjects(), 6: nested };
     expect(() => parse(fixture({ objects }).text)).toThrow("pdf_layout_limit");

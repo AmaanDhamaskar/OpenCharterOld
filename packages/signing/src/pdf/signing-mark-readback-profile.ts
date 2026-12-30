@@ -348,17 +348,19 @@ export async function checkMarkedPdfProfile(
     drawing,
     stencils,
     background,
+    remainingSetObjects,
     blankSeal = false,
   }: Readonly<{
     document: Document;
     drawing: Drawing;
     stencils: Stencils;
     background: Background;
+    remainingSetObjects: number;
     blankSeal?: boolean;
   }>,
   requireCurrent: () => void,
 ) {
-  const layout = readPdfLayout(reader);
+  const layout = readPdfLayout(reader, remainingSetObjects + 1);
   requireFraming(reader, layout);
   fields(layout.trailer, ["Size", "Root"]);
   reference(layout.root, 2);

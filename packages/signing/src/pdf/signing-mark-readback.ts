@@ -321,7 +321,13 @@ export async function verifyOwnedSigningMarkPreview(
     inputBytes = undefined;
     await checkMarkedPdfProfile(
       reader,
-      { document, drawing: slot, stencils: evidence.stencils, background },
+      {
+        document,
+        drawing: slot,
+        stencils: evidence.stencils,
+        background,
+        remainingSetObjects: budget.remainingSetObjects,
+      },
       requireActive,
     );
     clearBytes();
