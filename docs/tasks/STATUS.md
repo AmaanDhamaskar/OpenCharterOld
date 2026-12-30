@@ -698,6 +698,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T218](M4/M4-T218-signing-standard-drawing.md) | Prepare all confirmed fields for one standard signing candidate | done | `task/M4-T218-signing-standard-drawing` | 2 | PR #605 squash-merged at 7c74b3c. Round 2 approved. The standard drawing opens the entered-fields payload with the signature evidence ID and requires affirmative sizing before allocation. |
 | [M4-T219](M4/M4-T219-signing-standard-candidate.md) | Freeze a standard candidate with all confirmed marks | changes_requested | `task/M4-T219-signing-standard-candidate` | 2 | Fix 2 assigned at e9bf08b. Conservatively bound all retained buffers across both digests and Blob creation. Verify the exact working limit and a one-byte deficit with a larger candidate. |
 | [M4-T220](M4/M4-T220-signing-standard-readback.md) | Verify the frozen standard candidate before any issuance | todo | `task/M4-T220-signing-standard-readback` | 0 | Extend checked readback and pixel comparison to the complete frozen standard slot. |
+| [M4-T221](M4/M4-T221-signing-logout-integration.md) | Verify guest logout across the original browser and database exchange | todo | `task/M4-T221-signing-logout-integration` | 0 | Exercise the committed T207 and T215 exits including the independent same-company session control requested in T207. |
+| [M4-T222](M4/M4-T222-signing-guest-notice.md) | Project the reviewed notice for one eligible signer or viewer | todo | `task/M4-T222-signing-guest-notice` | 0 | Prepare only the exact reviewed access and consent disclosures for a single eligible guest. |
 
 ## Local verification environment
 
