@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Exercise original-tab recovery after reply loss and a second committed rotation in the network-free T177 harness.
 
 - in_review — PR #616 at 4aadc93. Hosted run 52756270509 passed. Independent review assigned. Check both families, real T177 contention, lost replies and permanent retirement after admission.
+
+- in_review — APPROVE. Round 1 on PR #616. Round 1 approved. Both guest families recovered two lost replies, rejected stale concurrent work and preserved committed retirement through rollback.
