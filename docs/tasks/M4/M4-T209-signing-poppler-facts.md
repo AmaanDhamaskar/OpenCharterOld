@@ -16,7 +16,7 @@ Produce the T114 version-one facts from the actual Poppler dispatch across an or
 
 ## Scope
 
-Private C++ and tests under apps/worker/src/signing/pdf_poppler_native_* and scripts/signing/pdf_poppler_native_* plus docs/signing-poppler-probe.md. Use T201 and keep the existing packaged controls. No new dependencies, copied upstream files, public endpoints, staging, user inputs, artifact uploads or production activation. The test bridge may also use scripts/signing/pdf_renderer_* and the pinned Node environment of the existing Inspector workflow for the independent TypeScript check. Preserve the isolated release restrictions.
+Private C++ and tests under apps/worker/src/signing/pdf_poppler_native_* and scripts/signing/pdf_poppler_native_* plus docs/signing-poppler-probe.md. Use T201 and keep the existing packaged controls. No new dependencies, copied upstream files, public endpoints, staging, user inputs, artifact uploads or production activation. The test bridge may also use scripts/signing/pdf_renderer_* and the pinned Node environment of the existing Inspector workflow for the independent TypeScript check. In .github/workflows/pdf-inspector.yml add the existing pinned Node, pnpm and frozen fixture steps to the Poppler source jobs and include both branch triggers for the new native paths. Keep read-only permissions, credential persistence off, fixed time bounds and isolated release restrictions.
 
 ## May touch
 
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Connect the pinned source build to the independent TypeScript replay.
+
+- todo — Use the existing Inspector pins for T186 in the Poppler source job.
