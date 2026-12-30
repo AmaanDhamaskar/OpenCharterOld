@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T44-address-provenance |
 | Base | milestone/M4 |
 | Depends on | T15, T43, T109 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #613 at a58dde5. Hosted run 52736366908 passed. Independent review assigned. Check trusted transport provenance, strict bare addresses and private metadata handling.
 
 - in_review — APPROVE. Round 1 on PR #613. Round 1 approved. Select the trusted observed address or unavailable and protect it under T15. T109 deployment qualification remains open.
+
+- done — PR #613 squash-merged at daa47d1. Round 1 approved. Select the trusted observed address or unavailable and protect it under T15. T109 deployment qualification remains open.
