@@ -3,8 +3,9 @@
 [M4-T187](tasks/M4/M4-T187-poppler-native-probe.md) exercises the private interfaces
 proposed in [ADR 0073](decisions/0073-renderer-page-facts.md). [M4-T201](tasks/M4/M4-T201-signing-poppler-build.md)
 runs the same embedded synthetic PDF against an offline rebuild of the pinned
-Debian source. The PDF Inspector workflow runs both profiles on native Linux
-x86-64 and arm64. Release staging remains denied and the probe has no
+Debian source. [M4-T210](tasks/M4/M4-T210-signing-poppler-allocation.md)
+qualifies a separate source build that requires actual bitmap allocation success.
+The PDF Inspector workflow runs all three profiles on native Linux x86-64 and arm64. Release staging remains denied and the probe has no
 application entry point.
 
 ## Reproduce
@@ -100,6 +101,47 @@ library in a different directory must still be denied. The source job prints
 fixed control outcomes and build identity records including the core GNU build
 ID and the library, CLI, compile and package inventory digests.
 
+## Reproduce the allocation build
+
+Run **Qualify the verified, repeatable offline Poppler allocation build** with
+`--allocation-profile` on the same native runners. This lane starts from T201's
+verified Debian archives and patched tree. Before either clean compile, it
+checks the digest of the reviewed modification script. The script verifies the
+original and modified bytes of `poppler/SplashOutputDev.cc` and `splash/Splash.cc`
+and the digest of the original OpenCharter allocation helper. It requires a
+single match at each edit site. The two clean builds must agree on modified
+source, compile and object evidence, core and CLI bytes. The separate complete
+profile includes the probe, verified source modification record, rebuilt core
+and native runtime. Each architecture has independent runtime and complete
+profile pins. The launcher denies changed or unpinned inputs before staging or
+T61 admission and runs the same T209 planning and replay checks.
+
+The checked source path validates the initial RGB bitmap before constructing
+Splash. It checks the initial monochrome antialias mask before using it. At
+`startPage` it validates floating dimensions before conversion, preserves
+Splash rounding and admits the approved 1 × 1 and 14 × 16 surfaces. It
+requires a top-down RGB8 surface with the expected padded stride, dimensions,
+RGB storage and alpha storage even on initial allocation or reuse. A resize
+must allocate and validate the entire replacement before it can displace
+the previous bitmap. Allocation denial exits with fixed status 28 and discards
+the process's provisional output. No fallback allocation, page drawing or
+pixel extraction follows denial.
+
+The original T187 live geometry, initial reuse and resized pixel controls run
+in this lane. Tests inject failure for the initial RGB bitmap object, RGB and
+alpha storage, the mask object and storage, and the resized bitmap object, RGB
+and alpha storage. Controls substitute valid storage with the wrong dimensions
+or stride and pass out-of-bounds, nonfinite and zero dimensions to the real
+`startPage` preflight. They require a fixed fault observation and the source
+build's fixed failure result. The test interposer supplies and observes the
+faults. The allocation decisions live in the verified Poppler source.
+
+The checked helper and edit script are AGPL-3.0-or-later. Distribution would
+require the exact original Debian source and quilt patches, the reviewed
+edit script and helper, build and configuration inputs, and the linked
+components' applicable notices and corresponding source. See
+[Licences and source](#licences-and-source).
+
 ## Hosted comparison
 
 The native source jobs used Debian Poppler `25.03.0-5+deb13u4` with GNU C++
@@ -173,7 +215,9 @@ record per slot with its ordinal, length, digest and expected page count.
 The probe compares each staged PDF byte for byte against its compiled
 fixture and checks the descriptor digest before giving the same immutable
 buffer to Poppler. Warnings, xref recovery, incomplete traversal, budget
-overruns and cancellation deny the entire set.
+overruns and cancellation deny the entire set. The independent fixture bytes
+and T61's bounded page-tree walk establish completeness. Poppler's past-count
+page lookup is a defensive assertion about its API.
 
 The pinned Debian build measures each resolved ELF before exporting it and
 records the digest under its runtime SONAME in the architecture-specific
@@ -218,19 +262,17 @@ and cancelled input. Only fixed control outcomes leave scratch.
 
 ## Limits of qualification
 
-The probe measures the two fixture profiles and the exercised allocation sites.
-The stock private interfaces expose the dispatched slice and Gfx state, clip
-callback and resulting Splash matrix. The bitmap constructor runs before a
-Splash subclass can enter its page callbacks. Its RGB failure and the resize
-fallback have no dedicated status channel. The ELF and malloc observations are
-test instrumentation tied to this native build. They establish the synthetic
-failure behavior and its timing.
+The checked allocation lane covers the synthetic page and its startup mask.
+The stock probe controls use ELF and malloc observations tied to the packaged
+or rebuilt ABI. The modified lane makes the bitmap decision directly from
+the allocation result before use, even when the planned dimensions are
+already 1 × 1. Other Splash bitmap uses remain outside this profile, including
+glyph caches, images, patterns, transparency, transfer and extraction,
+the secondary Splash constructor and antialiasing during page draw. This
+qualification covers the bitmap surfaces and their pixel and alpha storage.
+Parser, font and other internal metadata allocations need their own bounds
+and failure qualification.
 
-A deployable utility still needs an explicit failure path at initial and
-subsequent allocation, checked before either buffer is used, and a shared or
-retained Poppler plan consumed by the approved draw. A private source build with
-reviewed hooks may be required to enforce these checks without interposition.
-The source qualification establishes the compiled floating-point profile.
 The release path still needs a whole-set handoff from an accepted plan to
 draw, visible clip and fractional edge checks on the drawn output, complete
 resource bounds, pinned fonts and the remaining T114 release checks. The

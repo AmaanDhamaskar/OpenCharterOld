@@ -13,6 +13,9 @@
 #include <cstring>
 #include <dlfcn.h>
 #include <limits>
+#ifdef POPPLER_ALLOCATION_CONTROL
+#include <new>
+#endif
 #include <link.h>
 #include <span>
 #include <string>
@@ -60,6 +63,40 @@ bool injected = false;
 bool rgbFailed = false;
 bool factsPlanning = false;
 
+#ifdef POPPLER_ALLOCATION_CONTROL
+enum class BitmapSite { Initial, Mask, Resize };
+enum class Storage { Object, Pixels, Alpha, WrongStride, WrongDimensions, OutsideBounds, Nonfinite, Zero };
+struct AllocationDenial {
+    std::string_view role;
+    BitmapSite site;
+    Storage storage;
+};
+constexpr std::array allocationDenials{
+    AllocationDenial{"initial-object-failure", BitmapSite::Initial, Storage::Object},
+    AllocationDenial{"initial-rgb-failure", BitmapSite::Initial, Storage::Pixels},
+    AllocationDenial{"initial-alpha-failure", BitmapSite::Initial, Storage::Alpha},
+    AllocationDenial{"mask-object-failure", BitmapSite::Mask, Storage::Object},
+    AllocationDenial{"mask-storage-failure", BitmapSite::Mask, Storage::Pixels},
+    AllocationDenial{"resize-object-failure", BitmapSite::Resize, Storage::Object},
+    AllocationDenial{"resize-rgb-failure", BitmapSite::Resize, Storage::Pixels},
+    AllocationDenial{"resize-alpha-failure", BitmapSite::Resize, Storage::Alpha},
+    AllocationDenial{"wrong-stride", BitmapSite::Initial, Storage::WrongStride},
+    AllocationDenial{"wrong-dimensions", BitmapSite::Initial, Storage::WrongDimensions},
+    AllocationDenial{"outside-bounds", BitmapSite::Resize, Storage::OutsideBounds},
+    AllocationDenial{"nonfinite-bounds", BitmapSite::Resize, Storage::Nonfinite},
+    AllocationDenial{"zero-bounds", BitmapSite::Resize, Storage::Zero},
+};
+const AllocationDenial *allocationDenial = nullptr;
+BitmapSite bitmapSite = BitmapSite::Initial;
+bool drawArmed = false;
+int faultCall = 0;
+
+bool faultAt(BitmapSite site, Storage storage)
+{
+    return allocationDenial && allocationDenial->site == site && allocationDenial->storage == storage;
+}
+#endif
+
 [[noreturn]] void result(const char *message, int status)
 {
     // Only fixed strings are passed here. No parser or loader diagnostics are forwarded.
@@ -75,6 +112,16 @@ void require(bool ok, const char *message)
         result(message, 1);
     }
 }
+
+#ifdef POPPLER_ALLOCATION_CONTROL
+void observeFault()
+{
+    constexpr char message[] = "Poppler synthetic bitmap fault observed.\n";
+    require(write(STDOUT_FILENO, message, sizeof(message) - 1) == static_cast<ssize_t>(sizeof(message) - 1),
+            "Poppler synthetic bitmap fault disagreed.\n");
+    injected = true;
+}
+#endif
 
 template <std::size_t N>
 bool equalBits(const std::array<double, N> &a, const std::array<double, N> &b)
@@ -299,7 +346,28 @@ public:
     {
         require(checked && ordinal == expected.ordinal && ++starts == 1 && rgbBitmaps == 1 && initialMask, "Poppler draw initialization disagreed.\n");
         checkState(expected, state);
+#ifdef POPPLER_ALLOCATION_CONTROL
+        if (allocationDenial && allocationDenial->storage >= Storage::OutsideBounds) {
+            // Bypass the probe's already successful plan check for this single
+            // call to the real base method. Its own bounds check must reject.
+            double extent = 17;
+            double dpi = 72;
+            if (allocationDenial->storage == Storage::Nonfinite) {
+                extent = std::numeric_limits<double>::max();
+                dpi = 144;
+            } else if (allocationDenial->storage == Storage::Zero) {
+                extent = 0;
+            }
+            const PDFRectangle box(0, 0, extent, 1);
+            GfxState invalid(dpi, dpi, &box, 0, true);
+            observeFault();
+            SplashOutputDev::startPage(ordinal, &invalid, xref);
+        }
+#endif
         SplashOutputDev::startPage(ordinal, state, xref);
+#ifdef POPPLER_ALLOCATION_CONTROL
+        require(!injected, "Poppler continued after a bitmap fault.\n");
+#endif
         if (qualificationMode == Mode::ResizeFailure) {
             require(injected && rgbBitmaps == 3 && getBitmapWidth() == 1 && getBitmapHeight() == 1, "Poppler fallback observation disagreed.\n");
             result("Poppler resize allocation failed and its 1x1 fallback was denied.\n", 23);
@@ -347,8 +415,39 @@ void display(Page *page, OutputDev *output, const Expected &e)
 // and base constructor are aliases in this library. The malloc hook is active only
 // during the real bitmap constructor's RGB and alpha storage calls.
 extern "C" void *__libc_malloc(size_t) noexcept;
+#ifdef POPPLER_ALLOCATION_CONTROL
+void *operator new(size_t size, const std::nothrow_t &) noexcept
+{
+    if (drawArmed && size == sizeof(SplashBitmap)) {
+        require(!injected, "Poppler continued after a bitmap fault.\n");
+        const BitmapSite site = rgbBitmaps == 0 ? BitmapSite::Initial : (initialMask ? BitmapSite::Resize : BitmapSite::Mask);
+        if (faultAt(site, Storage::Object)) {
+            observeFault();
+            return nullptr;
+        }
+    }
+    try {
+        return ::operator new(size);
+    } catch (const std::bad_alloc &) {
+        return nullptr;
+    }
+}
+#endif
+
 extern "C" void *malloc(size_t size) noexcept
 {
+#ifdef POPPLER_ALLOCATION_CONTROL
+    if (insideBitmap && allocations < (bitmapSite == BitmapSite::Mask ? 1 : 2) && !rgbFailed) {
+        require(size == expectedBytes[allocations], "Poppler bitmap allocation order disagreed.\n");
+        if (++allocations == faultCall) {
+            // The pinned constructor short-circuits alpha on RGB failure. The
+            // next malloc is separation metadata and must not be injected.
+            rgbFailed = allocations == 1;
+            errno = ENOMEM;
+            return nullptr;
+        }
+    }
+#else
     if (insideBitmap && !rgbFailed && allocations < 2) {
         require(size == expectedBytes[allocations], "Poppler bitmap allocation order disagreed.\n");
         ++allocations;
@@ -359,6 +458,7 @@ extern "C" void *malloc(size_t size) noexcept
             return nullptr;
         }
     }
+#endif
     return __libc_malloc(size);
 }
 
@@ -366,6 +466,48 @@ SplashBitmap::SplashBitmap(int w, int h, int pad, SplashColorMode color, bool al
 {
     require(!factsPlanning, "Poppler facts attempted bitmap allocation.\n");
     require(realBitmap && !insideBitmap && topDown && !separations, "Poppler bitmap constructor disagreed.\n");
+#ifdef POPPLER_ALLOCATION_CONTROL
+    require(!injected, "Poppler continued after a bitmap fault.\n");
+    const bool mask = color == splashModeMono1;
+    bitmapSite = mask ? BitmapSite::Mask : (rgbBitmaps == 0 ? BitmapSite::Initial : BitmapSite::Resize);
+    if (mask) {
+        require(rgbBitmaps == 1 && !initialMask && w == 4 && h == 4 && pad == 1 && !alpha,
+                "Poppler initial antialias mask disagreed.\n");
+    } else {
+        require(++rgbBitmaps <= 2 && color == splashModeRGB8 && pad == 4 && alpha
+                    && (rgbBitmaps == 1 ? w == 1 && h == 1 : w == 14 && h == 16),
+                "Poppler bitmap constructor disagreed.\n");
+    }
+    // These controls let the real constructor return a valid allocation with
+    // mismatched metadata. The caller inside Poppler must reject it.
+    if (faultAt(bitmapSite, Storage::WrongStride) || faultAt(bitmapSite, Storage::WrongDimensions)) {
+        const bool stride = faultAt(bitmapSite, Storage::WrongStride);
+        realBitmap(this, stride ? w : 2, h, stride ? 8 : pad, color, alpha, topDown, separations);
+        require(getDataPtr() && getAlphaPtr() && (stride ? getRowSize() == 8 : getWidth() == 2),
+                "Poppler synthetic bitmap fault disagreed.\n");
+        observeFault();
+        return;
+    }
+    expectedBytes[0] = mask ? 4 : ((3 * w + 3) / 4) * 4 * h;
+    expectedBytes[1] = w * h;
+    allocations = 0;
+    rgbFailed = false;
+    faultCall = faultAt(bitmapSite, Storage::Pixels) ? 1 : (faultAt(bitmapSite, Storage::Alpha) ? 2 : 0);
+    insideBitmap = true;
+    realBitmap(this, w, h, pad, color, alpha, topDown, separations);
+    insideBitmap = false;
+    if (faultCall) {
+        require(allocations == faultCall && bool(getDataPtr()) == (faultCall == 2) && !getAlphaPtr(),
+                "Poppler synthetic bitmap fault disagreed.\n");
+        observeFault();
+        return;
+    }
+    require(allocations == (mask ? 1 : 2) && getDataPtr() && bool(getAlphaPtr()) == !mask
+                && getRowSize() * h == static_cast<int>(expectedBytes[0]), "Poppler bitmap storage disagreed.\n");
+    if (mask) {
+        initialMask = true;
+    }
+#else
     if (color == splashModeMono1) {
         // The original Splash constructor starts with vector antialiasing enabled.
         require(rgbBitmaps == 1 && !initialMask && w == splashAASize && h == splashAASize && pad == 1 && !alpha,
@@ -398,12 +540,24 @@ SplashBitmap::SplashBitmap(int w, int h, int pad, SplashColorMode color, bool al
         return;
     }
     require(allocations == 2 && getAlphaPtr() && getRowSize() * h == static_cast<int>(rgb), "Poppler bitmap storage disagreed.\n");
+#endif
 }
 
 int main(int argc, char **argv)
 {
     require(argc == 2, "Poppler qualification role rejected.\n");
+#ifdef POPPLER_ALLOCATION_CONTROL
+    std::string_view role(argv[1]);
+    for (const auto &denial : allocationDenials) {
+        if (role == denial.role) {
+            allocationDenial = &denial;
+            role = denial.site == BitmapSite::Resize ? "clip" : "draw";
+            break;
+        }
+    }
+#else
     const std::string_view role(argv[1]);
+#endif
     if (role == "facts" || role == "facts-descriptor-deny" || role == "facts-source-deny"
         || role == "facts-cancel" || role == "facts-publish-cancel" || role == "facts-written-cancel") {
         factsPlanning = true;
@@ -456,7 +610,13 @@ int main(int argc, char **argv)
 
     const auto &e = expectations[qualificationMode == Mode::Clip || qualificationMode == Mode::ResizeFailure ? 0 : 1];
     SplashColor paper{255, 255, 255};
+#ifdef POPPLER_ALLOCATION_CONTROL
+    drawArmed = true;
+#endif
     Draw draw(e, paper);
+#ifdef POPPLER_ALLOCATION_CONTROL
+    require(!injected, "Poppler continued after a bitmap fault.\n");
+#endif
     draw.startDoc(&doc);
     display(doc.getPage(e.ordinal), &draw, e);
     require(draw.starts == 1 && draw.fills == 1 && draw.clips == (qualificationMode == Mode::Clip ? 1 : 0)

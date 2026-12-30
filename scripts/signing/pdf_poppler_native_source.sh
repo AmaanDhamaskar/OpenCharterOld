@@ -5,6 +5,13 @@ umask 022
 phase='source verification'
 trap 'printf "Poppler source build phase failed (%s).\n" "$phase" >&2' ERR
 
+allocation=false
+if [[ $# == 1 && $1 == allocation ]]; then
+  allocation=true
+else
+  test "$#" = 0
+fi
+
 work=/tmp/poppler
 version=25.03.0-5+deb13u4
 dsc=poppler_$version.dsc
@@ -66,6 +73,14 @@ a9eae3fef99cbc8358972a90b28174f12aa2a5cdfb884a4ecf195a464c21bdce  debian/patches
 f551d09a1dce5dda5787cc66305714259a0ba24766a765cbbcd9af27cc0cd741  poppler/SplashOutputDev.cc
 PINS
   )
+
+  if "$allocation"; then
+    phase='allocation source'
+    printf '%s  %s\n' 'f3030944ffd19b163736c7ddef42958787d571d40bf73c1e99f1115bd62b93c6' /qualification/pdf_poppler_native_allocation.py \
+      | sha256sum --check --status --strict
+    python3 -IB /qualification/pdf_poppler_native_allocation.py "$src" \
+      /qualification/pdf_poppler_native_allocation.hh > "$work/$build-allocation"
+  fi
 
   phase=configuration
   flags="$machine_flags $fpu_flags -include $work/strict-fp.h"
@@ -137,7 +152,13 @@ phase='probe headers'
 mkdir -p "$work/include/poppler"
 ln -s "$src"/poppler/*.h "$src/splash" "$src/goo" \
   "$obj/poppler/poppler-config.h" "$obj/poppler_private_export.h" "$work/include/poppler/"
-/bin/bash /qualification/pdf_poppler_native_build.sh source
+if "$allocation"; then
+  cmp -s first-allocation second-allocation
+  install -m0444 second-allocation /out/allocation-identity
+  /bin/bash /qualification/pdf_poppler_native_build.sh source allocation
+else
+  /bin/bash /qualification/pdf_poppler_native_build.sh source
+fi
 
 phase=inventory
 {

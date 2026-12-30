@@ -12,7 +12,13 @@ pdftoppm=/usr/bin/pdftoppm
 includes=(-isystem /usr/include/poppler)
 link=(-lpoppler)
 loader_options=()
-if [[ $# == 1 && $1 == source ]]; then
+probe_flags=()
+if [[ ${1-} == source ]]; then
+  if [[ $# == 2 && $2 == allocation ]]; then
+    probe_flags=(-DPOPPLER_ALLOCATION_CONTROL)
+  else
+    test "$#" = 1
+  fi
   work=/tmp/poppler
   probe_source=/qualification/pdf_poppler_native_probe.cc
   pdftoppm=$work/compiled/utils/pdftoppm
@@ -90,7 +96,7 @@ grep -Eq ' T _ZN6Splash9setMatrixEPd@@POPPLER_147$' /tmp/poppler-symbols
 phase=compile
 mkdir -p /out/runtime
 g++ -std=c++20 -O2 -fno-fast-math -ffp-contract=off -frounding-math -fPIE -pie \
-  -Wall -Wextra -Werror "${includes[@]}" \
+  -Wall -Wextra -Werror "${includes[@]}" "${probe_flags[@]}" \
   "-DPROBE_LOADER=\"$loader\"" "-DREAL_BITMAP_CTOR=\"$constructor\"" \
   "-Wl,--dynamic-linker=/runtime/$loader" -Wl,-z,now -Wl,--export-dynamic \
   "$probe_source" "${link[@]}" -o /out/probe 2>/tmp/poppler-compiler.log || {
