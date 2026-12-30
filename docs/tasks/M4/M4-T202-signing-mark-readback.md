@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #594 at 68bce37. Hosted run 52652375253 passed. Independent review assigned. The same executor verified existing CI read-only after automated screening interrupted the original run. Check exact object and T54 framing.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #594. Readback checks the projected object count but parses the actual graph before applying the remaining allowance.
+
+- changes_requested — Fix 2 assigned at 68bce37. Bound the cross-reference count before parsing any object and prove early rejection. Preserve exact framing and the existing reader limits.
