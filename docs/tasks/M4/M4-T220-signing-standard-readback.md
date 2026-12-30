@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T220-signing-standard-readback |
 | Base | milestone/M4 |
 | Depends on | T40, T54, T86, T202, T203, T218, T219 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #611. The supplied draft can exceed the reviewed field count before parsing. The low-budget test stops at the outer check.
 
 - changes_requested — Fix 2 assigned at 03f6d78. Bound each draft before T17 parsing and test the exact approval memory deficit separately from the outer check.
+
+- in_review — PR #611 at bb38400. Hosted run 52748207615 passed. Independent review assigned. Check supplied entry counts before T17 and the one-byte approval deficit. Equity browser query passed on retry.
