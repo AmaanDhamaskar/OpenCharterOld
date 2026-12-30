@@ -37,9 +37,7 @@ export async function respondToPendingGuestLogout(
   usedHandoffs.add(input);
 
   const watch = watchRequest(trustedNow, requestExpiresAt, signal);
-  let pinned:
-    | Omit<ReturnType<typeof pendingLogoutPin.parse>, "expiresAt">
-    | undefined;
+  let pinned: ReturnType<typeof pendingLogoutReply.parse> | undefined;
   let confirmed: ReturnType<typeof pendingLogoutReply.parse> | undefined;
   try {
     let handoff: ReturnType<typeof pendingLogoutHandoff.parse> | undefined =
@@ -68,14 +66,14 @@ export async function respondToPendingGuestLogout(
         reject();
       }
       watch.requireLive(expiresAt);
-      pinned = operation;
+      pinned = { ...operation, status: "revoked" };
     }
 
     function confirm(candidate: unknown) {
       const parsed = pendingLogoutConfirmation.safeParse(candidate);
       if (!parsed.success || confirmed) reject();
       const { reply } = parsed.data;
-      if (!pinned || !same(reply, { ...pinned, status: "revoked" })) reject();
+      if (!pinned || !same(reply, pinned)) reject();
       watch.requireLive();
       confirmed = reply;
     }
@@ -96,7 +94,9 @@ export async function respondToPendingGuestLogout(
     );
     handoff = undefined;
 
-    const reply = pendingLogoutReply.parse(await observeAbort(work, watch.signal));
+    const reply = pendingLogoutReply.parse(
+      await observeAbort(work, watch.signal),
+    );
     if (!same(reply, confirmed)) return unavailable();
     watch.requireLive();
     return revokedGuestLogout(flowId);

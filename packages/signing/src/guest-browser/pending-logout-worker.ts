@@ -2,7 +2,12 @@
 
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual as same } from "node:util";
-import type { Live, ProofRequest } from "../guest-proofs/contracts.ts";
+import type {
+  Binding,
+  Current,
+  Live,
+  ProofRequest,
+} from "../guest-proofs/contracts.ts";
 import { loadGuestProofs } from "../guest-proofs/worker.ts";
 import {
   observeAbort,
@@ -84,9 +89,7 @@ export function loadPendingGuestLogoutWorker(
     }
 
     function authenticate(
-      { binding, current }:
-        | ReturnType<typeof pendingStart.parse>
-        | ReturnType<typeof codeLogoutEntry.parse>,
+      { binding, current }: { binding: Binding; current: Current },
       eligibility: Live,
       now: number,
     ) {
