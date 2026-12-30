@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Derive the T77 notice for one eligible assignment and check the exact T79 commitment and T116 progress.
 
 - in_review — PR #620 at ccb0378. Hosted run 52781582566 passed. Independent review assigned. Check exact eligibility, scope, reviewed wording and recipient-specific document grants.
+
+- in_review — APPROVE. Round 1 on PR #620. Round 1 approved. Only the recipient’s reviewed notices and grants are projected. T225 will bind them to committed release.
