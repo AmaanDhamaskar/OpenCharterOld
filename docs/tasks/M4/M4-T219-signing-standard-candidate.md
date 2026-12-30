@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T219-signing-standard-candidate |
 | Base | milestone/M4 |
 | Depends on | T29, T40, T54, T86, T193, T218 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #608 at 4d863dc. Hosted run 52724803927 passed. Independent review assigned. Check overlapping digest inputs and the exact seven-buffer working limit before authoring.
 
 - in_review — APPROVE. Round 3 on PR #608. Round 3 approved. All confirmed marks, the blank reservation and the seven-buffer working limit passed independent checks.
+
+- done — PR #608 squash-merged at fa8c4ec. Round 3 approved. All confirmed marks, the blank reservation and the seven-buffer working limit passed independent checks.
