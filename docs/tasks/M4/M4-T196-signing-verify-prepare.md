@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 0b6a104. Remove or tenant-scope the preliminary lookup. Keep duplicate-prepare coverage and assert exact ceilings for both deadline orderings.
 
 - in_review — PR #593 at fcde14f. Hosted run 52647181672 passed. Independent review assigned. Verify tenant scoping and exact session ceilings under both deadline orderings.
+
+- in_review — APPROVE. Round 2 on PR #593. Round 2 approved. Transaction uniqueness and independent authority deadlines verified. T198 supplies finish.
