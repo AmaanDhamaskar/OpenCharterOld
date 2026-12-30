@@ -7,6 +7,21 @@ phase=packages
 trap 'printf "Poppler build phase failed (%s).\n" "$phase" >&2' ERR
 
 version=25.03.0-5+deb13u4
+probe_source=/probe.cc
+pdftoppm=/usr/bin/pdftoppm
+includes=(-isystem /usr/include/poppler)
+link=(-lpoppler)
+loader_options=()
+if [[ $# == 1 && $1 == source ]]; then
+  work=/tmp/poppler
+  probe_source=/qualification/pdf_poppler_native_probe.cc
+  pdftoppm=$work/compiled/utils/pdftoppm
+  includes=(-isystem "$work/include" -isystem "$work/include/poppler" -isystem "$work/compiled")
+  link=("$work/compiled/libpoppler.so.147")
+  loader_options=(--library-path "$work/compiled")
+else
+  test "$#" = 0
+fi
 architecture=$(dpkg --print-architecture)
 case "$architecture" in
   amd64) loader=ld-linux-x86-64.so.2; machine='Advanced Micro Devices X86-64'; triplet=x86_64-linux-gnu ;;
@@ -25,7 +40,12 @@ test -f /usr/include/poppler/SplashOutputDev.h
 test -f /usr/include/poppler/splash/SplashTypes.h
 
 phase=elf
-library=$(realpath "/usr/lib/$triplet/libpoppler.so")
+packaged=$(realpath "/usr/lib/$triplet/libpoppler.so")
+library=$packaged
+if [[ ${#loader_options[@]} != 0 ]]; then
+  library=$(realpath "${link[0]}")
+  test "$library" = "$work/compiled/libpoppler.so.147.0.0"
+fi
 interpreter=$(realpath "/lib/$loader" 2>/dev/null || true)
 if [[ ! -f "$interpreter" ]]; then
   interpreter=$(realpath "/lib64/$loader")
@@ -34,7 +54,12 @@ test -f "$interpreter"
 readelf -h "$library" | grep -E "Machine:[[:space:]]+$machine$" >/dev/null
 readelf -h "$interpreter" | grep -E "Machine:[[:space:]]+$machine$" >/dev/null
 readelf -d "$library" | grep -F 'Library soname: [libpoppler.so.147]' >/dev/null
-test "$(dpkg-query -S "$library")" = "libpoppler147:$architecture: $library"
+test "$(dpkg-query -S "$packaged")" = "libpoppler147:$architecture: $packaged"
+if [[ "$library" != "$packaged" ]]; then
+  # The isolated source profile must preserve the packaged direct runtime links.
+  diff <(readelf -d "$library" | awk '/NEEDED/ { print $NF }' | sort) \
+       <(readelf -d "$packaged" | awk '/NEEDED/ { print $NF }' | sort)
+fi
 
 phase=symbols
 nm -D --defined-only "$library" > /tmp/poppler-symbols
@@ -47,11 +72,11 @@ grep -Eq ' T _ZN6Splash9setMatrixEPd@@POPPLER_147$' /tmp/poppler-symbols
 phase=compile
 mkdir -p /out/runtime
 g++ -std=c++20 -O2 -fno-fast-math -ffp-contract=off -frounding-math -fPIE -pie \
-  -Wall -Wextra -Werror -isystem /usr/include/poppler \
+  -Wall -Wextra -Werror "${includes[@]}" \
   "-DPROBE_LOADER=\"$loader\"" "-DREAL_BITMAP_CTOR=\"$constructor\"" \
   "-Wl,--dynamic-linker=/runtime/$loader" -Wl,-z,now -Wl,--export-dynamic \
-  /probe.cc -lpoppler -o /out/probe 2>/tmp/poppler-compiler.log || {
-    awk -F: '$1 == "/probe.cc" && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $4 ~ /error/ {
+  "$probe_source" "${link[@]}" -o /out/probe 2>/tmp/poppler-compiler.log || {
+    awk -F: -v source="$probe_source" '$1 == source && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $4 ~ /error/ {
       printf "Poppler compiler rejected source line %d.\n", $2
       exit
     }' /tmp/poppler-compiler.log >&2
@@ -63,13 +88,13 @@ readelf -h /out/probe | grep -E "Machine:[[:space:]]+$machine$" >/dev/null
 readelf -l /out/probe | grep -F "[Requesting program interpreter: /runtime/$loader]" >/dev/null
 readelf -d /out/probe | grep -F 'Shared library: [libpoppler.so.147]' >/dev/null
 readelf -Ws /out/probe | grep -F "$constructor" >/dev/null
-"$interpreter" --list /usr/bin/pdftoppm > /tmp/poppler-cli-closure
-"$interpreter" --list /out/probe > /tmp/poppler-probe-closure
+"$interpreter" "${loader_options[@]}" --list "$pdftoppm" > /tmp/poppler-cli-closure
+"$interpreter" "${loader_options[@]}" --list /out/probe > /tmp/poppler-probe-closure
 for manifest in /tmp/poppler-cli-closure /tmp/poppler-probe-closure; do
   resolved=$(awk '$1 == "libpoppler.so.147" && $2 == "=>" && NF == 4 { print $3 }' "$manifest")
   test "$(realpath "$resolved")" = "$library"
 done
-"$interpreter" /usr/bin/pdftoppm -v >/tmp/poppler-version 2>&1
+"$interpreter" "${loader_options[@]}" "$pdftoppm" -v >/tmp/poppler-version 2>&1
 head -n1 /tmp/poppler-version | grep -Fxq 'pdftoppm version 25.03.0'
 
 # Bind every native dependency copy to its installed package and exact bytes.
@@ -77,12 +102,17 @@ record_library() {
   local soname=$1 source=$2 resolved owner
   [[ "$soname" =~ ^[A-Za-z0-9_.+-]+$ && "$source" == /* && -f "$source" && ! -e "/out/runtime/$soname" ]]
   resolved=$(realpath "$source")
-  if ! owner=$(dpkg-query -S "$resolved" 2>/dev/null); then
-    # Some package manifests retain a pre-usrmerge path.
-    owner=$(dpkg-query -S "$source")
+  if [[ "$soname" == libpoppler.so.147 && "$library" != "$packaged" ]]; then
+    test "$resolved" = "$library"
+    printf 'source-poppler %s poppler %s\n' "$version" "$version" >> /tmp/poppler-inventory
+  else
+    if ! owner=$(dpkg-query -S "$resolved" 2>/dev/null); then
+      # Some package manifests retain a pre-usrmerge path.
+      owner=$(dpkg-query -S "$source")
+    fi
+    [[ "$owner" == *": /"* && "$owner" != *$'\n'* && "$owner" != *,* ]]
+    dpkg-query -W -f='${binary:Package} ${Version} ${source:Package} ${source:Version}\n' "${owner%%: *}" >> /tmp/poppler-inventory
   fi
-  [[ "$owner" == *": /"* && "$owner" != *$'\n'* && "$owner" != *,* ]]
-  dpkg-query -W -f='${binary:Package} ${Version} ${source:Package} ${source:Version}\n' "${owner%%: *}" >> /tmp/poppler-inventory
   install -m0444 "$resolved" "/out/runtime/$soname"
   printf '/runtime/%s\n' "$soname" >> /out/closure
 }
