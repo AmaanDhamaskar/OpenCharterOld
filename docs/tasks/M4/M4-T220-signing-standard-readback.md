@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T220-signing-standard-readback |
 | Base | milestone/M4 |
 | Depends on | T40, T54, T86, T202, T203, T218, T219 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #611 at bb38400. Hosted run 52748207615 passed. Independent review assigned. Check supplied entry counts before T17 and the one-byte approval deficit. Equity browser query passed on retry.
 
 - in_review — APPROVE. Round 3 on PR #611. Round 3 approved. Independent slot readback, authenticated values, complete pixel checks and preflight memory regressions passed.
+
+- done — PR #611 squash-merged at 85bfb33. Round 3 approved. Independent slot readback, authenticated values, complete pixel checks and preflight memory regressions passed.
