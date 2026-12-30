@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T222-signing-guest-notice |
 | Base | milestone/M4 |
 | Depends on | T16, T77, T78, T79, T116, T120, T189, T192, T206 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Prepare only the exact reviewed access and consent disclosures for a single eligible guest.
+
+- in_progress — Derive the T77 notice for one eligible assignment and check the exact T79 commitment and T116 progress.
