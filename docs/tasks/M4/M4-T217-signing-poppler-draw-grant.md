@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T217-signing-poppler-draw-grant |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T94, T114, T127, T128, T186, T187, T200, T209, T210 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #604. Native acceptance needs a one-use context and the fractional 1 × 1 fixture needs a white edge.
 
 - changes_requested — Fix 1 assigned at 0fe7084. Retire the native context on every terminal path. Exercise a repeated identical delivery and fix the tiny page for T76. Remeasure both native profiles.
+
+- in_review — PR #604 at 1ba12ef. Hosted run 52698500278 passed. Independent review assigned. Recheck native context retirement, unchanged replay denial, the blank fractional edge and independent pins.
