@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T224-signing-notice-audit |
 | Base | milestone/M4 |
 | Depends on | T10, T77, T79, T87, T88, T116, T120, T192, T197, T206, T207, T215, T229 |
@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #628 at 91997bf. Hosted run 52845712887 passed. Independent review assigned. Check committed T79 signer and viewer reviews through T231 journal and T229 receipt binding in addition to the original SQL controls.
 
 - in_review — APPROVE. Round 2 on PR #628. Round 2 approved. Both isolated committed reviews passed T79, T231 and T229 checks through migration 05730. No document view or consent recorded.
+
+- done — PR #628 squash-merged at bbc491b. Round 2 approved. Both isolated committed reviews passed T79, T231 and T229 checks through migration 05730. No document view or consent recorded.
