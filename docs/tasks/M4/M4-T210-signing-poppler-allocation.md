@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T210-signing-poppler-allocation |
 | Base | milestone/M4 |
 | Depends on | T74, T114, T187, T201, T209 |
@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #600 at dc30b25. Hosted run 52684780139 passed. Independent review assigned. Verify the bitmap clear observation and all independent dimension and allocation controls.
 
 - in_review — APPROVE. Round 2 on PR #600. Round 2 approved. Observed the bitmap clear boundary and all 19 denial cases on both architectures. Synthetic use only.
+
+- done — PR #600 squash-merged at 547117c. Round 2 approved. Observed the bitmap clear boundary and all 19 denial cases on both architectures. Synthetic use only.
