@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T216-signing-pending-exit-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T120, T155, T166, T173, T184, T190, T205, T208, T215 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #615 at c0a13d5. Hosted run 52762917769 passed. Independent review assigned. Check omitted and crossed confirmations at the broker. Worker startup passed on retry.
 
 - in_review — APPROVE. Round 2 on PR #615. Round 2 approved. Pending logout clears cookies only after the original committed revocation. Crossed or missing confirmation returns no cookies.
+
+- done — PR #615 squash-merged at 4b9d414. Round 2 approved. Pending logout clears cookies only after the original committed revocation. Crossed or missing confirmation returns no cookies.
