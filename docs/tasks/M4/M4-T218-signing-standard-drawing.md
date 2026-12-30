@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 2aea6d7. Check each immutable draft against independently authenticated receipt evidence. Require affirmative preflight and cover omission, denial and same-scope value changes. Clarify history order.
 
 - in_review — PR #605 at 293c5df. Hosted run 52703516817 passed. Independent review assigned. Check the authenticated field values and affirmative writer preflight.
+
+- in_review — APPROVE. Round 2 on PR #605. Round 2 approved. The standard drawing opens the entered-fields payload with the signature evidence ID and requires affirmative sizing before allocation.
