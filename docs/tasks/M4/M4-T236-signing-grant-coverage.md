@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at df6f1c7. Require a consistent person or organization for each logical party. Test multiple representatives, duplicate self authority and both projections agreeing on the wrong version.
 
 - in_review — PR #631 at 83604f7. Hosted run 52851578293 passed. Independent review assigned. Check consistent holder identity, distinct organizational representatives and regression for the T78 version check.
+
+- in_review — APPROVE. Round 2 on PR #631. Round 2 approved. Exact instrument signatures, consistent holder identity and distinct authorized representatives checked against T78.
