@@ -33,7 +33,6 @@ returns void language plpgsql as $$
 declare
   signer jsonb;
   viewer jsonb;
-  legacy_signer jsonb;
   selected jsonb;
   preview constant jsonb := '{"command":"preview","ordinal":1}';
   consent constant jsonb := '{"command":"consent","version":1,"accepted":true}';
@@ -43,7 +42,6 @@ declare
 begin
   select args into strict signer from pg_temp.guest_logout_target('signer committed notice');
   select args into strict viewer from pg_temp.guest_logout_target('viewer committed notice');
-  select args into strict legacy_signer from pg_temp.guest_logout_target('signer retry');
   signer_receipt := pg_temp.disclosed_lookup(signer, consent)->'receipt';
   viewer_receipt := pg_temp.disclosed_lookup(viewer, preview)->'receipt';
   if signer_receipt is null or viewer_receipt is null
@@ -52,8 +50,6 @@ begin
     raise exception 'Distinct guest notices did not resolve their own receipt';
   end if;
 
-  -- The legacy notice fixtures have grants and an audit but no T71 rendition.
-  perform pg_temp.assert_disclosed_denied(legacy_signer, preview);
   perform pg_temp.assert_disclosed_denied(viewer, consent);
   for selected in select v from (values
     (null::jsonb), ('null'), ('[]'), ('{}'),

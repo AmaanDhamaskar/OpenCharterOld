@@ -64,6 +64,7 @@ container=''
 writer_pid=''
 contender_pid=''
 guest_proof_pid=''
+disclosed_command_pid=''
 finish_guest_proofs() {
   local read_fd=${GUEST_PROOFS[0]:-} write_fd=${GUEST_PROOFS[1]:-} status=0
   # Bash drops the coprocess descriptors if the helper has already exited.
@@ -92,6 +93,7 @@ cleanup() {
   fi
   if [[ -n "$writer_pid" ]]; then wait "$writer_pid" || true; fi
   if [[ -n "$contender_pid" ]]; then wait "$contender_pid" || true; fi
+  if [[ -n "$disclosed_command_pid" ]]; then wait "$disclosed_command_pid" || true; fi
   rm -r -- "$work"
   exit "$status"
 }
@@ -431,7 +433,13 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     -u APP_SIGNING_GUEST_LANDING_KEY -u NODE_OPTIONS \
     node packages/signing/src/guest-redemption/isolated-exchange.ts "$container" --notice ||
     fail 'The disposable committed notice exchange failed.'
-  source scripts/db/signing_disclosed_guest_command_race_cases.sh
+  # The new races use the two T79 fixture tenants. Run them while the
+  # existing races finish their waits on the separate legacy fixtures.
+  (
+    trap - EXIT INT TERM
+    source scripts/db/signing_disclosed_guest_command_race_cases.sh
+  ) &
+  disclosed_command_pid=$!
   source scripts/db/signing_verified_guest_logout_race_cases.sh --active
   source scripts/db/signing_initial_code_settlement_race_cases.sh
   source scripts/db/signing_initial_code_entry_race_cases.sh
@@ -441,6 +449,8 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
   source scripts/db/signing_verified_guest_session_race_cases.sh
   source scripts/db/signing_verified_guest_logout_race_cases.sh --historical
   source scripts/db/signing/receipt_recovery_cases.sh
+  wait "$disclosed_command_pid" || fail 'The disposable disclosed command races failed.'
+  disclosed_command_pid=''
   exit
 elif [[ "$suite" == --signing-member-locks* ]]; then
   source scripts/db/signing_member_lock_race_cases.sh
