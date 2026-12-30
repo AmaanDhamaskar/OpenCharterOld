@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T204-signing-continue-integration |
 | Base | milestone/M4 |
 | Depends on | T155, T166, T176, T177, T181, T183, T184, T185, T195 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #616 at 4aadc93. Hosted run 52756270509 passed. Independent review assigned. Check both families, real T177 contention, lost replies and permanent retirement after admission.
 
 - in_review — APPROVE. Round 1 on PR #616. Round 1 approved. Both guest families recovered two lost replies, rejected stale concurrent work and preserved committed retirement through rollback.
+
+- done — PR #616 squash-merged at d0b848a. Round 1 approved. Both guest families recovered two lost replies, rejected stale concurrent work and preserved committed retirement through rollback.
