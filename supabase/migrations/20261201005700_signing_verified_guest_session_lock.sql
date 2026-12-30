@@ -104,6 +104,8 @@ begin
 
   -- Read dispositions and exact bindings in a new statement after the waits.
   -- T197, T196, T198 and T112 together identify the one committed success.
+  -- T195 retirement can invalidate the pending admission after consumption.
+  -- Its immutable claim still binds the success. Live revocations are checked below.
   select g.operation_id, g.source_generation, g.source_issued_at_ms, g.verified_generation, g.verified_at_ms,
     g.authority_expires_at_ms, g.tab_verifier, g.open_notice_verifier, g.logout_verifier,
     f.origin, f.family, f.key_generation, f.binding_generation, f.started_at_ms,
@@ -155,7 +157,7 @@ begin
       (v.issuance_id, p_service_principal_id, f.binding_generation, f.key_generation, v.key_version, v.purpose)
     and (r.envelope_id, r.review_revision_id, r.assignment_id, r.guest_login, r.purpose, r.command, r.outcome) =
       (g.envelope_id, g.review_revision_id, g.assignment_id, g.login_role, v.purpose, 'verify_code', 'session_created')
-    and not a.invalidated and a.transaction_id <> g.finish_transaction_id and x.outcome = r.outcome
+    and a.transaction_id <> g.finish_transaction_id and x.outcome = r.outcome
     and r.attempt_id is null
     and c.generation = g.source_generation and c.retired_at is not null and c.pending is null
     and g.source_issued_at_ms = case c.generation when 2 then times.challenge_issued_at_ms else c.issued_at_ms end

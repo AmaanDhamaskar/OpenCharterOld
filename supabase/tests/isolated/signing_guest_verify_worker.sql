@@ -50,7 +50,8 @@ returns jsonb language sql volatile as $$
 $$;
 
 -- Resolve the exact original operation and physical transaction from durable
--- records. The tentative finish reply is never an input to this projection.
+-- records. Later pending-source retirement preserves this history. The
+-- tentative finish reply is never an input to this projection.
 create function signing_verify_fixture.completed(p_company uuid, p_operation uuid)
 returns jsonb language sql stable as $$
   select jsonb_build_object(
@@ -71,7 +72,7 @@ returns jsonb language sql stable as $$
   join opencharter_private.signing_guest_code_flows as f using (company_id, flow_id, challenge_id)
   join opencharter_private.signing_guest_code_receipts as r using (company_id, operation_id, challenge_id)
   where (p.company_id, p.operation_id) = (p_company, p_operation)
-    and a.transaction_id <> p.transaction_id and not a.invalidated
+    and a.transaction_id <> p.transaction_id
     and (r.envelope_id, r.review_revision_id, r.assignment_id, r.guest_login, r.outcome, r.command) =
       (p.envelope_id, p.review_revision_id, p.assignment_id, p.login_role, x.outcome, 'verify_code')
     and r.attempt_id is null and r.purpose = p.purpose;

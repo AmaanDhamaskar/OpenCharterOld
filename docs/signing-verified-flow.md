@@ -231,8 +231,12 @@ function then locks the assignment, invitation, challenge, T36 session and
 flow rows. A fresh statement checks the committed T197 binding and T198
 finish against the exact T112 success receipt under the authenticated
 database login. It requires the original reviewed stage, the redeemed
-invitation, the consumed challenge and the unrevoked session. The
-result contains the fresh database `checkedAt` and the T189 `state` and
+invitation, the consumed challenge and the unrevoked session. The exact
+T195 admission remains part of the binding after the pending-source
+retirement command invalidates it. Challenge consumption can trigger
+that retirement. Session lookup still rechecks live authority, invitation
+supersession and revocation of the invitation, challenge and session.
+The result contains the fresh database `checkedAt` and the T189 `state` and
 `durable` projections. The original private slot includes the historical
 T162 or shorter T212 source deadline. The T36 database issuance time
 rounds up to the first whole epoch millisecond and must fit the original

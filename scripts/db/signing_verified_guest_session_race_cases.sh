@@ -1,13 +1,15 @@
-# Reuse the T198 winner's already committed viewer session. All T206
-# sessions in this probe roll back on the disposable cluster.
+# Reuse the T198 winner's committed viewer session. Commit the pending
+# source retirement on the disposable cluster, then roll back lookup probes.
 verified_session_fixture=$(cat <<'SQL'
 create function pg_temp.verified_session_target()
-returns table (args jsonb, historical_until bigint, session_until bigint)
+returns table (args jsonb, operation_id uuid, challenge_id uuid, code_operation_id uuid,
+  issuance_command_id uuid, admission_invalidated boolean, historical_until bigint, session_until bigint)
 language sql stable as $$
   select jsonb_build_object(
     'company', g.company_id, 'origin', f.origin, 'proofKeyGeneration', p.proof_key_generation,
     'flow', g.flow_id, 'credentialKeyVersion', p.credential_key_version, 'principal', p.service_principal_id,
     'purpose', p.purpose, 'command', 'open-notice', 'session', g.session_id, 'authority', p.authority_expires_at_ms),
+    g.operation_id, g.challenge_id, w.operation_id, w.issuance_command_id, a.invalidated,
     greatest(a.expires_at_ms, f.bundle_expires_at_ms, floor(extract(epoch from v.expires_at) * 1000)::bigint,
       floor(extract(epoch from h.expires_at) * 1000)::bigint),
     (extract(epoch from s.expires_at) * 1000)::bigint
@@ -16,6 +18,8 @@ language sql stable as $$
     on (p.company_id, p.operation_id) = (g.company_id, g.operation_id)
   join opencharter_private.signing_guest_code_flows as f
     on (f.company_id, f.flow_id) = (g.company_id, g.flow_id)
+  join opencharter_private.signing_initial_code_work as w
+    on (w.company_id, w.challenge_id, w.operation_id) = (f.company_id, f.challenge_id, f.code_operation_id)
   join opencharter_private.signing_code_verification_admissions as a
     on (a.company_id, a.operation_id) = (g.company_id, g.operation_id)
   join opencharter_private.signing_guest_sessions as s
@@ -29,6 +33,32 @@ $$;
 SQL
 )
 
+if ! sql signing_session_retire >"$work/verified-session-retire.out" 2>&1 <<SQL
+\set VERBOSITY verbose
+begin;
+$verified_session_fixture
+do \$retire\$
+declare
+  target record;
+begin
+  select * into strict target from pg_temp.verified_session_target();
+  if target.admission_invalidated or target.historical_until >= target.session_until then
+    raise exception 'The isolated verification did not leave a live session and intact admission' using errcode = 'OC207';
+  end if;
+  perform pg_sleep_until(to_timestamp(target.historical_until / 1000.0));
+  perform opencharter_private.retire_invalidated_signing_code_source(
+    (target.args->>'company')::uuid, (target.args->>'flow')::uuid, target.challenge_id,
+    target.code_operation_id, target.issuance_command_id, (target.args->>'principal')::uuid);
+end;
+\$retire\$;
+commit;
+SQL
+then
+  sed -nE 's/^(psql:<stdin>:[0-9]+: )?ERROR:  ([A-Z0-9]{5}): .*$/Verified session retirement probe SQLSTATE \2/p' \
+    "$work/verified-session-retire.out" >&2
+  fail 'The isolated retirement of the historical pending admission did not commit.'
+fi
+
 if ! sql signing_session_historical >"$work/verified-session-historical.out" 2>&1 <<SQL
 \set VERBOSITY verbose
 begin;
@@ -36,18 +66,24 @@ $verified_session_fixture
 do \$historical\$
 declare
   target record;
+  company uuid;
+  before_lookup jsonb;
   checked jsonb;
 begin
   select * into strict target from pg_temp.verified_session_target();
-  if target.historical_until >= target.session_until then
-    raise exception 'The isolated verification did not leave a live independent session' using errcode = 'OC207';
+  if not target.admission_invalidated then
+    raise exception 'The isolated lookup did not observe the committed retirement' using errcode = 'OC209';
   end if;
-  perform pg_sleep_until(to_timestamp(target.historical_until / 1000.0));
+  company := (target.args->>'company')::uuid;
+  before_lookup := signing_verify_fixture.session_snapshot(company, target.operation_id);
   checked := signing_verify_fixture.lock_session(target.args);
   if (checked->>'checkedAt')::bigint < target.historical_until
     or (checked #>> '{state,session,expiresAt}')::bigint is distinct from target.session_until
+    or signing_verify_fixture.completed(company, target.operation_id)->>'outcome' is distinct from 'session_created'
+    or before_lookup is null
+    or signing_verify_fixture.session_snapshot(company, target.operation_id) is distinct from before_lookup
   then
-    raise exception 'The isolated session did not outlast its historical deadlines' using errcode = 'OC208';
+    raise exception 'The isolated session did not preserve the historical success' using errcode = 'OC208';
   end if;
 end;
 \$historical\$;
@@ -56,7 +92,7 @@ SQL
 then
   sed -nE 's/^(psql:<stdin>:[0-9]+: )?ERROR:  ([A-Z0-9]{5}): .*$/Verified session historical probe SQLSTATE \2/p' \
     "$work/verified-session-historical.out" >&2
-  fail 'The verified session did not survive the historical invitation, challenge and verification slot deadlines.'
+  fail 'The verified session did not survive pending-source retirement and the historical deadlines.'
 fi
 
 start_writer signing_session_locker "
@@ -128,4 +164,4 @@ sql signing_session_isolation -c 'begin isolation level repeatable read' \
 grep -Fq 'Signing verified guest session requires Read Committed' "$work/session-isolation.out" ||
   fail 'The isolated verified session Repeatable Read denial was unexpected.'
 
-echo 'Verified session locks preserved independent expiry, rejected elapsed authority after a wait and used fixed diagnostics.'
+echo 'Verified session locks survived committed pending-source retirement, preserved independent expiry and used fixed diagnostics.'
