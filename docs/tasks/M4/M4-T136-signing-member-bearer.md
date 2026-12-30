@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #621 at 9bb79d1. Hosted run 52790156916 passed. Independent review assigned. Check the pinned Auth contract, configured transport, session matching and bounded failure behavior.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #621. The public API key configuration accepts legacy elevated keys.
+
+- changes_requested — Fix 1 assigned at 9bb79d1. Only allow a publishable key or an unambiguous legacy anon key. Test synthetic acceptance and denial before creating any transport.
