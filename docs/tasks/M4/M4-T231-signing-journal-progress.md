@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T231-signing-journal-progress |
 | Base | milestone/M4 |
 | Depends on | T06, T10, T32, T79, T116, T222 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #627 at d93f2e9. Hosted run 52828886597 passed. Independent review assigned. Check T06 and T116 reconciliation on the same authenticated checkpoint with both signing modes and viewer-only history.
 
 - in_review — APPROVE. Round 1 on PR #627. Round 1 approved. T06 verifies the complete chain to the independent checkpoint. Every selected signature must match its exact T116 receipt pair.
+
+- done — PR #627 squash-merged at 686f82f. Round 1 approved. T06 verifies the complete chain to the independent checkpoint. Every selected signature must match its exact T116 receipt pair.
