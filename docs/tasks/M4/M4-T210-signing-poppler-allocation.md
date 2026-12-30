@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T210-signing-poppler-allocation |
 | Base | milestone/M4 |
 | Depends on | T74, T114, T187, T201, T209 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check actual allocation success before Splash can use the bitmap.
 
 - todo — Allow separate bounded jobs for the modified build to preserve the original source and packaged checks.
+
+- in_progress — Require explicit bitmap storage success before use. Preserve T209 profile checks and qualify the modified build separately.
