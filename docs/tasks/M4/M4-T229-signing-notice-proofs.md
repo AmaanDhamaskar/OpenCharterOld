@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T229-signing-notice-proofs |
 | Base | milestone/M4 |
 | Depends on | T13, T16, T77, T79, T116, T120, T155, T189, T192, T206, T222 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #624 at 9686dfa. Hosted run 52809255025 passed. Independent review assigned. Check fresh proof separation, exact private scope, one-time handoff and recipient-specific permissions.
 
 - in_review — APPROVE. Round 1 on PR #624. Round 1 approved. One private response carries the separate reviewed preview, download and consent proofs. Subsequent operations require independent authorization.
+
+- done — PR #624 squash-merged at afae1ab. Round 1 approved. One private response carries the separate reviewed preview, download and consent proofs. Subsequent operations require independent authorization.
