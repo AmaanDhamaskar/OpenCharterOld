@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at bc59617. Use the same absolute monotonic instant throughout, isolate cancellation from EOF and observe an actual short native read. Clarify descriptor ownership.
 
 - in_review — PR #625 at dc9fd5f. Hosted run 52829836033 passed. Independent review assigned. Review the common monotonic deadline and independently observable cancellation and short reads.
+
+- in_review — APPROVE. Round 2 on PR #625. Round 2 approved. Both architectures passed the ordered pipe, cancellation and short-read controls under the common deadline. Synthetic qualification only.
