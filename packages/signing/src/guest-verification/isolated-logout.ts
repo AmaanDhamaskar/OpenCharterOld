@@ -35,10 +35,9 @@ type VerifiedStage = {
   sessionId: string;
   verificationOperationId: string;
 };
-type Stage =
-  | { stage: "start" }
-  | { stage: "code"; challengeId: string }
-  | VerifiedStage;
+type StartStage = { stage: "start" };
+type CodeStage = { stage: "code"; challengeId: string };
+type Stage = StartStage | CodeStage | VerifiedStage;
 type Target = {
   companyId: string;
   purpose: "sign" | "view";

@@ -102,7 +102,10 @@ export function isolatedLogoutAdapter(
     return {
       prepare() {
         trace.phase = "prepare";
-        return read(`select opencharter_private.${prepare});`, guard.requireLive);
+        return read(
+          `select opencharter_private.${prepare});`,
+          guard.requireLive,
+        );
       },
       async finish(verdict: object, beforeSubmit: () => void) {
         trace.phase = "finish";
