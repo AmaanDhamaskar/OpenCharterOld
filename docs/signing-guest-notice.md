@@ -87,7 +87,7 @@ The `current` object has exactly these fields.
 | --- | --- |
 | `locked` | Independent T206-style live result with `checkedAt`, `state` and `durable`. The current route supplies its own authorization decision and keeps the required locks through commit. |
 | `review`, `storedReview`, `history` | The complete reviewed inputs, separately loaded T04 row and complete committed T116 signature and consent projection used by T222. |
-| `access` | The same T222 `scope`, exact approved `expiresAt` and full UTC `checkedAt` from the current database clock sample. The full time and T206 epoch milliseconds must agree at millisecond precision. |
+| `access` | The same T222 `scope`, exact approved `expiresAt` and full UTC `checkedAt` from a fresh database clock sample under the same locks. At millisecond precision this sample must fall between the T206 lock check and the trusted worker time. |
 
 T229 verifies the T13 cookie and the exact T189 tab and `open-notice`
 proof before reading the review. The same checked review produces the
@@ -154,10 +154,10 @@ it under those locks and commit its own exact access audit or explicit
 consent receipt. Signature confirmation remains a separate operation.
 
 The private helper uses Node platform cryptography and the existing
-T120 proof key configuration and generation rules. T13 retains its
-separate credential key. The repository's AGPL-3.0-or-later licence
-and Zod's MIT licence apply. This change adds no dependencies,
-configuration or runtime integration.
+T120 `APP_SIGNING_GUEST_PROOF_KEY` configuration and generation rules.
+T13 retains its separate `APP_SIGNING_GUEST_KEY`. The repository's
+AGPL-3.0-or-later licence and Zod's MIT licence apply. This change adds
+no dependencies, configuration or runtime integration.
 
 [Signing notices](signing.md#guest-credentials-and-evidence-privacy) ·
 [Reviewed terms](signing-review-terms.md#policy-versions) ·

@@ -566,7 +566,11 @@ describe("verified notice command proofs", () => {
     };
     const stale = {
       ...current,
-      locked: { ...current.locked, checkedAt: checkedAt - 1 },
+      access: { ...current.access, checkedAt: checkedText(checkedAt - 1) },
+    };
+    const future = {
+      ...current,
+      access: { ...current.access, checkedAt: checkedText(checkedAt + 1) },
     };
     const confirm = setup(fixture(), 0, "final-confirmation");
     const verification = current.locked.state.slot.operationId;
@@ -575,6 +579,7 @@ describe("verified notice command proofs", () => {
       [f, f.request, current, verification, responseExpiresAt],
       [f, f.request, current, operation, checkedAt],
       [f, f.request, stale, operation, responseExpiresAt],
+      [f, f.request, future, operation, responseExpiresAt],
       [confirm, confirm.request, confirm.fresh(), operation, responseExpiresAt],
     ] as const) {
       expect(
@@ -588,5 +593,14 @@ describe("verified notice command proofs", () => {
         ),
       ).toBeUndefined();
     }
+
+    const earlierLock = {
+      ...current,
+      locked: { ...current.locked, checkedAt: checkedAt - 1 },
+    };
+    const { held, receipt } = f.prepare(operation, signal, earlierLock);
+    expect(held.takeTransient(receipt, current, checkedAt) !== undefined).toBe(
+      true,
+    );
   });
 });

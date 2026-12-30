@@ -89,7 +89,9 @@ export function createNoticeProofs(verified: VerifiedSession) {
     const { slot, authorityExpiresAt } = session.state;
     if (operationId === slot.operationId) return undefined;
     const checked = readGuestNotice(review, storedReview, history, access);
-    if (!checked || Date.parse(checked.checkedAt) !== locked.checkedAt) {
+    if (!checked) return undefined;
+    const noticeCheckedAt = Date.parse(checked.checkedAt);
+    if (noticeCheckedAt < locked.checkedAt || noticeCheckedAt > now) {
       return undefined;
     }
     const approvedExpiry = Date.parse(checked.notice.expiresAt);
