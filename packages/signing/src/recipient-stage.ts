@@ -181,10 +181,7 @@ function readSignedAssignments(
   return signed;
 }
 
-function stageForReview(
-  review: VerifiedReview,
-  history: History,
-): StageResult {
+function stageForReview(review: VerifiedReview, history: History): StageResult {
   const { context, assignments, routing } = review.assignment;
   if (context.purpose === "secure-send") {
     return history.signatures.length === 0
