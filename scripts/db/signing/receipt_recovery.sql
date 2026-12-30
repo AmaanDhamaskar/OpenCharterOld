@@ -8,7 +8,8 @@ create role oc_receipt_reader nologin noinherit;
 
 create schema signing_receipt_recovery;
 revoke all on schema signing_receipt_recovery from public, anon, authenticated, service_role, authenticator;
-grant usage on schema signing_receipt_recovery to oc_receipt_context, oc_receipt_lock, oc_receipt_reader;
+-- Foreign-key checks resolve the referenced table as its owner.
+grant usage on schema signing_receipt_recovery to oc_receipt_tables, oc_receipt_context, oc_receipt_lock, oc_receipt_reader;
 grant usage on schema opencharter_private to oc_receipt_reader;
 
 create table signing_receipt_recovery.workload (

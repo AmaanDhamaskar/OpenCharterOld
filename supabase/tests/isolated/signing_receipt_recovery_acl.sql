@@ -103,6 +103,13 @@ begin
     end loop;
   end loop;
 
+  set local role oc_receipt_tables;
+  perform pg_temp.assert_recovery(
+    not exists (select 1 from signing_receipt_recovery.workload)
+    and not exists (select 1 from signing_receipt_recovery.read_context),
+    'forced RLS applies to the non-bypass table owner');
+  reset role;
+
   perform pg_temp.assert_recovery(not has_table_privilege('oc_receipt_reader', relations[3], table_rights)
     and not has_any_column_privilege('oc_receipt_reader', relations[3], 'INSERT, UPDATE, REFERENCES')
     and (select count(*) = 11 from pg_attribute as a where a.attrelid = relations[3]::regclass
