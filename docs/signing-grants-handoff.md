@@ -1,0 +1,420 @@
+# Two Equity signing handoffs
+
+[ADR 0060](decisions/0060-signing-grant-handoffs.md) proposes two linked
+standard signing profiles under [ADR 0027](decisions/0027-signing-boundaries.md).
+Completion on a posted grant attaches evidence to its original issuance.
+Completion on a pending grant makes one candidate available for an explicit
+Equity submission. In both profiles the administrator approves delivery of
+the exact immutable signing review. Entry into the Equity ledger requires
+the existing separate posting approval.
+
+## Posted grant packet
+
+The existing [packet page](../apps/web/app/(workspace)/equity/grants/packet/[rowId]/page.tsx)
+calls `readGrantPacket(companyId, rowId)`. The row ID is `ocf_objects.id`, a
+database UUID for the posted issuance. `issuance.record.id` is the OCF
+transaction ID and `issuance.record.security_id` is the distinct OCF security
+ID. `issuance.record.stakeholder_id` identifies the original holder in OCF.
+The server uses `readBoundEquityLedgerWithEvidence` with the verified
+non-anonymous user and requires the admin role. It resolves the original
+compensation issuance or direct restricted-stock lot as of today in UTC.
+A successor, a future issuance and a foreign-company row fail the packet
+lookup. A current successor holder can inspect their own authorized
+holdings through the existing Equity access paths.
+
+The actual [packet types and operation](../apps/web/lib/equity/grant-packet.ts)
+are `GrantPacket`, its internal `ReviewBinding`, and
+`GrantSignatureHandoff`. Preserve these source coordinates.
+
+- `GrantPacket` carries `schemaVersion: 1`, `action: "request_grant_signature"`,
+  `companyId`, `revision`, `asOf`, issuer and holder IDs and legal names,
+  `recipient`, `issuance`, `plan`, `stockClass`, `terms`, `expiresOn`,
+  `awardInstallments`, `stockInstallments`, `events` and `restrictedStock`.
+  The issuance and linked vesting events carry the exact OCF record with
+  `transaction_id`, `transaction_row_id`, `instrument` and `consent`.
+  For each evidence kind the existing shape is `{ document_id, document_version_id }`
+  or null. Preserve the reviewed versions even when the Vault gains a newer version.
+- `ReviewBinding` carries `rowId`, `packetSha256` and `selection`. The selection
+  identifies company, actor, membership, exact membership version, role,
+  workspace scopes and ledger revision. `packetSha256` is the lowercase
+  hexadecimal SHA-256 over the packet's compact UTF-8 JSON with recursively
+  sorted object keys and original array order. The packet schema version
+  and action are part of that input. Preserve omitted properties and exact
+  decimal strings under the existing encoder.
+- `considerGrantPacket(binding, form)` requires one valid decision and
+  reassembles the packet from a current continuation read at the current
+  UTC cutoff. It checks the bound admin grant and digest. Only a complete
+  confirmation calls `grantSignatureHandoff` with `action`,
+  `idempotencyKey: binding.packetSha256`, `review`, `packet`, `recipient`,
+  `document: issuance.instrument` and `corporateConsent: issuance.consent`.
+  The [adapter](../apps/web/lib/equity/grant-signature-handoff.ts) currently returns
+  `signing_unavailable`. The packet confirmation provides the input for
+  signing review. It grants no signing, delivery or posting authority.
+
+Resolve the tenant-local posting, original row and OCF IDs, issuer,
+stakeholder row UUID and OCF ID, exact posted revision and source versions
+from the current ledger, its company-qualified posting relation and
+[posted evidence reader](equity-transaction-sources.md#read-posted-evidence).
+The ledger revision and packet cutoff identify the award projection.
+The posting reference comes from the authoritative ledger relation.
+The M2 handoff itself supplies the issuance row and OCF identities. Reopen
+that immutable packet at the frozen cutoff on later uses, check its typed
+digest against the original confirmation and require the expected live
+ledger revision. Check current authority and source eligibility separately.
+The source instrument is the required exact signing PDF. The original
+consent is independent corporate evidence. Include it in the reviewed
+document set only if explicitly approved and independently releasable.
+
+The M2 recipient has `stakeholderId`, `legalName` and `email` from one
+OCF contact. For an individual the name is the original holder's. For an
+institution it is the named `primary_contact`. Use these as packet data
+and reconcile them against a current authoritative signing binding in that
+tenant. Require an independent, administrator-established, versioned
+binding of the original stakeholder and named person to one individually
+assigned protected mailbox and its authority evidence. A holder account
+mapping can corroborate a member's identity. Its [existing grant](holder-mapping.md)
+covers holdings access. The contact and authority still require their
+own checks. For an institutional grantee, resolve the organization and
+the signer's current appointment or specific delegated signing authority
+for that organization and instrument. For an issuer signatory, bind the
+issuer's authorized person and their current appointment or delegation.
+Include the record identity, full version, scope and supporting evidence
+version in the review. Reuse the privacy pattern from
+[director contacts](signing-contacts.md) with an independently established
+grant contact profile. T51 director rows have their own authority scope.
+Missing, ambiguous, expired or conflicting bindings leave the grant
+review ineligible. Mailbox control, an OCF primary contact and a typed
+recipient edit each lack authority to appoint a representative.
+
+After verified standard completion, publish one private append-only
+evidence link to the original posted row. Bind its transaction and security
+IDs, original posting reference, review and delivery decision, completion
+receipt, signed instrument document and version, certificate reference
+and trusted journal checkpoint. Keep the existing instrument and consent
+links, OCF rows, historical approval, dates and balances as recorded.
+Display the signed evidence as a supplemental link in a scoped extension
+of the posted evidence view. Leave its existing instrument and consent
+fields intact. A historical posting without a signing link continues to
+render with its original evidence and missing-evidence states. This path
+has zero submissions to `record_equity_proposal`, zero Equity decisions
+and zero writes to the OCF ledger.
+
+## Pending grant origin and Equity proposal
+
+Create a distinct private pending grant origin after a verified current
+Equity proposer explicitly freezes a draft for signing. The origin has
+a tenant-scoped stable grant UUID with an immutable revision ID and number,
+an exact proposer grant, a source cutoff and an expected ledger revision.
+Its issuance OCF transaction ID and security ID are reserved for this
+logical grant across its revisions. Its reviewed issuance has no posted row
+UUID. For the initial profile use one original option or direct restricted
+stock issuance. Require the retained tenant-local issuer, original
+stakeholder, class and any plan or vesting references from the bound
+ledger. Apply the same holder, issuer and representative checks as for
+a posted packet. Bind each party to the exact required signer assignment,
+contact revision and protected delivery copy. Only an authorized human
+selects recipients and confirms the proposed grant and evidence.
+
+Build this source with [`NativeIssuanceDraft` and `buildNativeIssuanceBytes`](equity-issuance-builders.md)
+against the current authorized ledger. Use `kind: "option"` for
+`TX_EQUITY_COMPENSATION_ISSUANCE` or `kind: "rsa"` for
+`TX_STOCK_ISSUANCE` with `issuance_type: "RSA"`. Preserve its exact source
+bytes, OCF transaction and security identifiers, stakeholder, dates, class,
+plan, vesting, expiry and consideration or exercise price as applicable.
+Amounts remain exact decimal strings or integers. The official OCF
+v1.2.1 validators, reference index and `previewEquityPosting` check the
+full retained ledger plus batch, deterministic replay, capacity and
+authorized evidence. Retain the independent source-byte commitment and
+exact ordered pre-sign evidence, including the Vault version pair for
+the instrument and the separate consent version. Bind the reviewed
+instrument artifact to its source version and the T79 document slot.
+Use the draft record for provenance only. Equity continues using the
+existing OCF batch and evidence types.
+
+Successful standard completion requires the exact authorized review,
+verified signer receipts and the published, independently verified
+final instrument. Stage that immutable artifact for an audited,
+nonprivileged Equity Vault version under the same company and the live
+Vault controls. Resolve the exact version and verify it came from the
+standard completion receipt before making the candidate eligible. Retain
+the original draft instrument as source provenance. The candidate's
+ordered Equity evidence uses the **final signed instrument** version and
+the exact reviewed corporate consent version for the same OCF transaction
+ID. Retain the review, send decision, signer verification, electronic
+consent and signature receipts, completion receipt and trusted journal
+checkpoint, certificate, final artifact identity and covered digest in
+the private signing link. The M2 evidence array accepts only instrument
+and consent links. Carry the signing provenance in a separate immutable
+link to that exact proposal and review digest.
+
+Show the candidate and exact OCF and evidence changes to a current admin
+or Equity-scoped member. Require their explicit submission and a fresh
+bound selection at the same reviewed ledger revision. Use
+[`submitEquityProposal`](equity-submission.md) with `kind: "native"`,
+the exact original OCF bytes, final evidence links and one durable
+`submissionId` allocated to this candidate. The authenticated human
+selection supplies the submission actor and membership. The signing
+service holds its restricted authority and passes the candidate by
+opaque internal reference. The signer session stays within its exact signing assignment.
+
+The integration needs an atomic guard in the existing
+`record_equity_proposal` transaction for a grant candidate. The guard
+resolves the immutable candidate and exact completion independently of the
+submitted batch and checks that the reserved submission, company, actor
+grant, expected revision, bytes and final evidence agree. Compare the
+command's exact source-byte digest at the verified worker boundary and
+the resulting batch and evidence again at the database boundary. Take
+the same company lock as Equity posting before applying the guard. Bind
+the proposal's `request_id`, `submission_id`, `expected_revision`,
+`batch_sha256` and `review_sha256` to the candidate in the same
+transaction as the proposal and audit. A failed comparison, link or
+receipt insert rolls back the proposal. This guard and link require a
+future implementation. The current Equity API accepts its existing
+native submission fields.
+
+Review the committed request at `/equity/review` through
+`readBoundPendingEquityProposal` and the exact request and review digest.
+Check that the proposal, candidate and evidence reconcile with
+[`reconcileTransactionEvidence`](equity-evidence.md), including the null
+row ID for the proposed issuance. Require a current administrator's
+explicit [`record_equity_decision`](equity-approvals.md#record-a-decision)
+for those exact inputs. The worker reads the approved proposal through
+`read_approved_equity_proposal`, checks the exact signed link and
+reruns the preview. `commit_equity_posting` remains the only ledger
+write in the handoff. Future integration must recheck the proposal link,
+authority, grant origin, final evidence and expected ledger revision
+under the existing posting locks. The posting, approval and evidence
+must join through the exact request and review digest. Keep ordinary
+legacy proposals and fully posted awards on their established read paths.
+
+## Review commitment and live checks
+
+Extend the [T79 strict link discriminator](signing-review-commitment.md#complete-immutable-review)
+with `posted-equity-grant` and `pending-equity-grant`. Allocate complete
+review encoding version 2 for those two profiles and preserve the
+existing `none` and `governance-consent` version 1 encodings and
+verification. Keep the T79 domain, key, terms, assignment commitment and
+artifact encodings. Select the version and discriminator from the
+immutable stored review identity and a complete scoped inventory of link
+projections. A linked origin requires its exact kind and row. Reject
+absent, mixed, unrecognized or stray links and any grant scope combined
+with a Governance link, secure send or sealed mode. A grant leaves
+`consentApprovalRevisionId` null. Resolve its corporate consent as
+separate Equity source evidence.
+
+Independently load the scoped T04 review, T77 terms, T78 plan and
+assignments, T71 artifact set, grant origin and contact and authority
+records. Each link binds the same company, envelope, review UUID and
+number, purpose and mode as T79. Freeze the strict grant link fields
+in this tuple order, using T79's scalar and UTC microsecond conventions.
+
+```text
+Posted:
+[kind, ledgerRevision, cutoff, sourceReviewer, issuanceRowId, postingId,
+ transactionId, securityId, issuerId, stakeholderRowId, stakeholderId,
+ [packetSchemaVersion, packetAction, packetSha256], sources, parties]
+
+Pending:
+[kind, ledgerRevision, cutoff, sourceReviewer, grantId, grantRevisionId,
+ grantRevisionNumber, transactionId, securityId, issuerId, stakeholderRowId,
+ stakeholderId, nativeSourceSha256, sources, parties]
+```
+
+- Encode `sourceReviewer` with the T79 authority tuple. Derive the posted
+  fields from the reassembled M2 packet and continued selection. Derive the
+  pending fields from the immutable origin, the verified original native
+  bytes and their pinned OCF projection. Both use the complete bound
+  ledger. Include a source for the reviewed instrument followed by the
+  corporate consent. Each contains its kind, document ID, version ID and
+  the reviewed document slot or null for evidence only. The exact
+  instrument slot must agree with the T79 original, rendition and
+  signer-specific grants. If a consent is included in the PDF set,
+  apply the same source, artifact and grant checks to its slot.
+- Each party tuple carries its reviewed role, issuer or stakeholder
+  identity, person identity, organization if applicable, and authority
+  kind, record ID, full version and evidence document and version.
+  Include the authoritative contact record, revision and evidence version,
+  recipient assignment and exact protected delivery contact version.
+  Use null only for declared inapplicable fields, such as an organization
+  for an individual grantee. Check exact coverage of authoritative
+  signatories, unique assignments and mailbox bindings without allowing
+  one party's binding to satisfy another party's requirement. Sort
+  party tuples by assignment UUID. The T78 commitment separately covers
+  routing order, content grants and the protected delivery copies.
+  Verify the delivery copy against the authoritative mailbox in the
+  qualified private service. Keep the raw address and authority evidence
+  in their protected records.
+- Commit the complete v2 projection alongside T04 and verify it against
+  fresh reads as in T79. The exact stored T04 commitment also binds the
+  [T95 `approve_send` decision](signing-decisions.md) and its T10 event.
+  M2 packet confirmation and pending origin review occur before that
+  administrator decision. Before the decision, dispatch, code issuance
+  and verification, view, consent, signature and finalization, recheck
+  the current actor or guest credential, exact grants, selected review,
+  source versions, party identities, contacts and authority. Resolve the
+  dispatch destination from the approved protected contact version.
+  During verification, evidence of mailbox control has the scope of the
+  exact assigned role and review.
+
+Require committed verification, electronic consent and signature
+receipts bound by company, envelope, review and commitment, assignment,
+contact version and principal, with exact journal sequence and consent
+reference. Use the [committed history checks](signing-stages.md) and trusted
+journal head and count. Require every signer, the complete verified
+standard artifact set, its authorized publication and the independently
+read completion receipt. A provider response, browser claim, invitation,
+agreement to electronic signing or partial signature set cannot supply
+completion evidence. Final artifact and receipt identities bind the
+completion link and proposal evidence. The original review stays immutable.
+
+## Stale inputs, replay and access
+
+- If the ledger revision changes before a new signing effect, completion
+  link or Equity submission, stop at the affected boundary. Preserve
+  committed signing evidence. A new attempt uses a newly assembled
+  posted packet or a new pending origin revision, current evidence and a
+  fresh signing review and send decision. Recheck the revision again at
+  Equity decision and posting. An already recorded proposal retains
+  its original revision and becomes ineligible to post against a new one.
+- If a contact is replaced, including by a new version with the same
+  address, or if authority or source evidence changes, is withdrawn or
+  becomes unavailable, deny the next affected effect. Retire stale
+  invitations, challenges and sessions. Require a new review and send
+  decision and new signer confirmations if the handoff must restart.
+  Another Vault version alone leaves an independently eligible pinned
+  version usable. Keep historical receipts without treating them as
+  current permission.
+- Before pending admission, submission and posting, check for an existing
+  posted transaction or a prior proposed batch for the logical grant,
+  transaction ID or security ID in that company. Treat a prior proposal
+  as a potential duplicate even if it has a different submission UUID.
+  Recover only an exact linked proposal with the same signing completion,
+  batch, review and evidence. A prior unlinked proposal or different
+  signed evidence cannot be adopted or amended. Preserve the original
+  proposal and its decision. An unreviewed duplicate needs an explicit
+  rejection of the prior request before a fresh submission, subject to
+  current eligibility and fresh review. An already approved competing
+  request needs manual resolution through Equity before a signing-linked
+  submission can proceed. A posted transaction ends the pending path.
+- Keep either linked Equity profile unavailable in sealed mode. Sealed
+  signing receipts can attest to browser-mediated signing of an exact
+  protected review. They cannot verify the server-readable final
+  instrument required for the Equity Vault and evidence check. Reject
+  the linked review before send and reject attempted attachment or
+  submission from any sealed completion. Keep ciphertext, passphrases
+  and plaintext-derived data in their existing sealed boundaries,
+  outside Vault, search, sweeps and Agent history.
+- Serialize freshness checks, reservations and effects under the
+  [private signing transaction profile](signing-service.md#physical-transaction-profile).
+  Acquire the company lock before membership, source and signing rows
+  in the established order. Use fresh reads after waits, and share the
+  company lock with concurrent grant and evidence changes and Equity
+  posting. Keep one completion link per company and original posted
+  issuance, and one active completion candidate and one linked proposal
+  per company and logical pending grant. Retain retired attempts as
+  history. Enforce each winner with tenant-qualified uniqueness on the
+  target and completion receipt, plus uniqueness of the pending grant's
+  submission and request references. Exact retries re-read and match the
+  committed result after authorization. Changed identities or evidence
+  conflict. Recover an ambiguous outcome before further writes. A
+  historical match proves the prior result even after the ledger moves.
+  Each new effect still requires current eligibility. Different calls
+  can stage artifacts, commit a completion link and submit a proposal
+  at different times. Until a stage's authorized durable check succeeds,
+  its output stays private and ineligible for the next effect.
+- Derive tenant and actor from verified sessions or the private job
+  context. Scope every lookup and composite join by company. Use existing
+  Equity and Vault authorization for each list, detail and navigation.
+  Require applicable signing access for private envelope, certificate
+  and signer evidence. Audit sensitive reads and denials with redacted
+  references. Browser and guest roles obtain no direct access to the
+  signing link store. Require deny-by-default RLS and tests of all four
+  operations for every applicable role in any implementing migration.
+  Apply strict Zod boundary validation, context-safe output, existing
+  hashed expiring credentials, shared encryption helpers and independent
+  read authorization at release. Uploaded content supplies data.
+  Any Agent effect continues to require its own recorded approval and
+  current authority. Keep contact details, source bytes, tokens,
+  digests, keys and private diagnostics out of logs and shared URLs.
+  [Security checklist](SECURITY.md#5-security-review-checklist-reviewer)
+
+## Synthetic verification traces
+
+The following use fictional companies and reserved `.example` mailboxes
+with disposable credentials and certificates. The identifiers below are
+fixture labels for actual UUIDs and OCF IDs. Exercise independent
+database reads after each committed operation. These are acceptance
+traces for the future implementation.
+
+1. **Posted award, accepted.** At revision `"12"` of company `A`, post an
+   option with OCF transaction `tx-A1`, security `sec-A1` and original
+   holder `holder-A1`, with instrument `I/v3` and consent `C/v2`. Use its
+   actual issuance row UUID at `/equity/grants/packet/[rowId]` and confirm
+   via `considerGrantPacket`. The authoritative binding names the original
+   individual and `holder-a@grant.example` at contact revision `7`.
+   Independently verify the v1 typed packet digest, the v2 T79 link and
+   T95 approval. Drive verification, consent and signature and verify the
+   completed standard instrument and receipt. Race two callbacks for
+   that receipt and retry once after a lost response. Read the scoped
+   posted evidence and reopen the grant packet through
+   `readBoundEquityLedgerWithEvidence`. Require one supplemental signed
+   link on that row, the original instrument and consent, revision
+   `"12"`, the same holdings and zero new proposal or posting rows.
+2. **Posted award, denied.** Repeat with the same packet and confirmed
+   receipts, then replace authoritative contact revision `7` by
+   `8` with the same address before the completion-link transaction
+   acquires the lock. Require denial, committed earlier receipts retained
+   and zero links. Try a successor row, a corporate primary contact
+   without current delegation and the original row UUID under company
+   `B`; require denial. Reopen `/equity/grants` and the authorized
+   evidence reader to confirm the original award and both original
+   evidence links still resolve for company `A`.
+3. **Pending grant, accepted.** At revision `"12"` of company `A`,
+   freeze an NSO draft for a different eligible holder with unused IDs
+   `tx-A2` and `sec-A2`, exact quantity `"1000"` and USD exercise amount
+   `"0.25"`, and existing effective class and plan. Build the exact
+   native OCF source and review the original instrument `J/v1` and
+   consent `D/v1`. Complete the linked standard envelope under the
+   reviewed assignments and obtain the verified signed version `JS/v1`.
+   Require one candidate and a ledger still at `"12"`. Have an eligible
+   human submit via `submitEquityProposal`; race two submissions and
+   recover through `recoverEquityProposal`. Require one request and the
+   same receipt for exact retries. Use `readBoundPendingEquityProposal`
+   at `/equity/review` and reconcile the exact transaction evidence.
+   Check that `JS/v1` and `D/v1` are present and the transaction has no
+   posted row UUID. Confirm the separate Equity approval and execute
+   through the existing worker. Read the exact posting receipt, ledger
+   revision `"13"` and posted evidence. Require exactly one matching
+   issuance, the unchanged exact OCF terms and both reviewed evidence
+   links.
+4. **Pending grant, denied.** Complete at `"12"`, then post an unrelated
+   change advancing the ledger to `"13"` before candidate submission.
+   Require the bound read or proposal guard to deny the stale
+   submission. The signature history survives, with zero proposals or
+   issuance rows for `tx-A2`. Repeat at the original revision with an
+   existing unlinked proposal, substitution of `D/v2`, an altered
+   exercise price, a missing consent receipt and a sealed completion.
+   Require denial in each case and preserve any earlier proposal and
+   decision unchanged. Race a changed evidence version against
+   submission under the company lock, then repeat between decision
+   and posting. Check the live join through the review reader and
+   require the operation to fail when the ineligible change wins.
+   Deny cross-tenant proposal access and direct Vault access using
+   the signing link by itself.
+
+Run the existing grant and posting browser tests, T73 evidence and Equity
+proposal, decision and posting database tests as regression checks.
+Use separate database connections for the two-writer traces, including
+commit-response loss and stale-authority ordering. Check authorized and
+denied navigation through the existing Equity and Vault routes. Test
+that historical T79 version 1 commitments and unsigned historical grants
+still verify with their original evidence, and that swapped origins,
+wrong versions and reordered or omitted parties fail the v2 check.
+
+This task specifies behavior and verification in documentation. It
+adds no runtime code, migration, configuration, dependency or licence
+change. Deployment depends on qualified signing and the existing
+[Equity posting configuration](equity-service.md#deployment).
+The documented integration uses existing platform SHA-256, the pinned
+[OCF schemas and licence](decisions/0016-ocf-validation.md) and the
+repository's AGPL-3.0-or-later application licence.
