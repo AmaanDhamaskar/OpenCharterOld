@@ -170,6 +170,7 @@ declare
   frozen jsonb;
   marker record;
   expiry timestamptz;
+  bundle_expires_at_ms bigint;
   command_name text;
   num_failures integer;
   phase text := 'challenge expiry';
@@ -177,12 +178,15 @@ declare
   locked jsonb;
   operation uuid;
 begin
-  select h.expires_at into strict expiry from signing_pending_logout_fixture.targets as t
+  select h.expires_at, (t.hint #>> '{current,context,expiresAt}')::bigint into strict expiry, bundle_expires_at_ms
+  from signing_pending_logout_fixture.targets as t
   join opencharter_private.signing_guest_challenges as h
     on (h.company_id, h.id) = (t.company_id, (t.args->>'challenge')::uuid)
   where t.name = 'expired';
   perform pg_sleep_until(expiry);
-  perform signing_pending_logout_fixture.assert_result(clock_timestamp() >= expiry, 'elapsed challenge expiry');
+  perform signing_pending_logout_fixture.assert_result(clock_timestamp() >= expiry
+    and floor(extract(epoch from clock_timestamp()) * 1000)::bigint < bundle_expires_at_ms,
+    'elapsed challenge with live logout bundle');
 
   for f in select * from signing_pending_logout_fixture.targets
     where name in ('rotated', 'retry', 'exhausted', 'expired') order by name
