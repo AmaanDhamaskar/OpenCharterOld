@@ -31,6 +31,7 @@ type Adapter = ReturnType<typeof isolatedVerificationAdapter>;
 type Controls = Parameters<typeof isolatedVerificationAdapter>[3];
 type Scope = Extract<GuestCredentialScope, { attemptId: null }>;
 type Family = "signer" | "viewer";
+type GuestProofs = ReturnType<typeof loadGuestProofs>;
 type Fixture = {
   scope: Scope;
   entry: Entry;
@@ -197,7 +198,7 @@ async function checkRetry(
   response: Response,
   fixture: Fixture,
   state: Pending,
-  proofs: ReturnType<typeof loadGuestProofs>,
+  proofs: GuestProofs,
 ) {
   requireFixture(
     response.status === 200 &&
@@ -311,7 +312,7 @@ async function checkSession(
   fixture: Fixture,
   projection: NonNullable<Adapter["trace"]["projection"]>,
   browser: Browser,
-  proofs: ReturnType<typeof loadGuestProofs>,
+  verified: ReturnType<GuestProofs["verifiedFlow"]>,
   credentials: ReturnType<typeof loadGuestCredentials>,
 ) {
   requireFixture(projection.outcome === "session_created");
@@ -361,7 +362,6 @@ async function checkSession(
       !raw.includes(session.id) &&
       !raw.includes(projection.claim.operationId),
   );
-  const verified = proofs.verifiedFlow(session.keyVersion);
   for (const action of ["open-notice", "logout"] as const) {
     const input = command(
       browser,
@@ -442,6 +442,8 @@ export async function runIsolatedVerification(options: Options) {
       }),
     );
 
+    const verified = configure(() => proofs.verifiedFlow(credentialKeyVersion));
+
     async function verify(
       entry: Entry,
       equal: boolean,
@@ -484,7 +486,7 @@ export async function runIsolatedVerification(options: Options) {
       );
       return { response, isolated };
     }
-    return { fixture, verify, credentials, proofs, settings };
+    return { fixture, verify, credentials, proofs, verified, settings };
   }
 
   const baseline = { admissions: 0, denials: 0, sessions: 0, rotations: 0 };
@@ -541,7 +543,7 @@ export async function runIsolatedVerification(options: Options) {
       signer.fixture,
       signedState,
       browser,
-      signer.proofs,
+      signer.verified,
       signer.credentials,
     );
     await expectCounts(observer, signer.fixture, {
@@ -576,7 +578,7 @@ export async function runIsolatedVerification(options: Options) {
       viewer.fixture,
       viewed.isolated.trace.projection,
       browser,
-      viewer.proofs,
+      viewer.verified,
       viewer.credentials,
     );
     await expectCounts(observer, viewer.fixture, {
