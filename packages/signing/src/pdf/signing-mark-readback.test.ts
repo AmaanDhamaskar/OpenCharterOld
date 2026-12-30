@@ -418,15 +418,12 @@ describe("independent closed PDF fixture", () => {
     ["missing clip", 9, "re W n", "re   n"],
     ["repeated operation", 9, "/M4 Do", "/M0 Do"],
     ["omitted operation", 9, "/M0 Do", "      "],
-  ] as const)(
-    "rejects changed %s",
-    async (_case, index, before, after) => {
-      const changed = [...objects];
-      expect(changed[index - 1]).toContain(before);
-      changed[index - 1] = changed[index - 1].replace(before, after);
-      await expect(check(classicPdf(changed))).rejects.toThrow();
-    },
-  );
+  ] as const)("rejects changed %s", async (_case, index, before, after) => {
+    const changed = [...objects];
+    expect(changed[index - 1]).toContain(before);
+    changed[index - 1] = changed[index - 1].replace(before, after);
+    await expect(check(classicPdf(changed))).rejects.toThrow();
+  });
 
   it("rejects a flipped pad bit and an unreferenced object", async () => {
     const changed = [...objects];
