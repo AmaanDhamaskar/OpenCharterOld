@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use 05720 to revoke only the exact pending stage after the worker proof check. Exercise both families and concurrent conversion or verification.
 
 - in_review — PR #612 at 333a0ea. Hosted run 52746986112 passed. Independent review assigned. Check migration 05720, pending authority, RLS, race outcomes and independent deadlines.
+
+- in_review — APPROVE. Round 1 on PR #612. Round 1 approved. Migration 05720 ends only the exact pending start or challenge. Forced RLS, race and rollback controls passed.
