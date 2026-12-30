@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T210-signing-poppler-allocation |
 | Base | milestone/M4 |
 | Depends on | T74, T114, T187, T201, T209 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Allow separate bounded jobs for the modified build to preserve the original source and packaged checks.
 
 - in_progress — Require explicit bitmap storage success before use. Preserve T209 profile checks and qualify the modified build separately.
+
+- in_review — PR #600 at 064f3af. Hosted run 52678445317 passed. Independent review assigned. Check the pinned modified build, explicit storage results and 16 failure controls alongside both existing profiles.
