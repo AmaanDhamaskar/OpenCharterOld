@@ -59,7 +59,8 @@ async function unavailable(response: Response) {
 }
 
 function readCounts(observer: FixtureSession, fixture: Fixture) {
-  const { companyId, envelopeId, reviewRevisionId, assignmentId } = fixture.scope;
+  const { companyId, envelopeId, reviewRevisionId, assignmentId } =
+    fixture.scope;
   const company = values(companyId);
   const scope = values(companyId, envelopeId, reviewRevisionId, assignmentId);
   const challenge = values(companyId, fixture.entry.challengeId);
@@ -131,7 +132,7 @@ async function expectCounts(
       saved.verifiedEvents === sessions &&
       saved.attempts === denials &&
       saved.consumed === (sessions === 1) &&
-      saved.retired === (admissions > 0) &&
+      saved.retired === Boolean(admissions) &&
       saved.generation === 2 + rotations &&
       saved.charges.length === denials &&
       same([...saved.charges].sort(), saved.denials),
@@ -366,7 +367,7 @@ async function checkSession(
       origin,
       action,
       { flowId },
-      `${pendingName}=${fixture.cookie}; ${name}=${bearer}`,
+      `${name}=${bearer}`,
       tab.proof,
       tab.commands[action],
     );
@@ -516,7 +517,9 @@ export async function runIsolatedVerification(options: Options) {
         afterDenial.retryExpiresAt < signer.fixture.bundleExpiresAt &&
         same(afterDenial.charges, [denial.claim.operationId]),
     );
-    await unavailable((await signer.verify(signer.fixture.entry, true)).response);
+    await unavailable(
+      (await signer.verify(signer.fixture.entry, true)).response,
+    );
     requireFixture(
       same(await readCounts(observer, signer.fixture), afterDenial),
     );
@@ -634,7 +637,10 @@ export async function runIsolatedVerification(options: Options) {
       stale.isolated.trace.phase === "authority rejected" &&
         !stale.isolated.trace.outcome,
     );
-    await expectCounts(observer, changed.fixture, { ...baseline, admissions: 1 });
+    await expectCounts(observer, changed.fixture, {
+      ...baseline,
+      admissions: 1,
+    });
 
     const rollback = await setup("signer", "forced rollback");
     const rolled = await rollback.verify(rollback.fixture.entry, false, {
@@ -649,7 +655,10 @@ export async function runIsolatedVerification(options: Options) {
     await unavailable(
       (await rollback.verify(rollback.fixture.entry, false)).response,
     );
-    await expectCounts(observer, rollback.fixture, { ...baseline, admissions: 1 });
+    await expectCounts(observer, rollback.fixture, {
+      ...baseline,
+      admissions: 1,
+    });
 
     for (const equal of [true, false]) {
       const lost = await setup(
@@ -669,7 +678,9 @@ export async function runIsolatedVerification(options: Options) {
       requireFixture(
         saved.outcome === (equal ? "session_created" : "metered_denial"),
       );
-      await unavailable((await lost.verify(lost.fixture.entry, equal)).response);
+      await unavailable(
+        (await lost.verify(lost.fixture.entry, equal)).response,
+      );
       await expectCounts(observer, lost.fixture, {
         admissions: 1,
         denials: equal ? 0 : 1,

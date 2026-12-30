@@ -21,10 +21,7 @@ import {
   type VerificationAdapter,
 } from "./worker-contracts.ts";
 
-type Selector = Pick<
-  Claim,
-  "companyId" | "origin" | "flowId" | "challengeId"
->;
+type Selector = Pick<Claim, "companyId" | "origin" | "flowId" | "challengeId">;
 type Entry = Pick<Pending, "binding" | "current"> & { retained: unknown };
 type Committed = ReturnType<typeof committed.parse>;
 
@@ -194,8 +191,7 @@ export function isolatedVerificationAdapter(
         await use(physical, {
           async prepare() {
             trace.phase = "locked prepare";
-            const statement =
-              `select opencharter_private.prepare_signing_code_verification(${admittedArgs(claim, hint)});`;
+            const statement = `select opencharter_private.prepare_signing_code_verification(${admittedArgs(claim, hint)});`;
             if (controls.expectPrepareDenial) {
               await session.denied(statement);
               trace.phase = "authority rejected";
