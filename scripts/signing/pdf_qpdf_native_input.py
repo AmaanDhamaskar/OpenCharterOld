@@ -327,13 +327,13 @@ def qualify(slots, wires, control):
         for ordinal, wire in enumerate(wires):
             require(io.exact(pull_in, 1) == bytes([ordinal]))
             credits += 1
+            partial = ordinal == len(wires) - 1 and (control.cancel or control.block == "input")
             if control.split and ordinal == 0:
                 # Withhold the rest of the header until the native read reports a short count.
                 io.write(frame_out, wire[:11])
                 require(io.exact(pull_in, 1) == SHORT_READ_ACK)
                 io.write(frame_out, wire[11:])
             else:
-                partial = ordinal == len(wires) - 1 and (control.cancel or control.block == "input")
                 io.write(frame_out, wire[:11] if partial else wire)
             io.write(flight_out, wire[:11] if partial else wire)
 
