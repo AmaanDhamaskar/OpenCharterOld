@@ -172,6 +172,10 @@ declare
   expiry timestamptz;
   command_name text;
   num_failures integer;
+  phase text := 'challenge expiry';
+  fixture_name text := 'expired';
+  locked jsonb;
+  operation uuid;
 begin
   select h.expires_at into strict expiry from signing_pending_logout_fixture.targets as t
   join opencharter_private.signing_guest_challenges as h
@@ -183,6 +187,8 @@ begin
   for f in select * from signing_pending_logout_fixture.targets
     where name in ('rotated', 'retry', 'exhausted', 'expired') order by name
   loop
+    fixture_name := f.name;
+    phase := 'load challenge state';
     frozen := signing_pending_logout_fixture.history(f);
     changed := f;
     changed.args := f.args || '{"challenge":null}'::jsonb;
@@ -201,7 +207,15 @@ begin
     perform signing_pending_logout_fixture.assert_result(
       case f.name when 'exhausted' then num_failures = 5 when 'retry' then num_failures = 1 else num_failures = 0 end,
       'exact challenge attempts before logout');
-    perform signing_pending_logout_fixture.accept(f, gen_random_uuid());
+    phase := 'locked pending projection';
+    operation := gen_random_uuid();
+    locked := signing_pending_logout_fixture.prepare(f, operation);
+    perform signing_pending_logout_fixture.assert_result(locked->'entry' = f.hint, 'family proof projection');
+    phase := 'apply pending revocation';
+    perform signing_pending_logout_fixture.assert_result(signing_pending_logout_fixture.finish(
+      f, operation, locked->'proofCheck' || '{"verified":true}'::jsonb) = '{"status":"revoked"}'::jsonb,
+      'family revocation result');
+    phase := 'compare immutable records';
     perform signing_pending_logout_fixture.assert_result(signing_pending_logout_fixture.history(f) = frozen and exists (
       select 1
       from opencharter_private.signing_guest_challenges as h
@@ -211,6 +225,7 @@ begin
       where (g.company_id, g.flow_id) = (f.company_id, f.flow_id)
         and h.revoked_at is not null and h.consumed_at is null and c.retired_at is not null and c.pending is null
     ), 'exact revocation preserves all recorded history');
+    phase := 'deny successors';
     perform signing_pending_logout_fixture.deny(f, gen_random_uuid());
     foreach command_name in array array['verify', 'resend', 'continue'] loop
       begin
@@ -221,11 +236,14 @@ begin
       end;
     end loop;
     if f.name = 'rotated' then
+      phase := 'recover historical dispatch';
       execute pg_temp.code_dispatch_call(f.args, true) into strict marker;
       perform signing_pending_logout_fixture.assert_result(marker.attempted_at is not null, 'historical attempt recovery');
     end if;
   end loop;
 
+  fixture_name := 'verified';
+  phase := 'retain verified session';
   select * into strict f from signing_pending_logout_fixture.targets where name = 'verified';
   frozen := signing_pending_logout_fixture.history(f);
   perform signing_pending_logout_fixture.deny(f, gen_random_uuid());
@@ -234,13 +252,16 @@ begin
     where (s.company_id, s.challenge_id) = (f.company_id, (f.args->>'challenge')::uuid)
       and s.revoked_at is null
   ), 'verified session remains active');
+exception when check_violation then
+  raise exception 'Pending code logout denied at % for %', phase, fixture_name using errcode = 'OC215';
 end;
 \$pending_code_families\$;
 commit;
 SQL
 then
   sed -nE 's/^(psql:<stdin>:[0-9]+: )?ERROR:  ([A-Z0-9]{5}): .*$/Pending code family probe SQLSTATE \2/p;
-    s/^(psql:<stdin>:[0-9]+: )?ERROR:  P0001: (Pending guest logout race failed at [a-z ]+)$/\2/p' \
+    s/^(psql:<stdin>:[0-9]+: )?ERROR:  P0001: (Pending guest logout race failed at [a-z ]+)$/\2/p;
+    s/^(psql:<stdin>:[0-9]+: )?ERROR:  OC215: (Pending code logout denied at [a-z ]+ for (exhausted|expired|retry|rotated|verified))$/\2/p' \
     "$work/pending-code-families.out" >&2
   fail 'Pending code logout did not preserve exact authority or historical records.'
 fi
