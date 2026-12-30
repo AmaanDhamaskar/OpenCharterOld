@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Exercise all guest logout stages and demonstrate same-company isolation across actual committed transactions on disposable PostgreSQL.
 
 - in_review — PR #626 at 8b58586. Hosted run 52824983862 passed. Independent review assigned. Check the committed logout across all three stages for signers and viewers with independent same-company sessions.
+
+- in_review — APPROVE. Round 1 on PR #626. Round 1 approved. Confirmed independent same-company session access after scoped revocation for both guest families on disposable PostgreSQL and intercepted browser exit on reply loss.
