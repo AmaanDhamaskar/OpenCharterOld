@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #608 at cd2365d. Hosted run 52711497998 passed. Independent review assigned. Verify the exact blank reservation and T40 coverage, working memory and cancellation through handoff.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #608. The first layout may retain another whole PDF through coverage hashing.
+
+- changes_requested — Fix 1 assigned at cd2365d. Account for the full retained working set including the first reader. Test exact fit and one byte short before candidate allocation.
