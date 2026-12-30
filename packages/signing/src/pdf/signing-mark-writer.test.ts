@@ -152,12 +152,29 @@ function exactOperations(text: string) {
   };
 }
 
+function captureWriter(capture: (pdf: Blob) => void) {
+  class TestWriter extends writer.PDFWriter {
+    override async serializeToBuffer() {
+      const bytes = await super.serializeToBuffer();
+      capture(new Blob([bytes]));
+      return bytes;
+    }
+  }
+  return { ...writer, PDFWriter: TestWriter };
+}
+
 async function writeFixture(
   request: Fixture,
   documentSlot = 1,
   remaining = budget,
 ) {
-  const job = createSigningMarkPreviewWriter(writer, binding(request));
+  let pdf: Blob | undefined;
+  const job = createSigningMarkPreviewWriter(
+    captureWriter((output) => {
+      pdf = output;
+    }),
+    binding(request),
+  );
   assert(job.success);
   const result = await job.write({
     documentSlot,
@@ -171,7 +188,8 @@ async function writeFixture(
   });
   expect(isPdfJobAborted(request.signal)).toBe(true);
   expect(request.signal.aborted).toBe(false);
-  return result;
+  assert(pdf);
+  return { ...result, pdf };
 }
 
 describe("exact private marked PDF writer", () => {
@@ -264,7 +282,13 @@ describe("exact private marked PDF writer", () => {
   it("keeps other fields and pages blank", async () => {
     const request = await drawingFixture("serial");
     const original = await inspect(request.normalized.documents[0].pdf);
-    const job = createSigningMarkPreviewWriter(writer, forOtherSigner(request));
+    let pdf: Blob | undefined;
+    const job = createSigningMarkPreviewWriter(
+      captureWriter((output) => {
+        pdf = output;
+      }),
+      forOtherSigner(request),
+    );
     assert(job.success);
     const result = await job.write({
       documentSlot: 1,
@@ -272,7 +296,8 @@ describe("exact private marked PDF writer", () => {
       clearance: request.clearance,
     });
     assert(result.success, result.success ? undefined : result.code);
-    const { pages } = await inspect(result.pdf);
+    assert(pdf);
+    const { pages } = await inspect(pdf);
     expect(result.mode).toBe("standard");
     expect(pages[0].images).toEqual({
       Bg: original.pages[0].images.Bg,
@@ -491,6 +516,7 @@ describe("exact private marked PDF writer", () => {
     const request = await drawingFixture("serial");
     let document: CantooPdfLib.PDFDocument | undefined;
     let frozen: Awaited<ReturnType<typeof freezePdfBlankCandidate>> | undefined;
+    let originalPdf: Blob | undefined;
     const create = writer.PDFDocument.create;
     const capture = vi
       .spyOn(writer.PDFDocument, "create")
@@ -502,6 +528,7 @@ describe("exact private marked PDF writer", () => {
       override async serializeToBuffer() {
         const bytes = await super.serializeToBuffer();
         assert(document);
+        originalPdf = new Blob([bytes]);
         frozen = await freezePdfBlankCandidate(writer, document, {
           mode: "standard",
           documentId: id(0),
@@ -529,8 +556,9 @@ describe("exact private marked PDF writer", () => {
       expect(frozen.pageCount).toBe(2);
       const { start, end } = frozen.coverage.reservation;
       expect(end - start).toBe(pdfProcessingLimits.signatureReservationBytes);
+      assert(originalPdf);
       expect((await inspect(frozen.pdf)).pages).toEqual(
-        (await inspect(result.pdf)).pages,
+        (await inspect(originalPdf)).pages,
       );
     } finally {
       capture.mockRestore();

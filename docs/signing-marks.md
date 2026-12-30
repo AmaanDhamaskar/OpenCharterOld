@@ -371,20 +371,48 @@ previously charged work.
 
 The job checks the live review and clearance across waits. On success it
 clears writer buffers and marks, checks the binding once more, and retires
-the owner without abort dispatch before returning the private PDF and slot
-identity. The completed owner cannot be reused. Revocation still clears
-mutable copies through private cancellation, and a failed write invalidates
-the owner and returns a fixed failure code.
+the owner without abort dispatch before returning its single-use private
+handoff and slot identity. The completed owner cannot be reused. The handoff
+keeps the serialized PDF private. Revocation clears mutable copies and
+invalidates the handoff, including after successful serialization. A failed
+write returns a fixed failure code.
 
-Independent readback still needs to check every reachable page, box,
-background descriptor and byte, mask dictionary and byte, and command on
-the exact PDF. The full marked-pixel comparison, display checks, current
-authority, consent and confirmation are separate gates. This preview has no
-seal reservation. A later complete sealed candidate needs its own authorized
-assembly and at least 128 bits of independent randomness as an inert marker
-in the covered bytes before T54 freezes the reservation. Keep that marker
-encrypted before export. See the
-[sealed manifest contract](signing-pdf.md#manifest-and-issuance).
+### Independently check the serialized preview
+
+[M4-T202](tasks/M4/M4-T202-signing-mark-readback.md) consumes the original
+writer handoff once. Create a fresh T188 owner and independently normalize or
+reopen the complete reviewed set with its owned signal. Pass the same
+immutable review, assignment and draft objects to
+`checkSigningMarkPreview`. Supply the remaining byte, page, object,
+stream, stream-byte, operator and working-byte allowances and a qualified
+unmarked renderer with its remaining T150 budget. Readback obtains new
+clearance for every reviewed page and field, checks that the selected
+normalized PDF is byte-identical to the original, and regenerates the marks
+from the independently checked draft.
+
+The strict reader accounts for the classic cross-reference table, actual
+page tree and every object and stream in the selected slot. It checks the
+physical media and crop boxes, image dictionaries, exact compressed RGB
+bytes and background placement. It also checks resource order, each mask
+dictionary and packed byte including padding, and every clipped mark
+operation and matrix in field order. The preview profile has no seal
+reservation. For an explicitly selected blank T54 profile the same
+structural checker admits only the canonical form, field and blank
+reservation with its exact file ranges. A later complete sealed candidate
+still requires authorized assembly and an independent covered marker under
+the [sealed manifest contract](signing-pdf.md#manifest-and-issuance).
+
+The one-time `readCheckedSigningMarkPreview` handoff gives T203 the exact
+preview and the paired authenticated background while the new owner is
+live. Either owner's revocation invalidates readback and aborts pending
+clearance. Temporary PDF buffers and masks are cleared before handoff.
+Keep the pair inside the private renderer job and perform the complete
+marked-pixel and display checks before confirmation. Current authority,
+consent and signature confirmation retain their own gates.
+
+Readback introduces no settings or dependencies. The implementation and
+synthetic tests use AGPL-3.0-or-later and retain the existing writer and Spleen
+notices.
 
 The writer adds no dependencies or configuration. The implementation and
 synthetic tests use AGPL-3.0-or-later. The existing

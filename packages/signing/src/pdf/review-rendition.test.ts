@@ -64,8 +64,10 @@ import {
   createStandardReopenedSigningMarkDrawingJob,
 } from "./signing-mark-drawing.ts";
 import {
+  checkSigningMarkPreview,
   createSigningMarkPreviewWriter,
   createStandardReopenedSigningMarkPreviewWriter,
+  readCheckedSigningMarkPreview,
 } from "./signing-mark-writer.ts";
 import { admitPdfSourceSet } from "./source-admission.ts";
 import {
@@ -625,18 +627,20 @@ describe.each([
       const previewOwner = createPdfDrawingCancellation();
       const abortPreview = vi.fn();
       previewOwner.signal.addEventListener("abort", abortPreview);
-      const previewSet = await openSet(
-        {
-          review: white.review,
-          verifiedAssignment: white.verifiedAssignment,
-          expectedSlots: white.inputs.map(({ expected }) => expected),
-          signal: previewOwner.signal,
-        },
-        ({ documentSlot }, openSlot) => {
-          const { observed, frame } = white.inputs[documentSlot - 1];
-          return openSlot(observed, frame, secret);
-        },
-      );
+      const reopenPreview = (signal: AbortSignal) =>
+        openSet(
+          {
+            review: white.review,
+            verifiedAssignment: white.verifiedAssignment,
+            expectedSlots: white.inputs.map(({ expected }) => expected),
+            signal,
+          },
+          ({ documentSlot }, openSlot) => {
+            const { observed, frame } = white.inputs[documentSlot - 1];
+            return openSlot(observed, frame, secret);
+          },
+        );
+      const previewSet = await reopenPreview(previewOwner.signal);
       const previewBinding = Object.freeze({
         ...input,
         normalized: previewSet,
@@ -662,28 +666,19 @@ describe.each([
         white.review.plan.documents.findIndex(
           ({ id }) => id === granted[0].documentId,
         ) + 1;
+      const previewBudget = {
+        remainingSetBytes: budget.remainingSetBytes,
+        remainingSetPages: budget.remainingSetPages,
+        remainingSetObjects: 500,
+        remainingSetStreams: 500,
+        remainingSetStreamBytes: budget.remainingSetBytes,
+        remainingSetOperators: 5_000,
+        remainingWorkingBytes: 4 * budget.remainingSetBytes,
+      };
       const marked = await previewJob.write({
         documentSlot,
-        budget: {
-          remainingSetBytes: budget.remainingSetBytes,
-          remainingSetPages: budget.remainingSetPages,
-          remainingSetObjects: 500,
-          remainingSetStreams: 500,
-          remainingSetStreamBytes: budget.remainingSetBytes,
-          remainingSetOperators: 5_000,
-          remainingWorkingBytes: 4 * budget.remainingSetBytes,
-        },
-        clearance: {
-          budget,
-          async render(request) {
-            const { width, height } = request.page;
-            return {
-              request,
-              observed: { ...request.page },
-              rgba: new Uint8Array(4 * width * height).fill(255),
-            };
-          },
-        },
+        budget: previewBudget,
+        clearance: { budget, render: renderer },
       });
       assert(marked.success, marked.success ? undefined : marked.code);
       expect(marked).toMatchObject({
@@ -692,9 +687,33 @@ describe.each([
         documentSlot,
         documentVersionId: granted[0].documentVersionId,
       });
+      expect(marked).not.toHaveProperty("pdf");
       expect(isPdfJobAborted(previewOwner.signal)).toBe(true);
       expect(previewOwner.signal.aborted).toBe(false);
       expect(abortPreview).not.toHaveBeenCalled();
+
+      const readbackOwner = createPdfDrawingCancellation();
+      const independentlyReopened = await reopenPreview(readbackOwner.signal);
+      const readback = await checkSigningMarkPreview(
+        marked,
+        Object.freeze({
+          ...previewBinding,
+          normalized: independentlyReopened,
+          signal: readbackOwner.signal,
+        }),
+        { budget: previewBudget, clearance: { budget, render: renderer } },
+      );
+      assert(readback.success, readback.success ? undefined : readback.code);
+      const pair = readCheckedSigningMarkPreview(readback);
+      assert(pair);
+      expect(pair).toMatchObject({ mode, documentSlot });
+      expect(new Uint8Array(await pair.background.arrayBuffer())).toEqual(
+        white.plaintexts[documentSlot - 1],
+      );
+      expect(pair.binding.signal).toBe(readbackOwner.signal);
+      expect(readCheckedSigningMarkPreview(readback)).toBeUndefined();
+      previewOwner.revoke();
+      expect(readbackOwner.signal.aborted).toBe(true);
 
       const inkedSignal = new AbortController().signal;
       const inked = await openSet(setInput(inkedSignal), openFromStore);

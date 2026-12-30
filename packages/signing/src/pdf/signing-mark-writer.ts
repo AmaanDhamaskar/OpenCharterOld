@@ -11,6 +11,11 @@ import {
   createStandardReopenedSigningMarkDrawingJob,
 } from "./signing-mark-drawing.ts";
 import {
+  verifyOwnedSigningMarkPreview,
+  type OwnedSigningMarkPreview,
+  type SigningMarkReadbackOptions,
+} from "./signing-mark-readback.ts";
+import {
   prepareMarkWriter,
   readMarkWriterBudget,
   serializeMarkWriter,
@@ -30,6 +35,64 @@ type Options = Readonly<{
   budget: unknown;
   clearance?: DrawingOptions["clearance"];
 }>;
+
+type Checked = Extract<
+  Awaited<ReturnType<typeof verifyOwnedSigningMarkPreview>>,
+  { success: true }
+>;
+const pendingPreviews = new WeakMap<
+  object,
+  () => OwnedSigningMarkPreview | undefined
+>();
+const checkedPreviews = new WeakMap<object, Checked>();
+
+function registerPendingPreview(
+  key: object,
+  preview: OwnedSigningMarkPreview,
+) {
+  const { retirementSignal } = preview;
+  let pending: OwnedSigningMarkPreview | undefined = preview;
+  const clear = () => {
+    pending = undefined;
+  };
+  retirementSignal.addEventListener("abort", clear, { once: true });
+  pendingPreviews.set(key, () => {
+    retirementSignal.removeEventListener("abort", clear);
+    const owned = pending;
+    clear();
+    return owned;
+  });
+}
+
+/** Consume a writer handoff once. Only the registered preview can enter readback. */
+export async function checkSigningMarkPreview(
+  preview: object,
+  binding: Binding,
+  options: SigningMarkReadbackOptions,
+) {
+  const take = pendingPreviews.get(preview);
+  pendingPreviews.delete(preview);
+  if (!take) return failure("verification_failed");
+  const pending = take();
+  if (!pending) return failure("processing_unavailable");
+  const verified = await verifyOwnedSigningMarkPreview(
+    pending,
+    binding,
+    options,
+  );
+  if (!verified.success) return verified;
+  if (!verified.read()) return failure("processing_unavailable");
+  const result = Object.freeze({ success: true as const });
+  checkedPreviews.set(result, verified);
+  return result;
+}
+
+/** Give T203 the one exact checked pair while its private job is still live. */
+export function readCheckedSigningMarkPreview(result: object) {
+  const checked = checkedPreviews.get(result);
+  checkedPreviews.delete(result);
+  return checked?.read();
+}
 
 function failure(code: SigningMarkWriterError["code"] | "ungranted_slot") {
   return Object.freeze({ success: false as const, code });
@@ -69,12 +132,19 @@ function createPreviewWriter(
     const values = Object.getOwnPropertyDescriptors(input);
     const normalized: unknown = values.normalized?.value;
     const review: unknown = values.review?.value;
+    const assignment = values.assignment?.value as Binding["assignment"];
+    const draft: unknown = values.draft?.value;
     const cancellation = readPdfDrawingCancellation(values.signal?.value);
     if (cancellation && !cancellation.isRevoked()) {
       return bindWriter(
         writer,
-        normalized,
-        review,
+        Object.freeze({
+          normalized,
+          review,
+          assignment,
+          draft,
+          signal: cancellation.signal,
+        }),
         cancellation,
         lane,
         drawing,
@@ -89,14 +159,13 @@ function createPreviewWriter(
 
 function bindWriter(
   writer: SigningMarkWriter,
-  normalized: unknown,
-  review: unknown,
+  binding: Binding,
   owner: NonNullable<ReturnType<typeof readPdfDrawingCancellation>>,
   lane: Lane,
   drawing: DrawingJob,
 ) {
-  const { signal, workSignal } = owner;
-  const bound = Object.freeze({ normalized, review, signal });
+  const { normalized, review, signal } = binding;
+  const { workSignal, retirementSignal } = owner;
   let started = false;
 
   function requireActive() {
@@ -187,7 +256,7 @@ function bindWriter(
       }
 
       const guard = () => {
-        const current = readSigningFieldClearance(bound, lane);
+        const current = readSigningFieldClearance(binding, lane);
         requireActive();
         if (current !== true) {
           throw new SigningMarkWriterError("review_mismatch");
@@ -212,12 +281,21 @@ function bindWriter(
         documentId: slot.documentId,
         documentVersionId: slot.documentVersionId,
         pageCount: slot.pages.length,
-        pdf,
       });
       workSignal.removeEventListener("abort", clearBuffers);
       clearBuffers();
       completed = owner.complete(guard);
       if (!completed) return failure("processing_unavailable");
+
+      const pending = Object.freeze({
+        ...result,
+        pdf,
+        originalBackground: background.pdf,
+        binding,
+        retirementSignal,
+        lane,
+      });
+      registerPendingPreview(result, pending);
       return result;
     } catch (error) {
       if (owner.isRevoked()) return failure("processing_unavailable");

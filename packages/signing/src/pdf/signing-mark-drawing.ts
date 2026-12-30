@@ -255,6 +255,10 @@ function createDrawing(
           fields.map((field) =>
             Object.freeze({
               reviewedOrdinal: field.reviewedOrdinal,
+              width: field.width,
+              height: field.height,
+              pdfClip: field.pdfClip,
+              pdfMatrix: field.pdfMatrix,
               fieldId: field.fieldId,
               name: maskName(field),
               dictionary: maskDictionary(field, maskByteLength(field.bytes)),
@@ -550,7 +554,11 @@ function bindDrawingJob(
 
       drawing = candidate;
       released = true;
-      return Object.freeze({ success: true as const, read });
+      return Object.freeze({
+        success: true as const,
+        read,
+        clear: clearDrawing,
+      });
     } catch {
       return failure("processing_unavailable");
     } finally {
