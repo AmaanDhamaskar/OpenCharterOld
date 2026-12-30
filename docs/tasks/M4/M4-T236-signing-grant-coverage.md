@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T236-signing-grant-coverage |
 | Base | milestone/M4 |
 | Depends on | T16, T22, T78, T79, T89 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #631. One holder can have inconsistent self identities. The version test misses the independent T78 comparison.
 
 - changes_requested — Fix 1 assigned at df6f1c7. Require a consistent person or organization for each logical party. Test multiple representatives, duplicate self authority and both projections agreeing on the wrong version.
+
+- in_review — PR #631 at 83604f7. Hosted run 52851578293 passed. Independent review assigned. Check consistent holder identity, distinct organizational representatives and regression for the T78 version check.
