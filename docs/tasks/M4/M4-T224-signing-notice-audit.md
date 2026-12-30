@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T224-signing-notice-audit |
 | Base | milestone/M4 |
 | Depends on | T10, T77, T79, T87, T88, T116, T120, T192, T197, T206, T207, T215, T229 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Keep disclosure receipt history separate from document release and electronic consent.
 
 - todo — Include T229 command verifiers in the disclosure transaction, excluding every raw proof.
+
+- in_progress — Commit one T229 verifier set with the locked disclosure audit. Test both guest families in isolation. Reserve migration 05730.
