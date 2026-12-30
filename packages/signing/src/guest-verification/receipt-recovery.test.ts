@@ -35,6 +35,25 @@ const valid = {
   outcome: "session_created",
 };
 
+
+it.each(["session_created", "metered_denial"] as const)(
+  "resolves an exact %s receipt after recovery commits",
+  async (outcome) => {
+    const recover = vi.fn(async () => ({
+      ...valid,
+      target: { ...request.target },
+      outcome,
+    }));
+    const result = await resolveVerificationReceipt(recover, request, {
+      signal: new AbortController().signal,
+      requireLive: () => 1_000,
+    });
+    expect(result).toBe(outcome);
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(recover).toHaveBeenCalledWith(request, expect.any(Object));
+  },
+);
+
 it.each([
   { target: { companyId: randomUUID() } },
   { target: { envelopeId: randomUUID() } },
