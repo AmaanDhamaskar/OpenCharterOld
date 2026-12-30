@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T211-signing-poppler-draw |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T76, T94, T114, T127, T128, T186, T187, T200, T209, T210, T217 |
@@ -58,3 +58,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #607 at 69f5e7d. Hosted run 52726839123 passed. Independent review assigned. Recheck zero allocations on dispatch or Gfx rejection and expiry after the first page.
 
 - in_review — APPROVE. Round 2 on PR #607. Round 2 approved. Both native architectures passed live draw and preallocation controls on synthetic fixtures. T82 still blocks release.
+
+- done — PR #607 squash-merged at 28b680b. Round 2 approved. Both native architectures passed live draw and preallocation controls on synthetic fixtures. T82 still blocks release.
