@@ -309,6 +309,39 @@ Run isolated HTTPS browser, database and mailbox journeys for both deployment
 profiles, including session-cookie installation, pending-cookie clearing, parallel
 tabs, stale proofs and lost logout replies before enabling the lane.
 
+### Confirmed verified logout
+
+The private T208 worker accepts the T192 session logout once on the original
+exchange. It reads the T13 locator from the admitted cookie and uses the
+configured company, origin, active key versions, workload principal, original
+sign or view purpose, and workload deadline. The T207 prepare call acquires the
+T206 locks on that exact flow and T36 session. T189 authenticates the T13 cookie,
+tab proof and logout proof against the locked state. The worker gives the
+adapter the exact T207 proof check with its positive verdict. Browser secrets
+stay in the worker. The same Read Committed transaction finishes the revocation
+under the original login and execution role. The session may outlive the pending
+binding.
+
+The broker accepts the exact pinned result only with the original connection's
+T113 `COMMIT` tag and idle readiness. It observes cancellation and the shortest
+live deadline through dispatch, finish, commit and response, with T190's
+30-second custody limit. The confirmed response is an empty HTTP 204. It sends
+separate `Set-Cookie` fields for the initiating flow's session and pending
+cookies, each with an empty value and
+`Secure; HttpOnly; SameSite=Strict; Path=/signing/guest/; Max-Age=0`. Both cookies
+are host-only. Every unconfirmed path has the same fixed HTTP 400 with no cookie
+fields. The replies use private no-store, no-referrer and the restrictive
+verification response headers.
+
+This wiring uses a synthetic adapter. Before deployment, run the qualified
+driver with the real T206/T207 pair and T87 diagnostics and role checks.
+Qualify both families on isolated PostgreSQL, including independent sessions in
+the same company, lock waits, authority changes, rollback and loss of idle
+readiness or of the original reply. Run the HTTPS logout journey in both hosting
+profiles and verify exact cookie expiry, parallel tab isolation and the generic
+local exit. The worker uses the existing T13 and T189 key settings under
+AGPL-3.0-or-later and adds no dependency or environment variable.
+
 ## Authority, issuance and replay
 
 A browser binding is a distinct pre-verification credential with its own verifier. Use

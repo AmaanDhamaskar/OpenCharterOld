@@ -15,27 +15,27 @@ import {
   type VerifyWorker,
 } from "./contracts.ts";
 
-const privacyHeaders = {
+export const privacyHeaders = Object.freeze({
   "Cache-Control": "private, no-store",
   "Referrer-Policy": "no-referrer",
   "Content-Type": "application/json; charset=utf-8",
   "Content-Security-Policy":
     "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'",
   "X-Content-Type-Options": "nosniff",
-};
+});
 
-const guestCookieAttributes =
+export const guestCookieAttributes =
   "Secure; HttpOnly; SameSite=Strict; Path=/signing/guest/";
 const usedHandoffs = new WeakSet<object>();
 
-function unavailable() {
+export function unavailable() {
   return new Response('{"error":"Unable to continue."}', {
     status: 400,
     headers: privacyHeaders,
   });
 }
 
-function watchRequest(
+export function watchRequest(
   trustedNow: () => number,
   requestExpiresAt: number,
   external: AbortSignal,
@@ -97,7 +97,7 @@ function freshProofs(previous: readonly string[], next: readonly string[]) {
   return new Set(secrets).size === secrets.length;
 }
 
-type Options = Readonly<{
+export type Options = Readonly<{
   trustedNow: () => number;
   requestExpiresAt: number;
   signal: AbortSignal;
