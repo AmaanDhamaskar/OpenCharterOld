@@ -60,3 +60,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 62d77ac. Pin the four complete measured profiles before staging and test an altered executable or identity with unchanged runtime manifest.
 
 - in_review — PR #597 at d544cb7. Hosted run 52671451479 passed. Independent review assigned. Round 3 checks all four complete profiles and the independent probe mismatch control.
+
+- in_review — APPROVE. Round 3 on PR #597. Round 3 approved. All four native profiles independently pinned. Fixture identity and T61 traversal establish completeness. T82 remains closed.
