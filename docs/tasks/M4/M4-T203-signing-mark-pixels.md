@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T203-signing-mark-pixels |
 | Base | milestone/M4 |
 | Depends on | T86, T92, T145, T150, T188, T193, T202 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Check every rendered pixel before display.
+
+- in_progress — Use the T202 checked pair to verify all rendered pixels before display.
