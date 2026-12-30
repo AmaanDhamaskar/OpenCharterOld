@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T212-signing-verify-denial |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T112, T155, T184, T194, T195, T196, T197 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #599 at a5e4773. Hosted run 52667189260 passed. Independent review assigned. Verify the exact metered denial, remaining retry eligibility and permanent source retirement before T198.
 
 - in_review — PR #599 at a5e4773. Automated cybersecurity screening interrupted round 1 after workspace rerun 162997824567 started. Await the same reviewer's read-only assessment of the published task and existing checks before merging.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #599. The independent review resumed read-only and requires a direct check of the T112 receipt prerequisite.
