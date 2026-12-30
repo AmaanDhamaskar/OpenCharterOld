@@ -30,7 +30,7 @@ create table opencharter_private.signing_guest_notice_audits (
   response_expires_at_ms bigint not null,
   checked_at timestamptz not null check (isfinite(checked_at)),
   recorded_at timestamptz not null check (isfinite(recorded_at)),
-  verifiers jsonb not null check (octet_length(verifiers::text) <= 4096),
+  verifiers jsonb not null check (octet_length(verifiers::text) <= 1152),
   check (
     (purpose = 'sign' and mode in ('standard', 'sealed')
       and consent_version is not distinct from 1
@@ -130,7 +130,8 @@ begin
   where (g.company_id, g.envelope_id, g.review_revision_id, g.review_revision_number, g.assignment_id) =
     (company, envelope, revision, reviewed.review_revision_number, assignment);
 
-  if grants is null or jsonb_array_length(grants) not between 1 and 32 then
+  -- T229 uses the eight-document reviewed PDF processing profile.
+  if grants is null or jsonb_array_length(grants) not between 1 and 8 then
     raise check_violation;
   end if;
 
@@ -158,7 +159,7 @@ declare
   v record;
   seen text[];
 begin
-  if p_verifiers is null or octet_length(p_verifiers::text) > 4096
+  if p_verifiers is null or octet_length(p_verifiers::text) > 1152
     or jsonb_typeof(p_verifiers) <> 'object'
     or (p_verifiers - array['binding', 'documents', 'consent']) <> '{}'::jsonb
     or not (p_verifiers ?& array['binding', 'documents', 'consent'])
@@ -339,7 +340,7 @@ begin
   if current_setting('transaction_isolation') <> 'read committed' then
     raise invalid_transaction_state;
   end if;
-  if xid is null or p_verdict is null or octet_length(p_verdict::text) > 24576 then
+  if xid is null or p_verdict is null or octet_length(p_verdict::text) > 8192 then
     raise check_violation;
   end if;
 

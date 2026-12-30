@@ -96,6 +96,7 @@ declare
   prepared jsonb;
   verdict jsonb;
   crossed jsonb;
+  selected opencharter_private.signing_verified_guest_flows;
   changed jsonb;
   before_lookup jsonb;
 begin
@@ -105,6 +106,33 @@ begin
   perform pg_temp.assert_guest_notice_denied(target.args, target.verify_operation, deadline);
   perform pg_temp.assert_guest_notice_denied(target.args || jsonb_build_object('session', other.args->'session'), op, deadline);
   perform pg_temp.assert_guest_notice_denied(target.args || jsonb_build_object('principal', gen_random_uuid()), op, deadline);
+  select * into strict selected from opencharter_private.signing_verified_guest_flows
+  where (company_id, flow_id) = ((target.args->>'company')::uuid, (target.args->>'flow')::uuid);
+  begin
+    with extra as (
+      insert into opencharter_private.signing_envelope_documents
+        (company_id, envelope_id, review_revision_id, review_revision_number, document_id, document_version_id,
+          document_slot, page_count, purpose, mode)
+      select d.company_id, d.envelope_id, d.review_revision_id, d.review_revision_number,
+        gen_random_uuid(), gen_random_uuid(), slot, 1, d.purpose, d.mode
+      from opencharter_private.signing_envelope_documents as d cross join generate_series(6, 12) as slots(slot)
+      where (d.company_id, d.envelope_id, d.review_revision_id, d.document_slot) =
+        (selected.company_id, selected.envelope_id, selected.review_revision_id, 2)
+      returning *
+    )
+    insert into opencharter_private.signing_envelope_document_grants
+      (company_id, envelope_id, review_revision_id, review_revision_number, assignment_id, document_id,
+        document_version_id, mode, access)
+    select d.company_id, d.envelope_id, d.review_revision_id, d.review_revision_number, selected.assignment_id,
+      d.document_id, d.document_version_id, d.mode, 'preview-only' from extra as d;
+    if not found then
+      raise exception 'The isolated notice document limit fixture was not populated';
+    end if;
+    perform pg_temp.assert_guest_notice_denied(target.args, op, deadline);
+    raise exception 'Roll back the oversized grant set' using errcode = 'OC224';
+  exception when sqlstate 'OC224' then
+    null;
+  end;
   prepared := pg_temp.prepare_guest_notice(target.args, op, deadline);
   verdict := pg_temp.guest_notice_verdict(prepared);
   crossed := pg_temp.guest_notice_verdict(pg_temp.prepare_guest_notice(other.args, gen_random_uuid(), deadline));
