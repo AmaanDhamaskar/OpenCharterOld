@@ -117,10 +117,10 @@ export async function recordIsolatedNotice(options: Options) {
     const { anchor, entries } = await options.readJournal(writer);
     const { count, head } = anchor;
     const journal = { count, head };
-    const effectEvents = new Set(["viewed", "downloaded", "consented", "signed"]);
+    const effects = new Set(["viewed", "downloaded", "consented", "signed"]);
     requireFixture(
       entries.length > 1 &&
-        entries.every(({ event }) => !effectEvents.has(event.type)),
+        entries.every(({ event }) => !effects.has(event.type)),
     );
     const history = { journalCount: entries.length, signatures: [] };
     const progress = verifyRecipientJournalProgress(
@@ -275,9 +275,7 @@ export async function recordIsolatedNotice(options: Options) {
     const preview = presented.proofs.documents[0].preview;
     const download = presented.proofs.documents[1].download;
     const consent = presented.proofs.consent;
-    requireFixture(
-      presented.proofs.documents[0].download === null && download,
-    );
+    requireFixture(presented.proofs.documents[0].download === null && download);
     const verifies = (proof: string, target: object, stored = receipt) =>
       verified.notice.verify(
         stored,
