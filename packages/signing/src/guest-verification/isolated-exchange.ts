@@ -24,6 +24,7 @@ import {
 } from "../signing-events.ts";
 import { isolatedVerificationAdapter } from "./isolated-adapter.ts";
 import { runIsolatedLogout } from "./isolated-logout.ts";
+import { recordIsolatedNotice } from "./isolated-notice.ts";
 import { respondToGuestVerification } from "./response.ts";
 import type { Pending } from "./worker-contracts.ts";
 import { loadGuestVerificationWorker } from "./worker.ts";
@@ -45,6 +46,7 @@ export type Fixture = {
 };
 
 type Options = {
+  noticeOnly: boolean;
   container: string;
   observer: FixtureSession;
   origin: string;
@@ -224,6 +226,7 @@ async function verifyJournal(observer: FixtureSession, fixture: Fixture) {
         anchor,
       ),
   );
+  return { anchor, entries };
 }
 
 async function checkRetry(
@@ -550,6 +553,50 @@ export async function runIsolatedVerification(options: Options) {
 
   const baseline = { admissions: 0, denials: 0, sessions: 0, rotations: 0 };
   try {
+    if (options.noticeOnly) {
+      for (const family of ["signer", "viewer"] as const) {
+        const guest = await setup(family, family + " committed notice");
+        const { fixture, settings } = guest;
+        const result = await guest.verify(fixture.entry, true);
+        const projection = result.isolated.trace.projection;
+        requireFixture(projection?.outcome === "session_created");
+        const tab = await checkSession(
+          result.response,
+          fixture,
+          projection,
+          browser,
+          guest.verified,
+          guest.credentials,
+        );
+        const input = command(
+          browser,
+          origin,
+          "open-notice",
+          { flowId: tab.flowId },
+          tab.cookie,
+          tab.proof,
+          tab.commands["open-notice"],
+        );
+        requireFixture(input?.command === "open-notice");
+        await recordIsolatedNotice({
+          ...settings,
+          container,
+          observer,
+          scope: fixture.scope,
+          flowId: tab.flowId,
+          sessionId: tab.sessionId,
+          verificationOperationId: tab.verificationOperationId,
+          request: input.request,
+          verified: guest.verified,
+          readJournal: (db) => verifyJournal(db, fixture),
+        });
+      }
+      process.stdout.write(
+        "Guest notice matched committed signer and viewer reviews, authenticated journal progress and keyed command verifiers.\n",
+      );
+      return;
+    }
+
     const signer = await setup("signer", "signer retry");
     await unavailable(
       (
@@ -812,7 +859,9 @@ export async function runIsolatedVerification(options: Options) {
   } catch (error) {
     const location =
       error instanceof Error
-        ? error.stack?.match(/isolated-exchange\.ts:(\d+):\d+/g)?.slice(0, 2)
+        ? error.stack
+            ?.match(/isolated-(?:exchange|notice-review)\.ts:\d+:\d+/g)
+            ?.slice(0, 2)
         : undefined;
     const sqlState = fixtureSqlState(error);
     process.stderr.write(
