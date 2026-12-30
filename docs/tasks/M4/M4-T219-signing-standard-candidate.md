@@ -1,0 +1,43 @@
+# M4-T219 Freeze a standard candidate with all confirmed marks
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T219-signing-standard-candidate |
+| Base | milestone/M4 |
+| Depends on | T29, T40, T54, T86, T193, T218 |
+| Requirements | SIG-1, SIG-3, SIG-4, SIG-6, SIG-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Make one private seal-ready PDF from a checked unmarked standard slot and the complete approved drawings.
+
+## Scope
+
+Internal TypeScript and synthetic tests in packages/signing/src/pdf/ and docs/signing-marks.md. Preserve browser compatibility of shared modules, single-signer preview behavior, Spleen notice obligations and sealed isolation. No new dependencies, public exports, deployment, grants, persistent data, signing authority, certificate use or release.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Reuse T193 and T218 under one privately owned job. Select only the exact reviewed slot, preserve every original normalized page and background, and add all approved marks exactly once. Preserve T188 clearance and invalidation. Never take previously marked PDF bytes, arbitrary commands or masks as inputs.
+- [ ] Include T54 reservation, ByteRange layout, object and serialization overhead in the pre-allocation checks under remaining slot and set budgets. Freeze with the pinned writer, validate through T40, and make the immutable candidate and coverage available only in a one-use, revocable handoff for independent readback. No issuance. Document remaining whole-set, pixel, authority and publication gates.
+- [ ] Exercise a complete synthetic two-director candidate with interleaved marks, multiple documents, fractional page sizes and empty pages. Independently inspect each mark, preserved background, blank token and exact digest. Cover missing, stale and crossed inputs, duplicate use, cancellation, budget denial and abandoned writer cleanup.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Use the complete T218 projection for the standard T54 reservation.
