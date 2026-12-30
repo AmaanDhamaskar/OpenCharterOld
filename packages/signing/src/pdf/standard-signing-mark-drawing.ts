@@ -59,6 +59,7 @@ function failure(
     | "invalid_history"
     | "invalid_submission"
     | "processing_unavailable"
+    | "processing_limit"
     | "standard_signatures_required",
 ) {
   return Object.freeze({ success: false as const, code });
@@ -152,6 +153,33 @@ function readAuthenticatedDraft(
   } finally {
     plaintext?.fill(0);
   }
+}
+
+function approvalWorkingBytes(submissions: unknown, fieldCount: number) {
+  if (
+    types.isProxy(submissions) ||
+    !Array.isArray(submissions) ||
+    Object.getPrototypeOf(submissions) !== Array.prototype ||
+    submissions.length > envelopePlanLimits.recipients ||
+    !Object.isFrozen(submissions)
+  ) {
+    return undefined;
+  }
+
+  // Allow for key and cipher state, both receipts per signer, and parsed
+  // field records. Scale the remaining scratch with the encoded payloads
+  // to cover the decoded buffers, JSON, retained values and approval hash.
+  let bytes = 4_096 + 4_096 * submissions.length + 256 * fieldCount;
+  for (let index = 0; index < submissions.length; index++) {
+    const row = readData(submissions, String(index));
+    if (!isRecord(row) || !Object.isFrozen(row)) return undefined;
+    const fields = readData(row, "fields");
+    if (!isRecord(fields) || !Object.isFrozen(fields)) return undefined;
+    const ciphertext = readData(fields, "ciphertext");
+    if (typeof ciphertext !== "string") return undefined;
+    bytes += 32 * ciphertext.length;
+  }
+  return bytes;
 }
 
 function readDrafts(
@@ -264,7 +292,10 @@ export function readStandardSigningMarkApproval(job: object) {
 }
 
 /** Prepare one private complete standard drawing from independently authenticated facts. */
-export function createStandardSigningMarkDrawingJob(input: Input) {
+export function createStandardSigningMarkDrawingJob(
+  input: Input,
+  reserveApprovalWorkingBytes?: (bytes: number) => boolean,
+) {
   try {
     if (
       !isRecord(input) ||
@@ -296,6 +327,17 @@ export function createStandardSigningMarkDrawingJob(input: Input) {
     const slots = renditionSlots(reviewInput, assignment);
     const keyVersion = slots[0]?.keyVersion;
     if (typeof keyVersion !== "number") return failure("review_mismatch");
+    if (reserveApprovalWorkingBytes) {
+      const bytes = approvalWorkingBytes(
+        binding.submissions,
+        assignment.grantReview.plan.fields.length,
+      );
+      if (bytes === undefined) return failure("invalid_submission");
+      if (!reserveApprovalWorkingBytes(bytes)) {
+        return failure("processing_limit");
+      }
+    }
+
     const key = snapshotPdfBytes(
       binding.envelopeKey,
       companyKeyBytes,

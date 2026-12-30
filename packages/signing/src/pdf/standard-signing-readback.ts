@@ -226,8 +226,6 @@ export async function checkStandardSigningCandidate(
     if (readSigningFieldClearance(binding, "standard") !== false) {
       return failure("review_mismatch");
     }
-    const drawing = createStandardSigningMarkDrawingJob(input);
-    if (!drawing.success) return drawing;
     owner = current;
 
     const result = Object.freeze({ success: true as const });
@@ -267,9 +265,6 @@ export async function checkStandardSigningCandidate(
     }
 
     requireActive();
-    if (readStandardSigningMarkApproval(drawing) !== approval) {
-      return failure("review_mismatch");
-    }
     const limits = readMarkWriterBudget(options.budget);
     if (!limits?.success) return failure("processing_limit");
     const budget = limits.data;
@@ -349,15 +344,29 @@ export async function checkStandardSigningCandidate(
       renderPages,
       renderPixels,
     );
+    const approvalAllowance =
+      budget.remainingWorkingBytes -
+      Math.max(readbackBytes, residentBytes + clearanceScratch);
     if (
       !fitsSlot(usage, budget) ||
       renderPages > remainingRenderPages ||
       renderPixels > remainingRenderPixels ||
       pairPixels > pdfGeometryPixelsPerDocument ||
-      Math.max(readbackBytes, residentBytes + clearanceScratch) >
-        budget.remainingWorkingBytes
+      approvalAllowance < 0
     ) {
       return failure("processing_limit");
+    }
+
+    requireActive();
+    let approvalBytes = 0;
+    const drawing = createStandardSigningMarkDrawingJob(input, (bytes) => {
+      approvalBytes = bytes;
+      return bytes <= approvalAllowance;
+    });
+    if (!drawing.success) return drawing;
+    requireActive();
+    if (readStandardSigningMarkApproval(drawing) !== approval) {
+      return failure("review_mismatch");
     }
 
     if (
@@ -393,7 +402,7 @@ export async function checkStandardSigningCandidate(
         );
         return (
           fitsSlot(usage, budget) &&
-          readbackBytes + bytes <= budget.remainingWorkingBytes
+          readbackBytes + approvalBytes + bytes <= budget.remainingWorkingBytes
         );
       },
     );
@@ -460,6 +469,7 @@ export async function checkStandardSigningCandidate(
         // readback and the last native digest have settled.
         retainedWorkingBytes:
           readbackBytes +
+          approvalBytes +
           drawingBytes -
           evidence.stencils.reduce((sum, mark) => sum + mark.bytes.length, 0),
       },

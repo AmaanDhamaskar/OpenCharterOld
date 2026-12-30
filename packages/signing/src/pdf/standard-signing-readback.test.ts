@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import * as payloads from "../envelope-payloads.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import { PDF_SEAL_TOKEN_LENGTH } from "./seal-reservation.ts";
 import type { SigningMarkRenderRequest } from "./signing-mark-pixel-proof.ts";
@@ -149,16 +150,24 @@ function observe(
   };
 }
 
-type Selection = { slot?: number; emptyPage?: boolean };
+type Selection = {
+  slot?: number;
+  emptyPage?: boolean;
+  secondDirectorValue?: string;
+};
 
-async function prepare({ slot = 1, emptyPage = false }: Selection = {}) {
+async function prepare({
+  slot = 1,
+  emptyPage = false,
+  secondDirectorValue,
+}: Selection = {}) {
   const fixture = await standardDrawingFixture({
     routing: "serial",
     reverse: true,
     blankSecondPage: emptyPage,
   });
   const { handoff, selection } = await write(fixture, slot);
-  const independent = await fixture.independent();
+  const independent = await fixture.independent(secondDirectorValue);
   const options = {
     ...selection,
     budget,
@@ -345,6 +354,35 @@ describe("private standard candidate readback", () => {
     },
   );
 
+  it("denies an authenticated value change in another slot", async () => {
+    const { fixture, handoff, independent, options } = await prepare({
+      slot: 2,
+      secondDirectorValue: "C",
+    });
+    const { input } = independent;
+    const clearance = vi.fn(options.clearance);
+    const render = vi.fn();
+    try {
+      expect(input.history).toEqual(fixture.input.history);
+      expect(input.submissions[0].draft).toEqual(
+        fixture.input.submissions[0].draft,
+      );
+      const result = await checkStandardSigningCandidate(handoff, input, {
+        ...options,
+        clearance,
+        render,
+      });
+      expect(result).toEqual(mismatch);
+      expect(clearance).not.toHaveBeenCalled();
+      expect(render).not.toHaveBeenCalled();
+      expect(
+        readCheckedStandardSigningCandidate(result, options.runtime),
+      ).toBeUndefined();
+    } finally {
+      independent.owner.revoke();
+    }
+  });
+
   const changes = [
     "mark",
     "structure",
@@ -471,7 +509,7 @@ describe("private standard candidate readback", () => {
     ).toBeUndefined();
   });
 
-  it("charges all mask bytes and overlapping native digest inputs", async () => {
+  it("charges approvals, masks and native digest inputs", async () => {
     const measure = await standardDrawingFixture();
     const { handoff } = await write(measure);
     const artifact = handoff.read();
@@ -500,8 +538,18 @@ describe("private standard candidate readback", () => {
       (sum, [, , , width]) => sum + 4 * width * 24,
       0,
     );
+    const { submissions, review } = measure.input;
+    const approvalBytes =
+      4_096 +
+      4_096 * submissions.length +
+      256 * review.plan.fields.length +
+      submissions.reduce(
+        (sum, { fields }) => sum + 32 * fields.ciphertext.length,
+        0,
+      );
     const exact =
       structuralBytes +
+      approvalBytes +
       2 * operations.length +
       stencils +
       8 * slotPixels +
@@ -537,7 +585,34 @@ describe("private standard candidate readback", () => {
     }
   });
 
-  it.each(["pixels", "pages", "objects", "working bytes"] as const)(
+  it("rejects low working bytes before opening entered fields", async () => {
+    const { handoff, independent, options } = await prepare();
+    const openPayload = vi.spyOn(payloads, "openEnvelopePayload");
+    const clearance = vi.fn(options.clearance);
+    const render = vi.fn();
+    try {
+      const result = await checkStandardSigningCandidate(
+        handoff,
+        independent.input,
+        {
+          ...options,
+          budget: { ...budget, remainingWorkingBytes: 1 },
+          clearance,
+          render,
+        },
+      );
+      expect(result).toEqual({ success: false, code: "processing_limit" });
+      expect(openPayload).not.toHaveBeenCalled();
+      expect(clearance).not.toHaveBeenCalled();
+      expect(render).not.toHaveBeenCalled();
+      expect(independent.owner.signal.aborted).toBe(true);
+    } finally {
+      openPayload.mockRestore();
+      independent.owner.revoke();
+    }
+  });
+
+  it.each(["pixels", "pages", "objects"] as const)(
     "denies exhausted %s before handing off candidate pixels",
     async (which) => {
       const { handoff, independent, options } = await prepare();
@@ -551,8 +626,6 @@ describe("private standard candidate readback", () => {
             ...budget,
             remainingSetObjects:
               which === "objects" ? 18 : budget.remainingSetObjects,
-            remainingWorkingBytes:
-              which === "working bytes" ? 1 : budget.remainingWorkingBytes,
           },
           remainingRenderPages:
             options.remainingRenderPages - Number(which === "pages"),

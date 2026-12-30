@@ -251,6 +251,13 @@ export async function standardDrawingFixture({
   }
   const normalized = await reopen(signal);
   const other = { ...request.assignment, recipientId: request.other };
+  function otherDraft(value: string) {
+    return drawingDraft(request, other, {
+      ...other,
+      entries: [{ fieldId: id(31), kind: "signature", value }],
+    });
+  }
+
   const drafts = [
     drawingDraft(request, request.assignment, {
       ...request.draft,
@@ -258,10 +265,7 @@ export async function standardDrawingFixture({
         review.plan.fields.some(({ id }) => id === fieldId),
       ),
     }),
-    drawingDraft(request, other, {
-      ...other,
-      entries: [{ fieldId: id(31), kind: "signature", value: "B" }],
-    }),
+    otherDraft("B"),
   ];
   const order =
     review.plan.routing.kind === "serial"
@@ -269,7 +273,7 @@ export async function standardDrawingFixture({
       : drafts.map(({ recipientId }) => recipientId);
   if (routing === "parallel" && reverse) order.reverse();
 
-  function bindReview(input: typeof reviewInput) {
+  function bindReview(input: typeof reviewInput, submittedDrafts = drafts) {
     const commitment = computeReviewCommitment(input);
     assert(commitment.success);
     const storedReview = Object.freeze({
@@ -313,7 +317,7 @@ export async function standardDrawingFixture({
       signatures: Object.freeze(signatures),
     });
     const submissions = Object.freeze(
-      drafts.map((draft) => {
+      submittedDrafts.map((draft) => {
         const fact = signatures.find(
           ({ signature }) => signature.assignmentId === draft.recipientId,
         );
@@ -370,12 +374,16 @@ export async function standardDrawingFixture({
     cancellation,
     fresh,
     changedGrant,
-    async independent() {
+    async independent(secondDirectorValue?: string) {
       const owner = createPdfDrawingCancellation();
+      const submittedDrafts =
+        secondDirectorValue === undefined
+          ? drafts
+          : [drafts[0], otherDraft(secondDirectorValue)];
       return {
         owner,
         input: Object.freeze({
-          ...bindReview(reviewInput),
+          ...bindReview(reviewInput, submittedDrafts),
           normalized: await reopen(owner.signal),
           signal: owner.signal,
         }),

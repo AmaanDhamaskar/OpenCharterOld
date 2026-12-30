@@ -613,10 +613,15 @@ background and one rendered background. The exact slot pixel check charges
 two additional surfaces per page. The preflight reserves the two reopened
 background copies used for comparison, the clearance scratch, the staged
 drawing, the candidate buffers and digest scratch, then the paired rasters,
-pixel-check scratch and every native page and footprint digest input. Count
-other retained artifacts, renderer allocations
-and input copies against the same outer job before passing its residual
-working allowance.
+pixel-check scratch and every native page and footprint digest input.
+Before copying the key or opening any entered-fields payload, the job
+reserves working bytes for authentication and the complete approval binding.
+The reservation uses the encoded ciphertext lengths and allowances for
+key and cipher state, signer receipts and field records. It stays charged
+through clearance, structural readback and pixel checks because the drawing
+retains authenticated values. Count other retained artifacts, renderer
+allocations and input copies against the same outer job before passing
+its residual working allowance.
 
 Stage exact checked slots in reviewed order under one cumulative run budget,
 using their measured byte, page, object, stream, operator and raster usage.
