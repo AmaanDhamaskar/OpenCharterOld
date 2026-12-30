@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T224-signing-notice-audit |
 | Base | milestone/M4 |
 | Depends on | T10, T77, T79, T87, T88, T116, T120, T192, T197, T206, T207, T215, T229 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Commit one T229 verifier set with the locked disclosure audit. Test both guest families in isolation. Reserve migration 05730.
 
 - in_review — PR #628 at d2b24c7. Hosted run 52834871548 passed. Independent review assigned. Check migration 05730, current scope and transaction binding, isolated notice contention and tenant controls.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #628. The positive SQL fixtures do not exercise committed T79 reviews with genuine T229 proofs and independent journal history.
