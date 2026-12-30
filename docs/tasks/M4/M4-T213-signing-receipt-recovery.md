@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T213-signing-receipt-recovery |
 | Base | milestone/M4 |
 | Depends on | T42, T87, T88, T102, T112, T113, T122, T195, T197, T198, T199, T207 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Qualify the private historical receipt read with restricted roles before integrating worker recovery.
 
 - in_progress — Qualify the tenant-scoped historical T112 receipt reader for the two initial purposes on disposable PostgreSQL.
+
+- in_review — PR #618 at 49bc35b. Hosted run 52775292255 passed. Independent review assigned. Check scoped history and role policies, company locks and waiting readers on disposable PostgreSQL.
