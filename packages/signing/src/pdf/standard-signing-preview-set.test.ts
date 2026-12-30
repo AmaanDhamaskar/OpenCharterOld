@@ -289,6 +289,38 @@ describe("complete standard signing previews", () => {
     },
   );
 
+  it("rejects a release replay for the same slot during readback", async () => {
+    const run = await setup();
+    let prior: ReturnType<typeof run.receipt> | undefined;
+    run.release.mockImplementation(async (request) => {
+      const receipt = run.receipt(request);
+      if (request.expected.documentSlot !== 1) return receipt;
+      prior ??= receipt;
+      return prior;
+    });
+    const result = await stageStandardSigningPreviewSet(writer, run.options);
+    expect(result).toEqual({ success: false, code: "review_mismatch" });
+    expect(run.render).not.toHaveBeenCalled();
+  });
+
+  it("retires a complete preview at the exact review expiry", async () => {
+    const run = await setup();
+    const result = await stageStandardSigningPreviewSet(writer, run.options);
+    assert(result.success, result.success ? undefined : result.code);
+    const consume = vi.fn();
+    const clock = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(Date.parse("2099-01-01T00:00:00.000000Z"));
+    try {
+      expect(
+        await readStagedStandardSigningPreviewSet(result, run.options, consume),
+      ).toBe(false);
+      expect(consume).not.toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("discards a completed earlier slot when a later page pixel changes", async () => {
     const run = await setup();
     run.render.mockImplementation(async (request) => {
