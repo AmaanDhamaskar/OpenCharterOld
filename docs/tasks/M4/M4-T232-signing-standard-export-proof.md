@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T232-signing-standard-export-proof |
 | Base | milestone/M4 |
 | Depends on | T37, T40, T41, T46, T58, T62, T63, T81, T218, T219, T220, T223 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Run the real independent PDF and seal checks on the two marked standard slots used in the exit test.
+
+- in_progress — Verify encrypted standard exports from both T223 marked PDFs with T81 disposable CMS and independent PDFBox checks.

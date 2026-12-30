@@ -56,6 +56,60 @@ All results are frozen. Invalid input yields `invalid_review` or
 `invalid_history`. The helper returns only the stage and any eligible
 assignment IDs. Keep it inside the private signing boundary.
 
+## Authenticated journal progress
+
+Use `verifyRecipientJournalProgress` in the private service before using
+the stage for disclosure, signing or completion. Supply the same T79 review
+and independent stored row and commitment, a separately authenticated
+checkpoint, the full ordered T10 prefix and the independently authenticated
+T116 projection. The checkpoint has `companyId`, `envelopeId`, `count`
+and lowercase hex `head`. For an empty journal project the stored null
+head pair as count zero and the T06 genesis digest. Project each row as
+`{ event, digest }`, with the exact T06 v1 event fields and the stored
+lowercase hex event digest. Read rows from sequence one through the
+checkpoint count. The helper checks every stored digest and link with T06.
+Historical reviews and unrelated events stay in the prefix.
+
+Every `signed` event on the selected review must match exactly one T116
+pair, including its earlier `consented` event. Both events use the exact
+review commitment as source commitment, `recipient` as principal kind
+and the assignment ID as principal. The service authenticates the receipts
+and their evidence separately. The journal binds event references, and the
+authenticated signature receipt binds the precise consent receipt. The
+helper derives the T116 stage using the same checked review and receipt
+snapshot. For an unsigned signer it returns the latest selected-review
+consent event, if any, as a pending reference. The service still needs the
+exact authenticated receipt for that consent before using it. Pending
+consent leaves routing and signature progress as they were.
+
+The frozen result contains the checkpoint, review revision and commitment,
+mode, purpose, T116 stage, and at most one signature pair or pending consent
+reference per reviewed assignment. Each reference carries the sequence,
+evidence ID and T10 timestamp. Matched consent and signature references
+also carry the receipt ID. Sequence determines order even if the clock
+moves backward. All invalid inputs return the same
+`invalid_journal_progress` code. Keep the result and sources private.
+
+### Checkpoints at disclosure and completion
+
+T225 should authenticate the T79 review, T10 checkpoint and T116 receipts
+from the authorized service reads, then verify them together with this
+helper on the original locked open-notice transaction. Keep the same
+captured review and receipt inputs for T222 and T229. At T224 prepare and
+finish, bind the worker verdict to the exact locked checkpoint, review,
+operation, session and assignment. Recheck current authority and checkpoint
+after waits. Commit the disclosure audit on the original exchange before
+T225 releases the notice and its separate command proofs. The progress
+check and the disclosure receipt serve different purposes. Each later
+document, consent or signature command needs its own live authority checks
+and effect-specific committed receipt.
+
+At completion record the authenticated head and count in the completion
+certificate's protected evidence alongside the exact review and checked
+signature receipts. Later exports append to the live journal. To verify the
+certificate, independently authenticate the certificate checkpoint and read
+the prefix through its saved count, even after the live head advances.
+
 ## Checks for the integrating service
 
 Hold the company, envelope, exact review and assignment locks in the service
@@ -83,7 +137,8 @@ The service owns one-winner reconciliation for competing submissions and
 publication. Candidate confirmation and actual finalization use their own
 transactions and receipts.
 
-This helper adds no configuration, dependencies or licence changes.
+These helpers add no configuration or dependencies. The existing MIT-licensed
+Zod dependency and AGPL-3.0-or-later package licence apply.
 
 [Signing flow](signing.md#review-through-export) ·
 [Private service and lock order](signing-service.md#physical-transaction-profile) ·

@@ -1,0 +1,43 @@
+# M4-T237 Bind posted and pending grant origins to immutable signing reviews
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T237-signing-grant-commitment |
+| Base | milestone/M4 |
+| Depends on | T71, T77, T78, T79, T89, T236 |
+| Requirements | SIG-1, SIG-4, SIG-5, SIG-7, SIG-8 |
+| Security-sensitive | yes |
+
+## Goal
+
+Add the two strict grant profiles to the complete signing review commitment, preserving all existing version 1 bytes.
+
+## Scope
+
+Private T79 implementation, direct consumers as needed for strict typing, synthetic tests in packages/signing/src/ and docs/signing-review-commitment.md. No public exports, persistence, new dependencies, Equity changes, provider calls or activation.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Follow ADR 0060 and docs/signing-grants-handoff.md. Require the exact scoped link inventory and independent selected origin. Validate and encode the full version 2 posted or pending tuple with T236 source and party checks, T78 assignments and T71 original and rendition agreement. Require standard signing and null Governance approval revision. Reject mixed links, stale identity, version downgrade and missing or surplus records. Keep OCF IDs distinct from row UUIDs. Preserve the exact cutoff, authority, ledger revision and packet or native digest. Derive no eligibility from caller assertions.
+- [ ] Keep the v1 unlinked and Governance encodings byte-identical. Ensure grant support in the verifier cannot enable a consumer to treat a grant as an unlinked or Governance review. Fail closed where an operation lacks the corresponding linked authority checks. Compare with the independently selected T04 row and digest. Preserve T79 resource bounds, immutable snapshots and fixed failures.
+- [ ] Add independently assembled vectors for both links including serial and parallel signers. Test crossed tenants, changes to every bound input, missing or mixed links, mismatched packet or native provenance, wrong slots, fail-closed existing consumers, and unchanged v1 cases. Document the remaining live ledger, delivery and signer checks and separate human Equity approvals.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Encode ADR 0060 without enabling effects on the basis of a digest alone.

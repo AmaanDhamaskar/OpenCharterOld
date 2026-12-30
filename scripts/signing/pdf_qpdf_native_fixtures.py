@@ -5,8 +5,12 @@ from dataclasses import replace
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+import os
+from select import select
+import signal
 import subprocess
 import sys
+from time import monotonic
 
 from pdf_inspector_qualification import QualificationFailure, disable_network
 from pdf_qpdf_native_sandbox import client_command
@@ -226,18 +230,35 @@ def cpp_digest(digest):
 def admitted_input(control, node, work):
     script = Path(__file__).with_name("pdf-inspector-fixtures.mjs")
     limit = 64 * 1024  # The fixed controls each fit in a few KiB.
-    with (work / "admitted-frame").open("w+b") as output:
-        result = subprocess.run(
+    deadline = monotonic() + 20
+    failure = "Synthetic admitted frame generation failed."
+    try:
+        with subprocess.Popen(
             client_command([node, script, str(control)], limit), cwd=work,
             env={"PATH": "/usr/bin:/bin", "HOME": str(work), "LC_ALL": "C"},
-            stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.DEVNULL,
-            timeout=20, preexec_fn=disable_network,
-        )
-        output.seek(0)
-        frame = output.read(limit + 1)
-    if result.returncode or not 0 < len(frame) < limit:
-        raise QualificationFailure("Synthetic admitted frame generation failed.")
-    return frame
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            start_new_session=True, preexec_fn=disable_network,
+        ) as child:
+            data = bytearray()
+            try:
+                fd = child.stdout.fileno()
+                while len(data) < limit:
+                    left = deadline - monotonic()
+                    if left <= 0 or not select([fd], [], [], left)[0]:
+                        raise QualificationFailure(failure)
+                    chunk = os.read(fd, min(4096, limit - len(data)))
+                    if not chunk:
+                        break
+                    data.extend(chunk)
+                if not 0 < len(data) < limit or child.wait(timeout=max(0, deadline - monotonic())):
+                    raise QualificationFailure(failure)
+            finally:
+                if child.poll() is None:
+                    os.killpg(child.pid, signal.SIGKILL)
+                    child.wait()
+    except (OSError, subprocess.SubprocessError) as error:
+        raise QualificationFailure(failure) from error
+    return bytes(data)
 
 
 def stage_admitted_set(node, work):
