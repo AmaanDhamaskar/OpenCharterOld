@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #622 at 12a3503. Hosted run 52803796344 passed. Independent review assigned. Check one T194 through T113 exchange under commit uncertainty and the original generic failure.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #622. The joined wire test passes, but private resolution of each valid receipt lacks a direct positive assertion.
+
+- changes_requested — Fix 2 assigned at 12a3503. Test the resolver’s two successful historical outcomes directly while preserving the joined exchange and denial controls.
