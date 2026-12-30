@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T206-signing-session-lock |
 | Base | milestone/M4 |
 | Depends on | T36, T87, T88, T112, T120, T141, T189, T192, T197, T198 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Resolve both verified families and the exact source lifetime under current authority in 05700. Check with the T198 and T199 fixtures.
 
 - in_review — PR #606 at 8ff7b07. Hosted run 52701702601 passed. Independent review assigned. Verify current authority after lock waits and the independent lifetime of both guest families.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #606. T195 can invalidate the pending admission after successful verification. The T36 session has an independent lifetime.
