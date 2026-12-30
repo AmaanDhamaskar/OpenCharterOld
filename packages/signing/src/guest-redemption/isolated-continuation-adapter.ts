@@ -104,6 +104,7 @@ export function isolatedContinuationAdapter(
 ) {
   const work: Promise<unknown>[] = [];
   const trace: {
+    hintRead?: boolean;
     backendPid?: number;
     finished?: boolean;
     denied?: boolean;
@@ -125,8 +126,11 @@ export function isolatedContinuationAdapter(
 
   const adapter: ContinuationAdapter = {
     readState: () => ({ ...config, now: controls.now?.() ?? Date.now() }),
-    readInitialEntry: (selector, signal) =>
-      read(signal, (session) => readEntry(session, selector)),
+    async readInitialEntry(selector, signal) {
+      const hint = await read(signal, (session) => readEntry(session, selector));
+      trace.hintRead = true;
+      return hint;
+    },
     readCommittedIssuance: (selector, signal) =>
       read(signal, (session) => readIssuance(session, selector)),
     runTransition(use, signal) {

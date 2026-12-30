@@ -300,10 +300,12 @@ async function runFamily(options: Options, family: Family) {
 
   const expired = continuation(
     { now: () => initial.retained.expiresAt },
-    initial.retained.expiresAt + 1,
+    initial.retained.expiresAt + 90_000,
   );
   await unavailable(await expired.respond(1));
-  requireFixture(expired.trace.backendPid === undefined);
+  requireFixture(
+    expired.trace.hintRead && expired.trace.backendPid === undefined,
+  );
 
   const rolledBack = continuation({
     beforeCommit() {
