@@ -201,11 +201,17 @@ async function qualify(fixtures, profile) {
 
 try {
   const [profile] = process.argv.slice(2);
-  assert(process.argv.length === 3 && /^[0-9a-f]{64}$/.test(profile));
-  await qualify(objects.map(fixturePdf), profile);
-  process.stdout.write(
-    "Poppler ordered facts passed independent draw replay.\n",
-  );
+  const fixtures = objects.map(fixturePdf);
+  assert(process.argv.length === 3);
+  if (profile === "--fixtures") {
+    process.stdout.write(Buffer.concat(fixtures));
+  } else {
+    assert(/^[0-9a-f]{64}$/.test(profile));
+    await qualify(fixtures, profile);
+    process.stdout.write(
+      "Poppler ordered facts passed independent draw replay.\n",
+    );
+  }
 } catch {
   process.stderr.write("Poppler synthetic facts verification failed.\n");
   process.exitCode = 1;

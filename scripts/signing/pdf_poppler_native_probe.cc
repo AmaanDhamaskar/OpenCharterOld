@@ -21,7 +21,6 @@
 #include <type_traits>
 #include <unistd.h>
 
-#include <gnutls/crypto.h>
 #include <poppler/Error.h>
 #include <poppler/Gfx.h>
 #include <poppler/GfxState.h>
@@ -405,7 +404,8 @@ int main(int argc, char **argv)
 {
     require(argc == 2, "Poppler qualification role rejected.\n");
     const std::string_view role(argv[1]);
-    if (role == "facts" || role == "facts-descriptor-deny" || role == "facts-cancel") {
+    if (role == "facts" || role == "facts-descriptor-deny" || role == "facts-source-deny"
+        || role == "facts-cancel" || role == "facts-publish-cancel" || role == "facts-written-cancel") {
         factsPlanning = true;
     } else if (role == "clip") {
         qualificationMode = Mode::Clip;

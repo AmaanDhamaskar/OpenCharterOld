@@ -162,18 +162,27 @@ boxes, a partially out-of-media crop, and fractional padding. The order of
 the page tree differs from the order of the objects. The original
 generation-one T187 PDF remains a separate plan and draw control.
 
-The bridge first admits the complete ordered set through T61 and holds the
-original job and review while the native sandbox runs. The launcher checks
-the admitted copies' sizes, SHA-256 digests and order against independent
-constants. It stages the exact bytes and a private descriptor in
-the read-only sandbox image. The descriptor contains the 32-byte profile
-digest followed by one 39-byte record per slot with its ordinal, length,
-digest and expected page count. The launcher derives that architecture-specific
-profile from the measured probe, native build identity, closure and source
-identity where applicable. The probe reads each bounded slot into immutable
-memory, hashes the bytes through GnuTLS in the pinned closure, and gives
-those same bytes to Poppler. Warnings, xref recovery, incomplete traversal,
-budget overruns and cancellation deny the entire set.
+Before the native build, the launcher checks the generated PDFs against the
+independent size, SHA-256 and order pins. It compiles those exact synthetic
+bytes and their pinned digests into the probe. The bridge later admits the
+complete ordered set through T61 and holds the original job and review while
+the native sandbox runs. The launcher checks the admitted copies against the
+same pins and stages them with a private descriptor in the read-only image.
+The descriptor contains the 32-byte profile digest followed by one 39-byte
+record per slot with its ordinal, length, digest and expected page count.
+The probe compares each staged PDF byte for byte against its compiled
+fixture and checks the descriptor digest before giving the same immutable
+buffer to Poppler. Warnings, xref recovery, incomplete traversal, budget
+overruns and cancellation deny the entire set.
+
+The pinned Debian build measures each resolved ELF before exporting it and
+records the digest under its runtime SONAME in the architecture-specific
+manifest. The launcher checks the manifest against the exact closure and
+the per-architecture loader and core pins. It verifies and archives the same
+bytes for each ELF, and derives the profile from that manifest, the measured
+probe, native build identity, closure and source identity where applicable.
+The runtime mismatch control changes one byte under the original loader name
+and requires denial against the same manifest before import.
 
 At 144 DPI the actual slice dispatch supplies the selected boxes, rotation,
 page reference and slice. Gfx supplies the live draw window, transform and
@@ -182,8 +191,13 @@ callback for padded windows and applies Splash's allocation rounding to the
 live dimensions. The only output from a successful native plan is one complete
 provisional T114 v1 frame, with raw binary64 words and bounded counts. The
 probe denies any bitmap constructor and returns before page contents. A
-changed descriptor in the second slot and cancellation after the first slot
-both produce fixed denials with zero bitmap allocations.
+changed descriptor, a same-length changed source in the second slot and
+cancellation after the first slot produce fixed denials with zero bitmap
+allocations. Once publication starts, SIGTERM exits with a failure status.
+The controls raise SIGTERM after the first write and after the last write.
+The launcher checks that both partial and complete output from those
+processes have a failing exit status. It passes only the zero-exit frame
+to the bridge.
 
 The workflow uses the existing pinned Node and pnpm with the frozen signing
 fixture install. The launcher takes the Node location in
@@ -259,13 +273,11 @@ for the exact build inputs, including generated or incorporated material.
 [Boost Software License](https://www.boost.org/LICENSE_1_0.txt)
 
 The utility retains the packaged core's codec, Fontconfig, FreeType, Little
-CMS, curl/GnuTLS, GpgME and NSS/NSPR SONAME profile. The facts role uses the
-already-loaded LGPL GnuTLS library for SHA-256. The native build verifies and
-extracts the matching development archive from the signed Debian indices for
-its declared function signature. Its archive digest is included in the probe
-inventory. Preserve its notices and exact corresponding source along with the
-GnuTLS runtime. Preserve the package
-notices for those components and their loaded closure. This includes
+CMS, curl/GnuTLS, GpgME and NSS/NSPR SONAME profile. The build uses the
+existing GNU Coreutils and Python SHA-256 implementations to verify the
+fixture and runtime inputs. Preserve the package notices and applicable
+corresponding source for those components and their loaded closure, including
+the existing LGPL GnuTLS runtime. This includes
 compression and image library grants, font and Unicode text processing
 notices, and the MIT, ISC, BSD, GPL, LGPL and MPL file-level terms in the
 supporting TLS, authentication and system libraries. The build retains a

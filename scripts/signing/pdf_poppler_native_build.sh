@@ -90,7 +90,7 @@ grep -Eq ' T _ZN6Splash9setMatrixEPd@@POPPLER_147$' /tmp/poppler-symbols
 phase=compile
 mkdir -p /out/runtime
 g++ -std=c++20 -O2 -fno-fast-math -ffp-contract=off -frounding-math -fPIE -pie \
-  -Wall -Wextra -Werror "${includes[@]}" -isystem /gnutls-header/usr/include \
+  -Wall -Wextra -Werror "${includes[@]}" \
   "-DPROBE_LOADER=\"$loader\"" "-DREAL_BITMAP_CTOR=\"$constructor\"" \
   "-Wl,--dynamic-linker=/runtime/$loader" -Wl,-z,now -Wl,--export-dynamic \
   "$probe_source" "${link[@]}" -o /out/probe 2>/tmp/poppler-compiler.log || {
@@ -127,7 +127,7 @@ head -n1 /tmp/poppler-version | grep -Fxq 'pdftoppm version 25.03.0'
 
 # Bind every native dependency copy to its installed package and exact bytes.
 record_library() {
-  local soname=$1 source=$2 resolved owner
+  local soname=$1 source=$2 resolved owner measured
   [[ "$soname" =~ ^[A-Za-z0-9_.+-]+$ && "$source" == /* && -f "$source" && ! -e "/out/runtime/$soname" ]]
   resolved=$(realpath "$source")
   if [[ "$soname" == libpoppler.so.147 && "$library" != "$packaged" ]]; then
@@ -141,6 +141,8 @@ record_library() {
     [[ "$owner" == *": /"* && "$owner" != *$'\n'* && "$owner" != *,* ]]
     dpkg-query -W -f='${binary:Package} ${Version} ${source:Package} ${source:Version}\n' "${owner%%: *}" >> /tmp/poppler-inventory
   fi
+  measured=$(sha256sum < "$resolved")
+  printf '%s %s\n' "${measured%% *}" "$soname" >> /tmp/poppler-runtime-digests
   install -m0444 "$resolved" "/out/runtime/$soname"
   printf '/runtime/%s\n' "$soname" >> /out/closure
 }
@@ -164,7 +166,11 @@ cmp -s "/usr/lib/$triplet/libstdc++.so.6" /out/runtime/libstdc++.so.6
 phase=inventory
 cd /out
 {
+  printf '%s\n' "$architecture"
+  sort -k2 /tmp/poppler-runtime-digests
+} > /out/runtime-digests
+{
   printf 'Debian Poppler %s %s; GNU C++ %s.\n' "$version" "$architecture" "$(g++ -dumpfullversion)"
   sha256sum runtime/libpoppler.so.147 "runtime/$loader" /usr/bin/pdftoppm "$compiler"
-  { cat /gnutls-header/identity; sort /tmp/poppler-inventory; sha256sum runtime/*; } | sha256sum
+  { sort /tmp/poppler-inventory; cat runtime-digests; } | sha256sum
 } > /out/identity

@@ -20,11 +20,30 @@ using Digest = std::array<unsigned char, digestBytes>;
 using Job = std::array<unsigned char, digestBytes + sources.size() * documentBytes>;
 using DocumentDescriptor = std::span<const unsigned char, documentBytes>;
 
+struct Fixture {
+    std::span<const unsigned char> bytes;
+    Digest digest;
+};
+
+#include "pdf_poppler_native_fixture_bytes.hh"
+static_assert(fixtures.size() == sources.size());
+
 constexpr char invalidJob[] = "Poppler facts job rejected.\n";
 constexpr char invalidSource[] = "Poppler facts source rejected.\n";
 constexpr char invalidPlan[] = "Poppler facts planning disagreed.\n";
 
+constexpr int cancelledStatus = 26;
 volatile std::sig_atomic_t cancelled = 0;
+volatile std::sig_atomic_t publishing = 0;
+
+void cancel(int)
+{
+    if (publishing) {
+        // Once publication starts, a flag check would race with successful exit.
+        _Exit(cancelledStatus);
+    }
+    cancelled = 1;
+}
 
 bool abortPlan(void *)
 {
@@ -35,7 +54,7 @@ void requireActive()
 {
     require(factsPlanning && rgbBitmaps == 0 && !initialMask, invalidPlan);
     if (abortPlan(nullptr)) {
-        result("Poppler facts cancelled with zero bitmap allocations.\n", 26);
+        result("Poppler facts cancelled with zero bitmap allocations.\n", cancelledStatus);
     }
 }
 
@@ -53,20 +72,6 @@ unsigned readInteger(std::span<const unsigned char> bytes)
         value = (value << 8) | byte;
     }
     return value;
-}
-
-Digest digest(const std::string &source)
-{
-    // The T201 closure already resolves and pins this GnuTLS dependency.
-    // RTLD_NOLOAD prevents the probe from adding a library to that closure.
-    void *library = dlopen("/runtime/libgnutls.so.30", RTLD_NOW | RTLD_NOLOAD);
-    require(library != nullptr, invalidSource);
-    using Hash = decltype(&gnutls_hash_fast);
-    auto hash = reinterpret_cast<Hash>(dlsym(library, "gnutls_hash_fast"));
-    Digest bytes{};
-    require(hash && hash(GNUTLS_DIG_SHA256, source.data(), source.size(), bytes.data()) == 0
-            && dlclose(library) == 0, invalidSource);
-    return bytes;
 }
 
 class Frame {
@@ -100,11 +105,21 @@ public:
         }
     }
 
-    [[noreturn]] void finish(std::size_t pageCount) const
+    [[noreturn]] void finish(std::size_t pageCount, std::string_view role) const
     {
-        requireActive();
         require(used == setBytes + sources.size() * documentBytes + pageCount * pageBytes, invalidPlan);
-        require(std::fwrite(bytes.data(), 1, used, stdout) == used && std::fflush(stdout) == 0, invalidPlan);
+        publishing = 1;
+        requireActive();
+        const auto split = used / 2;
+        require(write(STDOUT_FILENO, bytes.data(), split) == static_cast<ssize_t>(split), invalidPlan);
+        if (role == "facts-publish-cancel") {
+            require(std::raise(SIGTERM) == 0, invalidJob);
+        }
+        const auto rest = used - split;
+        require(write(STDOUT_FILENO, bytes.data() + split, rest) == static_cast<ssize_t>(rest), invalidPlan);
+        if (role == "facts-written-cancel") {
+            require(std::raise(SIGTERM) == 0, invalidJob);
+        }
         _Exit(0);
     }
 
@@ -263,7 +278,9 @@ void observe(Page &page, ObservePage &output)
 
 [[noreturn]] void qualify(std::string_view role)
 {
-    require(std::signal(SIGTERM, [](int) { cancelled = 1; }) != SIG_ERR, invalidJob);
+    struct sigaction action {};
+    action.sa_handler = cancel;
+    require(sigemptyset(&action.sa_mask) == 0 && sigaction(SIGTERM, &action, nullptr) == 0, invalidJob);
     Job job{};
     readExact(role == "facts-descriptor-deny" ? "/facts-changed-job" : "/facts-job", job);
     Frame frame;
@@ -286,13 +303,19 @@ void observe(Page &page, ObservePage &output)
                 && expectedPages > 0 && expectedPages <= maxDocumentPages && expectedPages <= maxSetPages - totalPages, invalidJob);
         totalBytes += length;
 
+        const auto &fixture = fixtures[slot];
         const std::string source = [&] {
             std::string bytes(length, '\0');
-            readExact(sources[slot], {reinterpret_cast<unsigned char *>(bytes.data()), bytes.size()});
+            const char *path = role == "facts-source-deny" && slot == 1 ? "/facts-changed-source" : sources[slot];
+            readExact(path, {reinterpret_cast<unsigned char *>(bytes.data()), bytes.size()});
             return bytes;
         }();
-        const auto measured = digest(source);
-        if (!std::ranges::equal(measured, descriptor.subspan<5, digestBytes>())) {
+        const std::span observed(reinterpret_cast<const unsigned char *>(source.data()), source.size());
+        if (!std::ranges::equal(observed, fixture.bytes)) {
+            requireActive();
+            result("Poppler facts source denied with zero bitmap allocations.\n", 27);
+        }
+        if (!std::ranges::equal(fixture.digest, descriptor.subspan<5, digestBytes>())) {
             requireActive();
             result("Poppler facts descriptor denied with zero bitmap allocations.\n", 25);
         }
@@ -301,7 +324,7 @@ void observe(Page &page, ObservePage &output)
         require(doc.isOk() && doc.getNumPages() == expectedPages, invalidPlan);
         frame.integer(slot, 1);
         frame.integer(source.size(), 4);
-        frame.append(measured);
+        frame.append(fixture.digest);
         frame.integer(doc.getNumPages(), 2);
 
         unsigned pixels = 0;
@@ -317,6 +340,6 @@ void observe(Page &page, ObservePage &output)
         totalPages += expectedPages;
         totalPixels += pixels;
     }
-    frame.finish(totalPages);
+    frame.finish(totalPages, role);
 }
 } // namespace facts
