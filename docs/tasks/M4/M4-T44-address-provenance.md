@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T44-address-provenance |
 | Base | milestone/M4 |
 | Depends on | T15, T43, T109 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Choose signing evidence independently from optional viewer tracking.
 
 - todo — Bind evidence to the first trusted ingress under T109 and preserve T43 unavailability.
+
+- in_progress — Implement the T109 address provenance contract and exercise protected metadata round trips for signing evidence.
