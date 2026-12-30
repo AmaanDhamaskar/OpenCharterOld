@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T210-signing-poppler-allocation |
 | Base | milestone/M4 |
 | Depends on | T74, T114, T187, T201, T209 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Require explicit bitmap storage success before use. Preserve T209 profile checks and qualify the modified build separately.
 
 - in_review — PR #600 at 064f3af. Hosted run 52678445317 passed. Independent review assigned. Check the pinned modified build, explicit storage results and 16 failure controls alongside both existing profiles.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #600. The existing failure tests do not observe internal pixel clearing or independently exercise stride and dimension checks.
