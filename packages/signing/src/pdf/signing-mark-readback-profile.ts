@@ -22,7 +22,8 @@ type Handoff = Extract<
   { success: true }
 >;
 type Drawing = NonNullable<ReturnType<Handoff["read"]>>["documents"][number];
-type Mark = Drawing["pages"][number]["masks"][number];
+type Stencils = NonNullable<ReturnType<Handoff["readForReadback"]>>["stencils"];
+type Mark = Stencils[number];
 type Background = NonNullable<
   ReturnType<typeof readSigningFieldBackgrounds>
 >[number];
@@ -307,11 +308,13 @@ export async function checkMarkedPdfProfile(
   {
     document,
     drawing,
+    stencils,
     background,
     blankSeal = false,
   }: Readonly<{
     document: Document;
     drawing: Drawing;
+    stencils: Stencils;
     background: Background;
     blankSeal?: boolean;
   }>,
@@ -344,18 +347,36 @@ export async function checkMarkedPdfProfile(
     invalid();
   }
 
+  const marksByPage = new Map<number, Mark[]>();
+  for (const mark of stencils) {
+    if (mark.documentIndex !== drawing.documentSlot - 1) continue;
+    if (
+      mark.documentId !== document.documentId ||
+      mark.documentVersionId !== document.documentVersionId ||
+      mark.page < 1 ||
+      mark.page > pages.length
+    ) {
+      invalid();
+    }
+    const marks = marksByPage.get(mark.page) ?? [];
+    marks.push(mark);
+    marksByPage.set(mark.page, marks);
+  }
+
   let next = 3;
   const backgrounds = [];
   for (const [index, page] of pages.entries()) {
     requireCurrent();
     const measured = document.pages[index];
     const expected = drawing.pages[index];
+    const marks = marksByPage.get(index + 1) ?? [];
     const box = [0, 0, measured.widthMillionths, measured.heightMillionths];
     const { media, crop } = page.boxesInMillionths;
     if (
       page.objectNumber !== next ||
       expected.pageNumber !== index + 1 ||
       expected.pageObjectNumber !== measured.objectNumber ||
+      expected.masks.length !== marks.length ||
       page.rotation !== 0 ||
       box.some(
         (coordinate, i) => coordinate !== media[i] || coordinate !== crop[i],
@@ -384,9 +405,7 @@ export async function checkMarkedPdfProfile(
       }
     }
     const resources = fields(pageValues("Resources"), ["XObject"]);
-    const names = expected.masks.map(
-      ({ reviewedOrdinal }) => `M${reviewedOrdinal}`,
-    );
+    const names = marks.map(({ reviewedOrdinal }) => `M${reviewedOrdinal}`);
     const images = fields(resources("XObject"), ["Bg", ...names], true);
     reference(images("Bg"), next);
     const image = readImage(layout, next++, measured);
@@ -395,18 +414,27 @@ export async function checkMarkedPdfProfile(
     backgrounds.push({ image, backgroundDrawing });
 
     const contents = pageValues("Contents");
-    if (expected.masks.length === 0) {
+    if (marks.length === 0) {
       reference(contents, backgroundNumber);
       continue;
     }
-    for (const [index, mark] of expected.masks.entries()) {
+    for (const [index, mark] of marks.entries()) {
+      const mask = expected.masks[index];
+      if (
+        mark.pageObjectNumber !== measured.objectNumber ||
+        mark.reviewedOrdinal !== mask.reviewedOrdinal ||
+        mark.fieldId !== mask.fieldId ||
+        mark.bytes !== mask.bytes
+      ) {
+        invalid();
+      }
       reference(images(names[index]), next);
       requireMask(reader, layout, next++, mark);
     }
     if (contents?.kind !== "array" || contents.items.length !== 2) invalid();
     reference(contents.items[0], backgroundNumber);
     reference(contents.items[1], next);
-    requireDrawing(reader, streamAt(layout, next++, []).stream, expected.masks);
+    requireDrawing(reader, streamAt(layout, next++, []).stream, marks);
   }
 
   if (blankSeal) {

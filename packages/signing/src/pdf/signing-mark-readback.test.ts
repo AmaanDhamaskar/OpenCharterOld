@@ -324,8 +324,8 @@ describe("independent closed PDF fixture", () => {
     assert(job.success);
     const handoff = await job.build({ clearance: source.clearance });
     assert(handoff.success);
-    const projection = handoff.read();
-    assert(projection);
+    const evidence = handoff.readForReadback();
+    assert(evidence);
     const document = source.normalized.documents[0];
     const background = readSigningFieldBackgrounds(
       source.normalized,
@@ -334,7 +334,12 @@ describe("independent closed PDF fixture", () => {
       "normalized-or-sealed",
     )?.[0];
     assert(background);
-    fixture = { document, drawing: projection.documents[0], background };
+    fixture = {
+      document,
+      drawing: evidence.drawing.documents[0],
+      stencils: evidence.stencils,
+      background,
+    };
     const bytes = async (blob: Blob) =>
       Buffer.from(await blob.arrayBuffer()).toString("latin1");
     objects = [
@@ -399,7 +404,7 @@ describe("independent closed PDF fixture", () => {
     expect(await check(pdf, true)).toBe(true);
     await expect(check(pdf)).rejects.toThrow("verification_failed");
     await expect(
-      check(pdf.replace("(OpenCharterSeal)", "(Other)"), true),
+      check(pdf.replace("(OpenCharterSeal)", "(OpenCharterTest)"), true),
     ).rejects.toThrow("verification_failed");
     await expect(check(provisional, true)).rejects.toThrow(
       "verification_failed",

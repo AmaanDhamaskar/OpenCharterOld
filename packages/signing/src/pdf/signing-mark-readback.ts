@@ -296,11 +296,13 @@ export async function verifyOwnedSigningMarkPreview(
     }
 
     requireCurrent();
-    const slot = staged
-      .read()
-      ?.documents.find((entry) => entry.documentSlot === documentSlot);
+    const evidence = staged.readForReadback();
+    const slot = evidence?.drawing.documents.find(
+      (entry) => entry.documentSlot === documentSlot,
+    );
     requireCurrent();
     if (
+      !evidence ||
       slot?.documentId !== documentId ||
       slot.documentVersionId !== documentVersionId
     ) {
@@ -319,7 +321,7 @@ export async function verifyOwnedSigningMarkPreview(
     inputBytes = undefined;
     await checkMarkedPdfProfile(
       reader,
-      { document, drawing: slot, background },
+      { document, drawing: slot, stencils: evidence.stencils, background },
       requireActive,
     );
     clearBytes();

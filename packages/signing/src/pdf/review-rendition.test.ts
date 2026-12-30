@@ -545,11 +545,12 @@ describe.each([
         renderer,
       ),
     ).toEqual({ success: true });
-    expect(seen).toEqual([
+    const expectedPages = [
       [1, 1],
       [2, 1],
       [2, 2],
-    ]);
+    ];
+    expect(seen).toEqual(expectedPages);
 
     if (purpose === "signing") {
       const { companyId, envelopeId, reviewRevisionId } = white.context;
@@ -712,6 +713,10 @@ describe.each([
       );
       expect(pair.binding.signal).toBe(readbackOwner.signal);
       expect(readCheckedSigningMarkPreview(readback)).toBeUndefined();
+      expect(seen.slice(expectedPages.length)).toEqual([
+        ...expectedPages,
+        ...expectedPages,
+      ]);
       previewOwner.revoke();
       expect(readbackOwner.signal.aborted).toBe(true);
 
@@ -728,7 +733,7 @@ describe.each([
           renderer,
         ),
       ).toEqual({ success: false, code: "background_not_white" });
-      expect(seen).toHaveLength(3);
+      expect(seen).toHaveLength(3 * expectedPages.length);
     }
     restoreAbortSlot();
     expect(abortReads).toBe(0);

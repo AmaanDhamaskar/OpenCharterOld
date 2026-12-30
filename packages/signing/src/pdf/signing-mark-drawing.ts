@@ -255,10 +255,6 @@ function createDrawing(
           fields.map((field) =>
             Object.freeze({
               reviewedOrdinal: field.reviewedOrdinal,
-              width: field.width,
-              height: field.height,
-              pdfClip: field.pdfClip,
-              pdfMatrix: field.pdfMatrix,
               fieldId: field.fieldId,
               name: maskName(field),
               dictionary: maskDictionary(field, maskByteLength(field.bytes)),
@@ -503,6 +499,14 @@ function bindDrawingJob(
     return undefined;
   }
 
+  function readForReadback() {
+    const candidate = read();
+    if (candidate) {
+      return Object.freeze({ drawing: candidate, stencils: staged });
+    }
+    return undefined;
+  }
+
   async function build(options: DrawingOptions = {}, usage?: CheckUsage) {
     if (started) return failure("processing_unavailable");
     started = true;
@@ -557,6 +561,7 @@ function bindDrawingJob(
       return Object.freeze({
         success: true as const,
         read,
+        readForReadback,
         clear: clearDrawing,
       });
     } catch {
