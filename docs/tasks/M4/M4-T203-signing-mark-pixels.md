@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #598 at 3fa6bd4. Hosted run 52665430638 passed. Independent review assigned. Check every RGBA channel, live runtime binding, cancellation and remaining allowances.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #598. The RGBA buffers and their provenance can come from separate observation snapshots.
+
+- changes_requested — Fix 1 assigned at 3fa6bd4. Use a single descriptor snapshot for checking, ownership transfer and cleanup. Add denial and cleanup coverage for inconsistent observations.
