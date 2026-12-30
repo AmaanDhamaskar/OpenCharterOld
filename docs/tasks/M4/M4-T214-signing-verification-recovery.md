@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T214-signing-verification-recovery |
 | Base | milestone/M4 |
 | Depends on | T88, T112, T113, T123, T190, T194, T198, T199, T213 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #622 at c4994b1. Hosted run 52813314630 passed. Independent review assigned. Recheck direct private resolution of both valid outcomes, joined transaction and denial paths.
 
 - in_review — APPROVE. Round 3 on PR #622. Round 3 approved. Both exact historical outcomes resolve privately after a single original effect. The browser remains signed out of the attempted session.
+
+- done — PR #622 squash-merged at eea0090. Round 3 approved. Both exact historical outcomes resolve privately after a single original effect. The browser remains signed out of the attempted session.
