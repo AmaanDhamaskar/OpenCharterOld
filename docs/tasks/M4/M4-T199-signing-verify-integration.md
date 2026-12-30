@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Exercise the actual T194 worker and T198 transaction against the T177 harness. Include shorter retry expiry, committed projections and event-chain checks.
 
 - in_review — PR #603 at 2692c6f. Hosted run 52692898579 passed. Independent review assigned. Check the synthetic PostgreSQL worker exchange, T212 deadline and exact T10 evidence.
+
+- in_review — APPROVE. Round 1 on PR #603. Round 1 approved. Verified both families, earlier retry deadline and T10 chain against committed state. T88 and T113 qualification still required.
