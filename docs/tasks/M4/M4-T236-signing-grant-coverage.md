@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T236-signing-grant-coverage |
 | Base | milestone/M4 |
 | Depends on | T16, T22, T78, T79, T89 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Enforce each authoritative party's own signature coverage before encoding a grant review.
+
+- in_progress — Resolve the complete grant signatory set and require each necessary signature on the exact instrument version under ADR 0060.
