@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at f6a1e61. Require actual dispatch and Gfx checks before startup allocation, with a zero-allocation denial control. Exercise normal deadline checkpoints after page one and update the profile guide.
 
 - in_review — PR #607 at 69f5e7d. Hosted run 52726839123 passed. Independent review assigned. Recheck zero allocations on dispatch or Gfx rejection and expiry after the first page.
+
+- in_review — APPROVE. Round 2 on PR #607. Round 2 approved. Both native architectures passed live draw and preallocation controls on synthetic fixtures. T82 still blocks release.
