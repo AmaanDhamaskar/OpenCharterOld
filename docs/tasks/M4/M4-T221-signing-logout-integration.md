@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T221-signing-logout-integration |
 | Base | milestone/M4 |
 | Depends on | T166, T177, T185, T192, T199, T205, T207, T208, T215, T216 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #626 at 8b58586. Hosted run 52824983862 passed. Independent review assigned. Check the committed logout across all three stages for signers and viewers with independent same-company sessions.
 
 - in_review — APPROVE. Round 1 on PR #626. Round 1 approved. Confirmed independent same-company session access after scoped revocation for both guest families on disposable PostgreSQL and intercepted browser exit on reply loss.
+
+- done — PR #626 squash-merged at 4ec55e2. Round 1 approved. Confirmed independent same-company session access after scoped revocation for both guest families on disposable PostgreSQL and intercepted browser exit on reply loss.
