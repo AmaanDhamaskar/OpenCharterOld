@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T211-signing-poppler-draw |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T76, T94, T114, T127, T128, T186, T187, T200, T209, T210, T217 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #607. The startup bitmap precedes the live dispatch checks and the late expiry test does not exercise a normal checkpoint.
 
 - changes_requested — Fix 1 assigned at f6a1e61. Require actual dispatch and Gfx checks before startup allocation, with a zero-allocation denial control. Exercise normal deadline checkpoints after page one and update the profile guide.
+
+- in_review — PR #607 at 69f5e7d. Hosted run 52726839123 passed. Independent review assigned. Recheck zero allocations on dispatch or Gfx rejection and expiry after the first page.
