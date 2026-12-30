@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Verify encrypted standard exports from both T223 marked PDFs with T81 disposable CMS and independent PDFBox checks.
 
 - in_review — PR #630 at 72222b0. Hosted run 52838988411 passed. Independent review assigned. Verify disposable two-director T223 standard exports with T37 CMS and T62 PDFBox checks.
+
+- in_review — APPROVE. Round 1 on PR #630. Round 1 approved. Both synthetic T223 marked exports passed real T37 CMS, encrypted reopen and independent PDFBox checks on both native targets. Production issuance remains gated.
