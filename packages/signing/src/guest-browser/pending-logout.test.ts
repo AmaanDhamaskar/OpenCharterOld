@@ -158,6 +158,13 @@ function fixture(
     bindingCookie = start.cookie,
     path = "logout",
     allowedOrigin = origin,
+  }: {
+    target?: Stage;
+    proof?: string;
+    tab?: string;
+    bindingCookie?: string;
+    path?: string;
+    allowedOrigin?: string;
   } = {}) {
     const challengeId = target === "redeem" ? null : challenge.challengeId;
     const body = Buffer.from(JSON.stringify({ flowId, challengeId }));
