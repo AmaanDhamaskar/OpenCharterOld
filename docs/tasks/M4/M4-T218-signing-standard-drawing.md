@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T218-signing-standard-drawing |
 | Base | milestone/M4 |
 | Depends on | T17, T79, T86, T116, T134, T145, T150, T188, T193 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #605. Require exact authenticated field records and affirmative writer sizing before standard candidate mask allocation.
 
 - changes_requested — Fix 1 assigned at 2aea6d7. Check each immutable draft against independently authenticated receipt evidence. Require affirmative preflight and cover omission, denial and same-scope value changes. Clarify history order.
+
+- in_review — PR #605 at 293c5df. Hosted run 52703516817 passed. Independent review assigned. Check the authenticated field values and affirmative writer preflight.
