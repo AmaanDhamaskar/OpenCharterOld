@@ -219,7 +219,10 @@ describe("private signed field preview readback", () => {
     const source = await drawingFixture();
     const preview = await write(source);
     const { binding, owner } = await fresh(source);
-    const entered = Promise.withResolvers<AbortSignal>();
+    let announce!: (signal: AbortSignal) => void;
+    const entered = new Promise<AbortSignal>((resolve) => {
+      announce = resolve;
+    });
     const aborted = vi.fn();
     const pending = checkSigningMarkPreview(preview, binding, {
       budget,
@@ -235,12 +238,12 @@ describe("private signed field preview readback", () => {
               },
               { once: true },
             );
-            entered.resolve(signal);
+            announce(signal);
           });
         },
       },
     });
-    const privateSignal = await entered.promise;
+    const privateSignal = await entered;
     expect(privateSignal).not.toBe(owner.signal);
     source.cancellation.revoke();
     expect(await pending).toEqual({
