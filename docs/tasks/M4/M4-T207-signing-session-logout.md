@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T207-signing-session-logout |
 | Base | milestone/M4 |
 | Depends on | T36, T87, T88, T113, T120, T174, T189, T192, T195, T197, T198, T206 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #609 at e529bf6. Hosted run 52720961298 passed. Independent review assigned. Check the exact session and transaction, rollback, races and historical retirement.
 
 - in_review — APPROVE. Round 1 on PR #609. Round 1 approved. Private 05710 logout preserves independent flows. Add a same-company second session to the worker integration suite.
+
+- done — PR #609 squash-merged at 32564d6. Round 1 approved. Private 05710 logout preserves independent flows. Add a same-company second session to the worker integration suite.
