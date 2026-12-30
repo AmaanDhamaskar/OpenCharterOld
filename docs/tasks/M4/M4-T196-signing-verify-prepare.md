@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T196-signing-verify-prepare |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T112, T163, T183, T184, T194, T195 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Prepare after separate admission and retain the locks through comparison.
 
 - in_progress — Migration 05670. Use the T195 committed slot and lock the exact T42 budget for one T194 comparison. Reject bare commit.
+
+- in_review — PR #593 at 0b6a104. Hosted run 52640476237 passed. Independent review assigned. Check the locked T194 projection, T42 wait and deferred guard. T199 tests synthetic integration. Restricted roles still require separate qualification.
