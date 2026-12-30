@@ -551,7 +551,7 @@ export async function runIsolatedLogout(options: Options) {
     );
     if (location) process.stderr.write(location.join(" ") + "\n");
     if (state) process.stderr.write("Guest logout SQLSTATE " + state + "\n");
-    throw new Error("Isolated guest logout failed.");
+    throw new Error("Isolated guest logout failed.", { cause: error });
   }
   process.stdout.write(
     "Guest logout proved committed start, rotated code and verified revocation for both families. " +

@@ -10,7 +10,6 @@ import {
 import { transaction } from "../guest-redemption/contracts.ts";
 import type { LogoutAdapter } from "./logout-contracts.ts";
 
-type RunPending = PendingLogoutAdapter["runLocked"];
 type RunVerified = LogoutAdapter["runLocked"];
 type Guard = Parameters<RunVerified>[2];
 
