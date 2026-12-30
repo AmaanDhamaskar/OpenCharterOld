@@ -54,6 +54,14 @@ describe("guest shell responses", () => {
     expect(scriptAllowed).toBe(true);
     expect(html.includes("<title>Guest access</title>")).toBe(true);
     expect(html.includes('type="button" disabled')).toBe(true);
+    expect(
+      html.includes('<button id="exit-action" type="button" hidden disabled>'),
+    ).toBe(true);
+    expect(
+      html.includes(
+        'id="status" role="status" aria-atomic="true" tabindex="-1"',
+      ),
+    ).toBe(true);
     expect(verifier.verify({ family, proof, now: now + 299_999 })).toBe(true);
     expect(verifier.verify({ family, proof, now: now + 300_000 })).toBe(false);
     const otherFamily = family === "signer" ? "viewer" : "signer";

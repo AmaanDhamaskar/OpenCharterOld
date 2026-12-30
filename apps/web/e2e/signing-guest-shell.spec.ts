@@ -33,6 +33,7 @@ test.afterAll(() => {
 const interrupted = "The reply was interrupted. You can continue this request.";
 const accepted = "Verification request accepted.";
 const checked = "Code verified.";
+const exited = "You exited guest access in this tab.";
 const checking = "Checking your code…";
 const retryCode = "Check the code from your message and try again.";
 const invalidCode = "Enter exactly eight digits.";
@@ -117,8 +118,22 @@ test.beforeEach(async ({ page }) => {
         if (target === "/signing/guest/verify") {
           fields.verificationAborted = "yes";
         }
+        if (target === "/signing/guest/logout") {
+          fields.logoutAborted = "yes";
+        }
       });
-      return send(target, options);
+      const work = send(target, options);
+      if (target === "/signing/guest/logout") {
+        void work.then(
+          (response) => {
+            fields.logoutResult = String(response.status);
+          },
+          () => {
+            fields.logoutResult = "lost";
+          },
+        );
+      }
+      return work;
     };
   });
 });
@@ -212,11 +227,40 @@ async function expectCodeCleared(page: Page) {
   ).toBe(true);
 }
 
-async function requestVerificationCode(page: Page, invitation: string) {
-  await openLanding(page, "/s", invitation);
+async function requestVerificationCode(
+  page: Page,
+  invitation: string,
+  path = "/s",
+) {
+  await openLanding(page, path, invitation);
   await arm(page);
   await page.keyboard.press("Enter");
   await expectCodeEntry(page);
+}
+
+function exitButton(page: Page) {
+  return page.getByRole("button", { name: "Exit guest access" });
+}
+
+async function expectLocalExit(page: Page) {
+  await assertStatus(page, exited);
+  await expectCodeCleared(page);
+  expect(
+    await page.evaluate(() => {
+      const status = document.querySelector("#status");
+      return (
+        document.activeElement === status &&
+        document.documentElement.dataset.exitRetired === "true" &&
+        document.querySelector("#code-entry")?.hasAttribute("hidden") &&
+        [...document.querySelectorAll("button")].every(
+          (button) => button.disabled && button.hidden,
+        ) &&
+        !document.cookie &&
+        !location.hash &&
+        history.state === null
+      );
+    }),
+  ).toBe(true);
 }
 
 test("clears the fragment and submits one signer request", async ({
@@ -927,7 +971,12 @@ test("keeps ordinary history traversal and reload inert", async ({
   expect(events.starts + events.redeems + events.unexpected).toBe(0);
 });
 
-for (const stage of ["landing", "code entry", "verification"] as const) {
+for (const stage of [
+  "landing",
+  "code entry",
+  "verification",
+  "guest exit",
+] as const) {
   test(`restores the same neutral landing after ${stage}`, async () => {
     const browser = await chromium.launch({
       channel: "chromium",
@@ -950,6 +999,10 @@ for (const stage of ["landing", "code entry", "verification"] as const) {
         if (stage === "verification") {
           await page.keyboard.press("Enter");
           await assertStatus(page, checked);
+        } else if (stage === "guest exit") {
+          await exitButton(page).press("Enter");
+          await expectLocalExit(page);
+          await expect.poll(() => events.logouts).toBe(1);
         }
       }
 
@@ -973,6 +1026,7 @@ for (const stage of ["landing", "code entry", "verification"] as const) {
                 const instructions = document.querySelector("#request-instructions");
                 const action = document.querySelector("button");
                 const entry = document.querySelector("#code-entry");
+                const exit = document.querySelector("#exit-action");
                 const input = document.querySelector("#verification-code");
                 return {
                   persisted: document.documentElement?.dataset.persisted === "yes",
@@ -981,6 +1035,7 @@ for (const stage of ["landing", "code entry", "verification"] as const) {
                   instructionsVisible: instructions?.hidden === false,
                   neutralAction: action?.hidden === false && action.disabled &&
                     action.textContent === "Send verification code",
+                  exitDisabled: exit?.hidden === true && exit.disabled,
                   codeCleared: entry?.hidden === true && input?.value === "" &&
                     input.disabled && input.autocomplete === "off" &&
                     !input.hasAttribute("aria-invalid"),
@@ -998,6 +1053,7 @@ for (const stage of ["landing", "code entry", "verification"] as const) {
           cleared: true,
           instructionsVisible: true,
           neutralAction: true,
+          exitDisabled: true,
           codeCleared: true,
           denied: true,
         });
@@ -1006,6 +1062,8 @@ for (const stage of ["landing", "code entry", "verification"] as const) {
       expect(events.redeems).toBe(started);
       expect(events.verifications).toBe(stage === "verification" ? 1 : 0);
       expect(events.verificationsValid).toBe(true);
+      expect(events.logouts).toBe(stage === "guest exit" ? 1 : 0);
+      expect(events.logoutsValid).toBe(true);
       expect(events.continuations + events.unexpected).toBe(0);
     } finally {
       await browser.close();
@@ -1013,12 +1071,19 @@ for (const stage of ["landing", "code entry", "verification"] as const) {
   });
 }
 
-for (const step of ["start", "redeem", "continue", "verify"] as const) {
+for (const step of [
+  "start",
+  "redeem",
+  "continue",
+  "verify",
+  "logout",
+] as const) {
   const fields = {
     start: "starts",
     redeem: "redeems",
     continue: "continuations",
     verify: "verifications",
+    logout: "logouts",
   } as const;
   const count = (events: Awaited<ReturnType<typeof installBroker>>) =>
     events[fields[step]];
@@ -1027,7 +1092,9 @@ for (const step of ["start", "redeem", "continue", "verify"] as const) {
       ? "continuationAborted"
       : step === "verify"
         ? "verificationAborted"
-        : "aborted";
+        : step === "logout"
+          ? "logoutAborted"
+          : "aborted";
   test(`aborts ${step} on document navigation`, async ({ context, page }) => {
     const invitation = makeInvitation("sign");
     const gate = holdReply();
@@ -1065,6 +1132,12 @@ for (const step of ["start", "redeem", "continue", "verify"] as const) {
         await fillVerification(page);
         await page.keyboard.press("Enter");
       }
+      if (step === "logout") {
+        await expectCodeEntry(page);
+        await fillVerification(page);
+        await exitButton(page).press("Enter");
+        await expectLocalExit(page);
+      }
       await expect.poll(() => count(events)).toBe(1);
       expect(
         await page.evaluate(
@@ -1086,6 +1159,8 @@ for (const step of ["start", "redeem", "continue", "verify"] as const) {
     expect(events.redeems).toBe(step === "start" ? 0 : 1);
     expect(events.continuations).toBe(step === "continue" ? 1 : 0);
     expect(events.verifications).toBe(step === "verify" ? 1 : 0);
+    expect(events.logouts).toBe(step === "logout" ? 1 : 0);
+    expect(events.logoutsValid).toBe(true);
     expect(events.unexpected).toBe(0);
   });
 
@@ -1110,6 +1185,12 @@ for (const step of ["start", "redeem", "continue", "verify"] as const) {
         await fillVerification(page);
         await page.keyboard.press("Enter");
       }
+      if (step === "logout") {
+        await expectCodeEntry(page);
+        await fillVerification(page);
+        await exitButton(page).press("Enter");
+        await expectLocalExit(page);
+      }
       await expect.poll(() => count(events)).toBe(1);
       await page.evaluate(() => {
         Object.defineProperty(document, "visibilityState", { value: "hidden" });
@@ -1130,6 +1211,8 @@ for (const step of ["start", "redeem", "continue", "verify"] as const) {
     expect(events.redeems).toBe(step === "start" ? 0 : 1);
     expect(events.continuations).toBe(step === "continue" ? 1 : 0);
     expect(events.verifications).toBe(step === "verify" ? 1 : 0);
+    expect(events.logouts).toBe(step === "logout" ? 1 : 0);
+    expect(events.logoutsValid).toBe(true);
   });
 }
 
@@ -1216,7 +1299,7 @@ test("verifies an exact code and keeps the result private", async ({
 
   expect(events.verifications).toBe(1);
   expect(events.verificationsValid).toBe(true);
-  expect(events.continuations + events.unexpected).toBe(0);
+  expect(events.continuations + events.logouts + events.unexpected).toBe(0);
   expect(consolePrivate).toBe(false);
   expect(
     await page.evaluate(
@@ -1455,3 +1538,296 @@ test("clears unsubmitted code on navigation and history return", async ({
     0,
   );
 });
+
+for (const family of ["signer", "viewer"] as const) {
+  test.describe(`${family} guest exits`, () => {
+    if (family === "viewer") {
+      test.use({
+        hasTouch: true,
+        isMobile: true,
+        viewport: { width: 360, height: 640 },
+      });
+    }
+
+    for (const stage of ["code entry", "retry", "verified"] as const) {
+      test(`exits after ${stage} with only the current proofs`, async ({
+        context,
+        page,
+      }) => {
+        const invitation = makeInvitation(
+          family === "signer" ? "sign" : "view",
+        );
+        const gate = holdReply();
+        const logout =
+          stage === "retry"
+            ? "lost"
+            : stage === "verified" && family === "signer"
+              ? "denied"
+              : undefined;
+        const events = await installBroker(context, {
+          family,
+          invitation,
+          hold: { logout: gate.until },
+          logout,
+          verifications: [stage === "retry" ? "retry" : "success"],
+        });
+        const exit = exitButton(page);
+        try {
+          await requestVerificationCode(
+            page,
+            invitation,
+            family === "signer" ? "/s" : "/v",
+          );
+          if (stage !== "code entry") {
+            await fillVerification(page);
+            await page.keyboard.press("Enter");
+            if (stage === "retry") await expectCodeEntry(page, retryCode);
+            else await assertStatus(page, checked);
+          }
+          if (stage !== "verified") {
+            await fillVerification(page);
+            await page.keyboard.press("Tab");
+          }
+          await page.keyboard.press("Tab");
+          await expect(exit).toBeFocused();
+          expect(
+            await exit.evaluate(
+              (button) =>
+                button.getBoundingClientRect().height >= 44 &&
+                button.getBoundingClientRect().width >= 44,
+            ),
+          ).toBe(true);
+
+          await exit.evaluate((button) =>
+            (button as HTMLButtonElement).click(),
+          );
+          expect(events.logouts).toBe(0);
+          if (family === "viewer") {
+            await exit.tap();
+          } else {
+            await page.keyboard.down("Enter");
+            await page.keyboard.down("Enter");
+            await page.keyboard.up("Enter");
+          }
+          await expectLocalExit(page);
+          await expect.poll(() => events.logouts).toBe(1);
+          expect(events.logoutsValid).toBe(true);
+          expect(events.verifiedLogouts).toBe(stage === "verified" ? 1 : 0);
+
+          // The previous controls are already inert while the reply is held.
+          await page.keyboard.press("Enter");
+          expect(events.logouts).toBe(1);
+          expect(
+            await page.evaluate(
+              () => document.documentElement.dataset.optionsOk === "true",
+            ),
+          ).toBe(true);
+        } finally {
+          gate.release();
+        }
+        const expected = logout === "lost" ? "lost" : logout ? "400" : "204";
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => document.documentElement.dataset.logoutResult ?? "pending",
+            ),
+          )
+          .toBe(expected);
+        await expectLocalExit(page);
+        await expect
+          .poll(async () => (await context.cookies()).length)
+          .toBe(logout ? 1 : 0);
+        expect(events.logouts).toBe(1);
+        expect(events.verifications).toBe(stage === "code entry" ? 0 : 1);
+        expect(events.continuations + events.unexpected).toBe(0);
+      });
+    }
+  });
+}
+
+test("sends one logout for overlapping trusted pointer clicks", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const gate = holdReply();
+  const events = await installBroker(context, {
+    invitation,
+    hold: { logout: gate.until },
+  });
+
+  try {
+    await requestVerificationCode(page, invitation);
+    await fillVerification(page);
+    const bounds = await exitButton(page).boundingBox();
+    if (!bounds) throw new Error("Missing guest exit button.");
+    const x = bounds.x + bounds.width / 2;
+    const y = bounds.y + bounds.height / 2;
+    await page.evaluate(() => {
+      const fields = document.documentElement.dataset;
+      let trustedClicks = 0;
+      document.addEventListener(
+        "click",
+        (event) => {
+          if (event.isTrusted) {
+            trustedClicks += 1;
+            fields.trustedExitClicks = String(trustedClicks);
+          }
+        },
+        { capture: true },
+      );
+    });
+
+    await page.mouse.click(x, y);
+    await expect.poll(() => events.logouts).toBe(1);
+    await expectLocalExit(page);
+    // The button disappears on exit. Click its original location again.
+    await page.mouse.click(x, y);
+    expect(
+      await page.evaluate(() => {
+        const fields = document.documentElement.dataset;
+        return fields.trustedExitClicks === "2" && !fields.logoutResult;
+      }),
+    ).toBe(true);
+    await assertStatus(page, exited);
+  } finally {
+    gate.release();
+  }
+
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.dataset.logoutResult),
+    )
+    .toBe("204");
+  await assertStatus(page, exited);
+  await expectCodeCleared(page);
+  expect(events.starts).toBe(1);
+  expect(events.redeems).toBe(1);
+  expect(events.logouts).toBe(1);
+  expect(events.logoutsValid).toBe(true);
+  expect(events.exits).toBe(0);
+  expect(events.verifications + events.continuations + events.unexpected).toBe(
+    0,
+  );
+});
+
+test("requires fresh exit activation after verification", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const gate = holdReply();
+  const events = await installBroker(context, {
+    invitation,
+    hold: { verify: gate.until },
+    logout: "redirect",
+  });
+  const exit = exitButton(page);
+  try {
+    await requestVerificationCode(page, invitation);
+    await fillVerification(page);
+    await exit.focus();
+    await page.keyboard.down("Space");
+    await verificationInput(page).focus();
+    await page.keyboard.press("Enter");
+    await assertStatus(page, checking);
+    await expect(exit).toBeDisabled();
+    gate.release();
+    await assertStatus(page, checked);
+    await page.keyboard.press("Tab");
+    await expect(exit).toBeFocused();
+    await page.keyboard.up("Space");
+    await assertStatus(page, checked);
+    expect(events.logouts).toBe(0);
+
+    await page.keyboard.press("Space");
+    await expectLocalExit(page);
+    await expect.poll(() => events.logouts).toBe(1);
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.dataset.logoutResult),
+      )
+      .toBe("lost");
+    await expectLocalExit(page);
+    expect(events.verifiedLogouts).toBe(1);
+    expect(events.logoutsValid).toBe(true);
+    expect(events.exits + events.unexpected).toBe(0);
+  } finally {
+    gate.release();
+  }
+});
+
+test("exits one tab while a separate guest flow remains usable", async ({
+  context,
+  page,
+}) => {
+  const invitations = new WeakMap<Page, string>();
+  const events = await installBroker(context, {
+    invitation: (initiator) => invitations.get(initiator),
+  });
+  const other = await context.newPage();
+  for (const initiator of [page, other]) {
+    const invitation = makeInvitation("sign");
+    invitations.set(initiator, invitation);
+    await requestVerificationCode(initiator, invitation);
+  }
+  expect((await context.cookies()).length).toBe(2);
+
+  await exitButton(page).press("Enter");
+  await expectLocalExit(page);
+  await expect.poll(async () => (await context.cookies()).length).toBe(1);
+  await expectCodeEntry(other);
+  await fillVerification(other);
+  await other.keyboard.press("Enter");
+  await assertStatus(other, checked);
+  await exitButton(other).press("Enter");
+  await expectLocalExit(other);
+  await expect.poll(async () => (await context.cookies()).length).toBe(0);
+
+  expect(events.logouts).toBe(2);
+  expect(events.verifiedLogouts).toBe(1);
+  expect(events.logoutsValid && events.verificationsValid).toBe(true);
+  expect(events.continuations + events.unexpected).toBe(0);
+});
+
+for (const [deadline, advance, budget] of [
+  ["request", 0, 15_000],
+  ["code entry", 299_000, 1_000],
+] as const) {
+  test(`bounds the exit by the ${deadline} deadline`, async ({
+    context,
+    page,
+  }) => {
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 2_000);
+    const invitation = makeInvitation("sign");
+    const gate = holdReply();
+    const events = await installBroker(context, {
+      invitation,
+      hold: { logout: gate.until },
+    });
+    const aborted = () =>
+      page.evaluate(
+        () => document.documentElement.dataset.logoutAborted === "yes",
+      );
+    try {
+      await requestVerificationCode(page, invitation);
+      if (advance) await page.clock.fastForward(advance);
+      await fillVerification(page);
+      await exitButton(page).press("Enter");
+      await expectLocalExit(page);
+      await expect.poll(() => events.logouts).toBe(1);
+
+      await page.clock.fastForward(budget - 1);
+      expect(await aborted()).toBe(false);
+      await page.clock.fastForward(2);
+      expect(await aborted()).toBe(true);
+    } finally {
+      gate.release();
+    }
+    await expectLocalExit(page);
+    expect(events.logouts).toBe(1);
+    expect(events.logoutsValid).toBe(true);
+    expect(events.verifications + events.unexpected).toBe(0);
+  });
+}

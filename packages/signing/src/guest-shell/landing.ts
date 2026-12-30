@@ -104,7 +104,8 @@ export function loadGuestShell(config: unknown) {
       <p id="code-hint">Enter the eight digits from your message.</p>
     </div>
     <button type="button" disabled>Send verification code</button>
-    <p id="status" role="status" aria-atomic="true"></p>
+    <p id="status" role="status" aria-atomic="true" tabindex="-1"></p>
+    <button id="exit-action" type="button" hidden disabled>Exit guest access</button>
     <noscript><p>${unavailable}</p></noscript>
   </section>
 </main>
