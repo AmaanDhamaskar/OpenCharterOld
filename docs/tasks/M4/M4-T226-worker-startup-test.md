@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Give the real worker startup checks bounded time for readiness and shutdown without changing production behavior.
 
 - in_review — PR #619 at 67671b9. Hosted run 52772369928 passed. Independent review assigned. Check observable readiness, negative controls and cleanup deadlines on the real worker suite.
+
+- in_review — APPROVE. Round 1 on PR #619. Round 1 approved. All 22 real worker startup tests passed using bounded waits for observed events.
