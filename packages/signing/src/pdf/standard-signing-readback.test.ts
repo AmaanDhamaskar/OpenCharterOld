@@ -14,9 +14,10 @@ import { pdfProcessingLimits } from "./limits.ts";
 import { releaseStandardReviewRenditionSet } from "./review-rendition-set.ts";
 import { reviewRenditionFrameOverhead } from "./review-rendition.ts";
 import { PDF_SEAL_TOKEN_LENGTH } from "./seal-reservation.ts";
-import { readSigningFieldBackgrounds } from "./signing-field-clearance.ts";
+import * as fieldClearance from "./signing-field-clearance.ts";
 import type { SigningMarkRenderRequest } from "./signing-mark-pixel-proof.ts";
 import { readbackChunkBytes } from "./signing-mark-readback-profile.ts";
+import * as stencils from "./signing-mark-stencils.ts";
 import {
   expectedOtherDocument,
   expectedPageOne,
@@ -674,7 +675,7 @@ describe("private standard candidate readback", () => {
     const artifact = measured.handoff.read();
     assert(artifact);
     const { normalized, review, signal } = measured.independent.input;
-    const backgrounds = readSigningFieldBackgrounds(
+    const backgrounds = fieldClearance.readSigningFieldBackgrounds(
       normalized,
       review,
       signal,
@@ -1419,7 +1420,7 @@ describe("private standard signing set", () => {
   it("charges clearance decodes against both stream limits", async () => {
     const baseline = await setFixture();
     const { normalized, review, signal } = baseline.fixture.input;
-    const backgrounds = readSigningFieldBackgrounds(
+    const backgrounds = fieldClearance.readSigningFieldBackgrounds(
       normalized,
       review,
       signal,
@@ -1549,6 +1550,54 @@ describe("private standard signing set", () => {
   });
 
   it.each(["write", "readback"] as const)(
+    "skips %s stencil construction when the attempt changes after clearance",
+    async (phase) => {
+      const { options, owner, attempt, runtime, render } = await setFixture();
+      let liveAttempt = attempt;
+      let retireAfterClearance = false;
+      const checkClearance =
+        fieldClearance.checkStandardReopenedSigningFieldClearance;
+      const clearance = vi
+        .spyOn(fieldClearance, "checkStandardReopenedSigningFieldClearance")
+        .mockImplementation(async (input, renderPage) => {
+          const result = await checkClearance(input, renderPage);
+          if (retireAfterClearance) {
+            assert(result.success);
+            expect(input.signal.aborted).toBe(false);
+            liveAttempt = Object.freeze({ ...attempt });
+          }
+          return result;
+        });
+      const buildStencils = vi.spyOn(
+        stencils,
+        "buildStandardReopenedSigningMarkSetStencils",
+      );
+      try {
+        const result = await stageStandardSigningSet(writer, {
+          ...options,
+          current: () => ({ attempt: liveAttempt, runtime }),
+          async open(selection) {
+            retireAfterClearance = selection.phase === phase;
+            return options.open(selection);
+          },
+        });
+        expect(liveAttempt).not.toBe(attempt);
+        expect(buildStencils).toHaveBeenCalledTimes(phase === "write" ? 0 : 1);
+        expect(result).toEqual(unavailable);
+        expect(render).not.toHaveBeenCalled();
+        expect(owner.signal.aborted).toBe(true);
+        expect(
+          readStagedStandardSigningSet(result, attempt, runtime, vi.fn()),
+        ).toBeUndefined();
+      } finally {
+        owner.revoke();
+        clearance.mockRestore();
+        buildStencils.mockRestore();
+      }
+    },
+  );
+
+  it.each(["write", "readback"] as const)(
     "clears the pending %s image read when the runtime changes",
     async (phase) => {
       const { options, owner, attempt, runtime, render } = await setFixture();
@@ -1592,7 +1641,7 @@ describe("private standard signing set", () => {
           const opened = await options.open(selection);
           if (selection.phase === phase) {
             const { normalized, review, signal } = opened.input;
-            const backgrounds = readSigningFieldBackgrounds(
+            const backgrounds = fieldClearance.readSigningFieldBackgrounds(
               normalized,
               review,
               signal,
@@ -1749,7 +1798,7 @@ describe("private standard signing set", () => {
               },
             );
             expect(
-              readSigningFieldBackgrounds(
+              fieldClearance.readSigningFieldBackgrounds(
                 input.normalized,
                 input.review,
                 signal,

@@ -672,7 +672,8 @@ writing and readback and continues through the pixel digests. In both phases
 the T145 and clearance decoders recheck the live fence after image reads and
 between inflater reads, writes, output handling and flush. Retirement stops
 further work and clears the owned encoded and decoded buffers as the decoder
-settles.
+settles. After clearance returns, both phases check the live attempt, runtime
+and deadline again before constructing stencils.
 
 One active set owns the artifact process and writes or checks one slot at a
 time. The reopen preflight reserves the closed background PDFs, frame and

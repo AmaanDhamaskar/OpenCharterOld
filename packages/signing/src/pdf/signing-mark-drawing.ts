@@ -610,6 +610,7 @@ function bindDrawingJob(
           },
           clearance.render,
         );
+        clearance.requireCurrent?.();
         if (!active()) return failure("processing_unavailable");
         if (!result.success) return result;
       }
