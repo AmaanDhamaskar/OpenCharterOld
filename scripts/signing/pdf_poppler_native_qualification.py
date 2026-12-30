@@ -288,6 +288,12 @@ def exercise(work, exported, architecture, node, *, from_source):
     print(f"Native runtime manifest SHA-256 {inventory}.")
     check_runtime_mismatch(work, exported / "runtime", loader, files)
     profile = profile_digest(records, architecture)
+    lane = "rebuilt" if from_source else "packaged"
+    print(f"Measured Poppler complete profile SHA-256 {architecture} {lane} {profile.hex()}.")
+    raise QualificationFailure("Poppler complete profile is unpinned.")
+
+
+def stage_and_exercise(work, exported, node, records, loader, files, profile):
     with ExitStack() as stack:
         archive = work / "offline.tar"
         with tarfile.open(archive, "w") as image:
