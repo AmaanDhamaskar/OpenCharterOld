@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T198-signing-verify-finish |
 | Base | milestone/M4 |
-| Depends on | T35, T36, T42, T87, T88, T112, T184, T189, T194, T195, T196, T197 |
+| Depends on | T35, T36, T42, T87, T88, T112, T184, T189, T194, T195, T196, T197, T212 |
 | Requirements | SIG-2, SIG-5, SIG-7, SIG-9 |
 | Security-sensitive | yes |
 
@@ -28,9 +28,10 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Consume only the exact pending T196 continuation on the same backend, top-level transaction and login. Recheck the entire locked scope, admission, versions, attempt counts and fresh deadline before effects. Accept only T194's completed comparison outcomes. Require rollback on rejection, error or conflict. Keep the preparation guard effective on every failed finish. Force deferred checks before reporting success.
-- [ ] On inequality increment the exact challenge once, charge T42 once and write one T112 metered denial even for the fifth failure. Only install a fresh T155 retry generation for a still eligible challenge under the same locks. On equality consume the challenge, install exactly one scoped T36 session and T197 binding and record T112 session creation. Retire pending authority and keep continuation unavailable in both paths. Enforce the documented evidence writes, plain receipt insert and fixed bounded private response. Do not release a cookie or any transient secret.
+- [ ] Consume only the exact pending T196 continuation on the same backend, top-level transaction and login. Recheck the entire locked scope, admission, versions, attempt counts and fresh deadline before effects. Accept only T194's completed comparison outcomes. Require rollback on rejection, error or conflict. Keep the preparation guard effective on every failed finish. Force deferred checks before reporting success. Keep T196 preparations immutable. T197 binding insertion alone must still fail deferred checks. If a separate immutable finish table is needed, follow the checks below.
+- [ ] Use T212 for the unequal branch. On inequality increment the exact challenge once, charge T42 once and write one T112 metered denial even for the fifth failure. Only install a fresh T155 retry generation for a still eligible challenge under the same locks. On equality consume the challenge, install exactly one scoped T36 session and T197 binding and record T112 session creation. Retire pending authority and keep continuation unavailable in both paths. Enforce the documented evidence writes, plain receipt insert and fixed bounded private response. Do not release a cookie or any transient secret.
 - [ ] Test both families, unequal, exhaustion and success with real T196 prepare. Prove failure after each effect is atomic, wrong or duplicate finish cannot commit, and two competing calls produce one outcome. Cover crossed connection, stale deadline, wrong projection, receipt conflict and preserved history. Document the exact worker checks, recovery and later restricted role qualification.
+- [ ] Every new table carries company_id, tenant-qualified foreign keys, forced RLS with relforcerowsecurity checked and policies covering all four operations and explicit ACL revokes including service_role. Check effective table privileges including PostgreSQL 17 MAINTAIN and all column privileges for anon, authenticated, service_role and authenticator. Test same and other tenants, populated owner controls and browser and worker denials. Isolate RLS with temporary table grants for non-bypass roles, constant updates and unconditional deletes. Check history trigger metadata without destructive commands. Roll back the fixture block independently as in T35.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
 
@@ -41,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Complete both terminal paths under the verification locks.
+
+- todo — Use the T212 denial writer and complete the common guard and equality path after both T197 and T212.
