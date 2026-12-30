@@ -35,7 +35,6 @@ const valid = {
   outcome: "session_created",
 };
 
-
 it.each(["session_created", "metered_denial"] as const)(
   "resolves an exact %s receipt after recovery commits",
   async (outcome) => {
