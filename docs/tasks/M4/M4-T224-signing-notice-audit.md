@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at d2b24c7. Extend the T199 isolated test harness including directly related private test support in packages/signing/src/. Exercise genuine T79, T231 and T229 together for both committed guest families. No production activation.
 
 - in_review — PR #628 at 91997bf. Hosted run 52845712887 passed. Independent review assigned. Check committed T79 signer and viewer reviews through T231 journal and T229 receipt binding in addition to the original SQL controls.
+
+- in_review — APPROVE. Round 2 on PR #628. Round 2 approved. Both isolated committed reviews passed T79, T231 and T229 checks through migration 05730. No document view or consent recorded.
