@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Buffer } from "node:buffer";
+import { createHash } from "node:crypto";
 import { TextDecoder, types } from "node:util";
 import { companyKeyBytes } from "../byte-views.ts";
 import { openEnvelopePayload } from "../envelope-payloads.ts";
@@ -37,6 +38,12 @@ type Draft = Extract<
   ReturnType<typeof validateFieldSubmission>,
   { success: true }
 >["draft"];
+type DraftInput = Readonly<{
+  recipientId: string;
+  evidenceId: string;
+  draft: unknown;
+  fields: object;
+}>;
 
 const bindingKeys = [
   "normalized",
@@ -49,6 +56,7 @@ const bindingKeys = [
   "envelopeKey",
 ] as const;
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const approvals = new WeakMap<object, string>();
 
 function failure(
   code:
@@ -57,6 +65,7 @@ function failure(
     | "invalid_history"
     | "invalid_submission"
     | "processing_unavailable"
+    | "processing_limit"
     | "standard_signatures_required",
 ) {
   return Object.freeze({ success: false as const, code });
@@ -86,14 +95,15 @@ function renditionSlots(reviewInput: object, assignment: VerifiedAssignment) {
     );
 }
 
-function immutableDraft(draft: unknown) {
+function immutableDraft(draft: unknown, fieldCount: number) {
   if (!isRecord(draft) || !Object.isFrozen(draft)) return false;
   const entries = readData(draft, "entries");
   if (
     types.isProxy(entries) ||
     !Array.isArray(entries) ||
-    !Object.isFrozen(entries) ||
-    entries.length > envelopePlanLimits.fields
+    Object.getPrototypeOf(entries) !== Array.prototype ||
+    entries.length !== fieldCount ||
+    !Object.isFrozen(entries)
   ) {
     return false;
   }
@@ -105,7 +115,7 @@ function immutableDraft(draft: unknown) {
 }
 
 function readAuthenticatedDraft(
-  fields: unknown,
+  fields: object,
   key: Uint8Array,
   keyVersion: number,
   evidenceId: string,
@@ -113,7 +123,6 @@ function readAuthenticatedDraft(
   signer: Parameters<typeof validateFieldSubmission>[1],
   draft: Draft,
 ) {
-  if (!isRecord(fields) || !Object.isFrozen(fields)) return undefined;
   const { companyId, envelopeId, reviewRevisionId } = signer;
   let plaintext: Buffer | undefined;
   try {
@@ -152,12 +161,10 @@ function readAuthenticatedDraft(
   }
 }
 
-function readDrafts(
+function readDraftInputs(
   submissions: unknown,
   history: object,
   assignment: VerifiedAssignment,
-  key: Uint8Array,
-  keyVersion: number,
 ) {
   // T116 already validated the own-data history in this synchronous call.
   // The authenticated submissions arrive independently and may be reordered.
@@ -167,8 +174,9 @@ function readDrafts(
     !Array.isArray(submissions) ||
     Object.getPrototypeOf(submissions) !== Array.prototype ||
     submissions.length !== facts.length ||
-    Reflect.ownKeys(submissions).length !== facts.length + 1 ||
-    !Object.isFrozen(submissions)
+    submissions.length > envelopePlanLimits.recipients ||
+    !Object.isFrozen(submissions) ||
+    Reflect.ownKeys(submissions).length !== facts.length + 1
   ) {
     return undefined;
   }
@@ -178,10 +186,17 @@ function readDrafts(
       return [readData(signature, "receiptId"), signature];
     }),
   );
-  const { companyId, envelopeId, reviewRevisionId } = assignment.context;
-  const scope = { companyId, envelopeId, reviewRevisionId };
-  const review = { ...scope, plan: assignment.grantReview.plan };
-  const drafts: Draft[] = [];
+  const { fields: reviewedFields } = assignment.grantReview.plan;
+  const fieldCounts = new Map<string, number>();
+  for (const { recipientId } of reviewedFields) {
+    fieldCounts.set(recipientId, (fieldCounts.get(recipientId) ?? 0) + 1);
+  }
+
+  // Allow for key and cipher state, both receipts per signer, and parsed
+  // field records. Scale the remaining scratch with the encoded payloads
+  // to cover the decoded buffers, JSON, retained values and approval hash.
+  let bytes = 4_096 + 4_096 * facts.length + 256 * reviewedFields.length;
+  const rows: DraftInput[] = [];
   for (let index = 0; index < facts.length; index++) {
     const row = readData(submissions, String(index));
     if (
@@ -192,15 +207,7 @@ function readDrafts(
       return undefined;
     }
     const signature = readData(row, "signature");
-    const draft = readData(row, "draft");
-    const fields = readData(row, "fields");
-    if (
-      !isRecord(signature) ||
-      !Object.isFrozen(signature) ||
-      !immutableDraft(draft)
-    ) {
-      return undefined;
-    }
+    if (!isRecord(signature) || !Object.isFrozen(signature)) return undefined;
     const receiptId = readData(signature, "receiptId");
     const committed = expected.get(receiptId);
     if (!committed) return undefined;
@@ -211,30 +218,90 @@ function readDrafts(
     ) {
       return undefined;
     }
-    const signer = {
-      ...scope,
-      recipientId: readData(committed, "assignmentId") as string,
-    };
+    const recipientId = readData(committed, "assignmentId") as string;
+    const fieldCount = fieldCounts.get(recipientId);
+    const draft = readData(row, "draft");
+    if (fieldCount === undefined || !immutableDraft(draft, fieldCount)) {
+      return undefined;
+    }
+    const fields = readData(row, "fields");
+    if (!isRecord(fields) || !Object.isFrozen(fields)) return undefined;
+    const ciphertext = readData(fields, "ciphertext");
+    if (typeof ciphertext !== "string") return undefined;
+    bytes += 32 * ciphertext.length;
+    rows.push({
+      recipientId,
+      evidenceId: readData(committed, "evidenceId") as string,
+      draft,
+      fields,
+    });
+    expected.delete(receiptId);
+  }
+  return { bytes, rows };
+}
+
+function readDrafts(
+  rows: readonly DraftInput[],
+  assignment: VerifiedAssignment,
+  key: Uint8Array,
+  keyVersion: number,
+) {
+  const { companyId, envelopeId, reviewRevisionId } = assignment.context;
+  const scope = { companyId, envelopeId, reviewRevisionId };
+  const review = { ...scope, plan: assignment.grantReview.plan };
+  const drafts: Draft[] = [];
+  for (const { recipientId, evidenceId, draft, fields } of rows) {
+    const signer = { ...scope, recipientId };
     const checked = validateFieldSubmission(review, signer, draft);
     if (!checked.success) return undefined;
     const authenticated = readAuthenticatedDraft(
       fields,
       key,
       keyVersion,
-      readData(committed, "evidenceId") as string,
+      evidenceId,
       review,
       signer,
       checked.draft,
     );
     if (!authenticated) return undefined;
     drafts.push(authenticated);
-    expected.delete(receiptId);
   }
-  return expected.size === 0 ? Object.freeze(drafts) : undefined;
+  return Object.freeze(drafts);
+}
+
+// T116 and T17 validated these values in the same synchronous job. Hash
+// only canonical scalar data and keep the binding inside the private job.
+function hashApproval(history: object, drafts: readonly Draft[]) {
+  const facts = readData(history, "signatures") as readonly object[];
+  const receipts = facts.map((fact) =>
+    ["consent", "signature"].map((type) => {
+      const receipt = readData(fact, type) as object;
+      return Object.keys(receipt)
+        .sort()
+        .map((key) => [key, readData(receipt, key)]);
+    }),
+  );
+  const values = drafts
+    .map(({ recipientId, entries }) => ({
+      recipientId,
+      fields: entries.map(({ fieldId, kind, value }) => [fieldId, kind, value]),
+    }))
+    .sort((left, right) => left.recipientId.localeCompare(right.recipientId));
+  const count = readData(history, "journalCount");
+  return createHash("sha256")
+    .update(JSON.stringify([count, receipts, values]))
+    .digest("hex");
+}
+
+export function readStandardSigningMarkApproval(job: object) {
+  return approvals.get(job);
 }
 
 /** Prepare one private complete standard drawing from independently authenticated facts. */
-export function createStandardSigningMarkDrawingJob(input: Input) {
+export function createStandardSigningMarkDrawingJob(
+  input: Input,
+  reserveApprovalWorkingBytes?: (bytes: number) => boolean,
+) {
   try {
     if (
       !isRecord(input) ||
@@ -266,6 +333,19 @@ export function createStandardSigningMarkDrawingJob(input: Input) {
     const slots = renditionSlots(reviewInput, assignment);
     const keyVersion = slots[0]?.keyVersion;
     if (typeof keyVersion !== "number") return failure("review_mismatch");
+    // Check every supplied draft's size before T17 copies it, the envelope
+    // key is copied or any submission is opened.
+    const draftInputs = readDraftInputs(
+      binding.submissions,
+      history,
+      assignment,
+    );
+    if (!draftInputs) return failure("invalid_submission");
+    const { bytes, rows } = draftInputs;
+    if (reserveApprovalWorkingBytes && !reserveApprovalWorkingBytes(bytes)) {
+      return failure("processing_limit");
+    }
+
     const key = snapshotPdfBytes(
       binding.envelopeKey,
       companyKeyBytes,
@@ -274,13 +354,7 @@ export function createStandardSigningMarkDrawingJob(input: Input) {
     if (!key) return failure("invalid_submission");
     let drafts: readonly Draft[] | undefined;
     try {
-      drafts = readDrafts(
-        binding.submissions,
-        history,
-        assignment,
-        key,
-        keyVersion,
-      );
+      drafts = readDrafts(rows, assignment, key, keyVersion);
     } finally {
       key.fill(0);
     }
@@ -298,10 +372,13 @@ export function createStandardSigningMarkDrawingJob(input: Input) {
     ) {
       return failure("review_mismatch");
     }
-    return bindStandardSigningMarkSetDrawing(
+    const approval = hashApproval(history, drafts);
+    const drawing = bindStandardSigningMarkSetDrawing(
       Object.freeze({ normalized, review, signal }),
       drafts,
     );
+    if (drawing.success) approvals.set(drawing, approval);
+    return drawing;
   } catch {
     return failure("processing_unavailable");
   }

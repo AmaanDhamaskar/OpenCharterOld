@@ -340,6 +340,43 @@ async function requireBackground(
   }
 }
 
+export async function sameSigningMarkBackground(
+  original: Blob,
+  independent: Blob,
+  requireCurrent: () => void,
+) {
+  if (original.size !== independent.size) {
+    return false;
+  }
+  for (let start = 0; start < original.size; start += readbackChunkBytes) {
+    requireCurrent();
+    const end = start + readbackChunkBytes;
+    const first = new Uint8Array(
+      await original.slice(start, end).arrayBuffer(),
+    );
+    try {
+      requireCurrent();
+      const second = new Uint8Array(
+        await independent.slice(start, end).arrayBuffer(),
+      );
+      try {
+        requireCurrent();
+        if (
+          first.length !== second.length ||
+          first.some((byte, i) => byte !== second[i])
+        ) {
+          return false;
+        }
+      } finally {
+        second.fill(0);
+      }
+    } finally {
+      first.fill(0);
+    }
+  }
+  return true;
+}
+
 /** Compare one bounded snapshot to the independent authenticated page and stencil evidence. */
 export async function checkMarkedPdfProfile(
   reader: PdfValueReader,

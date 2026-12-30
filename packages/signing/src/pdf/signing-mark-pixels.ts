@@ -27,7 +27,18 @@ import {
 } from "./signing-mark-stencils.ts";
 import { readCheckedSigningMarkPreview } from "./signing-mark-writer.ts";
 
-type Pair = NonNullable<ReturnType<typeof readCheckedSigningMarkPreview>>;
+type PreviewPair = NonNullable<
+  ReturnType<typeof readCheckedSigningMarkPreview>
+>;
+type StandardPair = Omit<PreviewPair, "binding" | "mode" | "lane"> &
+  Readonly<{
+    mode: "standard";
+    lane: "standard";
+    binding: Pick<PreviewPair["binding"], "normalized" | "review" | "signal">;
+    stencils: readonly Mark[];
+    retainedWorkingBytes: number;
+  }>;
+type Pair = PreviewPair | StandardPair;
 type Layout = Extract<
   ReturnType<typeof checkSigningMarkLayout>,
   { success: true }
@@ -93,27 +104,30 @@ function fitsBuffers(
   slot: number,
 ) {
   let maskBytes = 0;
+  let digestInputs = pages.reduce((total, { pixels }) => total + 8 * pixels, 0);
   const largestFootprint = pages.map(() => 0);
   for (const mark of marks) {
     maskBytes += mark.rowBytes * mark.height;
     if (mark.documentIndex === slot - 1) {
       const index = mark.page - 1;
-      largestFootprint[index] = Math.max(
-        largestFootprint[index],
-        4 * mark.width * mark.height,
-      );
+      const footprint = 4 * mark.width * mark.height;
+      digestInputs += footprint;
+      largestFootprint[index] = Math.max(largestFootprint[index], footprint);
     }
   }
   return pages.every(({ pixels }, index) => {
     const rgba = 4 * pixels;
-    // Two owned surfaces plus the peak of comparison scratch, transfer,
-    // a Web Crypto input copy, or the footprint and its input copy.
+    // Native digest input lifetimes can overlap after promise continuations.
+    // Reserve both full-surface inputs for every page and all mark inputs.
+    // Only one pair and one footprint can be owned at a time in JavaScript.
     const scratch = Math.max(
       Math.ceil(pixels / 8),
       rgba,
-      2 * largestFootprint[index],
+      largestFootprint[index],
     );
-    return maskBytes + 2 * rgba + scratch <= remainingWorkingBytes;
+    return (
+      maskBytes + digestInputs + 2 * rgba + scratch <= remainingWorkingBytes
+    );
   });
 }
 
@@ -146,6 +160,18 @@ export async function checkSigningMarkPixels(
 ) {
   const pair = readCheckedSigningMarkPreview(checked);
   if (!pair) return failure("review_mismatch");
+  return checkOwnedSigningMarkPixels(pair, options);
+}
+
+/** Check an independently authenticated complete standard projection. */
+export function checkStandardSigningMarkPixels(
+  pair: StandardPair,
+  options: Options,
+) {
+  return checkOwnedSigningMarkPixels(pair, options);
+}
+
+async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
   const { binding, lane, documentSlot, documentId, documentVersionId, mode } =
     pair;
   const owner = readPdfDrawingCancellation(binding.signal);
@@ -226,28 +252,41 @@ export async function checkSigningMarkPixels(
       return failure("review_mismatch");
     }
 
-    // Rebuild the trusted plan's stencils independently of the PDF renderer
-    // and of the writer's former buffers.
-    const build =
-      lane === "standard"
-        ? buildStandardReopenedSigningMarkStencils
-        : buildSigningMarkStencils;
-    let buffersFit = true;
-    const marks = build(binding, (geometry) => {
-      buffersFit = fitsBuffers(
+    function preflight(geometry: readonly Geometry[]) {
+      return fitsBuffers(
         pair.markedPages,
         geometry,
-        remainingWorkingBytes,
+        remainingWorkingBytes -
+          ("retainedWorkingBytes" in pair ? pair.retainedWorkingBytes : 0),
         documentSlot,
       );
-      return buffersFit;
-    });
-    if (!marks.success) {
-      return failure(buffersFit ? "review_mismatch" : "processing_limit");
     }
-    for (const { bytes } of marks.stencils) owned.add(bytes);
 
-    const plans = buildPagePlans(pair, layout.fields, marks.stencils);
+    let stencils: readonly Mark[];
+    if ("stencils" in pair) {
+      // T220 already rebuilt every stencil from the independently opened
+      // submissions. Reuse those same masks for both structural and pixel checks.
+      stencils = pair.stencils;
+      if (!preflight(stencils)) return failure("processing_limit");
+    } else {
+      // Derive the trusted preview stencils independently of the writer.
+      const build =
+        lane === "standard"
+          ? buildStandardReopenedSigningMarkStencils
+          : buildSigningMarkStencils;
+      let buffersFit = true;
+      const marks = build(pair.binding, (geometry) => {
+        buffersFit = preflight(geometry);
+        return buffersFit;
+      });
+      if (!marks.success) {
+        return failure(buffersFit ? "review_mismatch" : "processing_limit");
+      }
+      stencils = marks.stencils;
+    }
+    for (const { bytes } of stencils) owned.add(bytes);
+
+    const plans = buildPagePlans(pair, layout.fields, stencils);
     const job = Object.freeze({});
     for (const [index, geometry] of pair.markedPages.entries()) {
       requireLive();
