@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 9bb79d1. Only allow a publishable key or an unambiguous legacy anon key. Test synthetic acceptance and denial before creating any transport.
 
 - in_review — PR #621 at e4ae1f4. Hosted run 52798245322 passed. Independent review assigned. Check public key classification and rejection of elevated and ambiguous keys before transport creation.
+
+- in_review — APPROVE. Round 2 on PR #621. Round 2 approved. Synthetic lookups verify exact member and session binding and deny elevated keys before transport creation.
