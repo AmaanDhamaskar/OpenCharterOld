@@ -1,0 +1,495 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+import { pdfProcessingLimits } from "./limits.ts";
+import type { SigningMarkRenderRequest } from "./signing-mark-pixel-proof.ts";
+import { id, masks, writer } from "./signing-mark-preview.fixture.ts";
+import * as candidates from "./standard-signing-candidate.ts";
+import { standardDrawingFixture } from "./standard-signing-mark-drawing.fixture.ts";
+import {
+  checkStandardSigningCandidate,
+  readCheckedStandardSigningCandidate,
+} from "./standard-signing-readback.ts";
+
+const budget = {
+  remainingSetBytes: pdfProcessingLimits.bytesPerSet,
+  remainingSetPages: pdfProcessingLimits.pagesPerSet,
+  remainingSetObjects: 500,
+  remainingSetStreams: 500,
+  remainingSetStreamBytes: pdfProcessingLimits.bytesPerSet,
+  remainingSetOperators: 5_000,
+  remainingWorkingBytes: 32 * 1024 * 1024,
+};
+const slotPixels = 500 * 602 + 801 * 610;
+const wholeSetPixels = slotPixels + 40 * 40;
+const mismatch = { success: false, code: "review_mismatch" };
+const unavailable = { success: false, code: "processing_unavailable" };
+const verificationFailed = { success: false, code: "verification_failed" };
+const renderMismatch = { success: false, code: "render_mismatch" };
+
+type Fixture = Awaited<ReturnType<typeof standardDrawingFixture>>;
+type Options = Parameters<typeof checkStandardSigningCandidate>[2];
+
+async function write(fixture: Fixture, slot = 1) {
+  const selection = {
+    documentSlot: slot,
+    documentId: id(slot - 1),
+    documentVersionId: id(slot + 9),
+  };
+  const job = candidates.createStandardSigningCandidateJob(
+    writer,
+    fixture.input,
+  );
+  assert(job.success);
+  const handoff = await job.write({
+    ...selection,
+    budget,
+    clearance: fixture.clearance,
+  });
+  assert(handoff.success);
+  return { handoff, selection };
+}
+
+// Independent stencil vectors from the fixture font and placement. No
+// drawing commands, parsed masks or writer stencils drive the observations.
+const firstPage = [
+  [30, 4, 4, 38, masks.sign],
+  [31, 51, 4, 12, masks.other],
+  [34, 4, 41, 38, masks.text],
+  [36, 154, 4, 24, masks.true],
+] as const;
+const secondPage = [
+  [33, 4, 4, 129, masks.date],
+  [35, 165, 309, 25, masks.initials],
+] as const;
+const otherSlot = [[32, 4, 4, 24, masks.false]] as const;
+
+function digest(bytes: Uint8Array) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+function observe(
+  request: SigningMarkRenderRequest,
+  { omitSecondDirector = false, emptyPage = false } = {},
+) {
+  const { width, height } = request;
+  const background = new Uint8Array(4 * width * height).fill(255);
+  const marked = background.slice();
+  const vectors =
+    request.documentSlot === 2
+      ? otherSlot
+      : request.pageNumber === 1
+        ? firstPage
+        : emptyPage
+          ? []
+          : secondPage;
+  const marks = [];
+  for (const [field, left, top, columns, ink] of vectors) {
+    if (field === 31 && omitSecondDirector) continue;
+    const mask = Buffer.from(ink, "base64");
+    const rowBytes = Math.ceil(columns / 8);
+    const footprint = new Uint8Array(4 * columns * 24).fill(255);
+    for (let y = 0; y < 24; y++) {
+      for (let x = 0; x < columns; x++) {
+        if ((mask[y * rowBytes + (x >> 3)] & (128 >> (x % 8))) === 0) continue;
+        const offset = 4 * ((top + y) * width + left + x);
+        marked.fill(0, offset, offset + 3);
+        const local = 4 * (y * columns + x);
+        footprint.fill(0, local, local + 3);
+      }
+    }
+    marks.push({ fieldId: id(field), markSha256: digest(footprint) });
+  }
+  function observed(surface: SigningMarkRenderRequest["marked"]) {
+    return {
+      ...surface,
+      job: request.job,
+      runtime: request.runtime,
+      mode: request.mode,
+      documentSlot: request.documentSlot,
+      documentId: request.documentId,
+      documentVersionId: request.documentVersionId,
+      pageNumber: request.pageNumber,
+      widthMillionths: request.widthMillionths,
+      heightMillionths: request.heightMillionths,
+      width,
+      height,
+      dpi: 144,
+      format: "rgba8",
+      rowOrder: "top-down",
+      alpha: "opaque",
+    };
+  }
+  return {
+    background,
+    marked,
+    observation: {
+      request,
+      backgroundObserved: observed(request.background),
+      markedObserved: observed(request.marked),
+      backgroundRgba: background.buffer,
+      markedRgba: marked.buffer,
+    },
+    expected: {
+      backgroundSha256: digest(background),
+      pageSha256: digest(marked),
+      marks,
+    },
+  };
+}
+
+async function prepare(
+  { slot = 1, emptyPage = false }: { slot?: number; emptyPage?: boolean } = {},
+) {
+  const fixture = await standardDrawingFixture({
+    routing: "serial",
+    reverse: true,
+    blankSecondPage: emptyPage,
+  });
+  const { handoff, selection } = await write(fixture, slot);
+  const independent = await fixture.independent();
+  const options = {
+    ...selection,
+    budget,
+    remainingRenderPages: 3 + (slot === 1 ? 2 : 1),
+    remainingRenderPixels:
+      2 * (wholeSetPixels + (slot === 1 ? slotPixels : 1600)),
+    runtime: Object.freeze({}),
+    deadline: performance.now() + 15_000,
+    clearance: fixture.clearance.render,
+  };
+  return { fixture, handoff, independent, options };
+}
+
+describe("private standard candidate readback", () => {
+  it.each([
+    { slot: 1, emptyPage: false },
+    { slot: 1, emptyPage: true },
+    { slot: 2, emptyPage: false },
+  ])("checks every page of %j", async (selection) => {
+    const { fixture, handoff, independent, options } = await prepare(selection);
+    const pairs: ReturnType<typeof observe>[] = [];
+    const render = vi.fn(async (request: SigningMarkRenderRequest) => {
+      const pair = observe(request, selection);
+      pairs.push(pair);
+      return pair.observation;
+    });
+    try {
+      const run = { ...options, render };
+      const result = await checkStandardSigningCandidate(
+        handoff,
+        independent.input,
+        run,
+      );
+      assert(result.success, result.success ? undefined : result.code);
+      expect(result).toEqual({ success: true });
+      const { runtime } = options;
+      const evidence = readCheckedStandardSigningCandidate(result, runtime);
+      assert(evidence);
+      const [firstRequest] = render.mock.calls[0];
+      expect(evidence.pdf).toBe(firstRequest.marked.pdf);
+      expect(
+        render.mock.calls.every(
+          ([request]) =>
+            request.job === firstRequest.job &&
+            request.runtime === runtime &&
+            request.marked.pdf === evidence.pdf,
+        ),
+      ).toBe(true);
+      expect(evidence.pixels).toMatchObject({
+        documentSlot: options.documentSlot,
+        documentId: options.documentId,
+        documentVersionId: options.documentVersionId,
+        pages: pairs.map(({ expected }) => expected),
+      });
+      expect(evidence.usage).toMatchObject({
+        bytes: evidence.pdf.size,
+        renderPages: options.remainingRenderPages,
+        renderPixels: options.remainingRenderPixels,
+      });
+      const pdf = new Uint8Array(await evidence.pdf.arrayBuffer());
+      const { start, end } = evidence.coverage.reservation;
+      expect(evidence.coverage.fileSha256).toBe(digest(pdf));
+      expect(evidence.coverage.tokenSha256).toBe(
+        digest(pdf.subarray(start, end)),
+      );
+      expect(evidence.coverage.coveredSha256).toBe(
+        createHash("sha256")
+          .update(pdf.subarray(0, start))
+          .update(pdf.subarray(end))
+          .digest("hex"),
+      );
+      expect(
+        pairs.every(
+          ({ background, marked }) =>
+            background.byteLength === 0 && marked.byteLength === 0,
+        ),
+      ).toBe(true);
+      expect(handoff.read()).toBeUndefined();
+      expect(
+        await checkStandardSigningCandidate(handoff, independent.input, run),
+      ).toEqual(mismatch);
+      fixture.cancellation.revoke();
+      expect(evidence.retirementSignal.aborted).toBe(true);
+      expect(
+        readCheckedStandardSigningCandidate(result, runtime),
+      ).toBeUndefined();
+    } finally {
+      independent.owner.revoke();
+    }
+  });
+
+  it.each(["missing", "changed", "assignment", "consent", "slot"] as const)(
+    "denies %s independent evidence before either renderer",
+    async (which) => {
+      const { handoff, independent, options } = await prepare();
+      const { input } = independent;
+      const { runtime } = options;
+      const [first, second] = input.submissions;
+      const facts = input.history.signatures;
+      let submissions = input.submissions;
+      let history = input.history;
+      if (which === "missing") submissions = Object.freeze([first]);
+      if (which === "changed") {
+        const entries = Object.freeze(
+          second.draft.entries.map((entry) =>
+            Object.freeze({ ...entry, value: "C" }),
+          ),
+        );
+        submissions = Object.freeze([
+          first,
+          Object.freeze({
+            ...second,
+            draft: Object.freeze({ ...second.draft, entries }),
+          }),
+        ]);
+      }
+      if (which === "assignment") {
+        submissions = Object.freeze([
+          first,
+          Object.freeze({
+            ...second,
+            signature: Object.freeze({
+              ...second.signature,
+              assignmentId: first.signature.assignmentId,
+            }),
+          }),
+        ]);
+      }
+      if (which === "consent") {
+        const consent = Object.freeze({
+          ...facts[0].consent,
+          receiptId: id(599),
+        });
+        const signature = Object.freeze({
+          ...facts[0].signature,
+          consentReceiptId: consent.receiptId,
+        });
+        history = Object.freeze({
+          ...history,
+          signatures: Object.freeze([
+            Object.freeze({ consent, signature }),
+            facts[1],
+          ]),
+        });
+        submissions = Object.freeze(
+          submissions.map((row) =>
+            row.signature.receiptId === signature.receiptId
+              ? Object.freeze({ ...row, signature })
+              : row,
+          ),
+        );
+      }
+      const clearance = vi.fn(options.clearance);
+      const render = vi.fn();
+      try {
+        const result = await checkStandardSigningCandidate(
+          handoff,
+          Object.freeze({ ...input, history, submissions }),
+          {
+            ...options,
+            documentSlot: which === "slot" ? 2 : options.documentSlot,
+            clearance,
+            render,
+          },
+        );
+        expect(result).toEqual(
+          which === "consent" || which === "slot"
+            ? mismatch
+            : { success: false, code: "invalid_submission" },
+        );
+        expect(clearance).not.toHaveBeenCalled();
+        expect(render).not.toHaveBeenCalled();
+        expect(
+      readCheckedStandardSigningCandidate(result, options.runtime),
+    ).toBeUndefined();
+      } finally {
+        independent.owner.revoke();
+      }
+    },
+  );
+
+  const changes = [
+    "mark",
+    "structure",
+    "reservation",
+    "coverage",
+    "background",
+  ];
+  it.each(changes)(
+    "rejects changed %s without rendering the candidate",
+    async (which) => {
+      const { handoff, independent, options } = await prepare();
+      const original =
+        candidates.readStandardSigningCandidateForReadback(handoff);
+      assert(original);
+      const { artifact } = original;
+      const file = Buffer.from(await artifact.pdf.arrayBuffer());
+      if (which === "mark") {
+        const mask = Buffer.from(masks.other, "base64");
+        const offset = file.indexOf(mask);
+        assert(offset > 0);
+        file.fill(0, offset, offset + mask.length);
+      }
+      if (which === "structure") {
+        const offset = file.indexOf("/CropBox");
+        assert(offset > 0);
+        file.write("/CaseBox", offset);
+      }
+      if (which === "reservation") {
+        file[artifact.coverage.reservation.start + 1] = 49;
+      }
+      const claim = Object.freeze({
+        ...artifact,
+        pdf: Object.freeze(new Blob([Uint8Array.from(file)])),
+        coverage:
+          which === "coverage"
+            ? Object.freeze({
+                ...artifact.coverage,
+                coveredSha256: "0".repeat(64),
+              })
+            : artifact.coverage,
+        originalBackground:
+          which === "background"
+            ? Object.freeze(
+                new Blob([new Uint8Array(artifact.originalBackground.size)]),
+              )
+            : artifact.originalBackground,
+      });
+      const read = vi
+        .spyOn(candidates, "readStandardSigningCandidateForReadback")
+        .mockReturnValue(Object.freeze({ ...original, artifact: claim }));
+      const render = vi.fn();
+      try {
+        expect(
+          await checkStandardSigningCandidate(handoff, independent.input, {
+            ...options,
+            render,
+          }),
+        ).toEqual(which === "background" ? mismatch : verificationFailed);
+        expect(render).not.toHaveBeenCalled();
+      } finally {
+        read.mockRestore();
+        independent.owner.revoke();
+      }
+    },
+  );
+
+  const faults = ["missing ink", "late pixel", "changed runtime", "cancelled"];
+  it.each(faults)(
+    "clears all observations and denies %s",
+    async (which) => {
+      const { fixture, handoff, independent, options } = await prepare();
+      const { runtime } = options;
+      const pairs: ReturnType<typeof observe>[] = [];
+      const render: Options["render"] = async (request, signal) => {
+        const pair = observe(request, {
+          omitSecondDirector: which === "missing ink",
+        });
+        pairs.push(pair);
+        if (request.pageNumber === 2) {
+          if (which === "late pixel") pair.marked[pair.marked.length - 4] = 254;
+          if (which === "changed runtime") {
+            pair.observation.markedObserved.runtime = {};
+          }
+          if (which === "cancelled") {
+            fixture.cancellation.revoke();
+            expect(signal.aborted).toBe(true);
+          }
+        }
+        return pair.observation;
+      };
+      const run = { ...options, render };
+      const result = await checkStandardSigningCandidate(
+        handoff,
+        independent.input,
+        run,
+      );
+      expect(result).toEqual(
+        which === "cancelled" ? unavailable : renderMismatch,
+      );
+      expect(pairs).toHaveLength(which === "missing ink" ? 1 : 2);
+      for (const { background, marked } of pairs) {
+        for (const bytes of [background, marked]) {
+          expect(bytes.byteLength === 0 || bytes.every((n) => n === 0)).toBe(
+            true,
+          );
+        }
+      }
+      expect(
+        readCheckedStandardSigningCandidate(result, runtime),
+      ).toBeUndefined();
+      expect(independent.owner.signal.aborted).toBe(true);
+    },
+  );
+
+  it("revokes completed evidence on a different runtime", async () => {
+    const { handoff, independent, options } = await prepare();
+    const result = await checkStandardSigningCandidate(
+      handoff,
+      independent.input,
+      {
+        ...options,
+        render: async (request) => observe(request).observation,
+      },
+    );
+    assert(result.success);
+    expect(readCheckedStandardSigningCandidate(result, {})).toBeUndefined();
+    expect(independent.owner.signal.aborted).toBe(true);
+    expect(
+      readCheckedStandardSigningCandidate(result, options.runtime),
+    ).toBeUndefined();
+  });
+
+  it.each(["pixels", "pages", "objects", "working bytes"] as const)(
+    "denies exhausted %s before handing off candidate pixels",
+    async (which) => {
+      const { handoff, independent, options } = await prepare();
+      const render = vi.fn();
+      const result = await checkStandardSigningCandidate(
+        handoff,
+        independent.input,
+        {
+          ...options,
+          budget: {
+            ...budget,
+            remainingSetObjects:
+              which === "objects" ? 18 : budget.remainingSetObjects,
+            remainingWorkingBytes:
+              which === "working bytes" ? 1 : budget.remainingWorkingBytes,
+          },
+          remainingRenderPages:
+            options.remainingRenderPages - Number(which === "pages"),
+          remainingRenderPixels:
+            options.remainingRenderPixels - Number(which === "pixels"),
+          render,
+        },
+      );
+      expect(result).toEqual({ success: false, code: "processing_limit" });
+      expect(render).not.toHaveBeenCalled();
+      expect(independent.owner.signal.aborted).toBe(true);
+    },
+  );
+});

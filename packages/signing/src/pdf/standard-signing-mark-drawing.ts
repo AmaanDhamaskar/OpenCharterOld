@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Buffer } from "node:buffer";
+import { createHash } from "node:crypto";
 import { TextDecoder, types } from "node:util";
 import { companyKeyBytes } from "../byte-views.ts";
 import { openEnvelopePayload } from "../envelope-payloads.ts";
@@ -49,6 +50,7 @@ const bindingKeys = [
   "envelopeKey",
 ] as const;
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const approvals = new WeakMap<object, string>();
 
 function failure(
   code:
@@ -233,6 +235,34 @@ function readDrafts(
   return expected.size === 0 ? Object.freeze(drafts) : undefined;
 }
 
+// T116 and T17 validated these values in the same synchronous job. Hash
+// only canonical scalar data and keep the binding inside the private job.
+function hashApproval(history: object, drafts: readonly Draft[]) {
+  const facts = readData(history, "signatures") as readonly object[];
+  const receipts = facts.map((fact) =>
+    ["consent", "signature"].map((type) => {
+      const receipt = readData(fact, type) as object;
+      return Object.keys(receipt)
+        .sort()
+        .map((key) => [key, readData(receipt, key)]);
+    }),
+  );
+  const values = drafts
+    .map(({ recipientId, entries }) => ({
+      recipientId,
+      fields: entries.map(({ fieldId, kind, value }) => [fieldId, kind, value]),
+    }))
+    .sort((left, right) => left.recipientId.localeCompare(right.recipientId));
+  const count = readData(history, "journalCount");
+  return createHash("sha256")
+    .update(JSON.stringify([count, receipts, values]))
+    .digest("hex");
+}
+
+export function readStandardSigningMarkApproval(job: object) {
+  return approvals.get(job);
+}
+
 /** Prepare one private complete standard drawing from independently authenticated facts. */
 export function createStandardSigningMarkDrawingJob(input: Input) {
   try {
@@ -298,10 +328,13 @@ export function createStandardSigningMarkDrawingJob(input: Input) {
     ) {
       return failure("review_mismatch");
     }
-    return bindStandardSigningMarkSetDrawing(
+    const approval = hashApproval(history, drafts);
+    const drawing = bindStandardSigningMarkSetDrawing(
       Object.freeze({ normalized, review, signal }),
       drafts,
     );
+    if (drawing.success) approvals.set(drawing, approval);
+    return drawing;
   } catch {
     return failure("processing_unavailable");
   }

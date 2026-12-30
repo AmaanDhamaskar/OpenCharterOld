@@ -234,19 +234,22 @@ export async function standardDrawingFixture({
       frameSha256: digest(frames[0]).toString("hex"),
     });
   }
-  const normalized = await openStandardReviewRenditionSet(
-    {
-      review,
-      verifiedAssignment: {
-        context: reviewInput.assignment.context,
-        grantReview: review,
+  function reopen(signal: AbortSignal) {
+    return openStandardReviewRenditionSet(
+      {
+        review,
+        verifiedAssignment: {
+          context: reviewInput.assignment.context,
+          grantReview: review,
+        },
+        expectedSlots: slots,
+        signal,
       },
-      expectedSlots: slots,
-      signal,
-    },
-    async ({ documentSlot }, open) =>
-      open({ ...slots[documentSlot - 1] }, frames[documentSlot - 1], key),
-  );
+      async ({ documentSlot }, open) =>
+        open({ ...slots[documentSlot - 1] }, frames[documentSlot - 1], key),
+    );
+  }
+  const normalized = await reopen(signal);
   const other = { ...request.assignment, recipientId: request.other };
   const drafts = [
     drawingDraft(request, request.assignment, {
@@ -367,6 +370,17 @@ export async function standardDrawingFixture({
     cancellation,
     fresh,
     changedGrant,
+    async independent() {
+      const owner = createPdfDrawingCancellation();
+      return {
+        owner,
+        input: Object.freeze({
+          ...bindReview(reviewInput),
+          normalized: await reopen(owner.signal),
+          signal: owner.signal,
+        }),
+      };
+    },
     clearance: {
       budget: clearanceBudget,
       render: async (request: Parameters<typeof whiteRender>[0]) =>

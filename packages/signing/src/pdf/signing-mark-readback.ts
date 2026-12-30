@@ -19,6 +19,7 @@ import {
 import {
   checkMarkedPdfProfile,
   readbackChunkBytes,
+  sameSigningMarkBackground,
   SigningMarkReadbackProfileError,
 } from "./signing-mark-readback-profile.ts";
 import { readMarkWriterBudget } from "./signing-mark-writer-document.ts";
@@ -116,42 +117,6 @@ function linkCancellation(prior: AbortSignal, owner: Cancellation) {
   const unlink = () => prior.removeEventListener("abort", owner.revoke);
   owner.workSignal.addEventListener("abort", unlink, { once: true });
   prior.addEventListener("abort", owner.revoke, { once: true });
-}
-
-async function requireSameBackground(
-  original: Blob,
-  independent: Blob,
-  requireCurrent: () => void,
-) {
-  if (original.size !== independent.size) {
-    throw new ReadbackError("review_mismatch");
-  }
-  for (let start = 0; start < original.size; start += readbackChunkBytes) {
-    requireCurrent();
-    const end = start + readbackChunkBytes;
-    const first = new Uint8Array(
-      await original.slice(start, end).arrayBuffer(),
-    );
-    try {
-      requireCurrent();
-      const second = new Uint8Array(
-        await independent.slice(start, end).arrayBuffer(),
-      );
-      try {
-        requireCurrent();
-        if (
-          first.length !== second.length ||
-          first.some((byte, i) => byte !== second[i])
-        ) {
-          throw new ReadbackError("review_mismatch");
-        }
-      } finally {
-        second.fill(0);
-      }
-    } finally {
-      first.fill(0);
-    }
-  }
 }
 
 /** Check the writer-owned artifact using a new full measurement and clearance job. */
@@ -308,11 +273,15 @@ export async function verifyOwnedSigningMarkPreview(
     ) {
       return failure("review_mismatch");
     }
-    await requireSameBackground(
-      original.originalBackground,
-      background.pdf,
-      requireActive,
-    );
+    if (
+      !(await sameSigningMarkBackground(
+        original.originalBackground,
+        background.pdf,
+        requireActive,
+      ))
+    ) {
+      return failure("review_mismatch");
+    }
     requireCurrent();
     inputBytes = new Uint8Array(await pdf.arrayBuffer());
     requireCurrent();

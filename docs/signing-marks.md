@@ -580,6 +580,52 @@ separate issuance and publication gates. The job uses the existing writer
 budgets and pinned workspace packages. The AGPL-3.0-or-later and Spleen
 BSD-2-Clause distribution requirements above apply.
 
+### Independent standard candidate readback
+
+[M4-T220](tasks/M4/M4-T220-signing-standard-readback.md) consumes one live
+T219 handoff against an independently reopened T145 set and a fresh
+cancellation owner. The service supplies the exact ordered slot, independently
+loaded review and committed history, and the protected individual submissions
+under the same locked authority and receipt checks used by T218. The job
+authenticates every submission and derives the complete approved drawing.
+A private binding compares the verified review, journal position, signature
+and consent receipts, and approved values with those used to freeze the
+candidate. Readback compares the originating background byte for byte.
+
+The closed T202 reader checks the exact immutable candidate, all reachable
+objects and pages, and the canonical blank T54 reservation. T40 independently
+remeasures whole-file, covered-byte and token digests and binds the result
+to the exact slot and PDF. The T203 checker compares both full RGBA surfaces
+for every page, including pages without marks, and measures their digests
+and each mark footprint. Its adapter must attest both PDFs and page identities
+under one approved runtime, one renderer job and the fixed 144 DPI settings.
+Keep the slot evidence private. The original and independent owners, the
+monotonic deadline and the current renderer identity must remain valid
+through staging. A failed check discards pending evidence.
+
+Supply the residual set bytes, pages, objects, streams, stream bytes and
+operators and one residual working-byte allowance. Supply the remaining
+render page visits and pixels after prior work. Each fresh clearance scans
+the full authorized set and charges two surfaces per page, one decoded RGB
+background and one rendered background. The exact slot pixel check charges
+two additional surfaces per page. The preflight reserves the two reopened
+background copies used for comparison, the clearance scratch, the staged
+drawing, the candidate buffers and digest scratch, then the paired rasters
+and pixel-check scratch. Count other retained artifacts, renderer allocations
+and input copies against the same outer job before passing its residual
+working allowance.
+
+Stage exact checked slots in reviewed order under one cumulative run budget,
+using their measured byte, page, object, stream, operator and raster usage.
+Retain both owners while each checked slot is staged. Expose a pending set
+only after all slots check and stage. Cancellation or any failed slot
+discards the full pending set. A retry uses fresh approved inputs and owners.
+Qualify the actual isolated Poppler adapter on both supported architectures
+before runtime activation. Sealed browser processing, current authority and
+recorded human decisions, issuance and publication have separate gates.
+This stage adds no dependencies or settings. The AGPL-3.0-or-later code and
+tests retain the existing writer and Spleen BSD-2-Clause notices.
+
 ## Preview, finalization and export
 
 - **Individual preview.** In standard mode use the isolated qualified authoring

@@ -27,7 +27,18 @@ import {
 } from "./signing-mark-stencils.ts";
 import { readCheckedSigningMarkPreview } from "./signing-mark-writer.ts";
 
-type Pair = NonNullable<ReturnType<typeof readCheckedSigningMarkPreview>>;
+type PreviewPair = NonNullable<
+  ReturnType<typeof readCheckedSigningMarkPreview>
+>;
+type StandardPair = Omit<PreviewPair, "binding" | "mode" | "lane"> &
+  Readonly<{
+    mode: "standard";
+    lane: "standard";
+    binding: Pick<PreviewPair["binding"], "normalized" | "review" | "signal">;
+    stencils: readonly Mark[];
+    retainedWorkingBytes: number;
+  }>;
+type Pair = PreviewPair | StandardPair;
 type Layout = Extract<
   ReturnType<typeof checkSigningMarkLayout>,
   { success: true }
@@ -76,6 +87,10 @@ const budgetSchema = z.strictObject({
   remainingSetPixels: z.int().nonnegative().max(pdfGeometryPixelsPerSet),
   remainingWorkingBytes: z.int().nonnegative().max(maxWorkingBytes),
 });
+
+export function readSigningMarkPixelBudget(input: unknown) {
+  return budgetSchema.safeParse(recordData(input, 3));
+}
 
 const checkedSlots = new WeakMap<
   object,
@@ -146,6 +161,18 @@ export async function checkSigningMarkPixels(
 ) {
   const pair = readCheckedSigningMarkPreview(checked);
   if (!pair) return failure("review_mismatch");
+  return checkOwnedSigningMarkPixels(pair, options);
+}
+
+/** Check an independently authenticated complete standard projection. */
+export function checkStandardSigningMarkPixels(
+  pair: StandardPair,
+  options: Options,
+) {
+  return checkOwnedSigningMarkPixels(pair, options);
+}
+
+async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
   const { binding, lane, documentSlot, documentId, documentVersionId, mode } =
     pair;
   const owner = readPdfDrawingCancellation(binding.signal);
@@ -192,7 +219,7 @@ export async function checkSigningMarkPixels(
     requireLive();
     timer = setTimeout(owner.revoke, Math.ceil(deadline - performance.now()));
 
-    const limits = budgetSchema.safeParse(recordData(budget, 3));
+    const limits = readSigningMarkPixelBudget(budget);
     if (!limits.success) return failure("processing_limit");
     const { remainingSetPages, remainingSetPixels, remainingWorkingBytes } =
       limits.data;
@@ -226,28 +253,41 @@ export async function checkSigningMarkPixels(
       return failure("review_mismatch");
     }
 
-    // Rebuild the trusted plan's stencils independently of the PDF renderer
-    // and of the writer's former buffers.
-    const build =
-      lane === "standard"
-        ? buildStandardReopenedSigningMarkStencils
-        : buildSigningMarkStencils;
-    let buffersFit = true;
-    const marks = build(binding, (geometry) => {
-      buffersFit = fitsBuffers(
+    function preflight(geometry: readonly Geometry[]) {
+      return fitsBuffers(
         pair.markedPages,
         geometry,
-        remainingWorkingBytes,
+        remainingWorkingBytes -
+          ("retainedWorkingBytes" in pair ? pair.retainedWorkingBytes : 0),
         documentSlot,
       );
-      return buffersFit;
-    });
-    if (!marks.success) {
-      return failure(buffersFit ? "review_mismatch" : "processing_limit");
     }
-    for (const { bytes } of marks.stencils) owned.add(bytes);
 
-    const plans = buildPagePlans(pair, layout.fields, marks.stencils);
+    let stencils: readonly Mark[];
+    if ("stencils" in pair) {
+      // T220 already rebuilt every stencil from the independently opened
+      // submissions. Reuse those same masks for both structural and pixel checks.
+      stencils = pair.stencils;
+      if (!preflight(stencils)) return failure("processing_limit");
+    } else {
+      // Derive the trusted preview stencils independently of the writer.
+      const build =
+        lane === "standard"
+          ? buildStandardReopenedSigningMarkStencils
+          : buildSigningMarkStencils;
+      let buffersFit = true;
+      const marks = build(pair.binding, (geometry) => {
+        buffersFit = preflight(geometry);
+        return buffersFit;
+      });
+      if (!marks.success) {
+        return failure(buffersFit ? "review_mismatch" : "processing_limit");
+      }
+      stencils = marks.stencils;
+    }
+    for (const { bytes } of stencils) owned.add(bytes);
+
+    const plans = buildPagePlans(pair, layout.fields, stencils);
     const job = Object.freeze({});
     for (const [index, geometry] of pair.markedPages.entries()) {
       requireLive();

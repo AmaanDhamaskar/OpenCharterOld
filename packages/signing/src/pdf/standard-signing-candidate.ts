@@ -21,7 +21,10 @@ import {
   SigningMarkWriterError,
   type SigningMarkWriter,
 } from "./signing-mark-writer-document.ts";
-import { createStandardSigningMarkDrawingJob } from "./standard-signing-mark-drawing.ts";
+import {
+  createStandardSigningMarkDrawingJob,
+  readStandardSigningMarkApproval,
+} from "./standard-signing-mark-drawing.ts";
 
 type Input = Parameters<typeof createStandardSigningMarkDrawingJob>[0];
 type Drawing = Extract<
@@ -37,6 +40,29 @@ type Options = Readonly<{
   clearance?: NonNullable<Parameters<Drawing["build"]>[0]>["clearance"];
 }>;
 
+type Candidate = Awaited<ReturnType<typeof freezePdfBlankCandidate>> &
+  Readonly<{
+    documentSlot: number;
+    documentId: string;
+    documentVersionId: string;
+    originalBackground: Blob;
+    retirementSignal: AbortSignal;
+  }>;
+
+const candidates = new WeakMap<
+  object,
+  () => Readonly<{
+    artifact: Candidate;
+    sourceSignal: AbortSignal;
+    approval: string;
+  }> | undefined
+>();
+
+/** Consume only a genuine, live T219 handoff, including its private source binding. */
+export function readStandardSigningCandidateForReadback(handoff: object) {
+  return candidates.get(handoff)?.();
+}
+
 function failure(code: SigningMarkWriterError["code"]) {
   return Object.freeze({ success: false as const, code });
 }
@@ -50,7 +76,8 @@ export function createStandardSigningCandidateJob(
   if (!created.success) return created;
   const drawing = created;
   const owner = readPdfDrawingCancellation(readData(input, "signal"));
-  if (!owner || owner.isRevoked()) {
+  const approval = readStandardSigningMarkApproval(drawing);
+  if (!owner || owner.isRevoked() || !approval) {
     drawing.invalidate();
     return failure("processing_unavailable");
   }
@@ -205,20 +232,30 @@ export function createStandardSigningCandidateJob(
         originalBackground: background.pdf,
         retirementSignal,
       });
-      let pending: typeof artifact | undefined = artifact;
+      let pending: Candidate | undefined = artifact;
       const retire = () => {
         pending = undefined;
+        candidates.delete(handoff);
       };
-      retirementSignal.addEventListener("abort", retire, { once: true });
-      return Object.freeze({
+      function take() {
+        const candidate = pending;
+        retire();
+        retirementSignal.removeEventListener("abort", retire);
+        if (!candidate || isPdfJobAborted(retirementSignal)) return undefined;
+        return Object.freeze({
+          artifact: candidate,
+          sourceSignal: signal,
+          approval,
+        });
+      }
+
+      const handoff = Object.freeze({
         success: true as const,
-        read() {
-          const artifact = pending;
-          retire();
-          retirementSignal.removeEventListener("abort", retire);
-          return isPdfJobAborted(retirementSignal) ? undefined : artifact;
-        },
+        read: () => take()?.artifact,
       });
+      retirementSignal.addEventListener("abort", retire, { once: true });
+      candidates.set(handoff, take);
+      return handoff;
     } catch (error) {
       if (isRevoked()) return failure("processing_unavailable");
       if (error instanceof PdfBlankCandidateError) {
