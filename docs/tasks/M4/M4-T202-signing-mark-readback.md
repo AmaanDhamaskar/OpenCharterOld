@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T202-signing-mark-readback |
 | Base | milestone/M4 |
 | Depends on | T54, T85, T86, T130, T145, T150, T188, T193 |
@@ -63,3 +63,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #594 at 1d7ac93. Hosted run 52658535102 passed. Independent review assigned. Check the remaining object allowance before parsing the graph and at the exact boundary.
 
 - in_review — APPROVE. Round 3 on PR #594. Round 3 approved. Readback enforces the residual object count before parsing, strict framing and revocable preview custody.
+
+- done — PR #594 squash-merged at d524bf2. Round 3 approved. Readback enforces the residual object count before parsing, strict framing and revocable preview custody.
