@@ -700,6 +700,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T220](M4/M4-T220-signing-standard-readback.md) | Verify the frozen standard candidate before any issuance | in_review | `task/M4-T220-signing-standard-readback` | 0 | PR #611 at abebf57. Hosted run 52734770875 passed. Independent review assigned. Check approval binding, exact page and token evidence, revocation and overlapping native memory use. |
 | [M4-T221](M4/M4-T221-signing-logout-integration.md) | Verify guest logout across the original browser and database exchange | todo | `task/M4-T221-signing-logout-integration` | 0 | Exercise the committed T207 and T215 exits including the independent same-company session control requested in T207. |
 | [M4-T222](M4/M4-T222-signing-guest-notice.md) | Project the reviewed notice for one eligible signer or viewer | todo | `task/M4-T222-signing-guest-notice` | 0 | Prepare only the exact reviewed access and consent disclosures for a single eligible guest. |
+| [M4-T223](M4/M4-T223-signing-standard-set.md) | Stage all checked standard candidates in reviewed order | todo | `task/M4-T223-signing-standard-set` | 0 | Join T220 slots under one approved history, cumulative budget and finalization attempt. |
 
 ## Local verification environment
 

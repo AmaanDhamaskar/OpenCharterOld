@@ -1,0 +1,43 @@
+# M4-T223 Stage all checked standard candidates in reviewed order
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T223-signing-standard-set |
+| Base | milestone/M4 |
+| Depends on | T29, T40, T54, T79, T86, T88, T116, T218, T219, T220 |
+| Requirements | SIG-1, SIG-3, SIG-4, SIG-6, SIG-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Make a private, revocable set from the independently verified standard slots belonging to one finalization attempt.
+
+## Scope
+
+Private TypeScript and tests in packages/signing/src/pdf/ and docs/signing-marks.md. Reuse T219 and T220, extending private evidence where needed. No persistent storage, public exports, issuance, deployment, grant changes, new dependencies or browser or sealed input.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Bind one authenticated frozen attempt, T79 review and complete T116 receipt history to every slot. Use the exact ordered document versions, same approved T218 submission evidence and same qualified runtime throughout. Independently check the attempt identity, owner, live deadline and cancellation through each wait. Reject missing, extra, duplicated, substituted or reordered slots. Accept only genuine checked evidence. Do not trust a caller assertion that a slot was checked.
+- [ ] Use one cumulative residual budget. Account for all slot bytes, page visits, streams, objects, operators, pixels and retained buffers at each step, including repeated clearance passes. Stage only one slot at a time. Preserve T29 limits and the T88 transfer and process ceilings. Keep each exact PDF bound to T40 coverage, the blank reservation and checked pixels. A single-use private result must remain revocable. No usable prefix or artifacts after failure.
+- [ ] Exercise real synthetic two-director two-document candidates and independent observations, changed receipt or review, crossed attempt, reordered, missing or duplicate slot, exhausted aggregate budget, late cancellation, runtime change, replay and owner retirement. Document what the locked service, actual renderer, approved certificate issuer and final publication must still verify. Preserve Spleen notices.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Join T220 slots under one approved history, cumulative budget and finalization attempt.
