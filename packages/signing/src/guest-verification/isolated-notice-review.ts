@@ -430,15 +430,17 @@ export async function seedIsolatedNoticeReview(
   await insert(db, "signing_envelope_documents", documents);
   await insert(db, "signing_envelope_document_grants", filteredGrants);
   await insert(db, "signing_envelope_fields", fields);
-  await insert(
-    db,
-    "signing_reviewed_pdfs",
-    input.artifacts.map(({ frame, frameSha256, ...artifact }) => ({
-      ...artifact,
-      frame: bytea(frame),
-      frameSha256: bytea(frameSha256),
-    })),
-  );
+  // Insert each source and rendition together to fit the fixture pipe.
+  for (const document of documents) {
+    const artifacts = input.artifacts
+      .filter((artifact) => artifact.documentId === document.documentId)
+      .map(({ frame, frameSha256, ...artifact }) => ({
+        ...artifact,
+        frame: bytea(frame),
+        frameSha256: bytea(frameSha256),
+      }));
+    await insert(db, "signing_reviewed_pdfs", artifacts);
+  }
   await db.tag(
     `update opencharter_private.signing_envelopes set state = 'reviewed',
       (current_review_revision_id, current_review_revision_number) = (${reviewCoords})
