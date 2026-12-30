@@ -391,13 +391,16 @@ describe("complete standard signing drawing", () => {
     const { input, clearance, cancellation } = await standardDrawingFixture();
     const job = createStandardSigningMarkDrawingJob(input);
     assert(job.success);
-    const entered = Promise.withResolvers<void>();
+    let started: () => void = () => {};
+    const entered = new Promise<void>((resolve) => {
+      started = resolve;
+    });
     let observation: ReturnType<typeof whiteRender> | undefined;
     const render = vi.fn(
       (request: Parameters<typeof whiteRender>[0], signal: AbortSignal) => {
         const owned = whiteRender(request);
         observation = owned;
-        entered.resolve();
+        started();
         return new Promise((resolve) => {
           signal.addEventListener("abort", () => resolve(owned), {
             once: true,
@@ -407,7 +410,7 @@ describe("complete standard signing drawing", () => {
     );
     try {
       const pending = job.build({ clearance: { ...clearance, render } });
-      await entered.promise;
+      await entered;
       cancellation.revoke();
       expect(await pending).toEqual(unavailable);
       expect(render).toHaveBeenCalledTimes(1);

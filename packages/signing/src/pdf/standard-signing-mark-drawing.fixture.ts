@@ -48,7 +48,7 @@ function encrypt(
     payload,
     purpose,
     pdfProcessingLimits.bytesPerSet,
-  );
+  ).frame;
 }
 
 function projectGrants(review: Review, context: object) {
