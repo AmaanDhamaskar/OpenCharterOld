@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T215-signing-pending-exit |
 | Base | milestone/M4 |
 | Depends on | T35, T87, T88, T120, T155, T156, T162, T163, T166, T173, T174, T184, T195, T198, T205, T207, T212 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Complete both pending logout shapes under the same locks used for conversion and code entry.
+
+- in_progress — Use 05720 to revoke only the exact pending stage after the worker proof check. Exercise both families and concurrent conversion or verification.
