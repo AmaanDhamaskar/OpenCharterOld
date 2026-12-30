@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #594 at b93d5c7. Hosted run 52645490141 passed. Independent review assigned. Check the independent reader, exact original background and single-use handoff to T203.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #594. The reader accepts extra comments after an object header and noncanonical T54 range widths.
+
+- changes_requested — Fix 1 assigned at b93d5c7. Require writer framing across object boundaries and exact T54 range formatting. Cover both cases with independent fixtures and the actual writer.
