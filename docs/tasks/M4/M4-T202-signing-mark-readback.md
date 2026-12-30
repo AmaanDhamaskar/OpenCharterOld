@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T202-signing-mark-readback |
 | Base | milestone/M4 |
 | Depends on | T54, T85, T86, T130, T145, T150, T188, T193 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Automated cybersecurity screening interrupted the executor after publishing 68bce37 on PR #594. I checked the published PDF formatting changes. Resume with read-only CI verification of this commit.
 
 - in_review — PR #594 at 68bce37. Hosted run 52652375253 passed. Independent review assigned. The same executor verified existing CI read-only after automated screening interrupted the original run. Check exact object and T54 framing.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #594. Readback checks the projected object count but parses the actual graph before applying the remaining allowance.
