@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #628 at d2b24c7. Hosted run 52834871548 passed. Independent review assigned. Check migration 05730, current scope and transaction binding, isolated notice contention and tenant controls.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #628. The positive SQL fixtures do not exercise committed T79 reviews with genuine T229 proofs and independent journal history.
+
+- changes_requested — Fix 1 assigned at d2b24c7. Extend the T199 isolated test harness including directly related private test support in packages/signing/src/. Exercise genuine T79, T231 and T229 together for both committed guest families. No production activation.
