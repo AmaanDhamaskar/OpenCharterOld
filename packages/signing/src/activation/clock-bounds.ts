@@ -489,5 +489,12 @@ export function checkIssuerClockSequence(
       observerDrift,
     ),
   );
-  return Object.freeze({ earlier: earlier.intervals, later: later.intervals });
+  return Object.freeze({
+    earlier: earlier.intervals,
+    later: later.intervals,
+    earlierIssuer: Object.freeze({
+      utcNs: before.issuer.current.utcNs,
+      interval: earlier.captures.issuer,
+    }),
+  });
 }

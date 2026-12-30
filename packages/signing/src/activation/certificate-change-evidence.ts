@@ -3,6 +3,10 @@
 import { createHash } from "node:crypto";
 import { types } from "node:util";
 import { z } from "zod";
+import {
+  isCheckedSealQualificationReport,
+  type CheckedSealQualificationReport,
+} from "./qualification-report.ts";
 
 const maxGeneration = 9_223_372_036_854_775_807n;
 const maxUtcSeconds = 253_402_300_799n;
@@ -68,6 +72,9 @@ export const certificateChangeReceipt = z.strictObject({
   predecessor: certificateCheckpoint,
   successor: certificateCheckpoint,
 });
+const checkedReport = z.custom<CheckedSealQualificationReport>(
+  isCheckedSealQualificationReport,
+);
 const candidateMaterial = z.strictObject({
   leafPinSha256: sha256,
   keyIdentitySha256: sha256,
@@ -77,7 +84,6 @@ const candidateMaterial = z.strictObject({
   runtimeSha256: sha256,
   policySha256: sha256,
   sealProfile: z.literal("pdf-seal-v1"),
-  revocationStatus: z.literal("clear"),
   windows: z
     .array(
       z.strictObject({
@@ -93,12 +99,19 @@ const candidate = z.strictObject({
     scope,
     material: candidateMaterial,
     qualifiedAtMs: z.bigint().min(0n).max(maxTimeMs),
+    report: checkedReport,
   }),
   staged: z.strictObject({
     scope,
     material: candidateMaterial,
     bundleVersion: uuid,
     secretVersion: uuid,
+    measuredBundleSha256: sha256,
+  }),
+  revocation: z.strictObject({
+    scope,
+    certificateSetSha256: sha256,
+    status: z.literal("clear"),
   }),
   policy: z.strictObject({
     runtimeSha256: sha256,
@@ -166,6 +179,7 @@ export const stagedRequalification = z.strictObject({
   bindingSha256: sha256,
   material: candidateMaterial,
   outcome: z.literal("qualified"),
+  report: checkedReport,
   clocks: z.unknown(),
 });
 
@@ -189,7 +203,11 @@ export function snapshotChangeEvidence(input: unknown): unknown {
     if (typeof value === "string" && value.length <= 64) {
       return value;
     }
-    if (typeof value === "bigint" || value === null) {
+    if (
+      typeof value === "bigint" ||
+      value === null ||
+      isCheckedSealQualificationReport(value)
+    ) {
       return value;
     }
     if (typeof value !== "object" || types.isProxy(value)) {

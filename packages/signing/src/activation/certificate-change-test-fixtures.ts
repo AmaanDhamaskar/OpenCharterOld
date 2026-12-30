@@ -15,6 +15,14 @@ import type {
 } from "./clock-bounds.ts";
 import { createOwnerDecision, type OwnerDecision } from "./owner-decision.ts";
 import { createOwnerDecisionVerifier } from "./owner-verification.ts";
+import { readSealQualificationReport } from "./qualification-report.ts";
+import {
+  encodeReport,
+  generateCertificates,
+  policySha256,
+  runtimeSha256,
+  sha256,
+} from "./qualification-report-test-fixtures.ts";
 
 export const scope = {
   deploymentId: "10000000-0000-0000-0000-000000000001",
@@ -24,42 +32,63 @@ export const scope = {
 let operationSequence = 0;
 const attemptId = "40000000-0000-0000-0000-000000000004";
 export const supervisorEpoch = "50000000-0000-0000-0000-000000000005";
-export const startSeconds = 1_800_000_000n;
+const startSeconds = 1_700_000_000n;
 export const second = 1_000_000_000n;
 export const start = startSeconds * second;
 export const end = start + 60n * second;
 export const now = start + 10n * second;
-export const pin = "a".repeat(64);
 export const previousPin = "9".repeat(64);
 export const previousKey = "8".repeat(64);
 type CandidateEvidence = NonNullable<CertificateChangeEvidence["candidate"]>;
 type Material = CandidateEvidence["approved"]["material"];
-export const material: Material = {
-  leafPinSha256: pin,
-  bundleSha256: "b".repeat(64),
-  certificateSetSha256: "c".repeat(64),
-  qualificationReportSha256: "d".repeat(64),
-  keyIdentitySha256: "e".repeat(64),
-  runtimeSha256: "f".repeat(64),
-  policySha256: "1".repeat(64),
-  sealProfile: "pdf-seal-v1",
-  revocationStatus: "clear",
-  windows: [
-    { notBeforeSeconds: startSeconds, notAfterSeconds: startSeconds + 100n },
-    {
-      notBeforeSeconds: startSeconds - 1n,
-      notAfterSeconds: startSeconds + 150n,
-    },
-  ],
-};
-const activationFields = {
-  leafPinSha256: pin,
-  bundleSha256: material.bundleSha256,
-  certificateSetSha256: material.certificateSetSha256,
-  qualificationReportSha256: material.qualificationReportSha256,
-  sealProfile: material.sealProfile,
-  candidateExpiresAtMs: "1800000100000",
-};
+
+export function makeQualification() {
+  const { leaf, intermediate, root, selfSigned, keySha256 } =
+    generateCertificates();
+
+  function checkedAt(
+    time: bigint,
+    changes: Partial<Parameters<typeof encodeReport>[0]> = {},
+  ) {
+    const bytes = encodeReport({
+      certificates: [leaf, intermediate, root],
+      keySha256,
+      time,
+      ...changes,
+    });
+    return requireFixture(
+      readSealQualificationReport(
+        bytes,
+        sha256(bytes),
+        runtimeSha256,
+        policySha256,
+      ),
+    );
+  }
+
+  const retained = checkedAt(startSeconds * 1_000n);
+  const fresh = checkedAt((now / second - 1n) * 1_000n);
+  const { ownerCandidate } = retained;
+  const material: Material = {
+    bundleSha256: ownerCandidate.bundleSha256,
+    leafPinSha256: ownerCandidate.leafPinSha256,
+    certificateSetSha256: ownerCandidate.certificateSetSha256,
+    qualificationReportSha256: ownerCandidate.qualificationReportSha256,
+    sealProfile: ownerCandidate.sealProfile,
+    keyIdentitySha256: retained.keyIdentitySha256,
+    runtimeSha256,
+    policySha256,
+    windows: retained.windows.map((window) => ({ ...window })),
+  };
+
+  return { retained, fresh, material, checkedAt, selfSigned };
+}
+
+export const qualification = makeQualification();
+export const alternateQualification = makeQualification();
+export const { material } = qualification;
+export const pin = material.leafPinSha256;
+const activationFields = qualification.retained.ownerCandidate;
 export const genesis: CertificateCheckpoint = {
   scope,
   generation: "0",
@@ -200,9 +229,9 @@ export function verified(
       operationId: `30000000-0000-4000-8000-${suffix}`,
       expectedGeneration: state.generation,
       nextGeneration: (BigInt(state.generation) + 1n).toString(),
-      decidedAtMs: "1800000001000",
-      notBeforeMs: "1800000000000",
-      notAfterMs: "1800000060000",
+      decidedAtMs: ((start + second) / 1_000_000n).toString(),
+      notBeforeMs: (start / 1_000_000n).toString(),
+      notAfterMs: (end / 1_000_000n).toString(),
       ...fields,
     });
     const bytes = Buffer.from(record.canonicalText, "ascii");
@@ -243,8 +272,9 @@ function historicalTarget(
 export function fixture(
   fields: Record<string, string>,
   predecessor: CertificateCheckpoint,
-  qualifiedMaterial = material,
+  reports = qualification,
 ) {
+  const qualifiedMaterial = reports.material;
   const record = verified(fields, predecessor);
   const decisionSha256 = createHash("sha256")
     .update(record.canonicalText)
@@ -305,13 +335,20 @@ export function fixture(
           approved: {
             scope,
             material: structuredClone(qualifiedMaterial),
-            qualifiedAtMs: 1_800_000_000_000n,
+            qualifiedAtMs: reports.retained.qualifiedAtMs,
+            report: reports.retained,
           },
           staged: {
             scope,
             material: structuredClone(qualifiedMaterial),
             bundleVersion,
             secretVersion,
+            measuredBundleSha256: qualifiedMaterial.bundleSha256,
+          },
+          revocation: {
+            scope,
+            certificateSetSha256: qualifiedMaterial.certificateSetSha256,
+            status: "clear",
           },
           policy: {
             runtimeSha256: qualifiedMaterial.runtimeSha256,
@@ -335,6 +372,7 @@ export function fixture(
         bindingSha256,
         material: structuredClone(qualifiedMaterial),
         outcome: "qualified",
+        report: reports.fresh,
         clocks: paired(now - 1_000n, 0n),
       }
     : undefined;

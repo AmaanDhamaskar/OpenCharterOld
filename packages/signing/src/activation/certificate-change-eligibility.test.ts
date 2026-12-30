@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { advanceReceiptAncestry } from "./certificate-change-ancestry.ts";
 import {
   certificateChangeCommitment,
@@ -13,18 +13,20 @@ import {
 } from "./certificate-change-eligibility.ts";
 import { coherentCheckpoint } from "./certificate-change-history.ts";
 import {
+  alternateQualification,
   end,
   first,
   fixture,
   genesis,
   issuer,
+  makeQualification,
   material,
   now,
   pairPolicy,
   paired,
   pin,
-  previousKey,
   previousPin,
+  qualification,
   reactivate,
   replace,
   requireFixture,
@@ -36,10 +38,10 @@ import {
   service,
   setup,
   start,
-  startSeconds,
   supervisorEpoch,
   verified,
 } from "./certificate-change-test-fixtures.ts";
+import { otherSha256 } from "./qualification-report-test-fixtures.ts";
 
 function proposal({ record, evidence, staged }: ReturnType<typeof fixture>) {
   const result = proposeCertificateChange(record, evidence, staged);
@@ -139,6 +141,18 @@ describe("scoped certificate changes", () => {
     expect(checked?.kind).toBe("preflight");
     denied(proposeCertificateChange(input.record, input.evidence));
     const change = proposal(input);
+    const { report, ...staged } = requireFixture(input.staged);
+    const { qualifiedAtMs } = report;
+    const digest = report.ownerCandidate.qualificationReportSha256;
+    expect(qualifiedAtMs).not.toBe(qualification.retained.qualifiedAtMs);
+    expect(digest).not.toBe(staged.material.qualificationReportSha256);
+    expect(change.requalificationSha256).toBe(
+      certificateChangeCommitment("staged-qualification", {
+        ...staged,
+        freshQualifiedAtMs: qualifiedAtMs,
+        freshQualificationReportSha256: digest,
+      }),
+    );
     expect(change.predecessor.generation).toBe("0");
     expect(change.successor.generation).toBe("1");
     expect(change.successor.active?.version).toBe("1");
@@ -255,15 +269,10 @@ describe("scoped certificate changes", () => {
     const revokedEarlier = proposal(fixture(revoke, retiredReplacement));
     expect(revokedEarlier.successor.active).toBeNull();
     expect(revokedEarlier.successor.lastRevocation?.generation).toBe("4");
-    const newMaterial = {
-      ...material,
-      leafPinSha256: "4".repeat(64),
-      keyIdentitySha256: "5".repeat(64),
-    };
     const resume = fixture(
-      { ...reactivate, leafPinSha256: newMaterial.leafPinSha256 },
+      { ...reactivate, ...alternateQualification.retained.ownerCandidate },
       revokedEarlier.successor,
-      newMaterial,
+      alternateQualification,
     );
     preflightAllowed(resume);
     const resolution = requireFixture(resume.evidence.incident);
@@ -295,32 +304,27 @@ describe("scoped certificate changes", () => {
       preflightDenied(input);
     }
 
-    const colliding = { ...material, leafPinSha256: previousPin };
-    preflightDenied(
-      fixture({ ...replace, leafPinSha256: previousPin }, first, colliding),
-    );
-    preflightDenied(
-      fixture(replace, first, { ...material, keyIdentitySha256: previousKey }),
-    );
+    for (const identity of [
+      { leafPinSha256: pin },
+      { keyIdentitySha256: material.keyIdentitySha256 },
+    ]) {
+      const active = { ...requireFixture(first.active), ...identity };
+      preflightDenied(fixture(replace, { ...first, active }));
+    }
   });
 
   it("retains the exact inactive revocation target through replacement", () => {
     const replacement = proposal(fixture(replace, first)).successor;
     const revoked = proposal(fixture(revoke, replacement)).successor;
-    const thirdMaterial = {
-      ...material,
-      leafPinSha256: "4".repeat(64),
-      keyIdentitySha256: "5".repeat(64),
-    };
     const third = proposal(
       fixture(
         {
           ...replace,
-          leafPinSha256: thirdMaterial.leafPinSha256,
+          ...alternateQualification.retained.ownerCandidate,
           replacedVersion: "2",
         },
         revoked,
-        thirdMaterial,
+        alternateQualification,
       ),
     ).successor;
     expect(third.lastRevocation).toEqual(revoked.lastRevocation);
@@ -416,26 +420,21 @@ describe("certificate change evidence", () => {
     const retirement = proposal(retiringFirst);
 
     const replacement = proposal(fixture(replace, first));
-    const thirdMaterial = {
-      ...material,
-      leafPinSha256: "4".repeat(64),
-      keyIdentitySha256: "5".repeat(64),
-    };
     const replacingSecond = fixture(
       {
         ...replace,
+        ...alternateQualification.retained.ownerCandidate,
         replacedVersion: "2",
-        leafPinSha256: thirdMaterial.leafPinSha256,
       },
       replacement.successor,
-      thirdMaterial,
+      alternateQualification,
     );
     const third = proposal(replacingSecond);
     const retiringThird = fixture(
       {
         ...retire,
         targetVersion: "3",
-        targetLeafPinSha256: thirdMaterial.leafPinSha256,
+        targetLeafPinSha256: alternateQualification.material.leafPinSha256,
       },
       third.successor,
     );
@@ -510,19 +509,24 @@ describe("certificate change evidence", () => {
     let tip = initial.successor;
     const links: ReturnType<typeof historyLink>[] = [];
     for (let i = 0; i < 10; i++) {
-      const leafPinSha256 = (100 + i).toString(16).padStart(64, "0");
-      const keyIdentitySha256 = (200 + i).toString(16).padStart(64, "0");
-      const nextMaterial = { ...material, leafPinSha256, keyIdentitySha256 };
-      const next = tip.active
-        ? fixture(
-            {
-              ...retire,
-              targetVersion: tip.active.version,
-              targetLeafPinSha256: tip.active.leafPinSha256,
-            },
-            tip,
-          )
-        : fixture({ ...reactivate, leafPinSha256 }, tip, nextMaterial);
+      let next: ReturnType<typeof fixture>;
+      if (tip.active) {
+        next = fixture(
+          {
+            ...retire,
+            targetVersion: tip.active.version,
+            targetLeafPinSha256: tip.active.leafPinSha256,
+          },
+          tip,
+        );
+      } else {
+        const reports = makeQualification();
+        next = fixture(
+          { ...reactivate, ...reports.retained.ownerCandidate },
+          tip,
+          reports,
+        );
+      }
       const change = proposal(next);
       links.push(historyLink(next, change));
       tip = change.successor;
@@ -561,7 +565,7 @@ describe("certificate change evidence", () => {
       kind: "receipt",
       receipt,
     });
-  });
+  }, 30_000);
 
   it("validates replayed transitions against the exact signed operation", () => {
     const initial = fixture(setup, genesis);
@@ -572,13 +576,9 @@ describe("certificate change evidence", () => {
     );
     const retirement = proposal(retired);
     const resumed = fixture(
-      { ...reactivate, leafPinSha256: previousPin },
+      { ...reactivate, ...alternateQualification.retained.ownerCandidate },
       retirement.successor,
-      {
-        ...material,
-        leafPinSha256: previousPin,
-        keyIdentitySha256: previousKey,
-      },
+      alternateQualification,
     );
     const replaced = fixture(replace, first);
     const replacement = proposal(replaced);
@@ -781,14 +781,144 @@ describe("certificate change evidence", () => {
     }
     const input = fixture(setup, genesis);
     const staged = requireFixture(input.staged);
-    expect(
-      proposeCertificateChange(input.record, input.evidence, {
-        ...staged,
-        material: { ...staged.material, revocationStatus: "revoked" },
-      }) === null,
-    ).toBe(true);
     staged.bindingSha256 = "0".repeat(64);
     denied(proposeCertificateChange(input.record, input.evidence, staged));
+  });
+
+  it("requires the exact checked retained report and independent staging facts", () => {
+    const input = fixture(setup, genesis);
+    const { record, evidence } = input;
+    const candidate = requireFixture(evidence.candidate);
+    const { approved, staged } = candidate;
+    const report = approved.report;
+
+    for (const substitute of [
+      null,
+      { ...report },
+      alternateQualification.retained,
+      qualification.fresh,
+    ]) {
+      denied(
+        preflightCertificateChange(record, {
+          ...evidence,
+          candidate: {
+            ...candidate,
+            approved: { ...approved, report: substitute },
+          },
+        }),
+      );
+    }
+    approved.qualifiedAtMs += 1_000n;
+    preflightDenied(input);
+    approved.qualifiedAtMs = report.qualifiedAtMs;
+
+    staged.measuredBundleSha256 = otherSha256;
+    preflightDenied(input);
+    staged.measuredBundleSha256 = material.bundleSha256;
+    staged.material.windows[1].notBeforeSeconds += 1n;
+    preflightDenied(input);
+    staged.material.windows = structuredClone(material.windows);
+    preflightAllowed(input);
+  });
+
+  it("checks a separate fresh report for the same bundle, path and capacity", () => {
+    const { record, evidence, staged: input } = fixture(setup, genesis);
+    const staged = requireFixture(input);
+    const time = staged.report.qualifiedAtMs;
+    for (const report of [
+      { ...staged.report },
+      qualification.retained,
+      alternateQualification.fresh,
+      qualification.checkedAt(time, { bundle: otherSha256 }),
+      qualification.checkedAt(time, {
+        certificates: [qualification.selfSigned],
+      }),
+      qualification.checkedAt(time, {
+        capacity: staged.report.cmsDerUpperBound + 1,
+      }),
+      qualification.checkedAt(time - 1_000n),
+    ]) {
+      denied(proposeCertificateChange(record, evidence, { ...staged, report }));
+    }
+  });
+
+  it("requires independently scoped revocation evidence at both gates", () => {
+    const input = fixture(setup, genesis);
+    const candidate = requireFixture(input.evidence.candidate);
+    const { revocation } = candidate;
+    for (const substitute of [
+      null,
+      { ...revocation, status: "unknown" },
+      { ...revocation, status: "revoked" },
+      { ...revocation, certificateSetSha256: otherSha256 },
+      { ...revocation, scope: { ...scope, companyId: scope.deploymentId } },
+    ]) {
+      const evidence = {
+        ...input.evidence,
+        candidate: { ...candidate, revocation: substitute },
+      };
+      denied(preflightCertificateChange(input.record, evidence));
+      denied(proposeCertificateChange(input.record, evidence, input.staged));
+    }
+  });
+
+  it("rejects a stale issuer result after the live transition is rebound", () => {
+    const input = fixture(replace, first);
+    const { record, evidence, staged } = input;
+    const candidate = requireFixture(evidence.candidate);
+    const live = requireFixture(evidence.liveTransition);
+    const journal = evidence.journal;
+    if (journal.phase !== "pending") {
+      throw new Error("Expected pending fixture.");
+    }
+    const reservation = requireFixture(journal.reservation);
+    live.supervisorEpoch = "80000000-0000-0000-0000-000000000008";
+    const { bundleVersion, secretVersion } = candidate.staged;
+    const bindingSha256 = certificateChangeCommitment("transition-binding", {
+      ...live,
+      operationId: record.decision.operationId,
+      decisionSha256: input.decisionSha256,
+      predecessorSha256: input.checkpointSha256,
+      nextGeneration: record.decision.nextGeneration,
+      candidate: {
+        materialSha256: certificateChangeCommitment("material", material),
+        keyIdentitySha256: material.keyIdentitySha256,
+        bundleVersion,
+        secretVersion,
+      },
+    });
+    preflightDenied(input);
+    journal.bindingSha256 = bindingSha256;
+    reservation.bindingSha256 = bindingSha256;
+    preflightAllowed(input);
+    denied(proposeCertificateChange(record, evidence, staged));
+  });
+
+  it("uses the native second of the issuer capture across a second boundary", () => {
+    const input = fixture(setup, genesis);
+    const { record, evidence } = input;
+    const staged = requireFixture(input.staged);
+    const clock = requireFixture(evidence.clock);
+    const nextReport = qualification.checkedAt(now / 1_000_000n);
+
+    staged.clocks = paired(now - 11n, 0n);
+    clock.evidence = paired(now + 989n);
+    expect(proposal(input).kind).toBe("proposal");
+    denied(
+      proposeCertificateChange(record, evidence, {
+        ...staged,
+        report: nextReport,
+      }),
+    );
+
+    staged.clocks = paired(now - 10n, 0n);
+    clock.evidence = paired(now + 990n);
+    denied(proposeCertificateChange(record, evidence, staged));
+    staged.report = nextReport;
+    expect(proposal(input).kind).toBe("proposal");
+
+    requireFixture(evidence.candidate).policy.maxQualificationAgeNs = 1_010n;
+    denied(proposeCertificateChange(record, evidence, staged));
   });
 
   it("enforces decision and certificate windows and result age", () => {
@@ -808,13 +938,20 @@ describe("certificate change evidence", () => {
     staged.clocks = paired(now - second, 0n);
     denied(proposeCertificateChange(input.record, input.evidence, staged));
 
-    const shortPath = structuredClone(material);
-    shortPath.windows[1].notAfterSeconds = startSeconds + 10n;
-    const shortChain = fixture(setup, genesis, shortPath);
+    const intermediateExpiry = material.windows[1].notAfterSeconds * second;
+    const shortChain = fixture(
+      {
+        ...setup,
+        decidedAtMs: ((intermediateExpiry - second) / 1_000_000n).toString(),
+        notBeforeMs: ((intermediateExpiry - second) / 1_000_000n).toString(),
+        notAfterMs: ((intermediateExpiry + second) / 1_000_000n).toString(),
+      },
+      genesis,
+    );
     const shortClock = requireFixture(shortChain.evidence.clock);
-    shortClock.evidence = paired(now - 21n);
+    shortClock.evidence = paired(intermediateExpiry - 21n);
     preflightAllowed(shortChain);
-    shortClock.evidence = paired(now - 20n);
+    shortClock.evidence = paired(intermediateExpiry - 20n);
     preflightDenied(shortChain);
 
     const retiring = fixture(retire, first);
@@ -846,6 +983,41 @@ describe("certificate change evidence", () => {
       issuer: { ...issuer, maxDriftPpb: 1_000_000n, maxUncertaintyNs: 20n },
     };
     expect(proposal(input).successor.generation).toBe("1");
+  });
+
+  it("keeps report and private fixture input out of diagnostics and proposals", () => {
+    const input = fixture(setup, genesis);
+    const staged = requireFixture(input.staged);
+    const marker = "synthetic-private-input";
+    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    const warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      denied(
+        proposeCertificateChange(input.record, input.evidence, {
+          ...staged,
+          report: { ...staged.report, privateInput: marker },
+        }),
+      );
+      const result = JSON.stringify(proposal(input));
+      for (const value of [
+        marker,
+        "report",
+        "windows",
+        material.bundleSha256,
+        material.qualificationReportSha256,
+        staged.report.ownerCandidate.qualificationReportSha256,
+      ]) {
+        expect(result.includes(value)).toBe(false);
+      }
+      expect(output).not.toHaveBeenCalled();
+      expect(warnings).not.toHaveBeenCalled();
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      output.mockRestore();
+      warnings.mockRestore();
+      errors.mockRestore();
+    }
   });
 
   it("rejects executable evidence fields without reading them", () => {
