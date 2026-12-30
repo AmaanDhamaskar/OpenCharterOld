@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at a5e4773. Prove on the rollback fixture that only the matching denial allows an otherwise eligible retired-slot advance. Isolate the receipt condition and assert unchanged state on denial.
 
 - in_review — PR #599 at 636d0cf. Hosted run 52672499252 passed. Independent review assigned. Round 2 checks identical retry effects before and after the required T112 receipt.
+
+- in_review — APPROVE. Round 2 on PR #599. Round 2 approved. Receipt-dependent retry rotation keeps the source retired. The complete T198 finish is still required for commit.
