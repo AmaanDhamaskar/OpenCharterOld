@@ -74,3 +74,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #617 at 58a38c0. Hosted run 52787859476 passed. Independent review assigned. Review the rewritten scope covering live decoder checks and four exact object scans per candidate.
 
 - changes_requested — REQUEST_CHANGES. Round 4 on PR #617. Revised decoder and scan checks passed. The worker can still construct stencils after losing authority while awaiting clearance.
+
+- changes_requested — Revised scope fix 1 assigned at 58a38c0. I confirmed that drawing resumes with only the child state checked. Recheck the live guard before stencils in both phases and test that construction never starts on retirement.
