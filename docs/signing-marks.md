@@ -424,6 +424,54 @@ synthetic tests use AGPL-3.0-or-later. The existing
 [T53 writer notices](signing-writer.md#dependency-and-notices) and Spleen
 BSD-2-Clause redistribution requirements apply.
 
+### Check every pixel before preview display
+
+[M4-T203](tasks/M4/M4-T203-signing-mark-pixels.md) consumes the private T202
+handoff for one authorized slot. The independent checker takes the original
+owner and checked draft binding from that handoff. It uses the measured
+unmarked page identity and the strict reader's marked page identity for each
+ordered pair. It rebuilds the current signer's T86 stencils from the exact
+review, assignment and draft. The selected slot can include pages with no
+marks.
+
+Use one approved runtime identity and fixed top-down, tight RGBA8 settings at
+144 DPI. The trusted renderer gets one request per page for the exact two
+immutable PDFs. For both roles it independently attests the artifact, slot,
+page object, physical box, raster dimensions, settings and current runtime.
+It hands off two distinct fixed ArrayBuffers of the exact required length.
+Settle outstanding requests when the private signal aborts and clear
+untransferred output. One page pair can be outstanding. The checker takes
+exclusive custody of accepted buffers and clears them as each page settles.
+
+The full unmarked render must remain opaque, with white across every
+reviewed field rectangle. Every planned stencil bit requires opaque black
+at its independently derived location in the marked page. All four
+channels at every other position must agree with the exact unmarked render.
+Web Crypto SHA-256 measures both complete tight RGBA surfaces and each
+rendered mark's rectangular RGBA footprint, including transparent stencil
+positions. Evidence keeps the measured page geometry and reviewed field
+order. Only a live, complete slot can yield these private digests under the
+same runtime identity.
+
+Supply the outer monotonic deadline and the remaining page, cumulative
+raster pixel and working-byte budgets after prior work and other live
+allocations. The checker caps the slot pass at 20 seconds, charges both
+surfaces to the pixel budget and preflights owned stencils, surfaces,
+comparison scratch, footprints and digest input copies. Count renderer
+scratch, pending input copies and any later display bitmap separately in the
+same job's remaining allowances. Revoke the original owner before edits,
+authority changes or cancellation. Expiry or disagreement clears partial
+evidence and owned buffers and invalidates the handoff. Use a fresh authorized
+job for another attempt.
+
+Synthetic tests cover this private gate. Qualify actual Poppler and packaged
+PDF.js output on the pinned runtimes and verify sealed isolation before
+integration. T92 still requires matching the actual displayed bitmap to the
+checked marked-page digest, a fresh display after every edit and separate
+current consent, authority and signature confirmation. This change adds no
+dependencies or configuration. The code and tests use AGPL-3.0-or-later and
+retain the existing writer and Spleen notices.
+
 ## Preview, finalization and export
 
 - **Individual preview.** In standard mode use the isolated qualified authoring

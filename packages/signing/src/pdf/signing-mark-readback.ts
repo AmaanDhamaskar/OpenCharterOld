@@ -319,7 +319,7 @@ export async function verifyOwnedSigningMarkPreview(
     reader = new PdfValueReader(inputBytes);
     inputBytes.fill(0);
     inputBytes = undefined;
-    await checkMarkedPdfProfile(
+    const markedPages = await checkMarkedPdfProfile(
       reader,
       {
         document,
@@ -343,6 +343,8 @@ export async function verifyOwnedSigningMarkPreview(
           return Object.freeze({
             pdf,
             background: background.pdf,
+            markedPages,
+            lane,
             binding: Object.freeze({
               ...bound,
               assignment: original.binding.assignment,

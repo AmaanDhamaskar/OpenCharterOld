@@ -499,4 +499,5 @@ export async function checkMarkedPdfProfile(
     );
   }
   requireCurrent();
+  return pages;
 }
