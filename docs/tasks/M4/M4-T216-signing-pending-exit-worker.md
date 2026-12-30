@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T216-signing-pending-exit-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T120, T155, T166, T173, T184, T190, T205, T208, T215 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Join the pending guest logout to the same confirmed-response rule as the verified flow.
 
 - in_progress — Verify each admitted T166 pending logout with T155 on T215 locked state and require the original commit for flow cookie expiry.
+
+- in_review — PR #615 at bb8bb46. Hosted run 52755065883 passed. Independent review assigned. Check both proof stages, exact T215 command shapes and original commit before cookie expiry. T221 uses the isolated adapter.
