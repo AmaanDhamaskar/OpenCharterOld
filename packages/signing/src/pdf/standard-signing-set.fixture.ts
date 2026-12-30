@@ -23,17 +23,17 @@ export const wholeSetPixels = slotPixels + 40 * 40;
 
 // Independent stencil vectors from the fixture font and placement. No
 // drawing commands, parsed masks or writer stencils drive the observations.
-const firstPage = [
+export const firstPage = [
   [30, 4, 4, 38, masks.sign],
   [31, 51, 4, 12, masks.other],
   [34, 4, 41, 38, masks.text],
   [36, 154, 4, 24, masks.true],
 ] as const;
-const secondPage = [
+export const secondPage = [
   [33, 4, 4, 129, masks.date],
   [35, 165, 309, 25, masks.initials],
 ] as const;
-const otherSlot = [[32, 4, 4, 24, masks.false]] as const;
+export const otherSlot = [[32, 4, 4, 24, masks.false]] as const;
 
 export function digest(bytes: Uint8Array) {
   return createHash("sha256").update(bytes).digest("hex");

@@ -32,7 +32,10 @@ import {
 import {
   budget,
   digest,
+  firstPage,
   observe,
+  otherSlot,
+  secondPage,
   slotPixels,
   standardSetFixture,
   wholeSetPixels,

@@ -174,7 +174,7 @@ export async function standardExportFixture(
           companyId: attempt.companyId,
           envelopeId: attempt.envelopeId,
           reviewRevisionId: attempt.reviewRevisionId,
-        };
+        } as const;
         const finalization = { ...scope, finalizationId: staged.attemptId };
         const manifest = {
           ...finalization,
@@ -227,7 +227,7 @@ export async function standardExportFixture(
             resourceId: slot.resourceId,
             purpose,
             keyVersion,
-          };
+          } as const;
           const other = manifest.slots[1 - index];
           let opened: Buffer | undefined;
           let frame: Buffer | undefined;
@@ -347,11 +347,12 @@ export async function standardExportFixture(
         checkSlotOrder(receipts, slots);
         assert.throws(() => checkSlotOrder(receipts.slice(0, 1), slots));
         for (const [index, current] of checkedExports.entries()) {
+          const crossed = checkedExports[1 - index].receipt;
           assert.throws(
             () =>
               matchPdfIssuanceEvidence(
                 current.selection,
-                checkedExports[1 - index].receipt,
+                crossed,
                 current.completion,
                 current.measured,
               ),
