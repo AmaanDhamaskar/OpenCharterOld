@@ -538,6 +538,48 @@ No dependencies, configuration or persisted evidence are added. The code
 and synthetic tests use AGPL-3.0-or-later and retain the existing Spleen
 BSD-2-Clause notices and distribution requirements.
 
+### Private standard slot candidate
+
+[M4-T219](tasks/M4/M4-T219-signing-standard-candidate.md) takes the same
+authenticated T218 input and cancellation owner. Select a slot by its
+one-based position, document ID and document version ID. The job uses the
+exact reopened unmarked background and all confirmed drawings for that slot,
+including marks from different signers on the same page. It preserves every
+page, its fractional boxes, its encoded background streams and any pages
+without marks.
+
+Supply the remaining set budgets for bytes, pages, objects, streams, stream
+bytes and operators, along with the remaining working-byte budget. The
+preflight includes T54's three seal objects, canonical blank token and fixed
+ByteRange space in the exact classic PDF size. It counts all staged marks,
+the reopened set, the copied background streams and encoded mark commands
+for the selected slot. It also reserves five token lengths for the writer
+reservation, the reader's token copy, the canonical blank token, the native
+token digest input and a read chunk.
+
+The candidate allowance covers seven full-size buffers. It includes the
+serialized PDF, both reader snapshots, the shared digest input, the native
+inputs for the whole-file and covered-byte digests, and the immutable Blob.
+Promise continuations can advance before a native digest job releases its
+input. The first layout can retain its reader's allocation after its bytes
+are cleared. The writer checks the measured size and object count before
+serializing. T40 independently measures the complete file, covered bytes
+and blank token.
+
+Each job freezes one slot. Its internal handoff yields the immutable PDF and
+coverage once for independent readback, together with the originating
+background and retirement signal. Revoke on an edit, authority change,
+deadline or cancellation. Revocation clears mutable writer copies and drops
+unread results. A consumer that already received a result must also observe
+retirement until its own evidence settles. Use a fresh authorized, reopened
+job for another slot or a retry.
+
+Finalization still requires ordered whole-set accounting, independent structure
+and actual pixel checks, current authority and recorded decisions, and
+separate issuance and publication gates. The job uses the existing writer
+budgets and pinned workspace packages. The AGPL-3.0-or-later and Spleen
+BSD-2-Clause distribution requirements above apply.
+
 ## Preview, finalization and export
 
 - **Individual preview.** In standard mode use the isolated qualified authoring
