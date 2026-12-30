@@ -95,15 +95,26 @@ retirement. The code uses Node platform APIs and the existing
 MIT-licensed Zod dependency. The repository's AGPL-3.0-or-later licence
 applies and there are no dependency additions.
 
-The synthetic worker tests exercise real T155 and T166 signer and viewer
-inputs, both lost replies, cancellation, crossed and stale evidence,
-uncertain commit and successor retirement. Existing isolated SQL and
-browser suites exercise their respective contracts. Before activation,
-[T204](tasks/M4/M4-T204-signing-continue-integration.md) must drive the
-real exchange against disposable PostgreSQL, including authority and
-sequence races, actual commit loss and irreversible successor retirement.
-Qualify the physical transport, T87 diagnostics, T88 workload and role
-restrictions and T113 commit observation. Exercise the admitted HTTPS
-broker and initiating document end to end through the original and
-continuation responses, with crossed tabs, reply loss, navigation and
-bounded response custody under both supported deployment profiles.
+[The T204 integration](tasks/M4/M4-T204-signing-continue-integration.md)
+runs through `bash scripts/db/agent_run_authority_race.sh --signing-invitation-claims`.
+It uses the T177 network-free disposable PostgreSQL fixture and ephemeral
+per-run keys for both signer and viewer. The fixture discards the committed
+redemption and first continuation response bodies, then checks all four
+proofs from the next higher sequence against the current SQL verifiers.
+A second physical worker waits on the winner's database lock and is
+denied with its stale projection. Crossed tabs and proofs, repeated and
+lower sequences, the exact retained expiry, uncommitted issuance and
+a rolled-back transition all yield the same unavailable reply. A separate
+T195 admission commits source retirement before the verification test
+rolls back its downstream work. The fixture compares challenge, metering,
+mail, receipt and journal counts and full row fingerprints.
+
+The psql fixture uses the isolated PostgreSQL administrator role. It
+observes an actual COMMIT command tag and an idle backend on the same
+connection. Before activation, qualify the production SQL login,
+effective role and T88 workload restrictions, T87 diagnostics and the
+physical transport's T113 ReadyForQuery, cancellation and rollback
+behavior. The existing browser suite covers the document's continuation
+contract. Exercise the admitted HTTPS broker and initiating document end
+to end through both lost replies, crossed tabs, navigation and bounded
+response custody under both deployment profiles before release.

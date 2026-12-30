@@ -4,6 +4,7 @@ import crypto, { randomBytes, randomUUID } from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import { setTimeout as pause } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
+import { runIsolatedContinuation } from "./isolated-continuation.ts";
 import {
   makePendingCommand,
   readPendingBody,
@@ -64,10 +65,10 @@ const observer = fixtureSession(container, "worker_observer");
 const credentials = configure(() => loadGuestCredentials(invitationKeyVersion));
 let phase = "fixture setup";
 
-async function eligible(family: Family, scenario?: string) {
+async function eligible(family: Family, scenario?: string, suite = "verify") {
   const company = values(
     scenario
-      ? "Fictional verify worker " + scenario
+      ? `Fictional ${suite} worker ${scenario}`
       : "Fictional redeem worker " + family,
   );
   return observer.row<Intent[]>(`
@@ -789,6 +790,33 @@ async function run() {
 
 try {
   await run();
+  phase = "guest continuation exchange";
+  await runIsolatedContinuation({
+    container,
+    observer,
+    origin,
+    proofKeyGeneration,
+    credentialKeyVersion: invitationKeyVersion,
+    servicePrincipalId,
+    configure,
+    async setup(family) {
+      const [intent] = await eligible(family, family, "continue");
+      requireFixture(intent);
+      const { companyId } = intent.scope;
+      const delivered = await deliverInvitation(intent, family);
+      const original = await openTab(companyId, family);
+      const crossed = await openTab(companyId, family);
+      return {
+        companyId,
+        original,
+        crossed,
+        redeem: (beforeCommit) =>
+          operation("continue_original", delivered, { beforeCommit }).complete(
+            handoff(original, delivered),
+          ),
+      };
+    },
+  });
   phase = "guest verification exchange";
   await runIsolatedVerification({
     container,
@@ -803,7 +831,11 @@ try {
 } catch (error) {
   const location =
     error instanceof Error
-      ? error.stack?.match(/isolated-exchange\.ts:(\d+):\d+/g)?.slice(0, 3)
+      ? error.stack
+          ?.match(
+            /isolated-(?:exchange|continuation|continuation-adapter)\.ts:\d+:\d+/g,
+          )
+          ?.slice(0, 3)
       : undefined;
   process.stderr.write(
     `Signing invitation claim race: First code worker failed at ${phase}.\n`,

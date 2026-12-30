@@ -10,6 +10,8 @@ begin
   for fixture in select * from (values
     ('Fictional redeem worker signer', 'signer'),
     ('Fictional redeem worker viewer', 'viewer'),
+    ('Fictional continue worker signer', 'signer'),
+    ('Fictional continue worker viewer', 'viewer'),
     ('Fictional verify worker signer retry', 'signer'),
     ('Fictional verify worker viewer success', 'viewer'),
     ('Fictional verify worker exhausted attempts', 'viewer'),
