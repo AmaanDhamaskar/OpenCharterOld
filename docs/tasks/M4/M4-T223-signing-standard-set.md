@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T223-signing-standard-set |
 | Base | milestone/M4 |
 | Depends on | T29, T40, T54, T79, T86, T88, T116, T218, T219, T220 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #617. Uncharged allocation peaks and clearance decodes, transferable PDF reads, retained backgrounds and stale digest work.
 
 - changes_requested — Fix 2 assigned at e8ee453. Resolve all five findings with focused regressions and update the private T40 and T145 helpers as needed. Keep the whole handoff under revocable ownership.
+
+- in_review — PR #617 at 2c3534a. Hosted run 52779627924 passed. Independent review assigned. Recheck all five fixes. Both native PDF inspector lanes passed.
