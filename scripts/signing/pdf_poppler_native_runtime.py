@@ -3,8 +3,8 @@
 
 import hashlib
 from io import BytesIO
+import os
 import re
-import shutil
 import stat
 import tarfile
 
@@ -12,20 +12,18 @@ from pdf_inspector_qualification import MIB, QualificationFailure
 from pdf_poppler_native_facts import archive_file
 
 
-# Previously verified packaged and rebuilt builds from the pinned Debian inputs.
-# https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52658458842
+# Complete manifests measured on the packaged and rebuilt native controls.
+# https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52664594989
 PINS = {
     "x86_64": (
         b"amd64", "ld-linux-x86-64.so.2",
-        "b2df024c2ba0a5885e975534a53531a4af5294a1427deb5518ceea2280e8fdd5",
-        "8f199d8f320d485c8a0051676b8a0d6c6019900e5643b685afd7e304250ef340",
-        "9b7c4f382815c79155fff168b060e7b37608b2b1f77cb44d8bb87ab5c8222cb2",
+        "6cc3d2b7536304d4e5803fc1d0147953080617aaf8032a9a2ab7fcbfa3a20e65",
+        "e640e301c6434061af1ae746059c208cd9f7c61f3fef762e658c481c0565d15f",
     ),
     "aarch64": (
         b"arm64", "ld-linux-aarch64.so.1",
-        "e2fa552fc16cd677a7a2642944da3c00f8e53613d49d39ae6274c2e551d0fade",
-        "1f0501fa504e2afc71bf2416459eb9a436a86e0be1431147fffb61d7262a2b8b",
-        "aba46bd6724c62033109ed51d0cbe66fdddc2c57ab57db4d388b92c36baaf07c",
+        "9221f7247772d17e2fbcdfeb875f34d77eea214067fc4c13447acfe50da23264",
+        "f444da3556b6b5d0219b4f9489216bb7d26f5cccfc4d11bb711b26bc0d0ba5c8",
     ),
 }
 INVALID_RUNTIME = "Poppler staged runtime bytes disagreed with the native manifest."
@@ -33,9 +31,10 @@ INVALID_MANIFEST = "Poppler native runtime manifest disagreed."
 
 
 def read_regular(path, limit, failure):
-    if not stat.S_ISREG(path.lstat().st_mode):
-        raise QualificationFailure(failure)
-    with path.open("rb") as stream:
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise QualificationFailure(failure)
         contents = stream.read(limit + 1)
     if not 0 < len(contents) <= limit:
         raise QualificationFailure(failure)
@@ -43,12 +42,14 @@ def read_regular(path, limit, failure):
 
 
 def runtime_manifest(records, architecture, from_source):
-    target, loader, loader_digest, packaged, rebuilt = PINS[architecture]
+    target, loader, packaged, rebuilt = PINS[architecture]
     contents = records["runtime-digests"]
+    if hashlib.sha256(contents).hexdigest() != (rebuilt if from_source else packaged):
+        raise QualificationFailure(INVALID_MANIFEST)
     header, _, listing = contents.partition(b"\n")
     files = {}
     for entry in listing.splitlines():
-        match = re.fullmatch(rb"([0-9a-f]{64}) ([A-Za-z0-9_.+-]{1,118})", entry)
+        match = re.fullmatch(rb"([0-9a-f]{64}) ([A-Za-z0-9_.+-]{1,117})", entry)
         if not match:
             raise QualificationFailure(INVALID_MANIFEST)
         digest, name = (part.decode("ascii") for part in match.groups())
@@ -60,8 +61,7 @@ def runtime_manifest(records, architecture, from_source):
     closure = records["closure"].splitlines(keepends=True)
     if (
         header != target or not contents.endswith(b"\n") or not 0 < len(files) < 96
-        or list(files) != sorted(files) or files.get(loader) != loader_digest
-        or files.get("libpoppler.so.147") != (rebuilt if from_source else packaged)
+        or list(files) != sorted(files) or loader not in files or "libpoppler.so.147" not in files
         or sorted(closure) != [name + b"\n" for name in expected_closure]
     ):
         raise QualificationFailure(INVALID_MANIFEST)
@@ -76,6 +76,13 @@ def profile_digest(records, architecture):
     return digest.digest()
 
 
+def stage_elf(archive, path, digest, mode):
+    contents = read_regular(path, 128 * MIB, INVALID_RUNTIME)
+    if hashlib.sha256(contents).hexdigest() != digest:
+        raise QualificationFailure(INVALID_RUNTIME)
+    archive_file(archive, f"runtime/{path.name}", contents, mode)
+
+
 def stage_runtime(archive, runtime, loader, files):
     if not stat.S_ISDIR(runtime.lstat().st_mode) or {path.name for path in runtime.iterdir()} != files.keys():
         raise QualificationFailure(INVALID_MANIFEST)
@@ -84,23 +91,17 @@ def stage_runtime(archive, runtime, loader, files):
     directory.mode = 0o755
     archive.addfile(directory)
     for name, digest in files.items():
-        contents = read_regular(runtime / name, 128 * MIB, INVALID_RUNTIME)
-        if hashlib.sha256(contents).hexdigest() != digest:
-            raise QualificationFailure(INVALID_RUNTIME)
-        archive_file(archive, f"runtime/{name}", contents, 0o555 if name == loader else 0o444)
+        stage_elf(archive, runtime / name, digest, 0o555 if name == loader else 0o444)
 
 
 def check_runtime_mismatch(work, runtime, loader, files):
-    changed_runtime = work / "runtime-mismatch"
-    shutil.copytree(runtime, changed_runtime)
-    path = changed_runtime / loader
-    contents = bytearray(read_regular(path, 128 * MIB, INVALID_RUNTIME))
+    changed = work / loader
+    contents = bytearray(read_regular(runtime / loader, 128 * MIB, INVALID_RUNTIME))
     contents[-1] ^= 1
-    path.unlink()
-    path.write_bytes(contents)
+    changed.write_bytes(contents)
     with tarfile.open(fileobj=BytesIO(), mode="w") as image:
         try:
-            stage_runtime(image, changed_runtime, loader, files)
+            stage_elf(image, changed, files[loader], 0o555)
         except QualificationFailure as error:
             if str(error) != INVALID_RUNTIME:
                 raise

@@ -33,7 +33,6 @@ DENIALS = (
 )
 PROBE_FAILURES = frozenset((
     b"Poppler facts job rejected.\n",
-    b"Poppler facts source rejected.\n",
     b"Poppler facts planning disagreed.\n",
     b"Poppler facts attempted bitmap allocation.\n",
     b"Poppler planning interpreted a page operator.\n",

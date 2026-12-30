@@ -29,7 +29,6 @@ struct Fixture {
 static_assert(fixtures.size() == sources.size());
 
 constexpr char invalidJob[] = "Poppler facts job rejected.\n";
-constexpr char invalidSource[] = "Poppler facts source rejected.\n";
 constexpr char invalidPlan[] = "Poppler facts planning disagreed.\n";
 
 constexpr int cancelledStatus = 26;
