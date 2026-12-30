@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T215-signing-pending-exit |
 | Base | milestone/M4 |
 | Depends on | T35, T87, T88, T120, T155, T156, T162, T163, T166, T173, T174, T184, T195, T198, T205, T207, T212 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #612 at 333a0ea. Hosted run 52746986112 passed. Independent review assigned. Check migration 05720, pending authority, RLS, race outcomes and independent deadlines.
 
 - in_review — APPROVE. Round 1 on PR #612. Round 1 approved. Migration 05720 ends only the exact pending start or challenge. Forced RLS, race and rollback controls passed.
+
+- done — PR #612 squash-merged at 92d36ff. Round 1 approved. Migration 05720 ends only the exact pending start or challenge. Forced RLS, race and rollback controls passed.
