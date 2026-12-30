@@ -93,6 +93,7 @@ type DrawingOptions = Readonly<{
   clearance?: Readonly<{
     budget: unknown;
     render: RenderUnmarkedSigningPage;
+    requireCurrent?: () => void;
   }>;
 }>;
 
@@ -602,7 +603,11 @@ function bindDrawingJob(
             ? checkStandardReopenedSigningFieldClearance
             : checkSigningFieldClearance;
         const result = await check(
-          { ...bound, budget: clearance.budget },
+          {
+            ...bound,
+            budget: clearance.budget,
+            requireCurrent: clearance.requireCurrent,
+          },
           clearance.render,
         );
         if (!active()) return failure("processing_unavailable");

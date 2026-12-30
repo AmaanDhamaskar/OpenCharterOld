@@ -103,7 +103,13 @@ export async function reopenNormalizedPdf(bytes: unknown, options: Options) {
     for (const { geometry, image } of pages) {
       guard(signal);
       requireCurrent?.();
-      await checkPdfFlateLength(reader, image, 3 * geometry.pixels, signal);
+      await checkPdfFlateLength(
+        reader,
+        image,
+        3 * geometry.pixels,
+        signal,
+        requireCurrent,
+      );
       requireCurrent?.();
       if (signal) {
         // Even a small compressed page can consume substantial decoder work.

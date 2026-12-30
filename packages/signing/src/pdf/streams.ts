@@ -54,10 +54,11 @@ export class PdfStreamError extends Error {
   }
 }
 
-function requireActive(signal?: AbortSignal) {
+function requireActive(signal?: AbortSignal, requireCurrent?: () => void) {
   if (isPdfJobAborted(signal)) {
     throw new PdfStreamError("processing_unavailable");
   }
+  requireCurrent?.();
 }
 
 function isFlate(value: PdfValue): boolean {
@@ -87,8 +88,9 @@ async function inflate(
   readChunk: ReadChunk,
   writeChunk: WriteChunk,
   signal?: AbortSignal,
+  requireCurrent?: () => void,
 ) {
-  requireActive(signal);
+  requireActive(signal, requireCurrent);
   let decoder: DecompressionStream;
   try {
     decoder = new Decoder("deflate");
@@ -96,28 +98,37 @@ async function inflate(
     throw new PdfStreamError("processing_unavailable");
   }
 
+  const writer = decoder.writable.getWriter();
   const stop = new AbortController();
   const cancel = () => stop.abort(new PdfStreamError("processing_unavailable"));
   const workSignal = readPdfDrawingCancellation(signal)?.workSignal ?? signal;
-  workSignal?.addEventListener("abort", cancel, { once: true });
   const ownedInput: Uint8Array[] = [];
+  let aborting: Promise<void> | undefined;
+  const abortInput = () => {
+    aborting = writer.abort(stop.signal.reason).catch(() => {});
+  };
+  const checkpoint = () => {
+    stop.signal.throwIfAborted();
+    requireActive(signal, requireCurrent);
+  };
+  stop.signal.addEventListener("abort", abortInput, { once: true });
+  workSignal?.addEventListener("abort", cancel, { once: true });
+
+  async function feedInput() {
+    checkpoint();
+    for (;;) {
+      const chunk = await readChunk();
+      if (chunk !== undefined) ownedInput.push(chunk);
+      checkpoint();
+      if (chunk === undefined) break;
+      await writer.write(chunk);
+      checkpoint();
+    }
+    await writer.close();
+    checkpoint();
+  }
+
   try {
-    const input = new ReadableStream<Uint8Array<ArrayBuffer>>(
-      {
-        async pull(controller) {
-          const chunk = await readChunk();
-          if (stop.signal.aborted) {
-            chunk?.fill(0);
-          } else if (chunk === undefined) {
-            controller.close();
-          } else {
-            ownedInput.push(chunk);
-            controller.enqueue(chunk);
-          }
-        },
-      },
-      { highWaterMark: 0 },
-    );
     const output = new WritableStream<Uint8Array>({
       write(chunk) {
         if (!(chunk instanceof Uint8Array)) {
@@ -125,6 +136,7 @@ async function inflate(
         }
         let retained = false;
         try {
+          checkpoint();
           retained = writeChunk(chunk) === "retain";
         } finally {
           if (!retained) {
@@ -135,19 +147,18 @@ async function inflate(
     });
     const options = { signal: stop.signal };
     const fail = (error: unknown) => stop.abort(error);
-    // Await both pipes, including input close and decoder flush. A readable
-    // ending early must not hide a later write error on the writable side.
+    // Wait for input, output and decoder flush before clearing owned chunks.
     await Promise.all([
-      input.pipeTo(decoder.writable, options).catch(fail),
       decoder.readable.pipeTo(output, options).catch(fail),
+      feedInput().catch(fail),
     ]);
-    if (stop.signal.aborted) {
-      throw stop.signal.reason;
-    }
+    checkpoint();
   } finally {
     workSignal?.removeEventListener("abort", cancel);
+    stop.signal.removeEventListener("abort", abortInput);
+    await aborting;
+    writer.releaseLock();
     // A native writable can acknowledge a write before consuming its bytes.
-    // Release the owned input from this span once both pipes have settled.
     for (const chunk of ownedInput) {
       chunk.fill(0);
     }
@@ -156,7 +167,11 @@ async function inflate(
 
 const qualifiedDecoders = new WeakSet<Decoder>();
 
-async function exactDecoder(signal?: AbortSignal): Promise<Decoder> {
+async function exactDecoder(
+  signal?: AbortSignal,
+  requireCurrent?: () => void,
+): Promise<Decoder> {
+  requireActive(signal, requireCurrent);
   const Decoder = globalThis.DecompressionStream;
   if (typeof Decoder !== "function") {
     throw new PdfStreamError("processing_unavailable");
@@ -174,7 +189,13 @@ async function exactDecoder(signal?: AbortSignal): Promise<Decoder> {
     write: (chunk: Uint8Array) => void,
   ) => {
     let pos = 0;
-    await inflate(Decoder, () => input[pos++]?.slice(), write, signal);
+    await inflate(
+      Decoder,
+      () => input[pos++]?.slice(),
+      write,
+      signal,
+      requireCurrent,
+    );
   };
 
   try {
@@ -185,6 +206,7 @@ async function exactDecoder(signal?: AbortSignal): Promise<Decoder> {
         throw new PdfStreamError("processing_unavailable");
       }
     });
+    requireActive(signal, requireCurrent);
     if (outputBytes !== 1) {
       throw new PdfStreamError("processing_unavailable");
     }
@@ -196,6 +218,7 @@ async function exactDecoder(signal?: AbortSignal): Promise<Decoder> {
       [Uint8Array.of(...sample, ...sample)],
       [sample, sample],
     ]) {
+      requireActive(signal, requireCurrent);
       let rejected = false;
       let bytes = 0;
       try {
@@ -206,6 +229,7 @@ async function exactDecoder(signal?: AbortSignal): Promise<Decoder> {
           }
         });
       } catch (error) {
+        requireActive(signal, requireCurrent);
         if (error instanceof PdfStreamError) {
           throw error;
         }
@@ -215,7 +239,7 @@ async function exactDecoder(signal?: AbortSignal): Promise<Decoder> {
         throw new PdfStreamError("processing_unavailable");
       }
     }
-    requireActive(signal);
+    requireActive(signal, requireCurrent);
     qualifiedDecoders.add(Decoder);
     return Decoder;
   } catch {
@@ -223,19 +247,23 @@ async function exactDecoder(signal?: AbortSignal): Promise<Decoder> {
   }
 }
 
-function streamChunks(reader: PdfValueReader, signal?: AbortSignal) {
+function streamChunks(
+  reader: PdfValueReader,
+  signal?: AbortSignal,
+  requireCurrent?: () => void,
+) {
   let inputChunks = 0;
 
   return (start: number, end: number, spendChunk?: () => void) => {
     let offset = start;
     return async () => {
-      requireActive(signal);
+      requireActive(signal, requireCurrent);
       if (offset === end) {
         return undefined;
       }
       if (++inputChunks % 128 === 0 && signal) {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
-        requireActive(signal);
+        requireActive(signal, requireCurrent);
       }
       spendChunk?.();
       const next = Math.min(end, offset + PDF_STREAM_CHUNK_BYTES);
@@ -252,19 +280,21 @@ async function inflatePdfFlate(
   readChunk: ReadChunk,
   writeChunk: WriteChunk,
   signal?: AbortSignal,
+  requireCurrent?: () => void,
 ) {
+  requireActive(signal, requireCurrent);
   // RFC 1950 CMF 0x78 selects DEFLATE with a 32 KiB history window.
   if (rawLength < 2 || firstByte !== 0x78) {
     throw new PdfStreamError("invalid_pdf_stream");
   }
-  const decoder = await exactDecoder(signal);
+  const decoder = await exactDecoder(signal, requireCurrent);
+  requireActive(signal, requireCurrent);
   let outputChunks = 0;
   try {
     await inflate(
       decoder,
       readChunk,
       (chunk) => {
-        requireActive(signal);
         // Bound native output handling independently of admission work.
         if (++outputChunks > outputChunksPerStream) {
           throw new PdfStreamError("pdf_stream_limit");
@@ -272,8 +302,11 @@ async function inflatePdfFlate(
         return writeChunk(chunk);
       },
       signal,
+      requireCurrent,
     );
+    requireActive(signal, requireCurrent);
   } catch (error) {
+    requireActive(signal, requireCurrent);
     if (error instanceof PdfStreamError || error instanceof PdfValueError) {
       throw error;
     }
@@ -287,12 +320,14 @@ export async function checkPdfFlateLength(
   { start, end }: Readonly<{ start: number; end: number }>,
   expectedLength: number,
   signal?: AbortSignal,
+  requireCurrent?: () => void,
 ) {
+  requireActive(signal, requireCurrent);
   let decoded = 0;
   await inflatePdfFlate(
     reader.byteAt(start),
     end - start,
-    streamChunks(reader, signal)(start, end),
+    streamChunks(reader, signal, requireCurrent)(start, end),
     (chunk) => {
       decoded += chunk.length;
       if (decoded > expectedLength) {
@@ -300,8 +335,9 @@ export async function checkPdfFlateLength(
       }
     },
     signal,
+    requireCurrent,
   );
-  requireActive(signal);
+  requireActive(signal, requireCurrent);
   if (decoded !== expectedLength) {
     throw new PdfStreamError("invalid_pdf_stream");
   }
@@ -312,8 +348,9 @@ export async function decodeNormalizedRgb(
   image: Blob,
   pixels: number,
   signal: AbortSignal,
+  requireCurrent?: () => void,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  requireActive(signal);
+  requireActive(signal, requireCurrent);
   if (
     !Number.isSafeInteger(pixels) ||
     pixels < 1 ||
@@ -329,7 +366,7 @@ export async function decodeNormalizedRgb(
   let decoded = 0;
   let offset = 0;
   try {
-    requireActive(signal);
+    requireActive(signal, requireCurrent);
     const output = new Uint8Array(expected);
     rgb = output;
     await inflatePdfFlate(
@@ -349,8 +386,9 @@ export async function decodeNormalizedRgb(
         decoded += chunk.length;
       },
       signal,
+      requireCurrent,
     );
-    requireActive(signal);
+    requireActive(signal, requireCurrent);
     if (decoded !== expected) {
       throw new PdfStreamError("invalid_pdf_stream");
     }

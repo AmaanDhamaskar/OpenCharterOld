@@ -174,8 +174,20 @@ export function readPdfSealStructure(layout: PdfLayout) {
 }
 
 /** Resolve the one seal and its exact file span before reading any covered bytes. */
-export function readPdfSealLocation(reader: PdfValueReader): PdfSealLocation {
-  const layout = readPdfLayout(reader);
+export function readPdfSealLocation(
+  reader: PdfValueReader,
+  expectedObjects?: number,
+): PdfSealLocation {
+  const layout = readPdfLayout(
+    reader,
+    expectedObjects === undefined ? undefined : expectedObjects + 1,
+  );
+  if (
+    expectedObjects !== undefined &&
+    layout.objects.size !== expectedObjects
+  ) {
+    return invalidLayout();
+  }
   const { range, ...location } = readPdfSealStructure(layout);
   const { start, end } = location.reservation;
   const [firstOffset, firstLength, secondOffset, secondLength] =

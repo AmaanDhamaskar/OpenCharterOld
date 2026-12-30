@@ -55,6 +55,7 @@ async function measureCoverage(
   expectation: SealExpectation,
   signal?: AbortSignal,
   requireCurrent?: () => void,
+  expectedObjects?: number,
 ): Promise<PdfSealCoverage> {
   let token: Uint8Array<ArrayBuffer> | undefined;
   let file: Uint8Array<ArrayBuffer> | undefined;
@@ -69,7 +70,7 @@ async function measureCoverage(
   try {
     checkpoint();
     signal?.addEventListener("abort", clear, { once: true });
-    const location = readPdfSealLocation(reader);
+    const location = readPdfSealLocation(reader, expectedObjects);
     const { start, end } = location.reservation;
 
     token = reader.copyBytes(start, end);
@@ -143,8 +144,15 @@ export function verifyCandidatePdfSealCoverage(
   reader: PdfValueReader,
   signal?: AbortSignal,
   requireCurrent?: () => void,
+  expectedObjects?: number,
 ): Promise<PdfSealCoverage> {
-  return measureCoverage(reader, { kind: "candidate" }, signal, requireCurrent);
+  return measureCoverage(
+    reader,
+    { kind: "candidate" },
+    signal,
+    requireCurrent,
+    expectedObjects,
+  );
 }
 
 /** Measure an issued file against independently validated DER and trusted evidence. */

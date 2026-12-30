@@ -400,6 +400,13 @@ export async function stageStandardSigningSet(
       residual.remainingWorkingBytes,
       maxProcessBytes - reservedProcessBytes,
     );
+    function reserveObjects(objects: number) {
+      requireCurrent();
+      if (objects > residual.remainingSetObjects) return false;
+      residual.remainingSetObjects -= objects;
+      return true;
+    }
+
     function reserveClearance({
       bytes,
       streams,
@@ -573,6 +580,7 @@ export async function stageStandardSigningSet(
             frozen,
             approve,
             requireCurrent,
+            reserveObjects,
             measureCandidate(bytes) {
               candidateBytes = bytes;
             },
@@ -632,6 +640,7 @@ export async function stageStandardSigningSet(
               ...slot,
               frozen,
               requireCurrent,
+              reserveObjects,
               runtime,
               deadline: frozen.deadline,
               budget: { ...residual, remainingWorkingBytes },
@@ -676,7 +685,6 @@ export async function stageStandardSigningSet(
       }
       residual.remainingSetBytes -= usage.bytes;
       residual.remainingSetPages -= usage.pages;
-      residual.remainingSetObjects -= usage.objects;
       residual.remainingSetStreams -= usage.streams;
       residual.remainingSetStreamBytes -= usage.streamBytes;
       residual.remainingSetOperators -= usage.operators;

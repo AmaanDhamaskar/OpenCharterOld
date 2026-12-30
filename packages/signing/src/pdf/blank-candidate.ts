@@ -33,6 +33,7 @@ type WriterModule = Pick<
 type CandidateCustody = Readonly<{
   exactBytes: number;
   objects: number;
+  reserveObjects?: (objects: number) => boolean;
   signal: AbortSignal;
   requireCurrent: () => void;
 }>;
@@ -377,8 +378,15 @@ export async function freezePdfBlankCandidate(
       throw new PdfBlankCandidateError("verification_failed");
     }
 
+    const objects = custody?.objects;
+    if (custody?.reserveObjects && !custody.reserveObjects(custody.objects)) {
+      throw new PdfBlankCandidateError("processing_limit");
+    }
     reader = new PdfValueReader(bytes);
-    const layout = readPdfLayout(reader);
+    const layout = readPdfLayout(
+      reader,
+      objects === undefined ? undefined : objects + 1,
+    );
     if (layout.objects.size !== context.largestObjectNumber) {
       throw new PdfBlankCandidateError("verification_failed");
     }
@@ -393,12 +401,16 @@ export async function freezePdfBlankCandidate(
     );
 
     reader.clearPdfBytes();
+    if (custody?.reserveObjects && !custody.reserveObjects(custody.objects)) {
+      throw new PdfBlankCandidateError("processing_limit");
+    }
     reader = new PdfValueReader(bytes);
     bytes.fill(0);
     const coverage = await verifyCandidatePdfSealCoverage(
       reader,
       custody?.signal,
       custody?.requireCurrent,
+      objects,
     );
     custody?.requireCurrent();
     const pdf = reader.copyPdfBlob();

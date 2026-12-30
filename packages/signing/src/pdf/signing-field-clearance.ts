@@ -66,6 +66,7 @@ type ClearanceInput = Readonly<{
   review: unknown;
   budget: unknown;
   signal: AbortSignal;
+  requireCurrent?: () => void;
 }>;
 
 type FailureCode =
@@ -268,13 +269,20 @@ export function checkStandardReopenedSigningFieldClearance(
 }
 
 async function checkClearance(
-  { normalized, review, budget, signal }: ClearanceInput,
+  {
+    normalized,
+    review,
+    budget,
+    signal,
+    requireCurrent: requireAttempt,
+  }: ClearanceInput,
   render: RenderUnmarkedSigningPage,
   lane: Lane,
 ) {
   try {
     if (!(signal instanceof AbortSignal)) return failure("review_mismatch");
     if (isPdfJobAborted(signal)) return failure("processing_unavailable");
+    requireAttempt?.();
     const renderSignal =
       readPdfDrawingCancellation(signal)?.renderSignal ?? signal;
     const backgrounds = readSigningFieldBackgrounds(
@@ -302,6 +310,7 @@ async function checkClearance(
     );
 
     function requireCurrent() {
+      requireAttempt?.();
       if (isPdfJobAborted(signal)) {
         throw new ClearanceError("processing_unavailable");
       }
@@ -325,7 +334,12 @@ async function checkClearance(
     for (const { request, image, pixels, fields } of pages) {
       requireCurrent();
       const { width } = request.page;
-      const rgb = await decodeNormalizedRgb(image, pixels, signal);
+      const rgb = await decodeNormalizedRgb(
+        image,
+        pixels,
+        signal,
+        requireAttempt,
+      );
       try {
         requireCurrent();
         requireWhite(rgb, 3, width, fields);

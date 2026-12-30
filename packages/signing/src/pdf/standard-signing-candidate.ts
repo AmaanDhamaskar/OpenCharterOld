@@ -76,6 +76,7 @@ export function createStandardSigningCandidateJob(
     reserveApprovalWorkingBytes: (bytes: number) => boolean;
     approve: (binding: string) => boolean;
     measureCandidate: (bytes: number) => void;
+    reserveObjects: (objects: number) => boolean;
     requireCurrent: () => void;
   }>,
 ) {
@@ -182,10 +183,18 @@ export function createStandardSigningCandidateJob(
       if (!measure(undefined, 0)) return failure("processing_limit");
 
       let sizing: ReturnType<typeof measure>;
-      const staged = await drawing.build({ clearance }, (documents, bytes) => {
-        sizing = measure(documents.get(index), bytes);
-        return sizing !== undefined;
-      });
+      const staged = await drawing.build(
+        {
+          clearance: clearance && {
+            ...clearance,
+            requireCurrent: requireActive,
+          },
+        },
+        (documents, bytes) => {
+          sizing = measure(documents.get(index), bytes);
+          return sizing !== undefined;
+        },
+      );
       if (!staged.success) return staged;
       guard();
       if (!sizing) return failure("verification_failed");
@@ -233,6 +242,7 @@ export function createStandardSigningCandidateJob(
         {
           exactBytes: sizing.exactBytes,
           objects: sizing.objects,
+          reserveObjects: constraints?.reserveObjects,
           signal: workSignal,
           requireCurrent: guard,
         },

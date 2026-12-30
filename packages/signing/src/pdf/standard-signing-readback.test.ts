@@ -9,6 +9,7 @@ import {
   createPdfDrawingCancellation,
   readPdfDrawingCancellation,
 } from "./job-cancellation.ts";
+import * as layouts from "./layout.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import { releaseStandardReviewRenditionSet } from "./review-rendition-set.ts";
 import { reviewRenditionFrameOverhead } from "./review-rendition.ts";
@@ -1483,6 +1484,236 @@ describe("private standard signing set", () => {
       }
     }
   });
+
+  it("charges each object scan before parsing either candidate", async () => {
+    const baseline = await setFixture();
+    const objectsPerCandidate: number[] = [];
+    try {
+      const result = await stageStandardSigningSet(writer, baseline.options);
+      assert(result.success);
+      expect(
+        await readStagedStandardSigningSet(
+          result,
+          baseline.attempt,
+          baseline.runtime,
+          ({ slots }) => {
+            objectsPerCandidate.push(
+              ...slots.map(({ usage }) => usage.objects),
+            );
+          },
+        ),
+      ).toBe(true);
+    } finally {
+      baseline.owner.revoke();
+    }
+
+    const reopenedObjects = baseline.fixture.fresh.documents.map(
+      ({ pageCount }) => 2 + 3 * pageCount,
+    );
+    const scans = objectsPerCandidate.flatMap((objects) => [
+      ...reopenedObjects,
+      objects,
+      objects,
+      ...reopenedObjects,
+      objects,
+      objects,
+    ]);
+    const exact = scans.reduce((sum, objects) => sum + objects, 0);
+    for (const deficit of [0, 1]) {
+      const { options, owner, render, attempt, runtime } = await setFixture();
+      const parse = vi.spyOn(layouts, "readPdfLayout");
+      try {
+        const result = await stageStandardSigningSet(writer, {
+          ...options,
+          budget: { ...options.budget, remainingSetObjects: exact - deficit },
+        });
+        expect(parse.mock.calls.map(([, entries]) => entries)).toEqual(
+          scans.slice(0, scans.length - deficit).map((objects) => objects + 1),
+        );
+        if (deficit) {
+          expect(result).toEqual({ success: false, code: "processing_limit" });
+          expect(
+            readStagedStandardSigningSet(result, attempt, runtime, vi.fn()),
+          ).toBeUndefined();
+          expect(render).toHaveBeenCalledTimes(2);
+          expect(owner.signal.aborted).toBe(true);
+        } else {
+          expect(result).toEqual({ success: true });
+          expect(render).toHaveBeenCalledTimes(3);
+        }
+      } finally {
+        parse.mockRestore();
+        owner.revoke();
+      }
+    }
+  });
+
+  it.each(["write", "readback"] as const)(
+    "clears the pending %s image read when the runtime changes",
+    async (phase) => {
+      const { options, owner, attempt, runtime, render } = await setFixture();
+      let qualified = runtime;
+      let selectedImage: Blob | undefined;
+      let encoded: Uint8Array | undefined;
+      let started = () => {};
+      let finish = () => {};
+      const reading = new Promise<void>((resolve) => {
+        started = () => resolve();
+      });
+      const gate = new Promise<void>((resolve) => {
+        finish = () => resolve();
+      });
+      const NativeDecoder = DecompressionStream;
+      let lateDecoders = 0;
+      class ObservedDecoder extends NativeDecoder {
+        constructor(format: ConstructorParameters<typeof NativeDecoder>[0]) {
+          super(format);
+          if (qualified !== runtime) lateDecoders += 1;
+        }
+      }
+      vi.stubGlobal("DecompressionStream", ObservedDecoder);
+      const read = Blob.prototype.arrayBuffer;
+      const imageRead = vi
+        .spyOn(Blob.prototype, "arrayBuffer")
+        .mockImplementation(async function (this: Blob) {
+          const buffer = await read.call(this);
+          if (this === selectedImage) {
+            encoded = new Uint8Array(buffer);
+            started();
+            await gate;
+          }
+          return buffer;
+        });
+      const clearance = vi.fn(options.clearance);
+      const pending = stageStandardSigningSet(writer, {
+        ...options,
+        current: () => ({ attempt, runtime: qualified }),
+        async open(selection) {
+          const opened = await options.open(selection);
+          if (selection.phase === phase) {
+            const { normalized, review, signal } = opened.input;
+            const backgrounds = readSigningFieldBackgrounds(
+              normalized,
+              review,
+              signal,
+              "standard",
+            );
+            assert(backgrounds);
+            selectedImage = backgrounds[0].images[0];
+          }
+          return opened;
+        },
+        clearance,
+      });
+      try {
+        await Promise.race([reading, pending]);
+        assert(encoded);
+        expect(encoded[0]).toBe(0x78);
+        expect(owner.signal.aborted).toBe(false);
+        qualified = Object.freeze({});
+        finish();
+        const result = await pending;
+        expect(result).toEqual(unavailable);
+        expect(encoded.every((byte) => byte === 0)).toBe(true);
+        expect(lateDecoders).toBe(0);
+        expect(clearance).toHaveBeenCalledTimes(phase === "write" ? 0 : 3);
+        expect(render).not.toHaveBeenCalled();
+        expect(owner.signal.aborted).toBe(true);
+        expect(
+          readStagedStandardSigningSet(result, attempt, runtime, vi.fn()),
+        ).toBeUndefined();
+      } finally {
+        finish();
+        owner.revoke();
+        await pending;
+        imageRead.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it.each([
+    ["write", "reopen"],
+    ["write", "clearance"],
+    ["readback", "reopen"],
+    ["readback", "clearance"],
+  ] as const)(
+    "stops %s %s inflation when the attempt changes during a native write",
+    async (phase, operation) => {
+      const { options, owner, attempt, runtime, render } = await setFixture();
+      let liveAttempt = attempt;
+      let target = false;
+      let started = () => {};
+      let finish = () => {};
+      const inflating = new Promise<void>((resolve) => {
+        started = () => resolve();
+      });
+      const gate = new Promise<void>((resolve) => {
+        finish = () => resolve();
+      });
+      let encoded: Uint8Array | undefined;
+      let lateWork = 0;
+      const NativeDecoder = DecompressionStream;
+      class PausedDecoder {
+        readonly #decoder = new NativeDecoder("deflate");
+        readonly #writer = this.#decoder.writable.getWriter();
+        readonly readable = this.#decoder.readable;
+        readonly writable = new WritableStream<Uint8Array<ArrayBuffer>>({
+          write: async (chunk) => {
+            if (liveAttempt !== attempt) lateWork += 1;
+            // The platform qualification probes use at most 18 bytes.
+            if (target && !encoded && chunk.byteLength > 32) {
+              encoded = chunk;
+              started();
+              await gate;
+            }
+            await this.#writer.write(chunk);
+          },
+          close: () => {
+            if (liveAttempt !== attempt) lateWork += 1;
+            return this.#writer.close();
+          },
+          abort: (reason: unknown) => this.#writer.abort(reason),
+        });
+      }
+      vi.stubGlobal("DecompressionStream", PausedDecoder);
+      const clearance = vi.fn(options.clearance);
+      const pending = stageStandardSigningSet(writer, {
+        ...options,
+        current: () => ({ attempt: liveAttempt, runtime }),
+        async open(selection) {
+          target = selection.phase === phase && operation === "reopen";
+          const opened = await options.open(selection);
+          target = selection.phase === phase && operation === "clearance";
+          return opened;
+        },
+        clearance,
+      });
+      try {
+        await Promise.race([inflating, pending]);
+        assert(encoded);
+        expect(encoded[0]).toBe(0x78);
+        expect(owner.signal.aborted).toBe(false);
+        liveAttempt = Object.freeze({ ...attempt });
+        finish();
+        const result = await pending;
+        expect(result).toEqual(unavailable);
+        expect(encoded.every((byte) => byte === 0)).toBe(true);
+        expect(lateWork).toBe(0);
+        expect(clearance).toHaveBeenCalledTimes(phase === "write" ? 0 : 3);
+        expect(render).not.toHaveBeenCalled();
+        expect(owner.signal.aborted).toBe(true);
+        expect(
+          readStagedStandardSigningSet(result, attempt, runtime, vi.fn()),
+        ).toBeUndefined();
+      } finally {
+        finish();
+        owner.revoke();
+        await pending;
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   it.each([false, true])(
     "releases each background registration with loader failure set to %s",

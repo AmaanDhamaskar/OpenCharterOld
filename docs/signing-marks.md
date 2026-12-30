@@ -653,6 +653,12 @@ and checked pixels. The set consumes only the private result of that check.
 
 The residual budget charges bytes, pages, objects, streams, encoded stream
 bytes and operators for the candidate and each authenticated T145 reopen.
+Each candidate scan debits its exact object count before parsing and caps the
+xref at that count plus object zero. The writer checks the serialized layout
+before filling the range, then T40 scans the updated bytes for coverage.
+Independent readback separately checks the candidate profile and runs its
+own T40 scan. The same residual object budget covers all four scans and
+carries through subsequent slots.
 Both loaders must use the supplied reopen operation. It reserves the closed
 background profile's work before fetching a frame and caps measured pixels
 before inflation. It uses the full encoded PDF length as an upper bound on
@@ -662,7 +668,11 @@ allowance covers reopening, both full-set clearance passes for every slot
 and every independent comparison. A marked and unmarked render pair costs
 two page visits and both surfaces' pixels. The live attempt and runtime
 guard runs between the token, full-file and covered-byte digests in both
-writing and readback and continues through the pixel digests.
+writing and readback and continues through the pixel digests. In both phases
+the T145 and clearance decoders recheck the live fence after image reads and
+between inflater reads, writes, output handling and flush. Retirement stops
+further work and clears the owned encoded and decoded buffers as the decoder
+settles.
 
 One active set owns the artifact process and writes or checks one slot at a
 time. The reopen preflight reserves the closed background PDFs, frame and

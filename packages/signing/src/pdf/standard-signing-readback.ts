@@ -64,6 +64,7 @@ type Options = Omit<PixelOptions, "budget"> &
     remainingRenderPixels: number;
     clearance: RenderUnmarkedSigningPage;
     frozen?: FrozenStandardSigningReview;
+    reserveObjects?: (objects: number) => boolean;
   }>;
 
 type FailureCode =
@@ -398,6 +399,7 @@ export async function checkStandardSigningCandidate(
             remainingSetPixels: clearancePixels,
           },
           render: clearance,
+          requireCurrent: requireActive,
         },
       },
       (documents, bytes) => {
@@ -429,6 +431,9 @@ export async function checkStandardSigningCandidate(
     ) {
       return failure("review_mismatch");
     }
+    if (options.reserveObjects && !options.reserveObjects(usage.objects)) {
+      return failure("processing_limit");
+    }
     inputBytes = new Uint8Array(await pdf.arrayBuffer());
     requireCurrent();
     reader = new PdfValueReader(inputBytes);
@@ -441,17 +446,21 @@ export async function checkStandardSigningCandidate(
         drawing: slot,
         stencils: evidence.stencils,
         background,
-        remainingSetObjects: budget.remainingSetObjects,
+        remainingSetObjects: usage.objects,
         blankSeal: true,
       },
       requireActive,
     );
     requireCurrent();
 
+    if (options.reserveObjects && !options.reserveObjects(usage.objects)) {
+      return failure("processing_limit");
+    }
     const coverage = await verifyCandidatePdfSealCoverage(
       reader,
       workSignal,
       requireCurrent,
+      usage.objects,
     );
     requireCurrent();
     const expected = coverageValues(artifact.coverage);
