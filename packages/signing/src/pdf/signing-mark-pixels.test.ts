@@ -383,7 +383,7 @@ describe("private checked preview pixels", () => {
   );
 
   it("rejects and clears an aliased response snapshot", async () => {
-    const { checked, owner } = await checkedPreview();
+    const { checked, owner } = await checkedPreview("parallel", 2);
     let handedBackground: Uint8Array | undefined;
     let listed = false;
     const getOwnPropertyDescriptor = vi.fn(
