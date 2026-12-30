@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Build the pinned Poppler source in the isolated native harness on both architectures. Verify the exact loaded library and preserve T187 controls.
 
 - in_review — PR #595 at 034442a. Hosted run 52650244776 passed. Independent review assigned. Check build reproducibility, source pins, actual flags, runtime linkage and arm64 direct dependency differences.
+
+- in_review — APPROVE. Round 1 on PR #595. Round 1 approved. Both clean builds match on each architecture. The arm64 direct links differ with identical resolved dependencies outside the rebuilt core.
