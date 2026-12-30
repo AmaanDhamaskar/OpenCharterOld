@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #623 at f39f5f1. Hosted run 52804675911 passed. Independent review assigned. Check both grant paths against the M2 packet and posting operations, the T79 review and the human approval rules.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #623. Require instrument signatures, an atomic approval check and a defined stale predecessor path.
+
+- changes_requested — Fix 1 assigned at f39f5f1. Address all three findings with synthetic traces for multi-document coverage, concurrent approval and resubmission after ledger drift.
