@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #600 at 064f3af. Hosted run 52678445317 passed. Independent review assigned. Check the pinned modified build, explicit storage results and 16 failure controls alongside both existing profiles.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #600. The existing failure tests do not observe internal pixel clearing or independently exercise stride and dimension checks.
+
+- changes_requested — Fix 1 assigned at 064f3af. Observe the internal bitmap clear in the test profile and vary individual metadata fields independently. Preserve release restrictions and verify profiles.
