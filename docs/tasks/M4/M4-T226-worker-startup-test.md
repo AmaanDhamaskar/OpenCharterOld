@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T226-worker-startup-test |
 | Base | milestone/M4 |
 | Depends on | T80, T151 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #619 at 67671b9. Hosted run 52772369928 passed. Independent review assigned. Check observable readiness, negative controls and cleanup deadlines on the real worker suite.
 
 - in_review — APPROVE. Round 1 on PR #619. Round 1 approved. All 22 real worker startup tests passed using bounded waits for observed events.
+
+- done — PR #619 squash-merged at 5783531. Round 1 approved. All 22 real worker startup tests passed using bounded waits for observed events.
