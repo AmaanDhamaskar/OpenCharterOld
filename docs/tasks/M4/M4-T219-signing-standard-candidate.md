@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T219-signing-standard-candidate |
 | Base | milestone/M4 |
 | Depends on | T29, T40, T54, T86, T193, T218 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Use the complete T218 projection for the standard T54 reservation.
+
+- in_progress — Freeze a T54 candidate from the T218 approved drawing with all confirmed fields. Preflight all artifact and working-byte limits.
