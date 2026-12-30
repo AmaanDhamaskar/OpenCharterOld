@@ -293,6 +293,8 @@ function commitProjection(
     commitment: createHash("sha256").update(canonical, "utf8").digest(),
     assignment,
     consentVersion: terms.electronicConsentVersion,
+    expiresAt: terms.expiresAt,
+    retentionDays: input.retentionPolicy?.retentionDays ?? null,
     link: input.link,
   };
 }
