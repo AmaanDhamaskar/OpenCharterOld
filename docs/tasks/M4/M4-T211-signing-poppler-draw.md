@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T211-signing-poppler-draw |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T76, T94, T114, T127, T128, T186, T187, T200, T209, T210, T217 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Allow separate bounded jobs for the modified build to preserve the original source and packaged checks.
 
 - todo — Draw only the T217 authorized synthetic set and reuse the T76 pixel and edge checks without importing Pillow.
+
+- in_progress — Check actual Splash draw, clip, allocation and pixel output with the approved T217 fixtures on both native architectures.
