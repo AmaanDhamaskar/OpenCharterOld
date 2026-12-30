@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T197-signing-verified-storage |
 | Base | milestone/M4 |
 | Depends on | T35, T36, T87, T88, T112, T189, T195, T196 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #596 at 7ed8867. Hosted run 52660036493 passed. Independent review assigned. Check generation two and the elapsed T196 cutoff independently of challenge and session expiry.
 
 - in_review — APPROVE. Round 2 on PR #596. Round 2 approved. Verified initial and rotated generations, exact issuance time and T196 cutoff under forced RLS.
+
+- done — PR #596 squash-merged at 0403782. Round 2 approved. Verified initial and rotated generations, exact issuance time and T196 cutoff under forced RLS.
