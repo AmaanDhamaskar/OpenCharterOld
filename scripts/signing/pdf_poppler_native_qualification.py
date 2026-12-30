@@ -19,8 +19,8 @@ from pdf_inspector_qualification import (
 )
 from pdf_poppler_native_facts import admitted_job, archive_file, check_facts, fixture_header, stage_facts
 from pdf_poppler_native_runtime import (
-    check_profile_mismatch, check_runtime_mismatch, read_regular, runtime_manifest,
-    stage_runtime, verified_profile,
+    check_profile_mismatch, check_runtime_mismatch, profile_digest, read_regular,
+    runtime_manifest, stage_runtime, verified_profile,
 )
 from pdf_qpdf_native_sandbox import DOCKER, bind_readonly, client_command, client_environment, disposable_sandbox
 from pdf_renderer_inputs import DEBIAN, fetch
@@ -37,12 +37,39 @@ CONTROLS = (
     ("resize-failure", 23, b"Poppler resize allocation failed and its 1x1 fallback was denied."),
     ("linkage-deny", 24, b"Poppler runtime linkage rejected."),
 )
+ALLOCATION_FAILURE = b"Poppler bitmap allocation rejected."
+ALLOCATION_FAULT = b"Poppler synthetic bitmap fault observed."
+ALLOCATION_CONTROLS = (
+    ("initial-object-failure", False),
+    ("initial-metadata-failure", False),
+    ("initial-rgb-failure", True),
+    ("initial-alpha-failure", True),
+    ("mask-object-failure", False),
+    ("mask-metadata-failure", False),
+    ("mask-storage-failure", True),
+    ("resize-object-failure", False),
+    ("resize-metadata-failure", False),
+    ("resize-rgb-failure", True),
+    ("resize-alpha-failure", True),
+    ("wrong-stride", False),
+    ("wrong-padding", False),
+    ("wrong-width", False),
+    ("wrong-height", False),
+    ("wrong-mode", False),
+    ("outside-bounds", False),
+    ("nonfinite-bounds", False),
+    ("zero-bounds", False),
+)
 PROBE_FAILURES = frozenset((
     b"Poppler floating-point environment rejected.",
     b"Poppler bitmap allocation order disagreed.",
+    b"Poppler bitmap clear count disagreed.",
+    b"Poppler reached bitmap clear after a synthetic fault.",
     b"Poppler bitmap constructor disagreed.",
     b"Poppler bitmap returned no RGB storage.",
     b"Poppler bitmap storage disagreed.",
+    b"Poppler continued after a bitmap fault.",
+    b"Poppler synthetic bitmap fault disagreed.",
     b"Poppler complete plan check disagreed.",
     b"Poppler crop path disagreed.",
     b"Poppler draw completion disagreed.",
@@ -73,7 +100,7 @@ def require(condition, message):
         raise QualificationFailure(message)
 
 
-def build(work, architecture, node, *, from_source=False):
+def build(work, architecture, node, *, from_source, allocation):
     require_bounded_curl(work)
     context = work / "context"
     context.mkdir()
@@ -114,6 +141,15 @@ COPY --from=build --chown=0:0 /out/ /
 """
         for name in ("pdf_poppler_native_source.sh", "pdf_poppler_native_flags.py"):
             shutil.copyfile(SOURCE / name, context / name)
+        if allocation:
+            stages = stages.replace(
+                "RUN --network=none install",
+                "COPY --chmod=0444 pdf_poppler_native_allocation.py pdf_poppler_native_allocation.hh /qualification/\n"
+                "RUN --network=none install",
+            ).replace("pdf_poppler_native_source.sh\n\nFROM scratch", "pdf_poppler_native_source.sh allocation\n\nFROM scratch")
+            shutil.copyfile(SOURCE / "pdf_poppler_native_allocation.py", context / "pdf_poppler_native_allocation.py")
+            addition = "pdf_poppler_native_allocation.hh"
+            shutil.copyfile(SOURCE.parents[1] / "apps/worker/src/signing" / addition, context / addition)
     else:
         stages = """
 FROM system AS build
@@ -149,7 +185,7 @@ COPY --from=build /out/ /
             phases = re.findall(
                 rb"(?m)^#[0-9]+ [0-9.]+ Poppler (?:source )?build phase failed "
                 rb"\((packages|elf|symbols|compile|loader|closure|dependencies|inventory|source verification|"
-                rb"extraction|configuration|flags|repeatability|probe headers|core compilation|"
+                rb"extraction|allocation source|configuration|flags|repeatability|probe headers|core compilation|"
                 rb"compiler input missing|compiler flags rejected|binary64 compiler guard|"
                 rb"compiler resource limit|native linker rejected|missing build prerequisite|"
                 rb"compiler process rejected|missing CLI build target|compiler rejected source)\)\.$",
@@ -196,6 +232,8 @@ COPY --from=build /out/ /
     expected = {"runtime", "runtime-digests", "closure", "probe", "identity"}
     if from_source:
         expected.add("source-identity")
+    if allocation:
+        expected.add("allocation-identity")
     require(set(p.name for p in exported.iterdir()) == expected, "Poppler build export was unexpected.")
     return exported
 
@@ -273,19 +311,28 @@ def identities(records, exported, architecture, *, from_source):
     print(f"Native package and library inventory SHA-256 {lines[-1].split()[0]}.")
 
 
-def exercise(work, exported, architecture, node, *, from_source):
+def exercise(work, exported, architecture, node, *, from_source, allocation):
     limits = {"probe": 128 * MIB, "identity": 2048, "closure": 16384, "runtime-digests": 16384}
     if from_source:
         limits["source-identity"] = 2048
+    if allocation:
+        limits["allocation-identity"] = 1024
     records = {
         name: read_regular(exported / name, limit, "Poppler build record was invalid.")
         for name, limit in limits.items()
     }
-    loader, files = runtime_manifest(records, architecture, from_source)
-    profile = verified_profile(records, architecture, from_source)
-    identities(records, exported, architecture, from_source=from_source)
-    check_profile_mismatch(records, architecture, from_source)
     inventory = hashlib.sha256(records["runtime-digests"]).hexdigest()
+    if allocation:
+        # This reports only public digests. Measurement never stages or admits
+        # documents until the independent pins match in both verifiers below.
+        print(f"Poppler allocation runtime manifest SHA-256 {inventory}.")
+        print(f"Poppler allocation complete profile SHA-256 {profile_digest(records, architecture, allocation).hex()}.")
+    loader, files = runtime_manifest(records, architecture, from_source, allocation)
+    profile = verified_profile(records, architecture, from_source, allocation)
+    identities(records, exported, architecture, from_source=from_source)
+    if allocation:
+        print("Poppler verified the reviewed allocation source changes and complete profile.")
+    check_profile_mismatch(records, architecture, from_source, allocation)
     print(f"Native runtime manifest SHA-256 {inventory}.")
     check_runtime_mismatch(work, exported / "runtime", loader, files)
     with ExitStack() as stack:
@@ -298,7 +345,19 @@ def exercise(work, exported, architecture, node, *, from_source):
             stage_facts(image, profile, fixtures)
         sandbox = stack.enter_context(disposable_sandbox(work, archive))
         check_facts(sandbox, work, accept)
-        for role, status, expected in CONTROLS:
+        controls = [(role, status, [expected]) for role, status, expected in CONTROLS
+                    if not allocation or status not in (22, 23)]
+        if allocation:
+            for role, oom in ALLOCATION_CONTROLS:
+                allowed = [ALLOCATION_FAILURE, ALLOCATION_FAULT]
+                if oom:
+                    allowed.append(b"Out of memory")
+                controls.append((role, 28, allowed))
+        else:
+            for _, status, allowed in controls:
+                if status in (22, 23):
+                    allowed.append(b"Out of memory")
+        for role, status, allowed in controls:
             output = work / "probe.log"
             extra = []
             search = "/runtime"
@@ -310,9 +369,6 @@ def exercise(work, exported, architecture, node, *, from_source):
                 role, ["/probe", role], output, message, seconds=15, file_limit=4096,
                 options=("--env", f"LD_LIBRARY_PATH={search}", *extra), include_stderr=True,
             )
-            allowed = [expected]
-            if role in ("initial-failure", "resize-failure"):
-                allowed.append(b"Out of memory")
             with output.open("rb") as report:
                 diagnostics = report.read(4097)
             if len(diagnostics) <= 4096:
@@ -321,12 +377,17 @@ def exercise(work, exported, architecture, node, *, from_source):
                     raise QualificationFailure(f"{message} {next(iter(failures)).decode('ascii')}")
             require(observed == status and len(diagnostics) <= 4096
                     and diagnostics.endswith(b"\n") and sorted(diagnostics.splitlines()) == sorted(allowed), message)
-            print(expected.decode("ascii"))
+            if status == 28:
+                print(f"Poppler allocation control {role} denied before bitmap clear, draw or release.")
+            else:
+                print(allowed[0].decode("ascii"))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--from-source", action="store_true", help="Qualify the signed T114 source build.")
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument("--from-source", action="store_true", help="Qualify the signed T114 source build.")
+    profile.add_argument("--allocation-profile", action="store_true", help="Qualify the private T210 allocation build.")
     parser.add_argument("--work-parent", type=Path, required=True)
     parser.add_argument("--expected-architecture", choices=TARGET, required=True)
     args = parser.parse_args()
@@ -341,15 +402,16 @@ def main():
         os.umask(0o077)
         with tempfile.TemporaryDirectory(prefix="opencharter-poppler-", dir=parent) as directory:
             work = Path(directory)
-            exported = build(work, architecture, node, from_source=args.from_source)
-            exercise(work, exported, architecture, node, from_source=args.from_source)
+            from_source = args.from_source or args.allocation_profile
+            exported = build(work, architecture, node, from_source=from_source, allocation=args.allocation_profile)
+            exercise(work, exported, architecture, node, from_source=from_source, allocation=args.allocation_profile)
     except QualificationFailure as error:
         print(error, file=sys.stderr)
         return 1
     except (OSError, ValueError, tarfile.TarError):
         print("Poppler qualification scratch could not be processed.", file=sys.stderr)
         return 1
-    profile = "source " if args.from_source else ""
+    profile = "allocation " if args.allocation_profile else ("source " if args.from_source else "")
     print(f"Qualified the pinned offline Poppler {profile}probe on native Linux {architecture}.")
     return 0
 

@@ -26,6 +26,19 @@ PINS = {
         "f444da3556b6b5d0219b4f9489216bb7d26f5cccfc4d11bb711b26bc0d0ba5c8",
     ),
 }
+# Measured independently before staging was allowed for the allocation profile.
+# https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52677870340
+ALLOCATION_MANIFEST_PINS = {
+    "x86_64": "2ce4968b65aacaf0662b42d3a641a7a1a6f6a9f183faaeb66a23dda7c5c96d78",
+    "aarch64": "631ac7ecdc9777b38393421c27fbb27eccad294534cf9d7172fce59f57e4149d",
+}
+# Remeasured with the bitmap-clear and isolated metadata instrumentation.
+# https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52684270958
+ALLOCATION_PROFILE_PINS = {
+    "x86_64": "03e4839139967e34b11dbb45d7ff77f66d27a349fee4df6cc0686da8accc572a",
+    "aarch64": "0e76af5c0a0f663c269c4fb868ed11fd791341d9277075e10d010f7a1bb904ce",
+}
+
 # Complete profiles measured before the independent pins were installed.
 # https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52670899696
 PROFILE_PINS = {
@@ -54,10 +67,11 @@ def read_regular(path, limit, failure):
     return contents
 
 
-def runtime_manifest(records, architecture, from_source):
+def runtime_manifest(records, architecture, from_source, allocation=False):
     target, loader, packaged, rebuilt = PINS[architecture]
     contents = records["runtime-digests"]
-    if hashlib.sha256(contents).hexdigest() != (rebuilt if from_source else packaged):
+    expected = ALLOCATION_MANIFEST_PINS.get(architecture) if allocation else (rebuilt if from_source else packaged)
+    if hashlib.sha256(contents).hexdigest() != expected:
         raise QualificationFailure(INVALID_MANIFEST)
     header, _, listing = contents.partition(b"\n")
     files = {}
@@ -81,30 +95,32 @@ def runtime_manifest(records, architecture, from_source):
     return loader, files
 
 
-def profile_digest(records, architecture):
+def profile_digest(records, architecture, allocation=False):
     digest = hashlib.sha256(b"opencharter-poppler-facts-v1\0dpi=144;crop;top-down\0")
     digest.update(architecture.encode("ascii") + b"\0")
+    if allocation:
+        digest.update(b"opencharter-poppler-allocation-v1\0")
     for name, contents in records.items():
         digest.update(name.encode("ascii") + b"\0" + hashlib.sha256(contents).digest())
     return digest.digest()
 
 
-def verified_profile(records, architecture, from_source):
+def verified_profile(records, architecture, from_source, allocation=False):
     lane = "rebuilt" if from_source else "packaged"
-    expected = PROFILE_PINS.get(architecture, {}).get(lane)
-    profile = profile_digest(records, architecture)
+    expected = ALLOCATION_PROFILE_PINS.get(architecture) if allocation else PROFILE_PINS.get(architecture, {}).get(lane)
+    profile = profile_digest(records, architecture, allocation)
     if profile.hex() != expected:
         raise QualificationFailure(INVALID_PROFILE)
     return profile
 
 
-def check_profile_mismatch(records, architecture, from_source):
+def check_profile_mismatch(records, architecture, from_source, allocation=False):
     probe = records["probe"]
     changed_probe = probe[:-1] + bytes([probe[-1] ^ 1])
     changed_records = records | {"probe": changed_probe}
-    runtime_manifest(changed_records, architecture, from_source)
+    runtime_manifest(changed_records, architecture, from_source, allocation)
     try:
-        verified_profile(changed_records, architecture, from_source)
+        verified_profile(changed_records, architecture, from_source, allocation)
     except QualificationFailure as error:
         if str(error) != INVALID_PROFILE:
             raise
