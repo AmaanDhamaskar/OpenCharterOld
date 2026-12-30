@@ -86,46 +86,85 @@ function failure(
   return Object.freeze({ success: false as const, code });
 }
 
+export function isFrozenStandardSigningHistory(frozen: unknown) {
+  try {
+    if (
+      !isRecord(frozen) ||
+      !Object.isFrozen(frozen) ||
+      Reflect.ownKeys(frozen).length !== 2
+    ) {
+      return false;
+    }
+    const journalCount = readData(frozen, "journalCount");
+    const facts = readData(frozen, "signatures");
+    if (
+      !Number.isSafeInteger(journalCount) ||
+      types.isProxy(facts) ||
+      !Array.isArray(facts) ||
+      Object.getPrototypeOf(facts) !== Array.prototype ||
+      !Object.isFrozen(facts) ||
+      facts.length > envelopePlanLimits.recipients ||
+      Reflect.ownKeys(facts).length !== facts.length + 1
+    ) {
+      return false;
+    }
+    for (let index = 0; index < facts.length; index++) {
+      const fact = readData(facts, String(index));
+      if (
+        !isRecord(fact) ||
+        !Object.isFrozen(fact) ||
+        Reflect.ownKeys(fact).length !== 2
+      ) {
+        return false;
+      }
+      for (const kind of ["consent", "signature"]) {
+        const receipt = readData(fact, kind);
+        if (!isRecord(receipt) || !Object.isFrozen(receipt)) return false;
+        const keys = Reflect.ownKeys(receipt);
+        // Both T116 receipt kinds contain fewer than twenty scalar fields.
+        if (
+          keys.length > 20 ||
+          keys.some((key) => {
+            if (typeof key !== "string") return true;
+            const value = readData(receipt, key);
+            return typeof value !== "string" && typeof value !== "number";
+          })
+        ) {
+          return false;
+        }
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function matchesFrozenHistory(history: object, frozen: unknown) {
   if (
     !isRecord(frozen) ||
-    !Object.isFrozen(frozen) ||
-    Reflect.ownKeys(frozen).length !== 2 ||
     readData(history, "journalCount") !== readData(frozen, "journalCount")
   ) {
     return false;
   }
   const facts = readData(history, "signatures") as readonly object[];
   const expected = readData(frozen, "signatures");
-  if (
-    types.isProxy(expected) ||
-    !Array.isArray(expected) ||
-    Object.getPrototypeOf(expected) !== Array.prototype ||
-    !Object.isFrozen(expected) ||
-    expected.length !== facts.length ||
-    Reflect.ownKeys(expected).length !== facts.length + 1
-  ) {
-    return false;
-  }
-  return facts.every((fact, index) => {
-    const pinned = readData(expected, String(index));
-    return (
-      isRecord(pinned) &&
-      Object.isFrozen(pinned) &&
-      Reflect.ownKeys(pinned).length === 2 &&
-      ["consent", "signature"].every((kind) => {
+  return (
+    Array.isArray(expected) &&
+    facts.length === expected.length &&
+    facts.every((fact, index) => {
+      const pinned = readData(expected, String(index)) as object;
+      return ["consent", "signature"].every((kind) => {
         const actual = readData(fact, kind) as object;
-        const receipt = readData(pinned, kind);
+        const receipt = readData(pinned, kind) as object;
         const keys = Object.keys(actual);
         return (
-          isRecord(receipt) &&
-          Object.isFrozen(receipt) &&
           Reflect.ownKeys(receipt).length === keys.length &&
           keys.every((key) => readData(actual, key) === readData(receipt, key))
         );
-      })
-    );
-  });
+      });
+    })
+  );
 }
 
 function matchesFrozenReview(

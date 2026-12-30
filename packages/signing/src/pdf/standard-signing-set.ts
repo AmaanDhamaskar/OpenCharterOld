@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { setImmediate } from "node:timers/promises";
+import { types } from "node:util";
 import { z } from "zod";
-import { readData } from "../review-commitment-projections.ts";
+import { isRecord, readData } from "../review-commitment-projections.ts";
 import { recordData } from "../sealed/browser-data.ts";
 import { readPdfFieldSetForReview } from "./field-coordinates.ts";
 import {
@@ -20,9 +22,10 @@ import {
 } from "./signing-field-clearance.ts";
 import { readMarkWriterBudget } from "./signing-mark-writer-document.ts";
 import { createStandardSigningCandidateJob } from "./standard-signing-candidate.ts";
-import type {
-  FrozenStandardSigningReview,
-  StandardSigningSlot,
+import {
+  isFrozenStandardSigningHistory,
+  type FrozenStandardSigningReview,
+  type StandardSigningSlot,
 } from "./standard-signing-mark-drawing.ts";
 import {
   checkStandardSigningCandidate,
@@ -88,23 +91,20 @@ const maxProcessBytes = 384 * 1024 * 1024;
 const clearancePasses = 2 * pdfProcessingLimits.documents;
 const maxClearanceBytes = clearancePasses * pdfProcessingLimits.bytesPerSet;
 const maxRenderPages = (clearancePasses + 1) * pdfProcessingLimits.pagesPerSet;
+type StagedSet = Readonly<{
+  attemptId: string;
+  journalHead: string;
+  slots: readonly CheckedSlot[];
+  retirementSignal: AbortSignal;
+  isCurrent: () => boolean;
+}>;
 const stagedSets = new WeakMap<
   object,
-  (attempt: object, runtime: object) =>
-    | Readonly<{
-        attemptId: string;
-        journalHead: string;
-        slots: readonly CheckedSlot[];
-        retirementSignal: AbortSignal;
-        isCurrent: () => boolean;
-      }>
-    | undefined
+  (attempt: object, runtime: object) => StagedSet | undefined
 >();
 
-type FailureCode =
-  | "processing_limit"
-  | "processing_unavailable"
-  | "review_mismatch";
+type ProcessingFailure = "processing_limit" | "processing_unavailable";
+type FailureCode = ProcessingFailure | "review_mismatch";
 
 class SetError extends Error {
   readonly code: FailureCode;
@@ -119,11 +119,15 @@ function failure(code: FailureCode) {
   return Object.freeze({ success: false as const, code });
 }
 
-function readSlots(input: readonly StandardSigningSlot[]) {
+function readSlots(input: unknown, frozen = false) {
   if (
+    types.isProxy(input) ||
     !Array.isArray(input) ||
+    Object.getPrototypeOf(input) !== Array.prototype ||
     input.length < 1 ||
-    input.length > pdfProcessingLimits.documents
+    input.length > pdfProcessingLimits.documents ||
+    Reflect.ownKeys(input).length !== input.length + 1 ||
+    (frozen && !Object.isFrozen(input))
   ) {
     throw new SetError("review_mismatch");
   }
@@ -131,9 +135,11 @@ function readSlots(input: readonly StandardSigningSlot[]) {
   const versions = new Set<string>();
   return Object.freeze(
     Array.from({ length: input.length }, (_, index) => {
-      const slot = slotSchema.parse(
-        recordData(readData(input, String(index)), 3),
-      );
+      const entry = readData(input, String(index));
+      if (!isRecord(entry) || (frozen && !Object.isFrozen(entry))) {
+        throw new SetError("review_mismatch");
+      }
+      const slot = slotSchema.parse(recordData(entry, 3));
       if (
         slot.documentSlot !== index + 1 ||
         documents.has(slot.documentId) ||
@@ -146,6 +152,36 @@ function readSlots(input: readonly StandardSigningSlot[]) {
       return Object.freeze(slot);
     }),
   );
+}
+
+function readAttempt(input: unknown) {
+  if (!isRecord(input) || !Object.isFrozen(input)) return undefined;
+  try {
+    const { owner, deadline, slots, history, ...identity } = recordData(
+      input,
+      10,
+    );
+    const checked = attemptIdentity.safeParse(identity);
+    if (
+      !checked.success ||
+      typeof deadline !== "number" ||
+      !Number.isFinite(deadline) ||
+      !isFrozenStandardSigningHistory(history)
+    ) {
+      return undefined;
+    }
+    const cancellation = readPdfDrawingCancellation(owner);
+    if (!cancellation) return undefined;
+    const frozen = Object.freeze({
+      ...checked.data,
+      slots: readSlots(slots, true),
+      history,
+      deadline,
+    });
+    return { cancellation, frozen };
+  } catch {
+    return undefined;
+  }
 }
 
 function clearanceCost(input: Input) {
@@ -196,8 +232,11 @@ export async function stageStandardSigningSet(
   options: Options,
 ) {
   const { attempt, runtime, current, open, clearance, render } = options;
-  const owner = readPdfDrawingCancellation(attempt.owner);
-  if (!owner) return failure("processing_unavailable");
+  const parsed = readAttempt(attempt);
+  if (!parsed || !runtime || typeof runtime !== "object") {
+    return failure("review_mismatch");
+  }
+  const { cancellation: owner, frozen } = parsed;
   const result = Object.freeze({ success: true as const });
   const children: ReturnType<typeof createPdfDrawingCancellation>[] = [];
   const pending: CheckedSlot[] = [];
@@ -215,25 +254,29 @@ export async function stageStandardSigningSet(
   if (!owner.claim(cleanup)) return failure("processing_unavailable");
 
   function isCurrent() {
+    if (isRevoked()) return false;
     try {
-      if (isRevoked() || performance.now() >= attempt.deadline) return false;
-      const live = current();
-      return (
-        live?.attempt === attempt &&
-        live.runtime === runtime &&
-        !isRevoked() &&
-        performance.now() < attempt.deadline
-      );
+      if (performance.now() < frozen.deadline) {
+        const live = current();
+        if (
+          isRecord(live) &&
+          readData(live, "attempt") === attempt &&
+          readData(live, "runtime") === runtime &&
+          !isRevoked() &&
+          performance.now() < frozen.deadline
+        ) {
+          return true;
+        }
+      }
     } catch {
-      return false;
+      // A missing or invalid live authority projection retires the set.
     }
+    revoke();
+    return false;
   }
 
   function requireCurrent() {
-    if (!isCurrent()) {
-      revoke();
-      throw new SetError("processing_unavailable");
-    }
+    if (!isCurrent()) throw new SetError("processing_unavailable");
   }
 
   async function load(
@@ -254,12 +297,15 @@ export async function stageStandardSigningSet(
       Object.freeze({ attempt, slot, phase, signal, remainingWorkingBytes }),
     );
     requireCurrent();
-    if (
-      opened.attempt !== attempt ||
-      readData(opened.input, "signal") !== signal
-    ) {
+    if (!isRecord(opened) || readData(opened, "attempt") !== attempt) {
       throw new SetError("review_mismatch");
     }
+    const input = readData(opened, "input");
+    if (!isRecord(input) || !Object.isFrozen(input)) {
+      throw new SetError("review_mismatch");
+    }
+    const { signal: observed } = recordData(input, 8);
+    if (observed !== signal) throw new SetError("review_mismatch");
     return opened.input;
   }
 
@@ -282,34 +328,15 @@ export async function stageStandardSigningSet(
 
   let complete = false;
   try {
-    if (
-      !Object.isFrozen(attempt) ||
-      !Object.isFrozen(attempt.slots) ||
-      !attemptIdentity.safeParse({
-        attemptId: attempt.attemptId,
-        companyId: attempt.companyId,
-        envelopeId: attempt.envelopeId,
-        reviewRevisionId: attempt.reviewRevisionId,
-        reviewCommitment: attempt.reviewCommitment,
-        journalHead: attempt.journalHead,
-      }).success ||
-      !Number.isFinite(attempt.deadline) ||
-      !runtime ||
-      typeof runtime !== "object"
-    ) {
-      return failure("review_mismatch");
-    }
     requireCurrent();
     timer = setTimeout(
       revoke,
-      Math.min(2_147_483_647, Math.ceil(attempt.deadline - performance.now())),
+      Math.min(2_147_483_647, Math.ceil(frozen.deadline - performance.now())),
     );
-    const expected = readSlots(attempt.slots);
     const selected = readSlots(options.slots);
-    if (JSON.stringify(expected) !== JSON.stringify(selected)) {
+    if (JSON.stringify(frozen.slots) !== JSON.stringify(selected)) {
       return failure("review_mismatch");
     }
-    const frozen = Object.freeze({ ...attempt, slots: expected });
     const limits = readMarkWriterBudget(options.budget);
     let clearanceBytes = options.remainingClearanceBytes;
     let renderPages = options.remainingRenderPages;
@@ -349,10 +376,12 @@ export async function stageStandardSigningSet(
       const cost = clearanceCost(source);
       const page = cost.checked.normalized.documents[slot.documentSlot - 1];
       if (!page) throw new SetError("review_mismatch");
-      const pairPixels = 2 * page.pages.reduce(
-        (sum, entry) => sum + entry.pixelWidth * entry.pixelHeight,
-        0,
-      );
+      const pairPixels =
+        2 *
+        page.pages.reduce(
+          (sum, entry) => sum + entry.pixelWidth * entry.pixelHeight,
+          0,
+        );
       // Both T218 clearance passes visit the entire reopened set. T203
       // separately visits the exact slot with its independent page pairs.
       if (
@@ -413,6 +442,8 @@ export async function stageStandardSigningSet(
     for (const slot of selected) {
       const built = await write(slot);
       if (!built.success) return built;
+      // Let native digest callbacks release their input copies before readback.
+      await setImmediate();
       requireCurrent();
       const { handoff, costBytes, candidateBytes, metadataBytes } = built;
       const remainingWorkingBytes =
@@ -432,7 +463,7 @@ export async function stageStandardSigningSet(
           frozen,
           requireCurrent,
           runtime,
-          deadline: attempt.deadline,
+          deadline: frozen.deadline,
           budget: { ...residual, remainingWorkingBytes },
           remainingRenderPages: renderPages,
           remainingRenderPixels: renderPixels,
@@ -468,6 +499,8 @@ export async function stageStandardSigningSet(
       renderPages -= usage.renderPages;
       renderPixels -= usage.renderPixels;
       pending.push(Object.freeze({ pdf, coverage, pixels, usage }));
+      await setImmediate();
+      requireCurrent();
     }
 
     requireCurrent();
@@ -483,8 +516,8 @@ export async function stageStandardSigningSet(
       }
       const slots = Object.freeze(pending.splice(0));
       return Object.freeze({
-        attemptId: attempt.attemptId,
-        journalHead: attempt.journalHead,
+        attemptId: frozen.attemptId,
+        journalHead: frozen.journalHead,
         slots,
         retirementSignal,
         isCurrent,

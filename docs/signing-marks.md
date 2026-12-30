@@ -644,7 +644,8 @@ an immutable attempt identity, owner, monotonic deadline, frozen journal head
 and complete T116 history, T79 commitment and ordered source versions. It
 loads the independently authorized inputs for writing and readback under that
 same fence and reports its current attempt and qualified runtime at each
-handoff. Each slot rechecks the exact review and receipt history and
+handoff. Retiring the attempt or runtime invalidates its identity for future
+checks. Each slot rechecks the exact review and receipt history and
 authenticates its own T218 submission evidence. A private comparison requires
 the same approved values across the complete set. T219 freezes each slot
 once and T220 independently reads the exact candidate, blank token, coverage

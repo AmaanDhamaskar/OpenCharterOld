@@ -780,7 +780,9 @@ async function setFixture() {
   const { input } = fixture;
   const attempt = Object.freeze({
     attemptId: id(400),
-    ...input.reviewInput.review,
+    companyId: input.reviewInput.review.companyId,
+    envelopeId: input.reviewInput.review.envelopeId,
+    reviewRevisionId: input.reviewInput.review.reviewRevisionId,
     journalHead: "a".repeat(64),
     history: input.history,
     reviewCommitment: input.history.signatures[0].signature.reviewCommitment,
@@ -789,10 +791,11 @@ async function setFixture() {
     slots,
   });
   const runtime = Object.freeze({});
-  const render = vi.fn(async (request: SigningMarkRenderRequest) =>
-    observe(request).observation,
+  const render = vi.fn(
+    async (request: SigningMarkRenderRequest) => observe(request).observation,
   );
-  const open = vi.fn(async ({ signal }: Parameters<SetOptions["open"]>[0]) => ({
+  type SetSelection = Parameters<SetOptions["open"]>[0];
+  const open = vi.fn(async ({ signal }: SetSelection) => ({
     attempt,
     input: await fixture.openIndependent(signal),
   }));
@@ -814,7 +817,7 @@ async function setFixture() {
 }
 
 describe("private standard signing set", () => {
-  it("checks two directors and two ordered documents before exposing a single-use set", async () => {
+  it("checks two directors and two PDFs before staging the set", async () => {
     const { owner, options, attempt, runtime, slots, render, open } =
       await setFixture();
     const clearance = vi.fn(
@@ -867,6 +870,11 @@ describe("private standard signing set", () => {
           `<${"0".repeat(PDF_SEAL_TOKEN_LENGTH - 2)}>`,
         );
         expect(checked.coverage.tokenSha256).toBe(digest(token));
+        const covered = Buffer.concat([
+          bytes.subarray(0, reservation.start),
+          bytes.subarray(reservation.end),
+        ]);
+        expect(checked.coverage.coveredSha256).toBe(digest(covered));
       }
       expect(
         readStagedStandardSigningSet(result, attempt, runtime),
@@ -883,39 +891,64 @@ describe("private standard signing set", () => {
     }
   });
 
-  it.each([
+  const slotChanges = [
     "missing",
     "extra",
     "duplicate",
     "reordered",
     "substituted",
-  ] as const)(
-    "denies a %s slot before opening a rendition",
-    async (change) => {
-      const { options, slots, open } = await setFixture();
-      const [first, second] = slots;
-      const third = {
-        ...second,
-        documentSlot: 3,
-        documentId: id(2),
-        documentVersionId: id(12),
-      };
-      const requested = {
-        missing: [first],
-        extra: [first, second, third],
-        duplicate: [first, { ...first, documentSlot: 2 }],
-        reordered: [second, first],
-        substituted: [first, { ...second, documentVersionId: id(412) }],
-      };
+  ] as const;
+  it.each(slotChanges)("denies a %s slot before opening", async (change) => {
+    const { options, slots, open } = await setFixture();
+    const [first, second] = slots;
+    const third = {
+      ...second,
+      documentSlot: 3,
+      documentId: id(2),
+      documentVersionId: id(12),
+    };
+    const requested = {
+      missing: [first],
+      extra: [first, second, third],
+      duplicate: [first, { ...first, documentSlot: 2 }],
+      reordered: [second, first],
+      substituted: [first, { ...second, documentVersionId: id(412) }],
+    };
+    expect(
+      await stageStandardSigningSet(writer, {
+        ...options,
+        slots: requested[change],
+      }),
+    ).toEqual(mismatch);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("denies a getter or a mutable slot before opening", async () => {
+    const { options, attempt, slots, open, owner } = await setFixture();
+    const read = vi.fn(() => attempt.deadline);
+    const active = Object.freeze({
+      ...attempt,
+      get deadline() {
+        return read();
+      },
+    });
+    const mutable = Object.freeze({
+      ...attempt,
+      slots: Object.freeze([{ ...slots[0] }, slots[1]]),
+    });
+    const unfrozenHistory = Object.freeze({
+      ...attempt,
+      history: { ...attempt.history },
+    });
+    for (const invalid of [active, mutable, unfrozenHistory]) {
       expect(
-        await stageStandardSigningSet(writer, {
-          ...options,
-          slots: requested[change],
-        }),
+        await stageStandardSigningSet(writer, { ...options, attempt: invalid }),
       ).toEqual(mismatch);
-      expect(open).not.toHaveBeenCalled();
-    },
-  );
+    }
+    expect(read).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    owner.revoke();
+  });
 
   it.each(["receipt", "review", "attempt", "approval"] as const)(
     "discards the entire set after a changed %s in the second slot",
@@ -967,7 +1000,8 @@ describe("private standard signing set", () => {
       expect(owner.signal.aborted).toBe(true);
       expect(
         opened.every(
-          (signal) => readPdfDrawingCancellation(signal)?.retirementSignal.aborted,
+          (signal) =>
+            readPdfDrawingCancellation(signal)?.retirementSignal.aborted,
         ),
       ).toBe(true);
     },
@@ -1023,7 +1057,7 @@ describe("private standard signing set", () => {
     },
   );
 
-  it("retires the whole unread set when either drawing owner retires", async () => {
+  it("retires the unread set when either slot owner retires", async () => {
     const { options, attempt, runtime, open } = await setFixture();
     const result = await stageStandardSigningSet(writer, options);
     assert(result.success);
