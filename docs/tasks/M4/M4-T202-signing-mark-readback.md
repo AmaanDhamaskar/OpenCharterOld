@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #594. The reader accepts extra comments after an object header and noncanonical T54 range widths.
 
 - changes_requested — Fix 1 assigned at b93d5c7. Require writer framing across object boundaries and exact T54 range formatting. Cover both cases with independent fixtures and the actual writer.
+
+- changes_requested — Automated cybersecurity screening interrupted the executor after publishing 68bce37 on PR #594. I checked the published PDF formatting changes. Resume with read-only CI verification of this commit.
