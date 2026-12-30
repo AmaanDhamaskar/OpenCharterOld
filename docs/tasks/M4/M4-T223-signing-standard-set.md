@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #617 at e8ee453. Hosted run 52770487217 passed. Independent review assigned. Recheck revocation during consumption, process reservation, reopened work, paired render charges and the live runtime during digest.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #617. Uncharged allocation peaks and clearance decodes, transferable PDF reads, retained backgrounds and stale digest work.
+
+- changes_requested — Fix 2 assigned at e8ee453. Resolve all five findings with focused regressions and update the private T40 and T145 helpers as needed. Keep the whole handoff under revocable ownership.
