@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #611 at abebf57. Hosted run 52734770875 passed. Independent review assigned. Check approval binding, exact page and token evidence, revocation and overlapping native memory use.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #611. The readback budget is checked after opening submissions. The changed-value test fails before checking the full approval binding.
+
+- changes_requested — Fix 1 assigned at abebf57. Reserve authentication memory before opening protected submissions and exercise a valid changed submission in another slot.
