@@ -294,7 +294,8 @@ describe("worker extraction startup", { timeout: startupMs }, () => {
     },
   );
 
-  it("does not claim jobs or close the owner of an occupied listener", async ({ signal }) => {
+  it("does not claim jobs or close the owner of an occupied listener", async (context) => {
+    const { signal } = context;
     const upstream = await fakeRpc(signal);
     const port = await listen(
       createServer((_request, response) => response.end("occupied")),
@@ -376,7 +377,8 @@ describe("worker extraction startup", { timeout: startupMs }, () => {
     },
   );
 
-  it("does not read or settle a lease returned for a different company", async ({ signal }) => {
+  it("does not read or settle a lease returned for a different company", async (context) => {
+    const { signal } = context;
     const upstream = await fakeRpc(signal, ({ response }) => {
       response.writeHead(200, { "Content-Type": "application/json" });
       response.end(JSON.stringify(lease(otherCompanyId, 1)));
@@ -418,7 +420,8 @@ function replyJson(response: ServerResponse, body: unknown) {
 }
 
 describe("private worker agent polling startup", { timeout: startupMs }, () => {
-  it("keeps polling disabled with only a company configured", async ({ signal }) => {
+  it("keeps polling disabled with only a company configured", async (context) => {
+    const { signal } = context;
     const upstream = await fakeRpc(signal);
     const port = await availablePort(signal);
     const worker = startWorker(port, upstream.port, signal, {
@@ -460,7 +463,8 @@ describe("private worker agent polling startup", { timeout: startupMs }, () => {
     },
   );
 
-  it("runs alongside extraction and verifies the exact claim", async ({ signal }) => {
+  it("runs alongside extraction and verifies the exact claim", async (context) => {
+    const { signal } = context;
     const receipt = {
       company_id: otherCompanyId,
       run_id: documentId,
@@ -529,7 +533,8 @@ describe("private worker agent polling startup", { timeout: startupMs }, () => {
     ).toBe(true);
   });
 
-  it("fails an interactive queue job under its verified lease", async ({ signal }) => {
+  it("fails an interactive queue job under its verified lease", async (context) => {
+    const { signal } = context;
     const receipt = {
       company_id: otherCompanyId,
       run_id: documentId,
