@@ -51,16 +51,16 @@ PROFILE_PINS = {
         "rebuilt": "08d8ccd10cb1cce2ba09ba14ec49240d8b99a9b84ea1cb8cad3c2c46f11d3956",
     },
 }
-# Both architectures were measured before a draw-grant job could be staged.
-# https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52691842312
+# The exact updated fixture and consumer were measured before staging either lane.
+# https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52697967391
 DRAW_PROFILE_PINS = {
     "x86_64": {
-        "packaged": "38f98e6edd3382a33f5c832bb9da9e008c864bdc97b76e91c8716a422fcfc833",
-        "allocation": "303ae32a7de9b9de87be329837311cd6675e6f43e87c7f02050d0d0112e86581",
+        "packaged": "fd27d2948f4654a3da6c3320c234ed98617ad17f28210ddeb6cafb608bcf16ec",
+        "allocation": "67c5b9b0c1e954b71631bc181dc5cc10b27ac569f18956d9be6e654144b017c3",
     },
     "aarch64": {
-        "packaged": "2d0a4208e14b4c8df846a3e956a11bea26d5ce487a08f63618b043019b556b5a",
-        "allocation": "5a86a0ea2773cee3be86fff2238946991cc2f1371f8381f51f9bdf5915fe5939",
+        "packaged": "a0262eb783c979611907bbf13f9fc5167f0d51001df9820c9ae5ce0b4ca8d1bb",
+        "allocation": "b34048b0ef344d3a020f5973986e398a56071a374c1b44d4b8d61ac45453d157",
     },
 }
 INVALID_PROFILE = "Poppler complete native profile disagreed or was unpinned."
