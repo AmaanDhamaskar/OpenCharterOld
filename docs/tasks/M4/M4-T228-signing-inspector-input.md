@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T228-signing-inspector-input |
 | Base | milestone/M4 |
 | Depends on | T61, T94, T99, T131, T139, T149, T164, T200 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #625. Clock sampling can shorten the deadline. The controls leave cancellation and short reads ambiguous.
 
 - changes_requested — Fix 1 assigned at bc59617. Use the same absolute monotonic instant throughout, isolate cancellation from EOF and observe an actual short native read. Clarify descriptor ownership.
+
+- in_review — PR #625 at dc9fd5f. Hosted run 52829836033 passed. Independent review assigned. Review the common monotonic deadline and independently observable cancellation and short reads.
