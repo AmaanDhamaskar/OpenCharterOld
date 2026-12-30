@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T238-signing-standard-preview-set |
 | Base | milestone/M4 |
 | Depends on | T17, T79, T86, T116, T145, T150, T188, T193, T202, T203, T231 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at b231fc1. Bind drafts to authenticated T79, require independent single-use authorization, bound stalled work and share one reservation with T223. Clear retained display bytes and cover all cases.
 
 - in_review — PR #632 at e0d6302. Hosted run 52857061182 passed. Independent review assigned. Verify authenticated geometry, independent single-use receipts, cancellation and shared resource limits.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #632. A stalled resource adapter can strand the shared preview and finalization reservation past cancellation.
