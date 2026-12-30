@@ -100,6 +100,27 @@ library in a different directory must still be denied. The source job prints
 fixed control outcomes and build identity records including the core GNU build
 ID and the library, CLI, compile and package inventory digests.
 
+## Hosted comparison
+
+The native source jobs used Debian Poppler `25.03.0-5+deb13u4` with GNU C++
+`14.2.0`. Each verified a clean rebuild and reached the same six fixed
+geometry, bitmap and denial outcomes as the packaged T187 controls. x86-64
+preserved the packaged direct core links. On arm64 the packaged core lists
+`ld-linux-aarch64.so.1` directly, and the rebuilt core lists `libgcc_s.so.1`
+directly. Both resolve the same native dependency set from the same paths
+apart from the measured Poppler core.
+
+| Native architecture | Rebuilt core GNU build ID | Rebuilt core SHA-256 |
+| --- | --- | --- |
+| x86-64 | `8536d76d239c8087dc0dec72b9390c9db4f12e50` | `9b7c4f382815c79155fff168b060e7b37608b2b1f77cb44d8bb87ab5c8222cb2` |
+| arm64 | `f85a17a9ae02ada83f826296e226bf6c3102f7dc` | `aba46bd6724c62033109ed51d0cbe66fdddc2c57ab57db4d388b92c36baaf07c` |
+
+The job records also identify the CLI, actual compiler commands, compiled
+objects and signed build and runtime inputs. Both builds remain synthetic
+qualification inputs and T82 release staging stays closed.
+[x86-64 source evidence](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52649795563/job/162931989706) ·
+[arm64 source evidence](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52649795563/job/162931989102)
+
 ## Observations
 
 The two-page PDF puts object 4 generation 1 before object 3 generation 0 in
