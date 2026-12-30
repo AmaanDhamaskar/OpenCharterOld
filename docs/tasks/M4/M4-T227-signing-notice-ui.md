@@ -1,0 +1,43 @@
+# M4-T227 Show the committed access notice in the initiating guest document
+
+| Field | Value |
+| --- | --- |
+| Milestone | M4 |
+| State | todo |
+| Branch | task/M4-T227-signing-notice-ui |
+| Base | milestone/M4 |
+| Depends on | T120, T168, T189, T191, T192, T205, T222, T225 |
+| Requirements | SIG-1, SIG-2, SIG-3, SIG-5, SIG-7, SIG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Let each verified guest explicitly request the reviewed disclosure and see exactly what access means before opening a document.
+
+## Scope
+
+Extend packages/signing/src/guest-shell/, intercepted synthetic HTTPS tests in apps/web/e2e/ and docs/signing-guest-shell.md. Follow docs/DESIGN.md. No service changes, persistent storage, production traffic, document release, consent, field capture or signature.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Offer an explicit action after successful verification for either purpose. A fresh trusted activation alone sends the exact T192 open-notice request with this flow's verified tab and command proofs. Use the existing T120 transport, strict T191 deadlines and teardown. Prevent repeat, overlapping commands, held-key activation, passive access and reuse after navigation.
+- [ ] Accept only the bounded T225 response to the original active exchange. Present T222 disclosures, permissions, ordered document labels and exact expiry clearly on mobile and with a keyboard. Explain evidence, retention and sealed handling where applicable. Preserve viewer restrictions. Use safe text, focus and announced states. Keep T205 exit available after display. Give generic help on failure and clear the private display and pending work on teardown.
+- [ ] Exercise both signing modes and secure send with genuine synthetic displays. Test malformed, late, crossed and failed results, expiry, logout, touch, keyboard, visibility loss and history restoration. Keep production no-store and intercepted history controls. Verify no private state leaks to URLs, storage, history, logs or captures. Document the outstanding document and consent gates.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Offer the T225 notice on explicit request and retain the existing exit and teardown behavior.

@@ -704,6 +704,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T224](M4/M4-T224-signing-notice-audit.md) | Commit a private access receipt for the exact guest notice | todo | `task/M4-T224-signing-notice-audit` | 0 | Keep disclosure receipt history separate from document release and electronic consent. |
 | [M4-T225](M4/M4-T225-signing-notice-worker.md) | Release the verified notice only after the original audit commits | todo | `task/M4-T225-signing-notice-worker` | 0 | Bind the reviewed display to a single T192 request and committed disclosure audit. |
 | [M4-T226](M4/M4-T226-worker-startup-test.md) | Make worker startup checks reliable under CI load | todo | `task/M4-T226-worker-startup-test` | 0 | T151 and T216 needed unrelated worker startup retries. Preserve the production timing checks. |
+| [M4-T227](M4/M4-T227-signing-notice-ui.md) | Show the committed access notice in the initiating guest document | todo | `task/M4-T227-signing-notice-ui` | 0 | Offer the T225 notice on explicit request and retain the existing exit and teardown behavior. |
+| [M4-T228](M4/M4-T228-signing-inspector-input.md) | Feed the native inspector from the independent preflight on bounded private pipes | todo | `task/M4-T228-signing-inspector-input` | 0 | Connect the two independent synthetic inspector processes before integrating with the renderer. |
 
 ## Local verification environment
 
