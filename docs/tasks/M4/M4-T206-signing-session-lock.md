@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 8ff7b07. Commit the actual historical retirement before lookup. Preserve exact committed binding and all current revocation checks. Update fixture projections where needed.
 
 - in_review — PR #606 at 3e16aa4. Hosted run 52707730402 passed. Independent review assigned. Recheck the independent T36 lifetime after a committed T195 retirement.
+
+- in_review — APPROVE. Round 2 on PR #606. Round 2 approved. Private 05700 lookup checks live authority and preserves the independent T36 lifetime after pending retirement.
