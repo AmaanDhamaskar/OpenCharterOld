@@ -35,7 +35,7 @@ export function readNoticeReview(
   if (!checked || !progress.success || !isRecord(review)) return undefined;
 
   const { stage } = progress;
-  const expectedStage =
+  const expectedStage: "individual-signing" | "viewer-only" =
     scope.purpose === "sign" ? "individual-signing" : "viewer-only";
   if (
     stage.stage !== expectedStage ||
