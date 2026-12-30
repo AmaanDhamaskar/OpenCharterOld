@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #593 at 0b6a104. Hosted run 52640476237 passed. Independent review assigned. Check the locked T194 projection, T42 wait and deferred guard. T199 tests synthetic integration. Restricted roles still require separate qualification.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #593. Unscoped transaction lookup and incomplete tests for the independent session deadline.
+
+- changes_requested — Fix 1 assigned at 0b6a104. Remove or tenant-scope the preliminary lookup. Keep duplicate-prepare coverage and assert exact ceilings for both deadline orderings.
