@@ -13,12 +13,14 @@ import { loadGuestBrowserBoundary } from "./request-admission.ts";
 export const authority = "signing.example.test:8443";
 export const origin = "https://" + authority;
 const companyId = randomUUID();
-const startedAt = 1_000_000;
-const challengeAt = startedAt + 1_000;
-const verifiedAt = challengeAt + 1_000;
-export const issuedAt = verifiedAt + 1;
-export const expiresAt = verifiedAt + 900_000;
-const authorityExpiresAt = expiresAt + 60_000;
+const defaultVerificationTime = 1_002_000;
+export const issuedAt = defaultVerificationTime + 1;
+export const expiresAt = defaultVerificationTime + 900_000;
+
+type ReviewScope = Pick<
+  GuestCredentialScope,
+  "companyId" | "envelopeId" | "reviewRevisionId" | "assignmentId"
+>;
 
 export function sessionCookie(flowId: string, credential: string) {
   return "__Secure-oc-guest-session-" + flowId + "=" + credential;
@@ -26,9 +28,21 @@ export function sessionCookie(flowId: string, credential: string) {
 
 export function sessionCommandFixture(
   purpose: GuestCredentialScope["purpose"] = "sign",
+  review?: ReviewScope & { verifiedAt: number },
 ) {
+  const verifiedAt = review?.verifiedAt ?? defaultVerificationTime;
+  const challengeAt = verifiedAt - 1_000;
+  const startedAt = challengeAt - 1_000;
+  const issuedAt = verifiedAt + 1;
+  const expiresAt = verifiedAt + 900_000;
+  const authorityExpiresAt = expiresAt + 60_000;
+  const scopeCompanyId = review?.companyId ?? companyId;
   const broker = loadGuestBrowserBoundary({ origin, keyVersion: 1 });
-  const proofs = loadGuestProofs({ origin, companyId, keyGeneration: 1 });
+  const proofs = loadGuestProofs({
+    origin,
+    companyId: scopeCompanyId,
+    keyGeneration: 1,
+  });
   const credentials = loadGuestCredentials();
   const worker = proofs.verifiedFlow(1);
   const start = proofs.issueStart(
@@ -39,10 +53,10 @@ export function sessionCommandFixture(
   const { cookieVerifier, tabVerifier, ...anchor } = binding;
   const { flowId } = anchor;
   const scope = {
-    companyId,
-    envelopeId: randomUUID(),
-    reviewRevisionId: randomUUID(),
-    assignmentId: randomUUID(),
+    companyId: scopeCompanyId,
+    envelopeId: review?.envelopeId ?? randomUUID(),
+    reviewRevisionId: review?.reviewRevisionId ?? randomUUID(),
+    assignmentId: review?.assignmentId ?? randomUUID(),
     ...(purpose === "final-confirmation"
       ? { purpose, attemptId: randomUUID() }
       : { purpose, attemptId: null }),
@@ -54,7 +68,7 @@ export function sessionCommandFixture(
   );
   const admitted = credentials.verifyInvitation(
     invitation.credential,
-    companyId,
+    scopeCompanyId,
     purpose,
     challengeAt,
   );
@@ -179,6 +193,7 @@ export function sessionCommandFixture(
     worker,
     stored,
     live,
+    scope,
     flowId,
     credential,
     cookie,

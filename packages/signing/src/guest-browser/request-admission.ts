@@ -10,6 +10,7 @@ import {
   landingFamily,
   maxOriginLength,
 } from "./contracts.ts";
+import { readDisclosedCommandBody } from "./disclosed-command.ts";
 import { readFlowCommandBody } from "./flow-command.ts";
 import { loadGuestLandingProofs } from "./landing-proof.ts";
 import { makePendingCommand, readPendingBody } from "./pending-command.ts";
@@ -23,6 +24,9 @@ const commandByPath = {
   "/signing/guest/continue": "continue",
   "/signing/guest/logout": "logout",
   "/signing/guest/open-notice": "open-notice",
+  "/signing/guest/preview": "preview",
+  "/signing/guest/download": "download",
+  "/signing/guest/consent": "consent",
 } as const;
 type CommandPath = keyof typeof commandByPath;
 type Command = (typeof commandByPath)[CommandPath];
@@ -125,6 +129,20 @@ function hasProofSpelling(value: string | undefined, prefix: string) {
   );
 }
 
+function readCommandBody(command: Exclude<Command, "start">, body: string) {
+  switch (command) {
+    case "preview":
+    case "download":
+    case "consent":
+      return readDisclosedCommandBody(command, body);
+    case "logout":
+    case "open-notice":
+      return readFlowCommandBody(command, body);
+    default:
+      return readPendingBody(command, body);
+  }
+}
+
 export function loadGuestBrowserBoundary(config: unknown) {
   const proofs = loadGuestLandingProofs(config);
 
@@ -217,18 +235,13 @@ export function loadGuestBrowserBoundary(config: unknown) {
       });
     }
 
-    const selected =
-      command === "logout" || command === "open-notice"
-        ? readFlowCommandBody(command, raw)
-        : readPendingBody(command, raw);
+    const selected = readCommandBody(command, raw);
     if (!selected) return undefined;
 
-    const session =
-      selected.command === "open-notice" ||
-      selected.command === "session-logout";
+    const pending = "challengeId" in selected;
     const cookie = selectGuestCookie(fields, {
       flowId: selected.flowId,
-      kind: session ? "session" : "pending",
+      kind: pending ? "pending" : "session",
     })?.cookie;
     const tab = headers["x-opencharter-guest-tab"];
     if (cookie === undefined || tab === undefined) return undefined;
@@ -238,15 +251,15 @@ export function loadGuestBrowserBoundary(config: unknown) {
       tab,
       proof: headers["x-opencharter-csrf"],
     };
-    if (session) {
-      const request: Readonly<z.output<typeof sessionRequest>> = Object.freeze({
-        ...proofHeaders,
-        flowId: selected.flowId,
-        cookie,
-      });
-      return Object.freeze({ command: selected.command, request });
-    }
-    return makePendingCommand(selected, proofHeaders, cookie);
+    if (pending) return makePendingCommand(selected, proofHeaders, cookie);
+
+    const { flowId, ...selection } = selected;
+    const request: Readonly<z.output<typeof sessionRequest>> = Object.freeze({
+      ...proofHeaders,
+      flowId,
+      cookie,
+    });
+    return Object.freeze({ ...selection, request });
   }
 
   return {
