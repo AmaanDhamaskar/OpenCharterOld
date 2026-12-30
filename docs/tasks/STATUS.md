@@ -703,6 +703,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T223](M4/M4-T223-signing-standard-set.md) | Stage all checked standard candidates in reviewed order | in_review | `task/M4-T223-signing-standard-set` | 0 | PR #617 at 58b246c. Hosted run 52761233227 passed. Independent review assigned. Verify cumulative working and rendering limits, frozen approval and owner identity, revocation and full-set staging. |
 | [M4-T224](M4/M4-T224-signing-notice-audit.md) | Commit a private access receipt for the exact guest notice | todo | `task/M4-T224-signing-notice-audit` | 0 | Keep disclosure receipt history separate from document release and electronic consent. |
 | [M4-T225](M4/M4-T225-signing-notice-worker.md) | Release the verified notice only after the original audit commits | todo | `task/M4-T225-signing-notice-worker` | 0 | Bind the reviewed display to a single T192 request and committed disclosure audit. |
+| [M4-T226](M4/M4-T226-worker-startup-test.md) | Make worker startup checks reliable under CI load | todo | `task/M4-T226-worker-startup-test` | 0 | T151 and T216 needed unrelated worker startup retries. Preserve the production timing checks. |
 
 ## Local verification environment
 
