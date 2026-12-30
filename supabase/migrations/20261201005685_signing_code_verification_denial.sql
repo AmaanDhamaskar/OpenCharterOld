@@ -317,7 +317,7 @@ create or replace function opencharter_private.guard_signing_code_entry_current(
 returns trigger
 language plpgsql volatile security invoker
 set search_path = pg_catalog, pg_temp
-as $
+as $$
 declare
   live record;
   checked_at timestamptz;
@@ -413,7 +413,7 @@ exception
   when others then
     raise exception 'Invalid signing code entry transition' using errcode = '23514';
 end;
-$;
+$$;
 
 -- Apply one tentative denial on the T196 connection. The existing
 -- verification preparation stays pending, so this operation cannot commit
