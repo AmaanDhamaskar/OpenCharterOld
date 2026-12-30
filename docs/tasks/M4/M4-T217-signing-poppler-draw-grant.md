@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T217-signing-poppler-draw-grant |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T94, T114, T127, T128, T186, T187, T200, T209, T210 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #604 at 1ba12ef. Hosted run 52698500278 passed. Independent review assigned. Recheck native context retirement, unchanged replay denial, the blank fractional edge and independent pins.
 
 - in_review — APPROVE. Round 2 on PR #604. Round 2 approved. A second native consumer rejects the same approval. The tiny fractional crop is blank. Synthetic only.
+
+- done — PR #604 squash-merged at e9a496a. Round 2 approved. A second native consumer rejects the same approval. The tiny fractional crop is blank. Synthetic only.
