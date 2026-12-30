@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #601 at bc6f2cf. Hosted run 52681672185 passed. Independent review assigned. Check explicit exit, keyboard focus after verification, proof scope and immediate teardown on lost reply.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #601. Missing trusted overlapping pointer test during a held exit request.
+
+- changes_requested — Fix 1 assigned at bc6f2cf. Exercise two trusted clicks on Exit during a held reply and document the intercepted history fixtures for guest exit.
