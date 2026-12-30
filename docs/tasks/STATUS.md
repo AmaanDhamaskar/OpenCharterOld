@@ -687,8 +687,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T207](M4/M4-T207-signing-session-logout.md) | Revoke the verified guest session on confirmed logout | todo | `task/M4-T207-signing-session-logout` | 0 | Serialize verified logout with all other uses of the same session. |
 | [M4-T208](M4/M4-T208-signing-session-exit.md) | Confirm the exact guest logout before expiring cookies | todo | `task/M4-T208-signing-session-exit` | 0 | Bind the verified logout response to the committed session change. |
 | [M4-T209](M4/M4-T209-signing-poppler-facts.md) | Encode the actual Poppler planning observations before drawing | in_review | `task/M4-T209-signing-poppler-facts` | 0 | PR #597 at e3d8f9e. Hosted run 52658458836 passed. Independent review assigned. Check the immutable planning fixtures, actual Gfx facts, zero bitmap allocations and whole-set replay. |
-| [M4-T210](M4/M4-T210-signing-poppler-allocation.md) | Require explicit allocation success in the private Splash build | todo | `task/M4-T210-signing-poppler-allocation` | 0 | Check actual allocation success before Splash can use the bitmap. |
-| [M4-T211](M4/M4-T211-signing-poppler-draw.md) | Bind the checked set to the actual Splash draw | todo | `task/M4-T211-signing-poppler-draw` | 0 | Check live rendering against the approved plans with synthetic pages. |
+| [M4-T210](M4/M4-T210-signing-poppler-allocation.md) | Require explicit allocation success in the private Splash build | todo | `task/M4-T210-signing-poppler-allocation` | 0 | Allow separate bounded jobs for the modified build to preserve the original source and packaged checks. |
+| [M4-T211](M4/M4-T211-signing-poppler-draw.md) | Bind the checked set to the actual Splash draw | todo | `task/M4-T211-signing-poppler-draw` | 0 | Allow separate bounded jobs for the modified build to preserve the original source and packaged checks. |
 
 ## Local verification environment
 

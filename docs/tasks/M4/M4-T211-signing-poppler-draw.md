@@ -16,7 +16,7 @@ Draw one synthetic slot at a time from the same approved source set and carry th
 
 ## Scope
 
-Private C++ and tests under apps/worker/src/signing/pdf_poppler_native_* and scripts/signing/pdf_poppler_native_* plus docs/signing-poppler-probe.md. Use T201 and keep the existing packaged controls. No new dependencies, copied upstream files, public endpoints, staging, user inputs, artifact uploads or production activation.
+Private C++ and tests under apps/worker/src/signing/pdf_poppler_native_* and scripts/signing/pdf_poppler_native_* plus docs/signing-poppler-probe.md. Use T201 and keep the existing packaged controls. The existing .github/workflows/pdf-inspector.yml may run a separate bounded modified-source profile alongside the original controls. Preserve both native architectures, pinned actions, minimal read-only permissions, no persisted credentials and all current checks. No new dependencies, copied upstream files, public endpoints, staging, user inputs, artifact uploads or production activation.
 
 ## May touch
 
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Check live rendering against the approved plans with synthetic pages.
+
+- todo — Allow separate bounded jobs for the modified build to preserve the original source and packaged checks.
