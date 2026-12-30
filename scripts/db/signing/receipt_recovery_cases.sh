@@ -45,10 +45,12 @@ SQL
 
 receipt_call() {
   local receipt_session=$1 receipt_login=$2 receipt_entry=$3 receipt_tuple=$4 expected=$5
-  sql "$receipt_session" -U "$receipt_login" -v "entry=$receipt_entry" \
-    -v "frame=$receipt_tuple" -v "expected=$expected" 3>&- >/dev/null 2>&1 <<'SQL'
+  if ! sql "$receipt_session" -U "$receipt_login" -v "entry=$receipt_entry" \
+    -v "frame=$receipt_tuple" -v "expected=$expected" -v "login=$receipt_login" -f - \
+    3>&- >"$work/$receipt_session.result" 2>&1 <<'SQL'
+\set VERBOSITY verbose
 begin isolation level read committed;
-select current_user = session_user and
+select current_user = session_user and session_user = :'login' and
   coalesce(signing_receipt_recovery.:"entry"(decode(:'frame', 'hex')), 'unavailable') = :'expected' as matched \gset
 \if :matched
 \else
@@ -56,6 +58,11 @@ select 1 / 0;
 \endif
 commit;
 SQL
+  then
+    sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Receipt command input line \1 SQLSTATE \2/p' \
+      "$work/$receipt_session.result" >&2
+    return 1
+  fi
 }
 
 receipt_writer() {
@@ -85,6 +92,28 @@ rollback_frame=$(receipt_frame recovery-rollback) || fail 'The rollback fixture 
 for receipt_tuple in "$sign_frame" "$view_frame" "$rollback_frame"; do
   [[ "$receipt_tuple" =~ ^[0-9a-f]{160}$ ]] || fail 'A pinned receipt fixture has an invalid frame.'
 done
+
+# Isolate and roll back a probe of each internal helper as the same
+# authenticated login before starting concurrent writers.
+sql receipt_helpers -v "frame=$sign_frame" -f - >"$work/receipt-helpers.out" 2>&1 <<'SQL' || {
+\set VERBOSITY verbose
+begin;
+grant execute on function signing_receipt_recovery.open_context(text,bytea),
+  signing_receipt_recovery.lock_company(uuid), signing_receipt_recovery.close_context()
+  to oc_receipt_guest_sign;
+set local session authorization oc_receipt_guest_sign;
+select signing_receipt_recovery.open_context('sign', decode(:'frame', 'hex')) as tenant \gset
+select signing_receipt_recovery.lock_company(:'tenant'::uuid);
+select signing_receipt_recovery.close_context();
+rollback;
+SQL
+  sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Receipt helper input line \1 SQLSTATE \2/p' \
+    "$work/receipt-helpers.out" >&2
+  fail 'The isolated recovery helpers did not accept their exact bound context.'
+}
+
+receipt_call receipt_empty_probe oc_receipt_guest_sign recover_sign "$sign_frame" unavailable ||
+  fail 'The physical signer login did not accept its pinned empty receipt lookup.'
 
 receipt_writer recovery-signing oc_receipt_guest_sign
 receipt_call receipt_sign_waiter oc_receipt_guest_sign recover_sign "$sign_frame" session_created &

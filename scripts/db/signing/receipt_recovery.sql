@@ -74,6 +74,7 @@ set search_path = pg_catalog, pg_temp
 as $open$
 declare
   tenant uuid;
+  top_level_xid xid8;
 begin
   if octet_length(p_frame) is distinct from 80 then
     raise insufficient_privilege;
@@ -83,11 +84,13 @@ begin
   from signing_receipt_recovery.workload as w
   where w.guest_login = session_user;
 
+  top_level_xid := pg_current_xact_id();
+
   insert into signing_receipt_recovery.read_context (
     company_id, guest_login, backend_pid, transaction_id, envelope_id,
     review_revision_id, assignment_id, purpose, challenge_id, operation_id
   ) values (
-    tenant, session_user, pg_backend_pid(), pg_current_xact_id(),
+    tenant, session_user, pg_backend_pid(), top_level_xid,
     encode(substring(p_frame from 1 for 16), 'hex')::uuid,
     encode(substring(p_frame from 17 for 16), 'hex')::uuid,
     encode(substring(p_frame from 33 for 16), 'hex')::uuid,
