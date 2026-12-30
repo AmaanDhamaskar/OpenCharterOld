@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T208-signing-session-exit |
 | Base | milestone/M4 |
 | Depends on | T13, T113, T120, T166, T189, T190, T192, T205, T206, T207 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Bind the verified logout response to the committed session change.
+
+- in_progress — Join T192 and T189 to T206 and T207 on one confirmed worker transaction. Clear only the initiating flow cookies.
