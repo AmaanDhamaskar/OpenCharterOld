@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T89-signing-grant-contract |
 | Base | milestone/M4 |
 | Depends on | T11, T16, T27, T52, T66, T79, T88, T95 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at f39f5f1. Address all three findings with synthetic traces for multi-document coverage, concurrent approval and resubmission after ledger drift.
 
 - in_review — PR #623 at f8d72f7. Hosted run 52813620329 passed. Independent review assigned. Recheck signature placement, the locked approval decision and an audited stale replacement without modifying ledger history.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #623. The reservation check also covers later references to a posted award.
