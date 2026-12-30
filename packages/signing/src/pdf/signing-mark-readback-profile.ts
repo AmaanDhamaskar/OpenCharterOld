@@ -31,7 +31,7 @@ type Document = NonNullable<
 >["normalized"]["documents"][number];
 type Span = Readonly<{ start: number; end: number }>;
 
-export const markReadbackChunkBytes = 64 * 1024;
+export const readbackChunkBytes = 64 * 1024;
 
 export class SigningMarkReadbackProfileError extends Error {
   constructor() {
@@ -264,8 +264,9 @@ function requireFraming(reader: PdfValueReader, layout: PdfLayout) {
   if (layout.objects.get(1)?.start !== 16) invalid();
   const xref = `xref\n0 ${layout.objects.size + 1}\n`;
   sameAscii(reader, layout.xrefStart, xref);
-  const trailer = layout.xrefStart + xref.length + 20 * (layout.objects.size + 1);
-  sameAscii(reader, trailer, "trailer\n");
+  const rows = layout.objects.size + 1;
+  const trailer = layout.xrefStart + xref.length + 20 * rows;
+  sameAscii(reader, trailer, "\ntrailer\n");
   let number = 0;
   for (const object of layout.objects.values()) {
     if (object.objectNumber !== ++number) invalid();
@@ -287,13 +288,10 @@ async function requireBackground(
   requireCurrent: () => void,
 ) {
   if (end - start !== expected.size) invalid();
-  for (let offset = 0; offset < expected.size; offset += markReadbackChunkBytes) {
+  for (let offset = 0; offset < expected.size; offset += readbackChunkBytes) {
     requireCurrent();
-    const bytes = new Uint8Array(
-      await expected
-        .slice(offset, offset + markReadbackChunkBytes)
-        .arrayBuffer(),
-    );
+    const chunk = expected.slice(offset, offset + readbackChunkBytes);
+    const bytes = new Uint8Array(await chunk.arrayBuffer());
     try {
       requireCurrent();
       sameBytes(reader, start + offset, bytes);

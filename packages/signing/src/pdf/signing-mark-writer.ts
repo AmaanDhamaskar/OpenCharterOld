@@ -46,10 +46,7 @@ const pendingPreviews = new WeakMap<
 >();
 const checkedPreviews = new WeakMap<object, Checked>();
 
-function registerPendingPreview(
-  key: object,
-  preview: OwnedSigningMarkPreview,
-) {
+function registerPendingPreview(key: object, preview: OwnedSigningMarkPreview) {
   const { retirementSignal } = preview;
   let pending: OwnedSigningMarkPreview | undefined = preview;
   const clear = () => {

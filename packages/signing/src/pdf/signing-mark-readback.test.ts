@@ -110,10 +110,7 @@ describe("private signed field preview readback", () => {
       ).toEqual({ success: false, code: "verification_failed" });
 
       const { binding, owner } = await fresh(source);
-      const render = vi.fn(
-        async (request: Parameters<typeof whiteRender>[0]) =>
-          whiteRender(request),
-      );
+      const render = vi.fn(source.clearance.render);
       const options = { budget, clearance: { ...source.clearance, render } };
       const checked = await checkSigningMarkPreview(preview, binding, options);
       assert(checked.success, checked.success ? undefined : checked.code);
@@ -164,7 +161,7 @@ describe("private signed field preview readback", () => {
       const preview = await write(source);
       const { binding } = await fresh(source);
       const changes = {
-        draft: { draft: Object.freeze({ ...(binding.draft as object) }) },
+        draft: { draft: Object.freeze({ ...source.draft }) },
         signer: {
           assignment: Object.freeze({
             ...binding.assignment,
@@ -279,7 +276,7 @@ function classicPdf(objects: readonly string[]) {
   const xref = pdf.length;
   return (
     pdf +
-    `xref\n0 ${rows.length}\n${rows.join("")}trailer\n` +
+    `xref\n0 ${rows.length}\n${rows.join("")}\ntrailer\n` +
     `<< /Size ${rows.length} /Root 2 0 R >>\n\nstartxref\n${xref}\n%%EOF`
   );
 }
@@ -414,19 +411,22 @@ describe("independent closed PDF fixture", () => {
     ["resource order", 3, "/M0 6 0 R /M4 7 0 R", "/M4 7 0 R /M0 6 0 R"],
     ["resource alias", 3, "/M0 6 0 R", "/M0 7 0 R"],
     ["RGB properties", 4, "/Interpolate false", "/Interpolate true"],
-    ["RGB bytes", 4, "stream\n", "stream\n\x00"],
+    ["RGB bytes", 4, "stream\n\x78", "stream\n\x79"],
     ["background placement", 5, "cm", "zz"],
     ["mask polarity", 6, "[1 0]", "[0 1]"],
     ["operation placement", 9, "2 286.500001 cm", "3 286.500001 cm"],
     ["missing clip", 9, "re W n", "re   n"],
     ["repeated operation", 9, "/M4 Do", "/M0 Do"],
     ["omitted operation", 9, "/M0 Do", "      "],
-  ] as const)("rejects changed %s", async (_case, index, before, after) => {
-    const changed = [...objects];
-    expect(changed[index - 1]).toContain(before);
-    changed[index - 1] = changed[index - 1].replace(before, after);
-    await expect(check(classicPdf(changed))).rejects.toThrow();
-  });
+  ] as const)(
+    "rejects changed %s",
+    async (_case, index, before, after) => {
+      const changed = [...objects];
+      expect(changed[index - 1]).toContain(before);
+      changed[index - 1] = changed[index - 1].replace(before, after);
+      await expect(check(classicPdf(changed))).rejects.toThrow();
+    },
+  );
 
   it("rejects a flipped pad bit and an unreferenced object", async () => {
     const changed = [...objects];

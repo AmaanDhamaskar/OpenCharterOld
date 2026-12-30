@@ -18,7 +18,7 @@ import {
 } from "./signing-mark-drawing.ts";
 import {
   checkMarkedPdfProfile,
-  markReadbackChunkBytes,
+  readbackChunkBytes,
   SigningMarkReadbackProfileError,
 } from "./signing-mark-readback-profile.ts";
 import { readMarkWriterBudget } from "./signing-mark-writer-document.ts";
@@ -106,7 +106,7 @@ function fits(
     // the originating background, and the two transient comparison chunks.
     3 * pdf.size +
       originalBackground.size +
-      2 * markReadbackChunkBytes +
+      2 * readbackChunkBytes +
       stagedBytes <=
       budget.remainingWorkingBytes
   );
@@ -126,9 +126,9 @@ async function requireSameBackground(
   if (original.size !== independent.size) {
     throw new ReadbackError("review_mismatch");
   }
-  for (let start = 0; start < original.size; start += markReadbackChunkBytes) {
+  for (let start = 0; start < original.size; start += readbackChunkBytes) {
     requireCurrent();
-    const end = start + markReadbackChunkBytes;
+    const end = start + readbackChunkBytes;
     const first = new Uint8Array(
       await original.slice(start, end).arrayBuffer(),
     );
@@ -275,17 +275,10 @@ export async function verifyOwnedSigningMarkPreview(
     }
     // Clear the strict snapshot on private abort, even during a pending Blob read.
     owner.workSignal.addEventListener("abort", clearBytes, { once: true });
-    const staged = await drawing.build(
-      { clearance },
-      (documents, bytes) =>
-        fits(
-          original,
-          background,
-          budget,
-          documents.get(documentSlot - 1),
-          bytes,
-        ),
-    );
+    const staged = await drawing.build({ clearance }, (documents, bytes) => {
+      const marks = documents.get(documentSlot - 1);
+      return fits(original, background, budget, marks, bytes);
+    });
     if (!staged.success) return staged;
     clearDrawing = staged.clear;
 
