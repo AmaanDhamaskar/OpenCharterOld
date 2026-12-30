@@ -353,6 +353,7 @@ to the exact T217 surface sizes. It checks the pinned source edits, strict
 compiler profile, two clean builds and complete pinned manifest for each
 architecture before T61 admits any fixtures. Both earlier draw-grant lanes
 continue to test the acceptance-only handoff.
+[Independent checked draw measurements](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52709685871)
 
 The synthetic probe consumes a fresh T217 grant after T186 approves the entire
 frame. It retains the exact two admitted sources and ordered plan. Before each
@@ -373,7 +374,9 @@ intersection with the approved visible crop. Every positively intersecting
 image follows the actual Splash draw and the native clip stays active. The
 T76 reader independently rejects nonwhite trailing fractional pixels and
 the palette check rejects any outside marker ink.
-[Upstream Splash image bounds](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/splash/Splash.cc) The probe uses a white background, top-down RGB, 144 DPI and
+[Upstream Splash image bounds](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/splash/Splash.cc)
+
+The probe uses a white background, top-down RGB, 144 DPI and
 a callback that denies annotation drawing. Font loading, font and vector
 antialiasing during page draw are disabled.
 
