@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Check the complete ordered set through the native qpdf inspector on both architectures. Keep staging closed.
 
 - in_review — PR #592 at 842a34a. Hosted run 52639781649 passed. Independent review assigned. Verify full ordered set, cancellation, aggregate limits and end of input on both architectures.
+
+- in_review — APPROVE. Round 1 on PR #592. Round 1 approved. Both native lanes check the complete synthetic ordered set and all aggregate limits. T82 staging stays closed.
