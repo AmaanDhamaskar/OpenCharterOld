@@ -65,7 +65,10 @@ bool factsPlanning = false;
 
 #ifdef POPPLER_ALLOCATION_CONTROL
 enum class BitmapSite { Initial, Mask, Resize };
-enum class Storage { Object, Pixels, Alpha, Metadata, WrongStride, WrongDimensions, OutsideBounds, Nonfinite, Zero };
+enum class Storage {
+    Object, Pixels, Alpha, Metadata, WrongStride, WrongPadding, WrongWidth, WrongHeight, WrongMode,
+    OutsideBounds, Nonfinite, Zero,
+};
 struct AllocationDenial {
     std::string_view role;
     BitmapSite site;
@@ -84,7 +87,10 @@ constexpr std::array allocationDenials{
     AllocationDenial{"resize-rgb-failure", BitmapSite::Resize, Storage::Pixels},
     AllocationDenial{"resize-alpha-failure", BitmapSite::Resize, Storage::Alpha},
     AllocationDenial{"wrong-stride", BitmapSite::Initial, Storage::WrongStride},
-    AllocationDenial{"wrong-dimensions", BitmapSite::Initial, Storage::WrongDimensions},
+    AllocationDenial{"wrong-padding", BitmapSite::Initial, Storage::WrongPadding},
+    AllocationDenial{"wrong-width", BitmapSite::Initial, Storage::WrongWidth},
+    AllocationDenial{"wrong-height", BitmapSite::Initial, Storage::WrongHeight},
+    AllocationDenial{"wrong-mode", BitmapSite::Initial, Storage::WrongMode},
     AllocationDenial{"outside-bounds", BitmapSite::Resize, Storage::OutsideBounds},
     AllocationDenial{"nonfinite-bounds", BitmapSite::Resize, Storage::Nonfinite},
     AllocationDenial{"zero-bounds", BitmapSite::Resize, Storage::Zero},
@@ -93,6 +99,9 @@ const AllocationDenial *allocationDenial = nullptr;
 BitmapSite bitmapSite = BitmapSite::Initial;
 bool drawArmed = false;
 int faultCall = 0;
+int bitmapClears = 0;
+using ClearBitmap = void (*)(Splash *, SplashColorPtr, unsigned char);
+ClearBitmap realClear = nullptr;
 
 bool faultAt(BitmapSite site, Storage storage)
 {
@@ -119,6 +128,8 @@ void require(bool ok, const char *message)
 #ifdef POPPLER_ALLOCATION_CONTROL
 void observeFault()
 {
+    require(allocationDenial && bitmapClears == (allocationDenial->site == BitmapSite::Resize ? 1 : 0),
+            "Poppler bitmap clear count disagreed.\n");
     constexpr char message[] = "Poppler synthetic bitmap fault observed.\n";
     require(write(STDOUT_FILENO, message, sizeof(message) - 1) == static_cast<ssize_t>(sizeof(message) - 1),
             "Poppler synthetic bitmap fault disagreed.\n");
@@ -194,6 +205,14 @@ bool linkage()
         return false;
     }
     realBitmap = reinterpret_cast<BitmapConstructor>(symbol);
+#ifdef POPPLER_ALLOCATION_CONTROL
+    void *clear = dlvsym(RTLD_NEXT, "_ZN6Splash5clearEPhh", "POPPLER_147");
+    Dl_info clearLibrary{};
+    if (!clear || !dladdr(clear, &clearLibrary) || clearLibrary.dli_fbase != library.dli_fbase) {
+        return false;
+    }
+    realClear = reinterpret_cast<ClearBitmap>(clear);
+#endif
     return true;
 }
 
@@ -420,6 +439,15 @@ void display(Page *page, OutputDev *output, const Expected &e)
 // during the real bitmap constructor's RGB and alpha storage calls.
 extern "C" void *__libc_malloc(size_t) noexcept;
 #ifdef POPPLER_ALLOCATION_CONTROL
+void Splash::clear(SplashColorPtr color, unsigned char alpha)
+{
+    // Observe the entry to the real pixel fill, including calls made inside Poppler.
+    require(!injected, "Poppler reached bitmap clear after a synthetic fault.\n");
+    require(drawArmed && realClear && initialMask && bitmapClears < 2, "Poppler bitmap clear count disagreed.\n");
+    ++bitmapClears;
+    realClear(this, color, alpha);
+}
+
 void *operator new(size_t size, const std::nothrow_t &) noexcept
 {
     if (insideBitmap && size == sizeof(Separations) && faultAt(bitmapSite, Storage::Metadata)) {
@@ -488,16 +516,6 @@ SplashBitmap::SplashBitmap(int w, int h, int pad, SplashColorMode color, bool al
                     && (rgbBitmaps == 1 ? w == 1 && h == 1 : w == 14 && h == 16),
                 "Poppler bitmap constructor disagreed.\n");
     }
-    // These controls let the real constructor return a valid allocation with
-    // mismatched metadata. The caller inside Poppler must reject it.
-    if (faultAt(bitmapSite, Storage::WrongStride) || faultAt(bitmapSite, Storage::WrongDimensions)) {
-        const bool stride = faultAt(bitmapSite, Storage::WrongStride);
-        realBitmap(this, stride ? w : 2, h, stride ? 8 : pad, color, alpha, topDown, separations);
-        require(getDataPtr() && getAlphaPtr() && (stride ? getRowSize() == 8 : getWidth() == 2),
-                "Poppler synthetic bitmap fault disagreed.\n");
-        observeFault();
-        return;
-    }
     expectedBytes[0] = mask ? 4 : ((3 * w + 3) / 4) * 4 * h;
     expectedBytes[1] = w * h;
     allocations = 0;
@@ -514,6 +532,34 @@ SplashBitmap::SplashBitmap(int w, int h, int pad, SplashColorMode color, bool al
     }
     require(allocations == (mask ? 1 : 2) && getDataPtr() && bool(getAlphaPtr()) == !mask
                 && getRowSize() * h == static_cast<int>(expectedBytes[0]), "Poppler bitmap storage disagreed.\n");
+    // The real constructor has allocated storage for the original geometry.
+    // Change one member in the interposed constructor and leave that storage intact.
+    const bool wrongStride = faultAt(bitmapSite, Storage::WrongStride);
+    const bool wrongPad = faultAt(bitmapSite, Storage::WrongPadding);
+    const bool wrongWidth = faultAt(bitmapSite, Storage::WrongWidth);
+    const bool wrongHeight = faultAt(bitmapSite, Storage::WrongHeight);
+    const bool wrongMode = faultAt(bitmapSite, Storage::WrongMode);
+    if (wrongStride || wrongPad || wrongWidth || wrongHeight || wrongMode) {
+        require(getWidth() == 1 && getHeight() == 1 && getRowSize() == 4 && getRowPad() == 4
+                    && getMode() == splashModeRGB8 && getSeparationList(), "Poppler synthetic bitmap fault disagreed.\n");
+        if (wrongStride) {
+            rowSize = 3;
+        } else if (wrongPad) {
+            rowPad = 8;
+        } else if (wrongWidth) {
+            width = 2;
+        } else if (wrongHeight) {
+            height = 2;
+        } else {
+            mode = splashModeBGR8;
+        }
+        require(getRowSize() == (wrongStride ? 3 : 4) && getRowPad() == (wrongPad ? 8 : 4)
+                    && getWidth() == (wrongWidth ? 2 : 1) && getHeight() == (wrongHeight ? 2 : 1)
+                    && getMode() == (wrongMode ? splashModeBGR8 : splashModeRGB8) && getDataPtr() && getAlphaPtr()
+                    && getSeparationList(), "Poppler synthetic bitmap fault disagreed.\n");
+        observeFault();
+        return;
+    }
     if (mask) {
         initialMask = true;
     }
@@ -626,11 +672,15 @@ int main(int argc, char **argv)
     Draw draw(e, paper);
 #ifdef POPPLER_ALLOCATION_CONTROL
     require(!injected, "Poppler continued after a bitmap fault.\n");
+    require(bitmapClears == 1, "Poppler bitmap clear count disagreed.\n");
 #endif
     draw.startDoc(&doc);
     display(doc.getPage(e.ordinal), &draw, e);
     require(draw.starts == 1 && draw.fills == 1 && draw.clips == (qualificationMode == Mode::Clip ? 1 : 0)
             && !injected && (qualificationMode == Mode::Draw || qualificationMode == Mode::Clip), "Poppler draw completion disagreed.\n");
+#ifdef POPPLER_ALLOCATION_CONTROL
+    require(bitmapClears == 2, "Poppler bitmap clear count disagreed.\n");
+#endif
     SplashColor pixel{};
     const int marker = qualificationMode == Mode::Clip ? 1 : 0;
     draw.getBitmap()->getPixel(marker, marker, pixel);

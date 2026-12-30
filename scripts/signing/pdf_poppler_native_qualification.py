@@ -52,7 +52,10 @@ ALLOCATION_CONTROLS = (
     ("resize-rgb-failure", True),
     ("resize-alpha-failure", True),
     ("wrong-stride", False),
-    ("wrong-dimensions", False),
+    ("wrong-padding", False),
+    ("wrong-width", False),
+    ("wrong-height", False),
+    ("wrong-mode", False),
     ("outside-bounds", False),
     ("nonfinite-bounds", False),
     ("zero-bounds", False),
@@ -60,6 +63,8 @@ ALLOCATION_CONTROLS = (
 PROBE_FAILURES = frozenset((
     b"Poppler floating-point environment rejected.",
     b"Poppler bitmap allocation order disagreed.",
+    b"Poppler bitmap clear count disagreed.",
+    b"Poppler reached bitmap clear after a synthetic fault.",
     b"Poppler bitmap constructor disagreed.",
     b"Poppler bitmap returned no RGB storage.",
     b"Poppler bitmap storage disagreed.",
@@ -373,7 +378,7 @@ def exercise(work, exported, architecture, node, *, from_source, allocation):
             require(observed == status and len(diagnostics) <= 4096
                     and diagnostics.endswith(b"\n") and sorted(diagnostics.splitlines()) == sorted(allowed), message)
             if status == 28:
-                print(f"Poppler allocation control {role} denied before draw or release.")
+                print(f"Poppler allocation control {role} denied before bitmap clear, draw or release.")
             else:
                 print(allowed[0].decode("ascii"))
 

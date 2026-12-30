@@ -92,6 +92,9 @@ read -r address constructor < <(
 )
 test "$(awk '$3 ~ /^_ZN12SplashBitmapC[12]E.*@@POPPLER_147$/ { print $1 }' /tmp/poppler-symbols)" = "$(printf '%s\n%s' "$address" "$address")"
 grep -Eq ' T _ZN6Splash9setMatrixEPd@@POPPLER_147$' /tmp/poppler-symbols
+if [[ ${#probe_flags[@]} != 0 ]]; then
+  grep -Eq ' T _ZN6Splash5clearEPhh@@POPPLER_147$' /tmp/poppler-symbols
+fi
 
 phase=compile
 mkdir -p /out/runtime
