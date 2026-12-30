@@ -3,10 +3,7 @@
 import type * as CantooPdfLib from "@cantoo/pdf-lib";
 import { z } from "zod";
 import { recordData } from "../sealed/browser-data.ts";
-import {
-  addPdfBlankSeal,
-  PDF_BLANK_SEAL_OBJECTS,
-} from "./blank-candidate.ts";
+import { addPdfBlankSeal, PDF_BLANK_SEAL_OBJECTS } from "./blank-candidate.ts";
 import type { readPdfFieldSetForReview } from "./field-coordinates.ts";
 import { PDF_LAYOUT_MAX_XREF_ENTRIES } from "./layout.ts";
 import { pdfProcessingLimits } from "./limits.ts";

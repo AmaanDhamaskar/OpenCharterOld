@@ -95,13 +95,13 @@ function inspect(bytes: Buffer) {
         const page = layout.objects.get(geometry.objectNumber)?.value;
         assert(page);
         const contents = value(page, "Contents");
+        const commands =
+          contents.kind === "array" ? contents.items : [contents];
         const resources = value(value(page, "Resources"), "XObject");
         assert(resources.kind === "dictionary");
         return {
           boxes: geometry.boxesInMillionths,
-          commands: (contents.kind === "array" ? contents.items : [contents]).map(
-            (ref) => stream(ref).bytes,
-          ),
+          commands: commands.map((ref) => stream(ref).bytes),
           images: Object.fromEntries(
             [...resources.entries].map(([name, { value }]) => [
               name,
