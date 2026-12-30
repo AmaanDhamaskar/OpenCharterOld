@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 49bc35b. Check effective EXECUTE privileges for both exact recovery functions and all forbidden roles directly. Retain runtime denials.
 
 - in_review — PR #618 at 165c35d. Hosted run 52783145596 passed. Independent review assigned. Check both exact function signatures for all denied roles independently of runtime denial.
+
+- in_review — APPROVE. Round 2 on PR #618. Round 2 approved. Both restricted historical lookups and all five forbidden roles passed on disposable PostgreSQL.
