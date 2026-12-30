@@ -721,6 +721,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T241](M4/M4-T241-signing-document-receipt.md) | Commit the exact guest view or download with its single-use release | todo | `task/M4-T241-signing-document-receipt` | 0 | One journal event per accepted guest transfer, including interrupted responses. |
 | [M4-T242](M4/M4-T242-signing-document-worker.md) | Release one checked guest document on the original authorized request | todo | `task/M4-T242-signing-document-worker` | 0 | Authorize and stream only the exact assigned output for this committed exchange. |
 | [M4-T243](M4/M4-T243-signing-consent-ui.md) | Capture electronic consent from the disclosed signer screen | todo | `task/M4-T243-signing-consent-ui` | 0 | Require a distinct affirmative action for electronic consent. |
+| [M4-T244](M4/M4-T244-signing-inspected-draw.md) | Require independent inspection of the same sources before the checked native draw | todo | `task/M4-T244-signing-inspected-draw` | 0 | Join T228 to the T217 and T211 synthetic source set on both architectures. |
+| [M4-T245](M4/M4-T245-signing-standard-submission.md) | Protect one explicitly confirmed standard field set and its address evidence | todo | `task/M4-T245-signing-standard-submission` | 0 | Prepare the two independently encrypted records for one signature. |
+| [M4-T246](M4/M4-T246-signing-completion-certificate.md) | Build and authenticate the private standard certificate of completion | todo | `task/M4-T246-signing-completion-certificate` | 0 | Verify a private completion snapshot independently of later export events. |
 
 ## Local verification environment
 
