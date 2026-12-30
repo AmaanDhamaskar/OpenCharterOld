@@ -84,7 +84,6 @@ export async function recordIsolatedNotice(options: Options) {
   const operationId = randomUUID();
   const responseExpiresAt = Date.now() + 10_000;
   const signal = new AbortController().signal;
-  const writer = fixtureSession(container, "guest_notice_writer");
   const sessionArgs = values(
     companyId,
     options.origin,
@@ -102,6 +101,7 @@ export async function recordIsolatedNotice(options: Options) {
   `);
   const before = await snapshot();
   requireFixture(before);
+  const writer = fixtureSession(container, "guest_notice_writer");
   let held: Held | undefined;
   try {
     await writer.tag("begin;", "BEGIN");
@@ -321,7 +321,9 @@ export async function recordIsolatedNotice(options: Options) {
     if (sqlState) {
       process.stderr.write("Guest notice SQLSTATE " + sqlState + "\n");
     }
-    throw new Error("The isolated committed notice fixture failed.");
+    throw new Error("The isolated committed notice fixture failed.", {
+      cause: error,
+    });
   } finally {
     held?.discard();
     await writer.close();
