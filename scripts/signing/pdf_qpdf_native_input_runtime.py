@@ -86,7 +86,8 @@ def stage_pipe_runtime(work, archive, runtime, architecture, adapter, scripts, e
     copy(source_stdlib / "LICENSE.txt", stdlib / "LICENSE.txt")
 
     handoff = work / "handoff"
-    handoff.mkdir(mode=0o755)
+    handoff.mkdir()
+    handoff.chmod(0o755)
     copy(scripts / "pdf_qpdf_native_input.py", handoff / "pdf_qpdf_native_input.py")
     for name in ("frame", "preflight", "projection"):
         module = f"pdf_inspector_{name}.py"

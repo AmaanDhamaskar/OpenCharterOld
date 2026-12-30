@@ -742,20 +742,8 @@ def exercise(work, runtime, executable, architecture, node):
 def exercise_pipes(sandbox, fixture):
     version = f"python{sys.version_info.major}.{sys.version_info.minor}"
     failure = "Native qpdf ordered preflight pipe controls failed."
-    supervisor = "/handoff/pdf_qpdf_native_input.py"
-    # Map bootstrap failures to status without emitting interpreter diagnostics.
-    launcher = (
-        "import sys\n"
-        f"__file__ = {supervisor!r}\n"
-        "try:\n"
-        "    exec(compile(open(__file__, 'rb').read(), __file__, 'exec'))\n"
-        "except ImportError:\n"
-        "    sys.exit(5)\n"
-        "except (NameError, TypeError, AttributeError):\n"
-        "    sys.exit(6)\n"
-    )
     status = sandbox.execute_piped(
-        "input-pipes", [f"/python/bin/{version}", "-IBS", "-c", launcher],
+        "input-pipes", [f"/python/bin/{version}", "-IBS", "/handoff/pdf_qpdf_native_input.py"],
         fixture, failure, options=["--env", "LD_LIBRARY_PATH=/runtime:/python/lib"], seconds=30,
     )
     startup = {
@@ -763,8 +751,6 @@ def exercise_pipes(sandbox, fixture):
         2: "supervisor isolation",
         3: "synthetic fixture EOF",
         4: "synthetic fixture intake",
-        5: "site-free interpreter imports",
-        6: "supervisor invocation",
         126: "interpreter launch",
         127: "interpreter linkage",
     }
