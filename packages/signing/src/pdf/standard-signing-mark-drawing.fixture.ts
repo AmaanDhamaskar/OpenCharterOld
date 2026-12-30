@@ -258,9 +258,7 @@ export async function standardDrawingFixture({
       ...identity,
       reviewCommitment: commitment.commitment,
     });
-    const reviewCommitment = Buffer.from(storedReview.reviewCommitment).toString(
-      "hex",
-    );
+    const reviewCommitment = Buffer.from(commitment.commitment).toString("hex");
     const signatures = order.map((assignmentId, index) => {
       const signer = input.assignment.assignments.find(
         (row) => row.assignmentId === assignmentId,
