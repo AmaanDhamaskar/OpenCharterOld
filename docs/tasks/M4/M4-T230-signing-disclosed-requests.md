@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T230-signing-disclosed-requests |
 | Base | milestone/M4 |
 | Depends on | T120, T154, T166, T189, T192, T222, T229 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #629 at 502df1a. Hosted run 52836230965 passed. Independent review assigned. Verify exact requests, proof separation and unchanged earlier pending and verified routes.
 
 - in_review — APPROVE. Round 1 on PR #629. Round 1 approved. The three new proof-bearing POST routes admit exact T229 requests. Effects still require live authorization and commit.
+
+- done — PR #629 squash-merged at 8f7ca6b. Round 1 approved. The three new proof-bearing POST routes admit exact T229 requests. Effects still require live authorization and commit.
