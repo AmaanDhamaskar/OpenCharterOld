@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #618 at 49bc35b. Hosted run 52775292255 passed. Independent review assigned. Check scoped history and role policies, company locks and waiting readers on disposable PostgreSQL.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #618. Routine denial can be masked by rejection of the null frame.
+
+- changes_requested — Fix 1 assigned at 49bc35b. Check effective EXECUTE privileges for both exact recovery functions and all forbidden roles directly. Retain runtime denials.
