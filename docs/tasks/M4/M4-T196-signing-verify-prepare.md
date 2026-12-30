@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T196-signing-verify-prepare |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T112, T163, T183, T184, T194, T195 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #593. Unscoped transaction lookup and incomplete tests for the independent session deadline.
 
 - changes_requested — Fix 1 assigned at 0b6a104. Remove or tenant-scope the preliminary lookup. Keep duplicate-prepare coverage and assert exact ceilings for both deadline orderings.
+
+- in_review — PR #593 at fcde14f. Hosted run 52647181672 passed. Independent review assigned. Verify tenant scoping and exact session ceilings under both deadline orderings.
