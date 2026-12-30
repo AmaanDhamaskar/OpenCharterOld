@@ -9,7 +9,7 @@ if ! {
 } | sql signing_disclosed_controls -f - >"$work/signing-disclosed-controls.out" 2>&1; then
   sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Guest command input line \1 SQLSTATE \2/p' \
     "$work/signing-disclosed-controls.out" >&2
-  fail 'The disposable disclosed command metadata, selectors or deadline controls failed.'
+  fail 'The disposable disclosed command metadata or selector controls failed.'
 fi
 
 sql signing_disclosed_isolation >/dev/null 2>&1 <<SQL ||
@@ -83,6 +83,15 @@ writer_pid=''
 wait "$contender_pid" || fail 'The waiting command did not recheck its deadline and journal.'
 contender_pid=''
 
+if ! {
+  printf '%s\n' '\set VERBOSITY verbose' "$disclosed_helpers"
+  cat supabase/tests/isolated/signing_disclosed_guest_command_edges.sql
+} | sql signing_disclosed_edges -f - >"$work/signing-disclosed-edges.out" 2>&1; then
+  sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Guest command edge input line \1 SQLSTATE \2/p' \
+    "$work/signing-disclosed-edges.out" >&2
+  fail 'The disclosed command deadline equality or committed signature control failed.'
+fi
+
 # An editor can update an exact membership without the company lock.
 # Keep its role and scopes while advancing the version.
 start_writer signing_disclosed_grant "
@@ -133,4 +142,4 @@ writer_pid=''
 wait "$contender_pid" || fail 'The waiting command did not observe the committed revocation.'
 contender_pid=''
 
-echo 'Disclosed guest commands checked exact selectors, peer contention, current journal, grant versions, deadlines and logout.'
+echo 'Disclosed guest commands checked exact selectors, peer contention, current journal, grant versions, deadlines, committed signatures and logout.'

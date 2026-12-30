@@ -81,7 +81,6 @@ begin
     perform pg_temp.assert_disclosed_denied(signer || changed, preview);
   end loop;
 
-  perform pg_temp.assert_disclosed_denied(signer, preview, floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
   if pg_temp.disclosed_lookup(viewer, preview)->'receipt' is distinct from viewer_receipt
     or pg_temp.disclosed_lookup(signer, preview)->'receipt' is distinct from signer_receipt
   then
