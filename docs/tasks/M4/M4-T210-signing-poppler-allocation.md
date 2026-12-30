@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T210-signing-poppler-allocation |
 | Base | milestone/M4 |
 | Depends on | T74, T114, T187, T201, T209 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #600. The existing failure tests do not observe internal pixel clearing or independently exercise stride and dimension checks.
 
 - changes_requested — Fix 1 assigned at 064f3af. Observe the internal bitmap clear in the test profile and vary individual metadata fields independently. Preserve release restrictions and verify profiles.
+
+- in_review — PR #600 at dc30b25. Hosted run 52684780139 passed. Independent review assigned. Verify the bitmap clear observation and all independent dimension and allocation controls.
