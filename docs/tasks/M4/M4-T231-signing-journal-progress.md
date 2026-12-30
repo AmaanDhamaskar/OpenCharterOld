@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T231-signing-journal-progress |
 | Base | milestone/M4 |
 | Depends on | T06, T10, T32, T79, T116, T222 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Account for every committed signature when verifying progress and bind the result to the trusted chain.
+
+- in_progress — Reconcile the exact T116 progress and prior consents with the independent T06 checkpoint and full T10 event chain.
