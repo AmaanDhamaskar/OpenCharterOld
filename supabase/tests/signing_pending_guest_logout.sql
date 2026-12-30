@@ -116,6 +116,8 @@ begin
 
   begin
     create role synthetic_pending_logout_worker nologin nobypassrls;
+    -- A CREATEROLE runner's automatic PostgreSQL 17 membership lacks SET.
+    grant synthetic_pending_logout_worker to current_user with set true;
     insert into public.companies (id, name) values (home, 'Fictional pending sign'), (away, 'Fictional pending view');
     insert into auth.users (id, email, email_confirmed_at, is_anonymous)
     select id, id::text || '@example.test', clock_timestamp(), false
