@@ -183,12 +183,8 @@ function readSignedAssignments(
 
 function stageForReview(
   review: VerifiedReview,
-  historyInput: unknown,
+  history: History,
 ): StageResult {
-  const history = readHistory(historyInput);
-  if (!history) {
-    return invalidHistory;
-  }
   const { context, assignments, routing } = review.assignment;
   if (context.purpose === "secure-send") {
     return history.signatures.length === 0
@@ -223,19 +219,41 @@ function stageForReview(
   });
 }
 
-/** Keep private progress consumers on the same snapshot used by T79. */
-export function readVerifiedRecipientProgress(
+/** Keep journal reconciliation and stage derivation on the same snapshots. */
+export function readRecipientProgressSnapshot(
   reviewInput: unknown,
   storedReview: unknown,
   historyInput: unknown,
 ) {
   const verified = readVerifiedReviewProjection(reviewInput, storedReview);
   if (!verified.success) {
-    return { stage: invalidReview };
+    return { success: false as const, stage: invalidReview };
+  }
+  const history = readHistory(historyInput);
+  if (!history) {
+    return { success: false as const, stage: invalidHistory };
   }
   const review = verified.projection;
-  const stage = stageForReview(review, historyInput);
-  return stage.success ? { stage, review } : { stage };
+  const stage = stageForReview(review, history);
+  return stage.success
+    ? { success: true as const, stage, review, history }
+    : { success: false as const, stage };
+}
+
+/** Keep private progress consumers on the same snapshot used by T79. */
+export function readVerifiedRecipientProgress(
+  reviewInput: unknown,
+  storedReview: unknown,
+  historyInput: unknown,
+) {
+  const result = readRecipientProgressSnapshot(
+    reviewInput,
+    storedReview,
+    historyInput,
+  );
+  return result.success
+    ? { stage: result.stage, review: result.review }
+    : { stage: result.stage };
 }
 
 /** Derive progress from the immutable review and one verified journal snapshot. */
