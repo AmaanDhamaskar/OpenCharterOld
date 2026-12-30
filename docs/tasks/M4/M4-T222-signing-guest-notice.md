@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T222-signing-guest-notice |
 | Base | milestone/M4 |
 | Depends on | T16, T77, T78, T79, T116, T120, T189, T192, T206 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #620 at ccb0378. Hosted run 52781582566 passed. Independent review assigned. Check exact eligibility, scope, reviewed wording and recipient-specific document grants.
 
 - in_review — APPROVE. Round 1 on PR #620. Round 1 approved. Only the recipient’s reviewed notices and grants are projected. T225 will bind them to committed release.
+
+- done — PR #620 squash-merged at 9fbf98d. Round 1 approved. Only the recipient’s reviewed notices and grants are projected. T225 will bind them to committed release.
