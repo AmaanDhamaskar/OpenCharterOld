@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T233-signing-disclosed-lock |
 | Base | milestone/M4 |
 | Depends on | T71, T77, T79, T87, T88, T189, T206, T224, T229, T230 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Serialize the exact document or consent selection with logout and current authority.
 
 - in_progress — Lock a T230 selection against the committed T224 notice and current authority in 05740. Use the committed T79-valid signer and viewer fixtures.
+
+- in_review — PR #633 at d80307c. Hosted run 52857359743 passed. Independent review assigned. Check T224 session scope and T230 command selection under fresh locks with T229 proofs and real isolated contention.
