@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T229-signing-notice-proofs |
 | Base | milestone/M4 |
 | Depends on | T13, T16, T77, T79, T116, T120, T155, T189, T192, T206, T222 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Issue command-specific proofs with the notice so the next actions cannot reuse its open-notice authorization.
+
+- in_progress — Bind fresh proofs to T222 grants and T189 verified state. Retain the T120 separation of commands and the original deadlines.
