@@ -116,8 +116,9 @@ and native runtime. Each architecture has independent runtime and complete
 profile pins. The launcher denies changed or unpinned inputs before staging or
 T61 admission and runs the same T209 planning and replay checks.
 [Source and helper digest pins](../scripts/signing/pdf_poppler_native_allocation.py) ·
-[x86-64 profile measurement](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52677870340/job/163024515641) ·
-[arm64 profile measurement](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52677870340/job/163024515873)
+[Runtime manifest measurement](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52677870340) ·
+[x86-64 complete profile measurement](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52684270958/job/163045528955) ·
+[arm64 complete profile measurement](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52684270958/job/163045528729)
 
 The checked source path validates the initial RGB bitmap before constructing
 Splash. It checks the initial monochrome antialias mask before using it. At
@@ -137,11 +138,22 @@ The original T187 live geometry, initial reuse and resized pixel controls run
 in this lane. Tests inject failure for the initial RGB bitmap object, RGB and
 alpha storage, the mask object and storage, and the resized bitmap object, RGB
 and alpha storage. Each site also exercises failure of its separation metadata
-allocation. Controls substitute valid storage with the wrong dimensions
-or stride and pass out-of-bounds, nonfinite and zero dimensions to the real
-`startPage` preflight. They require a fixed fault observation and the source
-build's fixed failure result. The test interposer supplies and observes the
-faults. The allocation decisions live in the verified Poppler source.
+allocation. Five controls allocate a valid 1 × 1 bitmap and change exactly
+one metadata field after construction. They vary stride, row padding, width,
+height and color mode separately while preserving all allocated storage.
+Other controls pass out-of-bounds, nonfinite and zero dimensions to the real
+`startPage` preflight. All 19 controls require a fixed fault observation and
+the source build's fixed failure result.
+
+The allocation probe checks the versioned `Splash::clear` symbol and
+observes calls from inside Poppler at the entry to the real pixel fill. The
+successful reuse and resize controls each call it once during device
+construction and once during page setup, then draw and read a marker pixel.
+Initial bitmap and mask faults must precede the first clear. Resize and
+dimension preflight faults follow the successful initial clear and must
+prevent the next one. If any clear is reached after a fault, the test fails
+before writing pixels. The verified Poppler source makes the allocation
+decision independently of this observer.
 
 The checked helper and edit script are AGPL-3.0-or-later. Distribution would
 require the exact original Debian source and quilt patches, the reviewed

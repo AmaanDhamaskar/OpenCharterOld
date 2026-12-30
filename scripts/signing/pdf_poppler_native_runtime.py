@@ -32,9 +32,11 @@ ALLOCATION_MANIFEST_PINS = {
     "x86_64": "2ce4968b65aacaf0662b42d3a641a7a1a6f6a9f183faaeb66a23dda7c5c96d78",
     "aarch64": "631ac7ecdc9777b38393421c27fbb27eccad294534cf9d7172fce59f57e4149d",
 }
+# Remeasured with the bitmap-clear and isolated metadata instrumentation.
+# https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52684270958
 ALLOCATION_PROFILE_PINS = {
-    "x86_64": "a5586a7a916b0e8498a809311e1a4d8c247d78c94f8800b6e2673f0458e5ee6c",
-    "aarch64": "c3af921423865051bd9674c2e4457e93cdf2b2ba7738ac2ebdd7e63682272f92",
+    "x86_64": "03e4839139967e34b11dbb45d7ff77f66d27a349fee4df6cc0686da8accc572a",
+    "aarch64": "0e76af5c0a0f663c269c4fb868ed11fd791341d9277075e10d010f7a1bb904ce",
 }
 
 # Complete profiles measured before the independent pins were installed.
