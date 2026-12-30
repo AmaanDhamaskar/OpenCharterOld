@@ -333,9 +333,10 @@ memory.
 Independently authenticate the original T13 and T189 inputs. Verify the
 complete T79 review against the independently loaded T04 row, including the
 review GUID and number, commitment, exact expiry, policy versions and
-assigned documents and permissions. Independently verify the complete
-committed journal through `noticeScope.journal` and join the scoped
-signature and consent evidence at that exact head and count for T116.
+assigned documents and permissions. Use T231 to verify the complete
+committed journal against an independently loaded checkpoint and reconcile
+the scoped T116 signature and consent evidence at that exact head and
+count. Match that authenticated checkpoint to `noticeScope.journal`.
 Require the eligible individual signer or viewer-only stage for the same
 assignment and approved scope. The worker constructs the positive verdict
 from both verified results. Echo `proofCheck` with `verified: true`, a
@@ -367,6 +368,14 @@ held presentation if commit, correlation or the original exchange fails.
 The newly confirmed response is the only release path. Historical recovery
 can establish audit status. Each document access, consent and signing
 operation requires separate authorization and its own committed effect.
+
+The network-free T199 runner also commits complete standard signer and
+viewer reviews before issuing invitations. It rereads the review rows and
+T10 history under the notice locks and checks both through T79 and T231.
+After commit it reads the matching receipt on an independent connection
+and exercises the original T229 holder and its document and consent proofs
+in memory. The SQL race tests additionally cover rollback, expiry, replay,
+logout contention and tenant isolation.
 
 The migration adds no runtime grants, configuration or dependencies. T87,
 T88, T113 and the existing T120 and T189 worker configuration still apply.

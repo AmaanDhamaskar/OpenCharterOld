@@ -1,0 +1,334 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual as same } from "node:util";
+import { readGuestNotice } from "../guest-notice.ts";
+import type { loadGuestProofs } from "../guest-proofs/worker.ts";
+import {
+  fixtureSession,
+  fixtureSqlState,
+  requireFixture,
+  values,
+  type FixtureSession,
+} from "../guest-redemption/isolated-session.ts";
+import { verifyRecipientJournalProgress } from "../recipient-journal-progress.ts";
+import type { SigningEvent } from "../signing-events.ts";
+import type { Fixture } from "./isolated-exchange.ts";
+import { readIsolatedNoticeReview } from "./isolated-notice-review.ts";
+
+type Verified = ReturnType<ReturnType<typeof loadGuestProofs>["verifiedFlow"]>;
+type Held = NonNullable<ReturnType<Verified["notice"]["prepare"]>>;
+type Locked = { checkedAt: number; state: unknown; durable: unknown };
+type Prepared = Locked & {
+  proofCheck: {
+    operationId: string;
+    checkedAt: string;
+    backendPid: number;
+    xid: string;
+  };
+  noticeScope: Scope & { journal: Checkpoint };
+};
+type Scope = Fixture["scope"] & {
+  reviewRevisionNumber: number;
+  commitment: string;
+  mode: string;
+  expiresAt: string;
+  policies: {
+    disclosure: number;
+    accessLogging: number;
+    consent: number | null;
+    retention: number | null;
+    retentionDays: number | null;
+  };
+  documents: readonly {
+    documentId: string;
+    documentVersionId: string;
+    access: string;
+  }[];
+};
+type Checkpoint = { count: number; head: string };
+type Receipt = { operationId: string; verifiers: Held["verifiers"] };
+
+type Options = {
+  container: string;
+  observer: FixtureSession;
+  scope: Fixture["scope"];
+  origin: string;
+  proofKeyGeneration: number;
+  credentialKeyVersion: number;
+  servicePrincipalId: string;
+  authorityExpiresAt: number;
+  flowId: string;
+  sessionId: string;
+  verificationOperationId: string;
+  request: unknown;
+  verified: Verified;
+  readJournal: (db: FixtureSession) => Promise<{
+    anchor: Checkpoint & { companyId: string; envelopeId: string };
+    entries: { event: SigningEvent; digest: string }[];
+  }>;
+};
+
+export async function recordIsolatedNotice(options: Options) {
+  const {
+    container,
+    observer,
+    scope,
+    sessionId,
+    verificationOperationId,
+    verified,
+    request,
+  } = options;
+  const { companyId, envelopeId, reviewRevisionId, assignmentId, purpose } =
+    scope;
+  const operationId = randomUUID();
+  const responseExpiresAt = Date.now() + 10_000;
+  const signal = new AbortController().signal;
+  const writer = fixtureSession(container, "guest_notice_writer");
+  const sessionArgs = values(
+    companyId,
+    options.origin,
+    options.proofKeyGeneration,
+    options.flowId,
+    options.credentialKeyVersion,
+    options.servicePrincipalId,
+    purpose,
+  );
+  const liveArgs = values(sessionId, options.authorityExpiresAt);
+  const noticeArgs = `${sessionArgs}, ${liveArgs}, ${values(responseExpiresAt, operationId)}`;
+  const snapshot = () =>
+    observer.row<unknown>(`
+    select signing_verify_fixture.session_snapshot(${values(companyId, verificationOperationId)});
+  `);
+  const before = await snapshot();
+  requireFixture(before);
+  let held: Held | undefined;
+  try {
+    await writer.tag("begin;", "BEGIN");
+    const prepared = await writer.row<Prepared>(`
+      select opencharter_private.prepare_verified_signing_guest_notice(${noticeArgs});
+    `);
+    const { review, storedReview } = await readIsolatedNoticeReview(
+      writer,
+      companyId,
+      envelopeId,
+      reviewRevisionId,
+    );
+    const { anchor, entries } = await options.readJournal(writer);
+    const { count, head } = anchor;
+    const journal = { count, head };
+    requireFixture(
+      entries.length > 1 &&
+        entries.every(
+          ({ event }) =>
+            !["viewed", "downloaded", "consented", "signed"].includes(event.type),
+        ),
+    );
+    const history = { journalCount: entries.length, signatures: [] };
+    const progress = verifyRecipientJournalProgress(
+      review,
+      storedReview,
+      anchor,
+      entries,
+      history,
+    );
+    const stage = purpose === "sign" ? "individual-signing" : "viewer-only";
+    requireFixture(
+      progress.success &&
+        same(progress.checkpoint, anchor) &&
+        progress.stage.stage === stage &&
+        (progress.stage.stage !== "individual-signing" ||
+          progress.stage.eligibleAssignmentIds.includes(assignmentId)),
+    );
+    requireFixture(
+      !verifyRecipientJournalProgress(
+        review,
+        storedReview,
+        { ...anchor, head: "0".repeat(64) },
+        entries,
+        history,
+      ).success,
+    );
+
+    const access = {
+      scope,
+      expiresAt: review.terms.expiresAt,
+      checkedAt: prepared.proofCheck.checkedAt,
+    };
+    const checked = readGuestNotice(review, storedReview, history, access);
+    requireFixture(
+      checked && progress.review.reviewCommitment === checked.commitment,
+    );
+    const reviewed = {
+      ...checked.scope,
+      reviewRevisionNumber: review.review.reviewRevisionNumber,
+      commitment: checked.commitment,
+      mode: checked.notice.mode,
+      expiresAt: checked.notice.expiresAt,
+      policies: {
+        disclosure: review.terms.disclosureVersion,
+        accessLogging: review.terms.accessLoggingVersion,
+        consent: review.terms.electronicConsentVersion,
+        retention: review.terms.privateEvidenceRetentionVersion,
+        retentionDays: review.retentionPolicy?.retentionDays ?? null,
+      },
+      documents: checked.assignedDocuments,
+    };
+    requireFixture(
+      same(prepared.noticeScope, { ...reviewed, journal }) &&
+        prepared.proofCheck.operationId === operationId &&
+        same(reviewed.documents.map(({ access }) => access), [
+          "preview-only",
+          "preview-and-download",
+        ]),
+    );
+    const current = {
+      locked: {
+        checkedAt: prepared.checkedAt,
+        state: prepared.state,
+        durable: prepared.durable,
+      },
+      review,
+      storedReview,
+      history,
+      access,
+    };
+    held = verified.notice.prepare(
+      request,
+      current,
+      operationId,
+      Date.now(),
+      responseExpiresAt,
+      signal,
+    );
+    requireFixture(held);
+    const verdict = {
+      ...prepared.proofCheck,
+      verified: true,
+      review: reviewed,
+      progress: {
+        scope: reviewed,
+        journal,
+        eligible: true,
+        stage: progress.stage.stage,
+      },
+      verifiers: held.verifiers,
+    };
+    requireFixture(
+      same(
+        await writer.row(`
+          select opencharter_private.finish_verified_signing_guest_notice(
+            ${noticeArgs}, ${values(verdict)}::jsonb);
+        `),
+        { status: "recorded" },
+      ),
+    );
+
+    const audit = () =>
+      observer.row<Receipt | null>(`
+      select (select jsonb_build_object('operationId', a.operation_id, 'verifiers', a.verifiers)
+        from opencharter_private.signing_guest_notice_audits as a
+        where (a.company_id, a.operation_id, a.session_id, a.envelope_id, a.review_revision_id,
+            a.review_revision_number, a.assignment_id, a.purpose, a.mode, a.backend_pid, a.transaction_id,
+            a.journal_count, a.journal_head, a.review_commitment) =
+          (${values(
+            companyId,
+            operationId,
+            sessionId,
+            envelopeId,
+            reviewRevisionId,
+            reviewed.reviewRevisionNumber,
+            assignmentId,
+            purpose,
+            reviewed.mode,
+            prepared.proofCheck.backendPid,
+          )}, ${values(prepared.proofCheck.xid)}::xid8,
+            ${count}, decode('${head}', 'hex'), decode('${checked.commitment}', 'hex')));
+    `);
+    requireFixture((await audit()) === null && same(await snapshot(), before));
+    await writer.tag("commit;", "COMMIT");
+    const receipt = await audit();
+    requireFixture(
+      receipt &&
+        same(receipt.verifiers, held.verifiers) &&
+        same(await snapshot(), before),
+    );
+
+    await writer.tag("begin;", "BEGIN");
+    const fresh = await writer.row<{ locked: Locked; checkedAt: string }>(`
+      with locked as materialized (
+        select opencharter_private.lock_verified_signing_guest_session(
+          ${sessionArgs}, 'open-notice', ${liveArgs}) as projection
+      )
+      select jsonb_build_object('locked', projection, 'checkedAt',
+        to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
+      from locked;
+    `);
+    const freshCurrent = {
+      ...current,
+      locked: fresh.locked,
+      access: { ...access, checkedAt: fresh.checkedAt },
+    };
+    const presented = held.takeTransient(receipt, freshCurrent, Date.now());
+    requireFixture(
+      presented && same(presented.notice, checked.notice) &&
+        !held.takeTransient(receipt, freshCurrent, Date.now()),
+    );
+    requireFixture(request && typeof request === "object");
+    const preview = presented.proofs.documents[0].preview;
+    const download = presented.proofs.documents[1].download;
+    const consent = presented.proofs.consent;
+    requireFixture(
+      presented.proofs.documents[0].download === null && download,
+    );
+    const verifies = (proof: string, target: object, stored = receipt) =>
+      verified.notice.verify(
+        stored,
+        freshCurrent,
+        { ...request, proof },
+        target,
+        Date.now(),
+        signal,
+      );
+    requireFixture(
+      verifies(preview, { command: "preview", ordinal: 1 }) &&
+        verifies(download, { command: "download", ordinal: 2 }) &&
+        !verifies(preview, { command: "download", ordinal: 1 }) &&
+        !verifies(download, { command: "download", ordinal: 1 }) &&
+        !verifies(preview, { command: "preview", ordinal: 2 }) &&
+        !verifies(
+          preview,
+          { command: "preview", ordinal: 1 },
+          { ...receipt, operationId: randomUUID() },
+        ) &&
+        (purpose === "sign"
+          ? consent && verifies(consent, { command: "consent" })
+          : consent === null && !verifies(preview, { command: "consent" })),
+    );
+    await writer.tag("rollback;", "ROLLBACK");
+    try {
+      await writer.row(`
+        select opencharter_private.prepare_verified_signing_guest_notice(${noticeArgs});
+      `);
+      requireFixture(false);
+    } catch (error) {
+      requireFixture(fixtureSqlState(error) === "42501");
+    }
+  } catch (error) {
+    const location =
+      error instanceof Error
+        ? error.stack
+            ?.match(/isolated-notice(?:-review)?\.ts:\d+:\d+/g)
+            ?.slice(0, 3)
+        : undefined;
+    if (location) process.stderr.write(location.join(" ") + "\n");
+    const sqlState = fixtureSqlState(error);
+    if (sqlState) {
+      process.stderr.write("Guest notice SQLSTATE " + sqlState + "\n");
+    }
+    throw new Error("The isolated committed notice fixture failed.");
+  } finally {
+    held?.discard();
+    await writer.close();
+  }
+}

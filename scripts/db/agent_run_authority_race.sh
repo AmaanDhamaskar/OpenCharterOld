@@ -426,6 +426,10 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     node packages/signing/src/guest-redemption/isolated-exchange.ts "$container" ||
     fail 'The disposable guest worker exchange failed.'
   source scripts/db/signing_guest_notice_race_cases.sh
+  timeout --kill-after=2s 35s env -u APP_SIGNING_GUEST_KEY -u APP_SIGNING_GUEST_PROOF_KEY \
+    -u APP_SIGNING_GUEST_LANDING_KEY -u NODE_OPTIONS \
+    node packages/signing/src/guest-redemption/isolated-exchange.ts "$container" --notice ||
+    fail 'The disposable committed notice exchange failed.'
   source scripts/db/signing_verified_guest_logout_race_cases.sh --active
   source scripts/db/signing_initial_code_settlement_race_cases.sh
   source scripts/db/signing_initial_code_entry_race_cases.sh

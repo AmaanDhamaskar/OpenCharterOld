@@ -15,6 +15,7 @@ import {
 } from "../guest-credentials.ts";
 import { loadGuestProofs } from "../guest-proofs/worker.ts";
 import { runIsolatedVerification } from "../guest-verification/isolated-exchange.ts";
+import { seedIsolatedNoticeReview } from "../guest-verification/isolated-notice-review.ts";
 import { respondToGuestStart } from "../guest-start/response.ts";
 import { loadGuestStartWorker } from "../guest-start/worker.ts";
 import { isolatedAdapter, type Observation } from "./isolated-adapter.ts";
@@ -787,37 +788,9 @@ async function run() {
   );
 }
 
-try {
-  await run();
-  phase = "guest continuation exchange";
-  await runIsolatedContinuation({
-    container,
-    observer,
-    origin,
-    proofKeyGeneration,
-    credentialKeyVersion: invitationKeyVersion,
-    servicePrincipalId,
-    configure,
-    async setup(family) {
-      const [intent] = await eligible(family, family, "continue");
-      requireFixture(intent);
-      const { companyId } = intent.scope;
-      const delivered = await deliverInvitation(intent, family);
-      const original = await openTab(companyId, family);
-      const crossed = await openTab(companyId, family);
-      return {
-        companyId,
-        original,
-        crossed,
-        redeem: (beforeCommit) =>
-          operation("continue_original", delivered, { beforeCommit }).complete(
-            handoff(original, delivered),
-          ),
-      };
-    },
-  });
-  phase = "guest verification exchange";
+async function verifyGuests(noticeOnly: boolean) {
   await runIsolatedVerification({
+    noticeOnly,
     container,
     observer,
     origin,
@@ -827,6 +800,13 @@ try {
     configure,
     openTab,
     async issue(family, name) {
+      if (noticeOnly) {
+        await seedIsolatedNoticeReview(
+          observer,
+          `Fictional verify worker ${name}`,
+          family === "signer",
+        );
+      }
       const [intent] = await eligible(family, name);
       requireFixture(intent);
       return issueForVerification(family, intent);
@@ -839,6 +819,44 @@ try {
       return fixtures;
     },
   });
+}
+
+try {
+  if (process.argv[3] === "--notice") {
+    phase = "committed guest notice";
+    await verifyGuests(true);
+  } else {
+    await run();
+    phase = "guest continuation exchange";
+    await runIsolatedContinuation({
+      container,
+      observer,
+      origin,
+      proofKeyGeneration,
+      credentialKeyVersion: invitationKeyVersion,
+      servicePrincipalId,
+      configure,
+      async setup(family) {
+        const [intent] = await eligible(family, family, "continue");
+        requireFixture(intent);
+        const { companyId } = intent.scope;
+        const delivered = await deliverInvitation(intent, family);
+        const original = await openTab(companyId, family);
+        const crossed = await openTab(companyId, family);
+        return {
+          companyId,
+          original,
+          crossed,
+          redeem: (beforeCommit) =>
+            operation("continue_original", delivered, { beforeCommit }).complete(
+              handoff(original, delivered),
+            ),
+        };
+      },
+    });
+    phase = "guest verification exchange";
+    await verifyGuests(false);
+  }
 } catch (error) {
   const location =
     error instanceof Error
