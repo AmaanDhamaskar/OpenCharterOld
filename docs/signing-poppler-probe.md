@@ -153,6 +153,46 @@ returns ENOMEM during the 14 × 16 resize and observes the original
 `startPage` fall back to 1 × 1. It denies the fallback before page drawing.
 An exact exit and allocation observation are required to pass either control.
 
+## Ordered facts and independent replay
+
+[M4-T209](tasks/M4/M4-T209-signing-poppler-facts.md) qualifies a plan-only
+role on both the packaged and rebuilt runtimes. Two generation-zero
+documents contain four pages with different rotations, translated inherited
+boxes, a partially out-of-media crop, and fractional padding. The order of
+the page tree differs from the order of the objects. The original
+generation-one T187 PDF remains a separate plan and draw control.
+
+The launcher checks the fixture sizes, SHA-256 digests and order against
+independent constants. It stages the exact bytes and a private descriptor in
+the read-only sandbox image. The descriptor contains the 32-byte profile
+digest followed by one 39-byte record per slot with its ordinal, length,
+digest and expected page count. The launcher derives that architecture-specific
+profile from the measured probe, native build identity, closure and source
+identity where applicable. The probe reads each bounded slot into immutable
+memory, hashes the bytes through GnuTLS in the pinned closure, and gives
+those same bytes to Poppler. Warnings, xref recovery, incomplete traversal,
+budget overruns and cancellation deny the entire set.
+
+At 144 DPI the actual slice dispatch supplies the selected boxes, rotation,
+page reference and slice. Gfx supplies the live draw window, transform and
+floating raster dimensions. The plan observes the separate closed crop
+callback for padded windows and applies Splash's allocation rounding to the
+live dimensions. The only output from a successful native plan is one complete
+provisional T114 v1 frame, with raw binary64 words and bounded counts. The
+probe denies any bitmap constructor and returns before page contents. A
+changed descriptor in the second slot and cancellation after the first slot
+both produce fixed denials with zero bitmap allocations.
+
+The workflow uses the existing pinned Node and pnpm with the frozen signing
+fixture install. The launcher takes the Node location in
+`PDF_POPPLER_FIXTURE_NODE` and runs the bridge with a fixed deadline and
+network access disabled. The bridge checks the unchanged frame through
+T186, which runs T128 and T127 against the T61 admission and original review
+and cancellation signal. A late matrix disagreement reaches T186 after
+passing T128. The controls also reject a missing required clip, changed
+source and profile descriptors, missing or extra facts, a different review
+and cancelled input. Only fixed control outcomes leave scratch.
+
 ## Limits of qualification
 
 The probe measures the two fixture profiles and the exercised allocation sites.
@@ -168,12 +208,11 @@ subsequent allocation, checked before either buffer is used, and a shared or
 retained Poppler plan consumed by the approved draw. A private source build with
 reviewed hooks may be required to enforce these checks without interposition.
 The source qualification establishes the compiled floating-point profile.
-The release path still needs a whole-set immutable handoff, a proven visible
-clip and fractional edge policy, complete resource
-bounds, pinned fonts, and the evidence frame and release checks described in
-T114. The probe neither processes user files nor emits bitmaps or release
-artifacts. Existing T74 renderer, T76 render checks and T82 staging denial
-continue to run.
+The release path still needs a whole-set handoff from an accepted plan to
+draw, visible clip and fractional edge checks on the drawn output, complete
+resource bounds, pinned fonts and the remaining T114 release checks. The
+probe uses only synthetic PDFs and keeps all frames in disposable scratch.
+Existing T74 renderer, T76 render checks and T82 staging denial continue to run.
 
 ## Licences and source
 
@@ -218,7 +257,8 @@ for the exact build inputs, including generated or incorporated material.
 [Boost Software License](https://www.boost.org/LICENSE_1_0.txt)
 
 The utility retains the packaged core's codec, Fontconfig, FreeType, Little
-CMS, curl/GnuTLS, GpgME and NSS/NSPR SONAME profile. Preserve the package
+CMS, curl/GnuTLS, GpgME and NSS/NSPR SONAME profile. The facts role uses the
+already-loaded LGPL GnuTLS library for SHA-256 and adds no library to the closure. Preserve the package
 notices for those components and their loaded closure. This includes
 compression and image library grants, font and Unicode text processing
 notices, and the MIT, ISC, BSD, GPL, LGPL and MPL file-level terms in the

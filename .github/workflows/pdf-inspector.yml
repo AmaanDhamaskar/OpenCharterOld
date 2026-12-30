@@ -21,6 +21,7 @@ on:
       - 'scripts/signing/pdf_renderer*'
       - 'scripts/signing/pdf_qpdf_native_*'
       - 'scripts/signing/pdf_poppler_native_*'
+      - 'apps/worker/src/signing/pdf_poppler_native_*'
       - 'docs/signing-poppler-probe.md'
       - 'docs/signing-inspector-release.md'
       - 'docs/signing-renderer-runtime.md'
@@ -51,6 +52,7 @@ on:
       - 'scripts/signing/pdf_renderer*'
       - 'scripts/signing/pdf_qpdf_native_*'
       - 'scripts/signing/pdf_poppler_native_*'
+      - 'apps/worker/src/signing/pdf_poppler_native_*'
       - 'docs/signing-poppler-probe.md'
       - 'docs/signing-inspector-release.md'
       - 'docs/signing-renderer-runtime.md'
@@ -135,7 +137,8 @@ jobs:
           CPYTHON: ${{ steps.python.outputs.python-path }}
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
-          exec env -i PATH=/usr/bin:/bin "$CPYTHON" -IBS scripts/signing/pdf_poppler_native_qualification.py \
+          exec env -i PATH=/usr/bin:/bin PDF_POPPLER_FIXTURE_NODE="$(command -v node)" \
+            "$CPYTHON" -IBS scripts/signing/pdf_poppler_native_qualification.py \
             --work-parent "$RUNNER_TEMP" --expected-architecture "$ARCHITECTURE"
 
   poppler-source:
@@ -159,6 +162,14 @@ jobs:
         with:
           python-version: '3.14.11'
           update-environment: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.23.0'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install frozen synthetic fixture dependencies
+        timeout-minutes: 3
+        run: pnpm --filter @opencharter/signing install --frozen-lockfile
       - name: Qualify the verified, repeatable offline Poppler source build
         timeout-minutes: 25
         env:
@@ -166,5 +177,6 @@ jobs:
           ARCHITECTURE: ${{ matrix.architecture }}
         run: |
           env -i PATH=/usr/bin:/bin "$CPYTHON" -IBS scripts/signing/pdf_poppler_native_flags_tests.py
-          exec env -i PATH=/usr/bin:/bin "$CPYTHON" -IBS scripts/signing/pdf_poppler_native_qualification.py \
+          exec env -i PATH=/usr/bin:/bin PDF_POPPLER_FIXTURE_NODE="$(command -v node)" \
+            "$CPYTHON" -IBS scripts/signing/pdf_poppler_native_qualification.py \
             --from-source --work-parent "$RUNNER_TEMP" --expected-architecture "$ARCHITECTURE"

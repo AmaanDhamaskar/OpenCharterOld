@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pdf_inspector_qualification import (
     MIB, QualificationFailure, check_host, interrupted, require_bounded_curl,
 )
+from pdf_poppler_native_facts import check_facts, stage_facts
 from pdf_qpdf_native_sandbox import DOCKER, bind_readonly, client_command, client_environment, disposable_sandbox
 from pdf_renderer_inputs import DEBIAN, fetch
 
@@ -92,7 +93,7 @@ def build(work, architecture, *, from_source=False):
         system = source_system(system)
         stages = """
 FROM system AS build
-COPY --chmod=0444 pdf_poppler_native_probe.cc pdf_poppler_native_build.sh /qualification/
+COPY --chmod=0444 pdf_poppler_native_probe.cc pdf_poppler_native_facts.hh pdf_poppler_native_build.sh /qualification/
 COPY --chmod=0444 pdf_poppler_native_source.sh pdf_poppler_native_flags.py /qualification/
 RUN --network=none install -d -o 65532 -g 65532 /out
 USER 65532:65532
@@ -110,6 +111,7 @@ COPY --from=build --chown=0:0 /out/ /
         stages = """
 FROM system AS build
 COPY pdf_poppler_native_probe.cc /probe.cc
+COPY pdf_poppler_native_facts.hh /pdf_poppler_native_facts.hh
 COPY pdf_poppler_native_build.sh /build.sh
 RUN --network=none /bin/bash /build.sh
 
@@ -119,6 +121,8 @@ COPY --from=build /out/ /
     (context / "Dockerfile").write_text(system + stages, encoding="ascii")
     for name in ("pdf_poppler_native_probe.cc", "pdf_poppler_native_build.sh"):
         shutil.copyfile(SOURCE / name, context / name)
+    shutil.copyfile(SOURCE.parents[1] / "apps/worker/src/signing/pdf_poppler_native_facts.hh",
+                    context / "pdf_poppler_native_facts.hh")
     exported = work / "exported"
     # Buildx writes exported libraries in the client. Its file limit must fit a
     # library as well as the private build transcript.
@@ -265,12 +269,14 @@ def identities(exported, architecture, *, from_source=False):
     print(f"Native package and library inventory SHA-256 {lines[-1].split()[0]}.")
 
 
-def exercise(work, exported):
+def exercise(work, exported, architecture, node):
     archive = work / "offline.tar"
     with tarfile.open(archive, "w") as image:
         for name in ("runtime", "closure", "probe"):
             image.add(exported / name, arcname=name)
+        profile = stage_facts(image, work, exported, architecture, node)
     with disposable_sandbox(work, archive) as sandbox:
+        check_facts(sandbox, work, node, profile)
         for role, status, expected in CONTROLS:
             output = work / "probe.log"
             extra = []
@@ -305,6 +311,8 @@ def main():
     args = parser.parse_args()
     try:
         architecture, _ = check_host(args.expected_architecture)
+        node = Path(os.environ.get("PDF_POPPLER_FIXTURE_NODE", ""))
+        require(node.is_absolute() and node.is_file(), "Pinned Node binary is required for Poppler facts fixtures.")
         parent = args.work_parent.resolve(strict=True)
         require(not parent.is_relative_to(SOURCE.parents[1]), "Scratch space must be outside the repository.")
         for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
@@ -314,7 +322,7 @@ def main():
             work = Path(directory)
             exported = build(work, architecture, from_source=args.from_source)
             identities(exported, architecture, from_source=args.from_source)
-            exercise(work, exported)
+            exercise(work, exported, architecture, node)
     except QualificationFailure as error:
         print(error, file=sys.stderr)
         return 1
