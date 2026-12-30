@@ -65,11 +65,7 @@ const observer = fixtureSession(container, "worker_observer");
 const credentials = configure(() => loadGuestCredentials(invitationKeyVersion));
 let phase = "fixture setup";
 
-async function eligible(
-  family: Family,
-  scenario?: string,
-  suite = "verify",
-) {
+async function eligible(family: Family, scenario?: string, suite = "verify") {
   const company = values(
     scenario
       ? `Fictional ${suite} worker ${scenario}`
@@ -836,7 +832,9 @@ try {
   const location =
     error instanceof Error
       ? error.stack
-          ?.match(/isolated-(?:exchange|continuation|continuation-adapter)\.ts:\d+:\d+/g)
+          ?.match(
+            /isolated-(?:exchange|continuation|continuation-adapter)\.ts:\d+:\d+/g,
+          )
           ?.slice(0, 3)
       : undefined;
   process.stderr.write(

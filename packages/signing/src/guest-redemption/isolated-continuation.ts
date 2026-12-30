@@ -91,14 +91,17 @@ const unchangedTables = [
 ] as const;
 
 function snapshot(observer: FixtureSession, companyId: string) {
-  const fields = unchangedTables.map((table) => `
+  const company = values(companyId);
+  const fields = unchangedTables.map((table) => {
+    return `
     '${table}',
     (select jsonb_build_object(
       'count', count(*),
       'digest', encode(sha256(convert_to(coalesce(string_agg(
         to_jsonb(r)::text, E'\\n' order by to_jsonb(r)::text), ''), 'UTF8')), 'hex'))
-    from opencharter_private.${table} as r where company_id = ${values(companyId)})
-  `);
+    from opencharter_private.${table} as r where company_id = ${company})
+    `;
+  });
   return observer.row<
     Record<(typeof unchangedTables)[number], { count: number; digest: string }>
   >(`select jsonb_build_object(${fields.join(", ")});`);
@@ -480,9 +483,7 @@ async function runFamily(options: Options, family: Family) {
       async beforeCommit() {
         await expectState(4, 11, true);
         await unavailable(await continuation().respond(12));
-        requireFixture(
-          same(baseline, await snapshot(observer, companyId)),
-        );
+        requireFixture(same(baseline, await snapshot(observer, companyId)));
         checkedRetirement = true;
       },
     },
