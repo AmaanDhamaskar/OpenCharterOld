@@ -310,10 +310,8 @@ function startFlow(
       await this.finishing(verdict);
       const outcome =
         verdict.verdict === "equal" ? "session_created" : "metered_denial";
-      await replyThen(
-        selected(project({ operationId, outcome })),
-        [simpleQuery("COMMIT")],
-      );
+      const reply = selected(project({ operationId, outcome }));
+      await replyThen(reply, [simpleQuery("COMMIT")]);
     },
     replyThen,
   };

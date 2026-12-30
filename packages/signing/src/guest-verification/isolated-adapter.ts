@@ -274,6 +274,7 @@ export function isolatedVerificationAdapter(
         } finally {
           await session.close();
           trace.originalClosed = true;
+          if (commitSubmitted) entry = undefined;
         }
       }
     },

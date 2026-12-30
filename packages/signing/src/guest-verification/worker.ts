@@ -138,9 +138,7 @@ export function loadGuestVerificationWorker(
     let called = false;
     let unusable = false;
     let transactionOpen = false;
-    let recovery:
-      | Readonly<{ request: RecoveryRequest; expiresAt: number }>
-      | undefined;
+    let recovery: { request: RecoveryRequest; expiresAt: number } | undefined;
 
     function discard() {
       unusable = true;
