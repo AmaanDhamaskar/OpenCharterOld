@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement the T194 unequal outcome under the T196 locks. Retain the deferred guard until T198.
 
 - in_review — PR #599 at a5e4773. Hosted run 52667189260 passed. Independent review assigned. Verify the exact metered denial, remaining retry eligibility and permanent source retirement before T198.
+
+- in_review — PR #599 at a5e4773. Automated cybersecurity screening interrupted round 1 after workspace rerun 162997824567 started. Await the same reviewer's read-only assessment of the published task and existing checks before merging.
