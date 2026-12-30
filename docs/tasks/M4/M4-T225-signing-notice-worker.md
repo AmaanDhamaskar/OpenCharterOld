@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M4-T225-signing-notice-worker |
 | Base | milestone/M4 |
-| Depends on | T113, T120, T189, T192, T206, T208, T222, T224 |
+| Depends on | T113, T120, T189, T192, T206, T208, T222, T224, T229 |
 | Requirements | SIG-2, SIG-3, SIG-5, SIG-7, SIG-9 |
 | Security-sensitive | yes |
 
@@ -29,7 +29,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 ## Acceptance criteria
 
 - [ ] Consume each admitted open-notice handoff once. Verify the exact T13 cookie and T189 proofs on the T206 locked projection. Match fresh authority, independent review, assignments and committed journal history to T224. Build the verified T222 notice and bind the same scope through finish. Preserve T113 physical transaction, commit tag and idle readiness checks under the original exchange deadline.
-- [ ] Respond only on the confirmed original request with bounded, closed T222 display data and private response headers. No cookies, documents, credential changes or proof echoes. A failed or uncertain outcome gives the same fixed unavailable response. Revoke pending work on cancellation, stale authority, crossed response, expiry, rollback or retry. Release private custody on every path.
+- [ ] Respond only on the confirmed original request with bounded, closed T222 display data and a separate private T229 bundle of fresh next-command proofs and private response headers. No cookies, documents, changes to session credentials or proof echoes. Bind the T229 holder to the exact committed T224 audit and discard on every failure. Confirm fresh proof release only to the original exchange. Clarify that Zod retains its MIT licence in the T222 guide. A failed or uncertain outcome gives the same fixed unavailable response. Revoke pending work on cancellation, stale authority, crossed response, expiry, rollback or retry. Release private custody on every path.
 - [ ] Test genuine synthetic commands for both purposes and both signing modes, incorrect proof, session, review or audit, mismatched commit, lost response and late abort. Verify exact output and no private data in diagnostics. Document the remaining deployment, integration and browser checks.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Bind the reviewed display to a single T192 request and committed disclosure audit.
+
+- todo — Deliver fresh T229 command proofs separately from the display after the original confirmed audit.

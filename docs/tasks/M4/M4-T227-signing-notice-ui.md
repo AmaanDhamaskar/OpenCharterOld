@@ -29,7 +29,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 ## Acceptance criteria
 
 - [ ] Offer an explicit action after successful verification for either purpose. A fresh trusted activation alone sends the exact T192 open-notice request with this flow's verified tab and command proofs. Use the existing T120 transport, strict T191 deadlines and teardown. Prevent repeat, overlapping commands, held-key activation, passive access and reuse after navigation.
-- [ ] Accept only the bounded T225 response to the original active exchange. Present T222 disclosures, permissions, ordered document labels and exact expiry clearly on mobile and with a keyboard. Explain evidence, retention and sealed handling where applicable. Preserve viewer restrictions. Use safe text, focus and announced states. Keep T205 exit available after display. Give generic help on failure and clear the private display and pending work on teardown.
+- [ ] Accept only the bounded T225 response to the original active exchange. Check T229 proof shape against permissions, retain the bundle only in the initiating document closure and clear it with the verified state. Display no proof or selectors. Present T222 disclosures, permissions, ordered document labels and exact expiry clearly on mobile and with a keyboard. Explain evidence, retention and sealed handling where applicable. Preserve viewer restrictions. Use safe text, focus and announced states. Keep T205 exit available after display. Give generic help on failure and clear the private display and pending work on teardown.
 - [ ] Exercise both signing modes and secure send with genuine synthetic displays. Test malformed, late, crossed and failed results, expiry, logout, touch, keyboard, visibility loss and history restoration. Keep production no-store and intercepted history controls. Verify no private state leaks to URLs, storage, history, logs or captures. Document the outstanding document and consent gates.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Offer the T225 notice on explicit request and retain the existing exit and teardown behavior.
+
+- todo — Keep the fresh T229 bundle private to the initiating guest document.
