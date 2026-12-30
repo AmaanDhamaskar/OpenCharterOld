@@ -163,33 +163,71 @@ if ! sql pending_code_families >"$work/pending-code-families.out" 2>&1 <<SQL
 $pending_dispatch_helpers
 $pending_rotation_helpers
 begin;
+do \$pending_expired_challenge\$
+declare
+  target signing_pending_logout_fixture.targets;
+  challenge uuid;
+  expiry timestamptz := date_trunc('milliseconds', clock_timestamp() + interval '250 milliseconds');
+  expiry_ms bigint := (extract(epoch from expiry) * 1000)::bigint;
+  frozen jsonb;
+  phase text := 'age synthetic challenge';
+begin
+  select * into strict target from signing_pending_logout_fixture.targets where name = 'expired';
+  challenge := (target.args->>'challenge')::uuid;
+
+  -- Use the same rollback-only aging as the T183 fixture. T163's normal
+  -- challenge lasts ten minutes. Restore the history guards before logout.
+  alter table opencharter_private.signing_guest_challenges disable trigger signing_guest_challenges_guard;
+  update opencharter_private.signing_guest_challenges as h set expires_at = expiry
+  where (h.company_id, h.id) = (target.company_id, challenge)
+    and h.issued_at < expiry and expiry < h.expires_at and h.consumed_at is null and h.revoked_at is null;
+  perform signing_pending_logout_fixture.assert_result(found, 'aged only the exact unused synthetic challenge');
+  alter table opencharter_private.signing_guest_challenges enable trigger signing_guest_challenges_guard;
+
+  alter table opencharter_private.signing_guest_code_flows disable trigger signing_guest_code_flows_keep_history;
+  update opencharter_private.signing_guest_code_flows as f set source_expires_at_ms = expiry_ms
+  where (f.company_id, f.flow_id, f.challenge_id) = (target.company_id, target.flow_id, challenge)
+    and expiry_ms < f.source_expires_at_ms;
+  perform signing_pending_logout_fixture.assert_result(found, 'aged only the exact retained source deadline');
+  alter table opencharter_private.signing_guest_code_flows enable always trigger signing_guest_code_flows_keep_history;
+
+  phase := 'resolve aged code projection';
+  target.hint := opencharter_private.read_initial_signing_code_entry(
+    target.company_id, target.args->>'origin', (target.args->>'proofKeyGeneration')::bigint, target.flow_id);
+  frozen := signing_pending_logout_fixture.history(target);
+  perform pg_sleep_until(expiry);
+  perform signing_pending_logout_fixture.assert_result(clock_timestamp() >= expiry
+    and floor(extract(epoch from clock_timestamp()) * 1000)::bigint < (target.hint #>> '{current,context,expiresAt}')::bigint,
+    'elapsed challenge with live logout bundle');
+  phase := 'retire expired challenge';
+  perform signing_pending_logout_fixture.accept(target, gen_random_uuid());
+  perform signing_pending_logout_fixture.assert_result(signing_pending_logout_fixture.history(target) = frozen and exists (
+    select 1 from opencharter_private.signing_guest_challenges as h
+    where (h.company_id, h.id) = (target.company_id, challenge)
+      and h.revoked_at is not null and h.consumed_at is null
+  ), 'expired challenge logout preserves earlier records');
+exception when check_violation then
+  raise exception 'Pending code logout denied at % for expired', phase using errcode = 'OC215';
+end;
+\$pending_expired_challenge\$;
+rollback;
+
+begin;
 do \$pending_code_families\$
 declare
   f signing_pending_logout_fixture.targets;
   changed signing_pending_logout_fixture.targets;
   frozen jsonb;
   marker record;
-  expiry timestamptz;
-  bundle_expires_at_ms bigint;
   command_name text;
   num_failures integer;
-  phase text := 'challenge expiry';
-  fixture_name text := 'expired';
+  phase text := 'load challenge state';
+  fixture_name text := 'exhausted';
   locked jsonb;
   operation uuid;
 begin
-  select h.expires_at, (t.hint #>> '{current,context,expiresAt}')::bigint into strict expiry, bundle_expires_at_ms
-  from signing_pending_logout_fixture.targets as t
-  join opencharter_private.signing_guest_challenges as h
-    on (h.company_id, h.id) = (t.company_id, (t.args->>'challenge')::uuid)
-  where t.name = 'expired';
-  perform pg_sleep_until(expiry);
-  perform signing_pending_logout_fixture.assert_result(clock_timestamp() >= expiry
-    and floor(extract(epoch from clock_timestamp()) * 1000)::bigint < bundle_expires_at_ms,
-    'elapsed challenge with live logout bundle');
-
   for f in select * from signing_pending_logout_fixture.targets
-    where name in ('rotated', 'retry', 'exhausted', 'expired') order by name
+    where name in ('rotated', 'retry', 'exhausted') order by name
   loop
     fixture_name := f.name;
     phase := 'load challenge state';

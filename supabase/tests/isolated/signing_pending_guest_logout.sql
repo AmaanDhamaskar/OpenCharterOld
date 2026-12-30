@@ -190,35 +190,7 @@ commit;
 
 begin;
 update signing_pending_logout_fixture.targets as t set invitation = pg_temp.signing_dispatch_fixture(
-  t.company_id, (t.args->>'intent')::uuid, t.args->>'verifier')
-where t.name <> 'expired';
-
--- A short original invitation gives the challenge an earlier deadline.
--- A short first-code workload would also shorten the pending proof bundle.
-do $pending_short_invitation$
-declare
-  fixture signing_pending_logout_fixture.targets;
-  intent opencharter_private.signing_invitation_intents;
-  claim uuid := gen_random_uuid();
-  worker uuid := gen_random_uuid();
-  lease_end timestamptz;
-  expires_at timestamptz;
-  closure opencharter_private.signing_invitation_closures;
-begin
-  select t.* into strict fixture from signing_pending_logout_fixture.targets as t where t.name = 'expired';
-  select i.* into strict intent from opencharter_private.signing_invitation_intents as i
-  where (i.company_id, i.operation_id) = (fixture.company_id, (fixture.args->>'intent')::uuid);
-  perform opencharter_private.append_signing_invitation_claim(intent.company_id, intent.operation_id, claim, worker, 1);
-  select c.lease_expires_at into strict lease_end from opencharter_private.signing_invitation_claims as c
-  where (c.company_id, c.intent_operation_id, c.fence) = (intent.company_id, intent.operation_id, 1);
-  expires_at := date_trunc('milliseconds', clock_timestamp() + interval '8 seconds');
-  execute pg_temp.issue_signing_claim_sql(intent, claim, worker, gen_random_uuid(), fixture.args->>'verifier',
-    expires_at, least(lease_end, expires_at));
-  select c.* into strict closure from opencharter_private.signing_invitation_closures as c
-  where (c.company_id, c.intent_operation_id) = (intent.company_id, intent.operation_id);
-  update signing_pending_logout_fixture.targets as t set invitation = closure where t.name = fixture.name;
-end;
-$pending_short_invitation$;
+  t.company_id, (t.args->>'intent')::uuid, t.args->>'verifier');
 commit;
 
 begin;
