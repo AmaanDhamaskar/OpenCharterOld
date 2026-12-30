@@ -1,5 +1,5 @@
 ## 3. Autonomous mode (replaces the `gated` rules in ORCHESTRATION.md section 9)
-- Run M0 to M9 in order. Do not stop between tasks or milestones to summarise, ask for confirmation or wait for review. Your work ends only when M9's exit test passes, or when nothing at all can proceed.
+- The owner updated the scope on 2026-12-30. Continue autonomously through M4 Signing. Finish the M4 closure steps, record the outcome in STATUS.md and stop. Do not begin M5 or any later milestone unless the owner explicitly asks. This applies on every resume and also when milestone pull requests must remain open.
 - For each milestone:
   1. Create milestone/M<n> from the latest main.
   2. Break the milestone into task files.
@@ -10,7 +10,7 @@
   2. Open a pull request from milestone/M<n> to main titled "M<n>: <name>", with the review summary in the body.
   3. Wait for CI to pass. If GitHub Actions is unavailable, run the full check suite yourself.
   4. Merge the pull request yourself with a merge commit, and leave it as the owner's record.
-  5. Start the next milestone from the updated main.
+  5. Start the next milestone from the updated main only when it is within the authorized scope. After M4, wait for an explicit owner request.
   If this environment does not let you merge into main, stack each milestone branch on the previous one, leave every milestone pull request open, and note this in STATUS.md.
 - M0, M3 and M4 (normally owner-review milestones) do not pause. Instead, before merging:
   - Spawn one more fresh reviewer, with the reviewer's settings, to audit the whole milestone diff against docs/SECURITY.md section 5 and AGENTS.md section 2.
@@ -19,7 +19,7 @@
 - If an exit test fails, create fix tasks and run them. After two full attempts:
   - Record the failure in the milestone review and in STATUS.md.
   - Merge only if the remaining gap does not break anything in AGENTS.md section 2.
-  - Carry the gap forward as tasks in a later milestone.
+  - Record any outstanding follow-up in the current review and STATUS.md. Create later milestone tasks only when the owner authorizes that milestone.
 
 ## 4. When blocked
 Never stop the whole build for one blocked item. Record the question in STATUS.md with what you tried. Then take the most reasonable reversible path, or park the task and continue with work that does not depend on it.

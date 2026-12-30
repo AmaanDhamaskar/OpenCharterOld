@@ -1,5 +1,7 @@
 # Build status
 
+**Stop after M4 Signing.** The owner limited this run to M4 on 2026-12-30. Finish its review, exit test, independent security audit and pull request under the existing merge rules. Record the outcome here and pause. Begin M5 or any later milestone only when the owner explicitly requests it.
+
 **Cloud workspace unavailable since 2026-12-24.** Continue via the connected GitHub repository and isolated GitHub Actions jobs. Check the task table for pending assignments. Local Supabase details below describe the earlier M0 probe.
 
 Updated by the orchestrator at every state change. A new session reads this first.
@@ -11,6 +13,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 | Setting | Value |
 | --- | --- |
 | autonomy | `autonomous` |
+| Last authorized milestone | M4 Signing. Await an explicit owner request before starting any later milestone. |
 | owner-review milestones | M0, M3, M4 |
 | max parallel executors | 4 |
 | evaluation spend limit per milestone (USD) | 10 |
