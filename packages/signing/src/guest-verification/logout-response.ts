@@ -21,6 +21,17 @@ import {
 
 const usedHandoffs = new WeakSet<object>();
 
+export function revokedGuestLogout(flowId: string) {
+  const headers = new Headers(privacyHeaders);
+  const expiration = "=; " + guestCookieAttributes + "; Max-Age=0";
+  headers.append(
+    "Set-Cookie",
+    "__Secure-oc-guest-session-" + flowId + expiration,
+  );
+  headers.append("Set-Cookie", "__Secure-oc-guest-pre-" + flowId + expiration);
+  return new Response(null, { status: 204, headers });
+}
+
 /** Complete the T192 verified logout on the original admitted HTTP exchange. */
 export async function respondToGuestLogout(
   input: unknown,
@@ -98,17 +109,7 @@ export async function respondToGuestLogout(
     const reply = logoutReply.parse(await observeAbort(work, watch.signal));
     if (!same(reply, confirmed)) return unavailable();
     watch.requireLive();
-    const headers = new Headers(privacyHeaders);
-    const expiration = "=; " + guestCookieAttributes + "; Max-Age=0";
-    headers.append(
-      "Set-Cookie",
-      "__Secure-oc-guest-session-" + flowId + expiration,
-    );
-    headers.append(
-      "Set-Cookie",
-      "__Secure-oc-guest-pre-" + flowId + expiration,
-    );
-    return new Response(null, { status: 204, headers });
+    return revokedGuestLogout(flowId);
   } catch {
     return unavailable();
   } finally {

@@ -342,6 +342,43 @@ profiles and verify exact cookie expiry, parallel tab isolation and the generic
 local exit. The worker uses the existing T13 and T189 key settings under
 AGPL-3.0-or-later and adds no dependency or environment variable.
 
+### Confirmed pending logout
+
+The private T216 worker consumes the original T166 logout exchange. An explicit
+null challenge selects the unassigned start. A challenge UUID selects code entry
+for that exact challenge. The configured workload fixes the company, HTTPS
+origin, active key generations, principal and deadline. The configured sign or
+view purpose also fixes the expected signer or viewer family for the unassigned
+start. A request selects one stage and has one attempt on that stage.
+
+The worker checks the pending cookie, initiating tab and logout proof using T155
+against the stage-specific private hint. It checks them again against the exact
+fresh T215 projection under lock, with the database check time and trusted time
+after the wait. Code entry uses the current generation, including a rotated
+bundle. Challenge expiry or exhaustion still permits logout while the current
+binding, logout deadline and parent authority hold.
+
+The private adapter owns the original qualified Read Committed connection. Use
+the [unassigned start pair](signing-guest-start.md#end-the-exact-unassigned-start)
+or the [code-entry pair](signing-code-entry.md#end-the-exact-pending-code-entry).
+Finish receives the exact SQL proof check with its positive verdict. The browser
+proofs and cookie stay in worker custody until authentication finishes or the
+exchange ends. Match the original connection's T113 `COMMIT` tag and idle
+readiness before the broker returns the same empty HTTP 204 and two flow-specific
+cookie expirations as the verified logout. Rollback, cancellation, expiry and
+lost commit confirmation deliver the fixed HTTP 400 without cookie fields.
+T205 clears the initiating tab and presents the same local exit after a lost
+response.
+
+The adapter is synthetic. Before activation, qualify both families on the real
+T215 pairs through the checked T113 driver with T87 diagnostics, workload role
+checks and consistent trusted clocks. Exercise independent same-company sessions,
+assignment changes while waiting, proof rotation, expiry, rollback and disconnect
+before and after commit. Check the mail fence, exact cookie expiry and local exit
+after a dropped reply in both HTTPS hosting profiles. This wiring uses the
+existing T155 settings under AGPL-3.0-or-later. It adds no dependency or
+environment variable.
+
 ## Authority, issuance and replay
 
 A browser binding is a distinct pre-verification credential with its own verifier. Use
