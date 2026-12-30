@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T220-signing-standard-readback |
 | Base | milestone/M4 |
 | Depends on | T40, T54, T86, T202, T203, T218, T219 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at abebf57. Reserve authentication memory before opening protected submissions and exercise a valid changed submission in another slot.
 
 - in_review — PR #611 at 03f6d78. Hosted run 52741356114 passed. Independent review assigned. Recheck the authentication allowance and valid changed submission under the original receipt.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #611. The supplied draft can exceed the reviewed field count before parsing. The low-budget test stops at the outer check.
