@@ -134,20 +134,22 @@ export function prepareMarkWriter(
     const objects = 2 + measured.pageCount + streams + sealObjects;
     const operators = 7 * measured.pageCount + (marks?.operators ?? 0);
     const streamBytes = backgroundBytes + (marks?.streamBytes ?? 0);
-    // Coverage can retain the serialized buffer, both reader snapshots, the
-    // digest input and Web Crypto's copy. Clearing the first reader does not
-    // release its backing allocation while the first layout retains it.
-    // Count token and chunk scratch separately. Background slices share their
-    // reopened PDF storage.
+    // Background slices share their reopened PDF storage. Reserve scratch for
+    // the writer token, the reader's token copy, the canonical blank token,
+    // the native token digest input and one read chunk.
     const coverageScratch = candidate
-      ? candidate.originalSetBytes + 4 * PDF_SEAL_TOKEN_LENGTH
+      ? candidate.originalSetBytes + 5 * PDF_SEAL_TOKEN_LENGTH
       : 0;
     const workingBytes =
       stagedBytes +
       backgroundBytes +
       (marks?.operationBytes ?? 0) +
       coverageScratch;
-    const outputCopies = candidate ? 5 : 2;
+    // Reserve the serialized PDF, both reader snapshots, the digest input,
+    // both native digest input copies, and the immutable Blob. Promise
+    // continuations can run before the native digest jobs release their inputs.
+    // The first layout can also retain its cleared reader's backing allocation.
+    const outputCopies = candidate ? 7 : 2;
     const outputLimit = Math.min(
       artifactBytes,
       budget.remainingSetBytes,

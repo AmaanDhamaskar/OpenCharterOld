@@ -553,13 +553,18 @@ bytes and operators, along with the remaining working-byte budget. The
 preflight includes T54's three seal objects, canonical blank token and fixed
 ByteRange space in the exact classic PDF size. It counts all staged marks,
 the reopened set, the copied background streams and encoded mark commands
-for the selected slot, and bounded token and chunk scratch. The coverage
-allowance includes five full-size candidate buffers: the serialized PDF, both
-reader snapshots, the digest input and Web Crypto's copy. The first layout
-can retain its reader's allocation through coverage even after its bytes are
-cleared. The writer checks the measured size and object count against that
-calculation before serializing. T40 measures the complete file, covered bytes
-and blank token independently of the writer's offsets.
+for the selected slot. It also reserves five token lengths for the writer
+reservation, the reader's token copy, the canonical blank token, the native
+token digest input and a read chunk.
+
+The candidate allowance covers seven full-size buffers. It includes the
+serialized PDF, both reader snapshots, the shared digest input, the native
+inputs for the whole-file and covered-byte digests, and the immutable Blob.
+Promise continuations can advance before a native digest job releases its
+input. The first layout can retain its reader's allocation after its bytes
+are cleared. The writer checks the measured size and object count before
+serializing. T40 independently measures the complete file, covered bytes
+and blank token.
 
 Each job freezes one slot. Its internal handoff yields the immutable PDF and
 coverage once for independent readback, together with the originating

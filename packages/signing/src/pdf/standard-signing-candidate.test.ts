@@ -291,10 +291,25 @@ describe("private standard signing candidate", () => {
     }
   });
 
-  it("charges five full candidate buffers before authoring", async () => {
+  it("budgets both digest inputs and the Blob before authoring", async () => {
+    const openRaster = makeRaster((rgb, page, width) => {
+      if (page !== 1 || width < 100) return;
+      // Make the right half resist compression and keep the signing fields
+      // white. Reset the seed so every job produces the same PDF size.
+      const rowBytes = width * 3;
+      const start = Math.floor(width / 2) * 3;
+      let state = 1;
+      for (let row = 0; row < rgb.length; row += rowBytes) {
+        for (let offset = row + start; offset < row + rowBytes; offset++) {
+          state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+          rgb[offset] = state >>> 24;
+        }
+      }
+    });
+    const largeFixture = () => standardDrawingFixture({ openRaster });
     const [selected, other] = await Promise.all(
       [1, 2].map(async (slot) => {
-        const artifact = await take(await standardDrawingFixture(), slot);
+        const artifact = await take(await largeFixture(), slot);
         const { pages } = inspect(
           Buffer.from(await artifact.pdf.arrayBuffer()),
         );
@@ -318,6 +333,7 @@ describe("private standard signing candidate", () => {
         };
       }),
     );
+    expect(selected.pdfBytes).toBeGreaterThan(5 * PDF_SEAL_TOKEN_LENGTH);
     const remainingWorkingBytes =
       selected.originalBytes +
       other.originalBytes +
@@ -325,15 +341,15 @@ describe("private standard signing candidate", () => {
       selected.operationBytes +
       selected.stagedBytes +
       other.stagedBytes +
-      4 * PDF_SEAL_TOKEN_LENGTH +
-      5 * selected.pdfBytes;
+      5 * PDF_SEAL_TOKEN_LENGTH +
+      7 * selected.pdfBytes;
 
-    const fit = await standardDrawingFixture();
+    const fit = await largeFixture();
     expect(
       (await take(fit, 1, { ...budget, remainingWorkingBytes })).pdf.size,
     ).toBe(selected.pdfBytes);
 
-    const short = await standardDrawingFixture();
+    const short = await largeFixture();
     const create = vi.spyOn(writer.PDFDocument, "create");
     try {
       const job = createStandardSigningCandidateJob(writer, short.input);
