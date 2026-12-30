@@ -17,12 +17,13 @@ from pdf_qpdf_native_sandbox import bind_readonly, client_command
 
 # Independently computed from the public synthetic PDFs, in approved order.
 SLOTS = (
-    (1448, "2bdf782a7ac6ecc1e3d7296e509e1e516f1da717dbc20dbd5debe5bea73dcd44", 3),
-    (1162, "97452c37140ed742717fb9a6a63d6da78e187aa404a1ccac417865e2b6e4f137", 2),
+    (2394, "5cfecc482b46b6e0a570824069a2fb1bdcbd7be7076a542a936f3be1ad1fc470", 3),
+    (2102, "f7eb7c48e43d48cc8571a06416748a97a64f5fce778775af9803084d5f6a6959", 2),
 )
 SOURCE_BYTES = sum(length for length, _, _ in SLOTS)
 FRAME_BYTES = 43 + len(SLOTS) * DESCRIPTOR.size + sum(count * 221 for _, _, count in SLOTS)
-MAX_BYTES = 4096
+NATIVE_OUTPUT_LIMIT = 4096
+BRIDGE_OUTPUT_LIMIT = 8192
 SETTINGS = b"144;crop;top-down;rgb8;white;no-aa;no-annot"
 CONTEXT = struct.Struct(">8s32sQ32s" + str(len(SETTINGS)) + "s")
 BRIDGE_FAILURE = "Poppler draw-grant bridge failed."
@@ -85,7 +86,7 @@ class DrawJob:
 def admitted_grant(work, node, profile, control="accept", *, stale=False):
     deadline = 0 if stale else now_ms() + 120_000
     context = new_context(profile, deadline)
-    command = client_command([node, BRIDGE, "--grant", context.hex(), control], MAX_BYTES)
+    command = client_command([node, BRIDGE, "--grant", context.hex(), control], BRIDGE_OUTPUT_LIMIT)
     with tempfile.TemporaryFile(dir=work) as output:
         try:
             with subprocess.Popen(
@@ -136,14 +137,14 @@ def run_probe(sandbox, work, name, role, status, *, mounts=()):
     message = f"Poppler {name} control failed."
     try:
         observed = sandbox.execute(
-            name, ["/probe", role], output, message, seconds=15, file_limit=MAX_BYTES,
+            name, ["/probe", role], output, message, seconds=15, file_limit=NATIVE_OUTPUT_LIMIT,
             options=("--env", "LD_LIBRARY_PATH=/runtime", *mounts), include_stderr=True,
         )
         with output.open("rb") as report:
-            data = report.read(MAX_BYTES + 1)
+            data = report.read(NATIVE_OUTPUT_LIMIT + 1)
         if observed != status and data in FIXED_CALLER_FAILURES:
             raise QualificationFailure(f"{message} {data.decode('ascii').strip()}")
-        require(observed == status and len(data) <= MAX_BYTES, message)
+        require(observed == status and len(data) <= NATIVE_OUTPUT_LIMIT, message)
         return data
     finally:
         output.unlink(missing_ok=True)
@@ -221,7 +222,7 @@ def qualify_draw_job(sandbox, work, job):
         ("grant-cancel", "draw-grant-cancel", 26,
          b"Poppler facts cancelled with zero bitmap allocations.\n"),
     ):
-        deliver(sandbox, work, name, record, role=role, status=status, expected=expected)
+        deliver(sandbox, work, name, changed(record, 8), role=role, status=status, expected=expected)
     print("Poppler native handoff denied wrong context, profile, frame, source, lengths, cancellation and expiry.")
     return frame
 

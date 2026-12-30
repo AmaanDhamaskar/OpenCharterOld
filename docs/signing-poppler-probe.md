@@ -293,7 +293,8 @@ pages use translated crop boxes and the four rotations. Each larger page
 has red, green, blue and magenta marks identifying its four PDF-space
 corners. Black marks outside the crop expose a missing clip on a fractional
 edge when T211 draws the same bytes. The fifth page requests 1 × 1. The
-generator uses font-free PDF vector operations. The launcher independently
+generator uses only T61's admitted image operations and reusable 1 × 1
+DeviceRGB samples. The launcher independently
 pins each PDF's exact size, digest, page count and position both before
 compilation and after T61 admission.
 
@@ -318,7 +319,7 @@ job context, settings and live deadline. It ends before page operators or
 bitmap allocation. The scratch grant is removed after dispatch and the
 existing sandbox verifies container and image teardown. Fixture bytes, frame
 bytes and grants stay private. The grant consumer uses the existing 4 KiB
-capture bound and fixed diagnostics.
+capture bound, an 8 KiB bridge limit and fixed diagnostics.
 
 Controls deny a late matrix change that passes T128, a different review or
 cancellation signal, cancellation, stale deadlines, changed profile and source

@@ -16,21 +16,33 @@ const specs = [
   ],
 ];
 
+const colors = [
+  ["R", "\xff\0\0"],
+  ["G", "\0\xff\0"],
+  ["B", "\0\0\xff"],
+  ["M", "\xff\0\xff"],
+  ["K", "\0\0\0"],
+];
+
+function mark(color, x, y, width, height) {
+  return `q ${width} 0 0 ${height} ${x} ${y} cm /${color} Do Q`;
+}
+
 function stream(page) {
   const [left, bottom, right, top] = page.box;
   const side = 1;
   const inset = 0.5;
   const commands = page.tiny
-    ? [`0 0 0 rg ${left} ${bottom} 0.375 0.375 re f`]
+    ? [mark("K", left, bottom, 0.375, 0.375)]
     : [
-        `1 0 0 rg ${left + inset} ${bottom + inset} ${side} ${side} re f`,
-        `0 1 0 rg ${right - inset - side} ${bottom + inset} ${side} ${side} re f`,
-        `0 0 1 rg ${left + inset} ${top - inset - side} ${side} ${side} re f`,
-        `1 0 1 rg ${right - inset - side} ${top - inset - side} ${side} ${side} re f`,
-        `0 0 0 rg ${right} ${bottom} 0.5 ${top - bottom} re f`,
-        `0 0 0 rg ${left} ${top} ${right - left} 0.5 re f`,
-        `0 0 0 rg ${left - inset} ${bottom} 0.5 ${top - bottom} re f`,
-        `0 0 0 rg ${left} ${bottom - inset} ${right - left} 0.5 re f`,
+        mark("R", left + inset, bottom + inset, side, side),
+        mark("G", right - inset - side, bottom + inset, side, side),
+        mark("B", left + inset, top - inset - side, side, side),
+        mark("M", right - inset - side, top - inset - side, side, side),
+        mark("K", right, bottom, inset, top - bottom),
+        mark("K", left, top, right - left, inset),
+        mark("K", left - inset, bottom, inset, top - bottom),
+        mark("K", left, bottom - inset, right - left, inset),
       ];
   const operations = ["q", ...commands, "Q", ""].join("\n");
   return `<< /Length ${operations.length} >>\nstream\n${operations}\nendstream`;
@@ -39,14 +51,21 @@ function stream(page) {
 function fixturePdf(pages, slot) {
   const media = slot === 0 ? "-.000001 0 14 10" : "-6 -3 18 22";
   const order = slot === 0 ? "4 0 R 5 0 R 3 0 R" : "4 0 R 3 0 R";
+  const resources = colors
+    .map(([name], index) => `/${name} ${3 + pages.length * 2 + index} 0 R`)
+    .join(" ");
   const bodies = [
     "<< /Type /Catalog /Pages 2 0 R >>",
-    `<< /Type /Pages /Kids [${order}] /Count ${pages.length} /MediaBox [${media}] /Resources << >> >>`,
+    `<< /Type /Pages /Kids [${order}] /Count ${pages.length} /MediaBox [${media}] /Resources << /XObject << ${resources} >> >> >>`,
     ...pages.map(
       ({ box, rotate, object }) =>
         `<< /Type /Page /Parent 2 0 R /CropBox [${box.join(" ")}] /Rotate ${rotate} /Contents ${object + pages.length} 0 R >>`,
     ),
     ...pages.map(stream),
+    ...colors.map(
+      ([, rgb]) =>
+        `<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB /Length 3 >>\nstream\n${rgb}\nendstream`,
+    ),
   ];
   let text = "%PDF-1.7\n%\x80\x81\x82\x83\n";
   const offsets = ["0000000000 65535 f "];

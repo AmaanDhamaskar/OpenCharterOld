@@ -41,8 +41,8 @@ PROBE_FAILURES = frozenset((
 ))
 
 
-def fixture_command(node, argument):
-    return client_command([node, BRIDGE, argument], 4096)
+def fixture_command(node, argument, file_limit=4096):
+    return client_command([node, BRIDGE, argument], file_limit)
 
 
 def fixture_environment(work):
@@ -61,16 +61,17 @@ def pinned_sources(contents, slots=SLOTS):
 
 
 def fixture_header(work, node, target, *, slots=SLOTS, argument="--fixtures"):
+    expected_size = sum(length for length, _, _ in slots)
     with tempfile.TemporaryFile(dir=work) as output:
         try:
             subprocess.run(
-                fixture_command(node, argument), cwd=work, env=fixture_environment(work),
+                fixture_command(node, argument, max(4096, expected_size + 1)), cwd=work, env=fixture_environment(work),
                 stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.DEVNULL,
                 preexec_fn=disable_network, timeout=20, check=True,
             )
         except (OSError, subprocess.SubprocessError) as error:
             raise QualificationFailure("Synthetic Poppler facts fixture generation failed.") from error
-        contents = os.pread(output.fileno(), sum(length for length, _, _ in slots) + 1, 0)
+        contents = os.pread(output.fileno(), expected_size + 1, 0)
     with target.open("w", encoding="ascii") as header:
         header.write("// Generated from independently measured synthetic fixtures.\n")
         for slot, source in enumerate(pinned_sources(contents, slots)):
