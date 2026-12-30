@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T136-signing-member-bearer |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T109, T111 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Require the verified worker-side lookup before accepting a broker's member request.
 
 - in_progress — Bind the verified member identity to its exact broker session and T88 Auth profile using synthetic lookups only.
+
+- in_review — PR #621 at 9bb79d1. Hosted run 52790156916 passed. Independent review assigned. Check the pinned Auth contract, configured transport, session matching and bounded failure behavior.
