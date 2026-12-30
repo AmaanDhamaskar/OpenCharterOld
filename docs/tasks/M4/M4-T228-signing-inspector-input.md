@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T228-signing-inspector-input |
 | Base | milestone/M4 |
 | Depends on | T61, T94, T99, T131, T139, T149, T164, T200 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #625 at dc9fd5f. Hosted run 52829836033 passed. Independent review assigned. Review the common monotonic deadline and independently observable cancellation and short reads.
 
 - in_review — APPROVE. Round 2 on PR #625. Round 2 approved. Both architectures passed the ordered pipe, cancellation and short-read controls under the common deadline. Synthetic qualification only.
+
+- done — PR #625 squash-merged at af3fab1. Round 2 approved. Both architectures passed the ordered pipe, cancellation and short-read controls under the common deadline. Synthetic qualification only.
