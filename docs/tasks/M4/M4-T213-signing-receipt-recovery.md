@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T213-signing-receipt-recovery |
 | Base | milestone/M4 |
 | Depends on | T42, T87, T88, T102, T112, T113, T122, T195, T197, T198, T199, T207 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #618. Routine denial can be masked by rejection of the null frame.
 
 - changes_requested — Fix 1 assigned at 49bc35b. Check effective EXECUTE privileges for both exact recovery functions and all forbidden roles directly. Retain runtime denials.
+
+- in_review — PR #618 at 165c35d. Hosted run 52783145596 passed. Independent review assigned. Check both exact function signatures for all denied roles independently of runtime denial.
