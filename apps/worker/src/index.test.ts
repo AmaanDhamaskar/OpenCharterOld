@@ -1,11 +1,11 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 const host = "127.0.0.1";
 const entry = fileURLToPath(new URL("./index.ts", import.meta.url));
@@ -24,7 +24,14 @@ const serviceCredential = [
   Buffer.alloc(32, 11).toString("base64url"),
 ].join(".");
 
-const workers: { child: ChildProcess; done: Promise<unknown> }[] = [];
+// Allow for cold child startup, loopback requests and graceful shutdown on CI.
+const startupMs = 15_000;
+const restartTimeout = 2 * startupMs;
+const cleanupTimeout = 5_000;
+
+type WorkerExit = [code: number | null, signal: NodeJS.Signals | null];
+
+const workers: { child: ChildProcess; done: Promise<WorkerExit> }[] = [];
 const servers = new Set<Server>();
 
 function closeServer(server: Server) {
@@ -36,30 +43,43 @@ function closeServer(server: Server) {
 }
 
 afterEach(async () => {
-  await Promise.all(
-    workers.splice(0).map(async ({ child, done }) => {
-      child.kill("SIGKILL");
-      await done;
+  await Promise.all([
+    ...workers.splice(0).map(({ child, done }) => {
+      if (
+        child.pid !== undefined &&
+        child.exitCode === null &&
+        child.signalCode === null
+      ) {
+        child.kill("SIGKILL");
+      }
+      return done;
     }),
-  );
-  await Promise.all([...servers].map(closeServer));
-});
+    ...[...servers].map(closeServer),
+  ]);
+}, cleanupTimeout);
 
-async function listen(server: Server) {
+async function listen(server: Server, signal: AbortSignal) {
+  signal.throwIfAborted();
   servers.add(server);
   server.listen(0, host);
-  await once(server, "listening");
+  await once(server, "listening", { signal });
   return (server.address() as AddressInfo).port;
 }
 
-async function availablePort() {
+async function availablePort(signal: AbortSignal) {
   const server = createServer();
-  const port = await listen(server);
+  const port = await listen(server, signal);
   await closeServer(server);
   return port;
 }
 
-function startWorker(port: number, upstream: number, env?: NodeJS.ProcessEnv) {
+function startWorker(
+  port: number,
+  upstream: number,
+  signal: AbortSignal,
+  env?: NodeJS.ProcessEnv,
+) {
+  signal.throwIfAborted();
   // Start the real entry point with a closed environment and no env file loader.
   const child = spawn(process.execPath, [entry], {
     env: {
@@ -73,19 +93,31 @@ function startWorker(port: number, upstream: number, env?: NodeJS.ProcessEnv) {
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
-  let spawnFailed = false;
-  const done = once(child, "close").catch(() => {
-    spawnFailed = true;
-    return null;
+  const exited = new AbortController();
+  child.on("error", () => {
+    exited.abort(new Error("Worker process could not be started."));
+  });
+  const done = new Promise<WorkerExit>((resolve) => {
+    child.once("close", (code, exitSignal) => resolve([code, exitSignal]));
+  }).finally(() => {
+    exited.abort(new Error("Worker exited before startup completed."));
   });
   workers.push({ child, done });
+
+  const url = `http://${host}:${port}/health`;
+  const listeningLine = `Worker health server listening at ${url}\n`;
+  const readiness = new EventEmitter();
+  const running = AbortSignal.any([signal, exited.signal]);
   let stdout = "";
   let stderr = "";
-  child.stdout.setEncoding("utf8").on("data", (data) => (stdout += data));
+  child.stdout.setEncoding("utf8").on("data", (data) => {
+    stdout += data;
+    if (stdout === listeningLine) readiness.emit("listening");
+  });
   child.stderr.setEncoding("utf8").on("data", (data) => (stderr += data));
-  const url = `http://${host}:${port}/health`;
   return {
     done,
+    running,
     expectOutput(expected: { stdout?: string; stderr: string }) {
       // Compare exactly without exposing captured output in a failure diff.
       if (expected.stdout !== undefined) {
@@ -97,23 +129,16 @@ function startWorker(port: number, upstream: number, env?: NodeJS.ProcessEnv) {
         true,
       );
     },
-    async ready(assertStarted?: () => void) {
-      const exited = await vi.waitFor(() => {
-        if (
-          spawnFailed ||
-          child.exitCode !== null ||
-          child.signalCode !== null
-        ) {
-          return true;
-        }
-        expect(
-          stdout === `Worker health server listening at ${url}\n`,
-          "Worker health listener did not become ready.",
-        ).toBe(true);
-        assertStarted?.();
-        return false;
-      }, 4_000);
-      if (exited) throw new Error("Worker exited before startup completed.");
+    async ready() {
+      running.throwIfAborted();
+      if (stdout !== listeningLine) {
+        await once(readiness, "listening", { signal: running }).catch(
+          (error: unknown) => {
+            throw running.reason ?? error;
+          },
+        );
+      }
+      running.throwIfAborted();
     },
     async stop(signal: "SIGINT" | "SIGTERM" = "SIGTERM") {
       expect(child.kill(signal)).toBe(true);
@@ -134,8 +159,12 @@ type RpcCall = {
   response: ServerResponse;
 };
 
-async function fakeRpc(reply: (call: RpcCall) => void = () => {}) {
+async function fakeRpc(
+  signal: AbortSignal,
+  reply: (call: RpcCall) => void = () => {},
+) {
   const calls: RpcCall[] = [];
+  const requests = new EventEmitter();
   const port = await listen(
     createServer((request, response) => {
       request.setEncoding("utf8");
@@ -155,10 +184,25 @@ async function fakeRpc(reply: (call: RpcCall) => void = () => {}) {
         };
         calls.push(call);
         reply(call);
+        requests.emit("call");
       });
     }),
+    signal,
   );
-  return { calls, port };
+  return {
+    calls,
+    port,
+    async waitForCalls(
+      signal: AbortSignal,
+      observed: (calls: readonly RpcCall[]) => boolean,
+    ) {
+      // A request may already have arrived while the test awaited readiness.
+      while (!observed(calls)) {
+        await once(requests, "call", { signal });
+      }
+      signal.throwIfAborted();
+    },
+  };
 }
 
 function expectRpcRequest(actual: RpcRequest, expected: RpcRequest) {
@@ -180,17 +224,19 @@ function lease(id: string, attempt: number) {
   };
 }
 
-describe("worker extraction startup", () => {
-  it.each([undefined, ""])(
+describe("worker extraction startup", { timeout: startupMs }, () => {
+  it.for([undefined, ""])(
     "keeps liveness available with a disabled company setting (%j)",
-    async (setting) => {
-      const upstream = await fakeRpc();
-      const port = await availablePort();
-      const worker = startWorker(port, upstream.port, {
+    async (setting, { signal }) => {
+      const upstream = await fakeRpc(signal);
+      const port = await availablePort(signal);
+      const worker = startWorker(port, upstream.port, signal, {
         WORKER_EXTRACTION_COMPANY_ID: setting,
       });
       await worker.ready();
-      const health = await fetch(`${worker.url}?companyId=${otherCompanyId}`);
+      const health = await fetch(`${worker.url}?companyId=${otherCompanyId}`, {
+        signal,
+      });
       const body: unknown = await health.json().catch(() => undefined);
       expect(
         isDeepStrictEqual(body, { status: "ok" }),
@@ -208,18 +254,20 @@ describe("worker extraction startup", () => {
             "Content-Type": "application/json",
           },
           body: "{}",
+          signal,
         });
         expect(holder.status).toBe(503);
         expect(holder.headers.get("Cache-Control")).toBe("no-store");
         await expect(holder.text()).resolves.toBe("");
       }
-      await delay(1_100);
+      // Keep the disabled-extraction check open for a full polling interval.
+      await delay(1_100, undefined, { signal });
       await worker.stop("SIGINT");
       expect(upstream.calls.length).toBe(0);
     },
   );
 
-  it.each([
+  it.for([
     [
       "malformed company",
       { WORKER_EXTRACTION_COMPANY_ID: "fictional-invalid" },
@@ -233,10 +281,10 @@ describe("worker extraction startup", () => {
     ["invalid encryption key", { APP_ENCRYPTION_KEY: "fictional-invalid" }],
   ] satisfies [string, NodeJS.ProcessEnv][])(
     "fails startup with %s and emits a fixed diagnostic",
-    async (description, env) => {
-      const upstream = await fakeRpc();
-      const port = await availablePort();
-      const worker = startWorker(port, upstream.port, env);
+    async ([description, env], { signal }) => {
+      const upstream = await fakeRpc(signal);
+      const port = await availablePort(signal);
+      const worker = startWorker(port, upstream.port, signal, env);
       await expect(worker.done).resolves.toEqual([1, null]);
       const stderr = description.endsWith("encryption key")
         ? "Extraction requires a valid APP_ENCRYPTION_KEY.\n"
@@ -246,12 +294,14 @@ describe("worker extraction startup", () => {
     },
   );
 
-  it("does not claim jobs or close the owner of an occupied listener", async () => {
-    const upstream = await fakeRpc();
+  it("does not claim jobs or close the owner of an occupied listener", async (context) => {
+    const { signal } = context;
+    const upstream = await fakeRpc(signal);
     const port = await listen(
       createServer((_request, response) => response.end("occupied")),
+      signal,
     );
-    const worker = startWorker(port, upstream.port);
+    const worker = startWorker(port, upstream.port, signal);
     await expect(worker.ready()).rejects.toThrow(
       "Worker exited before startup completed.",
     );
@@ -260,7 +310,7 @@ describe("worker extraction startup", () => {
       stdout: "",
       stderr: "Worker health server could not start.\n",
     });
-    const response = await fetch(worker.url);
+    const response = await fetch(worker.url, { signal });
     const body = await response.text().catch(() => undefined);
     expect(body === "occupied", "Unexpected occupied listener body.").toBe(
       true,
@@ -268,65 +318,75 @@ describe("worker extraction startup", () => {
     expect(upstream.calls.length).toBe(0);
   });
 
-  it("claims after binding, aborts an active source read and resumes on restart", async () => {
-    const status: number[] = [];
-    let nextLease = lease(companyId, 1);
-    const upstream = await fakeRpc((call) => {
-      if (call.request.path !== claim) return;
-      void fetch(`http://${host}:${port}/health`)
-        .then(async (response) => {
-          await response.text();
-          status.push(response.status);
-          call.response.writeHead(200, { "Content-Type": "application/json" });
-          call.response.end(JSON.stringify(nextLease));
-        })
-        .catch(() => call.response.destroy());
-    });
-    // Keep the upstream bound while selecting the worker's loopback port.
-    const port = await availablePort();
-    expect(port).not.toBe(upstream.port);
-    for (const attempt of [1, 2]) {
-      // The fixture grants a new lease after an interrupted attempt's expiry.
-      nextLease = lease(companyId, attempt);
-      const worker = startWorker(port, upstream.port, {
-        WORKER_EXTRACTION_COMPANY_ID: companyId.toUpperCase(),
+  it(
+    "claims after binding, aborts an active source read and resumes on restart",
+    { timeout: restartTimeout },
+    async ({ signal }) => {
+      const status: number[] = [];
+      let nextLease = lease(companyId, 1);
+      const upstream = await fakeRpc(signal, (call) => {
+        if (call.request.path !== claim) return;
+        void fetch(`http://${host}:${port}/health`, { signal })
+          .then(async (response) => {
+            await response.text();
+            status.push(response.status);
+            call.response.writeHead(200, {
+              "Content-Type": "application/json",
+            });
+            call.response.end(JSON.stringify(nextLease));
+          })
+          .catch(() => call.response.destroy());
       });
-      const start = (attempt - 1) * 2;
-      await worker.ready(() => expect(upstream.calls.length).toBe(start + 2));
-      const [claimCall, readCall] = upstream.calls.slice(start);
-      expectRpcRequest(claimCall.request, {
-        method: "POST",
-        path: claim,
-        args: { p_company_id: companyId },
-      });
-      expectRpcRequest(readCall.request, {
-        method: "POST",
-        path: read,
-        args: {
-          p_company_id: companyId,
-          p_document_id: documentId,
-          p_version_id: versionId,
-          p_attempt: attempt,
-        },
-      });
-      const readClosed = once(readCall.response, "close", {
-        signal: AbortSignal.timeout(3_000),
-      });
-      await Promise.all([worker.stop(), readClosed]);
-      worker.expectOutput({ stderr: "" });
-      expect(upstream.calls.length).toBe(start + 2);
-    }
-    expect(status).toEqual([200, 200]);
-  }, 12_000);
+      // Keep the upstream bound while selecting the worker's loopback port.
+      const port = await availablePort(signal);
+      expect(port).not.toBe(upstream.port);
+      for (const attempt of [1, 2]) {
+        // The fixture grants a new lease after an interrupted attempt's expiry.
+        nextLease = lease(companyId, attempt);
+        const worker = startWorker(port, upstream.port, signal, {
+          WORKER_EXTRACTION_COMPANY_ID: companyId.toUpperCase(),
+        });
+        const start = (attempt - 1) * 2;
+        await worker.ready();
+        await upstream.waitForCalls(
+          worker.running,
+          (calls) => calls.length >= start + 2,
+        );
+        const [claimCall, readCall] = upstream.calls.slice(start);
+        expectRpcRequest(claimCall.request, {
+          method: "POST",
+          path: claim,
+          args: { p_company_id: companyId },
+        });
+        expectRpcRequest(readCall.request, {
+          method: "POST",
+          path: read,
+          args: {
+            p_company_id: companyId,
+            p_document_id: documentId,
+            p_version_id: versionId,
+            p_attempt: attempt,
+          },
+        });
+        const readClosed = once(readCall.response, "close", { signal });
+        await Promise.all([worker.stop(), readClosed]);
+        worker.expectOutput({ stderr: "" });
+        expect(upstream.calls.length).toBe(start + 2);
+      }
+      expect(status).toEqual([200, 200]);
+    },
+  );
 
-  it("does not read or settle a lease returned for a different company", async () => {
-    const upstream = await fakeRpc(({ response }) => {
+  it("does not read or settle a lease returned for a different company", async (context) => {
+    const { signal } = context;
+    const upstream = await fakeRpc(signal, ({ response }) => {
       response.writeHead(200, { "Content-Type": "application/json" });
       response.end(JSON.stringify(lease(otherCompanyId, 1)));
     });
-    const port = await availablePort();
-    const worker = startWorker(port, upstream.port);
-    await vi.waitFor(() => expect(upstream.calls.length).toBe(2), 4_000);
+    const port = await availablePort(signal);
+    const worker = startWorker(port, upstream.port, signal);
+    await worker.ready();
+    await upstream.waitForCalls(worker.running, (calls) => calls.length >= 2);
     await worker.stop();
     expect(upstream.calls.length).toBe(2);
     for (const call of upstream.calls) {
@@ -359,44 +419,52 @@ function replyJson(response: ServerResponse, body: unknown) {
   response.end(JSON.stringify(body));
 }
 
-describe("private worker agent polling startup", () => {
-  it("keeps polling disabled with only a company configured", async () => {
-    const upstream = await fakeRpc();
-    const port = await availablePort();
-    const worker = startWorker(port, upstream.port, {
+describe("private worker agent polling startup", { timeout: startupMs }, () => {
+  it("keeps polling disabled with only a company configured", async (context) => {
+    const { signal } = context;
+    const upstream = await fakeRpc(signal);
+    const port = await availablePort(signal);
+    const worker = startWorker(port, upstream.port, signal, {
       ...pollingEnv(upstream.port),
       WORKER_AGENT_POLL_ENABLED: "0",
       WORKER_EXTRACTION_COMPANY_ID: undefined,
     });
     await worker.ready();
+    const health = await fetch(worker.url, { signal });
+    expect(health.status).toBe(200);
+    await health.text();
     await worker.stop();
     expect(upstream.calls).toHaveLength(0);
   });
 
-  it.each([
+  it.for([
     { WORKER_AGENT_POLL_ENABLED: "yes" },
     { WORKER_AGENT_POLL_COMPANY_ID: "invalid" },
     { WORKER_AGENT_COMPLIANCE_TIME_ZONE: "America/Invalid" },
     { WORKER_AGENT_COMPLIANCE_LEAD_DAYS: "366" },
     { AGENT_INVOCATION_COMMIT_ONLY_GATEWAY: undefined },
     { APP_ENCRYPTION_KEY: undefined },
-  ])("rejects invalid opt-in configuration before startup", async (env) => {
-    const upstream = await fakeRpc();
-    const port = await availablePort();
-    const worker = startWorker(port, upstream.port, {
-      ...pollingEnv(upstream.port),
-      WORKER_EXTRACTION_COMPANY_ID: undefined,
-      ...env,
-    });
-    await expect(worker.done).resolves.toEqual([1, null]);
-    worker.expectOutput({
-      stdout: "",
-      stderr: "Agent polling requires valid private worker configuration.\n",
-    });
-    expect(upstream.calls).toHaveLength(0);
-  });
+  ])(
+    "rejects invalid opt-in configuration before startup",
+    async (env, { signal }) => {
+      const upstream = await fakeRpc(signal);
+      const port = await availablePort(signal);
+      const worker = startWorker(port, upstream.port, signal, {
+        ...pollingEnv(upstream.port),
+        WORKER_EXTRACTION_COMPANY_ID: undefined,
+        ...env,
+      });
+      await expect(worker.done).resolves.toEqual([1, null]);
+      worker.expectOutput({
+        stdout: "",
+        stderr: "Agent polling requires valid private worker configuration.\n",
+      });
+      expect(upstream.calls).toHaveLength(0);
+    },
+  );
 
-  it("runs alongside extraction and verifies the exact claim", async () => {
+  it("runs alongside extraction and verifies the exact claim", async (context) => {
+    const { signal } = context;
     const receipt = {
       company_id: otherCompanyId,
       run_id: documentId,
@@ -410,7 +478,7 @@ describe("private worker agent polling startup", () => {
       decision_id: null,
     };
     let agentClaimed = false;
-    const upstream = await fakeRpc(({ request, response }) => {
+    const upstream = await fakeRpc(signal, ({ request, response }) => {
       if (request.path === claim) replyJson(response, null);
       if (request.path === agentClaim) {
         replyJson(response, agentClaimed ? null : receipt);
@@ -418,12 +486,18 @@ describe("private worker agent polling startup", () => {
       }
       if (request.path === agentVerify) replyJson(response, { verified: true });
     });
-    const port = await availablePort();
-    const worker = startWorker(port, upstream.port, pollingEnv(upstream.port));
-    await worker.ready(() =>
-      expect(
-        upstream.calls.some(({ request }) => request.path === agentVerify),
-      ).toBe(true),
+    const port = await availablePort(signal);
+    const worker = startWorker(
+      port,
+      upstream.port,
+      signal,
+      pollingEnv(upstream.port),
+    );
+    await worker.ready();
+    await upstream.waitForCalls(worker.running, (calls) =>
+      [claim, agentVerify].every((path) =>
+        calls.some(({ request }) => request.path === path),
+      ),
     );
     await worker.stop();
     const find = (path: string) =>
@@ -459,7 +533,8 @@ describe("private worker agent polling startup", () => {
     ).toBe(true);
   });
 
-  it("fails an interactive queue job under its verified lease", async () => {
+  it("fails an interactive queue job under its verified lease", async (context) => {
+    const { signal } = context;
     const receipt = {
       company_id: otherCompanyId,
       run_id: documentId,
@@ -471,7 +546,7 @@ describe("private worker agent polling startup", () => {
       decision_id: null,
     };
     let agentClaimed = false;
-    const upstream = await fakeRpc(({ request, response }) => {
+    const upstream = await fakeRpc(signal, ({ request, response }) => {
       if (request.path === agentClaim) {
         replyJson(response, agentClaimed ? null : receipt);
         agentClaimed = true;
@@ -488,16 +563,24 @@ describe("private worker agent polling startup", () => {
         });
       }
     });
-    const port = await availablePort();
-    const worker = startWorker(port, upstream.port, {
+    const port = await availablePort(signal);
+    const worker = startWorker(port, upstream.port, signal, {
       ...pollingEnv(upstream.port),
       WORKER_EXTRACTION_COMPANY_ID: undefined,
     });
-    await worker.ready(() =>
-      expect(
-        upstream.calls.some(({ request }) => request.path === agentFinish),
-      ).toBe(true),
-    );
+    await worker.ready();
+    // The next claim shows the worker has completed the settlement attempt.
+    await upstream.waitForCalls(worker.running, (calls) => {
+      const finished = calls.findIndex(
+        ({ request }) => request.path === agentFinish,
+      );
+      return (
+        finished >= 0 &&
+        calls
+          .slice(finished + 1)
+          .some(({ request }) => request.path === agentClaim)
+      );
+    });
     await worker.stop();
     const relevant = upstream.calls.filter(({ request }) =>
       [agentVerify, agentFinish].includes(request.path ?? ""),
