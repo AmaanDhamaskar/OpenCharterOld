@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T217-signing-poppler-draw-grant |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T94, T114, T127, T128, T186, T187, T200, T209, T210 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate whole-set approval and rechecking from the T211 pixel and clip controls.
+
+- in_progress — Bind a single synthetic grant to the actual complete T186 result. Check agreement before drawing in both native profiles.
