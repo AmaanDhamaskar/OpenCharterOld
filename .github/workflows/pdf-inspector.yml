@@ -137,3 +137,34 @@ jobs:
         run: |
           exec env -i PATH=/usr/bin:/bin "$CPYTHON" -IBS scripts/signing/pdf_poppler_native_qualification.py \
             --work-parent "$RUNNER_TEMP" --expected-architecture "$ARCHITECTURE"
+
+  poppler-source:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            architecture: x86_64
+          - runner: ubuntu-24.04-arm
+            architecture: aarch64
+    name: Poppler source (${{ matrix.architecture }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 27
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
+        with:
+          python-version: '3.14.11'
+          update-environment: false
+      - name: Qualify the verified, repeatable offline Poppler source build
+        timeout-minutes: 25
+        env:
+          CPYTHON: ${{ steps.python.outputs.python-path }}
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          env -i PATH=/usr/bin:/bin "$CPYTHON" -IBS scripts/signing/pdf_poppler_native_flags_tests.py
+          exec env -i PATH=/usr/bin:/bin "$CPYTHON" -IBS scripts/signing/pdf_poppler_native_qualification.py \
+            --from-source --work-parent "$RUNNER_TEMP" --expected-architecture "$ARCHITECTURE"

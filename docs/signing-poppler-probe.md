@@ -1,9 +1,11 @@
 # Native Poppler probe
 
 [M4-T187](tasks/M4/M4-T187-poppler-native-probe.md) exercises the private interfaces
-proposed in [ADR 0073](decisions/0073-renderer-page-facts.md). It operates on an
-embedded synthetic PDF in the two native PDF Inspector jobs. Release staging
-remains denied and the probe has no application entry point.
+proposed in [ADR 0073](decisions/0073-renderer-page-facts.md). [M4-T201](tasks/M4/M4-T201-signing-poppler-build.md)
+runs the same embedded synthetic PDF against an offline rebuild of the pinned
+Debian source. The PDF Inspector workflow runs both profiles on native Linux
+x86-64 and arm64. Release staging remains denied and the probe has no
+application entry point.
 
 ## Reproduce
 
@@ -42,6 +44,82 @@ behavior are checked before reading the fixture. A separate control loads a
 byte-identical Poppler library from another directory and requires rejection
 before parsing. The sandbox removes its containers and imported image.
 [T138 sandbox](signing-inspector-release.md)
+
+## Reproduce the source build
+
+Run **Qualify the verified, repeatable offline Poppler source build** on the
+same native runners. The launcher takes the same scratch and architecture
+arguments with `--from-source`. The existing packaged jobs continue to run
+independently. The source job adds the trixie `deb-src` index alongside the T74
+binary indices. The T74 keyring and pinned `InRelease` records authenticate
+both. APT checks the signed indices' sizes and hashes before staging the exact
+packages and downloading the source. The offline step checks the T114 byte
+counts and SHA-256 pins of the three archives again, and verifies that a
+same-length change to the source descriptor is denied. It extracts with
+`dpkg-source` and checks the exact patch-series digest and the patched page,
+document and Splash output source identified by T114.
+[T114 signed source pins and evidence](signing-renderer-facts.md#pinned-debian-source)
+
+The compile stage runs as an unprivileged user in an offline build container.
+It uses a 1 GiB disposable build filesystem, four compiler jobs, per-process
+memory, file, process and descriptor limits, and an 18-minute deadline.
+The stage uses the signed snapshot's CMake, Ninja and GNU C++ 14.2.0.
+The two clean builds use the same absolute paths, C locale, UTC, snapshot
+epoch, Release optimization, native baseline ISA and explicit CMake options.
+The build targets only `pdftoppm` and the core it requires. It uses the
+verified archive's pre-generated lookup sources, disables C++, GLib and Qt
+wrappers, omits build rpaths and preserves the native core's packaged
+dependency profile. Source and CLI ELF bytes, compile commands and compiled
+C++ object digests must match between the clean builds on each architecture.
+[Poppler release build definitions](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/CMakeLists.txt)
+
+The auditor reads the actual verbose Ninja compile invocations and requires
+the matching object files, including the lexer, catalog, page planning, Gfx,
+Splash output device, Splash implementation and CLI. GCC must use
+`-fno-fast-math -fno-unsafe-math-optimizations -fno-associative-math
+-fno-finite-math-only -ffp-contract=off -frounding-math
+-fexcess-precision=standard`. x86-64 uses baseline SSE2 scalar arithmetic and
+arm64 the baseline Armv8-A floating-point instructions. The compile-time
+guard requires `__FLT_EVAL_METHOD__ == 0` and binary64 double limits. The
+probe retains its binary64 Splash and runtime rounding and subnormal checks.
+The auditor exercises missing commands, duplicate commands, absent flags
+and unsafe overrides as denial controls.
+[GCC 14.2 optimization options](https://gcc.gnu.org/onlinedocs/gcc-14.2.0/gcc/Optimize-Options.html)
+
+The probe compiles against the rebuilt private headers and generated
+configuration. ELF inspection checks the architecture, SONAME, exported
+binary64 matrix and bitmap symbols, and the native dependency profile. A loader or GCC unwind dependency may
+move between a direct and transitive edge. The complete resolved dependency
+set and paths must match the packaged probe's closure apart from the rebuilt
+core. The glibc loader must resolve the actual source-built library for both the
+rebuilt CLI and probe. The build compares the staged core bytes with that
+file. The launcher rechecks the exported core SHA-256 before importing the
+read-only offline runtime. The probe checks the loaded closure, loader and
+resolved bitmap constructor before it parses the fixture. A byte-identical
+library in a different directory must still be denied. The source job prints
+fixed control outcomes and build identity records including the core GNU build
+ID and the library, CLI, compile and package inventory digests.
+
+## Hosted comparison
+
+The native source jobs used Debian Poppler `25.03.0-5+deb13u4` with GNU C++
+`14.2.0`. Each verified a clean rebuild and reached the same six fixed
+geometry, bitmap and denial outcomes as the packaged T187 controls. x86-64
+preserved the packaged direct core links. On arm64 the packaged core lists
+`ld-linux-aarch64.so.1` directly, and the rebuilt core lists `libgcc_s.so.1`
+directly. Both resolve the same native dependency set from the same paths
+apart from the measured Poppler core.
+
+| Native architecture | Rebuilt core GNU build ID | Rebuilt core SHA-256 |
+| --- | --- | --- |
+| x86-64 | `8536d76d239c8087dc0dec72b9390c9db4f12e50` | `9b7c4f382815c79155fff168b060e7b37608b2b1f77cb44d8bb87ab5c8222cb2` |
+| arm64 | `f85a17a9ae02ada83f826296e226bf6c3102f7dc` | `aba46bd6724c62033109ed51d0cbe66fdddc2c57ab57db4d388b92c36baaf07c` |
+
+The job records also identify the CLI, actual compiler commands, compiled
+objects and signed build and runtime inputs. Both builds remain synthetic
+qualification inputs and T82 release staging stays closed.
+[x86-64 source evidence](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52649795563/job/162931989706) ·
+[arm64 source evidence](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52649795563/job/162931989102)
 
 ## Observations
 
@@ -89,9 +167,9 @@ A deployable utility still needs an explicit failure path at initial and
 subsequent allocation, checked before either buffer is used, and a shared or
 retained Poppler plan consumed by the approved draw. A private source build with
 reviewed hooks may be required to enforce these checks without interposition.
-Qualification still needs the actual compiled Poppler floating-point flags,
-including contraction across the admitted arithmetic, a whole-set immutable
-handoff, a proven visible clip and fractional edge policy, complete resource
+The source qualification establishes the compiled floating-point profile.
+The release path still needs a whole-set immutable handoff, a proven visible
+clip and fractional edge policy, complete resource
 bounds, pinned fonts, and the evidence frame and release checks described in
 T114. The probe neither processes user files nor emits bitmaps or release
 artifacts. Existing T74 renderer, T76 render checks and T82 staging denial
@@ -125,3 +203,29 @@ source and build scripts. For Poppler this includes the exact Debian source
 archive and patches, and any utility patches and configuration. The T114
 signed source record identifies those inputs. No probe executable, package,
 image or build artifact is published by this qualification.
+
+
+The source rebuild adds build-time inputs from the same Debian snapshot.
+CMake is BSD-3-Clause, Ninja Apache-2.0, pkgconf ISC, Python PSF-2.0 with
+component notices, dpkg GPL-2.0-or-later, GNU Patch GPL-3.0-or-later, and the
+compiled Boost headers carry BSL-1.0. GNU GCC and binutils contain GPL-covered
+components at the pinned snapshot revisions and the applicable GCC runtime
+exception remains distinct from the compiler's own licence. Bash and GNU
+Coreutils carry GPL-3.0-or-later terms, and util-linux has per-component
+GPL, LGPL and permissive terms. Retain package copyright and per-file notices
+for the exact build inputs, including generated or incorporated material.
+[Debian package sources](https://snapshot.debian.org/archive/debian/20261227T000000Z/) ·
+[Boost Software License](https://www.boost.org/LICENSE_1_0.txt)
+
+The utility retains the packaged core's codec, Fontconfig, FreeType, Little
+CMS, curl/GnuTLS, GpgME and NSS/NSPR SONAME profile. Preserve the package
+notices for those components and their loaded closure. This includes
+compression and image library grants, font and Unicode text processing
+notices, and the MIT, ISC, BSD, GPL, LGPL and MPL file-level terms in the
+supporting TLS, authentication and system libraries. The build retains a
+digest of the actual installed build inputs and ELF inventory per architecture.
+Before distribution, retain the full component-specific licence texts and
+corresponding source for the selected runtime and build inputs as applicable.
+Keep GPLv3 conveyance, LGPL replacement and installation rights, and MPL
+secondary licence eligibility in the release review.
+[T114 per-component evidence](signing-renderer-facts.md#licences-and-distribution)

@@ -1,6 +1,7 @@
 """Qualify the signed T74 Poppler build on fixed PDFs in the T138 sandbox."""
 
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -66,7 +67,7 @@ def require(condition, message):
         raise QualificationFailure(message)
 
 
-def build(work, architecture):
+def build(work, architecture, *, from_source=False):
     require_bounded_curl(work)
     context = work / "context"
     context.mkdir()
@@ -87,7 +88,26 @@ def build(work, architecture):
         f"{package}={VERSION}" for package in ("libpoppler147", "libpoppler-dev", "libpoppler-private-dev")
     )
     system = system.replace(runtime_pin, f"{runtime_pin}{development} g++ binutils ")
-    (context / "Dockerfile").write_text(system + """
+    if from_source:
+        system = source_system(system)
+        stages = """
+FROM system AS build
+COPY --chmod=0444 pdf_poppler_native_probe.cc pdf_poppler_native_build.sh /qualification/
+COPY --chmod=0444 pdf_poppler_native_source.sh pdf_poppler_native_flags.py /qualification/
+RUN --network=none install -d -o 65532 -g 65532 /out
+USER 65532:65532
+RUN --network=none --mount=type=tmpfs,target=/tmp,size=1073741824 \\
+    /usr/bin/prlimit --as=1610612736 --fsize=134217728 --nofile=256 --nproc=128 --core=0 -- \\
+    /usr/bin/timeout --kill-after=10s 18m /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C TZ=UTC \\
+    HOME=/nonexistent TMPDIR=/tmp /bin/bash /qualification/pdf_poppler_native_source.sh
+
+FROM scratch
+COPY --from=build --chown=0:0 /out/ /
+"""
+        for name in ("pdf_poppler_native_source.sh", "pdf_poppler_native_flags.py"):
+            shutil.copyfile(SOURCE / name, context / name)
+    else:
+        stages = """
 FROM system AS build
 COPY pdf_poppler_native_probe.cc /probe.cc
 COPY pdf_poppler_native_build.sh /build.sh
@@ -95,7 +115,8 @@ RUN --network=none /bin/bash /build.sh
 
 FROM scratch
 COPY --from=build /out/ /
-""", encoding="ascii")
+"""
+    (context / "Dockerfile").write_text(system + stages, encoding="ascii")
     for name in ("pdf_poppler_native_probe.cc", "pdf_poppler_native_build.sh"):
         shutil.copyfile(SOURCE / name, context / name)
     exported = work / "exported"
@@ -107,7 +128,7 @@ COPY --from=build /out/ /
                 client_command([DOCKER, "buildx", "build", "--progress=plain", "--network=default",
                                 "--no-cache", "--output", f"type=local,dest={exported}", context], 128 * MIB),
                 cwd=work, env=client_environment(work), stdin=subprocess.DEVNULL, stdout=diagnostics,
-                stderr=subprocess.STDOUT, start_new_session=True, timeout=280, check=False,
+                stderr=subprocess.STDOUT, start_new_session=True, timeout=1350 if from_source else 280, check=False,
             )
         except subprocess.SubprocessError as error:
             raise QualificationFailure("Pinned Poppler build client failed or timed out.") from error
@@ -115,13 +136,20 @@ COPY --from=build /out/ /
             diagnostics.seek(0)
             raw = diagnostics.read(2 * 1024 * 1024)
             phases = re.findall(
-                rb"(?m)^#[0-9]+ [0-9.]+ Poppler build phase failed \((packages|elf|symbols|compile|loader|closure|inventory)\)\.$",
+                rb"(?m)^#[0-9]+ [0-9.]+ Poppler (?:source )?build phase failed "
+                rb"\((packages|elf|symbols|compile|loader|closure|dependencies|inventory|source verification|"
+                rb"extraction|configuration|flags|repeatability|probe headers|core compilation|"
+                rb"compiler input missing|compiler flags rejected|binary64 compiler guard|"
+                rb"compiler resource limit|native linker rejected|missing build prerequisite|"
+                rb"compiler process rejected|missing CLI build target|compiler rejected source)\)\.$",
                 raw,
             )
             if phases:
-                phase = phases[-1].decode("ascii")
+                phase = phases[0].decode("ascii")
             elif re.search(rb"(?mi)(?:^#\d+ |^ERROR: ).*(file too large|size limit)", raw):
                 phase = "export size"
+            elif re.search(rb"(?mi)(?:^#\d+ |^ERROR: ).*(dockerfile parse error|unexpected key|unknown flag)", raw):
+                phase = "build recipe syntax"
             elif re.search(rb"(?mi)(?:^#\d+ |^ERROR: ).*(lchown|failed to chown)", raw):
                 phase = "export ownership"
             elif re.search(rb"(?m)^#\d+ [0-9.]+ (?:E:|W:) .*snapshot\.debian\.org", raw):
@@ -129,14 +157,91 @@ COPY --from=build /out/ /
             else:
                 phase = "snapshot or export"
             source = re.search(rb"(?m)^#[0-9]+ [0-9.]+ Poppler compiler rejected source line ([0-9]{1,3})\.$", raw)
+            native = re.search(
+                rb"(?m)^#[0-9]+ [0-9.]+ Poppler compiler rejected public source "
+                rb"([A-Za-z_0-9]{1,40}\.(?:c|cc|h)) line ([0-9]{1,5})\.$", raw,
+            )
             detail = f" Compiler source line {int(source[1])}." if source else ""
+            if native:
+                detail = f" Public source {native[1].decode('ascii')} line {int(native[2])}."
+            prerequisite = re.search(
+                rb"(?m)^#[0-9]+ [0-9.]+ Poppler build prerequisite missing: ([A-Za-z0-9_.+-]{1,59})\.$", raw,
+            )
+            if prerequisite:
+                detail += f" Missing build prerequisite {prerequisite[1].decode('ascii')}."
+            started = re.search(rb"(?m)^#[0-9]+ [0-9.]+ Poppler source build commands started: ([0-9]{1,4})\.$", raw)
+            if started:
+                detail += f" Build commands started {int(started[1])}."
+            audit = re.search(
+                rb"(?m)^#[0-9]+ [0-9.]+ Poppler compiler evidence rejected "
+                rb"\((compiler|native target|required floating-point flags|code generation flags|"
+                rb"optimization level|delegated flags|floating-point guard|compile command|"
+                rb"compiler input or output path|compiler output|Splash sources|duplicate commands|"
+                rb"required commands|malformed transcript)\)\.$", raw,
+            )
+            if audit:
+                detail += f" Compiler evidence rejected ({audit[1].decode('ascii')})."
             raise QualificationFailure(f"Pinned Poppler build failed ({phase}).{detail}")
-    require(set(p.name for p in exported.iterdir()) == {"runtime", "closure", "probe", "identity"},
-            "Poppler build export was unexpected.")
+    expected = {"runtime", "closure", "probe", "identity"}
+    if from_source:
+        expected.add("source-identity")
+    require(set(p.name for p in exported.iterdir()) == expected, "Poppler build export was unexpected.")
     return exported
 
 
-def identities(exported, architecture):
+def source_system(system):
+    # APT authenticates source indices and archives against the same Release
+    # as the binary packages. The offline stage also checks the T114 byte pins.
+    update = "    apt-get -o Acquire::Retries=2"
+    cleanup = "    rm -rf /var/lib/apt/lists/*;"
+    runtime_pin = f"poppler-utils={VERSION} "
+    require(system.count(update) == 1 and system.count(cleanup) == 1
+            and system.count(runtime_pin) == 1, "Poppler source snapshot recipe changed.")
+    system = system.replace(update, """    sed -n 's/^deb \\(.*archive\\/debian\\/.* trixie main\\)$/deb-src \\1/p' \\
+      /etc/apt/sources.list > /etc/apt/sources.list.d/poppler-source.list; \\
+""" + update)
+    packages = (
+        "cmake ninja-build pkgconf python3 dpkg-dev patch "
+        "libboost-dev libfontconfig-dev libfreetype-dev zlib1g-dev libjpeg62-turbo-dev "
+        "libcurl4-gnutls-dev libgpgmepp-dev libgpgme-dev libnss3-dev libopenjp2-7-dev "
+        "liblcms2-dev libpng-dev libtiff-dev"
+    )
+    system = system.replace(runtime_pin, f"{runtime_pin}{packages} ")
+    return system.replace(cleanup, f"""    mkdir -p /archives; \\
+    cd /archives; \\
+    apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 \\
+      --download-only --only-source source poppler={VERSION}; \\
+{cleanup}""")
+
+
+def source_identity(exported, architecture):
+    with (exported / "source-identity").open("rb") as report:
+        raw = report.read(2049)
+    pin = re.escape(f"Poppler source {VERSION} {TARGET[architecture]}; GNU C++ 14.2.0.".encode("ascii"))
+    fields = (
+        b"source-library", b"source-pdftoppm", b"fp-commands", b"fp-objects",
+        b"build-and-runtime-inputs",
+    )
+    loader = b"ld-linux-x86-64.so.2" if architecture == "x86_64" else b"ld-linux-aarch64.so.1"
+    edge = rb" (?:equal|source-direct|packaged-direct)\n"
+    pattern = (
+        pin + rb"\nGNU build ID [0-9a-f]{40}\.\n"
+        + re.escape(loader) + edge + rb"libgcc_s\.so\.1" + edge
+        + b"".join(rb"[0-9a-f]{64}  " + field + rb"\n" for field in fields)
+    )
+    require(re.fullmatch(pattern, raw), "Poppler source build identity was invalid.")
+    library = exported / "runtime/libpoppler.so.147"
+    require(library.is_file() and not library.is_symlink() and 0 < library.stat().st_size < 128 * MIB,
+            "Poppler source library export was invalid.")
+    with library.open("rb") as stream:
+        require(hashlib.file_digest(stream, "sha256").hexdigest().encode("ascii") == raw.splitlines()[4][:64],
+                "Poppler source library export digest disagreed.")
+    print(raw.decode("ascii"), end="")
+    print("Poppler signed source, Debian patches and strict binary64 compilation passed.")
+    print("Poppler clean rebuild produced identical core library and pdftoppm bytes.")
+
+
+def identities(exported, architecture, *, from_source=False):
     with (exported / "identity").open("rb") as report:
         raw = report.read(2049)
     target = TARGET[architecture]
@@ -149,8 +254,11 @@ def identities(exported, architecture):
         rb"[0-9a-f]{64}  -\n"
     )
     require(len(raw) <= 2048 and re.fullmatch(pattern, raw), "Poppler public build identity was invalid.")
+    if from_source:
+        source_identity(exported, architecture)
     lines = raw.decode("ascii").splitlines()
-    print(lines[0])
+    if not from_source:
+        print(lines[0])
     for line in lines[1:-1]:
         digest, file = line.split()
         print(f"{Path(file).name} SHA-256 {digest}.")
@@ -191,6 +299,7 @@ def exercise(work, exported):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--from-source", action="store_true", help="Qualify the signed T114 source build.")
     parser.add_argument("--work-parent", type=Path, required=True)
     parser.add_argument("--expected-architecture", choices=TARGET, required=True)
     args = parser.parse_args()
@@ -203,8 +312,8 @@ def main():
         os.umask(0o077)
         with tempfile.TemporaryDirectory(prefix="opencharter-poppler-", dir=parent) as directory:
             work = Path(directory)
-            exported = build(work, architecture)
-            identities(exported, architecture)
+            exported = build(work, architecture, from_source=args.from_source)
+            identities(exported, architecture, from_source=args.from_source)
             exercise(work, exported)
     except QualificationFailure as error:
         print(error, file=sys.stderr)
@@ -212,7 +321,8 @@ def main():
     except (OSError, ValueError, tarfile.TarError):
         print("Poppler qualification scratch could not be processed.", file=sys.stderr)
         return 1
-    print(f"Qualified the pinned offline Poppler probe on native Linux {architecture}.")
+    profile = "source " if args.from_source else ""
+    print(f"Qualified the pinned offline Poppler {profile}probe on native Linux {architecture}.")
     return 0
 
 
