@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T202-signing-mark-readback |
 | Base | milestone/M4 |
 | Depends on | T54, T85, T86, T130, T145, T150, T188, T193 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use a fresh T188 job and independent strict PDF reader to compare the serialized preview against the checked review and draft.
 
 - in_review — PR #594 at b93d5c7. Hosted run 52645490141 passed. Independent review assigned. Check the independent reader, exact original background and single-use handoff to T203.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #594. The reader accepts extra comments after an object header and noncanonical T54 range widths.
