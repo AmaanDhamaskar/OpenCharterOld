@@ -3,7 +3,8 @@
 begin;
 create role oc_receipt_unrelated_worker nologin noinherit;
 grant usage on schema signing_receipt_recovery, opencharter_private, signing_receipt_fixture
-  to anon, authenticated, service_role, authenticator, oc_receipt_unrelated_worker;
+  to anon, authenticated, service_role, authenticator, oc_receipt_unrelated_worker,
+    oc_receipt_guest_sign, oc_receipt_guest_view;
 
 create function pg_temp.assert_recovery(p_ok boolean, p_message text)
 returns void language plpgsql as $assert$
@@ -38,6 +39,7 @@ declare
   other_company uuid;
   test_row jsonb;
   affected bigint;
+  phase text := 'setup';
 begin
   select company_id into strict own_company from signing_receipt_fixture.cases where label = 'recovery-signing';
   select company_id into strict other_company from signing_receipt_fixture.cases where label = 'recovery-viewer';
@@ -51,6 +53,7 @@ begin
   from signing_receipt_fixture.cases as f where f.label in ('recovery-signing', 'recovery-viewer');
 
   foreach relation_name in array relations loop
+    phase := 'owner';
     perform pg_temp.assert_recovery((select relrowsecurity and relforcerowsecurity
       from pg_class where oid = relation_name::regclass), 'forced RLS');
     perform pg_temp.assert_recovery((select count(distinct polcmd) = 4 from pg_policy
@@ -62,6 +65,7 @@ begin
       into test_row using other_company;
     perform pg_temp.assert_recovery(test_row is not null, 'owner sees a populated other-tenant row');
 
+    phase := 'direct ACL';
     foreach role_name in array denied_roles loop
       perform pg_temp.assert_recovery(not has_table_privilege(role_name, relation_name, table_rights)
         and not has_any_column_privilege(role_name, relation_name, column_rights), 'effective table and column denials');
@@ -81,6 +85,7 @@ begin
 
     -- service_role bypasses RLS, so it is exercised against effective ACLs
     -- only. These temporary grants separate all four policies from ACLs.
+    phase := 'policy isolation';
     execute format('grant select, insert, update, delete on %s to anon, authenticated, authenticator,
       oc_receipt_unrelated_worker, oc_receipt_guest_sign, oc_receipt_guest_view', relation_name);
     foreach role_name in array denied_roles loop
@@ -103,6 +108,7 @@ begin
     end loop;
   end loop;
 
+  phase := 'non-bypass owner';
   set local role oc_receipt_tables;
   perform pg_temp.assert_recovery(
     not exists (select 1 from signing_receipt_recovery.workload)
@@ -110,6 +116,7 @@ begin
     'forced RLS applies to the non-bypass table owner');
   reset role;
 
+  phase := 'reader and history metadata';
   perform pg_temp.assert_recovery(not has_table_privilege('oc_receipt_reader', relations[3], table_rights)
     and not has_any_column_privilege('oc_receipt_reader', relations[3], 'INSERT, UPDATE, REFERENCES')
     and (select count(*) = 11 from pg_attribute as a where a.attrelid = relations[3]::regclass
@@ -137,6 +144,8 @@ begin
     where r.rolname in ('oc_receipt_tables', 'oc_receipt_context', 'oc_receipt_lock', 'oc_receipt_reader')
       and not (r.rolcanlogin or r.rolsuper or r.rolbypassrls or r.rolinherit)),
     'internal roles have no bypass, login or membership');
+exception when insufficient_privilege then
+  raise exception 'Receipt fixture access failed at %', phase using errcode = '42501';
 end;
 $acl$;
 rollback;

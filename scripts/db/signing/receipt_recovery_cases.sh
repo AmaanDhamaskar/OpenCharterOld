@@ -188,7 +188,8 @@ sql receipt_lifecycle -v "sign_frame=$sign_frame" -v "view_frame=$view_frame" -v
   fail 'The isolated receipt lifecycle or context qualification failed.'
 }
 sql receipt_acl -f - <supabase/tests/isolated/signing_receipt_recovery_acl.sql >"$work/receipt-acl.out" 2>&1 || {
-  sed -nE 's/^psql:.*:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Receipt ACL input line \1 SQLSTATE \2/p' \
+  sed -nE 's/^psql:.*:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Receipt ACL input line \1 SQLSTATE \2/p;
+    s/^psql:.*:[0-9]+: ERROR:  [0-9A-Z]{5}: (Receipt fixture (access failed at [A-Za-z -]+|assertion failed: [A-Za-z ,_-]+))$/\1/p' \
     "$work/receipt-acl.out" >&2
   fail 'The isolated receipt recovery effective ACL or RLS qualification failed.'
 }
