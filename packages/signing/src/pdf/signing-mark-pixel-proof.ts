@@ -92,6 +92,7 @@ function matchesSurface(
   return matchesRecord(observed, {
     ...request.settings,
     ...surface,
+    job: request.job,
     runtime: request.runtime,
     mode: request.mode,
     documentSlot: request.documentSlot,
@@ -207,7 +208,8 @@ export function matchesSigningMarkPixels(
 
 async function digest(bytes: PixelBytes) {
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const hex = Array.from(hash, (byte) => byte.toString(16).padStart(2, "0"));
+  return hex.join("");
 }
 
 export async function measureSigningMarkPixels(

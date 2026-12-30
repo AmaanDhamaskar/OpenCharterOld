@@ -185,6 +185,7 @@ function syntheticPair(request: SigningMarkRenderRequest) {
   });
   const describeSurface = (surface: SigningMarkRenderRequest["marked"]) => ({
     ...surface,
+    job: request.job,
     runtime: request.runtime,
     mode: request.mode,
     documentSlot: request.documentSlot,
@@ -231,10 +232,15 @@ function options(render: Options["render"], budget: unknown = pixelBudget) {
 }
 
 describe("private checked preview pixels", () => {
+  const firstSlotDimensions = [
+    [500, 602],
+    [801, 610],
+  ];
+  const secondSlotDimensions = [[40, 40]];
   it.each([
-    ["parallel", 1, [[500, 602], [801, 610]]],
-    ["serial", 1, [[500, 602], [801, 610]]],
-    ["parallel", 2, [[40, 40]]],
+    ["parallel", 1, firstSlotDimensions],
+    ["serial", 1, firstSlotDimensions],
+    ["parallel", 2, secondSlotDimensions],
   ] as const)(
     "checks every page and measures exact T92 digests for %s slot %i",
     async (routing, slot, dimensions) => {

@@ -70,10 +70,11 @@ class PixelCheckError extends Error {
 }
 
 const maxSlotMilliseconds = 20_000;
+const mebibyte = 1024 * 1024;
 const budgetSchema = z.strictObject({
   remainingSetPages: z.int().nonnegative().max(pdfProcessingLimits.pagesPerSet),
   remainingSetPixels: z.int().nonnegative().max(pdfGeometryPixelsPerSet),
-  remainingWorkingBytes: z.int().nonnegative().max(256 * 1024 * 1024),
+  remainingWorkingBytes: z.int().nonnegative().max(256 * mebibyte),
 });
 
 const checkedSlots = new WeakMap<
