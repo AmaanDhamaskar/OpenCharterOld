@@ -1387,8 +1387,7 @@ describe("private standard signing set", () => {
       const sizes = fixture.fresh.documents.map(({ pdf }) => pdf.size);
       const setBytes = sizes.reduce((sum, bytes) => sum + bytes, 0);
       const largestFrame = Math.max(...sizes) + reviewRenditionFrameOverhead;
-      const exact =
-        setBytes + 8 * largestFrame + PDF_FLATE_FIXED_WORKING_BYTES;
+      const exact = setBytes + 8 * largestFrame + PDF_FLATE_FIXED_WORKING_BYTES;
       const frame = vi.fn();
       try {
         const result = await stageStandardSigningSet(writer, {
