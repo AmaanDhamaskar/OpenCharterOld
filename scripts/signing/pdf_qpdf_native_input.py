@@ -22,6 +22,7 @@ SLOT = Struct(">HI32s")
 FIXTURE_SLOT = Struct(">II32s")
 MAGIC = b"OCNPIP1\0"
 INPUT, PROJECTION, CANCEL, RESULT, PULL = range(3, 8)
+SHORT_READ_ACK = b"\xff"
 WATCHED_SIGNALS = (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
 _interrupted = False
 
@@ -257,10 +258,11 @@ def launch_preflight(deadline, fault):
     )
 
 
-def native(deadline, fault):
+def native(deadline, fault, split):
     if fault == "native-exit":
         return 1
-    os.execve("/probe", ["/probe", "set-input", str(deadline)], {"LD_LIBRARY_PATH": "/runtime", "LC_ALL": "C"})
+    mode = "set-input-split" if split else "set-input"
+    os.execve("/probe", ["/probe", mode, str(deadline)], {"LD_LIBRARY_PATH": "/runtime", "LC_ALL": "C"})
 
 
 def wait_children(io, job, children):
@@ -290,7 +292,7 @@ def qualify(slots, wires, control):
     # Timeout cases start with the same deadline in all processes. In all
     # cases the parent's own cancellation and cleanup survive child blockage.
     deadline = monotonic_ns() + (SECOND if control.block else 5 * SECOND)
-    io = PipeIO(deadline, quantum=7 if control.split else 4096)
+    io = PipeIO(deadline)
     job = JobProcesses()
     result = b""
     credits = 0
@@ -315,7 +317,7 @@ def qualify(slots, wires, control):
         native_pid = job.start(
             [(frame_in, INPUT), (projection_in, PROJECTION), (cancel_in, CANCEL),
              (result_out, RESULT), (pull_out, PULL)],
-            lambda: native(deadline, control.fault),
+            lambda: native(deadline, control.fault, control.split),
         )
         job.close(frame_in, flight_in, projection_in, projection_out, cancel_in, result_out, pull_out)
 
@@ -325,17 +327,24 @@ def qualify(slots, wires, control):
         for ordinal, wire in enumerate(wires):
             require(io.exact(pull_in, 1) == bytes([ordinal]))
             credits += 1
-            partial = ordinal == len(wires) - 1 and (control.cancel or control.block == "input")
-            io.write(frame_out, wire[:11] if partial else wire)
+            if control.split and ordinal == 0:
+                # Withhold the rest of the header until the native read reports a short count.
+                io.write(frame_out, wire[:11])
+                require(io.exact(pull_in, 1) == SHORT_READ_ACK)
+                io.write(frame_out, wire[11:])
+            else:
+                partial = ordinal == len(wires) - 1 and (control.cancel or control.block == "input")
+                io.write(frame_out, wire[:11] if partial else wire)
             io.write(flight_out, wire[:11] if partial else wire)
 
-        if control.cancel:
-            job.close(cancel_out)
         if control.fault == "extra-frame":
             io.write(frame_out, b"\x01")
         if control.fault == "extra-preflight":
             io.write(flight_out, b"\x01")
-        if control.block != "input":
+        if control.cancel:
+            # Keep both frame writers open until the empty result and child exits are checked.
+            job.close(cancel_out)
+        elif control.block != "input":
             job.close(flight_out)
             if control.block != "trailing":
                 job.close(frame_out)

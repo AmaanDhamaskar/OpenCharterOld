@@ -836,9 +836,11 @@ the next slot and advances every T200 balance. It reads the two inputs
 through physical EOF after the last slot. Preflight checks its own physical
 EOF before sending the last projection.
 
-Only the parent holds the write end of the cancellation pipe on descriptor
-5. Closing it wakes both children. The parent chooses an absolute
-`CLOCK_MONOTONIC` deadline for both children and its own supervision.
+Descriptor 5 in each child is the read end of the cancellation pipe.
+The parent alone holds its write end. Closing it wakes both children.
+The parent chooses one absolute `CLOCK_MONOTONIC` deadline for both
+children and its own supervision. The native pipe transport and T200
+use the same deadline directly through the Linux libstdc++ steady clock.
 Nonblocking transfers check it at bounded read and write intervals. They
 also check cancellation, including when waiting for input, EOF or output
 space. The parent closes its endpoints and reaps both children. It holds
@@ -857,10 +859,16 @@ The Linux supervisor and controls are AGPL-3.0-or-later. The sandbox uses the
 existing pinned CPython under its included licence, qpdf under Apache-2.0
 and zlib under its existing terms. No runtime setting or dependency is added.
 
-Both native lanes run the real two-slot fixture and controls for fragmented
-transfer, short and excessive inputs, wrong slots and jobs, early and late
-child exits, blocked input, output backpressure, a closed result pipe,
-pending EOF and cancellation. T75 continues to run independently. This
+Both native lanes run the real two-slot fixture. In the fragmentation
+control, the parent sends the first 11 bytes of the first T94 header and
+waits for the native reader to acknowledge a short read on descriptor 7
+before sending the rest. The test then requires the whole ordered set to
+pass. The cancellation control closes the cancellation writer while both
+frame writers remain open and requires both children to exit before the
+deadline with an empty result pipe. The other controls cover short and
+excessive inputs, wrong slots and jobs, early and late child exits, blocked
+input, output backpressure, a closed result pipe and pending EOF. T75
+continues to run independently. This
 qualification authenticates the endpoints only through trusted creation and
 exclusive descriptor ownership in the synthetic sandbox. Deployment would
 still need a trusted source-version descriptor and job identity, a reviewed
