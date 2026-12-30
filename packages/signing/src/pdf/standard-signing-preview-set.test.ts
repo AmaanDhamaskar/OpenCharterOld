@@ -32,6 +32,8 @@ import { stageStandardSigningSet } from "./standard-signing-set.ts";
 type Options = Parameters<typeof stageStandardSigningPreviewSet>[1];
 type Request = Parameters<Options["authorizeRelease"]>[0];
 type AuthorizedRelease = Parameters<Options["loadRelease"]>[0];
+type Shutdown = Parameters<Options["shutdownResource"]>[0];
+type ResourceJob = Shutdown["job"];
 const unavailable = { success: false, code: "processing_unavailable" };
 let nextReceiptId = 600;
 
@@ -161,6 +163,7 @@ async function setup({ partial = false, blank = false } = {}) {
     loadRelease,
     clearance,
     render,
+    shutdownResource: async () => undefined,
     budget,
     remainingClearanceBytes: 4 * pdfProcessingLimits.bytesPerSet,
     remainingRenderPages: 18,
@@ -525,34 +528,166 @@ describe("complete standard signing previews", () => {
     expect(run.loadRelease).not.toHaveBeenCalled();
   });
 
-  it("keeps the process reserved until an outstanding byte load settles", async () => {
-    const run = await setup();
-    const next = await setup({ partial: true });
-    const waiting = deferred<void>();
-    const entered = deferred<void>();
-    run.loadRelease.mockImplementationOnce(async ({ slot }) => {
-      entered.resolve(undefined);
-      await waiting.promise;
-      return run.bytes(slot.documentSlot);
-    });
+  it.each(["release", "clearance", "pixels"] as const)(
+    "admits a new set after confirmed cleanup of a stalled %s",
+    async (kind) => {
+      const run = await setup({ partial: true });
+      const next = await setup({ partial: true });
+      const sealing = await standardSetFixture();
+      const waiting = deferred<void>();
+      const entered = deferred<ResourceJob>();
+      const stopping = deferred<Shutdown>();
+      const confirm = deferred<void>();
+      const latePixels: Uint8Array[] = [];
+      let active: ResourceJob | undefined;
 
-    const staging = stageStandardSigningPreviewSet(writer, run.options);
-    await entered.promise;
-    run.owner.revoke();
-    expect(await staging).toEqual(unavailable);
-    try {
-      const busy = await stageStandardSigningPreviewSet(writer, next.options);
-      expect(busy).toEqual(unavailable);
-      expect(next.authorizeRelease).not.toHaveBeenCalled();
-    } finally {
-      waiting.resolve(undefined);
-    }
-    await setImmediate();
-    const later = await stageStandardSigningPreviewSet(writer, next.options);
-    expect(later.success).toBe(true);
-    next.owner.revoke();
-    expect(run.clearance).not.toHaveBeenCalled();
-  });
+      async function stall(job: ResourceJob) {
+        active = job;
+        entered.resolve(job);
+        await waiting.promise;
+      }
+
+      const staging = stageStandardSigningPreviewSet(writer, {
+        ...run.options,
+        async loadRelease(receipt, job) {
+          const bytes = await run.loadRelease(receipt);
+          if (kind === "release") await stall(job);
+          return bytes;
+        },
+        async clearance(request, _signal, _runtime, job) {
+          const observation = await run.clearance(request);
+          if (kind === "clearance") {
+            latePixels.push(observation.rgba);
+            await stall(job);
+          }
+          return observation;
+        },
+        async render(request, _signal, job) {
+          const observation = await run.render(request);
+          if (kind === "pixels") {
+            latePixels.push(
+              new Uint8Array(observation.backgroundRgba),
+              new Uint8Array(observation.markedRgba),
+            );
+            await stall(job);
+          }
+          return observation;
+        },
+        async shutdownResource(request) {
+          stopping.resolve(request);
+          await confirm.promise;
+          expect(request.job).toBe(active);
+          active = undefined;
+          return { request, released: true };
+        },
+      });
+      try {
+        const job = await entered.promise;
+        expect(job.kind).toBe(kind);
+        run.owner.revoke();
+        expect(await staging).toEqual(unavailable);
+        const shutdown = await stopping.promise;
+        expect(shutdown.job).toBe(job);
+        expect(job.signal.aborted).toBe(true);
+        expect(
+          await stageStandardSigningPreviewSet(writer, next.options),
+        ).toEqual(unavailable);
+        expect(await stageStandardSigningSet(writer, sealing.options)).toEqual(
+          unavailable,
+        );
+        expect(next.authorizeRelease).not.toHaveBeenCalled();
+        expect(active).toBe(job);
+
+        confirm.resolve(undefined);
+        await setImmediate();
+        const later = await stageStandardSigningPreviewSet(writer, {
+          ...next.options,
+          async loadRelease(receipt) {
+            expect(active).toBeUndefined();
+            return next.loadRelease(receipt);
+          },
+        });
+        assert(later.success, later.success ? undefined : later.code);
+
+        waiting.resolve(undefined);
+        await setImmediate();
+        const loadCount = { release: 1, clearance: 2, pixels: 4 };
+        expect(run.loadRelease).toHaveBeenCalledTimes(loadCount[kind]);
+        expect(run.render).toHaveBeenCalledTimes(kind === "pixels" ? 1 : 0);
+        for (const bytes of latePixels) {
+          expect(bytes.every((byte) => byte === 0)).toBe(true);
+        }
+        expect(await stageStandardSigningSet(writer, sealing.options)).toEqual(
+          unavailable,
+        );
+      } finally {
+        run.owner.revoke();
+        confirm.resolve(undefined);
+        waiting.resolve(undefined);
+        next.owner.revoke();
+        sealing.owner.revoke();
+      }
+    },
+  );
+
+  it.each(["denied", "wrong job", "late"] as const)(
+    "keeps the process reserved after a %s shutdown response until the byte load drains",
+    async (response) => {
+      const run = await setup({ partial: true });
+      const next = await setup({ partial: true });
+      const waiting = deferred<void>();
+      const entered = deferred<void>();
+      const stopped = deferred<void>();
+      const confirm = deferred<void>();
+      const staging = stageStandardSigningPreviewSet(writer, {
+        ...run.options,
+        async loadRelease(receipt) {
+          entered.resolve(undefined);
+          await waiting.promise;
+          return run.loadRelease(receipt);
+        },
+        async shutdownResource(request) {
+          if (response === "late") {
+            request.signal.addEventListener(
+              "abort",
+              () => stopped.resolve(undefined),
+              { once: true },
+            );
+            await confirm.promise;
+          } else {
+            stopped.resolve(undefined);
+          }
+          return {
+            request:
+              response === "wrong job"
+                ? { ...request, job: { ...request.job } }
+                : request,
+            released: response !== "denied",
+          };
+        },
+      });
+      try {
+        await entered.promise;
+        run.owner.revoke();
+        expect(await staging).toEqual(unavailable);
+        await stopped.promise;
+        confirm.resolve(undefined);
+        await setImmediate();
+        const busy = await stageStandardSigningPreviewSet(writer, next.options);
+        expect(busy).toEqual(unavailable);
+        expect(next.authorizeRelease).not.toHaveBeenCalled();
+      } finally {
+        run.owner.revoke();
+        confirm.resolve(undefined);
+        waiting.resolve(undefined);
+      }
+      await setImmediate();
+      const later = await stageStandardSigningPreviewSet(writer, next.options);
+      expect(later.success).toBe(true);
+      next.owner.revoke();
+      expect(run.clearance).not.toHaveBeenCalled();
+    },
+  );
 
   it("retires stalled handoff callbacks and disables their byte reader", async () => {
     const run = await setup({ partial: true });

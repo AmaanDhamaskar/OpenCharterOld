@@ -508,11 +508,18 @@ ceiling that includes the caller's reserved allocations.
 Only a complete set becomes available through a one-use private lease
 carrying page facts and revocable byte readers. Retirement drops staged
 Blobs, clears and detaches owned transfer buffers, and ends caller waits
-even if metadata authorization or the display consumer stalls. The
-reservation stays held while any started byte load, PDF check, render or
-Blob read still owns resource work. Loaders and renderers observe their
-abort signal, settle on cancellation or deadline, and clear owned inputs
-and surfaces. Qualify these bounds in the service before activation.
+even if metadata authorization or the display consumer stalls. Each byte
+load, clearance render and pixel comparison render receives a unique
+resource job. On abort the trusted service supervisor has one second to
+stop that job, clear its inputs and surfaces, and confirm that it has
+released its runtime resources. Confirmation must affirm release and bind
+to the exact shutdown request within its monotonic deadline. After
+confirmation the private phase unwinds even if the adapter never settles.
+Late adapter results cannot reopen artifacts or publish observations.
+Without timely confirmation, normal drain is required before another
+preview or T223 finalization can enter. In-process PDF checks and Blob
+reads also drain before reuse. Qualify these bounds in the service before
+activation.
 The service must also verify current authority and commit status in its real
 release path, enforce single use across processes, couple edits and revocation
 to the private owner, and qualify independent Poppler observations on the

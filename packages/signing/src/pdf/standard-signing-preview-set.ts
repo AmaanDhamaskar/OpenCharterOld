@@ -3,7 +3,7 @@
 import { setImmediate } from "node:timers/promises";
 import { z } from "zod";
 import { isRecord, readData } from "../review-commitment-projections.ts";
-import { recordData } from "../sealed/browser-data.ts";
+import { boundedBytes, recordData } from "../sealed/browser-data.ts";
 import { readPdfFieldSetForReview } from "./field-coordinates.ts";
 import {
   createPdfDrawingCancellation,
@@ -85,6 +85,17 @@ type AuthorizedRelease = Readonly<{
   slot: Slot;
   expiresAt: number;
 }>;
+type ResourceJob = Readonly<{
+  kind: "release" | "clearance" | "pixels";
+  signal: AbortSignal;
+  deadline: number;
+}>;
+type ShutdownRequest = Readonly<{
+  job: ResourceJob;
+  signal: AbortSignal;
+  deadline: number;
+}>;
+type StartResource = (job: ResourceJob) => Promise<unknown>;
 type Live = Readonly<{
   authority: PreviewAuthority;
   runtime: object;
@@ -98,11 +109,23 @@ type Options = Live &
     // The authority adapter verifies and atomically spends the committed
     // release. It handles metadata only and is independent of the byte loader.
     authorizeRelease: (request: ReleaseRequest) => Promise<unknown>;
-    loadRelease: (receipt: AuthorizedRelease) => Promise<unknown>;
-    clearance: (
-      ...args: [...Parameters<RenderUnmarkedSigningPage>, runtime: object]
+    loadRelease: (
+      receipt: AuthorizedRelease,
+      job: ResourceJob,
     ) => Promise<unknown>;
-    render: PixelOptions["render"];
+    clearance: (
+      ...args: [
+        ...Parameters<RenderUnmarkedSigningPage>,
+        runtime: object,
+        job: ResourceJob,
+      ]
+    ) => Promise<unknown>;
+    render: (
+      ...args: [...Parameters<PixelOptions["render"]>, job: ResourceJob]
+    ) => Promise<unknown>;
+    // The qualified service supervisor independently stops this exact job,
+    // then confirms release of its inputs, surfaces and runtime resources.
+    shutdownResource: (request: ShutdownRequest) => Promise<unknown>;
     budget: unknown;
     remainingClearanceBytes: number;
     remainingRenderPages: number;
@@ -130,6 +153,11 @@ type Consume = (
   }>,
 ) => void | Promise<void>;
 
+const resourceShutdownMilliseconds = 1_000;
+const readBufferLength = Object.getOwnPropertyDescriptor(
+  ArrayBuffer.prototype,
+  "byteLength",
+)?.get;
 const maximumClearancePasses = 2 * pdfProcessingLimits.documents;
 const remainingWork = z.strictObject({
   bytes: z
@@ -193,6 +221,92 @@ function waitForRetirement<T>(work: Promise<T>, signal: AbortSignal) {
   });
 }
 
+function clearLateObservation(kind: ResourceJob["kind"], value: unknown) {
+  if (kind === "release" || !isRecord(value)) return;
+  const maximum = 4 * pdfProcessingLimits.renderPixels;
+  const keys =
+    kind === "clearance" ? ["rgba"] : ["backgroundRgba", "markedRgba"];
+  for (const key of keys) {
+    try {
+      const bytes = readData(value, key);
+      if (key === "rgba") {
+        const view = boundedBytes(bytes, 1, maximum);
+        if (
+          view.byteOffset === 0 &&
+          view.byteLength === view.buffer.byteLength
+        ) {
+          view.fill(0);
+        }
+      } else {
+        const length: unknown = readBufferLength?.call(bytes);
+        if (typeof length === "number" && length > 0 && length <= maximum) {
+          new Uint8Array(bytes as ArrayBuffer).fill(0);
+        }
+      }
+    } catch {
+      // Opaque, detached or malformed results cannot supply owned pixels.
+    }
+  }
+}
+
+async function runPreviewResource(
+  job: ResourceJob,
+  start: StartResource,
+  shutdown: Options["shutdownResource"],
+) {
+  if (job.signal.aborted) throw new PreviewError("processing_unavailable");
+  const stop = new AbortController();
+  let beginShutdown: (() => void) | undefined;
+  let released = false;
+  const retired = new Promise<never>((_, reject) => {
+    beginShutdown = () => {
+      const request = Object.freeze({
+        job,
+        signal: stop.signal,
+        deadline: performance.now() + resourceShutdownMilliseconds,
+      });
+      const timer = setTimeout(
+        () => stop.abort(),
+        resourceShutdownMilliseconds,
+      );
+      void waitForRetirement(
+        Promise.resolve().then(() => shutdown(request)),
+        stop.signal,
+      )
+        .then((value) => {
+          if (!isRecord(value)) return;
+          const receipt = recordData(value, 2);
+          if (
+            receipt.request !== request ||
+            receipt.released !== true ||
+            stop.signal.aborted ||
+            performance.now() >= request.deadline
+          ) {
+            return;
+          }
+          released = true;
+          reject(new PreviewError("processing_unavailable"));
+        })
+        .catch(() => {
+          // Keep the reservation until normal drain if cleanup is unconfirmed.
+        })
+        .finally(() => clearTimeout(timer));
+    };
+    job.signal.addEventListener("abort", beginShutdown, { once: true });
+  });
+  try {
+    const work = start(job).then((value) => {
+      if (!released) return value;
+      clearLateObservation(job.kind, value);
+      return undefined;
+    });
+    return await Promise.race([work, retired]);
+  } finally {
+    if (beginShutdown) job.signal.removeEventListener("abort", beginShutdown);
+    stop.abort();
+  }
+}
+
 function clearanceCost(binding: Binding) {
   const { normalized, review, signal } = binding;
   const checked = readPdfFieldSetForReview(normalized, review, "standard");
@@ -250,8 +364,13 @@ export async function stageStandardSigningPreviewSet(
     loadRelease,
     clearance,
     render,
+    shutdownResource,
   } = options;
-  if (!runtime || typeof runtime !== "object") {
+  if (
+    !runtime ||
+    typeof runtime !== "object" ||
+    typeof shutdownResource !== "function"
+  ) {
     return fail("processing_unavailable");
   }
   const owner = readPdfDrawingCancellation(options.owner);
@@ -333,6 +452,19 @@ export async function stageStandardSigningPreviewSet(
 
   function requireCurrent() {
     if (!isCurrent()) throw new PreviewError("processing_unavailable");
+  }
+
+  function useResource(
+    kind: ResourceJob["kind"],
+    signal: AbortSignal,
+    start: StartResource,
+  ) {
+    requireCurrent();
+    return runPreviewResource(
+      Object.freeze({ kind, signal, deadline }),
+      start,
+      shutdownResource,
+    );
   }
 
   let stagedComplete = false;
@@ -485,7 +617,11 @@ export async function stageStandardSigningPreviewSet(
               expiresAt,
             });
             requireRelease();
-            const incoming = await loadRelease(authorized);
+            const incoming = await useResource(
+              "release",
+              request.signal,
+              (job) => loadRelease(authorized, job),
+            );
             requireRelease();
             const { frame, key } = recordData(incoming, 2);
             const opened = await open(observed, frame, key);
@@ -561,12 +697,10 @@ export async function stageStandardSigningPreviewSet(
             remainingSetPixels: cost.pixels,
           },
           requireCurrent,
-          async render(...args: Parameters<RenderUnmarkedSigningPage>) {
-            requireCurrent();
-            const observation = await clearance(...args, runtime);
-            // T150 clears any transferred surface even on retirement.
-            isCurrent();
-            return observation;
+          render(...args: Parameters<RenderUnmarkedSigningPage>) {
+            return useResource("clearance", args[1], (job) =>
+              clearance(...args, runtime, job),
+            );
           },
         },
       };
@@ -664,12 +798,10 @@ export async function stageStandardSigningPreviewSet(
             deadline,
             runtime,
             requireCurrent,
-            async render(request, signal) {
-              requireCurrent();
-              const observation = await render(request, signal);
-              // T203 owns and clears the transferred pair even after abort.
-              isCurrent();
-              return observation;
+            render(request, signal) {
+              return useResource("pixels", signal, (job) =>
+                render(request, signal, job),
+              );
             },
           });
           if (!measured.success) return measured;
