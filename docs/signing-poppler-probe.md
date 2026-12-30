@@ -353,6 +353,7 @@ to the exact T217 surface sizes. It checks the pinned source edits, strict
 compiler profile, two clean builds and complete pinned manifest for each
 architecture before T61 admits any fixtures. Both earlier draw-grant lanes
 continue to test the acceptance-only handoff.
+[Independent checked draw measurements](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52707162774)
 
 The synthetic probe consumes a fresh T217 grant after T186 approves the entire
 frame. It retains the exact two admitted sources and ordered plan. Before each

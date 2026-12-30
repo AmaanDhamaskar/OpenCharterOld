@@ -20,7 +20,6 @@ from pdf_poppler_native_raster import check_fractional_edges, read_rgb
 
 
 WHITE = b"\xff\xff\xff"
-BLACK = b"\0\0\0"
 COLORS = (b"\xff\0\0", b"\0\xff\0", b"\0\0\xff", b"\xff\0\xff")
 FAILED = "Poppler checked raster or provisional cleanup disagreed."
 NATIVE_DENIED = b"Poppler checked draw denied.\n"
@@ -54,8 +53,8 @@ class Page(NamedTuple):
         return len(self.header()) + self.rgb_size()
 
 
-def demand(condition):
-    require(condition, FAILED)
+def demand(condition, message=FAILED):
+    require(condition, message)
 
 
 def pages_for(frame):
@@ -90,18 +89,15 @@ def checked_pixels(channel, work, pages):
             output.flush()
             del provisional
             pixels = read_rgb(output, page.header(), page.rgb_size(), demand)
-            check_fractional_edges(page, pixels, demand)
+            check_fractional_edges(page, pixels, lambda ok: demand(ok, "Poppler painted a partial trailing pixel."))
             if page.corners:
                 for (x, y), color in zip(page.corners, COLORS, strict=True):
                     offset = 3 * (y * page.pixel_width + x)
-                    demand(pixels[offset:offset + 3] == color)
-                # Poppler's inclusive image scan can touch the leading
-                # boundary from outside the geometric crop. Interior pixels
-                # and trailing fractional padding must have no black marks.
-                for index in range(0, len(pixels), 3):
-                    sample = pixels[index:index + 3]
-                    y, x = divmod(index // 3, page.pixel_width)
-                    demand(sample in (*COLORS, WHITE) or (sample == BLACK and (x == 0 or y == 0)))
+                    demand(pixels[offset:offset + 3] == color, "Poppler corner sample disagreed.")
+                demand(
+                    all(pixels[index:index + 3] in (*COLORS, WHITE) for index in range(0, len(pixels), 3)),
+                    "Poppler drew ink outside the qualified marker palette.",
+                )
                 middle = 3 * ((page.pixel_height // 2) * page.pixel_width + page.pixel_width // 2)
                 demand(pixels[middle:middle + 3] == WHITE)
             else:

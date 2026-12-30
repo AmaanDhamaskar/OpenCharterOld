@@ -64,8 +64,15 @@ DRAW_PROFILE_PINS = {
     },
 }
 # These must be independently measured on each architecture before staging.
-CHECKED_DRAW_MANIFEST_PINS = {}
-CHECKED_DRAW_PROFILE_PINS = {}
+# https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52707162774
+CHECKED_DRAW_MANIFEST_PINS = {
+    "x86_64": "f7b4a4937b22b3f68e9fcac605dbf81cce7d85ff0dcdc6846a43f7c34f2f7546",
+    "aarch64": "f101490dde2dd415b374bfb2e40f6785464f3f4dab8af1a0c1d0a1ceca10a277",
+}
+CHECKED_DRAW_PROFILE_PINS = {
+    "x86_64": "98600ff5b9b2535e8808c8b859e27f687dc2dfe5427d57d7be03692024de43db",
+    "aarch64": "044732893b5568ec32f4f31f6819d877ae48e62e575b78eb648501f77658166f",
+}
 
 INVALID_PROFILE = "Poppler complete native profile disagreed or was unpinned."
 INVALID_RUNTIME = "Poppler staged runtime bytes disagreed with the native manifest."
