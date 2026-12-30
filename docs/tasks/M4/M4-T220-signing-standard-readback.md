@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T220-signing-standard-readback |
 | Base | milestone/M4 |
 | Depends on | T40, T54, T86, T202, T203, T218, T219 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Extend checked readback and pixel comparison to the complete frozen standard slot.
 
 - in_progress — Check the frozen T219 candidate against independently derived T218 approvals and T203 pixel observations.
+
+- in_review — PR #611 at abebf57. Hosted run 52734770875 passed. Independent review assigned. Check approval binding, exact page and token evidence, revocation and overlapping native memory use.
