@@ -37,7 +37,7 @@ const contextSchema = z.strictObject({
   purpose: z.enum(["delivery-contact", "signing-evidence"]),
 });
 
-const ipSchema = z
+export const signingAddressSchema = z
   .string()
   .max(45)
   .pipe(
@@ -52,7 +52,7 @@ const contactSchema = z.strictObject({
 const observedEvidenceSchema = z.strictObject({
   purpose: z.literal("signing-evidence"),
   addressSource: z.enum(["direct", "trusted-proxy"]),
-  ipAddress: ipSchema,
+  ipAddress: signingAddressSchema,
 });
 const evidenceSchema = z.discriminatedUnion("addressSource", [
   observedEvidenceSchema,
