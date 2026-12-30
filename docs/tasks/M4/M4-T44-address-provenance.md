@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement the T109 address provenance contract and exercise protected metadata round trips for signing evidence.
 
 - in_review — PR #613 at a58dde5. Hosted run 52736366908 passed. Independent review assigned. Check trusted transport provenance, strict bare addresses and private metadata handling.
+
+- in_review — APPROVE. Round 1 on PR #613. Round 1 approved. Select the trusted observed address or unavailable and protect it under T15. T109 deployment qualification remains open.
