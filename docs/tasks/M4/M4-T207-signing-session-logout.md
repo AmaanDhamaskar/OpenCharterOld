@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T207-signing-session-logout |
 | Base | milestone/M4 |
 | Depends on | T36, T87, T88, T113, T120, T174, T189, T192, T195, T197, T198, T206 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Serialize verified logout with all other uses of the same session.
+
+- in_progress — Commit revocation for the precise guest session under T206 locks and prove rollback, historical retirement and concurrent use outcomes in 05710.
