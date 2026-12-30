@@ -29,7 +29,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 ## Acceptance criteria
 
 - [ ] Use T166 and T190 with T194 and the actual SQL admission, prepare and finish. Start with the T177 issuance path. Keep transaction identity, committed admission, comparison, receipt and original reply correlation intact. Independently read committed state to check every released verifier and session. Exercise T192 and T189 against that same committed projection.
-- [ ] Exercise signer and viewer, an unequal result followed by success, exhausted attempts, duplicate operation, changed authority, forced rollback and lost commit response. Check the actual resulting counts, including the T10 verified event linked to the successful assignment and receipt. Verify the resulting chain and deny changed or missing events. No denial charge without completed inequality and no cookie or replacement tab after lost correlation. Use only isolated network-free synthetic material with fixed failure labels and no raw logs.
+- [ ] Exercise signer and viewer, an unequal result followed by success with the T212 retry expiry earlier than the original T162 bundle deadline, exhausted attempts, duplicate operation, changed authority, forced rollback and lost commit response. Check the actual resulting counts, including the T10 verified event linked to the successful assignment and receipt. Verify the resulting chain and deny changed or missing events. No denial charge without completed inequality and no cookie or replacement tab after lost correlation. Use only isolated network-free synthetic material with fixed failure labels and no raw logs.
 - [ ] Keep verification in the existing hosted suite. Document how the test transport, owner fixtures and role boundaries differ from deployment. List outstanding T88 and T113 qualification.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Run the complete synthetic verification exchange against isolated PostgreSQL.
 
 - todo — Check committed verification evidence and session release together against isolated PostgreSQL.
+
+- todo — Check the original verification reply and T10 evidence with a shorter T212 retry lifetime.

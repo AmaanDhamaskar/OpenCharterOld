@@ -29,8 +29,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 ## Acceptance criteria
 
 - [ ] Follow the T51 Read Committed lock order. Take the company row lock and then lock and recheck all applicable exact membership rows in stable order through commit, including versions even if roles and scopes look unchanged. Use separate statements for checks that must see a concurrent commit. Support only T192 open-notice and session-logout for the original sign and view families. Check the committed T197 and T112 binding against the exact flow and T36 locator. Lock the current review, assignment, invitation, challenge, session and flow in T88 order. Match authenticated workload, configured origin, current versions, exact consumed parents and live authority. Keep historical scope separate from current eligibility.
-- [ ] Reconstruct the exact T189 proof and credential verifier projection for the worker including the initial slot and precise T36 issuance time. Recheck all live deadlines with fresh time after waits. Allow a live session to outlast the original pending, invitation and challenge deadlines. Reject revocation, supersession, changed role, stage or purpose, cross-tenant selectors and noncurrent versions. A lookup result grants no operation. No cookies or tab secrets in SQL.
-- [ ] Use T198 success controls for both families, including a rotated retry, overlapping expiry and lock waits, revocation and one-field mismatches. Check the underlying transaction stays effect-free. Verify denials, unchanged journal and credentials and private ACLs. Document remaining worker proof, audit and role checks.
+- [ ] Reconstruct the exact T189 proof and credential verifier projection for the worker including the initial slot and precise T36 issuance time. Use T212 retry_expires_at_ms for a shortened source context when present and T162 bundle_expires_at_ms otherwise. Preserve the independently bounded verified session lifetime. Recheck all live deadlines with fresh time after waits. Allow a live session to outlast the original pending, invitation and challenge deadlines. Reject revocation, supersession, changed role, stage or purpose, cross-tenant selectors and noncurrent versions. A lookup result grants no operation. No cookies or tab secrets in SQL.
+- [ ] Use T198 success controls for both families, including a rotated retry with a shorter T212 deadline, overlapping expiry and lock waits, revocation and one-field mismatches. Check the underlying transaction stays effect-free. Verify denials, unchanged journal and credentials and private ACLs. Document remaining worker proof, audit and role checks.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Check current session use against committed verification and live parents.
+
+- todo — Reconstruct the T189 source with its actual T212 deadline after a shortened retry.
