@@ -303,6 +303,19 @@ export async function standardDrawingFixture({
         return Object.freeze({
           signature: Object.freeze({ ...fact.signature }),
           draft,
+          fields: Object.freeze(
+            sealEnvelopePayload(
+              key,
+              {
+                ...request.reviewScope,
+                mode,
+                keyVersion,
+                purpose: "entered-fields",
+                resourceId: fact.signature.evidenceId,
+              },
+              Buffer.from(JSON.stringify(draft), "utf8"),
+            ),
+          ),
         });
       }),
     );
@@ -314,6 +327,7 @@ export async function standardDrawingFixture({
       storedReview,
       history,
       submissions,
+      envelopeKey: key,
     });
   }
 

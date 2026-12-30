@@ -240,7 +240,7 @@ export function buildStandardReopenedSigningMarkSetStencils(
     request,
     "standard",
     () => ({ success: true, drafts }),
-    preflight,
+    (geometry) => preflight?.(geometry) === true,
     true,
   );
 }

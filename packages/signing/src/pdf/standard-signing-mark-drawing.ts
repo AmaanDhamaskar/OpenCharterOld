@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Buffer } from "node:buffer";
-import { types } from "node:util";
+import { TextDecoder, types } from "node:util";
+import { companyKeyBytes } from "../byte-views.ts";
+import { openEnvelopePayload } from "../envelope-payloads.ts";
 import { envelopePlanLimits } from "../envelope-plan.ts";
 import { validateFieldSubmission } from "../field-submissions.ts";
 import { deriveRecipientStage } from "../recipient-stage.ts";
@@ -12,6 +14,7 @@ import {
   readData,
   snapshot,
 } from "../review-commitment-projections.ts";
+import { snapshotPdfBytes } from "./bytes.ts";
 import { readPdfDrawingCancellation } from "./job-cancellation.ts";
 import { matchesStandardReopenedSigningReview } from "./review-rendition-set.ts";
 import { readReviewRenditionSlot } from "./review-rendition.ts";
@@ -25,6 +28,7 @@ type Input = Readonly<{
   storedReview: unknown;
   history: unknown;
   submissions: unknown;
+  envelopeKey: Uint8Array;
 }>;
 type VerifiedAssignment = NonNullable<
   ReturnType<typeof readReviewAssignmentProjection>
@@ -42,7 +46,9 @@ const bindingKeys = [
   "storedReview",
   "history",
   "submissions",
+  "envelopeKey",
 ] as const;
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 function failure(
   code:
@@ -98,10 +104,60 @@ function immutableDraft(draft: unknown) {
   return true;
 }
 
+function readAuthenticatedDraft(
+  fields: unknown,
+  key: Uint8Array,
+  keyVersion: number,
+  evidenceId: string,
+  review: Parameters<typeof validateFieldSubmission>[0],
+  signer: Parameters<typeof validateFieldSubmission>[1],
+  draft: Draft,
+) {
+  if (!isRecord(fields) || !Object.isFrozen(fields)) return undefined;
+  const { companyId, envelopeId, reviewRevisionId } = signer;
+  let plaintext: Buffer | undefined;
+  try {
+    plaintext = openEnvelopePayload(
+      key,
+      {
+        mode: "standard",
+        companyId,
+        envelopeId,
+        reviewRevisionId,
+        resourceId: evidenceId,
+        purpose: "entered-fields",
+        keyVersion,
+      },
+      fields,
+    );
+    const authenticated = validateFieldSubmission(
+      review,
+      signer,
+      JSON.parse(utf8.decode(plaintext)),
+    );
+    // Both T17 results have the same assignment and entries in review order.
+    if (
+      !authenticated.success ||
+      authenticated.draft.entries.some(
+        ({ value }, index) => value !== draft.entries[index].value,
+      )
+    ) {
+      return undefined;
+    }
+    return authenticated.draft;
+  } catch {
+    return undefined;
+  } finally {
+    plaintext?.fill(0);
+  }
+}
+
 function readDrafts(
   submissions: unknown,
   history: object,
   assignment: VerifiedAssignment,
+  key: Uint8Array,
+  keyVersion: number,
 ) {
   // T116 already validated the own-data history in this synchronous call.
   // The authenticated submissions arrive independently and may be reordered.
@@ -131,12 +187,13 @@ function readDrafts(
     if (
       !isRecord(row) ||
       !Object.isFrozen(row) ||
-      Reflect.ownKeys(row).length !== 2
+      Reflect.ownKeys(row).length !== 3
     ) {
       return undefined;
     }
     const signature = readData(row, "signature");
     const draft = readData(row, "draft");
+    const fields = readData(row, "fields");
     if (
       !isRecord(signature) ||
       !Object.isFrozen(signature) ||
@@ -154,13 +211,23 @@ function readDrafts(
     ) {
       return undefined;
     }
-    const checked = validateFieldSubmission(
-      review,
-      { ...scope, recipientId: readData(committed, "assignmentId") as string },
-      draft,
-    );
+    const signer = {
+      ...scope,
+      recipientId: readData(committed, "assignmentId") as string,
+    };
+    const checked = validateFieldSubmission(review, signer, draft);
     if (!checked.success) return undefined;
-    drafts.push(checked.draft);
+    const authenticated = readAuthenticatedDraft(
+      fields,
+      key,
+      keyVersion,
+      readData(committed, "evidenceId") as string,
+      review,
+      signer,
+      checked.draft,
+    );
+    if (!authenticated) return undefined;
+    drafts.push(authenticated);
     expected.delete(receiptId);
   }
   return expected.size === 0 ? Object.freeze(drafts) : undefined;
@@ -196,7 +263,27 @@ export function createStandardSigningMarkDrawingJob(input: Input) {
       readData(reviewInput, "assignment"),
     );
     if (!assignment) return failure("review_mismatch");
-    const drafts = readDrafts(binding.submissions, history, assignment);
+    const slots = renditionSlots(reviewInput, assignment);
+    const keyVersion = slots[0]?.keyVersion;
+    if (typeof keyVersion !== "number") return failure("review_mismatch");
+    const key = snapshotPdfBytes(
+      binding.envelopeKey,
+      companyKeyBytes,
+      companyKeyBytes,
+    );
+    if (!key) return failure("invalid_submission");
+    let drafts: readonly Draft[] | undefined;
+    try {
+      drafts = readDrafts(
+        binding.submissions,
+        history,
+        assignment,
+        key,
+        keyVersion,
+      );
+    } finally {
+      key.fill(0);
+    }
     if (!drafts) return failure("invalid_submission");
 
     const { signal } = owner;
@@ -206,7 +293,7 @@ export function createStandardSigningMarkDrawingJob(input: Input) {
         review,
         signal,
         assignment.grantReview,
-        renditionSlots(reviewInput, assignment),
+        slots,
       )
     ) {
       return failure("review_mismatch");

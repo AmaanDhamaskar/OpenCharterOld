@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { describe, expect, it, vi } from "vitest";
+import { sealEnvelopePayload } from "../envelope-payloads.ts";
 import {
   fixture as commitmentFixture,
   storedReview,
@@ -37,14 +38,12 @@ const combinedPageOne =
   expectedPageOne.slice(firstMarkEnd);
 
 type Input = Parameters<typeof createStandardSigningMarkDrawingJob>[0];
-type Fixture = Awaited<ReturnType<typeof standardDrawingFixture>>;
-type Submissions = Fixture["input"]["submissions"];
 
 const unavailable = { success: false, code: "processing_unavailable" };
 const mismatch = { success: false, code: "review_mismatch" };
 const invalidSubmission = { success: false, code: "invalid_submission" };
 
-function replaceSubmissions(input: Input, submissions: Submissions) {
+function replaceSubmissions(input: Input, submissions: readonly unknown[]) {
   return Object.freeze({ ...input, submissions: Object.freeze(submissions) });
 }
 
@@ -202,12 +201,16 @@ describe("complete standard signing drawing", () => {
     const { input, cancellation } = await standardDrawingFixture();
     try {
       const [first, second] = input.submissions;
-      const changed = {
+      const changed = Object.freeze({
         ...first.draft,
-        entries: first.draft.entries.map((entry) =>
-          entry.kind === "signature" ? { ...entry, value: "Changed" } : entry,
+        entries: Object.freeze(
+          first.draft.entries.map((entry) =>
+            entry.kind === "signature"
+              ? Object.freeze({ ...entry, value: "Z" })
+              : entry,
+          ),
         ),
-      };
+      });
       const omitted = Object.freeze({
         ...first.draft,
         entries: Object.freeze(first.draft.entries.slice(1)),
@@ -216,20 +219,37 @@ describe("complete standard signing drawing", () => {
         ...first.signature,
         consentReceiptId: second.signature.consentReceiptId,
       });
+      const { companyId, envelopeId, reviewRevisionId } = first.draft;
+      const crossedFields = Object.freeze(
+        sealEnvelopePayload(
+          input.envelopeKey,
+          {
+            mode: "standard",
+            companyId,
+            envelopeId,
+            reviewRevisionId,
+            keyVersion: input.reviewInput.envelope.keyVersion,
+            purpose: "entered-fields",
+            resourceId: second.signature.evidenceId,
+          },
+          Buffer.from(JSON.stringify(first.draft), "utf8"),
+        ),
+      );
       for (const rows of [
         [first],
         [first, second, second],
         [first, first],
+        [Object.freeze({ ...first, draft: second.draft }), second],
+        [Object.freeze({ ...first, draft: changed }), second],
+        [Object.freeze({ ...first, draft: omitted }), second],
+        [Object.freeze({ ...first, signature: crossedReceipt }), second],
         [
-          Object.freeze({ signature: first.signature, draft: second.draft }),
+          Object.freeze({ signature: first.signature, draft: first.draft }),
           second,
         ],
-        [Object.freeze({ signature: first.signature, draft: changed }), second],
-        [Object.freeze({ signature: first.signature, draft: omitted }), second],
-        [
-          Object.freeze({ signature: crossedReceipt, draft: first.draft }),
-          second,
-        ],
+        [Object.freeze({ ...first, fields: second.fields }), second],
+        [Object.freeze({ ...first, fields: crossedFields }), second],
+        [Object.freeze({ ...first, fields: {} }), second],
       ]) {
         expect(
           createStandardSigningMarkDrawingJob(replaceSubmissions(input, rows)),
@@ -238,6 +258,7 @@ describe("complete standard signing drawing", () => {
       const { signatures, journalCount } = input.history;
       for (const facts of [
         [signatures[0], signatures[0]],
+        [signatures[1], signatures[0]],
         [{ ...signatures[0], consent: signatures[1].consent }, signatures[1]],
       ]) {
         expect(
@@ -363,6 +384,33 @@ describe("complete standard signing drawing", () => {
       cancellation.revoke();
     }
   });
+
+  it.each([
+    { decision: "omitted", approve: undefined },
+    { decision: "denied", approve: () => false },
+    { decision: "undefined", approve: () => undefined },
+    { decision: "truthy", approve: () => 1 },
+  ])(
+    "requires affirmative writer preflight when the decision is $decision",
+    async ({ approve }) => {
+      const { input, clearance, cancellation } =
+        await standardDrawingFixture();
+      try {
+        const job = createStandardSigningMarkDrawingJob(input);
+        assert(job.success);
+        const preflight = vi.fn(() => approve?.() as boolean);
+        const result = approve
+          ? await job.build({ clearance }, preflight)
+          : await job.build({ clearance });
+        expect(result).toEqual({ success: false, code: "processing_limit" });
+        expect(preflight).toHaveBeenCalledTimes(approve ? 1 : 0);
+        expect(cancellation.signal.aborted).toBe(true);
+        expect(await job.build({ clearance }, () => true)).toEqual(unavailable);
+      } finally {
+        cancellation.revoke();
+      }
+    },
+  );
 
   it("rejects ink in the second signer's field", async () => {
     const { input, clearance, cancellation } = await standardDrawingFixture();

@@ -165,7 +165,8 @@ function drawingParts(stencil: Geometry) {
 function fitsDrawing(
   geometry: readonly Geometry[],
   budget: DrawingBudget,
-  checkUsage?: CheckUsage,
+  checkUsage: CheckUsage | undefined,
+  requireWriterApproval: boolean,
 ) {
   const documents = new Map<
     number,
@@ -233,9 +234,13 @@ function fitsDrawing(
   }
   // Streams include the packed masks and ASCII commands. Charge another
   // byte per command character for the full retained UTF-16 staging size.
-  return (
-    checkUsage?.(documents, streamBytes + operationBytes, geometry) ?? true
+  const approved = checkUsage?.(
+    documents,
+    streamBytes + operationBytes,
+    geometry,
   );
+  if (requireWriterApproval) return approved === true;
+  return approved ?? true;
 }
 
 function createDrawing(
@@ -516,6 +521,7 @@ export function bindStandardSigningMarkSetDrawing(
           drafts,
           preflight,
         ),
+      true,
     );
   } catch {
     return failure("processing_unavailable");
@@ -529,6 +535,7 @@ function bindDrawingJob(
   grants: ReadonlySet<string>,
   cancellation: Cancellation,
   project: ProjectMarks,
+  requireWriterApproval = false,
 ) {
   let started = false;
   let staged: Stencils = [];
@@ -603,7 +610,7 @@ function bindDrawingJob(
       }
 
       const marks = project(limits.data, (geometry) =>
-        fitsDrawing(geometry, limits.data, usage),
+        fitsDrawing(geometry, limits.data, usage, requireWriterApproval),
       );
       if (!marks.success) return marks;
       staged = marks.stencils;
