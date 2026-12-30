@@ -121,6 +121,27 @@ function coverageFixture(
   return { coverage, assignment };
 }
 
+function multipleHolderSigners(institutional: boolean) {
+  const { coverage, assignment } = coverageFixture(institutional, true, true);
+  for (const parties of [
+    coverage.selected.parties,
+    coverage.authoritative.parties,
+  ]) {
+    const [holder, , secondHolder] = parties;
+    secondHolder.role = holder.role;
+    secondHolder.partyId = holder.partyId;
+    secondHolder.organizationId = holder.organizationId;
+    secondHolder.requiresInstrumentSignature = true;
+    if (!institutional) {
+      secondHolder.authority = { ...holder.authority };
+    }
+  }
+  coverage.authoritative.parties[2].expiresAt =
+    coverage.authoritative.parties[0].expiresAt;
+  retarget(assignment, 2, 0);
+  return { coverage, assignment };
+}
+
 describe("immutable grant signing coverage", () => {
   it("keeps the exact instrument and evidence-only consent", () => {
     const { coverage, assignment } = coverageFixture();
@@ -219,6 +240,49 @@ describe("immutable grant signing coverage", () => {
     assignment.fields.reverse();
     assignment.grants.reverse();
     expect(projectGrantSigningCoverage(coverage, assignment)).toEqual(result);
+  });
+
+  it("allows multiple representatives for one holder organization", () => {
+    const { coverage, assignment } = multipleHolderSigners(true);
+    const result = projectGrantSigningCoverage(coverage, assignment);
+    if (!result.success) throw new Error("Expected synthetic coverage.");
+    expect(result.parties.map((party) => party.slice(0, 4))).toEqual([
+      ["holder", stakeholderId, id(200), id(210)],
+      ["issuer", issuerId, id(201), id(211)],
+      ["holder", stakeholderId, id(202), id(210)],
+    ]);
+  });
+
+  it("rejects two people claiming self authority for the same holder", () => {
+    const { coverage, assignment } = multipleHolderSigners(false);
+    expect(readReviewAssignmentProjection(assignment)).toBeDefined();
+    expect(projectGrantSigningCoverage(coverage, assignment)).toEqual(invalid);
+  });
+
+  it("rejects different organizations for one holder", () => {
+    const { coverage, assignment } = multipleHolderSigners(true);
+    coverage.selected.parties[2].organizationId = id(212);
+    coverage.authoritative.parties[2].organizationId = id(212);
+    expect(readReviewAssignmentProjection(assignment)).toBeDefined();
+    expect(projectGrantSigningCoverage(coverage, assignment)).toEqual(invalid);
+  });
+
+  it("rejects an agreed instrument version that differs from T78", () => {
+    const { coverage, assignment } = coverageFixture(false, true);
+    const reviewed = readReviewAssignmentProjection(assignment);
+    expect(reviewed?.documents[0]).toMatchObject({
+      documentId: id(40),
+      documentVersionId: id(50),
+      documentSlot: 1,
+    });
+
+    const wrongVersion = id(900);
+    coverage.selected.sources[0].documentVersionId = wrongVersion;
+    coverage.authoritative.sources[0].documentVersionId = wrongVersion;
+    for (const party of coverage.authoritative.parties) {
+      party.instrument.documentVersionId = wrongVersion;
+    }
+    expect(projectGrantSigningCoverage(coverage, assignment)).toEqual(invalid);
   });
 
   it.each([0, 1])(

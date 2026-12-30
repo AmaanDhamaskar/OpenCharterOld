@@ -296,6 +296,7 @@ function matchParties(
       .map((field) => field.recipientId),
   );
 
+  const partiesById = new Map<string, SelectedParty>();
   const people = new Set<string>();
   const mailboxes = new Set<string>();
   const contactIds = new Set<string>();
@@ -309,6 +310,7 @@ function matchParties(
   for (const party of selected.parties) {
     const binding = expected.get(party.assignmentId);
     const signer = signers.get(party.assignmentId);
+    const previousParty = partiesById.get(party.partyId);
     const tuple = partyTuple(party);
     if (
       !binding ||
@@ -317,6 +319,10 @@ function matchParties(
       signer.contactVersionId !== party.deliveryContactVersionId ||
       !validParty(binding, selected, instrument) ||
       JSON.stringify(tuple) !== JSON.stringify(partyTuple(binding)) ||
+      (previousParty &&
+        (previousParty.organizationId !== party.organizationId ||
+          (party.organizationId === null &&
+            previousParty.personId !== party.personId))) ||
       people.has(party.personId) ||
       mailboxes.has(binding.mailboxBindingId) ||
       (party.authority.recordId !== null &&
@@ -337,6 +343,7 @@ function matchParties(
       }
       contactIds.add(id);
     }
+    partiesById.set(party.partyId, party);
     people.add(party.personId);
     mailboxes.add(binding.mailboxBindingId);
     if (party.authority.recordId !== null) {

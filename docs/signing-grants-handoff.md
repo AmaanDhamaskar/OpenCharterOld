@@ -356,10 +356,14 @@ the exact logical party ID, person ID and applicable organization ID.
 Use self authority for an individual acting for themselves. Use an
 appointment or delegation with its record ID, full UTC version and
 evidence document and version for an organizational representative.
-An issuer signatory requires organizational authority. The authoritative
-party projection supplies the instrument reference, authority expiry
-when applicable, exact T78 principal and a tenant-unique opaque mailbox
-binding identity. Resolve that identity from the protected records.
+Each logical party ID binds one individual or one organization. An
+individual has one self binding. Multiple authorized representatives
+may sign for the same organization with distinct assignments and
+authority records. An issuer signatory requires organizational authority.
+The authoritative party projection supplies the instrument reference,
+authority expiry when applicable, exact T78 principal and a tenant-unique
+opaque mailbox binding identity. Resolve that identity from the protected
+records.
 The reviewed requirement and authoritative requirement must agree.
 Every original holder binding requires an instrument signature.
 
