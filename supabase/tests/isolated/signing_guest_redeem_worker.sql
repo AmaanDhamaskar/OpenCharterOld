@@ -5,13 +5,23 @@ declare
   tenant uuid;
   actor uuid;
   administrator public.memberships;
-  recipient_family text;
+  fixture record;
 begin
-  foreach recipient_family in array array['signer', 'viewer'] loop
+  for fixture in select * from (values
+    ('Fictional redeem worker signer', 'signer'),
+    ('Fictional redeem worker viewer', 'viewer'),
+    ('Fictional verify worker signer retry', 'signer'),
+    ('Fictional verify worker viewer success', 'viewer'),
+    ('Fictional verify worker exhausted attempts', 'viewer'),
+    ('Fictional verify worker changed authority', 'signer'),
+    ('Fictional verify worker forced rollback', 'signer'),
+    ('Fictional verify worker lost session commit', 'viewer'),
+    ('Fictional verify worker lost denial commit', 'viewer')
+  ) as fixtures(name, family) loop
     tenant := gen_random_uuid();
     actor := gen_random_uuid();
     insert into public.companies (id, name)
-    values (tenant, 'Fictional redeem worker ' || recipient_family);
+    values (tenant, fixture.name);
     insert into auth.users (id, email, email_confirmed_at, is_anonymous)
     values (actor, actor::text || '@example.test', clock_timestamp(), false);
     insert into public.memberships (company_id, user_id, role)
@@ -20,9 +30,9 @@ begin
     values (tenant, jsonb_build_object('formatVersion', 1, 'masterKeyVersion', 1,
       'nonce', repeat('A', 16), 'ciphertext', repeat('A', 43), 'tag', repeat('A', 22)), actor);
     perform pg_temp.signing_claim_fixture(administrator, administrator, null,
-      case recipient_family when 'signer' then 'signing' else 'secure-send' end, 'parallel',
+      case fixture.family when 'signer' then 'signing' else 'secure-send' end, 'parallel',
       clock_timestamp() + interval '1 hour',
-      case recipient_family when 'signer' then 'approve_send' else 'approve_share' end);
+      case fixture.family when 'signer' then 'approve_send' else 'approve_share' end);
   end loop;
 end;
 $redeem_worker$;

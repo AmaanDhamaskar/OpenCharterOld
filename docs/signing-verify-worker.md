@@ -119,10 +119,39 @@ including a receipt existence check scoped to the exact operation.
 Require the paired finish and the authenticated worker connection with
 T87 logging protections, and test the deferred guard under the final roles.
 
-The synthetic adapter drives the real T166 admission and T190 response
-with the production credential and proof helpers. It models the fixed
-receipt, independent postcommit projection and qualified transport
-evidence. Before activation, qualify the actual PostgreSQL adapter and
+## Hosted isolated exchange
+
+The hosted signing invitation suite runs the T177 first-code worker and
+the T194 verification worker against the pinned PostgreSQL image with
+networking disabled. The fixture commits an invitation dispatch and
+first-code issuance before admitting the original T166 verification
+request. It observes the synthetic code draw in memory for that issuance.
+Fresh per-run fixture keys are independent of developer settings and no
+presented code, cookie or command proof crosses the SQL pipe.
+
+The harness commits T195 admission separately from T196 prepare and
+T198 finish. The latter two share one pinned backend, authenticated
+login and top-level transaction. A separate connection reads the durable
+receipt and live proof projection before the original T190 reply can
+release it. The signer first gets a metered denial and a T212 retry
+deadline shorter than the original T162 bundle. The retry and the
+viewer's first verification each get a confirmed session. The test uses
+the installed cookie and fresh tab to admit both T192 commands and checks
+their T189 proofs against the committed binding. It checks the T10 event
+against the exact assignment and receipt and verifies the chain against
+the stored head, including changed and missing event denials. The suite
+also checks exhaustion, duplicate admission, a changed membership version,
+a rolled-back finish and loss of original commit confirmation for each
+finish outcome.
+
+The isolated harness uses an owner fixture and local socket `psql`
+sessions under `postgres`. The SQL observer reads only synthetic rows.
+The harness observes the original `COMMIT` command tag and an idle backend
+with no transaction. It does not read the driver's actual
+`ReadyForQuery` protocol frame. No application settings, runtime grants
+or dependencies are added. AGPL-3.0-or-later applies.
+
+Before activation, qualify the deployed PostgreSQL adapter and
 physical transport on isolated PostgreSQL under
 [T88](signing-service.md#qualification-before-activation),
 [T112](signing-code-receipts.md#qualification-still-required) and

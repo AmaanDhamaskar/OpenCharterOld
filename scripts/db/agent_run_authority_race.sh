@@ -379,6 +379,7 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/tests/isolated/signing_code_verification_denial.sql || exit 1
     cat supabase/tests/signing_code_verification_finish.sql || exit 1
     cat supabase/tests/isolated/signing_code_verification_finish.sql || exit 1
+    cat supabase/tests/isolated/signing_guest_verify_worker.sql || exit 1
   } | sql redemption_commit_fixture -f - >"$work/redemption_commit_fixture.out" 2>&1; then
     sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Guest redemption fixture input line \1 SQLSTATE \2/p;
       s/^psql:<stdin>:[0-9]+: ERROR:  P0001: (Signing (invitation claim|code settlement) assertion failed: [A-Za-z0-9 ,_-]+)$/\1/p' \
@@ -401,9 +402,10 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
   source scripts/db/signing_guest_redemption_race_cases.sh
   source scripts/db/signing_guest_first_code_race_cases.sh
   source scripts/db/signing_initial_code_dispatch_race_cases.sh
-  timeout --kill-after=2s 45s env -u APP_SIGNING_GUEST_KEY -u APP_SIGNING_GUEST_PROOF_KEY -u NODE_OPTIONS \
+  timeout --kill-after=2s 60s env -u APP_SIGNING_GUEST_KEY -u APP_SIGNING_GUEST_PROOF_KEY \
+    -u APP_SIGNING_GUEST_LANDING_KEY -u NODE_OPTIONS \
     node packages/signing/src/guest-redemption/isolated-exchange.ts "$container" ||
-    fail 'The disposable first code worker exchange failed.'
+    fail 'The disposable guest issuance or verification worker exchange failed.'
   source scripts/db/signing_initial_code_settlement_race_cases.sh
   source scripts/db/signing_initial_code_entry_race_cases.sh
   source scripts/db/signing_code_rotation_race_cases.sh

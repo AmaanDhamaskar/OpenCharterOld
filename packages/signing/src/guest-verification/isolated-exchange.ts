@@ -1,0 +1,690 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Buffer } from "node:buffer";
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual as same } from "node:util";
+import { loadGuestBrowserBoundary } from "../guest-browser/request-admission.ts";
+import {
+  loadGuestCredentials,
+  type GuestCredentialScope,
+} from "../guest-credentials.ts";
+import { loadGuestProofs } from "../guest-proofs/worker.ts";
+import { codeEntryReply } from "../guest-redemption/contracts.ts";
+import {
+  requireFixture,
+  values,
+  type FixtureSession,
+} from "../guest-redemption/isolated-session.ts";
+import {
+  digestSigningEvent,
+  verifySigningEventChain,
+  type SigningEvent,
+} from "../signing-events.ts";
+import { isolatedVerificationAdapter } from "./isolated-adapter.ts";
+import { respondToGuestVerification } from "./response.ts";
+import type { Pending } from "./worker-contracts.ts";
+import { loadGuestVerificationWorker } from "./worker.ts";
+
+type Entry = ReturnType<typeof codeEntryReply.parse>["tab"];
+type Adapter = ReturnType<typeof isolatedVerificationAdapter>;
+type Controls = Parameters<typeof isolatedVerificationAdapter>[3];
+type Scope = Extract<GuestCredentialScope, { attemptId: null }>;
+type Family = "signer" | "viewer";
+type Fixture = {
+  scope: Scope;
+  entry: Entry;
+  code: string;
+  cookie: string;
+  tabProof: string;
+  bundleExpiresAt: number;
+};
+
+type Options = {
+  container: string;
+  observer: FixtureSession;
+  origin: string;
+  proofKeyGeneration: number;
+  credentialKeyVersion: number;
+  servicePrincipalId: string;
+  configure: <T>(load: () => T) => T;
+  issue: (family: Family, scenario: string) => Promise<Fixture>;
+};
+
+async function unavailable(response: Response) {
+  requireFixture(
+    response.status === 400 &&
+      response.headers.getSetCookie().length === 0 &&
+      (await response.text()) === '{"error":"Unable to continue."}',
+  );
+}
+
+function readCounts(observer: FixtureSession, fixture: Fixture) {
+  const { companyId, envelopeId, reviewRevisionId, assignmentId } = fixture.scope;
+  const company = values(companyId);
+  const scope = values(companyId, envelopeId, reviewRevisionId, assignmentId);
+  const challenge = values(companyId, fixture.entry.challengeId);
+  const flow = values(companyId, fixture.entry.flowId);
+  const total = (table: string) =>
+    `(select count(*) from opencharter_private.${table} where company_id = ${company})`;
+  return observer.row<{
+    admissions: number;
+    preparations: number;
+    finishes: number;
+    receipts: number;
+    sessions: number;
+    verifiedFlows: number;
+    verifiedEvents: number;
+    attempts: number;
+    consumed: boolean;
+    generation: number;
+    retired: boolean;
+    retryExpiresAt: number | null;
+    charges: string[];
+    denials: string[];
+  }>(`
+    select jsonb_build_object(
+      'admissions', ${total("signing_code_verification_admissions")},
+      'preparations', ${total("signing_code_verification_preparations")},
+      'finishes', ${total("signing_code_verification_finishes")},
+      'receipts', ${total("signing_guest_code_receipts")},
+      'sessions', ${total("signing_guest_sessions")},
+      'verifiedFlows', ${total("signing_verified_guest_flows")},
+      'verifiedEvents', (select count(*) from opencharter_private.signing_events
+        where company_id = ${company} and event_type = 'verified'),
+      'attempts', h.failed_attempts, 'consumed', h.consumed_at is not null,
+      'generation', c.generation, 'retired', c.retired_at is not null,
+      'retryExpiresAt', c.retry_expires_at_ms,
+      'charges', coalesce((select to_jsonb(m.event_ids)
+        from opencharter_private.signing_guest_limits as m
+        where (m.company_id, m.envelope_id, m.review_revision_id, m.assignment_id) = (${scope})
+          and m.budget = 'failure'), '[]'::jsonb),
+      'denials', coalesce((select jsonb_agg(r.operation_id order by r.operation_id)
+        from opencharter_private.signing_guest_code_receipts as r
+        where (r.company_id, r.challenge_id) = (${challenge})
+          and r.outcome = 'metered_denial'), '[]'::jsonb))
+    from opencharter_private.signing_guest_challenges as h
+    cross join opencharter_private.signing_code_entry_current as c
+    where (h.company_id, h.id) = (${challenge})
+      and (c.company_id, c.flow_id) = (${flow});
+  `);
+}
+
+async function expectCounts(
+  observer: FixtureSession,
+  fixture: Fixture,
+  expected: {
+    admissions: number;
+    denials: number;
+    sessions: number;
+    rotations: number;
+  },
+) {
+  const saved = await readCounts(observer, fixture);
+  const { admissions, denials, sessions, rotations } = expected;
+  requireFixture(
+    saved.admissions === admissions &&
+      saved.preparations === denials + sessions &&
+      saved.finishes === denials + sessions &&
+      saved.receipts === denials + sessions &&
+      saved.sessions === sessions &&
+      saved.verifiedFlows === sessions &&
+      saved.verifiedEvents === sessions &&
+      saved.attempts === denials &&
+      saved.consumed === (sessions === 1) &&
+      saved.retired === (admissions > 0) &&
+      saved.generation === 2 + rotations &&
+      saved.charges.length === denials &&
+      same([...saved.charges].sort(), saved.denials),
+  );
+  return saved;
+}
+
+async function verifyJournal(observer: FixtureSession, fixture: Fixture) {
+  const { companyId, envelopeId, assignmentId, reviewRevisionId } =
+    fixture.scope;
+  const scope = values(companyId, envelopeId);
+  const anchor = await observer.row<{
+    companyId: string;
+    envelopeId: string;
+    head: string;
+    count: number;
+  }>(`
+    select jsonb_build_object('companyId', company_id, 'envelopeId', id,
+      'head', encode(journal_head_digest, 'hex'), 'count', journal_head_sequence)
+    from opencharter_private.signing_envelopes where (company_id, id) = (${scope});
+  `);
+  const entries = await observer.row<
+    { event: SigningEvent; digest: string }[]
+  >(`
+    select jsonb_agg(jsonb_build_object('digest', encode(event_digest, 'hex'),
+      'event', jsonb_build_object('version', version, 'companyId', company_id,
+        'envelopeId', envelope_id, 'reviewRevisionId', review_revision_id, 'sequence', sequence,
+        'occurredAt', to_char(occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'type', event_type, 'principalKind', principal_kind, 'principalId', principal_id,
+        'sourceCommitment', encode(source_commitment, 'hex'), 'evidenceId', evidence_id,
+        'previousDigest', encode(previous_digest, 'hex'))) order by sequence)
+    from opencharter_private.signing_events where (company_id, envelope_id) = (${scope})
+      and sequence <= ${anchor.count};
+  `);
+  const events = entries.map(({ event }) => event);
+  const verified = events.find((event) => event.type === "verified");
+  requireFixture(
+    verified?.principalKind === "recipient" &&
+      verified.principalId === assignmentId &&
+      verified.reviewRevisionId === reviewRevisionId &&
+      entries.every(
+        ({ event, digest }) => digestSigningEvent(event) === digest,
+      ) &&
+      verifySigningEventChain(events, anchor),
+  );
+  requireFixture(
+    !verifySigningEventChain(
+      events.map((event) =>
+        event === verified ? { ...event, evidenceId: randomUUID() } : event,
+      ),
+      anchor,
+    ) &&
+      !verifySigningEventChain(
+        events.filter((event) => event !== verified),
+        anchor,
+      ),
+  );
+}
+
+async function checkRetry(
+  response: Response,
+  fixture: Fixture,
+  state: Pending,
+  proofs: ReturnType<typeof loadGuestProofs>,
+) {
+  requireFixture(
+    response.status === 200 &&
+      response.headers.getSetCookie().length === 0 &&
+      response.headers.get("cache-control") === "private, no-store" &&
+      response.headers.get("referrer-policy") === "no-referrer",
+  );
+  const now = Date.now();
+  const { tab } = codeEntryReply.parse({
+    expiresAt: now,
+    tab: await response.json(),
+  });
+  const { binding, current, live } = state;
+  const request = {
+    origin: binding.origin,
+    flowId: fixture.entry.flowId,
+    challengeId: fixture.entry.challengeId,
+    cookie: fixture.cookie,
+    tab: fixture.tabProof,
+  };
+  const eligibility = {
+    expiresAt: live.authorityExpiresAt,
+    challenge: { id: request.challengeId, state: "pending" as const },
+  };
+  requireFixture(
+    tab.flowId === request.flowId && tab.challengeId === request.challengeId,
+  );
+  for (const command of ["verify", "resend", "logout"] as const) {
+    requireFixture(
+      proofs.verifyCurrent(
+        binding,
+        current,
+        { ...request, proof: tab.commands[command] },
+        command,
+        eligibility,
+        now,
+      ),
+    );
+  }
+
+  // Check the released continue verifier as a retained source in memory.
+  // The fixture installs no successor challenge for this proof check.
+  const successor = {
+    ...live.challenge,
+    challengeId: randomUUID(),
+    issuedAt: now,
+    expiresAt: current.context.expiresAt,
+  };
+  const next = proofs.issueCodeEntry(
+    binding,
+    current,
+    successor,
+    successor.expiresAt,
+    now,
+  );
+  requireFixture(
+    proofs.verifyRetainedContinue(
+      binding,
+      {
+        source: current.context,
+        verifier: current.continue,
+        resultInvitationId: successor.invitationId,
+        resultChallengeId: successor.challengeId,
+        firstResultGeneration: next.durable.current.context.generation,
+        expiresAt: successor.expiresAt,
+      },
+      next.durable.current,
+      { ...request, proof: tab.commands.continue },
+      {
+        ...eligibility,
+        challenge: { ...eligibility.challenge, id: successor.challengeId },
+      },
+      now,
+    ),
+  );
+  return tab;
+}
+
+type Browser = ReturnType<typeof loadGuestBrowserBoundary>;
+
+function command(
+  browser: Browser,
+  origin: string,
+  path: string,
+  body: object,
+  cookie: string,
+  tab: string,
+  proof: string,
+) {
+  return browser.readGuestCommand(
+    {
+      method: "POST",
+      authority: new URL(origin).host,
+      path: "/signing/guest/" + path,
+      redirected: false,
+      headers: {
+        origin: [origin],
+        "content-type": ["application/json"],
+        "x-opencharter-csrf": [proof],
+        "x-opencharter-guest-tab": [tab],
+        cookie: [cookie],
+      },
+      body: Buffer.from(JSON.stringify(body)),
+    },
+    Date.now(),
+  );
+}
+
+async function checkSession(
+  response: Response,
+  fixture: Fixture,
+  projection: NonNullable<Adapter["trace"]["projection"]>,
+  browser: Browser,
+  proofs: ReturnType<typeof loadGuestProofs>,
+  credentials: ReturnType<typeof loadGuestCredentials>,
+) {
+  requireFixture(projection.outcome === "session_created");
+  const { state, durable } = projection;
+  const { session, slot } = state;
+  const { origin, flowId } = slot.anchor;
+  const now = Date.now();
+  const [cookie, clear, ...extra] = response.headers.getSetCookie();
+  const attributes = "Secure; HttpOnly; SameSite=Strict; Path=/signing/guest/";
+  const name = "__Secure-oc-guest-session-" + flowId;
+  const pendingName = "__Secure-oc-guest-pre-" + flowId;
+  const bearer = cookie?.slice(name.length + 1).split(";")[0];
+  const maxAge = Number(cookie?.split("; Max-Age=")[1]);
+  requireFixture(
+    response.status === 200 &&
+      response.headers.get("cache-control") === "private, no-store" &&
+      response.headers.get("referrer-policy") === "no-referrer" &&
+      extra.length === 0 &&
+      clear === `${pendingName}=; ${attributes}; Max-Age=0` &&
+      bearer &&
+      cookie === `${name}=${bearer}; ${attributes}; Max-Age=${maxAge}` &&
+      Number.isInteger(maxAge) &&
+      maxAge >= Math.floor((session.expiresAt - now) / 1000) &&
+      maxAge <= Math.floor((session.expiresAt - now) / 1000) + 1,
+  );
+  requireFixture(
+    credentials.verifySession(
+      bearer,
+      {
+        scope: fixture.scope,
+        challengeId: fixture.entry.challengeId,
+        expiresAt: session.expiresAt,
+      },
+      session.verifier,
+      now,
+    ),
+  );
+  const raw = await response.text();
+  const tab = JSON.parse(raw) as {
+    flowId: string;
+    proof: string;
+    commands: { "open-notice": string; logout: string };
+  };
+  requireFixture(
+    tab.flowId === flowId &&
+      !raw.includes(bearer) &&
+      !raw.includes(session.id) &&
+      !raw.includes(projection.claim.operationId),
+  );
+  const verified = proofs.verifiedFlow(session.keyVersion);
+  for (const action of ["open-notice", "logout"] as const) {
+    const input = command(
+      browser,
+      origin,
+      action,
+      { flowId },
+      `${pendingName}=${fixture.cookie}; ${name}=${bearer}`,
+      tab.proof,
+      tab.commands[action],
+    );
+    requireFixture(
+      input?.command === (action === "logout" ? "session-logout" : action) &&
+        "request" in input &&
+        verified.verify(durable, state, input.request, action, Date.now()) &&
+        !verified.verify(
+          durable,
+          state,
+          { ...input.request, tab: fixture.tabProof },
+          action,
+          Date.now(),
+        ),
+    );
+    const other = action === "logout" ? "open-notice" : "logout";
+    requireFixture(
+      !verified.verify(
+        durable,
+        state,
+        { ...input.request, proof: tab.commands[other] },
+        action,
+        Date.now(),
+      ),
+    );
+  }
+}
+
+export async function runIsolatedVerification(options: Options) {
+  const {
+    container,
+    observer,
+    origin,
+    credentialKeyVersion,
+    proofKeyGeneration,
+    servicePrincipalId,
+    configure,
+  } = options;
+  const browser = configure(() =>
+    loadGuestBrowserBoundary({ origin, keyVersion: credentialKeyVersion }),
+  );
+  let scenario = "signer retry";
+  let trace: Adapter["trace"] | undefined;
+
+  async function setup(family: Family, name: string) {
+    scenario = name;
+    trace = undefined;
+    const fixture = await options.issue(family, name);
+    const settings = {
+      companyId: fixture.scope.companyId,
+      purpose: fixture.scope.purpose,
+      origin,
+      proofKeyGeneration,
+      credentialKeyVersion,
+      servicePrincipalId,
+      authorityExpiresAt: Date.now() + 60_000,
+      loginRole: "postgres",
+    };
+    requireFixture(settings.authorityExpiresAt < fixture.bundleExpiresAt);
+    const credentials = configure(() =>
+      loadGuestCredentials(credentialKeyVersion),
+    );
+    const proofs = configure(() =>
+      loadGuestProofs({
+        companyId: settings.companyId,
+        origin,
+        keyGeneration: proofKeyGeneration,
+      }),
+    );
+
+    async function verify(
+      entry: Entry,
+      equal: boolean,
+      controls: Controls = {},
+      proof = entry.commands.verify,
+    ) {
+      const isolated = isolatedVerificationAdapter(
+        container,
+        observer,
+        settings,
+        controls,
+      );
+      trace = isolated.trace;
+      const worker = configure(() =>
+        loadGuestVerificationWorker(settings, isolated.adapter),
+      );
+      const { flowId, challengeId } = entry;
+      const code = equal
+        ? fixture.code
+        : (fixture.code.startsWith("0") ? "1" : "0") + fixture.code.slice(1);
+      const input = command(
+        browser,
+        origin,
+        "verify",
+        { flowId, challengeId, code },
+        `__Secure-oc-guest-pre-${flowId}=${fixture.cookie}`,
+        fixture.tabProof,
+        proof,
+      );
+      requireFixture(input?.command === "verify");
+      const response = await respondToGuestVerification(
+        input,
+        {
+          trustedNow: Date.now,
+          requestExpiresAt: Date.now() + 12_000,
+          signal: new AbortController().signal,
+        },
+        worker,
+      );
+      return { response, isolated };
+    }
+    return { fixture, verify, credentials, proofs, settings };
+  }
+
+  const baseline = { admissions: 0, denials: 0, sessions: 0, rotations: 0 };
+  try {
+    const signer = await setup("signer", "signer retry");
+    await unavailable(
+      (
+        await signer.verify(
+          signer.fixture.entry,
+          false,
+          {},
+          signer.fixture.entry.commands.resend,
+        )
+      ).response,
+    );
+    await expectCounts(observer, signer.fixture, baseline);
+    const first = await signer.verify(signer.fixture.entry, false);
+    const denial = first.isolated.trace.projection;
+    requireFixture(denial?.outcome === "metered_denial");
+    const retry = await checkRetry(
+      first.response,
+      signer.fixture,
+      denial.state,
+      signer.proofs,
+    );
+    const afterDenial = await expectCounts(observer, signer.fixture, {
+      ...baseline,
+      admissions: 1,
+      denials: 1,
+      rotations: 1,
+    });
+    requireFixture(
+      afterDenial.retryExpiresAt === denial.state.current.context.expiresAt &&
+        afterDenial.retryExpiresAt === signer.settings.authorityExpiresAt &&
+        afterDenial.retryExpiresAt < signer.fixture.bundleExpiresAt &&
+        same(afterDenial.charges, [denial.claim.operationId]),
+    );
+    await unavailable((await signer.verify(signer.fixture.entry, true)).response);
+    requireFixture(
+      same(await readCounts(observer, signer.fixture), afterDenial),
+    );
+
+    const signed = await signer.verify(retry, true);
+    const signedState = signed.isolated.trace.projection;
+    requireFixture(signedState?.outcome === "session_created");
+    requireFixture(
+      signedState.state.slot.source.expiresAt === afterDenial.retryExpiresAt &&
+        signedState.state.slot.source.generation === 3,
+    );
+    await checkSession(
+      signed.response,
+      signer.fixture,
+      signedState,
+      browser,
+      signer.proofs,
+      signer.credentials,
+    );
+    await expectCounts(observer, signer.fixture, {
+      admissions: 2,
+      denials: 1,
+      sessions: 1,
+      rotations: 1,
+    });
+    await verifyJournal(observer, signer.fixture);
+
+    const viewer = await setup("viewer", "viewer success");
+    let responded = false;
+    let observedTentative = false;
+    const viewed = await viewer
+      .verify(viewer.fixture.entry, true, {
+        async beforeCommit() {
+          await expectCounts(observer, viewer.fixture, {
+            ...baseline,
+            admissions: 1,
+          });
+          requireFixture(!responded);
+          observedTentative = true;
+        },
+      })
+      .then((result) => {
+        responded = true;
+        return result;
+      });
+    requireFixture(observedTentative && viewed.isolated.trace.projection);
+    await checkSession(
+      viewed.response,
+      viewer.fixture,
+      viewed.isolated.trace.projection,
+      browser,
+      viewer.proofs,
+      viewer.credentials,
+    );
+    await expectCounts(observer, viewer.fixture, {
+      ...baseline,
+      admissions: 1,
+      sessions: 1,
+    });
+    await verifyJournal(observer, viewer.fixture);
+
+    const exhausted = await setup("viewer", "exhausted attempts");
+    let entry = exhausted.fixture.entry;
+    for (let attempts = 1; attempts <= 5; attempts++) {
+      const result = await exhausted.verify(entry, false);
+      requireFixture(
+        result.isolated.trace.outcome === "unequal" &&
+          result.isolated.trace.committed,
+      );
+      if (attempts < 5) {
+        const projection = result.isolated.trace.projection;
+        requireFixture(projection?.outcome === "metered_denial");
+        entry = await checkRetry(
+          result.response,
+          exhausted.fixture,
+          projection.state,
+          exhausted.proofs,
+        );
+      } else {
+        await unavailable(result.response);
+      }
+      await expectCounts(observer, exhausted.fixture, {
+        ...baseline,
+        admissions: attempts,
+        denials: attempts,
+        rotations: Math.min(attempts, 4),
+      });
+    }
+    const exhaustedCounts = await readCounts(observer, exhausted.fixture);
+    await unavailable((await exhausted.verify(entry, true)).response);
+    requireFixture(
+      same(await readCounts(observer, exhausted.fixture), exhaustedCounts),
+    );
+
+    const changed = await setup("signer", "changed authority");
+    const stale = await changed.verify(changed.fixture.entry, false, {
+      expectPrepareDenial: true,
+      async afterAdmission() {
+        const { companyId, envelopeId, reviewRevisionId } =
+          changed.fixture.scope;
+        await observer.tag(
+          `
+          update public.memberships as m set updated_at = clock_timestamp()
+          from opencharter_private.signing_review_terms as t
+          where (m.company_id, m.id) = (t.company_id, t.reviewer_membership_id)
+            and (t.company_id, t.envelope_id, t.review_revision_id) =
+              (${values(companyId, envelopeId, reviewRevisionId)});
+        `,
+          "UPDATE 1",
+        );
+      },
+    });
+    await unavailable(stale.response);
+    requireFixture(
+      stale.isolated.trace.phase === "authority rejected" &&
+        !stale.isolated.trace.outcome,
+    );
+    await expectCounts(observer, changed.fixture, { ...baseline, admissions: 1 });
+
+    const rollback = await setup("signer", "forced rollback");
+    const rolled = await rollback.verify(rollback.fixture.entry, false, {
+      rollBack: true,
+    });
+    await unavailable(rolled.response);
+    requireFixture(
+      rolled.isolated.trace.outcome === "unequal" &&
+        !rolled.isolated.trace.committed,
+    );
+    await rolled.isolated.denyDuplicate();
+    await unavailable(
+      (await rollback.verify(rollback.fixture.entry, false)).response,
+    );
+    await expectCounts(observer, rollback.fixture, { ...baseline, admissions: 1 });
+
+    for (const equal of [true, false]) {
+      const lost = await setup(
+        "viewer",
+        equal ? "lost session commit" : "lost denial commit",
+      );
+      const result = await lost.verify(lost.fixture.entry, equal, {
+        loseCommit: true,
+      });
+      await unavailable(result.response);
+      const { claim, physical, committed, projection } = result.isolated.trace;
+      requireFixture(committed && claim && physical && !projection);
+      const saved = await result.isolated.observe(claim);
+      requireFixture(
+        same(saved.claim, claim) && same(saved.transaction, physical),
+      );
+      requireFixture(
+        saved.outcome === (equal ? "session_created" : "metered_denial"),
+      );
+      await unavailable((await lost.verify(lost.fixture.entry, equal)).response);
+      await expectCounts(observer, lost.fixture, {
+        admissions: 1,
+        denials: equal ? 0 : 1,
+        sessions: equal ? 1 : 0,
+        rotations: equal ? 0 : 1,
+      });
+      if (equal) await verifyJournal(observer, lost.fixture);
+    }
+  } catch {
+    process.stderr.write(
+      `Signing invitation claim race: Guest verification failed at ${scenario} (${trace?.phase ?? "issuance"}).\n`,
+    );
+    throw new Error("Isolated guest verification failed.");
+  }
+  process.stdout.write(
+    "Guest verification matched committed signer and viewer sessions, shorter retries, browser commands and journal evidence. Exhaustion, stale authority, rollback and lost commits released no extra proof.\n",
+  );
+}
