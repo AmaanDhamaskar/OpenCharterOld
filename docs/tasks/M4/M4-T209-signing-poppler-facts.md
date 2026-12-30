@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T209-signing-poppler-facts |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T94, T114, T127, T128, T186, T187, T200, T201 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind the offline Poppler planning observations to T186 and verify the complete ordered synthetic set before allocating a bitmap.
 
 - in_review — PR #597 at e3d8f9e. Hosted run 52658458836 passed. Independent review assigned. Check the immutable planning fixtures, actual Gfx facts, zero bitmap allocations and whole-set replay.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #597. The header archive adds a build input. Runtime inventory and frame publication need stronger checks.
