@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T219-signing-standard-candidate |
 | Base | milestone/M4 |
 | Depends on | T29, T40, T54, T86, T193, T218 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #608. The first layout may retain another whole PDF through coverage hashing.
 
 - changes_requested — Fix 1 assigned at cd2365d. Account for the full retained working set including the first reader. Test exact fit and one byte short before candidate allocation.
+
+- in_review — PR #608 at e9bf08b. Hosted run 52717679704 passed. Independent review assigned. Recheck the full retained working set and exact boundary tests.
