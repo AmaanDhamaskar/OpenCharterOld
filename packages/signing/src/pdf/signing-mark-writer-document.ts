@@ -134,9 +134,11 @@ export function prepareMarkWriter(
     const objects = 2 + measured.pageCount + streams + sealObjects;
     const operators = 7 * measured.pageCount + (marks?.operators ?? 0);
     const streamBytes = backgroundBytes + (marks?.streamBytes ?? 0);
-    // Candidate verification retains the serialized buffer, reader snapshot,
-    // digest input and Web Crypto's copy. Count the bounded token and chunk
-    // scratch separately. Background slices share their reopened PDF storage.
+    // Coverage can retain the serialized buffer, both reader snapshots, the
+    // digest input and Web Crypto's copy. Clearing the first reader does not
+    // release its backing allocation while the first layout retains it.
+    // Count token and chunk scratch separately. Background slices share their
+    // reopened PDF storage.
     const coverageScratch = candidate
       ? candidate.originalSetBytes + 4 * PDF_SEAL_TOKEN_LENGTH
       : 0;
@@ -145,7 +147,7 @@ export function prepareMarkWriter(
       backgroundBytes +
       (marks?.operationBytes ?? 0) +
       coverageScratch;
-    const outputCopies = candidate ? 4 : 2;
+    const outputCopies = candidate ? 5 : 2;
     const outputLimit = Math.min(
       artifactBytes,
       budget.remainingSetBytes,

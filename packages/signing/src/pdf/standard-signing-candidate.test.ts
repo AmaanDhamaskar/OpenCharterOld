@@ -7,6 +7,7 @@ import { readPdfLayout } from "./layout.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import { readPdfDocumentGeometry } from "./page-geometry.ts";
 import { readPdfSealLocation } from "./seal-location.ts";
+import { PDF_SEAL_TOKEN_LENGTH } from "./seal-reservation.ts";
 import {
   expectedOtherDocument,
   expectedPageOne,
@@ -271,7 +272,6 @@ describe("private standard signing candidate", () => {
       { remainingSetBytes: exact - 1 },
       { remainingSetObjects: 18 },
       { remainingSetPages: 1 },
-      { remainingWorkingBytes: 4 * exact },
     ]) {
       const request = await standardDrawingFixture();
       const create = vi.spyOn(writer.PDFDocument, "create");
@@ -288,6 +288,68 @@ describe("private standard signing candidate", () => {
       } finally {
         create.mockRestore();
       }
+    }
+  });
+
+  it("charges five full candidate buffers before authoring", async () => {
+    const [selected, other] = await Promise.all(
+      [1, 2].map(async (slot) => {
+        const artifact = await take(await standardDrawingFixture(), slot);
+        const { pages } = inspect(
+          Buffer.from(await artifact.pdf.arrayBuffer()),
+        );
+        let backgroundBytes = 0;
+        let operationBytes = 0;
+        let maskBytes = 0;
+        for (const { commands, images } of pages) {
+          const { Bg, ...marks } = images;
+          backgroundBytes += Bg.bytes.length + commands[0].length;
+          operationBytes += commands[1]?.length ?? 0;
+          for (const { bytes } of Object.values(marks)) {
+            maskBytes += bytes.length;
+          }
+        }
+        return {
+          pdfBytes: artifact.pdf.size,
+          originalBytes: artifact.originalBackground.size,
+          backgroundBytes,
+          operationBytes,
+          stagedBytes: maskBytes + 2 * operationBytes,
+        };
+      }),
+    );
+    const remainingWorkingBytes =
+      selected.originalBytes +
+      other.originalBytes +
+      selected.backgroundBytes +
+      selected.operationBytes +
+      selected.stagedBytes +
+      other.stagedBytes +
+      4 * PDF_SEAL_TOKEN_LENGTH +
+      5 * selected.pdfBytes;
+
+    const fit = await standardDrawingFixture();
+    expect(
+      (await take(fit, 1, { ...budget, remainingWorkingBytes })).pdf.size,
+    ).toBe(selected.pdfBytes);
+
+    const short = await standardDrawingFixture();
+    const create = vi.spyOn(writer.PDFDocument, "create");
+    try {
+      const job = createStandardSigningCandidateJob(writer, short.input);
+      assert(job.success);
+      expect(
+        await job.write({
+          ...options(short),
+          budget: {
+            ...budget,
+            remainingWorkingBytes: remainingWorkingBytes - 1,
+          },
+        }),
+      ).toEqual(denied);
+      expect(create).not.toHaveBeenCalled();
+    } finally {
+      create.mockRestore();
     }
   });
 
