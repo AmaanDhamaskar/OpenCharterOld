@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T223-signing-standard-set |
 | Base | milestone/M4 |
 | Depends on | T29, T40, T54, T79, T86, T88, T116, T218, T219, T220 |
@@ -80,3 +80,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #617 at 399971c. Hosted run 52796083386 passed. Independent review assigned. Recheck post-clearance retirement in both phases. The x86-64 qpdf check passed on rerun.
 
 - in_review — APPROVE. Round 5 on PR #617. Round 5 approved after rewrite. The complete synthetic set keeps a revocable lease and checks authority during decoding and before stencil creation. Service and renderer qualification remain.
+
+- done — PR #617 squash-merged at c269e18. Round 5 approved after rewrite. The complete synthetic set keeps a revocable lease and checks authority during decoding and before stencil creation. Service and renderer qualification remain.
