@@ -122,6 +122,40 @@ There are no new application settings or dependencies. The runtime notices cover
 [OpenSSL](signing-runtime.md#update-and-redistribution) and
 [Temurin and PDFBox](signing-pdfbox-coverage.md). The existing PDF writer retains its MIT licence.
 
+## Qualify the checked two-director standard set
+
+Run the same CMS receipt command above. Both native Linux lanes run this case alongside
+the existing sealed receipt and interoperability controls. The case runs T223 with the
+same serial two-director, two-document fixture and its independent pixel observations.
+The observations come from fixed stencil vectors and expected placement. Production
+qualification still requires an independent renderer to observe the actual pages.
+
+The fixture consumes the complete ordered candidates inside the original revocable
+handoff. It rechecks T40 coverage and binds the candidate digests and checked pixels
+to a synthetic manifest with the same review commitment, signed receipt history, attempt,
+journal checkpoint and document source versions. The private issuer receives only two
+ordered 32-byte digests and disposable control input. It produces both T37 seals under
+one synthetic leaf, destroys its private material and exits. The approved-digest mapping,
+manifest, resource versions and issuance receipts are simulated authorized records.
+
+The fixture embeds the issued T19 tokens using T58, then writes and authenticates
+standard per-envelope ciphertext frames under the exact `sealed-pdf` resource and key
+version. T40 and T41 check the recovered PDFs and their receipts. The independent T62 and
+OpenSSL processes check those exact exports, verify detached CMS over the bytes recovered
+from the stored frames and check the binding to the public leaf returned by the issuer.
+The controls reject a missing slot, another slot's receipt, another resource's encryption
+context and changes to covered PDF bytes. The keyless checks use the fixture leaf as a
+deliberately supplied trust anchor. Deployment still requires durable authorization and
+receipts, atomic publication, and a trusted certificate path.
+
+The existing launcher, native deadlines and private result limits apply. The fixture runs
+the issuer through bounded pipes and passes only its public results to the verifier through
+an anonymous descriptor. It publishes no artifacts. The case adds no dependency or
+configuration. The PDF writer retains its MIT licence and the
+[Spleen notices](signing-marks.md) apply to the fixture marks. Existing
+[OpenSSL](signing-runtime.md#update-and-redistribution) and
+[Temurin and PDFBox](signing-pdfbox-coverage.md) notices apply.
+
 ## Requirements for the later worker
 
 Successful qualification establishes suitability. The proposed [deployment owner activation

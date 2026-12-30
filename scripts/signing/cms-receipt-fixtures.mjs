@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Buffer } from "node:buffer";
+import { spawnSync } from "node:child_process";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import {
   candidateFixture,
   embedFixtures,
   receiptFixtures,
 } from "../../packages/signing/src/pdf/cms-receipt-fixtures.ts";
+import { standardExportFixture } from "../../packages/signing/src/pdf/cms-standard-export.fixture.ts";
 
 async function readRequest() {
   const chunks = [];
@@ -19,11 +22,43 @@ async function readRequest() {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
+function issueStandard(digests) {
+  if (
+    digests.length !== 2 ||
+    !digests.every((digest) => /^[0-9a-f]{64}$/.test(digest))
+  ) {
+    throw new Error("Invalid synthetic issuance input.");
+  }
+  const [python, fixture, publicEvidence] = process.argv.slice(3);
+  const launcher = fileURLToPath(new URL("test-cms-receipt.py", import.meta.url));
+  const input = Buffer.from(digests.join(""), "hex");
+  try {
+    const result = spawnSync(
+      python,
+      ["-I", launcher, "--issue-standard-fixture", fixture],
+      {
+        input,
+        timeout: 10_000,
+        maxBuffer: 160 * 1024,
+        killSignal: "SIGKILL",
+        stdio: ["pipe", "pipe", "pipe", Number(publicEvidence)],
+      },
+    );
+    if (result.error || result.status !== 0 || result.stderr.length !== 0) {
+      throw new Error("Synthetic standard issuance failed.");
+    }
+    return JSON.parse(result.stdout.toString("ascii"));
+  } finally {
+    input.fill(0);
+  }
+}
+
 try {
-  if (process.version !== "v24.23.0" || process.argv.length !== 3) {
+  const action = process.argv[2];
+  const expectedArgs = action === "standard" ? 6 : 3;
+  if (process.version !== "v24.23.0" || process.argv.length !== expectedArgs) {
     throw new Error("Unexpected fixture invocation.");
   }
-  const action = process.argv[2];
   if (action === "candidate") {
     process.stdout.write(JSON.stringify(await candidateFixture()));
   } else if (action === "embed") {
@@ -35,6 +70,10 @@ try {
       await readRequest();
     await receiptFixtures(original, first, replacement, second, leaf, covered);
     process.stdout.write("passed");
+  } else if (action === "standard") {
+    process.stdout.write(
+      JSON.stringify(await standardExportFixture(issueStandard)),
+    );
   } else {
     throw new Error("Unknown fixture action.");
   }

@@ -264,7 +264,7 @@ def test_writer_pipe(work):
         )
 
 
-def issue(cms, prefix, work, digest, run):
+def compile_issuer(prefix, work, run):
     build_env = {**isolation.BUILD_ENV, **runtime.tool_environment(work)}
     qualified = pipe_result(
         ["/bin/bash", DIRECTORY / "verify-openssl.sh", prefix],
@@ -286,11 +286,24 @@ def issue(cms, prefix, work, digest, run):
         linked.returncode == 0 and not re.search(rb"\(NEEDED\).*lib(?:crypto|ssl)\.so", linked.stdout),
         "CMS receipt fixture depends on an unqualified shared library.",
     )
+    return fixture
+
+
+def issue(cms, fixture, digest, run, second_digest=None):
     password = secrets.token_hex(32).encode("ascii")
+    command = [fixture]
+    input_digests = digest
+    if second_digest is not None:
+        command.append("standard")
+        input_digests += second_digest
     generated = run(
-        [fixture], digest + password, result_output=True, passwords=(password, password.upper()),
+        command, input_digests + password,
+        result_output=True, passwords=(password, password.upper()),
     )
-    require(generated.returncode == 0, "Synthetic CMS receipt issuance failed.")
+    require(
+        generated.returncode == 0 and not generated.stderr,
+        "Synthetic CMS receipt issuance failed.",
+    )
 
     # The fixture has exited and been reaped. Only public certificates and CMS cross back.
     frames = BytesIO(generated.stdout)
@@ -300,6 +313,38 @@ def issue(cms, prefix, work, digest, run):
     require(not frames.read(1) and first != second, "Expected two distinct detached CMS results.")
     require(cms.PEM_CERTIFICATE.fullmatch(leaf), "Expected one synthetic public leaf.")
     return leaf, first, second
+
+
+def issue_standard_fixture(fixture):
+    """Bridge one exact pair of digest bytes to the disposable native process."""
+    try:
+        isolation.protect_process()
+        request = sys.stdin.buffer.read(65)
+        require(
+            len(request) == 64 and request[:32] != request[32:],
+            "Invalid synthetic standard issuance input.",
+        )
+        first, second = request[:32], request[32:]
+        cms = cms_support()
+        run = partial(
+            private_runner, cms, Path.cwd(),
+            digests=(*cms.digest_sentinels(first), *cms.digest_sentinels(second),
+                     b"%PDF-", b"JVBERi0"),
+        )
+        leaf, first_der, second_der = issue(cms, fixture, first, run, second)
+        response = json.dumps({
+            "leaf": leaf.decode("ascii"),
+            "first": base64.b64encode(first_der).decode("ascii"),
+            "second": base64.b64encode(second_der).decode("ascii"),
+        }).encode("ascii")
+        # The independent verifier receives the public output directly. Node
+        # receives a copy for embedding and matching the simulated receipts.
+        with os.fdopen(3, "wb") as evidence:
+            evidence.write(response)
+        sys.stdout.buffer.write(response)
+        return 0
+    except Exception:
+        return 1
 
 
 def qualify_report_reader(cms, prefix, work, node, run):
@@ -413,13 +458,13 @@ def verify_issued(cms, cli, run, reader, work, record, original, blank, leaf, de
     return pdf, coverage
 
 
-def verify_tampering(cms, cli, run, reader, work, records, original, coverage, leaf, der):
-    changed = pdf_bytes(records["changed"]["pdf"])
-    require(check_coverage(reader, work, changed, records["changed"]["coverage"], kind="filled"),
+def verify_changed_coverage(cms, cli, run, reader, work, changed_record, coverage, leaf, der):
+    changed = pdf_bytes(changed_record["pdf"])
+    require(check_coverage(reader, work, changed, changed_record["coverage"], kind="filled"),
             "Changed coverage did not provide a structurally valid control.")
     require(not check_coverage(reader, work, changed, coverage, kind="filled"),
             "Independent reader accepted modified covered bytes against the original evidence.")
-    content = covered_bytes(changed, records["changed"]["coverage"])
+    content = covered_bytes(changed, changed_record["coverage"])
     with cms.memory_file(content) as data, cms.memory_file(leaf) as pin:
         verified = run([
             cli, "cms", "-verify", "-binary", "-inform", "DER", "-noverify", "-nointern",
@@ -427,6 +472,10 @@ def verify_tampering(cms, cli, run, reader, work, records, original, coverage, l
             "-content", cms.fd_path(data),
         ], der, (data.fileno(), pin.fileno()))
     require(verified.returncode != 0, "Detached CMS accepted actual modified PDF coverage.")
+
+
+def verify_tampering(cms, cli, run, reader, work, records, original, coverage, leaf, der):
+    verify_changed_coverage(cms, cli, run, reader, work, records["changed"], coverage, leaf, der)
     for name in ("padding", "spelling", "appended"):
         require(
             not check_coverage(reader, work, pdf_bytes(records[name]), coverage, kind="filled"),
@@ -462,6 +511,48 @@ def verify_tampering(cms, cli, run, reader, work, records, original, coverage, l
     )
 
 
+def qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture):
+    with cms.memory_file() as evidence:
+        metadata = (sys.executable, fixture, str(evidence.fileno()))
+        result = json.loads(node_fixture("standard", extra=metadata, fds=(evidence.fileno(),)))
+        evidence.seek(0)
+        public = evidence.read(writer.MAX_FIXTURE + 1)
+    require(0 < len(public) <= writer.MAX_FIXTURE, "Invalid synthetic public issuance evidence.")
+    issuance = json.loads(public)
+    leaf = issuance["leaf"].encode("ascii")
+    require(cms.PEM_CERTIFICATE.fullmatch(leaf), "Expected one synthetic standard leaf.")
+    leaf_pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(leaf.decode("ascii"))).hexdigest()
+    require(leaf_pin == result["leafFingerprintSha256"], "Standard export leaf pin disagreed.")
+    require(len(result["slots"]) == 2, "Incomplete synthetic standard export set.")
+
+    slots = result["slots"]
+    digests = []
+    for record in slots:
+        blank = record["candidate"]["coverage"]
+        pdf = pdf_bytes(record["candidate"]["pdf"])
+        content = covered_bytes(pdf, blank)
+        digests.extend(cms.digest_sentinels(hashlib.sha256(content).digest()))
+    protected = partial(run, digests=(*digests, b"%PDF-", b"JVBERi0"))
+    for index, (record, name) in enumerate(zip(slots, ("first", "second"))):
+        blank = record["candidate"]["coverage"]
+        pdf = pdf_bytes(record["candidate"]["pdf"])
+        require(check_coverage(reader, work, pdf, blank, kind="candidate"),
+                "Independent reader rejected a checked standard candidate.")
+        content = covered_bytes(pdf, blank)
+        der = base64.b64decode(issuance[name], validate=True)
+        require(0 < len(der) <= cms.CAPACITY, "Invalid synthetic standard CMS size.")
+        _, coverage = verify_issued(
+            cms, cli, protected, reader, work, record["recovered"], content, blank, leaf, der, index,
+        )
+        verify_changed_coverage(
+            cms, cli, protected, reader, work, record["changed"], coverage, leaf, der,
+        )
+        other = slots[1 - index]["recovered"]["coverage"]
+        exported = pdf_bytes(record["recovered"]["pdf"])
+        require(not check_coverage(reader, work, exported, other, kind="filled"),
+                "Independent reader accepted evidence from another standard slot.")
+
+
 def qualify(cms, prefix, javac, jre, jars, work):
     with fixture_phase("process isolation controls"):
         setup = isolation.load_setup()
@@ -473,13 +564,14 @@ def qualify(cms, prefix, javac, jre, jars, work):
     reader = compile_reader(javac, jre, jars, work)
     run = partial(private_runner, cms, work)
 
-    def node_fixture(action, data=None, *, invoke=run):
+    def node_fixture(action, data=None, *, extra=(), fds=(), invoke=run):
         request = json.dumps(data).encode("ascii") if data is not None else None
         result = invoke(
-            [node, "--max-old-space-size=128", DIRECTORY / "cms-receipt-fixtures.mjs", action],
-            request, result_output=True, node=True,
+            [node, "--max-old-space-size=128", DIRECTORY / "cms-receipt-fixtures.mjs", action, *extra],
+            request, fds, result_output=True, node=True,
         )
-        require(result.returncode == 0, f"Node CMS receipt fixture failed: {action}.")
+        require(result.returncode == 0 and not result.stderr,
+                f"Node CMS receipt fixture failed: {action}.")
         return result.stdout
 
     with fixture_phase("candidate authoring"):
@@ -492,7 +584,8 @@ def qualify(cms, prefix, javac, jre, jars, work):
         digest = hashlib.sha256(content).digest()
         protected = partial(run, digests=(*cms.digest_sentinels(digest), b"%PDF-", b"JVBERi0"))
     with fixture_phase("private issuance"):
-        leaf, first, second = issue(cms, prefix, work, digest, protected)
+        fixture = compile_issuer(prefix, work, protected)
+        leaf, first, second = issue(cms, fixture, digest, protected)
     cli = prefix / "bin" / "openssl"
 
     def b64(data):
@@ -525,6 +618,8 @@ def qualify(cms, prefix, javac, jre, jars, work):
             "covered": digest.hex(),
         }, invoke=protected)
         require(result == b"passed", "Exact sealed receipt checks did not complete.")
+    with fixture_phase("checked standard export set"):
+        qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture)
     with fixture_phase("qualification report reader interoperability"):
         qualify_report_reader(cms, prefix, work, node, run)
 
@@ -550,10 +645,13 @@ def main():
 
     return isolation.run_suite(
         exercise,
-        passed="Real detached CMS, independent PDF coverage, exact sealed receipts and report reader interoperability passed.",
+        passed=("Real detached CMS, independent PDF coverage, exact sealed receipts, "
+                "checked standard exports and report reader interoperability passed."),
         failed="CMS receipt qualification could not complete.",
     )
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--issue-standard-fixture":
+        sys.exit(issue_standard_fixture(sys.argv[2]))
     sys.exit(main())
