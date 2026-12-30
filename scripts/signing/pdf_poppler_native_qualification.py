@@ -119,7 +119,7 @@ RUN --network=none /bin/bash /build.sh
 FROM scratch
 COPY --from=build /out/ /
 """
-    (context / "Dockerfile").write_text(system + stages, encoding="ascii")
+    (context / "Dockerfile").write_text(gnutls_header(system) + stages, encoding="ascii")
     for name in ("pdf_poppler_native_probe.cc", "pdf_poppler_native_build.sh"):
         shutil.copyfile(SOURCE / name, context / name)
     shutil.copyfile(SOURCE.parents[1] / "apps/worker/src/signing/pdf_poppler_native_facts.hh",
@@ -192,6 +192,23 @@ COPY --from=build /out/ /
         expected.add("source-identity")
     require(set(p.name for p in exported.iterdir()) == expected, "Poppler build export was unexpected.")
     return exported
+
+
+def gnutls_header(system):
+    # Use the official header for the exact GnuTLS runtime in the existing
+    # closure. Extract its authenticated archive without installing packages.
+    cleanup = "    rm -rf /var/lib/apt/lists/*;"
+    require(system.count(cleanup) == 1, "Poppler GnuTLS header staging recipe changed.")
+    return system.replace(cleanup, """    gnutls=$(dpkg-query -W -f='${Version}' libgnutls30t64); \\
+    install -d -o _apt /gnutls-download; \\
+    cd /gnutls-download; \\
+    apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 download "libgnutls28-dev=$gnutls"; \\
+    test "$(dpkg-deb -f libgnutls28-dev*.deb Version)" = "$gnutls"; \\
+    dpkg-deb -x libgnutls28-dev*.deb /gnutls-header; \\
+    sha256sum libgnutls28-dev*.deb > /gnutls-header/identity; \\
+    cd /; \\
+    rm -rf /gnutls-download; \\
+""" + cleanup)
 
 
 def source_system(system):

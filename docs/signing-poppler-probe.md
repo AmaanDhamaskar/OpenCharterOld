@@ -260,7 +260,11 @@ for the exact build inputs, including generated or incorporated material.
 
 The utility retains the packaged core's codec, Fontconfig, FreeType, Little
 CMS, curl/GnuTLS, GpgME and NSS/NSPR SONAME profile. The facts role uses the
-already-loaded LGPL GnuTLS library for SHA-256 and adds no library to the closure. Preserve the package
+already-loaded LGPL GnuTLS library for SHA-256. The native build verifies and
+extracts the matching development archive from the signed Debian indices for
+its declared function signature. Its archive digest is included in the probe
+inventory. Preserve its notices and exact corresponding source along with the
+GnuTLS runtime. Preserve the package
 notices for those components and their loaded closure. This includes
 compression and image library grants, font and Unicode text processing
 notices, and the MIT, ISC, BSD, GPL, LGPL and MPL file-level terms in the

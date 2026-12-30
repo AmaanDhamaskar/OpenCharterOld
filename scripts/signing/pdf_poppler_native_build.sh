@@ -90,11 +90,12 @@ grep -Eq ' T _ZN6Splash9setMatrixEPd@@POPPLER_147$' /tmp/poppler-symbols
 phase=compile
 mkdir -p /out/runtime
 g++ -std=c++20 -O2 -fno-fast-math -ffp-contract=off -frounding-math -fPIE -pie \
-  -Wall -Wextra -Werror "${includes[@]}" \
+  -Wall -Wextra -Werror "${includes[@]}" -isystem /gnutls-header/usr/include \
   "-DPROBE_LOADER=\"$loader\"" "-DREAL_BITMAP_CTOR=\"$constructor\"" \
   "-Wl,--dynamic-linker=/runtime/$loader" -Wl,-z,now -Wl,--export-dynamic \
   "$probe_source" "${link[@]}" -o /out/probe 2>/tmp/poppler-compiler.log || {
-    awk -F: -v source="$probe_source" '$1 == source && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $4 ~ /error/ {
+    awk -F: -v source="$probe_source" '($1 == source || $1 ~ /\/pdf_poppler_native_facts\.hh$/) &&
+      $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $4 ~ /error/ {
       printf "Poppler compiler rejected source line %d.\n", $2
       exit
     }' /tmp/poppler-compiler.log >&2
@@ -165,5 +166,5 @@ cd /out
 {
   printf 'Debian Poppler %s %s; GNU C++ %s.\n' "$version" "$architecture" "$(g++ -dumpfullversion)"
   sha256sum runtime/libpoppler.so.147 "runtime/$loader" /usr/bin/pdftoppm "$compiler"
-  { sort /tmp/poppler-inventory; sha256sum runtime/*; } | sha256sum
+  { cat /gnutls-header/identity; sort /tmp/poppler-inventory; sha256sum runtime/*; } | sha256sum
 } > /out/identity

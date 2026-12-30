@@ -61,12 +61,10 @@ Digest digest(const std::string &source)
     // RTLD_NOLOAD prevents the probe from adding a library to that closure.
     void *library = dlopen("/runtime/libgnutls.so.30", RTLD_NOW | RTLD_NOLOAD);
     require(library != nullptr, invalidSource);
-    // gnutls_digest_algorithm_t's SHA-256 value in the pinned GnuTLS ABI.
-    enum class Algorithm : unsigned { Sha256 = 6 };
-    using Hash = int (*)(Algorithm, const void *, size_t, void *);
+    using Hash = decltype(&gnutls_hash_fast);
     auto hash = reinterpret_cast<Hash>(dlsym(library, "gnutls_hash_fast"));
     Digest bytes{};
-    require(hash && hash(Algorithm::Sha256, source.data(), source.size(), bytes.data()) == 0
+    require(hash && hash(GNUTLS_DIG_SHA256, source.data(), source.size(), bytes.data()) == 0
             && dlclose(library) == 0, invalidSource);
     return bytes;
 }

@@ -21,6 +21,7 @@
 #include <type_traits>
 #include <unistd.h>
 
+#include <gnutls/crypto.h>
 #include <poppler/Error.h>
 #include <poppler/Gfx.h>
 #include <poppler/GfxState.h>
