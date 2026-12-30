@@ -134,15 +134,17 @@ declare
   operation uuid;
   locked jsonb;
   candidate jsonb;
+  continue_sequence bigint;
 begin
   for f in select * from pg_temp.code_verify_fixture order by name loop
     original_hint := pg_temp.code_entry_read(f.args);
     -- Preserve the actual first code-entry slot for the T197 history check.
     if f.name <> 'verified-first-slot' then
       operation := gen_random_uuid();
-      locked := pg_temp.code_rotation_prepare(f.args, original_hint, 'continue', operation, 1);
+      continue_sequence := case f.name when 'prepare-signing' then 19 else 1 end;
+      locked := pg_temp.code_rotation_prepare(f.args, original_hint, 'continue', operation, continue_sequence);
       candidate := pg_temp.code_rotation_candidate(locked, 't195-' || f.name);
-      perform pg_temp.code_rotation_finish(f.args, original_hint, 'continue', operation, 1,
+      perform pg_temp.code_rotation_finish(f.args, original_hint, 'continue', operation, continue_sequence,
         locked->'proofCheck' || '{"verified":true}'::jsonb, candidate);
       original_hint := original_hint || candidate;
     end if;

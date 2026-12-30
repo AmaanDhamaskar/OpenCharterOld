@@ -35,6 +35,49 @@ through commit. It must bind the exact challenge increment and T42
 append, or the exact consumption and new session, to the same operation.
 The immutable receipt survives aging, supersession and revocation.
 
+## Private denial writer
+
+[M4-T212](tasks/M4/M4-T212-signing-verify-denial.md) adds
+`opencharter_private.apply_signing_code_verification_denial`. Pass the
+configured company, the T196 continuation UUID, T194's transaction
+object, the exact admitted T195 hint retained by the adapter, and the
+closed T194 result `{verdict: "unequal", rotation}`. The hint and
+candidate carry durable metadata and stored verifiers. The worker keeps
+the presented code, commands, cookie and tab secret in its own memory.
+SQL trusts the authenticated worker's completed T110 result for the
+exact continuation. The writer rechecks the backend, top-level
+transaction, login, committed admission, live authority versions,
+pending challenge and independent deadlines under the T196 locks.
+
+The private writer increments T35 once, charges the exact T42 operation
+once and issues one plain T112 denial insert. The fifth challenge failure
+requires a null rotation. Earlier failures require the exact next T155
+candidate for the same challenge, with four distinct fresh verifiers.
+Install it only with attempts remaining in both budgets after the
+charge. Current database time governs the rolling T42 window, including
+failures that age out between prepare and the charge. Exhaustion leaves
+the admitted generation spent.
+
+A retry keeps the immutable flow binding and original source retirement.
+Its generation advances by one and its T184 sequence high-water mark
+stays at least as high as before and at least the new generation minus
+two. The context keeps the earlier source or live authority expiry.
+All ordinary T195 reads and locks resolve the latest bundle and its
+expiry; previous command proofs bind to their older context. The
+admission lock rejects the earlier generation, and T195 requires a
+separate transaction for the new admission.
+
+The writer returns the tentative T194 transaction, continuation and
+receipt projection. The unchanged T196 deferred guard rejects commit
+even after all denial effects. Errors abort the writer and require
+outer rollback. T198 must complete the paired finish, record its
+required evidence and force the deferred checks before any committed
+result can be observed. T88 still requires qualified restricted roles
+with exact read and write permissions, and T87 covers arguments,
+diagnostics, rollback and commit logging. There are no new runtime
+grants, settings or dependencies. The repository's AGPL-3.0-or-later
+licence applies.
+
 ## Qualified insert and recovery
 
 Finish will derive every insert field from the protected, same-backend
