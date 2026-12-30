@@ -23,6 +23,7 @@ char const* check_native_payloads();
 char const* check_native_contents();
 char const* check_native_syntax();
 char const* check_native_set();
+int qualify_native_input_pipes(std::string_view deadline_arg) noexcept;
 
 namespace {
 constexpr std::string_view version = "12.4.4";
@@ -271,6 +272,11 @@ char const* message(Failure failure)
 int main(int argc, char** argv)
 {
     try {
+        if (argc == 3 && std::string_view(argv[1]) == "set-input") {
+            require(getuid() == 65532 && geteuid() == 65532, Failure::identity);
+            check_identity(false);
+            return qualify_native_input_pipes(argv[2]);
+        }
         auto control = argc == 2 ? std::string_view(argv[1]) : std::string_view{};
         require(argc == 1 || control == "wrong-version" || control == "wrong-offset", Failure::identity);
         require(getuid() == 65532 && geteuid() == 65532, Failure::identity);

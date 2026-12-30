@@ -24,7 +24,8 @@ from pdf_inspector_qualification import (
     CURL, MIB, READELF, QualificationFailure, check_host, interrupted, require_bounded_curl,
     restrict_child, run,
 )
-from pdf_qpdf_native_fixtures import stage_admitted_frames, stage_fixtures, stage_page_frames
+from pdf_qpdf_native_fixtures import admitted_input, stage_admitted_frames, stage_fixtures, stage_page_frames
+from pdf_qpdf_native_input_runtime import stage_pipe_runtime
 from pdf_qpdf_native_resource_fixtures import stage_resource_frames
 from pdf_qpdf_native_payload_fixtures import stage_payload_frames
 from pdf_qpdf_native_sandbox import SIGNALS, bind_readonly, disposable_sandbox
@@ -605,6 +606,7 @@ def stage_runtime(work, architecture, libraries, headers, node):
         ADAPTER / "pdf_qpdf_native_pages.cc", ADAPTER / "pdf_qpdf_native_resources.cc",
         ADAPTER / "pdf_qpdf_native_payloads.cc", ADAPTER / "pdf_qpdf_native_contents.cc",
         ADAPTER / "pdf_qpdf_native_syntax.cc", ADAPTER / "pdf_qpdf_native_set.cc",
+        ADAPTER / "pdf_qpdf_native_input.cc",
     ):
         deps = work / (source.stem + ".d")
         obj = work / (source.stem + ".o")
@@ -696,12 +698,13 @@ def docker_check(sandbox, role, expected, *, control=None, mount=None, library_p
         raise QualificationFailure(failure)
 
 
-def exercise(work, runtime, executable):
-    # The imported temporary filesystem contains only the verified runtime and the compiled probe.
+def exercise(work, runtime, executable, architecture, node):
+    # This temporary image includes the pinned native runtime and the site-free synthetic supervisor.
     archive = work / "native.tar"
     with tarfile.open(archive, "w") as image_files:
         image_files.add(runtime, arcname="runtime")
         image_files.add(executable, arcname="probe")
+        stage_pipe_runtime(work, image_files, runtime, architecture, ADAPTER, SOURCE, elf)
     success = (
         b"Native qpdf 12.4.4 public API and layout agreement controls passed.\n"
         b"Native admitted frame binding and T99 parity controls passed.\n"
@@ -731,8 +734,28 @@ def exercise(work, runtime, executable):
                 if path.name != leaf:
                     shutil.copy2(path, altered / path.name)
             docker_check(sandbox, "missing", None, mount=(altered, "/runtime"))
+        exercise_pipes(sandbox, admitted_input("native-set", node, work))
     print(success.decode().strip())
     print("Native qpdf version, xref, dependency drift, missing-library and fixed diagnostic controls passed.")
+    print("Native qpdf ordered preflight pipe and process controls passed.")
+
+def exercise_pipes(sandbox, fixture):
+    version = f"python{sys.version_info.major}.{sys.version_info.minor}"
+    failure = "Native qpdf ordered preflight pipe controls failed."
+    status = sandbox.execute_piped(
+        "input-pipes", [f"/python/bin/{version}", "-IBS", "/handoff/pdf_qpdf_native_input.py"],
+        fixture, failure, options=["--env", "LD_LIBRARY_PATH=/runtime:/python/lib"], seconds=30,
+    )
+    controls = (
+        "fragmentation", "early input", "frame length", "slot order", "extra frames",
+        "extra preflight input", "extra projection", "job binding", "preflight child",
+        "native child", "cancellation", "late child failure", "closed result",
+        "blocked input", "pending EOF", "blocked output",
+    )
+    if 10 <= status < 10 + len(controls):
+        raise QualificationFailure(f"Native qpdf ordered pipe {controls[status - 10]} control failed.")
+    require(status == 0, failure)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -754,7 +777,7 @@ def main():
             headers = stage_headers(source, work)
             libraries = stage_bundle(archive, appimage, work, architecture)
             runtime, executable = stage_runtime(work, architecture, libraries, headers, node)
-            exercise(work, runtime, executable)
+            exercise(work, runtime, executable, architecture, node)
         print(f"Qualified the qpdf public C++ API and layout agreement on native Linux {architecture}, {libc}.")
     except QualificationFailure as error:
         print(error, file=sys.stderr)

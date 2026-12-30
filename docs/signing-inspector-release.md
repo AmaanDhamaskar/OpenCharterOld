@@ -808,6 +808,64 @@ synthetic controls carry AGPL-3.0-or-later and use the existing qpdf,
 zlib and qualification toolchains. There are no new runtime settings or
 dependencies.
 
+### Ordered preflight over private pipes
+
+[T228](tasks/M4/M4-T228-signing-inspector-input.md) runs one trusted synthetic
+parent, a site-free CPython preflight and the verified native inspector in
+the existing T138 read-only, network-free sandbox. The parent takes the
+ordered T94 bytes from the existing T61 fixture generator on standard
+input. The same generator supplies the trusted source size and SHA-256
+from each original snapshot independently of the frame. The parent creates
+a fresh 32-byte job identifier, supplies the ordered expectations to each
+child and uses the result once. Each child receives only the anonymous pipe
+ends it owns and reports errors by exit status.
+
+Descriptor 3 is each child's parent-to-child input. It begins with the
+eight bytes `OCNPIP1\0`, the job identifier and a big-endian unsigned
+16-bit count from 1 through 8. Each slot then has a big-endian 16-bit ordinal,
+32-bit source size and 32-byte digest. The exact original T94 records follow.
+Descriptor 4 runs from the preflight to the native inspector. It starts with
+the same 32-byte job identifier and then carries the unmodified T149
+projections. Each T94 and T149 header bounds the rest of its record before
+allocation. The native inspector uses descriptor 7 to request the next
+ordinal. The parent writes that T94 frame to both children. Preflight runs
+the actual T139 scan and T149 projection and advances the existing frame
+balances. The native inspector clears its previous record before requesting
+the next slot and advances every T200 balance. It reads the two inputs
+through physical EOF after the last slot. Preflight checks its own physical
+EOF before sending the last projection.
+
+Only the parent holds the write end of the cancellation pipe on descriptor
+5. Closing it wakes both children. The parent chooses an absolute
+`CLOCK_MONOTONIC` deadline for both children and its own supervision.
+Nonblocking transfers check it at bounded read and write intervals. They
+also check cancellation, including when waiting for input, EOF or output
+space. The parent closes its endpoints and reaps both children. It holds
+the native result from descriptor 6 privately until it matches the expected
+job identifier, both output pipes reach EOF and both child exit statuses
+are zero. A pipe, status, deadline or cancellation failure retires the
+whole job. No slot results, raw bytes, diagnostics or paths are reported.
+
+The native transport holds at most one T94 record of 16 MiB plus 507,968
+bytes and one T149 projection of 9 MiB. T200 also retains its existing source,
+projection and native work limits. The preflight holds one slot and its
+bounded serialization. The kernel pipes are bounded and the fixture parent
+holds at most 64 KiB of generated input. All processes share the existing
+128 MiB sandbox limit and the existing CPU, process and descriptor limits.
+The Linux supervisor and controls are AGPL-3.0-or-later. The sandbox uses the
+existing pinned CPython under its included licence, qpdf under Apache-2.0
+and zlib under its existing terms. No runtime setting or dependency is added.
+
+Both native lanes run the real two-slot fixture and controls for fragmented
+transfer, short and excessive inputs, wrong slots and jobs, early and late
+child exits, blocked input, output backpressure, a closed result pipe,
+pending EOF and cancellation. T75 continues to run independently. This
+qualification authenticates the endpoints only through trusted creation and
+exclusive descriptor ownership in the synthetic sandbox. Deployment would
+still need a trusted source-version descriptor and job identity, a reviewed
+authenticated transport and verified isolation, full warning equivalence and
+T114 renderer evidence. T82 still denies release staging.
+
 ### Official qpdf release record
 
 [T182](tasks/M4/M4-T182-signing-qpdf-release-record.md) applies the T100

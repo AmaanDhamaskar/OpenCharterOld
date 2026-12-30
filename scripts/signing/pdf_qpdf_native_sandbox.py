@@ -120,18 +120,13 @@ class Sandbox:
             IMAGE_ID, "Native qpdf sandbox image import failed.", 60,
         )
 
-    def execute(
-        self, role, command, output, failure, *, options=(), seconds=25, file_limit=16384,
-        include_stderr=False,
-    ):
+    def create(self, role, command, failure, options, file_limit, io_options):
         name = f"{self.name}-{role}"
         self.containers.add(name)
-        container = self.provision(
+        return self.provision(
             "container", "create", name, [
                 "--name", name, "--label", self.label, "--pull=never",
-                "--log-driver", "local", "--log-opt", "mode=blocking",
-                "--log-opt", "max-file=1", "--log-opt", f"max-size={2 * file_limit}",
-                "--log-opt", "compress=false",
+                *io_options,
                 "--network", "none", "--ipc", "none", "--cgroupns", "private",
                 "--read-only", "--user", "65532:65532", "--cap-drop", "ALL",
                 "--security-opt", "no-new-privileges", "--pids-limit", "16",
@@ -141,17 +136,8 @@ class Sandbox:
                 *options, self.image, *command,
             ], CONTAINER_ID, f"{failure} Container creation could not be confirmed.", 10,
         )
-        deadline = time.monotonic() + seconds
 
-        def remaining():
-            budget = deadline - time.monotonic()
-            if budget <= 0:
-                raise QualificationFailure(f"{failure} Container deadline expired.")
-            return budget
-
-        # Start and wait separately so a CLI attachment never supplies the process status or output.
-        run([DOCKER, "container", "start", container], self.work,
-            f"{failure} Container start failed.", seconds=min(10, remaining()))
+    def confirm_exit(self, container, failure, remaining):
         status = run(
             [DOCKER, "container", "wait", container], self.work,
             f"{failure} Container wait failed.", seconds=remaining(), capture=True,
@@ -169,6 +155,30 @@ class Sandbox:
         ):
             raise QualificationFailure(f"{failure} Container exit could not be confirmed.")
 
+        return int(status)
+
+    def execute(
+        self, role, command, output, failure, *, options=(), seconds=25, file_limit=16384,
+        include_stderr=False,
+    ):
+        container = self.create(role, command, failure, options, file_limit, [
+            "--log-driver", "local", "--log-opt", "mode=blocking",
+            "--log-opt", "max-file=1", "--log-opt", f"max-size={2 * file_limit}",
+            "--log-opt", "compress=false",
+        ])
+        deadline = time.monotonic() + seconds
+
+        def remaining():
+            budget = deadline - time.monotonic()
+            if budget <= 0:
+                raise QualificationFailure(f"{failure} Container deadline expired.")
+            return budget
+
+        # Confirm the daemon's process status separately from private output.
+        run([DOCKER, "container", "start", container], self.work,
+            f"{failure} Container start failed.", seconds=min(10, remaining()))
+        status = self.confirm_exit(container, failure, remaining)
+
         capture_failure = f"{failure} Private output capture failed."
         try:
             with output.open("wb") as stream:
@@ -180,7 +190,34 @@ class Sandbox:
                     timeout=remaining(), check=True, start_new_session=True)
         except (OSError, subprocess.SubprocessError) as error:
             raise QualificationFailure(capture_failure) from error
-        return int(status)
+        return status
+
+    def execute_piped(self, role, command, data, failure, *, options=(), seconds=25):
+        container = self.create(
+            role, command, failure, options, 16384,
+            ["--interactive", "--log-driver", "none"],
+        )
+        deadline = time.monotonic() + seconds
+
+        def remaining():
+            budget = deadline - time.monotonic()
+            if budget <= 0:
+                raise QualificationFailure(f"{failure} Container deadline expired.")
+            return budget
+
+        try:
+            attached = subprocess.run(
+                client_command([DOCKER, "container", "start", "--attach", "--interactive", container], 16384),
+                cwd=self.work, env=client_environment(self.work), input=data,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=remaining(), check=False, start_new_session=True,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            raise QualificationFailure(failure) from error
+        status = self.confirm_exit(container, failure, remaining)
+        if attached.returncode != status:
+            raise QualificationFailure(failure)
+        return status
 
     def confirm_provision(self, docker):
         category, operation, target, started = self.pending
