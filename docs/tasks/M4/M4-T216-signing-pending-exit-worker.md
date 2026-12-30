@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T216-signing-pending-exit-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T120, T155, T166, T173, T184, T190, T205, T208, T215 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Join the pending guest logout to the same confirmed-response rule as the verified flow.
+
+- in_progress — Verify each admitted T166 pending logout with T155 on T215 locked state and require the original commit for flow cookie expiry.
