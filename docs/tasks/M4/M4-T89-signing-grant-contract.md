@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at f8d72f7. Limit collisions to identifiers the batch creates. Preserve linked candidate checks and document a valid later award lifecycle operation.
 
 - in_review — PR #623 at 3eedb99. Hosted run 52820619115 passed. Independent review assigned. Review the full grant contract including the distinction between OCF issuance and a later reference.
+
+- in_review — APPROVE. Round 3 on PR #623. Round 3 approved. Posted evidence and pending standard grant candidates remain separate. OCF reservations distinguish identity creation from later references. Implementation pending.
