@@ -78,3 +78,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Revised scope fix 1 assigned at 58a38c0. I confirmed that drawing resumes with only the child state checked. Recheck the live guard before stencils in both phases and test that construction never starts on retirement.
 
 - in_review — PR #617 at 399971c. Hosted run 52796083386 passed. Independent review assigned. Recheck post-clearance retirement in both phases. The x86-64 qpdf check passed on rerun.
+
+- in_review — APPROVE. Round 5 on PR #617. Round 5 approved after rewrite. The complete synthetic set keeps a revocable lease and checks authority during decoding and before stencil creation. Service and renderer qualification remain.
