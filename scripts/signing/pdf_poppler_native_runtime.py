@@ -26,9 +26,16 @@ PINS = {
         "f444da3556b6b5d0219b4f9489216bb7d26f5cccfc4d11bb711b26bc0d0ba5c8",
     ),
 }
-# Measured independently for the allocation profile.
-ALLOCATION_MANIFEST_PINS = {}
-ALLOCATION_PROFILE_PINS = {}
+# Measured independently before staging was allowed for the allocation profile.
+# https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52677870340
+ALLOCATION_MANIFEST_PINS = {
+    "x86_64": "2ce4968b65aacaf0662b42d3a641a7a1a6f6a9f183faaeb66a23dda7c5c96d78",
+    "aarch64": "631ac7ecdc9777b38393421c27fbb27eccad294534cf9d7172fce59f57e4149d",
+}
+ALLOCATION_PROFILE_PINS = {
+    "x86_64": "a5586a7a916b0e8498a809311e1a4d8c247d78c94f8800b6e2673f0458e5ee6c",
+    "aarch64": "c3af921423865051bd9674c2e4457e93cdf2b2ba7738ac2ebdd7e63682272f92",
+}
 
 # Complete profiles measured before the independent pins were installed.
 # https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52670899696

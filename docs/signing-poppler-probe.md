@@ -115,13 +115,19 @@ profile includes the probe, verified source modification record, rebuilt core
 and native runtime. Each architecture has independent runtime and complete
 profile pins. The launcher denies changed or unpinned inputs before staging or
 T61 admission and runs the same T209 planning and replay checks.
+[Source and helper digest pins](../scripts/signing/pdf_poppler_native_allocation.py) ·
+[x86-64 profile measurement](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52677870340/job/163024515641) ·
+[arm64 profile measurement](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52677870340/job/163024515873)
 
 The checked source path validates the initial RGB bitmap before constructing
 Splash. It checks the initial monochrome antialias mask before using it. At
 `startPage` it validates floating dimensions before conversion, preserves
 Splash rounding and admits the approved 1 × 1 and 14 × 16 surfaces. It
 requires a top-down RGB8 surface with the expected padded stride, dimensions,
-RGB storage and alpha storage even on initial allocation or reuse. A resize
+RGB storage and alpha storage even on initial allocation or reuse. The RGB
+stride is 4 bytes at 1 × 1 and 44 bytes at 14 × 16, with 1 and 224 bytes of
+alpha storage respectively. The 4 × 4 mask requires four bytes at stride 1.
+A resize
 must allocate and validate the entire replacement before it can displace
 the previous bitmap. Allocation denial exits with fixed status 28 and discards
 the process's provisional output. No fallback allocation, page drawing or
