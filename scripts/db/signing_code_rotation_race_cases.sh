@@ -169,8 +169,8 @@ $rotation_load
       null;
     end;
   end loop;
-  locked := pg_temp.code_rotation_prepare(args, projection, 'logout', operation, null);
-  result := pg_temp.code_rotation_finish(args, projection, 'logout', operation, null,
+  locked := pg_temp.code_rotation_prepare(args, projection, 'resend', operation, null);
+  result := pg_temp.code_rotation_finish(args, projection, 'resend', operation, null,
     locked->'proofCheck' || '{"verified":true}'::jsonb, null);
   if result is distinct from projection || '{"retained":null}'::jsonb then
     raise exception 'Admission did not retire only the retained source';
@@ -198,7 +198,7 @@ begin
 $rotation_load
   if projection #>> '{current,context,generation}' <> '4' or projection->'retained' <> 'null'::jsonb
     or opencharter_private.lock_initial_signing_code_entry(
-      $entry_lock_args, 'logout', entry.challenge_id, 9007199254740991, projection
+      $entry_lock_args, 'resend', entry.challenge_id, 9007199254740991, projection
     )->'entry' is distinct from projection
   then
     raise exception 'Retirement lost the current generation';
@@ -211,8 +211,8 @@ $rotation_load
   end;
   -- This later operation fails in its own transaction.
   begin
-    locked := pg_temp.code_rotation_prepare(args, projection, 'logout', operation, null);
-    result := pg_temp.code_rotation_finish(args, projection, 'logout', operation, null,
+    locked := pg_temp.code_rotation_prepare(args, projection, 'resend', operation, null);
+    result := pg_temp.code_rotation_finish(args, projection, 'resend', operation, null,
       locked->'proofCheck' || '{"verified":true}'::jsonb, null);
     if result is distinct from projection then
       raise exception 'A retry changed the already retired source or current generation';
