@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T228-signing-inspector-input |
 | Base | milestone/M4 |
 | Depends on | T61, T94, T99, T131, T139, T149, T164, T200 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Connect the two independent synthetic inspector processes before integrating with the renderer.
 
 - in_progress — Qualify the ordered T139 and T149 handoff into the native T200 inspector over bounded pipes. Keep deployment disabled.
+
+- in_review — PR #625 at bc59617. Hosted run 52820922009 passed. Independent review assigned. Check bounded synthetic IPC and native agreement. T82 staging remains denied.
