@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T223-signing-standard-set |
 | Base | milestone/M4 |
 | Depends on | T29, T40, T54, T79, T86, T88, T116, T218, T219, T220 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Stage verified standard slots under a single frozen attempt with cumulative limits and complete-set revocation.
 
 - in_review — PR #617 at 58b246c. Hosted run 52761233227 passed. Independent review assigned. Verify cumulative working and rendering limits, frozen approval and owner identity, revocation and full-set staging.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #617. The consumer retains raw PDFs after retirement. Render visits, reopen work and runtime checks need stronger coverage.
