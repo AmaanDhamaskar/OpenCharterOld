@@ -30,12 +30,11 @@ function requireResult<T>(value: T | undefined): T {
   return value;
 }
 
-function setup(
-  review = fixture(),
-  assignment = 0,
-  purpose: "sign" | "view" | "final-confirmation" =
-    review.envelope.purpose === "signing" ? "sign" : "view",
-) {
+type Purpose = "sign" | "view" | "final-confirmation";
+
+function setup(review = fixture(), assignment = 0, selected?: Purpose) {
+  const signing = review.envelope.purpose === "signing";
+  const purpose = selected ?? (signing ? "sign" : "view");
   const { companyId, envelopeId, reviewRevisionId } = review.review;
   const scope = {
     companyId,
