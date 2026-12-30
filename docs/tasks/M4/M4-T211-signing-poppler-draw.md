@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #607 at f6a1e61. Hosted run 52710613332 passed. Independent review assigned. Check live clipping, allocation and actual output. Browser route assertion passed on retry.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #607. The startup bitmap precedes the live dispatch checks and the late expiry test does not exercise a normal checkpoint.
+
+- changes_requested — Fix 1 assigned at f6a1e61. Require actual dispatch and Gfx checks before startup allocation, with a zero-allocation denial control. Exercise normal deadline checkpoints after page one and update the profile guide.
