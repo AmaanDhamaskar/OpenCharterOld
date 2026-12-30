@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T197-signing-verified-storage |
 | Base | milestone/M4 |
 | Depends on | T35, T36, T87, T88, T112, T189, T195, T196 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Migration 05680. Store the verified projection with T36 and T112 history. Use exact T196 operation, session timing and authenticated login.
 
 - in_review — PR #596 at d9e4d52. Hosted run 52654361104 passed. Independent review assigned. Check T189 history, T112 receipt and T36 session under the same preparation and login.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #596. Missing controls for generation two and for the T196 deadline elapsing before binding.
