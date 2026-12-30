@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #615 at bb8bb46. Hosted run 52755065883 passed. Independent review assigned. Check both proof stages, exact T215 command shapes and original commit before cookie expiry. T221 uses the isolated adapter.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #615. Worker failures leave the final broker confirmation check untested.
+
+- changes_requested — Fix 1 assigned at bb8bb46. Exercise well-formed replies without confirmation and with a different exchange’s confirmation. Verify fixed failure and no cookies.
