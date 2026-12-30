@@ -417,15 +417,18 @@ export async function runIsolatedVerification(options: Options) {
     scenario = name;
     trace = undefined;
     const fixture = await options.issue(family, name);
-    const settings = {
+    const configuration = {
       companyId: fixture.scope.companyId,
-      purpose: fixture.scope.purpose,
       origin,
       proofKeyGeneration,
       credentialKeyVersion,
+      loginRole: "postgres",
+    };
+    const settings = {
+      ...configuration,
+      purpose: fixture.scope.purpose,
       servicePrincipalId,
       authorityExpiresAt: Date.now() + 60_000,
-      loginRole: "postgres",
     };
     requireFixture(settings.authorityExpiresAt < fixture.bundleExpiresAt);
     const credentials = configure(() =>
@@ -453,7 +456,7 @@ export async function runIsolatedVerification(options: Options) {
       );
       trace = isolated.trace;
       const worker = configure(() =>
-        loadGuestVerificationWorker(settings, isolated.adapter),
+        loadGuestVerificationWorker(configuration, isolated.adapter),
       );
       const { flowId, challengeId } = entry;
       const code = equal
