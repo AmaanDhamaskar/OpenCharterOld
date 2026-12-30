@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T136-signing-member-bearer |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T109, T111 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #621 at e4ae1f4. Hosted run 52798245322 passed. Independent review assigned. Check public key classification and rejection of elevated and ambiguous keys before transport creation.
 
 - in_review — APPROVE. Round 2 on PR #621. Round 2 approved. Synthetic lookups verify exact member and session binding and deny elevated keys before transport creation.
+
+- done — PR #621 squash-merged at d589353. Round 2 approved. Synthetic lookups verify exact member and session binding and deny elevated keys before transport creation.
