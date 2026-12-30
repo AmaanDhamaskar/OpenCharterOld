@@ -72,7 +72,8 @@ function checkCandidate(decision: CandidateDecision, evidence: Candidate) {
       staged.measuredBundleSha256 === ownerCandidate.bundleSha256 &&
       materialSha256 ===
         certificateChangeCommitment("material", staged.material) &&
-      materialSha256 === certificateChangeCommitment("material", reportMaterial) &&
+      materialSha256 ===
+        certificateChangeCommitment("material", reportMaterial) &&
       decision.leafPinSha256 === ownerCandidate.leafPinSha256 &&
       decision.bundleSha256 === ownerCandidate.bundleSha256 &&
       decision.certificateSetSha256 === ownerCandidate.certificateSetSha256 &&
