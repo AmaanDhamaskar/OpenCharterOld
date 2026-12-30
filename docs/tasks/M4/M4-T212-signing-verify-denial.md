@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T212-signing-verify-denial |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T112, T155, T184, T194, T195, T196, T197 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #599. The independent review resumed read-only and requires a direct check of the T112 receipt prerequisite.
 
 - changes_requested — Fix 1 assigned at a5e4773. Prove on the rollback fixture that only the matching denial allows an otherwise eligible retired-slot advance. Isolate the receipt condition and assert unchanged state on denial.
+
+- in_review — PR #599 at 636d0cf. Hosted run 52672499252 passed. Independent review assigned. Round 2 checks identical retry effects before and after the required T112 receipt.
