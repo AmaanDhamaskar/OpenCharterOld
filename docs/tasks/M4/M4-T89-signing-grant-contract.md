@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #623 at f8d72f7. Hosted run 52813620329 passed. Independent review assigned. Recheck signature placement, the locked approval decision and an audited stale replacement without modifying ledger history.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #623. The reservation check also covers later references to a posted award.
+
+- changes_requested — Fix 2 assigned at f8d72f7. Limit collisions to identifiers the batch creates. Preserve linked candidate checks and document a valid later award lifecycle operation.
