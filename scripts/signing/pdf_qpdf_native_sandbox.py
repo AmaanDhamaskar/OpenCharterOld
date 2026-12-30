@@ -212,11 +212,13 @@ class Sandbox:
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 timeout=remaining(), check=False, start_new_session=True,
             )
+        except subprocess.TimeoutExpired as error:
+            raise QualificationFailure(f"{failure} Attached input exceeded its deadline.") from error
         except (OSError, subprocess.SubprocessError) as error:
-            raise QualificationFailure(failure) from error
+            raise QualificationFailure(f"{failure} Attached input failed.") from error
         status = self.confirm_exit(container, failure, remaining)
         if attached.returncode != status:
-            raise QualificationFailure(failure)
+            raise QualificationFailure(f"{failure} Attached exit status did not match the daemon.")
         return status
 
     def confirm_provision(self, docker):

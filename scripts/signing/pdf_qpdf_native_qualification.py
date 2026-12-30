@@ -742,10 +742,34 @@ def exercise(work, runtime, executable, architecture, node):
 def exercise_pipes(sandbox, fixture):
     version = f"python{sys.version_info.major}.{sys.version_info.minor}"
     failure = "Native qpdf ordered preflight pipe controls failed."
+    supervisor = "/handoff/pdf_qpdf_native_input.py"
+    # Map bootstrap failures to status without emitting interpreter diagnostics.
+    launcher = (
+        "import sys\n"
+        f"__file__ = {supervisor!r}\n"
+        "try:\n"
+        "    exec(compile(open(__file__, 'rb').read(), __file__, 'exec'))\n"
+        "except ImportError:\n"
+        "    sys.exit(5)\n"
+        "except (NameError, TypeError, AttributeError):\n"
+        "    sys.exit(6)\n"
+    )
     status = sandbox.execute_piped(
-        "input-pipes", [f"/python/bin/{version}", "-IBS", "/handoff/pdf_qpdf_native_input.py"],
+        "input-pipes", [f"/python/bin/{version}", "-IBS", "-c", launcher],
         fixture, failure, options=["--env", "LD_LIBRARY_PATH=/runtime:/python/lib"], seconds=30,
     )
+    startup = {
+        1: "supervisor startup",
+        2: "supervisor isolation",
+        3: "synthetic fixture EOF",
+        4: "synthetic fixture intake",
+        5: "site-free interpreter imports",
+        6: "supervisor invocation",
+        126: "interpreter launch",
+        127: "interpreter linkage",
+    }
+    if status in startup:
+        raise QualificationFailure(f"Native qpdf ordered pipe {startup[status]} control failed.")
     controls = (
         "fragmentation", "early input", "frame length", "slot order", "extra frames",
         "extra preflight input", "extra projection", "job binding", "preflight child",

@@ -371,10 +371,16 @@ def fixture_slots(raw):
 
 
 def check_controls():
-    require(sys.flags.isolated and sys.flags.no_site and os.getuid() == os.geteuid() == 65532)
+    if not (sys.flags.isolated and sys.flags.no_site and os.getuid() == os.geteuid() == 65532):
+        raise ControlFailed(2)
     signal.signal(signal.SIGPIPE, signal.SIG_IGN)
-    os.set_blocking(0, False)
-    slots, wires = fixture_slots(PipeIO(monotonic_ns() + 3 * SECOND).bounded(0, FIXTURE_LIMIT))
+    try:
+        os.set_blocking(0, False)
+        slots, wires = fixture_slots(PipeIO(monotonic_ns() + 3 * SECOND).bounded(0, FIXTURE_LIMIT))
+    except Expired as error:
+        raise ControlFailed(3) from error
+    except (Denied, OSError, ValueError) as error:
+        raise ControlFailed(4) from error
     accepted, credits, _, statuses, expired = qualify(slots, wires, Control(split=True))
     if not (accepted and credits == 2 and statuses == (0, 0) and not expired):
         raise ControlFailed(10)
