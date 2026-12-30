@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T209-signing-poppler-facts |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T94, T114, T127, T128, T186, T187, T200, T201 |
@@ -58,3 +58,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #597. The complete T114 profile needs an independent pin covering the probe and identity records.
 
 - changes_requested — Fix 2 assigned at 62d77ac. Pin the four complete measured profiles before staging and test an altered executable or identity with unchanged runtime manifest.
+
+- in_review — PR #597 at d544cb7. Hosted run 52671451479 passed. Independent review assigned. Round 3 checks all four complete profiles and the independent probe mismatch control.
