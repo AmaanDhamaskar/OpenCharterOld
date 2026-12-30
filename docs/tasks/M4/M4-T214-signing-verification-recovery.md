@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T214-signing-verification-recovery |
 | Base | milestone/M4 |
 | Depends on | T88, T112, T113, T123, T190, T194, T198, T199, T213 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #622. The joined wire test passes, but private resolution of each valid receipt lacks a direct positive assertion.
 
 - changes_requested — Fix 2 assigned at 12a3503. Test the resolver’s two successful historical outcomes directly while preserving the joined exchange and denial controls.
+
+- in_review — PR #622 at c4994b1. Hosted run 52813314630 passed. Independent review assigned. Recheck direct private resolution of both valid outcomes, joined transaction and denial paths.
