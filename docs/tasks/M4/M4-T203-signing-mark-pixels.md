@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T203-signing-mark-pixels |
 | Base | milestone/M4 |
 | Depends on | T86, T92, T145, T150, T188, T193, T202 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #598. The RGBA buffers and their provenance can come from separate observation snapshots.
 
 - changes_requested — Fix 1 assigned at 3fa6bd4. Use a single descriptor snapshot for checking, ownership transfer and cleanup. Add denial and cleanup coverage for inconsistent observations.
+
+- in_review — PR #598 at 5e2f47c. Hosted run 52671676883 passed. Independent review assigned. Round 2 checks buffer ownership, validation and cleanup from one snapshot.
