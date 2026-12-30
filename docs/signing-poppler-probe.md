@@ -333,9 +333,8 @@ Controls deny a late matrix change that passes T128, a different review or
 cancellation signal, cancellation, stale deadlines, changed profile and source
 descriptors, changed native source bytes, a different job identity, a changed
 replanned frame, identical native replay, duplicate dispatch and short,
-surplus or absent bytes. T211
-will use the checked allocation profile for the first actual draw and qualify
-pixel positions, active clipping and white fractional edges. Independent T200
+surplus or absent bytes. T211 uses the checked allocation profile for actual draw and verifies
+pixel positions, active clipping and white fractional edges below. Independent T200
 agreement on the complete source set and the trusted service handoff are
 explicit release gates. T82 staging stays closed.
 
@@ -345,22 +344,85 @@ modified allocation build retain the notices and corresponding-source
 obligations below, including the exact Debian sources, reviewed edits and
 build inputs. The workflow does not publish qualification artifacts.
 
+## Reproduce the checked draw
+
+Run the **Qualify the verified, repeatable offline Poppler checked draw build**
+step with `--checked-draw` on native Linux x86-64 and arm64. The separate lane
+requires the original T210 source checks before it extends the bitmap allowlist
+to the exact T217 surface sizes. It checks the pinned source edits, strict
+compiler profile, two clean builds and complete pinned manifest for each
+architecture before T61 admits any fixtures. Both earlier draw-grant lanes
+continue to test the acceptance-only handoff.
+[Independent checked draw measurements](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52726067814)
+
+The synthetic probe consumes a fresh T217 grant after T186 approves the entire
+frame. It retains the exact two admitted sources and ordered plan. Before each
+page allocation it checks the dispatch source and repeats the real Poppler plan
+for that page against the approved binary64 record. The output device checks
+the actual draw dispatch and live Gfx state before constructing Splash, including
+its startup bitmap and mask. Changed dispatch and Gfx controls require zero
+bitmap allocations. The probe checks the allocation result, RGB8 stride,
+matrix and active rectangular crop through the last pixel. Splash initializes
+its clip at width and height minus 0.001 device units. The probe checks the
+exact intersection of those native bounds with the approved crop after the
+real clip callback and throughout the draw.
+[Upstream SplashState](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/splash/SplashState.cc)
+
+Splash rounds image bounds down at the lower edge and up to the next integer
+at the upper edge. The private probe binds each fixture image to its exact
+eighth-point operands and checks the corresponding live binary64 transform.
+It culls an image only when its exact PDF-space rectangle has no positive-area
+intersection with the approved visible crop. Every positively intersecting
+image follows the actual Splash draw and the native clip stays active. The
+T76 reader independently rejects nonwhite trailing fractional pixels and
+the palette check rejects any outside marker ink.
+[Upstream Splash image bounds](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/splash/Splash.cc)
+
+The probe uses a white background, top-down RGB, 144 DPI and
+a callback that denies annotation drawing. Font loading, font and vector
+antialiasing during page draw are disabled.
+
+The sandbox processes one PDF at a time, writes one provisional P6 page at a
+time and releases each page, initial mask and scaled marker bitmap. Source,
+surface and RGB byte limits apply to each page and to remaining work across
+each PDF and the set. The coordinator waits for a successful terminal status,
+consumed native state and exact total capture size. It checks one provisional
+page at a time with the same T76 reader used by the standard renderer.
+Color samples independently identify each PDF-space corner at all rotations.
+Wrong or absent crop, wrong matrix, a changed second source, cancellation,
+expiry, extra output and a fault after the first page cause a terminal
+denial. The expiry control advances the monotonic clock after page one.
+The next normal checkpoint rejects the original grant and the coordinator
+discards the provisional page without decoding it. Successful qualification
+returns fixed control diagnostics only.
+The sandbox, grant and provisional captures are disposable.
+
+The synthetic checked draw and shared raster checker use AGPL-3.0-or-later
+and the existing pinned dependencies. Retain the exact source edits, Debian
+sources, per-architecture build inputs and corresponding source and notices
+described below before distribution. The qualification publishes no artifacts.
+T82 remains closed. Production still requires independent T200 agreement for
+the complete set, a trusted and authenticated service transport with revocation,
+a separately constrained parser and rendering process, checked font and CMap
+inputs, broader operation and allocation limits, and the remaining T114 release
+checks.
+
 ## Limits of qualification
 
-The checked allocation lane covers the synthetic page and its startup mask.
-The stock probe controls use ELF and malloc observations tied to the packaged
-or rebuilt ABI. The modified lane makes the bitmap decision directly from
+The original T210 checked allocation lane covers the synthetic page and its
+startup mask. The stock probe controls use ELF and malloc observations tied
+to the packaged or rebuilt ABI. T210 makes the bitmap decision directly from
 the allocation result before use, even when the planned dimensions are
-already 1 × 1. Other Splash bitmap uses remain outside this profile, including
-glyph caches, images, patterns, transparency, transfer and extraction,
-the secondary Splash constructor and antialiasing during page draw. This
+already 1 × 1. T211 adds the exact unmasked RGB8 fixture images described
+above. Glyph caches, other images, patterns, transparency, transfer and
+extraction, the secondary Splash constructor and antialiasing during page
+draw remain outside qualification. This
 qualification covers the bitmap surfaces, pixel and alpha storage and separation metadata.
 Parser, font and other internal allocations need their own bounds
 and failure qualification.
 
-The release path still needs a trusted whole-set handoff for actual draw,
-visible clip and fractional edge checks on the drawn output, complete
-resource bounds, pinned fonts and the remaining T114 release checks. The
+The release path still needs a trusted whole-set handoff, complete resource
+bounds, pinned fonts and the remaining T114 release checks. The
 probe uses only synthetic PDFs and keeps all frames in disposable scratch.
 Existing T74 renderer, T76 render checks and T82 staging denial continue to run.
 

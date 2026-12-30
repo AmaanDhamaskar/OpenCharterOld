@@ -14,7 +14,9 @@ link=(-lpoppler)
 loader_options=()
 probe_flags=()
 if [[ ${1-} == source ]]; then
-  if [[ $# == 2 && $2 == allocation ]]; then
+  if [[ $# == 2 && $2 == checked-draw ]]; then
+    probe_flags=(-DPOPPLER_ALLOCATION_CONTROL -DPOPPLER_CHECKED_DRAW)
+  elif [[ $# == 2 && $2 == allocation ]]; then
     probe_flags=(-DPOPPLER_ALLOCATION_CONTROL)
   else
     test "$#" = 1
@@ -95,6 +97,9 @@ grep -Eq ' T _ZN6Splash9setMatrixEPd@@POPPLER_147$' /tmp/poppler-symbols
 if [[ ${#probe_flags[@]} != 0 ]]; then
   grep -Eq ' T _ZN6Splash5clearEPhh@@POPPLER_147$' /tmp/poppler-symbols
 fi
+if [[ ${2-} == checked-draw ]]; then
+  grep -Eq ' T _ZN12SplashBitmapD1Ev@@POPPLER_147$' /tmp/poppler-symbols
+fi
 
 phase=compile
 mkdir -p /out/runtime
@@ -103,11 +108,21 @@ g++ -std=c++20 -O2 -fno-fast-math -ffp-contract=off -frounding-math -fPIE -pie \
   "-DPROBE_LOADER=\"$loader\"" "-DREAL_BITMAP_CTOR=\"$constructor\"" \
   "-Wl,--dynamic-linker=/runtime/$loader" -Wl,-z,now -Wl,--export-dynamic \
   "$probe_source" "${link[@]}" -o /out/probe 2>/tmp/poppler-compiler.log || {
-    awk -F: -v source="$probe_source" '($1 == source || $1 ~ /\/pdf_poppler_native_facts\.hh$/) &&
+    awk -F: -v source="$probe_source" '
       $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $4 ~ /error/ {
-      printf "Poppler compiler rejected source line %d.\n", $2
-      exit
-    }' /tmp/poppler-compiler.log >&2
+        file = ""
+        if ($1 == source) {
+          file = "probe"
+        } else if ($1 ~ /\/pdf_poppler_native_(facts|draw|grant)\.hh$/) {
+          file = $1
+          sub(/^.*\/pdf_poppler_native_/, "", file)
+          sub(/\.hh$/, "", file)
+        }
+        if (file != "") {
+          printf "Poppler probe compiler rejected %s line %d.\n", file, $2
+          if (++reported == 4) exit
+        }
+      }' /tmp/poppler-compiler.log >&2
     false
   }
 

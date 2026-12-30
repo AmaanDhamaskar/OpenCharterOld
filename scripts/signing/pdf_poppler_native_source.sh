@@ -6,11 +6,13 @@ phase='source verification'
 trap 'printf "Poppler source build phase failed (%s).\n" "$phase" >&2' ERR
 
 allocation=false
-if [[ $# == 1 && $1 == allocation ]]; then
-  allocation=true
-else
-  test "$#" = 0
-fi
+checked_draw=false
+case "$#:${1-}" in
+  0:) ;;
+  1:allocation) allocation=true ;;
+  1:checked-draw) allocation=true; checked_draw=true ;;
+  *) exit 1 ;;
+esac
 
 work=/tmp/poppler
 version=25.03.0-5+deb13u4
@@ -80,6 +82,12 @@ PINS
       | sha256sum --check --status --strict
     python3 -IB /qualification/pdf_poppler_native_allocation.py "$src" \
       /qualification/pdf_poppler_native_allocation.hh > "$work/$build-allocation"
+    if "$checked_draw"; then
+      printf '%s  %s\n' '636816b65f2521a37cdf5cf0d425c550db13810172df378352d3971ba3654349' /qualification/pdf_poppler_native_draw_source.py \
+        | sha256sum --check --status --strict
+      python3 -IB /qualification/pdf_poppler_native_draw_source.py "$src" \
+        /qualification/pdf_poppler_native_draw_allocation.hh > "$work/$build-draw"
+    fi
   fi
 
   phase=configuration
@@ -155,7 +163,13 @@ ln -s "$src"/poppler/*.h "$src/splash" "$src/goo" \
 if "$allocation"; then
   cmp -s first-allocation second-allocation
   install -m0444 second-allocation /out/allocation-identity
-  /bin/bash /qualification/pdf_poppler_native_build.sh source allocation
+  if "$checked_draw"; then
+    cmp -s first-draw second-draw
+    install -m0444 second-draw /out/draw-identity
+    /bin/bash /qualification/pdf_poppler_native_build.sh source checked-draw
+  else
+    /bin/bash /qualification/pdf_poppler_native_build.sh source allocation
+  fi
 else
   /bin/bash /qualification/pdf_poppler_native_build.sh source
 fi

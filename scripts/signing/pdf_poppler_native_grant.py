@@ -169,7 +169,8 @@ def run_probe(sandbox, work, name, role, status, *, mounts=()):
         output.unlink(missing_ok=True)
 
 
-def deliver(sandbox, work, name, context, grant, *, role="draw-grant", status=0, expected=ACCEPTED):
+@contextmanager
+def delivery_mounts(work, context, grant):
     path = work / "private-draw-grant"
     flag, spec = bind_readonly(context, "/draw-context")
     mounts = [flag, spec.removesuffix(",readonly")]
@@ -181,11 +182,15 @@ def deliver(sandbox, work, name, context, grant, *, role="draw-grant", status=0,
                 stream.write(grant)
             path.chmod(0o444)
             mounts.extend(bind_readonly(path, "/draw-grant"))
-        data = run_probe(sandbox, work, name, role, status, mounts=mounts)
-        require(data == expected and context.stat().st_size == 0, CALLER_FAILURE)
+        yield mounts
     finally:
         path.unlink(missing_ok=True)
 
+
+def deliver(sandbox, work, name, context, grant, *, role="draw-grant", status=0, expected=ACCEPTED):
+    with delivery_mounts(work, context, grant) as mounts:
+        data = run_probe(sandbox, work, name, role, status, mounts=mounts)
+        require(data == expected and context.stat().st_size == 0, CALLER_FAILURE)
 
 def denied_dispatch(_grant):
     raise QualificationFailure("Poppler dispatched a denied or consumed draw job.")

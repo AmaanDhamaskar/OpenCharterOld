@@ -11,8 +11,17 @@ constexpr std::size_t grantLimit = 4096;
 constexpr char grantDenied[] = "Poppler draw grant denied with zero bitmap allocations.\n";
 using DrawContext = std::array<unsigned char, contextSize>;
 
+#ifdef POPPLER_CHECKED_DRAW
+bool checkedRole(std::string_view role);
+#endif
+
 bool grantRole(std::string_view role)
 {
+#ifdef POPPLER_CHECKED_DRAW
+    if (checkedRole(role)) {
+        return true;
+    }
+#endif
     return role == "draw-grant" || role == "draw-grant-cancel" || role == "draw-grant-source-deny";
 }
 
@@ -49,7 +58,11 @@ void takeGrantContext(DrawContext &context)
     }
 }
 
+#ifdef POPPLER_CHECKED_DRAW
+bool liveGrant(std::span<const unsigned char, 8> deadline, Bits clockAdvance = 0)
+#else
 bool liveGrant(std::span<const unsigned char, 8> deadline)
+#endif
 {
     Bits expires = 0;
     for (const unsigned char byte : deadline) {
@@ -60,10 +73,18 @@ bool liveGrant(std::span<const unsigned char, 8> deadline)
         return false;
     }
     const Bits millis = static_cast<Bits>(now.tv_sec) * 1000 + now.tv_nsec / 1000000;
+#ifdef POPPLER_CHECKED_DRAW
+    return millis < expires && clockAdvance < expires - millis;
+#else
     return millis < expires;
+#endif
 }
 
+#ifdef POPPLER_CHECKED_DRAW
+void acceptGrant(const DrawContext &context, std::span<const unsigned char> frame, bool draw = false)
+#else
 [[noreturn]] void acceptGrant(const DrawContext &context, std::span<const unsigned char> frame)
+#endif
 {
     std::array<unsigned char, grantLimit> grant{};
     const auto expected = std::span(context);
@@ -81,5 +102,10 @@ bool liveGrant(std::span<const unsigned char, 8> deadline)
         result(grantDenied, 30);
     }
     requireActive();
+#ifdef POPPLER_CHECKED_DRAW
+    if (draw) {
+        return;
+    }
+#endif
     result("Poppler approved the complete replanned set with zero bitmap allocations.\n", 0);
 }

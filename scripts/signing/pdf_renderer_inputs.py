@@ -236,6 +236,7 @@ def stage(work, architecture):
         "pdf_inspector_projection.py",
         "pdf_inspector_agreement.py",
         "pdf_standard_renderer.py",
+        "pdf_poppler_native_raster.py",
     ):
         shutil.copyfile(inspector / name, work / name)
 

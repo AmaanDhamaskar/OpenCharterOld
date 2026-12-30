@@ -23,6 +23,9 @@
 #include <new>
 #endif
 #include <link.h>
+#ifdef POPPLER_CHECKED_DRAW
+#include <optional>
+#endif
 #include <span>
 #include <string>
 #include <string_view>
@@ -108,6 +111,17 @@ int faultCall = 0;
 int bitmapClears = 0;
 using ClearBitmap = void (*)(Splash *, SplashColorPtr, unsigned char);
 ClearBitmap realClear = nullptr;
+
+#ifdef POPPLER_CHECKED_DRAW
+using DestroyBitmap = void (*)(SplashBitmap *);
+DestroyBitmap realDestroy = nullptr;
+std::array<int, 2> pageGeometry{}, imageGeometry{};
+std::array<SplashBitmap *, 3> bitmapOwners{};
+unsigned liveBitmaps = 0;
+unsigned bitmapObjects = 0;
+SplashBitmap *imageBitmap = nullptr;
+bool allocatingImage = false;
+#endif
 
 bool faultAt(BitmapSite site, Storage storage)
 {
@@ -218,6 +232,14 @@ bool linkage()
         return false;
     }
     realClear = reinterpret_cast<ClearBitmap>(clear);
+#ifdef POPPLER_CHECKED_DRAW
+    void *destroy = dlvsym(RTLD_NEXT, "_ZN12SplashBitmapD1Ev", "POPPLER_147");
+    Dl_info destroyLibrary{};
+    if (!destroy || !dladdr(destroy, &destroyLibrary) || destroyLibrary.dli_fbase != library.dli_fbase) {
+        return false;
+    }
+    realDestroy = reinterpret_cast<DestroyBitmap>(destroy);
+#endif
 #endif
     return true;
 }
@@ -462,6 +484,12 @@ void *operator new(size_t size, const std::nothrow_t &) noexcept
         observeFault();
         return nullptr;
     }
+#ifdef POPPLER_CHECKED_DRAW
+    if (!insideBitmap && size == sizeof(SplashBitmap)) {
+        require(drawArmed && !factsPlanning, "Poppler checked bitmap object allocated before live checks.\n");
+        ++bitmapObjects;
+    }
+#endif
     if (drawArmed && !insideBitmap && size == sizeof(SplashBitmap)) {
         require(!injected, "Poppler continued after a bitmap fault.\n");
         const BitmapSite site = rgbBitmaps == 0 ? BitmapSite::Initial : (initialMask ? BitmapSite::Resize : BitmapSite::Mask);
@@ -478,8 +506,29 @@ void *operator new(size_t size, const std::nothrow_t &) noexcept
 }
 #endif
 
+#ifdef POPPLER_CHECKED_DRAW
+SplashBitmap::~SplashBitmap()
+{
+    auto owner = std::ranges::find(bitmapOwners, this);
+    require(realDestroy && owner != bitmapOwners.end() && liveBitmaps > 0, "Poppler checked bitmap release disagreed.\n");
+    *owner = nullptr;
+    --liveBitmaps;
+    if (imageBitmap == this) {
+        imageBitmap = nullptr;
+    }
+    realDestroy(this);
+}
+#endif
+
 extern "C" void *malloc(size_t size) noexcept
 {
+#ifdef POPPLER_CHECKED_DRAW
+    if (allocatingImage && allocations == 0) {
+        require(size == expectedBytes[0], "Poppler checked image bytes disagreed.\n");
+        ++allocations;
+        return __libc_malloc(size);
+    }
+#endif
 #ifdef POPPLER_ALLOCATION_CONTROL
     if (insideBitmap && allocations < (bitmapSite == BitmapSite::Mask ? 1 : 2) && !rgbFailed) {
         require(size == expectedBytes[allocations], "Poppler bitmap allocation order disagreed.\n");
@@ -509,7 +558,30 @@ extern "C" void *malloc(size_t size) noexcept
 SplashBitmap::SplashBitmap(int w, int h, int pad, SplashColorMode color, bool alpha, bool topDown, const Separations *separations)
 {
     require(!factsPlanning, "Poppler facts attempted bitmap allocation.\n");
+#ifdef POPPLER_CHECKED_DRAW
+    require(realBitmap && !insideBitmap && !allocatingImage && topDown && drawArmed,
+            "Poppler checked bitmap dispatch disagreed.\n");
+    auto owner = std::ranges::find(bitmapOwners, static_cast<SplashBitmap *>(nullptr));
+    require(owner != bitmapOwners.end(), "Poppler checked bitmap concurrency disagreed.\n");
+    *owner = this;
+    ++liveBitmaps;
+    if (separations) {
+        require(!imageBitmap && std::array{w, h} == imageGeometry && w > 0 && h > 0
+                    && pad == 1 && color == splashModeRGB8 && !alpha && separations->empty(),
+                "Poppler checked image allocation disagreed.\n");
+        expectedBytes[0] = 3 * w * h;
+        allocations = 0;
+        allocatingImage = true;
+        realBitmap(this, w, h, pad, color, alpha, topDown, separations);
+        allocatingImage = false;
+        require(allocations == 1 && getDataPtr() && !getAlphaPtr() && getRowSize() == 3 * w,
+                "Poppler checked image storage disagreed.\n");
+        imageBitmap = this;
+        return;
+    }
+#else
     require(realBitmap && !insideBitmap && topDown && !separations, "Poppler bitmap constructor disagreed.\n");
+#endif
 #ifdef POPPLER_ALLOCATION_CONTROL
     require(!injected, "Poppler continued after a bitmap fault.\n");
     const bool mask = color == splashModeMono1;
@@ -518,9 +590,15 @@ SplashBitmap::SplashBitmap(int w, int h, int pad, SplashColorMode color, bool al
         require(rgbBitmaps == 1 && !initialMask && w == 4 && h == 4 && pad == 1 && !alpha,
                 "Poppler initial antialias mask disagreed.\n");
     } else {
+#ifdef POPPLER_CHECKED_DRAW
+        const bool sizeMatches = rgbBitmaps == 0 ? w == 1 && h == 1 : std::array{w, h} == pageGeometry;
+        require(sizeMatches && ++rgbBitmaps <= 2 && color == splashModeRGB8 && pad == 4 && alpha,
+                "Poppler checked bitmap geometry disagreed.\n");
+#else
         require(++rgbBitmaps <= 2 && color == splashModeRGB8 && pad == 4 && alpha
                     && (rgbBitmaps == 1 ? w == 1 && h == 1 : w == 14 && h == 16),
                 "Poppler bitmap constructor disagreed.\n");
+#endif
     }
     expectedBytes[0] = mask ? 4 : ((3 * w + 3) / 4) * 4 * h;
     expectedBytes[1] = w * h;
