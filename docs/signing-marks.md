@@ -606,7 +606,8 @@ through staging. A failed check discards pending evidence.
 
 Supply the residual set bytes, pages, objects, streams, stream bytes and
 operators and one residual working-byte allowance. Supply the remaining
-render page visits and pixels after prior work. Each fresh clearance scans
+render page visits and pixels after prior work, including repeated visits
+to the same PDF page. Each fresh clearance scans
 the full authorized set and charges two surfaces per page, one decoded RGB
 background and one rendered background. The exact slot pixel check charges
 two additional surfaces per page. The preflight reserves the two reopened

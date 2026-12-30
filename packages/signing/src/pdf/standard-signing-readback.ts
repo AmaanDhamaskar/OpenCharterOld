@@ -9,7 +9,10 @@ import {
 } from "./job-cancellation.ts";
 import { PDF_LAYOUT_MAX_XREF_ENTRIES } from "./layout.ts";
 import { pdfProcessingLimits } from "./limits.ts";
-import { pdfGeometryPixelsPerDocument } from "./page-geometry.ts";
+import {
+  pdfGeometryPixelsPerDocument,
+  pdfGeometryPixelsPerSet,
+} from "./page-geometry.ts";
 import {
   PdfSealCoverageError,
   verifyCandidatePdfSealCoverage,
@@ -25,7 +28,6 @@ import type { SigningMarkDrawingUsage } from "./signing-mark-drawing.ts";
 import {
   checkStandardSigningMarkPixels,
   readCheckedSigningMarkPixels,
-  readSigningMarkPixelBudget,
 } from "./signing-mark-pixels.ts";
 import {
   checkMarkedPdfProfile,
@@ -271,12 +273,12 @@ export async function checkStandardSigningCandidate(
     const limits = readMarkWriterBudget(options.budget);
     if (!limits?.success) return failure("processing_limit");
     const budget = limits.data;
-    const raster = readSigningMarkPixelBudget({
-      remainingSetPages: remainingRenderPages,
-      remainingSetPixels: remainingRenderPixels,
-      remainingWorkingBytes: budget.remainingWorkingBytes,
-    });
-    if (!raster.success) return failure("processing_limit");
+    if (
+      !Number.isSafeInteger(remainingRenderPages) ||
+      !Number.isSafeInteger(remainingRenderPixels)
+    ) {
+      return failure("processing_limit");
+    }
 
     const measured = readPdfFieldSetForReview(
       binding.normalized,
@@ -349,8 +351,8 @@ export async function checkStandardSigningCandidate(
     );
     if (
       !fitsSlot(usage, budget) ||
-      renderPages > raster.data.remainingSetPages ||
-      renderPixels > raster.data.remainingSetPixels ||
+      renderPages > remainingRenderPages ||
+      renderPixels > remainingRenderPixels ||
       pairPixels > pdfGeometryPixelsPerDocument ||
       Math.max(readbackBytes, residentBytes + clearanceScratch) >
         budget.remainingWorkingBytes
@@ -463,9 +465,15 @@ export async function checkStandardSigningCandidate(
       },
       {
         budget: {
-          ...raster.data,
-          remainingSetPages: raster.data.remainingSetPages - clearancePages,
-          remainingSetPixels: raster.data.remainingSetPixels - clearancePixels,
+          remainingSetPages: Math.min(
+            remainingRenderPages - clearancePages,
+            pdfProcessingLimits.pagesPerSet,
+          ),
+          remainingSetPixels: Math.min(
+            remainingRenderPixels - clearancePixels,
+            pdfGeometryPixelsPerSet,
+          ),
+          remainingWorkingBytes: budget.remainingWorkingBytes,
         },
         deadline,
         runtime,

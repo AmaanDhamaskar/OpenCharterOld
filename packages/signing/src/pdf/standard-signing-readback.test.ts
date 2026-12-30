@@ -187,6 +187,9 @@ describe("private standard candidate readback", () => {
     });
     try {
       const run = { ...options, render };
+      if (selection.emptyPage) {
+        run.remainingRenderPages += pdfProcessingLimits.pagesPerSet;
+      }
       const result = await checkStandardSigningCandidate(
         handoff,
         independent.input,
@@ -407,52 +410,46 @@ describe("private standard candidate readback", () => {
   );
 
   const faults = ["missing ink", "late pixel", "changed runtime", "cancelled"];
-  it.each(faults)(
-    "clears all observations and denies %s",
-    async (which) => {
-      const { fixture, handoff, independent, options } = await prepare();
-      const { runtime } = options;
-      const pairs: ReturnType<typeof observe>[] = [];
-      const render: Options["render"] = async (request, signal) => {
-        const pair = observe(request, {
-          omitSecondDirector: which === "missing ink",
-        });
-        pairs.push(pair);
-        if (request.pageNumber === 2) {
-          if (which === "late pixel") pair.marked[pair.marked.length - 4] = 254;
-          if (which === "changed runtime") {
-            pair.observation.markedObserved.runtime = {};
-          }
-          if (which === "cancelled") {
-            fixture.cancellation.revoke();
-            expect(signal.aborted).toBe(true);
-          }
+  it.each(faults)("clears all observations and denies %s", async (which) => {
+    const { fixture, handoff, independent, options } = await prepare();
+    const { runtime } = options;
+    const pairs: ReturnType<typeof observe>[] = [];
+    const render: Options["render"] = async (request, signal) => {
+      const pair = observe(request, {
+        omitSecondDirector: which === "missing ink",
+      });
+      pairs.push(pair);
+      if (request.pageNumber === 2) {
+        if (which === "late pixel") pair.marked[pair.marked.length - 4] = 254;
+        if (which === "changed runtime") {
+          pair.observation.markedObserved.runtime = {};
         }
-        return pair.observation;
-      };
-      const run = { ...options, render };
-      const result = await checkStandardSigningCandidate(
-        handoff,
-        independent.input,
-        run,
-      );
-      expect(result).toEqual(
-        which === "cancelled" ? unavailable : renderMismatch,
-      );
-      expect(pairs).toHaveLength(which === "missing ink" ? 1 : 2);
-      for (const { background, marked } of pairs) {
-        for (const bytes of [background, marked]) {
-          expect(bytes.byteLength === 0 || bytes.every((n) => n === 0)).toBe(
-            true,
-          );
+        if (which === "cancelled") {
+          fixture.cancellation.revoke();
+          expect(signal.aborted).toBe(true);
         }
       }
-      expect(
-        readCheckedStandardSigningCandidate(result, runtime),
-      ).toBeUndefined();
-      expect(independent.owner.signal.aborted).toBe(true);
-    },
-  );
+      return pair.observation;
+    };
+    const run = { ...options, render };
+    const result = await checkStandardSigningCandidate(
+      handoff,
+      independent.input,
+      run,
+    );
+    const expected = which === "cancelled" ? unavailable : renderMismatch;
+    expect(result).toEqual(expected);
+    expect(pairs).toHaveLength(which === "missing ink" ? 1 : 2);
+    for (const { background, marked } of pairs) {
+      for (const bytes of [background, marked]) {
+        const cleared = bytes.byteLength === 0 || bytes.every((n) => n === 0);
+        expect(cleared).toBe(true);
+      }
+    }
+    const checked = readCheckedStandardSigningCandidate(result, runtime);
+    expect(checked).toBeUndefined();
+    expect(independent.owner.signal.aborted).toBe(true);
+  });
 
   it("revokes completed evidence on a different runtime", async () => {
     const { handoff, independent, options } = await prepare();

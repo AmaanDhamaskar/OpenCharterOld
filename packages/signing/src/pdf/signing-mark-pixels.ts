@@ -88,10 +88,6 @@ const budgetSchema = z.strictObject({
   remainingWorkingBytes: z.int().nonnegative().max(maxWorkingBytes),
 });
 
-export function readSigningMarkPixelBudget(input: unknown) {
-  return budgetSchema.safeParse(recordData(input, 3));
-}
-
 const checkedSlots = new WeakMap<
   object,
   (runtime: object) => SlotEvidence | undefined
@@ -222,7 +218,7 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
     requireLive();
     timer = setTimeout(owner.revoke, Math.ceil(deadline - performance.now()));
 
-    const limits = readSigningMarkPixelBudget(budget);
+    const limits = budgetSchema.safeParse(recordData(budget, 3));
     if (!limits.success) return failure("processing_limit");
     const { remainingSetPages, remainingSetPixels, remainingWorkingBytes } =
       limits.data;
