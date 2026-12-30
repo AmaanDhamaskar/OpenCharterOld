@@ -36,6 +36,10 @@ declare
   other record;
   prepared jsonb;
   expected_code jsonb;
+  review_deadline_ms bigint;
+  challenge_deadline_ms bigint;
+  workload_deadline_ms bigint;
+  expected_deadline_ms bigint;
   rejected constant text := 'Invalid signing code verification prepare';
 begin
   for f in select * from pg_temp.code_verify_fixture where name in ('prepare-signing', 'prepare-viewer') order by name loop
@@ -54,13 +58,30 @@ begin
       f.claim || jsonb_build_object('generation', 2)), '23514', 'prepare refuses a consumed generation', rejected);
 
     begin
-      prepared := pg_temp.verification_prepare(f.args, f.hint, f.claim);
       select jsonb_build_object('companyId', h.company_id, 'invitationId', v.issuance_id,
-        'challengeId', h.id, 'credentialKeyVersion', v.key_version, 'verifier', h.verifier) into strict expected_code
+        'challengeId', h.id, 'credentialKeyVersion', v.key_version, 'verifier', h.verifier),
+        floor(extract(epoch from t.expires_at) * 1000)::bigint,
+        floor(extract(epoch from h.expires_at) * 1000)::bigint
+      into strict expected_code, review_deadline_ms, challenge_deadline_ms
       from opencharter_private.signing_guest_challenges as h
       join opencharter_private.signing_guest_invitations as v
         on (v.company_id, v.verifier) = (h.company_id, h.invitation_verifier)
+      join opencharter_private.signing_review_terms as t
+        on (t.company_id, t.envelope_id, t.review_revision_id) = (v.company_id, v.envelope_id, v.review_revision_id)
       where (h.company_id, h.id) = ((f.args->>'company')::uuid, (f.args->>'challenge')::uuid);
+
+      -- Review caps the signer session. Workload caps the viewer session.
+      if f.name = 'prepare-signing' then
+        workload_deadline_ms := review_deadline_ms + 60000;
+        expected_deadline_ms := review_deadline_ms;
+      else
+        workload_deadline_ms := review_deadline_ms - 60000;
+        expected_deadline_ms := workload_deadline_ms;
+      end if;
+      perform pg_temp.assert_signing_claim(challenge_deadline_ms < expected_deadline_ms,
+        'the challenge expires before the independent session ceiling');
+      prepared := pg_temp.verification_prepare(
+        f.args || jsonb_build_object('liveUntil', workload_deadline_ms), f.hint, f.claim);
       perform pg_temp.assert_signing_claim(prepared->'claim' = f.claim and prepared->'code' = expected_code
         and prepared->'transaction' = jsonb_build_object(
           'backendPid', pg_backend_pid(), 'xid', pg_current_xact_id()::text, 'loginRole', session_user)
@@ -76,7 +97,9 @@ begin
         and prepared #> '{pending,live,verificationAllowed}' = 'true'::jsonb
         and (prepared->>'finishBefore')::bigint - (prepared->>'checkedAt')::bigint between 1 and 500
         and (prepared->>'finishBefore')::bigint <= (f.claim->>'expiresAt')::bigint
-        and (prepared #>> '{pending,live,sessionExpiresAt}')::bigint >= (prepared->>'finishBefore')::bigint
+        and (prepared->>'finishBefore')::bigint <= challenge_deadline_ms
+        and (prepared #>> '{pending,live,authorityExpiresAt}')::bigint = expected_deadline_ms
+        and (prepared #>> '{pending,live,sessionExpiresAt}')::bigint = expected_deadline_ms
         and not (prepared ? 'retained') and not (prepared->'pending' ? 'correlation'),
         'prepare returns the exact private worker projection under live locks');
       perform pg_temp.assert_signing_claim(exists (
@@ -84,14 +107,14 @@ begin
         where (p.company_id, p.flow_id, p.challenge_id, p.generation, p.operation_id, p.login_role,
           p.backend_pid, p.transaction_id, p.continuation_id, p.envelope_id, p.review_revision_id,
           p.assignment_id, p.invitation_id, p.service_principal_id, p.purpose,
-          p.proof_key_generation, p.credential_key_version, p.checked_at_ms, p.finish_before_ms) =
+          p.proof_key_generation, p.credential_key_version, p.checked_at_ms, p.finish_before_ms, p.authority_expires_at_ms) =
         ((f.args->>'company')::uuid, (f.args->>'flow')::uuid, (f.args->>'challenge')::uuid,
           (f.claim->>'generation')::bigint, (f.claim->>'operationId')::uuid, session_user,
           pg_backend_pid(), pg_current_xact_id(), (prepared->>'continuationId')::uuid,
           (f.args->>'envelope')::uuid, (f.args->>'review')::uuid, (f.args->>'assignment')::uuid,
           (f.args->>'issuance')::uuid, (f.args->>'principal')::uuid, f.args->>'purpose',
           (f.args->>'proofKeyGeneration')::bigint, (f.args->>'keyVersion')::bigint,
-          (prepared->>'checkedAt')::bigint, (prepared->>'finishBefore')::bigint)
+          (prepared->>'checkedAt')::bigint, (prepared->>'finishBefore')::bigint, expected_deadline_ms)
       ), 'prepare binds exact credential and operation to the backend and top level transaction');
       perform pg_temp.deny_signing_claim(pg_temp.verification_prepare_call(f.args, f.hint, f.claim),
         '23514', 'duplicate prepare on one operation denies', rejected);

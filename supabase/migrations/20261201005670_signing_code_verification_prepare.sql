@@ -113,13 +113,6 @@ begin
     raise invalid_transaction_state;
   end if;
 
-  if exists (
-    select 1 from opencharter_private.signing_code_verification_preparations as p
-    where p.transaction_id = pg_current_xact_id_if_assigned()
-  ) then
-    raise check_violation;
-  end if;
-
   -- T195 acquires the company and T51/T141 authority locks first. Its
   -- admitted branch matches the committed operation under session_user.
   locked := opencharter_private.lock_admitted_signing_code_verification(
@@ -201,6 +194,7 @@ begin
     raise check_violation;
   end if;
 
+  -- The unique transaction ID permits one preparation across all tenants.
   prepared_continuation := gen_random_uuid();
   insert into opencharter_private.signing_code_verification_preparations (
     company_id, flow_id, challenge_id, generation, operation_id, login_role, backend_pid, transaction_id,
