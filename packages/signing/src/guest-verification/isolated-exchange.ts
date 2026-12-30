@@ -40,6 +40,7 @@ export type Fixture = {
   code: string;
   cookie: string;
   tabProof: string;
+  continueProof: string;
   bundleExpiresAt: number;
 };
 

@@ -595,6 +595,7 @@ async function issueForVerification(family: Family, intent: Intent) {
     code,
     cookie: tab.cookie,
     tabProof: tab.proof,
+    continueProof: tab.commands.continue,
     bundleExpiresAt: context.expiresAt,
   };
 }

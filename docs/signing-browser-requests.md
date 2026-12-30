@@ -372,8 +372,8 @@ This wiring uses the existing T155 settings under AGPL-3.0-or-later.
 The T199 invitation suite exercises both signer and viewer with real disposable
 PostgreSQL and the checked browser request gate, broker responses and workers.
 It proves original-exchange revocation for the unassigned start, the current
-rotated code proof and a verified session issued after retry. A separate
-observer reads committed state before and after logout. A second verified flow
+code proof rotated by continuation and a verified session issued after retry.
+A separate observer reads committed state before and after logout. A second verified flow
 in the same company can still present its own cookie and proofs to T206 and
 T189 after the first flow ends. A rollback-only dispatch probe succeeds before
 the pending challenge is revoked. The dispatch attempt is fenced after

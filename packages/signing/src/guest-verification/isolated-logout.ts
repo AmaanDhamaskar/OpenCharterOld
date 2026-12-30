@@ -6,12 +6,16 @@ import { respondToPendingGuestLogout } from "../guest-browser/pending-logout-res
 import { loadPendingGuestLogoutWorker } from "../guest-browser/pending-logout-worker.ts";
 import { loadGuestProofs } from "../guest-proofs/worker.ts";
 import { active, durable } from "../guest-proofs/verified-contracts.ts";
+import { loadGuestCodeContinuationWorker } from "../guest-redemption/continuation.ts";
+import { codeEntryReply } from "../guest-redemption/contracts.ts";
+import { isolatedContinuationAdapter } from "../guest-redemption/isolated-continuation-adapter.ts";
 import {
   fixtureSqlState,
   requireFixture,
   values,
   type FixtureSession,
 } from "../guest-redemption/isolated-session.ts";
+import { respondToGuestCodeContinuation } from "../guest-redemption/response.ts";
 import { isolatedLogoutAdapter } from "./isolated-logout-adapter.ts";
 import type { LogoutConfiguration } from "./logout-contracts.ts";
 import { respondToGuestLogout } from "./logout-response.ts";
@@ -75,7 +79,6 @@ const history = [
   "signing_code_dispatch_attempts",
   "signing_dispatch_identities",
   "signing_verified_guest_flows",
-  "signing_code_entry_current",
   "signing_guest_start_logout_pending",
   "signing_events",
   "signing_envelopes",
@@ -98,6 +101,13 @@ function snapshot(observer: FixtureSession, target: Target, mask = false) {
   }
   const preserved = [
     ...history.map((table) => rows(table)),
+    rows(
+      "signing_code_entry_current",
+      mask && target.stage === "code"
+        ? `case when flow_id = ${values(target.flowId)} then to_jsonb(entry) - array['retired_at', 'change_transaction_id']
+          else to_jsonb(entry) end`
+        : undefined,
+    ),
     rows(
       "signing_guest_starts",
       undefined,
@@ -402,6 +412,71 @@ export async function runIsolatedLogout(options: Options) {
     }
   }
 
+  async function continueCode(fixture: Fixture) {
+    const { flowId, challengeId } = fixture.entry;
+    const input = admit(
+      browser,
+      origin,
+      "continue",
+      { flowId, sourceChallengeId: null, sequence: 1 },
+      pendingCookie(flowId, fixture.cookie),
+      fixture.tabProof,
+      fixture.continueProof,
+    );
+    requireFixture(input?.command === "continue");
+    const isolated = isolatedContinuationAdapter(
+      container,
+      observer,
+      {
+        invitationKeyVersion: credentialKeyVersion,
+        proofKeyGeneration,
+        authorityExpiresAt: Date.now() + 90_000,
+      },
+      {},
+    );
+    const worker = configure(() =>
+      loadGuestCodeContinuationWorker(
+        {
+          companyId: fixture.scope.companyId,
+          origin,
+          proofKeyGeneration,
+          servicePrincipalId,
+          purpose: fixture.scope.purpose,
+          invitationKeyVersion: credentialKeyVersion,
+          loginRole: "postgres",
+          effectiveRole: "postgres",
+        },
+        isolated.adapter,
+      ),
+    );
+    try {
+      const response = await respondToGuestCodeContinuation(
+        input,
+        Date.now,
+        worker,
+        new AbortController().signal,
+      );
+      checkHeaders(response);
+      requireFixture(
+        isolated.trace.outcome === "committed" &&
+          response.status === 200 &&
+          response.headers.getSetCookie().length === 0,
+      );
+      const { tab } = codeEntryReply.parse({
+        expiresAt: Date.now(),
+        tab: await response.json(),
+      });
+      requireFixture(
+        tab.flowId === flowId &&
+          tab.challengeId === challengeId &&
+          tab.commands.logout !== fixture.entry.commands.logout,
+      );
+      return tab;
+    } finally {
+      await isolated.drain();
+    }
+  }
+
   function codeTarget(fixture: Fixture, entry = fixture.entry): Target {
     return {
       stage: "code",
@@ -456,8 +531,7 @@ export async function runIsolatedLogout(options: Options) {
       phase = family + " rotate pending proof and stage dispatch";
       const independentCode = codeTarget(independent);
       await dispatchProbe(observer, independentCode, "commit");
-      const rotated = codeTarget(pending, await options.rotate(pending));
-      requireFixture(rotated.proof !== pending.entry.commands.logout);
+      const rotated = codeTarget(pending, await continueCode(pending));
       await dispatchProbe(observer, rotated, "rollback");
       phase = family + " superseded code proof and crossed stage";
       await exchange(rotated, logoutHandoff(codeTarget(pending)), "denied");
