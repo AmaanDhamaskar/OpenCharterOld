@@ -131,8 +131,13 @@ declare
   prepared jsonb;
   comparison jsonb;
   reply jsonb;
+  phase text := 'projection';
 begin
   select * into strict f from signing_receipt_fixture.finish_input(p_case);
+  if (f.claim->>'expiresAt')::bigint <= floor(extract(epoch from clock_timestamp()) * 1000)::bigint then
+    raise exception 'Fixture admission expired';
+  end if;
+  phase := 'prepare';
   prepared := opencharter_private.prepare_signing_code_verification(
     (f.args->>'company')::uuid, f.args->>'origin', (f.args->>'proofKeyGeneration')::bigint,
     (f.args->>'flow')::uuid, (f.args->>'keyVersion')::bigint, (f.args->>'principal')::uuid,
@@ -153,6 +158,7 @@ begin
       'logout', rpad('t213-' || p_case || '-logout', 43, 'A')
     ));
   end if;
+  phase := 'finish';
   reply := opencharter_private.finish_signing_code_verification(
     (f.args->>'company')::uuid, (prepared->>'continuationId')::uuid,
     prepared->'transaction', f.hint, comparison
@@ -162,6 +168,8 @@ begin
   then
     raise exception 'Recovery fixture requires the real paired finish';
   end if;
+exception when others then
+  raise exception 'Receipt fixture writer % SQLSTATE %', phase, sqlstate;
 end;
 $fixture_finish$;
 

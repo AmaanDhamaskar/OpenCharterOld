@@ -59,16 +59,24 @@ SQL
 }
 
 receipt_writer() {
-  local receipt_case=$1 receipt_login=$2
-  start_writer receipt_writer_$receipt_case "
+  local receipt_case=$1 receipt_login=$2 writer_label="receipt_writer_$1"
+  start_writer "$writer_label" "
+\\set ON_ERROR_STOP off
 grant usage on schema signing_receipt_fixture to $receipt_login;
 grant execute on function signing_receipt_fixture.finish(text) to $receipt_login;
 set local session authorization $receipt_login;
 select signing_receipt_fixture.finish('$receipt_case');
+\\echo Receipt fixture status :SQLSTATE :LAST_ERROR_MESSAGE
 reset session authorization;
 revoke execute on function signing_receipt_fixture.finish(text) from $receipt_login;
-revoke usage on schema signing_receipt_fixture from $receipt_login;" \
+revoke usage on schema signing_receipt_fixture from $receipt_login;
+\\set ON_ERROR_STOP on" \
     'The real verification writer did not reach its undecided transaction.'
+  if ! grep -Eq '^Receipt fixture status 00000( |$)' "$work/$writer_label.out"; then
+    sed -nE 's/^Receipt fixture status [0-9A-Z]{5} (Receipt fixture writer (projection|prepare|finish) SQLSTATE [0-9A-Z]{5})$/\1/p' \
+      "$work/$writer_label.out" >&2
+    fail 'The receipt fixture could not stage its real verification effects.'
+  fi
 }
 
 sign_frame=$(receipt_frame recovery-signing) || fail 'The signer fixture did not pin its tuple.'
