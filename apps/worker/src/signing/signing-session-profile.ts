@@ -63,6 +63,11 @@ export const syntheticGuestStartTarget = Object.freeze({
   workload: "guest-start",
 });
 
+export const syntheticGuestRecoveryTarget = Object.freeze({
+  ...syntheticGuestTarget,
+  workload: "guest-recovery",
+});
+
 const targetSchema = z.strictObject({
   host: z.literal(syntheticGuestTarget.host),
   port: z.literal(syntheticGuestTarget.port),
@@ -91,6 +96,17 @@ const guestStartQualificationSchema = qualificationSchema.extend({
   }),
 });
 
+const guestRecoveryQualificationSchema = qualificationSchema.extend({
+  companyId: z.uuid(),
+  target: targetSchema.extend({
+    workload: z.literal(syntheticGuestRecoveryTarget.workload),
+  }),
+});
+
+export type SyntheticGuestRecoveryQualification = Readonly<
+  z.infer<typeof guestRecoveryQualificationSchema>
+>;
+
 export type SyntheticGuestStartQualification = Readonly<
   z.infer<typeof guestStartQualificationSchema>
 >;
@@ -117,12 +133,14 @@ const maxQualificationMs = 60_000;
 export function qualificationExpiry(
   evidence: unknown,
   now: number,
-  workload: "guest-code" | "guest-start" = "guest-code",
+  workload: "guest-code" | "guest-start" | "guest-recovery" = "guest-code",
 ): number | undefined {
   const schema =
     workload === "guest-start"
       ? guestStartQualificationSchema
-      : qualificationSchema;
+      : workload === "guest-recovery"
+        ? guestRecoveryQualificationSchema
+        : qualificationSchema;
   const qualification = schema.safeParse(evidence);
   if (!qualification.success) return undefined;
 

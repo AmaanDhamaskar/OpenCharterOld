@@ -2,7 +2,6 @@
 # Sourced by the network-free invitation suite after the other guest cases.
 if ! {
   printf '%s\n' '\set VERBOSITY verbose' 'begin;'
-  cat scripts/db/signing/receipt_recovery.sql || exit 1
   cat <<'SQL'
 insert into signing_receipt_recovery.workload (company_id, guest_login)
 select distinct company_id, guest_login from signing_receipt_fixture.cases;
@@ -10,9 +9,9 @@ SQL
   cat supabase/tests/isolated/signing_receipt_recovery_acl_fixture.sql || exit 1
   printf '%s\n' 'commit;'
 } | sql receipt_install -f - >"$work/receipt-install.out" 2>&1; then
-  sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Receipt installer input line \1 SQLSTATE \2/p' \
+  sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Receipt ACL fixture input line \1 SQLSTATE \2/p' \
     "$work/receipt-install.out" >&2
-  fail 'The isolated receipt recovery installer failed.'
+  fail 'The isolated receipt recovery ACL fixture failed.'
 fi
 
 # Qualify each actual caller against the same explicit command set. The

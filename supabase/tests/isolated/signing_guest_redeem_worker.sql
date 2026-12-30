@@ -17,8 +17,11 @@ begin
     ('Fictional verify worker exhausted attempts', 'viewer'),
     ('Fictional verify worker changed authority', 'signer'),
     ('Fictional verify worker forced rollback', 'signer'),
-    ('Fictional verify worker lost session commit', 'viewer'),
-    ('Fictional verify worker lost denial commit', 'viewer')
+    ('Fictional verify worker lost session commit', 'signer'),
+    ('Fictional verify worker lost denial commit', 'viewer'),
+    ('Fictional verify worker lost receipt recovery', 'viewer'),
+    ('Fictional verify worker expired receipt recovery', 'signer'),
+    ('Fictional verify worker crossed receipt recovery', 'viewer')
   ) as fixtures(name, family) loop
     tenant := gen_random_uuid();
     actor := gen_random_uuid();

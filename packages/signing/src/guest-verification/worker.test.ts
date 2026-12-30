@@ -2,6 +2,7 @@
 
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual as same } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadGuestBrowserBoundary } from "../guest-browser/request-admission.ts";
 import { loadGuestCredentials } from "../guest-credentials.ts";
@@ -206,6 +207,8 @@ function fixture(
   let sessionState: unknown;
   let durableSession: unknown;
   let redactedBinds = true;
+  let recoveryCalls = 0;
+  let recoveryMatched = false;
 
   function checkBind(value: unknown) {
     const encoded = JSON.stringify(value);
@@ -396,7 +399,7 @@ function fixture(
       if (fault === "expired before commit") now = options.requestExpiresAt;
       guard.beforeCommit();
       apply?.();
-      if (fault === "lost commit") return undefined;
+      if (fault === "lost commit") return { status: "commit_unknown" };
       return {
         claim,
         transaction: {
@@ -407,6 +410,30 @@ function fixture(
         source: fault === "recovery" ? "recovery" : "original",
         commandTag: "COMMIT",
         readyStatus: fault === "non-idle commit" ? "T" : "I",
+      };
+    },
+    async recoverReceipt(request, guard) {
+      checkBind(request);
+      guard.requireLive();
+      recoveryCalls++;
+      const { target, original } = request;
+      recoveryMatched =
+        same(original, physical) &&
+        same(target, {
+          ...scope,
+          challengeId,
+          loginRole: physical.loginRole,
+          command: "verify_code",
+          operationId: [...operations][0],
+        });
+      if (!recoveryMatched) return undefined;
+      return {
+        source: "recovery",
+        target: request.target,
+        backendPid: physical.backendPid + 1,
+        commandTag: "COMMIT",
+        readyStatus: "I",
+        outcome: counts.minted ? "session_created" : "metered_denial",
       };
     },
     async observeCommitted(claim, transaction) {
@@ -489,6 +516,8 @@ function fixture(
       );
     },
     bindsAreRedacted: () => redactedBinds,
+    recoveryCalls: () => recoveryCalls,
+    recoveryMatched: () => recoveryMatched,
   };
 }
 
@@ -631,6 +660,7 @@ describe("guest verification worker", () => {
     expect(f.counts.charged).toBe(0);
     expect(f.counts.minted).toBe(0);
     expect(f.counts.observed).toBe(0);
+    expect(f.recoveryCalls()).toBe(0);
   });
 
   it("discards the admitted slot after a rejected T110 comparison", async () => {
@@ -730,6 +760,26 @@ describe("guest verification worker", () => {
     expect(comparisons.count).toBe(1);
     expect(f.counts.charged).toBe(0);
     expect(f.counts.minted).toBe(1);
+    expect(f.recoveryCalls()).toBe(fault === "lost commit" ? 1 : 0);
+    expect(f.recoveryMatched()).toBe(fault === "lost commit");
+    expect(f.bindsAreRedacted()).toBe(true);
+  });
+
+  it("resolves a lost denial once without rechecking the code", async () => {
+    const f = fixture("view", "lost commit");
+    await refused(await f.request(f.handoff({ equal: false })));
+    await refused(await f.request(f.handoff({ equal: false })));
+    expect(comparisons.count).toBe(1);
+    expect(f.recoveryCalls()).toBe(1);
+    expect(f.recoveryMatched()).toBe(true);
+    expect(f.counts).toEqual({
+      admitted: 1,
+      finished: 1,
+      charged: 1,
+      minted: 0,
+      observed: 0,
+    });
+    expect(f.bindsAreRedacted()).toBe(true);
   });
 
   it.each(["crossed denial proof", "crossed observed receipt"] as const)(

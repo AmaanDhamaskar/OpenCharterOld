@@ -1,5 +1,17 @@
+import { randomUUID } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
+import { loadGuestBrowserBoundary } from "../../../../packages/signing/src/guest-browser/request-admission.ts";
+import { loadGuestCredentials } from "../../../../packages/signing/src/guest-credentials.ts";
+import { loadGuestProofs } from "../../../../packages/signing/src/guest-proofs/worker.ts";
+import { respondToGuestVerification } from "../../../../packages/signing/src/guest-verification/response.ts";
+import type {
+  Claim,
+  Pending,
+  VerificationAdapter,
+} from "../../../../packages/signing/src/guest-verification/worker-contracts.ts";
+import { loadGuestVerificationWorker } from "../../../../packages/signing/src/guest-verification/worker.ts";
+import { createSyntheticGuestReceiptRecovery } from "./guest-code-recovery.ts";
 import { createGuestCodeTransaction } from "./guest-code-transaction.ts";
 import {
   PgFixture,
@@ -14,10 +26,38 @@ import {
   simpleQuery,
   startup,
 } from "./pg-driver.fixture.ts";
-import { createSyntheticGuestTransport } from "./signing-pg-transaction.ts";
+import {
+  createSyntheticGuestTransport,
+  openSyntheticGuestConnection,
+} from "./signing-pg-transaction.ts";
 import type { SyntheticGuestConnection } from "./signing-pg-transaction.ts";
-import { syntheticGuestTarget } from "./signing-session-profile.ts";
+import {
+  syntheticGuestRecoveryTarget,
+  syntheticGuestTarget,
+} from "./signing-session-profile.ts";
 import type { SyntheticGuestQualification } from "./signing-session-profile.ts";
+
+const countComparison = vi.hoisted(() => vi.fn());
+
+vi.mock(
+  import("../../../../packages/signing/src/guest-credentials.ts"),
+  async (load) => {
+    const actual = await load();
+    return {
+      ...actual,
+      loadGuestCredentials(version?: number) {
+        const credentials = actual.loadGuestCredentials(version);
+        return {
+          ...credentials,
+          compareCode(...args: Parameters<typeof credentials.compareCode>) {
+            countComparison();
+            return credentials.compareCode(...args);
+          },
+        };
+      },
+    };
+  },
+);
 
 const scope = {
   companyId: "00000000-0000-4000-8000-000000000001",
@@ -151,7 +191,9 @@ function checked(
 }
 
 function expectedBind(sql: string, value: object) {
-  const bytes = Buffer.from(JSON.stringify(value), "utf8");
+  const bytes = Buffer.isBuffer(value)
+    ? value
+    : Buffer.from(JSON.stringify(value), "utf8");
   return [
     frame("P", cString(""), cString(sql), int16(0)),
     frame(
@@ -179,9 +221,25 @@ function selected(fields: Buffer[]) {
   return [frame("1"), frame("2"), ...fields, command("SELECT 1"), ready("T")];
 }
 
+const startupRequest = startup(
+  "user",
+  "fixture",
+  "database",
+  "fixture",
+  "application_name",
+  "fixture",
+  "replication",
+  "false",
+  "options",
+  "-c TimeZone=UTC",
+  "client_encoding",
+  "UTF8",
+);
+
 function startFlow(
   options: {
     compare?: Parameters<typeof createGuestCodeTransaction>[1];
+    purpose?: "sign" | "view";
     timeoutMs?: number;
     signal?: AbortSignal;
     evidence?: SyntheticGuestQualification;
@@ -194,7 +252,7 @@ function startFlow(
   const sessionValues = withStrictParams(strictParams);
   const now = Date.now();
   const expected = {
-    scope,
+    scope: { ...scope, purpose: options.purpose ?? scope.purpose },
     challengeId,
     keyVersion: 1,
     expiresAt: now + 8_000,
@@ -220,22 +278,7 @@ function startFlow(
     sessionDeadlineAt: now + 20_000,
   };
 
-  wire.expectWrite(
-    startup(
-      "user",
-      "fixture",
-      "database",
-      "fixture",
-      "application_name",
-      "fixture",
-      "replication",
-      "false",
-      "options",
-      "-c TimeZone=UTC",
-      "client_encoding",
-      "UTF8",
-    ),
-  );
+  wire.expectWrite(startupRequest);
 
   let visible = false;
   const done = operation
@@ -296,12 +339,12 @@ function startFlow(
         expectedBind(finish, { operationId, continuation, ...verdict }),
       );
     },
-    async committing() {
-      await this.finishing();
-      await replyThen(
-        selected(project({ operationId, outcome: "metered_denial" })),
-        [simpleQuery("COMMIT")],
-      );
+    async committing(verdict: Verdict = { verdict: "unequal" }) {
+      await this.finishing(verdict);
+      const outcome =
+        verdict.verdict === "equal" ? "session_created" : "metered_denial";
+      const reply = selected(project({ operationId, outcome }));
+      await replyThen(reply, [simpleQuery("COMMIT")]);
     },
     replyThen,
   };
@@ -1135,6 +1178,369 @@ describe("private guest code transaction", () => {
         replacement.assertWritten();
       } finally {
         replacement.destroy();
+      }
+    },
+  );
+});
+
+function verificationInput(purpose: "sign" | "view", correctCode: boolean) {
+  const now = Date.now();
+  const lockedScope = { ...scope, purpose };
+  const origin = "https://guest.example.test";
+  const config = {
+    companyId: scope.companyId,
+    origin,
+    proofKeyGeneration: 1,
+    credentialKeyVersion: 1,
+    loginRole: syntheticGuestTarget.login,
+  };
+  const credentials = loadGuestCredentials(config.credentialKeyVersion);
+  const proofs = loadGuestProofs({
+    companyId: config.companyId,
+    origin,
+    keyGeneration: config.proofKeyGeneration,
+  });
+  const family = purpose === "sign" ? "signer" : "viewer";
+  const start = proofs.issueStart(family, now);
+  const { binding, current } = start.durable;
+  const invitationExpiresAt = now + 90_000;
+  const invitation = credentials.issueInvitation(
+    lockedScope,
+    invitationExpiresAt,
+    now,
+  );
+  const challenge = {
+    scope: lockedScope,
+    invitationId: randomUUID(),
+    invitationExpiresAt,
+    invitationVerifier: invitation.verifier,
+    challengeId,
+    issuedAt: now + 1,
+    expiresAt: now + 10_000,
+  };
+  const issued = credentials.issueCode(
+    {
+      scope: lockedScope,
+      challengeId,
+      invitationVerifier: invitation.verifier,
+      expiresAt: challenge.expiresAt,
+    },
+    challenge.issuedAt,
+  );
+  const authorityExpiresAt = now + 20_000;
+  const entry = proofs.issueCodeEntry(
+    binding,
+    current,
+    challenge,
+    authorityExpiresAt,
+    challenge.issuedAt,
+  );
+  const pending: Pending = {
+    binding,
+    current: entry.durable.current,
+    live: {
+      scope: lockedScope,
+      family,
+      authorityExpiresAt,
+      sessionExpiresAt: now + 30_000,
+      invitationState: "redeemed",
+      challengeState: "pending",
+      challenge,
+      credentialKeyVersion: 1,
+      proofKeyGeneration: 1,
+      challengeFailures: 0,
+      assignmentFailures: 0,
+      verificationAllowed: true,
+    },
+  };
+  const browser = loadGuestBrowserBoundary({ origin, keyVersion: 1 });
+  const { flowId } = binding;
+  const code = correctCode
+    ? issued.code
+    : (issued.code.startsWith("0") ? "1" : "0") + issued.code.slice(1);
+  const handoff = browser.readGuestCommand(
+    {
+      method: "POST",
+      authority: "guest.example.test",
+      path: "/signing/guest/verify",
+      redirected: false,
+      headers: {
+        origin: [origin],
+        "content-type": ["application/json"],
+        "x-opencharter-csrf": [entry.tab.commands.verify],
+        "x-opencharter-guest-tab": [start.tab.proof],
+        cookie: ["__Secure-oc-guest-pre-" + flowId + "=" + start.cookie],
+      },
+      body: Buffer.from(JSON.stringify({ flowId, challengeId, code })),
+    },
+    now + 1,
+  );
+  return {
+    config,
+    handoff,
+    pending,
+    options: {
+      trustedNow: () => Math.max(now + 1, Date.now()),
+      requestExpiresAt: challenge.expiresAt,
+      signal: new AbortController().signal,
+    },
+    lockedCode: {
+      companyId: scope.companyId,
+      invitationId: challenge.invitationId,
+      challengeId,
+      credentialKeyVersion: 1,
+      verifier: issued.verifier,
+    },
+  };
+}
+
+function wireExchange(wire: SyntheticGuestConnection["transport"]) {
+  async function send(reply: Buffer[], next: Buffer[]) {
+    wire.reply(...reply);
+    wire.expectWrite(...next);
+    await setImmediate();
+    wire.assertWritten();
+  }
+
+  return {
+    async qualify(pid: number, next: Buffer[]) {
+      await setImmediate();
+      await send(
+        [
+          authentication,
+          ...startupStatuses,
+          frame("K", int32(pid), int32(0)),
+          ready("I"),
+        ],
+        [probe],
+      );
+      const values = withStrictParams("off", {
+        ...profileValues,
+        backend: pid,
+      });
+      await send(profileReply("I", values), [simpleQuery(begin)]);
+      await send([command("BEGIN"), ready("T")], [probe]);
+      await send(profileReply("T", values), next);
+    },
+    send,
+  };
+}
+
+describe("guest verification after an uncertain original commit", () => {
+  it.each([
+    ["sign", "session_created", "confirmed"],
+    ["view", "metered_denial", "confirmed"],
+    ["view", "metered_denial", "lost"],
+    ["sign", "session_created", "rolled back"],
+  ] as const)(
+    "keeps the %s response unavailable when %s recovery is %s",
+    async (purpose, outcome, recovery) => {
+      countComparison.mockClear();
+      vi.stubEnv(
+        "APP_SIGNING_GUEST_LANDING_KEY",
+        Buffer.alloc(32, 1).toString("base64"),
+      );
+      vi.stubEnv(
+        "APP_SIGNING_GUEST_PROOF_KEY",
+        Buffer.alloc(32, 2).toString("base64"),
+      );
+      vi.stubEnv(
+        "APP_SIGNING_GUEST_KEY",
+        Buffer.alloc(32, 3).toString("base64"),
+      );
+      const original = createSyntheticGuestTransport();
+      const freshPid = backendPid + 1;
+      const openRecovery = vi.fn(() => {
+        expect(original.destroyed).toBe(true);
+        const transport = createSyntheticGuestTransport();
+        transport.expectWrite(startupRequest);
+        return {
+          transport,
+          startup: "qualified-synthetic" as const,
+          role: "qualified-guest-recovery" as const,
+          qualification: {
+            ...qualification(),
+            companyId: scope.companyId,
+            target: syntheticGuestRecoveryTarget,
+          },
+        };
+      });
+      const recoverReceipt = vi.fn(
+        createSyntheticGuestReceiptRecovery(openRecovery),
+      );
+
+      try {
+        const input = verificationInput(purpose, outcome === "session_created");
+        expect(Boolean(input.handoff)).toBe(true);
+        const physical = {
+          backendPid,
+          loginRole: input.config.loginRole,
+          xid: "4294967419",
+        };
+        function receiptTarget(claim: Claim) {
+          return {
+            ...scope,
+            purpose,
+            challengeId,
+            command: "verify_code",
+            loginRole: physical.loginRole,
+            operationId: claim.operationId,
+          };
+        }
+        const admit = vi.fn(async (claim: Claim) => ({
+          claim,
+          status: "committed",
+          retainedSource: "retired",
+        }));
+        const observeCommitted = vi.fn(async () => undefined);
+        const applied: string[] = [];
+        const adapter: VerificationAdapter = {
+          async readPending() {
+            return input.pending;
+          },
+          admit,
+          async runLocked(claim, use, guard) {
+            const db = openSyntheticGuestConnection(checked(original));
+            if (!db) return;
+            const deadline = performance.now() + 2_000;
+            const { signal } = guard;
+            try {
+              if (
+                !(await db.start(deadline, signal)) ||
+                db.backendPid !== physical.backendPid ||
+                (await db.run("begin", deadline, { signal })) !== "BEGIN" ||
+                !(await db.admitTransaction(deadline, signal))
+              ) {
+                return;
+              }
+              let effect: typeof outcome | undefined;
+              await use(physical, {
+                async prepare() {
+                  const checkedAt = guard.requireLive();
+                  return {
+                    claim,
+                    transaction: physical,
+                    continuationId: continuation,
+                    checkedAt,
+                    finishBefore: checkedAt + 500,
+                    pending: input.pending,
+                    code: input.lockedCode,
+                  };
+                },
+                async finish(write, beforeSubmit) {
+                  beforeSubmit();
+                  effect =
+                    write.result.verdict === "equal"
+                      ? "session_created"
+                      : "metered_denial";
+                  return {
+                    transaction: physical,
+                    continuationId: continuation,
+                    receipt: { target: receiptTarget(claim), outcome: effect },
+                  };
+                },
+              });
+              const tag = await db.run("commit", deadline, {
+                signal,
+                onDispatch() {
+                  if (!effect) throw new Error("Fixture finish missing");
+                  guard.beforeCommit();
+                  applied.push(effect);
+                },
+              });
+              if (tag === undefined && applied.length === 1) {
+                return { status: "commit_unknown" };
+              }
+            } finally {
+              db.close();
+            }
+          },
+          recoverReceipt,
+          observeCommitted,
+        };
+
+        original.expectWrite(startupRequest);
+        const response = respondToGuestVerification(
+          input.handoff,
+          input.options,
+          loadGuestVerificationWorker(input.config, adapter),
+        );
+        await wireExchange(original).qualify(backendPid, [
+          simpleQuery("COMMIT"),
+        ]);
+        original.reply(command("COMMIT"));
+        await setImmediate();
+        expect(openRecovery).not.toHaveBeenCalled();
+        expect(original.destroyed).toBe(false);
+        original.destroy();
+        await setImmediate();
+
+        expect(admit).toHaveBeenCalledTimes(1);
+        const claim = admit.mock.calls[0][0];
+        const target = receiptTarget(claim);
+        expect(recoverReceipt).toHaveBeenCalledTimes(1);
+        expect(recoverReceipt.mock.calls[0][0]).toEqual({
+          target,
+          original: physical,
+        });
+        expect(openRecovery).toHaveBeenCalledTimes(1);
+        const wire = openRecovery.mock.results[0].value.transport;
+        const exchange = wireExchange(wire);
+        const expected = Buffer.from(
+          [
+            scope.envelopeId,
+            scope.reviewRevisionId,
+            scope.assignmentId,
+            challengeId,
+            claim.operationId,
+          ]
+            .join("")
+            .replaceAll("-", ""),
+          "hex",
+        );
+        const statement =
+          purpose === "sign"
+            ? "SELECT signing_receipt_recovery.recover_sign($1::bytea) AS outcome"
+            : "SELECT signing_receipt_recovery.recover_view($1::bytea) AS outcome";
+        await exchange.qualify(freshPid, expectedBind(statement, expected));
+        await exchange.send(selected(projectedText(outcome, "outcome")), [
+          simpleQuery("COMMIT"),
+        ]);
+        if (recovery === "lost") {
+          wire.reply(command("COMMIT"));
+          await setImmediate();
+          wire.destroy();
+        } else {
+          wire.reply(
+            command(recovery === "confirmed" ? "COMMIT" : "ROLLBACK"),
+            ready("I"),
+          );
+        }
+        const result = await response;
+        expect(result.status).toBe(400);
+        expect(result.headers.getSetCookie()).toHaveLength(0);
+        const body = await result.text();
+        expect(body === '{"error":"Unable to continue."}').toBe(true);
+        expect(await recoverReceipt.mock.results[0].value).toEqual(
+          recovery === "confirmed"
+            ? {
+                source: "recovery",
+                target,
+                backendPid: freshPid,
+                commandTag: "COMMIT",
+                readyStatus: "I",
+                outcome,
+              }
+            : undefined,
+        );
+        wire.assertWritten();
+        expect(wire.destroyed).toBe(true);
+        expect(observeCommitted).not.toHaveBeenCalled();
+        expect(countComparison).toHaveBeenCalledTimes(1);
+        expect(applied).toEqual([outcome]);
+      } finally {
+        original.destroy();
+        vi.unstubAllEnvs();
       }
     },
   );

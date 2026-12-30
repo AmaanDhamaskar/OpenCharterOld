@@ -73,8 +73,24 @@ custody. Cancel or release each pending adapter operation promptly on abort.
 The worker drops its transient references and discards its T189 holder on
 every terminal path. A lost receipt, incomplete commit, changed projection
 or expired or canceled response gives the generic unavailable response.
-Historical T112 recovery may resolve an outcome in private, with no
-second comparison, charge, proof bundle or cookie.
+[M4-T214](tasks/M4/M4-T214-signing-verification-recovery.md) keeps only the
+matched receipt tuple, original physical identity and exchange deadline
+after a possible commit. The original adapter must close the connection
+before returning T113's `commit_unknown` status. The worker drops pending
+proofs and discards its session holder before starting recovery. Missing
+correlation or a confirmed rollback leaves the original exchange unavailable.
+
+The worker makes at most one historical read on a fresh qualified primary
+session under the original guest login. The trusted workload supplies the
+company and selects the T213 sign or view command. The binary frame carries
+only the five pinned UUIDs. Recovery uses a two-second ceiling and the
+earlier exchange deadline. It needs the exact original tuple, a different
+physical backend and T113's exact `COMMIT` followed by idle
+`ReadyForQuery`. A missing or crossed history row, expiration, cancellation
+or uncertain commit leaves the result unresolved. The worker returns the
+same generic unavailable response for every historical outcome. A
+confirmed receipt never invokes the T190 response confirmation, repeats
+the comparison or changes the challenge, budget or session.
 
 ## Locked SQL prepare
 
@@ -142,14 +158,29 @@ against the exact assignment and receipt and verifies the chain against
 the stored head, including changed and missing event denials. The suite
 also checks exhaustion, duplicate admission, a changed membership version,
 a rolled-back finish and loss of original commit confirmation for each
-finish outcome.
+finish outcome. The T214 cases run the real T213 sign and view lookups on
+separate primary sessions. They check loss of the entire original
+acknowledgement or just readiness, loss of the recovery acknowledgement, a
+crossed tuple and expiration during recovery. Each case counts one T110
+comparison and verifies exactly one durable result. The original browser
+exchange receives only its fixed error and no cookie or tab proofs.
 
 The isolated harness uses an owner fixture and local socket `psql`
 sessions under `postgres`. The SQL observer reads only synthetic rows.
 The harness observes the original `COMMIT` command tag and an idle backend
 with no transaction. It does not read the driver's actual
-`ReadyForQuery` protocol frame. No application settings, runtime grants
-or dependencies are added. AGPL-3.0-or-later applies.
+`ReadyForQuery` protocol frame. A separate synthetic wire exchange runs
+the T194 worker through T190. It supplies the locked SQL projections in
+memory, then loses the T113 original connection after a `COMMIT` tag
+without readiness. The worker's pinned request reaches the T113 recovery
+adapter, which checks the exact T213 binary bind on a fresh connection.
+Confirmed recovery, lost readiness and rollback all leave the original
+browser response unavailable. The hosted
+fixture provisions the disposable owner login for one synthetic company
+at a time. The separate T213 ACL suite qualifies the restricted recovery
+logins. The driver recovery entry remains synthetic-only. No application
+settings, runtime grants or dependencies are added. AGPL-3.0-or-later
+applies.
 
 Before activation, qualify the deployed PostgreSQL adapter and
 physical transport on isolated PostgreSQL under
