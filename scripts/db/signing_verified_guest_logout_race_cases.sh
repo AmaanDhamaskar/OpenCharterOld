@@ -1,6 +1,10 @@
 # The verification suite immediately precedes the live logout probes.
 # The historical probe runs after T206 commits retirement and observes expiry.
 logout_helpers=$(cat supabase/tests/isolated/signing_verified_guest_session_logout.sql)
+logout_finish_probe=$(sed -n '/^create function opencharter_private.finish_verified_signing_guest_session_logout(/,/^\$\$;$/p' \
+  supabase/migrations/20261201005710_signing_verified_guest_session_logout.sql |
+  sed '1s/opencharter_private.finish_verified_signing_guest_session_logout/pg_temp.logout_finish_probe/;
+    s/raise exception .* using errcode = .*;/raise;/')
 
 if [[ "$1" == --historical ]]; then
   if ! sql signing_logout_historical >"$work/signing-logout-historical.out" 2>&1 <<SQL
@@ -27,6 +31,7 @@ fi
 if ! sql signing_logout_rollback >"$work/signing-logout-rollback.out" 2>&1 <<SQL
 \set VERBOSITY verbose
 $logout_helpers
+$logout_finish_probe
 begin;
 do \$logout_probes\$
 declare
@@ -38,6 +43,9 @@ declare
   expected jsonb;
   verdict jsonb;
   changed jsonb;
+  error_context text;
+  error_line text;
+  phase text;
 begin
   foreach fixture in array array['signer retry', 'viewer success'] loop
     select * into strict target from pg_temp.guest_logout_target(fixture);
@@ -46,10 +54,12 @@ begin
 
     -- A subtransaction keeps the real parent state for the next probe.
     begin
+      phase := 'crossed selectors';
       operation := gen_random_uuid();
       perform pg_temp.assert_guest_logout_denied(target.args || jsonb_build_object('session', other_flow.args->'session'),
         operation, null, true);
       perform pg_temp.assert_guest_logout_denied(target.args, target.verify_operation, null, true);
+      phase := 'prepare';
       expected := signing_verify_fixture.expected_active(
         (target.args->>'company')::uuid, target.verify_operation, (target.args->>'authority')::bigint);
       prepared := pg_temp.prepare_guest_logout(target.args, operation);
@@ -58,6 +68,7 @@ begin
         raise exception 'The logout preparation differs from its committed state';
       end if;
 
+      phase := 'crossed verdicts';
       for changed in select v from (values
         ('{"verified":false}'::jsonb), ('{"verified":"true"}'), ('{"stage":"code"}'), ('{"command":"open-notice"}'),
         ('{"command":"logout"}'), ('{"unexpected":true}'),
@@ -72,6 +83,7 @@ begin
       perform pg_temp.assert_guest_logout_denied(target.args ||
         jsonb_build_object('authority', (target.args->>'authority')::bigint + 1), operation, verdict);
 
+      phase := 'changed authority';
       begin
         update public.memberships as m set role = m.role
         where (m.company_id, m.id) = ((target.args->>'company')::uuid, target.authority_grant);
@@ -84,7 +96,26 @@ begin
         null;
       end;
 
-      perform pg_temp.check_guest_logout(fixture, operation, prepared);
+      phase := 'positive finish';
+      begin
+        perform pg_temp.check_guest_logout(fixture, operation, prepared);
+      exception when insufficient_privilege then
+        begin
+          perform pg_temp.logout_finish_probe(
+            (target.args->>'company')::uuid, target.args->>'origin',
+            (target.args->>'proofKeyGeneration')::bigint, (target.args->>'flow')::uuid,
+            (target.args->>'credentialKeyVersion')::bigint, (target.args->>'principal')::uuid,
+            target.args->>'purpose', (target.args->>'session')::uuid, (target.args->>'authority')::bigint,
+            operation, verdict);
+          raise exception using errcode = 'OC214';
+        exception when others then
+          get stacked diagnostics error_context = pg_exception_context;
+          error_line := substring(error_context from 'logout_finish_probe.* line ([0-9]+) at');
+          raise exception 'Isolated finish probe line % SQLSTATE %', coalesce(error_line, '0'), sqlstate
+            using errcode = 'OC213';
+        end;
+      end;
+      phase := 'replay and independent flow';
       perform pg_temp.assert_guest_logout_denied(target.args, operation, verdict);
       perform signing_verify_fixture.lock_session(other_flow.args);
       raise exception using errcode = 'OC210';
@@ -92,6 +123,8 @@ begin
       perform signing_verify_fixture.lock_session(target.args);
     end;
   end loop;
+exception when insufficient_privilege then
+  raise exception 'Isolated guest logout denied at phase %', phase using errcode = 'OC215';
 end;
 \$logout_probes\$;
 rollback;
@@ -126,7 +159,9 @@ select signing_verify_fixture.lock_session(:'args') is not null;
 rollback;
 SQL
 then
-  sed -nE 's/^(psql:<stdin>:[0-9]+: )?ERROR:  ([A-Z0-9]{5}): .*$/Guest logout rollback probe SQLSTATE \2/p' \
+  sed -nE 's/^(psql:<stdin>:[0-9]+: )?ERROR:  ([A-Z0-9]{5}): .*$/Guest logout rollback probe SQLSTATE \2/p;
+    s/^(psql:<stdin>:[0-9]+: )?ERROR:  OC213: (Isolated finish probe line [0-9]+ SQLSTATE [A-Z0-9]{5})$/\2/p;
+    s/^(psql:<stdin>:[0-9]+: )?ERROR:  OC215: (Isolated guest logout denied at phase [a-z ]+)$/\2/p' \
     "$work/signing-logout-rollback.out" >&2
   fail 'Verified guest logout rollback or exact proof-binding checks failed.'
 fi
