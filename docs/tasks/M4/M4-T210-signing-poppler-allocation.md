@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 064f3af. Observe the internal bitmap clear in the test profile and vary individual metadata fields independently. Preserve release restrictions and verify profiles.
 
 - in_review — PR #600 at dc30b25. Hosted run 52684780139 passed. Independent review assigned. Verify the bitmap clear observation and all independent dimension and allocation controls.
+
+- in_review — APPROVE. Round 2 on PR #600. Round 2 approved. Observed the bitmap clear boundary and all 19 denial cases on both architectures. Synthetic use only.
