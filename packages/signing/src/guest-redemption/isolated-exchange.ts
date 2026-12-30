@@ -848,9 +848,9 @@ try {
           original,
           crossed,
           redeem: (beforeCommit) =>
-            operation("continue_original", delivered, { beforeCommit }).complete(
-              handoff(original, delivered),
-            ),
+            operation("continue_original", delivered, {
+              beforeCommit,
+            }).complete(handoff(original, delivered)),
         };
       },
     });

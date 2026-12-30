@@ -15,6 +15,10 @@ import {
 
 type ReviewInput = ReturnType<typeof fixture>;
 type Context = ReviewInput["assignment"]["context"];
+type Field = ReviewInput["assignment"]["fields"][number];
+type Grant = ReviewInput["assignment"]["grants"][number];
+type Document = ReviewInput["assignment"]["documents"][number];
+type Assignment = ReviewInput["assignment"]["assignments"][number];
 
 // These adapters are used only by the disposable T199 runner. They preserve
 // each stored row's own tenant and revision coordinates for T79 to check.
@@ -48,10 +52,10 @@ function insert(db: FixtureSession, table: string, rows: object[]) {
 
 function plan(
   context: Context,
-  assignments: ReviewInput["assignment"]["assignments"],
-  documents: ReviewInput["assignment"]["documents"],
-  grants: ReviewInput["assignment"]["grants"],
-  fields: ReviewInput["assignment"]["fields"],
+  assignments: Assignment[],
+  documents: Document[],
+  grants: Grant[],
+  fields: Field[],
 ): ReviewInput["assignment"]["review"] {
   return {
     mode: context.mode,
@@ -174,9 +178,7 @@ export async function readIsolatedNoticeReview(
   requireFixture(base.noLink && base.routing === "parallel");
   const { sealedKeyParameters, ...reviewIdentity } = base.review;
   const context = { ...reviewIdentity, purpose: base.envelope.purpose };
-  const assignments = await readRows<
-    ReviewInput["assignment"]["assignments"][number]
-  >(
+  const assignments = await readRows<Assignment>(
     db,
     "signing_envelope_recipients",
     [
@@ -192,26 +194,20 @@ export async function readIsolatedNoticeReview(
     target,
     "assignment_id",
   );
-  const documents = await readRows<
-    ReviewInput["assignment"]["documents"][number]
-  >(
+  const documents = await readRows<Document>(
     db,
     "signing_envelope_documents",
     [...scope, "documentId", "documentVersionId", "documentSlot", "pageCount"],
     target,
     "document_slot",
   );
-  const grants = await readRows<
-    ReviewInput["assignment"]["grants"][number]
-  >(
+  const grants = await readRows<Grant>(
     db,
     "signing_envelope_document_grants",
     [...identity, "assignmentId", "documentId", "documentVersionId", "access"],
     target,
   );
-  const fields = await readRows<
-    ReviewInput["assignment"]["fields"][number]
-  >(
+  const fields = await readRows<Field>(
     db,
     "signing_envelope_fields",
     [

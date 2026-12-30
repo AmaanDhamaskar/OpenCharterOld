@@ -117,12 +117,10 @@ export async function recordIsolatedNotice(options: Options) {
     const { anchor, entries } = await options.readJournal(writer);
     const { count, head } = anchor;
     const journal = { count, head };
+    const effectEvents = new Set(["viewed", "downloaded", "consented", "signed"]);
     requireFixture(
       entries.length > 1 &&
-        entries.every(
-          ({ event }) =>
-            !["viewed", "downloaded", "consented", "signed"].includes(event.type),
-        ),
+        entries.every(({ event }) => !effectEvents.has(event.type)),
     );
     const history = { journalCount: entries.length, signatures: [] };
     const progress = verifyRecipientJournalProgress(
@@ -174,13 +172,11 @@ export async function recordIsolatedNotice(options: Options) {
       },
       documents: checked.assignedDocuments,
     };
+    const permissions = reviewed.documents.map(({ access }) => access);
     requireFixture(
       same(prepared.noticeScope, { ...reviewed, journal }) &&
         prepared.proofCheck.operationId === operationId &&
-        same(reviewed.documents.map(({ access }) => access), [
-          "preview-only",
-          "preview-and-download",
-        ]),
+        same(permissions, ["preview-only", "preview-and-download"]),
     );
     const current = {
       locked: {
@@ -271,7 +267,8 @@ export async function recordIsolatedNotice(options: Options) {
     };
     const presented = held.takeTransient(receipt, freshCurrent, Date.now());
     requireFixture(
-      presented && same(presented.notice, checked.notice) &&
+      presented &&
+        same(presented.notice, checked.notice) &&
         !held.takeTransient(receipt, freshCurrent, Date.now()),
     );
     requireFixture(request && typeof request === "object");
