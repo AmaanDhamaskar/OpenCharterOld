@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T212-signing-verify-denial |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T112, T155, T184, T194, T195, T196, T197 |
@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #599 at 636d0cf. Hosted run 52672499252 passed. Independent review assigned. Round 2 checks identical retry effects before and after the required T112 receipt.
 
 - in_review — APPROVE. Round 2 on PR #599. Round 2 approved. Receipt-dependent retry rotation keeps the source retired. The complete T198 finish is still required for commit.
+
+- done — PR #599 squash-merged at 07209be. Round 2 approved. Receipt-dependent retry rotation keeps the source retired. The complete T198 finish is still required for commit.
