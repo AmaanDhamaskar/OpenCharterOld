@@ -30,6 +30,13 @@ type WriterModule = Pick<
   | "defaultDocumentSnapshot"
 >;
 
+type CandidateCustody = Readonly<{
+  exactBytes: number;
+  objects: number;
+  signal: AbortSignal;
+  requireCurrent: () => void;
+}>;
+
 type CandidateBudget = Readonly<{
   mode: "standard" | "sealed";
   documentId: string;
@@ -59,6 +66,8 @@ export class PdfBlankCandidateError extends Error {
   }
 }
 
+export const PDF_BLANK_SEAL_OBJECTS = 3;
+
 const consumedContexts = new WeakSet<CantooPdfLib.PDFContext>();
 const encoder = new TextEncoder();
 const integerWidth = String(
@@ -74,7 +83,10 @@ const placeholderRange = encodeRange([0, 0, 0, 0]);
 
 function requireObjectBudget(context: CantooPdfLib.PDFContext): void {
   // The xref also includes object zero and the three seal objects.
-  if (context.largestObjectNumber > PDF_LAYOUT_MAX_XREF_ENTRIES - 4) {
+  if (
+    context.largestObjectNumber + PDF_BLANK_SEAL_OBJECTS >=
+    PDF_LAYOUT_MAX_XREF_ENTRIES
+  ) {
     throw new PdfBlankCandidateError("processing_limit");
   }
 }
@@ -203,14 +215,52 @@ function finalizeRange(
   bytes.set(replacement, range.start);
 }
 
+/** Append the same three objects to the sizing model and actual writer. */
+export function addPdfBlankSeal(
+  writer: Pick<WriterModule, "PDFInvalidObject" | "PDFName" | "PDFString">,
+  context: CantooPdfLib.PDFContext,
+  catalog: CantooPdfLib.PDFDict,
+  token: Uint8Array<ArrayBuffer>,
+) {
+  const signature = context.register(
+    context.obj({
+      Type: "Sig",
+      Filter: "Adobe.PPKLite",
+      SubFilter: "ETSI.CAdES.detached",
+      ByteRange: writer.PDFInvalidObject.of(placeholderRange.slice()),
+      Contents: writer.PDFInvalidObject.of(token),
+    }),
+  );
+  const field = context.register(
+    context.obj({
+      FT: "Sig",
+      T: writer.PDFString.of("OpenCharterSeal"),
+      V: signature,
+    }),
+  );
+  const form = context.register(context.obj({ Fields: [field], SigFlags: 3 }));
+  catalog.set(writer.PDFName.of("AcroForm"), form);
+  return { signature, field, form };
+}
+
 /** Consume an exclusively owned, newly created writer context in an isolated job. */
 export async function freezePdfBlankCandidate(
   writer: WriterModule,
   document: CantooPdfLib.PDFDocument,
   budget: CandidateBudget,
+  custody?: CandidateCustody,
 ): Promise<FrozenPdfBlankCandidate> {
   let bytes: Uint8Array<ArrayBuffer> | undefined;
+  let token: Uint8Array<ArrayBuffer> | undefined;
+  let reader: PdfValueReader | undefined;
+  const clear = () => {
+    bytes?.fill(0);
+    token?.fill(0);
+    reader?.clearPdfBytes();
+  };
   try {
+    custody?.requireCurrent();
+    custody?.signal.addEventListener("abort", clear, { once: true });
     if (!(document instanceof writer.PDFDocument)) {
       throw new PdfBlankCandidateError("invalid_document");
     }
@@ -262,27 +312,18 @@ export async function freezePdfBlankCandidate(
     }
 
     await document.flush();
+    custody?.requireCurrent();
     requireObjectBudget(context);
-    const signature = context.register(
-      context.obj({
-        Type: "Sig",
-        Filter: "Adobe.PPKLite",
-        SubFilter: "ETSI.CAdES.detached",
-        ByteRange: writer.PDFInvalidObject.of(placeholderRange.slice()),
-        Contents: writer.PDFInvalidObject.of(createBlankSealReservation()),
-      }),
+    token = createBlankSealReservation();
+    const { signature, field, form } = addPdfBlankSeal(
+      writer,
+      context,
+      catalog,
+      token,
     );
-    const field = context.register(
-      context.obj({
-        FT: "Sig",
-        T: writer.PDFString.of("OpenCharterSeal"),
-        V: signature,
-      }),
-    );
-    const form = context.register(
-      context.obj({ Fields: [field], SigFlags: 3 }),
-    );
-    catalog.set(formKey, form);
+    if (custody && context.largestObjectNumber !== custody.objects) {
+      throw new PdfBlankCandidateError("verification_failed");
+    }
 
     let checkedLength = 0;
     class CandidateWriter extends writer.PDFWriter {
@@ -291,7 +332,17 @@ export async function freezePdfBlankCandidate(
       }
 
       protected override async computeBufferSize(incremental: boolean) {
+        custody?.requireCurrent();
         const serialization = await super.computeBufferSize(incremental);
+        custody?.requireCurrent();
+        if (
+          custody &&
+          (incremental ||
+            serialization.size !== custody.exactBytes ||
+            serialization.indirectObjects.length !== custody.objects)
+        ) {
+          throw new PdfBlankCandidateError("verification_failed");
+        }
         const projection = checkPdfSetProjection({
           mode,
           stage: "candidate",
@@ -321,11 +372,12 @@ export async function freezePdfBlankCandidate(
 
     // PDFWriter's classic serializer allocates only after computeBufferSize.
     bytes = await new CandidateWriter().serializeToBuffer();
+    custody?.requireCurrent();
     if (bytes.length !== checkedLength) {
       throw new PdfBlankCandidateError("verification_failed");
     }
 
-    const reader = new PdfValueReader(bytes);
+    reader = new PdfValueReader(bytes);
     const layout = readPdfLayout(reader);
     if (layout.objects.size !== context.largestObjectNumber) {
       throw new PdfBlankCandidateError("verification_failed");
@@ -340,12 +392,14 @@ export async function freezePdfBlankCandidate(
       signature.objectNumber,
     );
 
-    const pdf = new Blob([bytes], { type: "application/pdf" });
-    bytes.fill(0);
-    bytes = new Uint8Array(await pdf.arrayBuffer());
+    reader.clearPdfBytes();
+    reader = new PdfValueReader(bytes);
     const coverage = await verifyCandidatePdfSealCoverage(
-      new PdfValueReader(bytes),
+      reader,
+      custody?.signal,
     );
+    custody?.requireCurrent();
+    const pdf = Object.freeze(new Blob([bytes], { type: "application/pdf" }));
     Object.freeze(coverage.signature);
     Object.freeze(coverage.reservation);
     Object.freeze(coverage.byteRange);
@@ -370,6 +424,7 @@ export async function freezePdfBlankCandidate(
     }
     throw new PdfBlankCandidateError("processing_unavailable");
   } finally {
-    bytes?.fill(0);
+    custody?.signal.removeEventListener("abort", clear);
+    clear();
   }
 }

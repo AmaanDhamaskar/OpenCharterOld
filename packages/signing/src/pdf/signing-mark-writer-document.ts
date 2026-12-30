@@ -3,9 +3,14 @@
 import type * as CantooPdfLib from "@cantoo/pdf-lib";
 import { z } from "zod";
 import { recordData } from "../sealed/browser-data.ts";
+import {
+  addPdfBlankSeal,
+  PDF_BLANK_SEAL_OBJECTS,
+} from "./blank-candidate.ts";
 import type { readPdfFieldSetForReview } from "./field-coordinates.ts";
 import { PDF_LAYOUT_MAX_XREF_ENTRIES } from "./layout.ts";
 import { pdfProcessingLimits } from "./limits.ts";
+import { PDF_SEAL_TOKEN_LENGTH } from "./seal-reservation.ts";
 import type { readSigningFieldBackgrounds } from "./signing-field-clearance.ts";
 import type {
   createSigningMarkDrawingJob,
@@ -84,6 +89,11 @@ export class SigningMarkWriterError extends Error {
   }
 }
 
+type CandidateSizing = Readonly<{
+  writer: Parameters<typeof addPdfBlankSeal>[0];
+  originalSetBytes: number;
+}>;
+
 type WriterSizing = {
   measured: Document;
   objects: number;
@@ -96,6 +106,7 @@ export function prepareMarkWriter(
   background: Background,
   documentSlot: number,
   budget: Budget,
+  candidate?: CandidateSizing,
 ) {
   const measured = set.documents[documentSlot - 1];
   if (
@@ -122,15 +133,26 @@ export function prepareMarkWriter(
     stagedBytes: number,
   ): WriterSizing | undefined {
     const streams = 2 * measured.pageCount + (marks?.streams ?? 0);
-    const objects = 2 + measured.pageCount + streams;
+    const sealObjects = candidate ? PDF_BLANK_SEAL_OBJECTS : 0;
+    const objects = 2 + measured.pageCount + streams + sealObjects;
     const operators = 7 * measured.pageCount + (marks?.operators ?? 0);
     const streamBytes = backgroundBytes + (marks?.streamBytes ?? 0);
+    // Candidate verification retains the serialized buffer, reader snapshot,
+    // digest input and Web Crypto's copy. Count the bounded token and chunk
+    // scratch separately. Background slices share their reopened PDF storage.
+    const coverageScratch = candidate
+      ? candidate.originalSetBytes + 4 * PDF_SEAL_TOKEN_LENGTH
+      : 0;
     const workingBytes =
-      stagedBytes + backgroundBytes + (marks?.operationBytes ?? 0);
+      stagedBytes +
+      backgroundBytes +
+      (marks?.operationBytes ?? 0) +
+      coverageScratch;
+    const outputCopies = candidate ? 4 : 2;
     const outputLimit = Math.min(
       artifactBytes,
       budget.remainingSetBytes,
-      Math.floor((budget.remainingWorkingBytes - workingBytes) / 2),
+      Math.floor((budget.remainingWorkingBytes - workingBytes) / outputCopies),
     );
 
     if (
@@ -147,11 +169,12 @@ export function prepareMarkWriter(
       return undefined;
     }
 
-    const exactBytes = measureClassicPreview(
+    const exactBytes = measureClassicPdf(
       writer,
       measured,
       background,
       marks,
+      candidate,
     );
     return exactBytes <= outputLimit
       ? { measured, objects, exactBytes }
@@ -216,11 +239,12 @@ function setPageStreams<Payload>(
   node.set(writer.PDFName.of("Contents"), contents);
 }
 
-function measureClassicPreview(
+function measureClassicPdf(
   writer: SigningMarkWriter,
   measured: Document,
   background: Background,
   marks: SigningMarkDrawingUsage | undefined,
+  candidate: CandidateSizing | undefined,
 ) {
   // Reproduce the pinned classic writer's fresh object layout with dictionary
   // metadata only. Each stream reserves its real length without a payload.
@@ -229,7 +253,8 @@ function measureClassicPreview(
   const tree = context.register(
     context.obj({ Type: "Pages", Kids: kids, Count: measured.pageCount }),
   );
-  const root = context.register(context.obj({ Type: "Catalog", Pages: tree }));
+  const catalog = context.obj({ Type: "Catalog", Pages: tree });
+  const root = context.register(catalog);
   const streamSizes = new Map<CantooPdfLib.PDFRef, number>();
   const register = (length: number, dictionary?: StreamDictionary) => {
     const ref = context.register(
@@ -268,6 +293,18 @@ function measureClassicPreview(
     );
   }
 
+  if (candidate) {
+    // Measure the complete seal dictionary with an empty token body and charge
+    // the actual serialized token length without allocating the reservation.
+    const { signature } = addPdfBlankSeal(
+      candidate.writer,
+      context,
+      catalog,
+      new Uint8Array(0),
+    );
+    streamSizes.set(signature, PDF_SEAL_TOKEN_LENGTH);
+  }
+
   const xref = writer.PDFCrossRefSection.create();
   let offset = context.header.sizeInBytes() + 2;
   for (const [ref, body] of context.enumerateIndirectObjects()) {
@@ -293,9 +330,9 @@ function measureClassicPreview(
 
 const encoder = new TextEncoder();
 
-export async function serializeMarkWriter(
+export async function createMarkWriterDocument(
   writer: SigningMarkWriter,
-  { measured, objects, exactBytes }: WriterSizing,
+  { measured }: WriterSizing,
   slot: DocumentDrawing,
   background: Background,
   guard: () => void,
@@ -351,6 +388,27 @@ export async function serializeMarkWriter(
     );
   }
 
+  return document;
+}
+
+export async function serializeMarkWriter(
+  writer: SigningMarkWriter,
+  sizing: WriterSizing,
+  slot: DocumentDrawing,
+  background: Background,
+  guard: () => void,
+  own: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer>,
+) {
+  const document = await createMarkWriterDocument(
+    writer,
+    sizing,
+    slot,
+    background,
+    guard,
+    own,
+  );
+  const { context } = document;
+  const { objects, exactBytes } = sizing;
   let checkedLength = 0;
   class PreviewWriter extends writer.PDFWriter {
     constructor() {

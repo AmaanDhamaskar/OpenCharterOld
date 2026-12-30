@@ -53,12 +53,21 @@ async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
 async function measureCoverage(
   reader: PdfValueReader,
   expectation: SealExpectation,
+  signal?: AbortSignal,
 ): Promise<PdfSealCoverage> {
+  let token: Uint8Array<ArrayBuffer> | undefined;
+  let file: Uint8Array<ArrayBuffer> | undefined;
+  const clear = () => {
+    token?.fill(0);
+    file?.fill(0);
+  };
   try {
+    signal?.throwIfAborted();
+    signal?.addEventListener("abort", clear, { once: true });
     const location = readPdfSealLocation(reader);
     const { start, end } = location.reservation;
 
-    const token = reader.copyBytes(start, end);
+    token = reader.copyBytes(start, end);
     let tokenSha256: string;
     if (expectation.kind === "candidate") {
       const blank = createBlankSealReservation();
@@ -84,22 +93,27 @@ async function measureCoverage(
       tokenSha256 = expected;
     }
 
+    signal?.throwIfAborted();
     // Use only the reader's original snapshot and respect its per-copy limit.
-    const file = new Uint8Array(reader.byteLength);
+    file = new Uint8Array(reader.byteLength);
     for (
       let offset = 0;
       offset < file.length;
       offset += PDF_SEAL_TOKEN_LENGTH
     ) {
       const limit = Math.min(offset + PDF_SEAL_TOKEN_LENGTH, file.length);
-      file.set(reader.copyBytes(offset, limit), offset);
+      const chunk = reader.copyBytes(offset, limit);
+      file.set(chunk, offset);
+      chunk.fill(0);
     }
 
     const fileSha256 = await sha256(file);
+    signal?.throwIfAborted();
     // Compact the copy in place after hashing the complete original file.
     file.copyWithin(start, end);
     const covered = file.subarray(0, file.length - (end - start));
     const coveredSha256 = await sha256(covered);
+    signal?.throwIfAborted();
     return { ...location, coveredSha256, tokenSha256, fileSha256 };
   } catch (error) {
     if (error instanceof PdfSealCoverageError) {
@@ -113,14 +127,18 @@ async function measureCoverage(
       );
     }
     throw new PdfSealCoverageError(failureCodes.unavailable);
+  } finally {
+    signal?.removeEventListener("abort", clear);
+    clear();
   }
 }
 
 /** Measure a frozen authoring candidate with the canonical blank reservation. */
 export function verifyCandidatePdfSealCoverage(
   reader: PdfValueReader,
+  signal?: AbortSignal,
 ): Promise<PdfSealCoverage> {
-  return measureCoverage(reader, { kind: "candidate" });
+  return measureCoverage(reader, { kind: "candidate" }, signal);
 }
 
 /** Measure an issued file against independently validated DER and trusted evidence. */

@@ -189,18 +189,28 @@ export async function standardDrawingFixture({
   routing = "parallel",
   reverse = false,
   differentFrame = false,
+  blankSecondPage = false,
+  openRaster = raster,
 }: Readonly<{
   routing?: "serial" | "parallel";
   reverse?: boolean;
   differentFrame?: boolean;
+  blankSecondPage?: boolean;
+  openRaster?: typeof raster;
 }> = {}) {
   const cancellation = createPdfDrawingCancellation();
   const { signal } = cancellation;
   const request = await normalizedFixture(
     "serial",
-    undefined,
+    (fields) => {
+      if (blankSecondPage) {
+        for (let index = fields.length - 1; index >= 0; index--) {
+          if (fields[index].page === 2) fields.splice(index, 1);
+        }
+      }
+    },
     signal,
-    raster,
+    openRaster,
     (review) => {
       const { plan } = review;
       assert(plan.routing.kind === "serial");
@@ -239,7 +249,12 @@ export async function standardDrawingFixture({
   );
   const other = { ...request.assignment, recipientId: request.other };
   const drafts = [
-    drawingDraft(request, request.assignment, request.draft),
+    drawingDraft(request, request.assignment, {
+      ...request.draft,
+      entries: request.draft.entries.filter(({ fieldId }) =>
+        review.plan.fields.some(({ id }) => id === fieldId),
+      ),
+    }),
     drawingDraft(request, other, {
       ...other,
       entries: [{ fieldId: id(31), kind: "signature", value: "B" }],
