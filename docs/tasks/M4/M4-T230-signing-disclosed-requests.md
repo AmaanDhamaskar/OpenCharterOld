@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Admit one exact disclosed document or electronic consent request for subsequent live T229 worker checks.
 
 - in_review — PR #629 at 502df1a. Hosted run 52836230965 passed. Independent review assigned. Verify exact requests, proof separation and unchanged earlier pending and verified routes.
+
+- in_review — APPROVE. Round 1 on PR #629. Round 1 approved. The three new proof-bearing POST routes admit exact T229 requests. Effects still require live authorization and commit.
