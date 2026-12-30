@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T238-signing-standard-preview-set |
 | Base | milestone/M4 |
 | Depends on | T17, T79, T86, T116, T145, T150, T188, T193, T202, T203, T231 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Bind the complete authorized standard preview set to a single signer and draft version.
 
 - in_progress — Verify every granted page of one eligible signer's draft using the current T231 checkpoint and T193, T202 and T203 jobs.
+
+- in_review — PR #632 at b231fc1. Hosted run 52848445328 passed. Independent review assigned. Check the complete signer preview, cumulative work limits, release bindings, draft replacement and revocation.
