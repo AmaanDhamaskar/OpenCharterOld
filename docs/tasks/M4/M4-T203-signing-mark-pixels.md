@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T203-signing-mark-pixels |
 | Base | milestone/M4 |
 | Depends on | T86, T92, T145, T150, T188, T193, T202 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #598 at 5e2f47c. Hosted run 52671676883 passed. Independent review assigned. Round 2 checks buffer ownership, validation and cleanup from one snapshot.
 
 - in_review — APPROVE. Round 2 on PR #598. Round 2 approved. Checked RGBA pairs and mark digests remain private to the live job. Display and actual renderer checks remain.
+
+- done — PR #598 squash-merged at d141e9c. Round 2 approved. Checked RGBA pairs and mark digests remain private to the live job. Display and actual renderer checks remain.
