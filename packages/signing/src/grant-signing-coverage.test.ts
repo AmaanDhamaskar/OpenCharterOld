@@ -47,6 +47,7 @@ function coverageFixture(
   const { context, documents, assignments } = assignment;
   const instrument = documents[0];
   const consent = documents[1];
+  const consentSlot = includeConsent ? consent.documentSlot : null;
   const sourceReferences = [
     {
       kind: "instrument",
@@ -93,7 +94,7 @@ function coverageFixture(
       ...grantScope,
       sources: sourceReferences.map((source, index) => ({
         ...source,
-        documentSlot: documents[index]?.documentSlot ?? null,
+        documentSlot: index === 0 ? instrument.documentSlot : consentSlot,
       })),
       parties: structuredClone(partyBindings),
     },
