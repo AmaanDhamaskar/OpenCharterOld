@@ -98,6 +98,10 @@ separate signature approval for the final envelope content and all
 signers, recheck current authority and evidence, and enforce idempotency
 before dispatch. A posting approval remains evidence of ledger entry.
 
+The proposed [M4 Equity signing handoffs](signing-grants-handoff.md) attach
+signed evidence to this original posted award and define the separate
+pending-grant submission path. See [ADR 0060](decisions/0060-signing-grant-handoffs.md).
+
 This route and internal adapter add no database changes, package exports,
 dependencies or configuration. They use the dependencies listed above
 and Node.js 24's platform SHA-256 implementation. Application code
