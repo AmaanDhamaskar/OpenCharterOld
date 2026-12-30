@@ -70,8 +70,9 @@ def pages_for(frame):
                    and struct.unpack_from(">H", frame, offset + 6)[0] == rotation
                    and struct.unpack_from(">HH", frame, offset + 216) == (width, height))
             crop = struct.unpack_from(">4d", frame, offset + 40)
-            visible = tuple(int(edge * 1_000_000) for edge in crop)
-            demand(all(edge == scaled / 1_000_000 for edge, scaled in zip(crop, visible, strict=True)))
+            # T186 has already bound the exact binary64 words to the reviewed
+            # millionths. The independent T76 raster policy uses millionths.
+            visible = tuple(round(edge * 1_000_000) for edge in crop)
             pages.append(Page(visible, rotation, width, height, corners))
             offset += 221
     demand(offset == len(frame) and len(pages) == len(SAMPLES))

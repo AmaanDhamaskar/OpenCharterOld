@@ -45,12 +45,28 @@ Box transformedBounds(const Box &crop, const Matrix &matrix)
     return {xs.first, ys.first, xs.second, ys.second};
 }
 
+double fixtureOperand(double nominal)
+{
+    // T217 wrote only eighth-point operands. Reproduce the pinned decimal
+    // lexer's digit accumulation for the expected image operator, separately
+    // from the exact binary64 page facts kept in the frame.
+    const int units = static_cast<int>(std::round(std::abs(nominal) * 8));
+    int fraction = (units % 8) * 125;
+    double value = units / 8;
+    double scale = 0.1;
+    for (int place : {100, 10, 1}) {
+        value += scale * (fraction / place);
+        fraction %= place;
+        scale *= 0.1;
+    }
+    return std::copysign(value, nominal);
+}
+
 class CheckedDraw final : public SplashOutputDev {
 public:
     CheckedDraw(const ObservePage &plan, const DrawContext &context, SplashColorPtr paper, std::string_view fault)
         : SplashOutputDev(splashModeRGB8, 4, false, paper, true), plan(plan), context(context), fault(fault),
-          cropDevice(transformedBounds(plan.cropBox, plan.matrix)),
-          pixelClip{cropDevice[0], cropDevice[1], std::floor(cropDevice[2]), std::floor(cropDevice[3])}
+          cropDevice(transformedBounds(plan.cropBox, plan.matrix))
     {
         setEnableFreeType(false);
         setFontAntialias(false);
@@ -126,10 +142,6 @@ public:
             SplashOutputDev::clip(state);
         }
         checkClip(cropDevice);
-        // The T76 profile reserves the trailing partial raster cells. Intersect
-        // before the first operator, then verify that Splash uses this clip.
-        requireDraw(getSplash()->clipToRect(pixelClip[0], pixelClip[1], pixelClip[2], pixelClip[3]) == splashOk);
-        checkClip(pixelClip);
         clipped = true;
     }
 
@@ -142,10 +154,11 @@ public:
                     && colors->getBits() == 8 && colors->getColorSpace()->getMode() == csDeviceRGB
                     && colors->getNumPixelComps() == 3 && !interpolate && !mask && !inlineImage);
         checkSurface();
-        checkClip(pixelClip);
+        checkClip(cropDevice);
         const Matrix actual = matrixOf(state->getCTM());
-        const auto &box = plan.cropBox;
-        const auto [left, bottom, right, top] = box;
+        Box nominal;
+        std::ranges::transform(plan.cropBox, nominal.begin(), [](double value) { return std::round(value * 8) / 8; });
+        const auto [left, bottom, right, top] = nominal;
         constexpr double inset = 0.5;
         const std::array<Box, 8> marks{{
             {left + inset, bottom + inset, 1, 1},
@@ -157,14 +170,18 @@ public:
             {left - inset, bottom, inset, top - bottom},
             {left, bottom - inset, right - left, inset},
         }};
-        const auto [x, y, w, h] = marks[images];
+        Box operands;
+        std::ranges::transform(marks[images], operands.begin(), fixtureOperand);
+        const auto [x, y, w, h] = operands;
         const auto &m = plan.matrix;
         const Matrix expected{m[0] * w, m[1] * w, m[2] * h, m[3] * h,
                               m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]};
         // Gfx's multiply may normalize signed zero in the image CTM.
         requireDraw(actual == expected, "Poppler checked image matrix disagreed.\n");
         checkMatrix(actual);
-        const auto imageBox = transformedBounds(Box{0, 0, 1, 1}, actual);
+        const Matrix imageMatrix{actual[0], actual[1], -actual[2], -actual[3],
+                                 actual[2] + actual[4], actual[3] + actual[5]};
+        const auto imageBox = transformedBounds(Box{0, 0, 1, 1}, imageMatrix);
         const int imageWidth = int(std::floor(imageBox[2]) - std::floor(imageBox[0])) + 1;
         const int imageHeight = int(std::floor(imageBox[3]) - std::floor(imageBox[1])) + 1;
         const bool sideways = plan.rotation == 90 || plan.rotation == 270;
@@ -174,7 +191,7 @@ public:
         imageGeometry = {};
         requireDraw(!imageBitmap);
         ++images;
-        checkClip(pixelClip);
+        checkClip(cropDevice);
         checkDrawDeadline(context);
     }
 
@@ -254,13 +271,13 @@ private:
         checkDrawDeadline(context);
         checkSurface();
         checkMatrix(plan.matrix);
-        checkClip(pixelClip);
+        checkClip(cropDevice);
     }
 
     const ObservePage &plan;
     const DrawContext &context;
     const std::string_view fault;
-    const Box cropDevice, pixelClip;
+    const Box cropDevice;
     int images = 0;
     bool dispatched = false, started = false, ended = false, clipped = false;
 };

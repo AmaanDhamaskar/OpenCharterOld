@@ -353,17 +353,14 @@ to the exact T217 surface sizes. It checks the pinned source edits, strict
 compiler profile, two clean builds and complete pinned manifest for each
 architecture before T61 admits any fixtures. Both earlier draw-grant lanes
 continue to test the acceptance-only handoff.
-[Independent checked draw measurements](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52707162774)
 
 The synthetic probe consumes a fresh T217 grant after T186 approves the entire
 frame. It retains the exact two admitted sources and ordered plan. Before each
 page allocation it checks the dispatch source and repeats the real Poppler plan
 for that page against the approved binary64 record. The live Splash device
 checks the actual dispatch and Gfx state, allocation result, RGB8 stride,
-matrix and rectangular clip. It checks the geometric crop first, then
-intersects the live clip with the complete pixel cells before any draw operator.
-The T76 reader independently requires a white trailing row or column on
-fractional edges. The probe uses a white background, top-down RGB, 144 DPI and
+matrix and exact rectangular crop through the last pixel. The T76 reader
+independently requires a white trailing row or column on fractional edges. The probe uses a white background, top-down RGB, 144 DPI and
 a callback that denies annotation drawing. Font loading, font and vector
 antialiasing during page draw are disabled.
 
