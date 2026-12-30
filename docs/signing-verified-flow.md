@@ -261,3 +261,55 @@ separate canonical base64 secrets with 32 random bytes each. Coordinate
 active generations and retire affected flows if a key or version changes.
 This AGPL-3.0-or-later module uses Node platform crypto and existing Zod
 validation. Dependency and licence requirements are unchanged.
+
+## Revoke the verified session
+
+[Migration 05710](../supabase/migrations/20261201005710_signing_verified_guest_session_logout.sql)
+adds the private invoker pair `prepare_verified_signing_guest_session_logout`
+and `finish_verified_signing_guest_session_logout`. On the original
+authenticated verification login, start a qualified Read Committed
+transaction for the admitted T192 `session-logout` command. Generate a fresh
+worker operation ID. Prepare using the exact T206 selectors and live workload
+deadline. The returned `checkedAt`, `state` and `durable` supply the locked
+T189 input. Keep the transaction and all locks open during proof verification.
+Use T189's `logout` command with the original admitted request and verify
+the exact T13 session cookie, tab proof and logout proof before returning
+the positive verdict. These credentials and the proof check itself stay in
+worker memory.
+
+Echo the exact private `proofCheck` plus JSON `"verified":true` to finish,
+using the same selectors, operation ID, backend, top-level transaction and
+roles. The preparation in the retired T184 overlay binds the database
+clock sample and a digest of the entire T206 state and durable projection,
+including the original workload and its supplied deadline. The existing
+deferred overlay constraint bars a prepare-only commit. Finish consumes that
+preparation and reacquires the T206 projection under the original locks.
+It compares the projection and rechecks current authority and expiry before
+revoking the exact T36 row. A rejected or canceled operation rolls back the
+whole transaction. The qualified worker enforces cancellation and the
+exclusive deadline through submission.
+
+The T195 admission is irreversibly invalidated in the same transaction.
+Verification already retired the pending and retained proofs and consumed
+the challenge. The existing T184 and T174 fences deny new code authority and
+dispatch. The invitation, challenge, T112 receipt, T197 binding and existing
+journal retain their original history. Logout changes session authority
+only. The worker receives a tentative private `{"status":"revoked"}` result.
+Subsequent T206 lookups reject the revoked session after commit. Continue to
+use the T87 fixed diagnostic boundary and T88 role and ingress qualification.
+
+The broker keeps one logout dispatch correlated to the initiating HTTPS
+exchange. Require T113's actual commit tag and idle readiness on the same
+qualified physical connection before confirming logout. A rollback,
+timeout, lost commit acknowledgment, crossed response or replay produces no
+cookie change. Discard the held result on uncertainty. A fresh lookup can
+deny a revoked session without confirming the original exchange. After a
+confirmed logout the broker expires only that flow's host-only guest session
+and pending cookies, using separate `Set-Cookie` fields with an empty value
+and `Max-Age=0; Secure; HttpOnly; SameSite=Strict; Path=/signing/guest/`.
+The initiating document follows the T205 local exit on either outcome and
+discards its private state.
+
+This migration adds no dependencies or runtime configuration. The existing
+T120 and T189 keys, T87 diagnostics and T88 and T113 qualification still
+apply. The repository's AGPL-3.0-or-later licence applies.

@@ -374,7 +374,9 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/migrations/20261201005685_signing_code_verification_denial.sql || exit 1
     cat supabase/migrations/20261201005690_signing_code_verification_finish.sql || exit 1
     cat supabase/migrations/20261201005700_signing_verified_guest_session_lock.sql || exit 1
+    cat supabase/migrations/20261201005710_signing_verified_guest_session_logout.sql || exit 1
     cat supabase/tests/signing_verified_guest_session_lock.sql || exit 1
+    cat supabase/tests/signing_verified_guest_session_logout.sql || exit 1
     cat supabase/tests/signing_verified_guest_flows.sql || exit 1
     cat supabase/tests/isolated/signing_verified_guest_flows.sql || exit 1
     cat supabase/tests/signing_code_verification_denial.sql || exit 1
@@ -408,12 +410,14 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     -u APP_SIGNING_GUEST_LANDING_KEY -u NODE_OPTIONS \
     node packages/signing/src/guest-redemption/isolated-exchange.ts "$container" ||
     fail 'The disposable guest issuance or verification worker exchange failed.'
+  source scripts/db/signing_verified_guest_logout_race_cases.sh --active
   source scripts/db/signing_initial_code_settlement_race_cases.sh
   source scripts/db/signing_initial_code_entry_race_cases.sh
   source scripts/db/signing_code_rotation_race_cases.sh
   source scripts/db/signing_code_verification_admission_race_cases.sh
   source scripts/db/signing_code_verification_prepare_race_cases.sh
   source scripts/db/signing_verified_guest_session_race_cases.sh
+  source scripts/db/signing_verified_guest_logout_race_cases.sh --historical
   exit
 elif [[ "$suite" == --signing-member-locks* ]]; then
   source scripts/db/signing_member_lock_race_cases.sh
