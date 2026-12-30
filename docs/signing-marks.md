@@ -614,6 +614,8 @@ two additional surfaces per page. The preflight reserves the two reopened
 background copies used for comparison, the clearance scratch, the staged
 drawing, the candidate buffers and digest scratch, then the paired rasters,
 pixel-check scratch and every native page and footprint digest input.
+Before T17 snapshots or parses a supplied draft, the job checks each
+draft's entry count against the reviewed fields for its committed assignment.
 Before copying the key or opening any entered-fields payload, the job
 reserves working bytes for authentication and the complete approval binding.
 The reservation uses the encoded ciphertext lengths and allowances for

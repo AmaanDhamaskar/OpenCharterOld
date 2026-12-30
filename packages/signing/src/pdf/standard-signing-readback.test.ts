@@ -4,8 +4,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import * as payloads from "../envelope-payloads.ts";
+import * as fieldSubmissions from "../field-submissions.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import { PDF_SEAL_TOKEN_LENGTH } from "./seal-reservation.ts";
+import { readSigningFieldBackgrounds } from "./signing-field-clearance.ts";
 import type { SigningMarkRenderRequest } from "./signing-mark-pixel-proof.ts";
 import { readbackChunkBytes } from "./signing-mark-readback-profile.ts";
 import {
@@ -41,6 +43,18 @@ const renderMismatch = { success: false, code: "render_mismatch" };
 
 type Fixture = Awaited<ReturnType<typeof standardDrawingFixture>>;
 type Options = Parameters<typeof checkStandardSigningCandidate>[2];
+
+function approvalWorkingBytes({ submissions, review }: Fixture["input"]) {
+  return (
+    4_096 +
+    4_096 * submissions.length +
+    256 * review.plan.fields.length +
+    submissions.reduce(
+      (sum, { fields }) => sum + 32 * fields.ciphertext.length,
+      0,
+    )
+  );
+}
 
 async function write(fixture: Fixture, slot = 1) {
   const selection = {
@@ -354,6 +368,44 @@ describe("private standard candidate readback", () => {
     },
   );
 
+  it("bounds supplied drafts before T17 validation or opening", async () => {
+    const { fixture, handoff, independent, options } = await prepare();
+    const { input } = independent;
+    const [first, second] = input.submissions;
+    const entries = Object.freeze([
+      ...second.draft.entries,
+      first.draft.entries[0],
+    ]);
+    const submissions = Object.freeze([
+      first,
+      Object.freeze({
+        ...second,
+        draft: Object.freeze({ ...second.draft, entries }),
+      }),
+    ]);
+    const validate = vi.spyOn(fieldSubmissions, "validateFieldSubmission");
+    const openPayload = vi.spyOn(payloads, "openEnvelopePayload");
+    const clearance = vi.fn(options.clearance);
+    const render = vi.fn();
+    try {
+      const result = await checkStandardSigningCandidate(
+        handoff,
+        Object.freeze({ ...input, submissions }),
+        { ...options, clearance, render },
+      );
+      expect(result).toEqual({ success: false, code: "invalid_submission" });
+      expect(validate).not.toHaveBeenCalled();
+      expect(openPayload).not.toHaveBeenCalled();
+      expect(clearance).not.toHaveBeenCalled();
+      expect(render).not.toHaveBeenCalled();
+    } finally {
+      validate.mockRestore();
+      openPayload.mockRestore();
+      independent.owner.revoke();
+      fixture.cancellation.revoke();
+    }
+  });
+
   it("denies an authenticated value change in another slot", async () => {
     const { fixture, handoff, independent, options } = await prepare({
       slot: 2,
@@ -538,18 +590,9 @@ describe("private standard candidate readback", () => {
       (sum, [, , , width]) => sum + 4 * width * 24,
       0,
     );
-    const { submissions, review } = measure.input;
-    const approvalBytes =
-      4_096 +
-      4_096 * submissions.length +
-      256 * review.plan.fields.length +
-      submissions.reduce(
-        (sum, { fields }) => sum + 32 * fields.ciphertext.length,
-        0,
-      );
     const exact =
       structuralBytes +
-      approvalBytes +
+      approvalWorkingBytes(measure.input) +
       2 * operations.length +
       stencils +
       8 * slotPixels +
@@ -609,6 +652,74 @@ describe("private standard candidate readback", () => {
     } finally {
       openPayload.mockRestore();
       independent.owner.revoke();
+    }
+  });
+
+  it("rejects a one-byte approval deficit before payload opening", async () => {
+    const measured = await prepare();
+    const artifact = measured.handoff.read();
+    assert(artifact);
+    const { normalized, review, signal } = measured.independent.input;
+    const backgrounds = readSigningFieldBackgrounds(
+      normalized,
+      review,
+      signal,
+      "standard",
+    );
+    assert(backgrounds);
+    const backgroundBytes = backgrounds.reduce(
+      (sum, { pdf }) => sum + pdf.size,
+      0,
+    );
+    const measuredPages = [500 * 602, 801 * 610, 40 * 40];
+    const images = backgrounds.flatMap(({ images }) => images);
+    const clearanceScratch = Math.max(
+      ...images.map(({ size }, index) => 10 * measuredPages[index] + size),
+    );
+    const resident =
+      artifact.pdf.size + artifact.originalBackground.size + backgroundBytes;
+    const readbackScratch =
+      5 * artifact.pdf.size +
+      5 * PDF_SEAL_TOKEN_LENGTH +
+      2 * readbackChunkBytes;
+    const outer = resident + Math.max(clearanceScratch, readbackScratch);
+    const exact = outer + approvalWorkingBytes(measured.independent.input);
+    measured.independent.owner.revoke();
+    measured.fixture.cancellation.revoke();
+
+    for (const deficit of [1, 0]) {
+      const { fixture, handoff, independent, options } = await prepare();
+      const openPayload = vi.spyOn(payloads, "openEnvelopePayload");
+      const clearance = vi.fn(options.clearance);
+      const render = vi.fn();
+      try {
+        const result = await checkStandardSigningCandidate(
+          handoff,
+          independent.input,
+          {
+            ...options,
+            budget: { ...budget, remainingWorkingBytes: exact - deficit },
+            clearance,
+            render,
+          },
+        );
+        expect(result).toEqual({ success: false, code: "processing_limit" });
+        expect(render).not.toHaveBeenCalled();
+        if (deficit) {
+          expect(openPayload).not.toHaveBeenCalled();
+          expect(clearance).not.toHaveBeenCalled();
+        } else {
+          // The exact approval allowance passes the outer gate and permits
+          // authentication. Later stages still need their own allowance.
+          expect(openPayload).toHaveBeenCalledTimes(
+            independent.input.submissions.length,
+          );
+        }
+      } finally {
+        openPayload.mockRestore();
+        independent.owner.revoke();
+        fixture.cancellation.revoke();
+      }
     }
   });
 
