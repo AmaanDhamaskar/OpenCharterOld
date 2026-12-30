@@ -151,11 +151,12 @@ reserved synthetic HTTPS origin. They exercise both landing families,
 browser history, keyboard, touch, exact request spelling, cookie transport,
 loss and cancellation. The Chromium history checks require a persisted
 `pageshow` on the original document and the same neutral landing after
-initial entry, unsubmitted code entry or successful verification. For
-the latter two cases, the intercepted synthetic landing uses
-`private, no-cache` to allow a cached history restore after the guest
-requests. Chromium can exclude a `no-store` landing after cookie changes
-or a `no-store` fetch. Playwright routing disables the HTTP cache.
+initial entry, unsubmitted code entry, successful verification or guest
+exit. Every history case that sends a guest request serves the intercepted
+synthetic landing with `private, no-cache` to allow the cached restore.
+Production landings use `private, no-store`. Chromium can exclude a
+`no-store` landing after cookie changes or a `no-store` fetch. Playwright
+routing disables the HTTP cache.
 [Chromium cache behavior](https://developer.chrome.com/docs/web-platform/bfcache-ccns) ·
 [Playwright routing](https://playwright.dev/docs/api/class-browsercontext#browser-context-route)
 
@@ -165,7 +166,8 @@ clock rollback and teardown. The verification checks exercise pasted and
 invalid input, leading zeroes, eligible denial, fresh proof rotation, a
 held Enter key, expired and crossed replies, navigation and visibility
 loss. The exit checks exercise both landing families, pending and verified
-request bytes, rotated proofs, keyboard and touch, separate tabs, failed
+request bytes, rotated proofs, keyboard and touch, overlapping trusted
+pointer clicks while the first logout reply is held, separate tabs, failed
 and confirmed replies, request deadlines and teardown. Synthetic fixtures
 observe proof installation and retirement through data-free booleans.
 Snapshot, trace, screenshot and video capture are disabled.

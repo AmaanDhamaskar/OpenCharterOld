@@ -1645,6 +1645,70 @@ for (const family of ["signer", "viewer"] as const) {
   });
 }
 
+test("sends one logout for overlapping trusted pointer clicks", async ({
+  context,
+  page,
+}) => {
+  const invitation = makeInvitation("sign");
+  const gate = holdReply();
+  const events = await installBroker(context, {
+    invitation,
+    hold: { logout: gate.until },
+  });
+
+  try {
+    await requestVerificationCode(page, invitation);
+    await fillVerification(page);
+    const bounds = await exitButton(page).boundingBox();
+    if (!bounds) throw new Error("Missing guest exit button.");
+    const x = bounds.x + bounds.width / 2;
+    const y = bounds.y + bounds.height / 2;
+    await page.evaluate(() => {
+      const fields = document.documentElement.dataset;
+      let trustedClicks = 0;
+      document.addEventListener(
+        "click",
+        (event) => {
+          if (event.isTrusted) {
+            trustedClicks += 1;
+            fields.trustedExitClicks = String(trustedClicks);
+          }
+        },
+        { capture: true },
+      );
+    });
+
+    await page.mouse.click(x, y);
+    await expect.poll(() => events.logouts).toBe(1);
+    // The button disappears on exit. Click its original location again.
+    await page.mouse.click(x, y);
+    expect(
+      await page.evaluate(() => {
+        const fields = document.documentElement.dataset;
+        return fields.trustedExitClicks === "2" && !fields.logoutResult;
+      }),
+    ).toBe(true);
+    await expectLocalExit(page);
+  } finally {
+    gate.release();
+  }
+
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.dataset.logoutResult),
+    )
+    .toBe("204");
+  await expectLocalExit(page);
+  expect(events.starts).toBe(1);
+  expect(events.redeems).toBe(1);
+  expect(events.logouts).toBe(1);
+  expect(events.logoutsValid).toBe(true);
+  expect(events.exits).toBe(0);
+  expect(events.verifications + events.continuations + events.unexpected).toBe(
+    0,
+  );
+});
+
 test("requires fresh exit activation after verification", async ({
   context,
   page,
