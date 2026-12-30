@@ -201,7 +201,7 @@ def source_system(system):
       /etc/apt/sources.list > /etc/apt/sources.list.d/poppler-source.list; \\
 """ + update)
     packages = (
-        "cmake ninja-build pkgconf python3-minimal dpkg-dev patch "
+        "cmake ninja-build pkgconf python3 dpkg-dev patch "
         "libboost-dev libfontconfig-dev libfreetype-dev zlib1g-dev libjpeg62-turbo-dev "
         "libcurl4-gnutls-dev libgpgmepp-dev libgpgme-dev libnss3-dev libopenjp2-7-dev "
         "liblcms2-dev libpng-dev libtiff-dev"

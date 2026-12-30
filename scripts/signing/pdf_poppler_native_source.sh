@@ -30,6 +30,7 @@ fi
 rm -rf "$work/changed"
 
 phase=packages
+python3 -IB -c "import hashlib, pathlib, shlex"
 test "$(g++ -dumpfullversion)" = 14.2.0
 architecture=$(dpkg --print-architecture)
 case "$architecture" in
