@@ -333,7 +333,7 @@ describe("complete standard signing previews", () => {
         finish = resolve;
       });
       let observation: ReturnType<typeof observe> | undefined;
-      run.options.render = async (request, signal) => {
+      const render: Options["render"] = async (request, signal) => {
         observation = observe(request, { omitSecondDirector: true });
         entered?.();
         await Promise.race([
@@ -344,7 +344,10 @@ describe("complete standard signing previews", () => {
         ]);
         return observation.observation;
       };
-      const running = stageStandardSigningPreviewSet(writer, run.options);
+      const running = stageStandardSigningPreviewSet(writer, {
+        ...run.options,
+        render,
+      });
       await Promise.race([waiting, running]);
       assert(observation);
       if (change === "owner") run.owner.revoke();
