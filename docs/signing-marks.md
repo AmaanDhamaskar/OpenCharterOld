@@ -653,9 +653,9 @@ and checked pixels. The set consumes only the private result of that check.
 
 The residual budget covers candidate bytes, pages, objects, streams, stream
 bytes and operators. It also charges both full-set clearance passes for every
-slot and every independent comparison of two full pages. Only one slot
-writes or checks at a time. Staged PDF and digest evidence continues to consume
-working space. Charge resident frame and driver copies, authenticated input
+slot and every independent comparison of two full pages. One active set
+owns the artifact process and writes or checks one slot at a time. Staged PDF
+and digest evidence continues to consume working space. Charge resident frame and driver copies, authenticated input
 loads and renderer transfer occupancies before assigning the residual allowance
 to the job. Enforce the T29 per-stage limits and the T88 one-frame transfer
 limits when loading data. The transfer and verification process ceiling is

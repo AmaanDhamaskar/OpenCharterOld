@@ -98,6 +98,7 @@ type StagedSet = Readonly<{
   retirementSignal: AbortSignal;
   isCurrent: () => boolean;
 }>;
+let activeSet: object | undefined;
 const stagedSets = new WeakMap<
   object,
   (attempt: object, runtime: object) => StagedSet | undefined
@@ -231,6 +232,7 @@ export async function stageStandardSigningSet(
   writer: Writer,
   options: Options,
 ) {
+  if (activeSet) return failure("processing_unavailable");
   const { attempt, runtime, current, open, clearance, render } = options;
   const parsed = readAttempt(attempt);
   if (!parsed || !runtime || typeof runtime !== "object") {
@@ -241,6 +243,11 @@ export async function stageStandardSigningSet(
   const children: ReturnType<typeof createPdfDrawingCancellation>[] = [];
   const pending: CheckedSlot[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let running = true;
+
+  function releaseProcess() {
+    if (!running && activeSet === result) activeSet = undefined;
+  }
 
   function cleanup() {
     clearTimeout(timer);
@@ -248,10 +255,12 @@ export async function stageStandardSigningSet(
     pending.length = 0;
     for (const child of children) child.revoke();
     children.length = 0;
+    releaseProcess();
   }
 
   const { revoke, retirementSignal, isRevoked } = owner;
   if (!owner.claim(cleanup)) return failure("processing_unavailable");
+  activeSet = result;
 
   function isCurrent() {
     if (isRevoked()) return false;
@@ -530,7 +539,11 @@ export async function stageStandardSigningSet(
       error instanceof SetError ? error.code : "processing_unavailable",
     );
   } finally {
-    if (!complete) revoke();
+    running = false;
+    if (!complete) {
+      revoke();
+      releaseProcess();
+    }
   }
 }
 

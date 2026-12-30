@@ -848,6 +848,13 @@ describe("private standard signing set", () => {
         1, 2,
       ]);
       expect(open.mock.calls).toHaveLength(4);
+      const [[firstWrite], [firstReadback], [secondWrite]] = open.mock.calls;
+      expect(secondWrite.remainingWorkingBytes).toBeLessThan(
+        firstWrite.remainingWorkingBytes - evidence.slots[0].pdf.size,
+      );
+      expect(firstReadback.remainingWorkingBytes).toBeLessThan(
+        firstWrite.remainingWorkingBytes - evidence.slots[0].pdf.size,
+      );
       expect(clearance).toHaveBeenCalledTimes(12);
       expect(render).toHaveBeenCalledTimes(3);
       for (const [index, checked] of evidence.slots.entries()) {
@@ -888,6 +895,53 @@ describe("private standard signing set", () => {
       expect(evidence.isCurrent()).toBe(false);
     } finally {
       owner.revoke();
+    }
+  });
+
+  it("keeps a second attempt out of the same artifact process", async () => {
+    const first = await setFixture();
+    const second = await setFixture();
+    try {
+      const pending = stageStandardSigningSet(writer, first.options);
+      expect(await stageStandardSigningSet(writer, second.options)).toEqual(
+        unavailable,
+      );
+      expect(second.open).not.toHaveBeenCalled();
+      expect((await pending).success).toBe(true);
+    } finally {
+      first.owner.revoke();
+      second.owner.revoke();
+    }
+  });
+
+  it("holds the process lease until cancelled work settles", async () => {
+    const first = await setFixture();
+    const second = await setFixture();
+    let finish = () => {};
+    const gate = new Promise<void>((resolve) => {
+      finish = () => resolve();
+    });
+    try {
+      const pending = stageStandardSigningSet(writer, {
+        ...first.options,
+        async open() {
+          await gate;
+          throw new Error("Synthetic cancelled input load");
+        },
+      });
+      first.owner.revoke();
+      expect(await stageStandardSigningSet(writer, second.options)).toEqual(
+        unavailable,
+      );
+      expect(second.open).not.toHaveBeenCalled();
+      finish();
+      expect(await pending).toEqual(unavailable);
+      const replacement = await stageStandardSigningSet(writer, second.options);
+      expect(replacement.success).toBe(true);
+    } finally {
+      finish();
+      first.owner.revoke();
+      second.owner.revoke();
     }
   });
 
@@ -950,7 +1004,7 @@ describe("private standard signing set", () => {
     owner.revoke();
   });
 
-  it.each(["receipt", "review", "attempt", "approval"] as const)(
+  it.each(["receipt", "history", "review", "attempt", "approval"] as const)(
     "discards the entire set after a changed %s in the second slot",
     async (change) => {
       const { options, attempt, fixture, owner, render } = await setFixture();
@@ -973,6 +1027,36 @@ describe("private standard signing set", () => {
             };
           }
           if (change === "receipt") {
+            const [first, ...rest] = input.history.signatures;
+            const consent = Object.freeze({
+              ...first.consent,
+              receiptId: id(480),
+            });
+            const signature = Object.freeze({
+              ...first.signature,
+              consentReceiptId: consent.receiptId,
+            });
+            const signatures = Object.freeze([
+              Object.freeze({ consent, signature }),
+              ...rest,
+            ]);
+            const submissions = Object.freeze(
+              input.submissions.map((row) =>
+                row.signature.receiptId === signature.receiptId
+                  ? Object.freeze({ ...row, signature })
+                  : row,
+              ),
+            );
+            return {
+              attempt,
+              input: Object.freeze({
+                ...input,
+                history: Object.freeze({ ...input.history, signatures }),
+                submissions,
+              }),
+            };
+          }
+          if (change === "history") {
             return {
               attempt,
               input: Object.freeze({
