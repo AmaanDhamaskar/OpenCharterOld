@@ -717,6 +717,10 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T237](M4/M4-T237-signing-grant-commitment.md) | Bind posted and pending grant origins to immutable signing reviews | todo | `task/M4-T237-signing-grant-commitment` | 0 | Encode ADR 0060 without enabling effects on the basis of a digest alone. |
 | [M4-T238](M4/M4-T238-signing-standard-preview-set.md) | Check all granted marked previews for one current signer draft | in_review | `task/M4-T238-signing-standard-preview-set` | 1 | PR #632 at e0d6302. Hosted run 52857061182 passed. Independent review assigned. Verify authenticated geometry, independent single-use receipts, cancellation and shared resource limits. |
 | [M4-T239](M4/M4-T239-signing-draft-display.md) | Require current page display before enabling signature confirmation | todo | `task/M4-T239-signing-draft-display` | 0 | Keep display readiness separate from electronic consent and final human confirmation. |
+| [M4-T240](M4/M4-T240-signing-document-preparation.md) | Authorize internal preparation for a single disclosed document request | todo | `task/M4-T240-signing-document-preparation` | 0 | Audit internal preparation separately from the guest-facing release. |
+| [M4-T241](M4/M4-T241-signing-document-receipt.md) | Commit the exact guest view or download with its single-use release | todo | `task/M4-T241-signing-document-receipt` | 0 | One journal event per accepted guest transfer, including interrupted responses. |
+| [M4-T242](M4/M4-T242-signing-document-worker.md) | Release one checked guest document on the original authorized request | todo | `task/M4-T242-signing-document-worker` | 0 | Authorize and stream only the exact assigned output for this committed exchange. |
+| [M4-T243](M4/M4-T243-signing-consent-ui.md) | Capture electronic consent from the disclosed signer screen | todo | `task/M4-T243-signing-consent-ui` | 0 | Require a distinct affirmative action for electronic consent. |
 
 ## Local verification environment
 
