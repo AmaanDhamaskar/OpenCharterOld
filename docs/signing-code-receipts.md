@@ -130,27 +130,52 @@ The migration uses forced RLS, deny policies for all four table operations
 and append-only history protections. It adds no runtime grants, settings
 or dependencies. The repository's AGPL-3.0-or-later licence applies.
 
-## Qualified insert and recovery
+## Private historical recovery
 
-Recover only from the worker's pinned tuple on a fresh qualified primary
-connection. The fixed reader resolves company, command, purpose and
-login from the authenticated lane, takes the same company lock in its
-own statement, and matches the entire protected tuple in a fresh Read
-Committed statement. Return only the outcome or the fixed unavailable
-result. Recovery takes no credential or budget locks and replays no
-effect. If success committed and its response was lost, discard the
-transient cookie even after recovery finds the receipt.
+[M4-T213](tasks/M4/M4-T213-signing-receipt-recovery.md) qualifies
+`signing_receipt_recovery.recover_sign(bytea)` and `recover_view(bytea)`
+on the disposable PostgreSQL 17 primary. The worker retains the exact
+tuple from its original pinned verification. Each fixed entry accepts
+80 bytes containing five UUIDs in network byte order, in this order:
+envelope, review revision, assignment, challenge and operation. The
+installer provisions the authenticated login and company binding in
+`signing_receipt_recovery.workload`. The entry supplies the purpose
+and `verify_code` command. The initial sign and view purposes both
+require a null attempt.
 
-## Qualification still required
+Install with the deployment role separate from the table owner, context
+owner, company lock owner, receipt reader and guest call login. Grant
+the guest login only schema usage and execution of its approved fixed
+entries. Confirm that exact command manifest through T122. Internal
+roles have no login, role membership, ownership of the T112 table or
+RLS bypass. The read context is scoped by company, authenticated login,
+backend PID and top-level transaction ID. It is installed by a private
+context helper and removed before the call returns. The protected
+subtransaction unwinds on error.
 
-On isolated Supabase, test the real finish and recovery roles with
-fresh connections. Cover interrupted prepare and finish, forced
-rollback after each state write, and a reader waiting for an
-unresolved commit. Recover the fifth failure after normal verification
-closes, after aging, and after challenge replacement. Repeat for a
-committed session with a lost reply and subsequent revocation. Verify
-that the original exact operation recovers one outcome, while absent
-and changed tenant, login, command, assignment, review, purpose,
-attempt, challenge and operation bindings return unavailable. Verify
-one charge or one session, with no second effect or released cookie,
-bearer, verifier, locator, audit payload or document.
+Start a fresh T88-qualified direct primary connection in Read Committed
+and bind the frame using T113 and the T87 startup and logging profile.
+The lock helper takes the shared company row lock in its own statement.
+The reader then takes a fresh snapshot and can select only the T112
+columns under the exact role policy. An exact receipt returns only
+`session_created` or `metered_denial`. An absent or crossed tuple
+returns SQL null. A rejected profile or malformed frame uses the fixed
+`42501` diagnostic. A lock conflict or interrupted lookup uses the fixed
+`40001` diagnostic. A recovery outcome resolves the earlier transaction
+only after the recovery transaction is confirmed.
+
+A fifth failure remains recoverable after its budget ages and its
+challenge is replaced. A committed success remains recoverable after
+session revocation. Recovery reads no live credential, budget or
+artifact state and performs no verification, continuation or release.
+If the original successful reply was lost, discard its transient cookie
+even if recovery confirms the committed receipt.
+
+The network-free invitation suite uses actual T195 admissions and T198
+finishes with synthetic login bindings. It checks commit and rollback
+races, cancellation and no duplicate effects. The recovery reader, ACLs
+and context are installer components exercised only on the disposable
+fixture. Qualification of the restricted insert role and deployment
+integration with the T113 driver, physical primary identity and T87
+logging profile remain separate activation prerequisites. The repository's
+AGPL-3.0-or-later licence applies. No dependencies were added.

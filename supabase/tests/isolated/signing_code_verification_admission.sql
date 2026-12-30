@@ -54,7 +54,8 @@ begin
   for target in select * from (values ('signing', 'signing'), ('viewer', 'viewer'),
     ('racing', 'viewer'), ('source-expiry', 'viewer'), ('prepare-signing', 'signing'),
     ('prepare-viewer', 'viewer'), ('prepare-racing', 'viewer'),
-    ('verified-first-slot', 'viewer')) as targets(name, family)
+    ('verified-first-slot', 'viewer'), ('recovery-signing', 'signing'),
+    ('recovery-viewer', 'viewer'), ('recovery-rollback', 'viewer')) as targets(name, family)
     order by (name = 'source-expiry'), name
   loop
     select * into strict source from pg_temp.code_entry_fixture as f where f.name = target.family;
@@ -118,7 +119,7 @@ begin
   for f in select * from pg_temp.code_verify_fixture order by name loop
     slot := slot + 1;
     flow := pg_temp.redemption_start((f.closure).company_id,
-      case when f.name in ('signing', 'prepare-signing') then 'signer' else 'viewer' end,
+      case when f.name in ('signing', 'prepare-signing', 'recovery-signing') then 'signer' else 'viewer' end,
       slot, floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
     a := pg_temp.stage_code_dispatch((f.closure).company_id, rpad('t195entry-' || f.name, 43, 'A'),
       flow, case f.name when 'source-expiry' then interval '6 seconds' else interval '29 seconds' end,
@@ -142,7 +143,7 @@ begin
   for f in select * from pg_temp.code_verify_fixture order by name loop
     original_hint := pg_temp.code_entry_read(f.args);
     -- Preserve the actual first code-entry slot for the T197 history check.
-    if f.name <> 'verified-first-slot' then
+    if f.name <> 'verified-first-slot' and f.name not like 'recovery-%' then
       operation := gen_random_uuid();
       continue_sequence := case f.name when 'prepare-signing' then 19 else 1 end;
       locked := pg_temp.code_rotation_prepare(f.args, original_hint, 'continue', operation, continue_sequence);
@@ -173,7 +174,7 @@ declare
   invalid constant text := 'Invalid signing code entry transition';
   rejected constant text := 'Invalid signing initial code entry';
 begin
-  for f in select * from pg_temp.code_verify_fixture where name not in ('racing', 'prepare-racing') order by name loop
+  for f in select * from pg_temp.code_verify_fixture where name not in ('racing', 'prepare-racing') and name not like 'recovery-%' order by name loop
     a := f.args;
     operation := gen_random_uuid();
     expected_generation := case f.name when 'verified-first-slot' then 2 else 3 end;
