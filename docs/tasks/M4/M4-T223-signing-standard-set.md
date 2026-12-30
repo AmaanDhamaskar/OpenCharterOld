@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T223-signing-standard-set |
 | Base | milestone/M4 |
 | Depends on | T29, T40, T54, T79, T86, T88, T116, T218, T219, T220 |
@@ -76,3 +76,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 4 on PR #617. Revised decoder and scan checks passed. The worker can still construct stencils after losing authority while awaiting clearance.
 
 - changes_requested — Revised scope fix 1 assigned at 58a38c0. I confirmed that drawing resumes with only the child state checked. Recheck the live guard before stencils in both phases and test that construction never starts on retirement.
+
+- in_review — PR #617 at 399971c. Hosted run 52796083386 passed. Independent review assigned. Recheck post-clearance retirement in both phases. The x86-64 qpdf check passed on rerun.
