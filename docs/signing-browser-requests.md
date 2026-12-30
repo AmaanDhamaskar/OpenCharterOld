@@ -129,7 +129,9 @@ effective authority may come from `:authority` alone. Host, if present, must mat
 it exactly. Reject direct upstream requests and any ambiguity that prevents building
 this observation. Monitor only bounded, data-free outcomes.
 
-The gate matches the seven literal guest command paths. It requires POST and one
+The gate matches ten literal guest command paths, including the three
+[disclosed requests for preview, download and consent](signing-disclosed-requests.md).
+It requires POST and one
 exact Origin, checks optional Fetch Metadata against the shipped fetch settings,
 and denies navigation and speculation indicators. The start request must carry
 one `X-OpenCharter-CSRF` shell proof and a body with one literal JSON field,

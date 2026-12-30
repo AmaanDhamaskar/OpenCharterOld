@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — APPROVE. Round 1 on PR #629. Round 1 approved. The three new proof-bearing POST routes admit exact T229 requests. Effects still require live authorization and commit.
 
 - done — PR #629 squash-merged at 8f7ca6b. Round 1 approved. The three new proof-bearing POST routes admit exact T229 requests. Effects still require live authorization and commit.
+
+- done — Updated the command count and linked the disclosed requests in the browser guide after round 1 review.
