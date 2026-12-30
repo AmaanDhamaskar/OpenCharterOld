@@ -34,6 +34,13 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
 
+## Revised scope after round 3
+
+The original acceptance criteria and the approved behavior of the earlier fixes still apply. Limit this implementation to the following two changes in the private PDF path and their tests and documentation.
+
+- [ ] Propagate the current attempt, qualified runtime and deadline guard into the T145 and clearance image decoders for both write and readback. Check at internal wait boundaries, before allocating, consuming further input or handling decoder output. Stop and clear retired work. Test a runtime or attempt change during pending image reads and during inflation, with no further work or staged result.
+- [ ] Budget every actual candidate object scan before the scan, including the two T40 traversals. Bound each parser by the authorized count and carry the debit through later phases and slots. Preserve independent readback and coverage of the correct bytes before and after finalizing the range. Check exact fit and one fewer object with synthetic multi-document candidates. Explain how the limits apply to each phase.
+
 ## Notes for the executor
 
 See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
@@ -59,3 +66,7 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #617 at 2c3534a. Hosted run 52779627924 passed. Independent review assigned. Recheck all five fixes. Both native PDF inspector lanes passed.
 
 - changes_requested — REQUEST_CHANGES. Round 3 on PR #617. The live guard stops outside inflation and one object charge covers four layout scans.
+
+- changes_requested — Under ORCHESTRATION §4, I reviewed the full diff and the underlying helpers after two fixes. The clearance path at streams.ts resumes an image read with only the signal check, and T145 brackets the entire inflate. I also traced readPdfLayout through the writer, readback and both seal-location calls. These paths can continue after authority changes or exceed the stated scan budget. I chose a focused rewrite because the lease, custody and five previous fixes passed review, and neither remaining issue is safe to waive. Keep PR #617 open and require another independent review.
+
+- changes_requested — Rewritten after round 3 and assigned at 2c3534a. Require live checks inside decoders and reserve each actual object scan.
