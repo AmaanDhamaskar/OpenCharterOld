@@ -259,9 +259,11 @@ end;
 commit;
 SQL
 then
-  sed -nE 's/^(psql:<stdin>:[0-9]+: )?ERROR:  ([A-Z0-9]{5}): .*$/Pending code family probe SQLSTATE \2/p;
-    s/^(psql:<stdin>:[0-9]+: )?ERROR:  P0001: (Pending guest logout race failed at [a-z ]+)$/\2/p;
-    s/^(psql:<stdin>:[0-9]+: )?ERROR:  OC215: (Pending code logout denied at [a-z ]+ for (exhausted|expired|retry|rotated|verified))$/\2/p' \
+  sed -nE 's/^(psql:<stdin>:[0-9]+: )?ERROR:  P0001: (Pending guest logout race failed at [a-z ]+)$/\2/p;
+    t;
+    s/^(psql:<stdin>:[0-9]+: )?ERROR:  OC215: (Pending code logout denied at [a-z ]+ for (exhausted|expired|retry|rotated|verified))$/\2/p;
+    t;
+    s/^(psql:<stdin>:[0-9]+: )?ERROR:  ([A-Z0-9]{5}): .*$/Pending code family probe SQLSTATE \2/p' \
     "$work/pending-code-families.out" >&2
   fail 'Pending code logout did not preserve exact authority or historical records.'
 fi
