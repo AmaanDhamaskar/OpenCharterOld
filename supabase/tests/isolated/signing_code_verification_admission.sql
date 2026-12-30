@@ -46,7 +46,7 @@ declare
   intent uuid;
   invitation opencharter_private.signing_invitation_closures;
   intent_row opencharter_private.signing_invitation_intents;
-  claim uuid := gen_random_uuid();
+  claim uuid;
   worker uuid := gen_random_uuid();
   lease_end timestamptz;
   verifier text;
@@ -72,15 +72,17 @@ begin
       clock_timestamp() + interval '1 hour',
       case target.family when 'signing' then 'approve_send' else 'approve_share' end))[1];
     verifier := rpad('t195entry-' || target.name, 43, 'A');
-    if target.name = 'source-expiry' then
-      -- Give the consumed invitation its own deadline before the challenge expires.
+    if target.name in ('source-expiry', 'verified-first-slot') then
+      -- Give each consumed invitation its own historical deadline and claim.
+      claim := gen_random_uuid();
       select i.* into strict intent_row from opencharter_private.signing_invitation_intents as i
       where (i.company_id, i.operation_id) = (administrator.company_id, intent);
       perform opencharter_private.append_signing_invitation_claim(intent_row.company_id, intent, claim, worker, 1);
       select c.lease_expires_at into strict lease_end from opencharter_private.signing_invitation_claims as c
       where (c.company_id, c.intent_operation_id, c.fence) = (intent_row.company_id, intent, 1);
       execute pg_temp.issue_signing_claim_sql(intent_row, claim, worker, gen_random_uuid(), verifier,
-        date_trunc('milliseconds', lease_end + interval '6 seconds'), lease_end);
+        date_trunc('milliseconds', lease_end + case target.name
+          when 'source-expiry' then interval '6 seconds' else interval '24 seconds' end), lease_end);
       select c.* into strict invitation from opencharter_private.signing_invitation_closures as c
       where (c.company_id, c.intent_operation_id) = (intent_row.company_id, intent);
     else
@@ -119,7 +121,8 @@ begin
       case when f.name in ('signing', 'prepare-signing') then 'signer' else 'viewer' end,
       slot, floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
     a := pg_temp.stage_code_dispatch((f.closure).company_id, rpad('t195entry-' || f.name, 43, 'A'),
-      flow, case f.name when 'source-expiry' then interval '6 seconds' else interval '29 seconds' end);
+      flow, case f.name when 'source-expiry' then interval '6 seconds' else interval '29 seconds' end,
+      case f.name when 'verified-first-slot' then interval '45 seconds' end);
     update pg_temp.code_verify_fixture as v set args = a where v.name = f.name;
   end loop;
 end;
