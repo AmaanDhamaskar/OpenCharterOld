@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T207-signing-session-logout |
 | Base | milestone/M4 |
 | Depends on | T36, T87, T88, T113, T120, T174, T189, T192, T195, T197, T198, T206 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Serialize verified logout with all other uses of the same session.
 
 - in_progress — Commit revocation for the precise guest session under T206 locks and prove rollback, historical retirement and concurrent use outcomes in 05710.
+
+- in_review — PR #609 at e529bf6. Hosted run 52720961298 passed. Independent review assigned. Check the exact session and transaction, rollback, races and historical retirement.
