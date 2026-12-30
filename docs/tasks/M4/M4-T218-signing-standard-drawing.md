@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T218-signing-standard-drawing |
 | Base | milestone/M4 |
 | Depends on | T17, T79, T86, T116, T134, T145, T150, T188, T193 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Join T116 and T17 for a complete standard drawing before freezing the PDF.
 
 - in_progress — Use the independently verified standard receipt set and authenticated submissions for the complete T188 drawing. Test with two directors.
+
+- in_review — PR #605 at 2aea6d7. Hosted run 52696599039 passed. Independent review assigned. Check the scope of the receipt and draft join, aggregate preflight and private ownership.
