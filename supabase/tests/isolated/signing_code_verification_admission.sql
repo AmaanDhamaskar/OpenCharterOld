@@ -50,22 +50,59 @@ declare
   worker uuid := gen_random_uuid();
   lease_end timestamptz;
   verifier text;
+  recovery_sign_company uuid := gen_random_uuid();
+  recovery_view_company uuid := gen_random_uuid();
+  recovery_sign_user uuid := gen_random_uuid();
+  recovery_review_user uuid := gen_random_uuid();
+  recovery_view_user uuid := gen_random_uuid();
+  recovery_sign_admin public.memberships;
+  recovery_sign_reviewer public.memberships;
+  recovery_view_admin public.memberships;
 begin
+  -- The other invitation races change the original fixture's membership
+  -- versions. Give recovery two independent reviewed workload bindings.
+  insert into public.companies (id, name) values
+    (recovery_sign_company, 'Fictional receipt signer'),
+    (recovery_view_company, 'Fictional receipt viewer');
+  insert into auth.users (id, email, email_confirmed_at, is_anonymous)
+  select id, id::text || '@example.test', clock_timestamp(), false
+  from unnest(array[recovery_sign_user, recovery_review_user, recovery_view_user]) as users(id);
+  insert into public.memberships (company_id, user_id, role)
+    values (recovery_sign_company, recovery_sign_user, 'admin') returning * into recovery_sign_admin;
+  insert into public.memberships (company_id, user_id, role)
+    values (recovery_sign_company, recovery_review_user, 'admin') returning * into recovery_sign_reviewer;
+  insert into public.memberships (company_id, user_id, role)
+    values (recovery_view_company, recovery_view_user, 'admin') returning * into recovery_view_admin;
+  insert into public.company_keys (company_id, wrapped_key, created_by)
+  select tenant, jsonb_build_object('formatVersion', 1, 'masterKeyVersion', 1, 'nonce', repeat('A', 16),
+    'ciphertext', repeat('A', 43), 'tag', repeat('A', 22)), actor
+  from (values (recovery_sign_company, recovery_sign_user), (recovery_view_company, recovery_view_user))
+    as keys(tenant, actor);
+
   for target in select * from (values ('signing', 'signing'), ('viewer', 'viewer'),
     ('racing', 'viewer'), ('source-expiry', 'viewer'), ('prepare-signing', 'signing'),
     ('prepare-viewer', 'viewer'), ('prepare-racing', 'viewer'),
-    ('verified-first-slot', 'viewer')) as targets(name, family)
+    ('verified-first-slot', 'viewer'), ('recovery-signing', 'signing'),
+    ('recovery-viewer', 'viewer'), ('recovery-rollback', 'viewer')) as targets(name, family)
     order by (name = 'source-expiry'), name
   loop
-    select * into strict source from pg_temp.code_entry_fixture as f where f.name = target.family;
-    select m.* into strict administrator
-    from opencharter_private.signing_invitation_intents as i
-    join public.memberships as m on (m.company_id, m.id) = (i.company_id, i.authorizing_membership_id)
-    where (i.company_id, i.operation_id) = ((source.closure).company_id, (source.closure).intent_operation_id);
-    reviewer := administrator;
-    if target.family = 'signing' then
-      select m.* into strict reviewer from public.memberships as m
-      where m.company_id = administrator.company_id and m.id <> administrator.id;
+    if target.name = 'recovery-signing' then
+      administrator := recovery_sign_admin;
+      reviewer := recovery_sign_reviewer;
+    elsif target.name in ('recovery-viewer', 'recovery-rollback') then
+      administrator := recovery_view_admin;
+      reviewer := recovery_view_admin;
+    else
+      select * into strict source from pg_temp.code_entry_fixture as f where f.name = target.family;
+      select m.* into strict administrator
+      from opencharter_private.signing_invitation_intents as i
+      join public.memberships as m on (m.company_id, m.id) = (i.company_id, i.authorizing_membership_id)
+      where (i.company_id, i.operation_id) = ((source.closure).company_id, (source.closure).intent_operation_id);
+      reviewer := administrator;
+      if target.family = 'signing' then
+        select m.* into strict reviewer from public.memberships as m
+        where m.company_id = administrator.company_id and m.id <> administrator.id;
+      end if;
     end if;
     intent := (pg_temp.signing_claim_fixture(administrator, reviewer, null,
       case target.family when 'signing' then 'signing' else 'secure-send' end, 'parallel',
@@ -118,7 +155,7 @@ begin
   for f in select * from pg_temp.code_verify_fixture order by name loop
     slot := slot + 1;
     flow := pg_temp.redemption_start((f.closure).company_id,
-      case when f.name in ('signing', 'prepare-signing') then 'signer' else 'viewer' end,
+      case when f.name in ('signing', 'prepare-signing', 'recovery-signing') then 'signer' else 'viewer' end,
       slot, floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
     a := pg_temp.stage_code_dispatch((f.closure).company_id, rpad('t195entry-' || f.name, 43, 'A'),
       flow, case f.name when 'source-expiry' then interval '6 seconds' else interval '29 seconds' end,
@@ -142,7 +179,7 @@ begin
   for f in select * from pg_temp.code_verify_fixture order by name loop
     original_hint := pg_temp.code_entry_read(f.args);
     -- Preserve the actual first code-entry slot for the T197 history check.
-    if f.name <> 'verified-first-slot' then
+    if f.name <> 'verified-first-slot' and f.name not like 'recovery-%' then
       operation := gen_random_uuid();
       continue_sequence := case f.name when 'prepare-signing' then 19 else 1 end;
       locked := pg_temp.code_rotation_prepare(f.args, original_hint, 'continue', operation, continue_sequence);
@@ -173,7 +210,7 @@ declare
   invalid constant text := 'Invalid signing code entry transition';
   rejected constant text := 'Invalid signing initial code entry';
 begin
-  for f in select * from pg_temp.code_verify_fixture where name not in ('racing', 'prepare-racing') order by name loop
+  for f in select * from pg_temp.code_verify_fixture where name not in ('racing', 'prepare-racing') and name not like 'recovery-%' order by name loop
     a := f.args;
     operation := gen_random_uuid();
     expected_generation := case f.name when 'verified-first-slot' then 2 else 3 end;

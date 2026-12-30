@@ -387,6 +387,7 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/migrations/20261201005720_signing_pending_guest_logout.sql || exit 1
     cat supabase/tests/signing_pending_guest_logout.sql || exit 1
     cat supabase/tests/isolated/signing_pending_guest_logout.sql || exit 1
+    cat supabase/tests/isolated/signing_receipt_recovery_fixture.sql || exit 1
   } | sql redemption_commit_fixture -f - >"$work/redemption_commit_fixture.out" 2>&1; then
     sed -nE 's/^psql:<stdin>:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Guest redemption fixture input line \1 SQLSTATE \2/p;
       s/^psql:<stdin>:[0-9]+: ERROR:  P0001: (Signing (invitation claim|code settlement) assertion failed: [A-Za-z0-9 ,_-]+)$/\1/p' \
@@ -422,6 +423,7 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
   source scripts/db/signing_code_verification_prepare_race_cases.sh
   source scripts/db/signing_verified_guest_session_race_cases.sh
   source scripts/db/signing_verified_guest_logout_race_cases.sh --historical
+  source scripts/db/signing/receipt_recovery_cases.sh
   exit
 elif [[ "$suite" == --signing-member-locks* ]]; then
   source scripts/db/signing_member_lock_race_cases.sh
