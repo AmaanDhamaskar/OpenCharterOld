@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 3fa6bd4. Use a single descriptor snapshot for checking, ownership transfer and cleanup. Add denial and cleanup coverage for inconsistent observations.
 
 - in_review — PR #598 at 5e2f47c. Hosted run 52671676883 passed. Independent review assigned. Round 2 checks buffer ownership, validation and cleanup from one snapshot.
+
+- in_review — APPROVE. Round 2 on PR #598. Round 2 approved. Checked RGBA pairs and mark digests remain private to the live job. Display and actual renderer checks remain.
