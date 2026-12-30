@@ -11,6 +11,7 @@ import {
 import { loadGuestProofs } from "../guest-proofs/worker.ts";
 import { codeEntryReply } from "../guest-redemption/contracts.ts";
 import {
+  fixtureSqlState,
   requireFixture,
   values,
   type FixtureSession,
@@ -467,6 +468,7 @@ export async function runIsolatedVerification(options: Options) {
         fixture.tabProof,
         proof,
       );
+      trace.phase = "command admission";
       requireFixture(input?.command === "verify");
       const response = await respondToGuestVerification(
         input,
@@ -689,10 +691,18 @@ export async function runIsolatedVerification(options: Options) {
       });
       if (equal) await verifyJournal(observer, lost.fixture);
     }
-  } catch {
+  } catch (error) {
+    const location =
+      error instanceof Error
+        ? error.stack?.match(/isolated-exchange\.ts:(\d+):\d+/g)?.slice(0, 2)
+        : undefined;
+    const sqlState = fixtureSqlState(error);
     process.stderr.write(
       `Signing invitation claim race: Guest verification failed at ${scenario} (${trace?.phase ?? "issuance"}).\n`,
     );
+    if (location) process.stderr.write(location.join(" ") + "\n");
+    if (sqlState)
+      process.stderr.write("Guest verification SQLSTATE " + sqlState + "\n");
     throw new Error("Isolated guest verification failed.");
   }
   process.stdout.write(

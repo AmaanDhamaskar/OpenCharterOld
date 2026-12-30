@@ -3,6 +3,7 @@
 import { isDeepStrictEqual as same } from "node:util";
 import {
   fixtureSession,
+  fixtureSqlState,
   requireFixture,
   values,
   type FixtureSession,
@@ -126,9 +127,17 @@ export function isolatedVerificationAdapter(
   const adapter: VerificationAdapter = {
     async readPending(selector, signal) {
       requireFixture(!signal.aborted);
-      const { hint, state } = await read(selector);
-      entry = hint;
-      return state;
+      trace.phase = "preflight database read";
+      try {
+        const { hint, state } = await read(selector);
+        entry = hint;
+        trace.phase = "preflight projection returned";
+        return state;
+      } catch (error) {
+        const state = fixtureSqlState(error);
+        if (state) trace.phase = "preflight SQLSTATE " + state;
+        throw error;
+      }
     },
     async admit(claim, guard) {
       requireFixture(entry);
