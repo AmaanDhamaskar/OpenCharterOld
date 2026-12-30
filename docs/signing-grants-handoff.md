@@ -163,8 +163,12 @@ resolves the immutable candidate and exact completion independently of the
 submitted batch and checks that the reserved submission, company, actor
 grant, expected revision, bytes and final evidence agree. Compare the
 command's exact source-byte digest at the verified worker boundary and
-the resulting batch and evidence again at the database boundary. Take
-the same company lock as Equity posting before applying the guard. Bind
+the resulting batch and evidence again at the database boundary. Read reservations for matching transaction and security IDs under the
+same company lock as Equity posting, including when an otherwise
+ordinary submission omits a grant reference. A reserved ID requires its
+eligible linked candidate. Apply this check to submission and posting
+and leave unrelated native and imported batches on their normal paths.
+Bind
 the proposal's `request_id`, `submission_id`, `expected_revision`,
 `batch_sha256` and `review_sha256` to the candidate in the same
 transaction as the proposal and audit. A failed comparison, link or
@@ -310,10 +314,12 @@ completion link and proposal evidence. The original review stays immutable.
   in the established order. Use fresh reads after waits, and share the
   company lock with concurrent grant and evidence changes and Equity
   posting. Keep one completion link per company and original posted
-  issuance, and one active completion candidate and one linked proposal
-  per company and logical pending grant. Retain retired attempts as
-  history. Enforce each winner with tenant-qualified uniqueness on the
-  target and completion receipt, plus uniqueness of the pending grant's
+  issuance, one active candidate per company and logical pending grant,
+  and one proposal per candidate. Permit a new candidate revision only
+  when any earlier proposal is confirmed ineligible to post. Retain
+  each retired candidate and its original proposal link as history.
+  Enforce each winner with tenant-qualified uniqueness on the active
+  target and completion receipt, plus uniqueness of each candidate's
   submission and request references. Exact retries re-read and match the
   committed result after authorization. Changed identities or evidence
   conflict. Recover an ambiguous outcome before further writes. A
@@ -366,7 +372,7 @@ traces for the future implementation.
    acquires the lock. Require denial, committed earlier receipts retained
    and zero links. Try a successor row, a corporate primary contact
    without current delegation and the original row UUID under company
-   `B`; require denial. Reopen `/equity/grants` and the authorized
+   `B`. Require denial in each case. Reopen `/equity/grants` and the authorized
    evidence reader to confirm the original award and both original
    evidence links still resolve for company `A`.
 3. **Pending grant, accepted.** At revision `"12"` of company `A`,
@@ -377,7 +383,7 @@ traces for the future implementation.
    consent `D/v1`. Complete the linked standard envelope under the
    reviewed assignments and obtain the verified signed version `JS/v1`.
    Require one candidate and a ledger still at `"12"`. Have an eligible
-   human submit via `submitEquityProposal`; race two submissions and
+   human submit via `submitEquityProposal`. Race two submissions and
    recover through `recoverEquityProposal`. Require one request and the
    same receipt for exact retries. Use `readBoundPendingEquityProposal`
    at `/equity/review` and reconcile the exact transaction evidence.
@@ -409,7 +415,8 @@ commit-response loss and stale-authority ordering. Check authorized and
 denied navigation through the existing Equity and Vault routes. Test
 that historical T79 version 1 commitments and unsigned historical grants
 still verify with their original evidence, and that swapped origins,
-wrong versions and reordered or omitted parties fail the v2 check.
+wrong versions, swapped or omitted party bindings and a changed reviewed
+routing order fail the v2 check. Independent storage row ordering is immaterial.
 
 This task specifies behavior and verification in documentation. It
 adds no runtime code, migration, configuration, dependency or licence
