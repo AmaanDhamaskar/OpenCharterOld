@@ -7,7 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadGuestCredentials } from "../guest-credentials.ts";
 import type { Challenge } from "../guest-proofs/contracts.ts";
 import { loadGuestProofs } from "../guest-proofs/worker.ts";
-import type { PendingLogoutAdapter } from "./pending-logout-contracts.ts";
+import {
+  pendingLogoutReply,
+  type PendingLogoutAdapter,
+} from "./pending-logout-contracts.ts";
 import { respondToPendingGuestLogout } from "./pending-logout-response.ts";
 import { loadPendingGuestLogoutWorker } from "./pending-logout-worker.ts";
 import { loadGuestBrowserBoundary } from "./request-admission.ts";
@@ -339,8 +342,9 @@ function fixture(
   return {
     admit,
     flowId,
-    respond: (handoff = admit()) =>
-      respondToPendingGuestLogout(handoff, options, worker),
+    respond: (handoff = admit(), dispatch = worker) =>
+      respondToPendingGuestLogout(handoff, options, dispatch),
+    worker,
     phases,
     redacted: () => redacted,
     wrongTab: other.tab.proof,
@@ -438,6 +442,48 @@ it("dispatches only a T166 logout admission", async () => {
   );
   expect(dispatches).toBe(0);
   expect(f.phases).toEqual([]);
+});
+
+it("rejects a revoked reply without confirmation", async () => {
+  const f = fixture("redeem");
+  const suppressConfirmation = vi.fn();
+  let reply: unknown;
+  const response = await f.respond(f.admit(), async (dispatch, exchange) => {
+    reply = await f.worker(dispatch, {
+      ...exchange,
+      confirm: suppressConfirmation,
+    });
+    return reply;
+  });
+  expect(suppressConfirmation).toHaveBeenCalledTimes(1);
+  expect(pendingLogoutReply.safeParse(reply).success).toBe(true);
+  await expectUnavailable(response);
+});
+
+it("rejects confirmation from a different logout exchange", async () => {
+  const first = fixture("code");
+  let firstReply: unknown;
+  const confirmed = await first.respond(
+    first.admit(),
+    async (dispatch, exchange) => {
+      firstReply = await first.worker(dispatch, exchange);
+      return firstReply;
+    },
+  );
+  expect(confirmed.status).toBe(204);
+  expect(pendingLogoutReply.safeParse(firstReply).success).toBe(true);
+
+  const second = fixture("code");
+  let secondReply: unknown;
+  const response = await second.respond(
+    second.admit(),
+    async (dispatch, exchange) => {
+      secondReply = await second.worker(dispatch, exchange);
+      return firstReply;
+    },
+  );
+  expect(pendingLogoutReply.safeParse(secondReply).success).toBe(true);
+  await expectUnavailable(response);
 });
 
 it.each(faults)("withholds cookie expiry on %s", async (fault) => {
