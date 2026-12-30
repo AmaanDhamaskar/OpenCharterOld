@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T151-signing-qualification-binding |
 | Base | milestone/M4 |
 | Depends on | T103, T104, T105, T106, T108, T140, T143 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Join T140 to the T106 decision path before building issuer custody and transition storage.
+
+- in_progress — Bind retained and fresh qualification evidence to the exact deployment owner decision and T106 transition.
