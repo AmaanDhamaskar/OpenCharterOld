@@ -250,6 +250,13 @@ class Control:
     cancel: bool = False
 
 
+def launch_preflight(deadline, fault):
+    os.execve(
+        sys.executable, [sys.executable, "-IBS", __file__, "preflight", str(deadline), fault],
+        {"LD_LIBRARY_PATH": "/runtime:/python/lib", "LC_ALL": "C"},
+    )
+
+
 def native(deadline, fault):
     if fault == "native-exit":
         return 1
@@ -303,7 +310,7 @@ def qualify(slots, wires, control):
             job.close(result_in)
         preflight_pid = job.start(
             [(flight_in, INPUT), (projection_out, PROJECTION), (cancel_in, CANCEL)],
-            lambda: preflight(deadline, control.fault),
+            lambda: launch_preflight(deadline, control.fault),
         )
         native_pid = job.start(
             [(frame_in, INPUT), (projection_in, PROJECTION), (cancel_in, CANCEL),
@@ -425,6 +432,9 @@ if __name__ == "__main__":
     for watched in WATCHED_SIGNALS:
         signal.signal(watched, interrupted)
     try:
+        if len(sys.argv) == 4 and sys.argv[1] == "preflight":
+            sys.exit(preflight(int(sys.argv[2]), sys.argv[3]))
+        require(len(sys.argv) == 1)
         check_controls()
     except ControlFailed as error:
         sys.exit(error.code)

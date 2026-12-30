@@ -817,8 +817,9 @@ ordered T94 bytes from the existing T61 fixture generator on standard
 input. The same generator supplies the trusted source size and SHA-256
 from each original snapshot independently of the frame. The parent creates
 a fresh 32-byte job identifier, supplies the ordered expectations to each
-child and uses the result once. Each child receives only the anonymous pipe
-ends it owns and reports errors by exit status.
+child and uses the result once. Both children start in fresh interpreter or
+native process images. Each child receives only the anonymous pipe ends it
+owns and reports errors by exit status.
 
 Descriptor 3 is each child's parent-to-child input. It begins with the
 eight bytes `OCNPIP1\0`, the job identifier and a big-endian unsigned
