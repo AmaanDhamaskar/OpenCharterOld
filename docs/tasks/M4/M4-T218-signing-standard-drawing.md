@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T218-signing-standard-drawing |
 | Base | milestone/M4 |
 | Depends on | T17, T79, T86, T116, T134, T145, T150, T188, T193 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #605 at 293c5df. Hosted run 52703516817 passed. Independent review assigned. Check the authenticated field values and affirmative writer preflight.
 
 - in_review — APPROVE. Round 2 on PR #605. Round 2 approved. The standard drawing opens the entered-fields payload with the signature evidence ID and requires affirmative sizing before allocation.
+
+- done — PR #605 squash-merged at 7c74b3c. Round 2 approved. The standard drawing opens the entered-fields payload with the signature evidence ID and requires affirmative sizing before allocation.
