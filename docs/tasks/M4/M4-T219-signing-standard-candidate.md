@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #608 at e9bf08b. Hosted run 52717679704 passed. Independent review assigned. Recheck the full retained working set and exact boundary tests.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #608. Native whole-file and covered-byte digest inputs can overlap at the promise continuation.
+
+- changes_requested — Fix 2 assigned at e9bf08b. Conservatively bound all retained buffers across both digests and Blob creation. Verify the exact working limit and a one-byte deficit with a larger candidate.
