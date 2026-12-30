@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T211-signing-poppler-draw |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T76, T94, T114, T127, T128, T186, T187, T200, T209, T210, T217 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Check actual Splash draw, clip, allocation and pixel output with the approved T217 fixtures on both native architectures.
 
 - in_review — PR #607 at f6a1e61. Hosted run 52710613332 passed. Independent review assigned. Check live clipping, allocation and actual output. Browser route assertion passed on retry.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #607. The startup bitmap precedes the live dispatch checks and the late expiry test does not exercise a normal checkpoint.
