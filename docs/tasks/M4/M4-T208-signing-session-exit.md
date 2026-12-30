@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Join T192 and T189 to T206 and T207 on one confirmed worker transaction. Clear only the initiating flow cookies.
 
 - in_review — PR #610 at f138c5d. Hosted run 52729170052 passed. Independent review assigned. Check the exact proof and transaction binding, expiry, uncertain commit and flow-specific cookies.
+
+- in_review — APPROVE. Round 1 on PR #610. Round 1 approved. Expire this flow’s two cookies after confirmed revocation. T221 covers the database exchange. HTTPS qualification remains open.
