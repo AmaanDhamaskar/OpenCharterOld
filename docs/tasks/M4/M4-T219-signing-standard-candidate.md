@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T219-signing-standard-candidate |
 | Base | milestone/M4 |
 | Depends on | T29, T40, T54, T86, T193, T218 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #608. Native whole-file and covered-byte digest inputs can overlap at the promise continuation.
 
 - changes_requested — Fix 2 assigned at e9bf08b. Conservatively bound all retained buffers across both digests and Blob creation. Verify the exact working limit and a one-byte deficit with a larger candidate.
+
+- in_review — PR #608 at 4d863dc. Hosted run 52724803927 passed. Independent review assigned. Check overlapping digest inputs and the exact seven-buffer working limit before authoring.
