@@ -61,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 68bce37. Bound the cross-reference count before parsing any object and prove early rejection. Preserve exact framing and the existing reader limits.
 
 - in_review — PR #594 at 1d7ac93. Hosted run 52658535102 passed. Independent review assigned. Check the remaining object allowance before parsing the graph and at the exact boundary.
+
+- in_review — APPROVE. Round 3 on PR #594. Round 3 approved. Readback enforces the residual object count before parsing, strict framing and revocable preview custody.
