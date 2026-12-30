@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T202-signing-mark-readback |
 | Base | milestone/M4 |
 | Depends on | T54, T85, T86, T130, T145, T150, T188, T193 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #594. Readback checks the projected object count but parses the actual graph before applying the remaining allowance.
 
 - changes_requested — Fix 2 assigned at 68bce37. Bound the cross-reference count before parsing any object and prove early rejection. Preserve exact framing and the existing reader limits.
+
+- in_review — PR #594 at 1d7ac93. Hosted run 52658535102 passed. Independent review assigned. Check the remaining object allowance before parsing the graph and at the exact boundary.
