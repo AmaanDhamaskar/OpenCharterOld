@@ -174,8 +174,8 @@ begin
 end;
 $$;
 
-begin;
-do $finish_families$
+create function pg_temp.verification_finish_family(fixture_name text, branch text)
+returns void language plpgsql as $$
 declare
   f record;
   args jsonb;
@@ -185,54 +185,72 @@ declare
   snapshot jsonb;
   candidate jsonb;
   other_company uuid;
-  branch text;
+  stage text := 'prepare';
 begin
-  for f in select * from pg_temp.code_verify_fixture where name in ('prepare-signing', 'verified-first-slot')
-    order by name
-  loop
-    snapshot := pg_temp.verification_finish_snapshot(f.args);
-    foreach branch in array array['equal', 'unequal'] loop
-      begin
-        if branch = 'equal' then
-          prepared := pg_temp.verification_prepare(f.args, f.hint, f.claim);
-          result := pg_temp.verification_equal_result(prepared, 't198-family-' || f.name);
-          reply := pg_temp.verification_finish_apply(prepared, f.hint, result);
-          perform pg_temp.assert_verification_success(f.args, prepared, result, reply);
-          if f.name = 'prepare-signing' then
-            select to_jsonb(g) into strict candidate
-            from opencharter_private.signing_code_verification_finishes as g
-            where (g.company_id, g.continuation_id) =
-              ((f.args->>'company')::uuid, (prepared->>'continuationId')::uuid);
-            select (a.args->>'company')::uuid into strict other_company from pg_temp.code_verify_fixture as a
-            where a.name = 'verified-first-slot';
-            perform pg_temp.verification_finish_access(candidate, other_company);
-          end if;
-        else
-          args := f.args || jsonb_build_object('liveUntil', (f.claim->>'expiresAt')::bigint - 500);
-          prepared := pg_temp.verification_prepare(args, f.hint, f.claim);
-          result := pg_temp.signing_denial_result(prepared, 't198-denial-' || f.name);
-          reply := pg_temp.verification_finish_apply(prepared, f.hint, result);
-          perform pg_temp.assert_signing_denial_effects(args, prepared, reply, 1);
-          perform pg_temp.assert_signing_claim(
-            (result #>> '{rotation,context,expiresAt}')::bigint < (f.hint #>> '{current,context,expiresAt}')::bigint
-            and pg_temp.code_entry_read(args) = f.hint || jsonb_build_object('current', result->'rotation')
-            and exists (
-              select 1 from opencharter_private.signing_code_verification_finishes as g
-              where (g.company_id, g.continuation_id) =
-                ((args->>'company')::uuid, (prepared->>'continuationId')::uuid)
-                and g.outcome = 'metered_denial' and num_nonnulls(g.event_sequence, g.evidence_id) = 0
-            ), 'paired denial persists the shorter retry projection and leaves verified evidence empty');
-        end if;
-        raise exception 'Roll back verification finish family fixture' using errcode = 'OC200';
-      exception when sqlstate 'OC200' then null;
-      end;
-      perform pg_temp.assert_signing_claim(pg_temp.verification_finish_snapshot(f.args) = snapshot,
-        'rolling back a complete finish preserves the consumed admission and earlier history');
-    end loop;
-  end loop;
+  select * into strict f from pg_temp.code_verify_fixture where name = fixture_name;
+  snapshot := pg_temp.verification_finish_snapshot(f.args);
+  begin
+    set constraints all deferred;
+    if branch = 'equal' then
+      prepared := pg_temp.verification_prepare(f.args, f.hint, f.claim);
+      stage := 'finish';
+      result := pg_temp.verification_equal_result(prepared, 't198-family-' || f.name);
+      reply := pg_temp.verification_finish_apply(prepared, f.hint, result);
+      stage := 'evidence';
+      perform pg_temp.assert_verification_success(f.args, prepared, result, reply);
+      if f.name = 'prepare-signing' then
+        stage := 'access';
+        select to_jsonb(g) into strict candidate
+        from opencharter_private.signing_code_verification_finishes as g
+        where (g.company_id, g.continuation_id) =
+          ((f.args->>'company')::uuid, (prepared->>'continuationId')::uuid);
+        select (a.args->>'company')::uuid into strict other_company from pg_temp.code_verify_fixture as a
+        where a.name = 'verified-first-slot';
+        perform pg_temp.verification_finish_access(candidate, other_company);
+      end if;
+    else
+      args := f.args || jsonb_build_object('liveUntil', (f.claim->>'expiresAt')::bigint - 500);
+      prepared := pg_temp.verification_prepare(args, f.hint, f.claim);
+      stage := 'finish';
+      result := pg_temp.signing_denial_result(prepared, 't198-denial-' || f.name);
+      reply := pg_temp.verification_finish_apply(prepared, f.hint, result);
+      stage := 'retry';
+      perform pg_temp.assert_signing_denial_effects(args, prepared, reply, 1);
+      perform pg_temp.assert_signing_claim(
+        (result #>> '{rotation,context,expiresAt}')::bigint < (f.hint #>> '{current,context,expiresAt}')::bigint
+        and pg_temp.code_entry_read(args) = f.hint || jsonb_build_object('current', result->'rotation')
+        and exists (
+          select 1 from opencharter_private.signing_code_verification_finishes as g
+          where (g.company_id, g.continuation_id) =
+            ((args->>'company')::uuid, (prepared->>'continuationId')::uuid)
+            and g.outcome = 'metered_denial' and num_nonnulls(g.event_sequence, g.evidence_id) = 0
+        ), 'paired denial persists the shorter retry projection and leaves verified evidence empty');
+    end if;
+    raise exception 'Roll back verification finish family fixture' using errcode = 'OC200';
+  exception
+    when sqlstate 'OC200' then null;
+    when check_violation or insufficient_privilege then
+      perform pg_temp.assert_signing_claim(false, 'Verification family ' || fixture_name || ' ' || branch || ' ' || stage);
+  end;
+  perform pg_temp.assert_signing_claim(pg_temp.verification_finish_snapshot(f.args) = snapshot,
+    'rolling back a complete finish preserves the consumed admission and earlier history');
 end;
-$finish_families$;
+$$;
 
+begin;
+select pg_temp.verification_finish_family('prepare-signing', 'equal');
+rollback;
+begin;
+select pg_temp.verification_finish_family('prepare-signing', 'unequal');
+rollback;
+begin;
+select pg_temp.verification_finish_family('verified-first-slot', 'equal');
+rollback;
+begin;
+select pg_temp.verification_finish_family('verified-first-slot', 'unequal');
+rollback;
+
+begin;
 do $finish_exhausted$
 declare
   f record;
