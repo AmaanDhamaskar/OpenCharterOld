@@ -222,14 +222,15 @@ export async function recordIsolatedNotice(options: Options) {
 
     const audit = () =>
       observer.row<Receipt | null>(`
-      select (select jsonb_build_object('operationId', a.operation_id, 'verifiers', a.verifiers)
+      select coalesce((select jsonb_build_object('operationId', a.operation_id, 'verifiers', a.verifiers)
         from opencharter_private.signing_guest_notice_audits as a
-        where (a.company_id, a.operation_id, a.session_id, a.envelope_id, a.review_revision_id,
+        where (a.company_id, a.operation_id, a.flow_id, a.session_id, a.envelope_id, a.review_revision_id,
             a.review_revision_number, a.assignment_id, a.purpose, a.mode, a.backend_pid, a.transaction_id,
             a.journal_count, a.journal_head, a.review_commitment) =
           (${values(
             companyId,
             operationId,
+            options.flowId,
             sessionId,
             envelopeId,
             reviewRevisionId,
@@ -239,7 +240,7 @@ export async function recordIsolatedNotice(options: Options) {
             reviewed.mode,
             prepared.proofCheck.backendPid,
           )}, ${values(prepared.proofCheck.xid)}::xid8,
-            ${count}, decode('${head}', 'hex'), decode('${checked.commitment}', 'hex')));
+            ${count}, decode('${head}', 'hex'), decode('${checked.commitment}', 'hex'))), 'null'::jsonb);
     `);
     requireFixture((await audit()) === null && same(await snapshot(), before));
     await writer.tag("commit;", "COMMIT");
