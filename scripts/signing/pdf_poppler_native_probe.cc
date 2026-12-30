@@ -23,6 +23,9 @@
 #include <new>
 #endif
 #include <link.h>
+#ifdef POPPLER_CHECKED_DRAW
+#include <optional>
+#endif
 #include <span>
 #include <string>
 #include <string_view>
@@ -115,6 +118,7 @@ DestroyBitmap realDestroy = nullptr;
 std::array<int, 2> pageGeometry{}, imageGeometry{};
 std::array<SplashBitmap *, 3> bitmapOwners{};
 unsigned liveBitmaps = 0;
+unsigned bitmapObjects = 0;
 SplashBitmap *imageBitmap = nullptr;
 bool allocatingImage = false;
 #endif
@@ -480,6 +484,12 @@ void *operator new(size_t size, const std::nothrow_t &) noexcept
         observeFault();
         return nullptr;
     }
+#ifdef POPPLER_CHECKED_DRAW
+    if (!insideBitmap && size == sizeof(SplashBitmap)) {
+        require(drawArmed && !factsPlanning, "Poppler checked bitmap object allocated before live checks.\n");
+        ++bitmapObjects;
+    }
+#endif
     if (drawArmed && !insideBitmap && size == sizeof(SplashBitmap)) {
         require(!injected, "Poppler continued after a bitmap fault.\n");
         const BitmapSite site = rgbBitmaps == 0 ? BitmapSite::Initial : (initialMask ? BitmapSite::Resize : BitmapSite::Mask);

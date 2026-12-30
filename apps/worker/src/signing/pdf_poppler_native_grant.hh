@@ -58,7 +58,11 @@ void takeGrantContext(DrawContext &context)
     }
 }
 
+#ifdef POPPLER_CHECKED_DRAW
+bool liveGrant(std::span<const unsigned char, 8> deadline, Bits clockAdvance = 0)
+#else
 bool liveGrant(std::span<const unsigned char, 8> deadline)
+#endif
 {
     Bits expires = 0;
     for (const unsigned char byte : deadline) {
@@ -69,7 +73,11 @@ bool liveGrant(std::span<const unsigned char, 8> deadline)
         return false;
     }
     const Bits millis = static_cast<Bits>(now.tv_sec) * 1000 + now.tv_nsec / 1000000;
+#ifdef POPPLER_CHECKED_DRAW
+    return millis < expires && clockAdvance < expires - millis;
+#else
     return millis < expires;
+#endif
 }
 
 #ifdef POPPLER_CHECKED_DRAW

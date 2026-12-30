@@ -3,6 +3,8 @@
 
 constexpr char drawDenied[] = "Poppler checked draw denied.\n";
 constexpr char drawExpired[] = "Poppler checked draw expired.\n";
+constexpr char dispatchDenied[] = "Poppler checked dispatch denied with zero bitmap allocations.\n";
+constexpr char gfxDenied[] = "Poppler checked Gfx state denied with zero bitmap allocations.\n";
 constexpr unsigned maxPageRgb = 3 * maxPagePixels;
 constexpr unsigned maxDocumentRgb = 3 * maxDocumentPixels;
 constexpr unsigned maxSetRgb = 3 * maxSetPixels;
@@ -14,14 +16,25 @@ void requireDraw(bool condition, const char *diagnostic = drawDenied)
     }
 }
 
-void checkDrawDeadline(const DrawContext &context)
+struct DrawDeadline {
+    const DrawContext &context;
+    Bits clockAdvance = 0;
+
+    void check() const
+    {
+        if (abortPlan(nullptr)) {
+            _Exit(cancelledStatus);
+        }
+        if (!liveGrant(std::span(context).subspan<deadlineOffset, 8>(), clockAdvance)) {
+            result(drawExpired, 32);
+        }
+    }
+};
+
+void requireUnallocated()
 {
-    if (abortPlan(nullptr)) {
-        _Exit(cancelledStatus);
-    }
-    if (!liveGrant(std::span(context).subspan<deadlineOffset, 8>())) {
-        result(drawExpired, 32);
-    }
+    requireDraw(factsPlanning && !drawArmed && !liveBitmaps && !bitmapObjects
+                && rgbBitmaps == 0 && !initialMask && bitmapClears == 0);
 }
 
 bool checkedRole(std::string_view role)
@@ -29,7 +42,7 @@ bool checkedRole(std::string_view role)
     constexpr std::array roles{
         "checked-draw"sv, "checked-matrix"sv, "checked-clip-missing"sv, "checked-clip-wrong"sv,
         "checked-late"sv, "checked-source"sv, "checked-cancel"sv, "checked-final-cancel"sv,
-        "checked-deadline"sv, "checked-extra"sv,
+        "checked-deadline"sv, "checked-extra"sv, "checked-dispatch"sv, "checked-gfx"sv,
     };
     return std::ranges::find(roles, role) != roles.end();
 }
@@ -62,27 +75,27 @@ double fixtureOperand(double nominal)
     return std::copysign(value, nominal);
 }
 
-class CheckedDraw final : public SplashOutputDev {
+class CheckedDraw final : public OutputDev {
 public:
-    CheckedDraw(const ObservePage &plan, const DrawContext &context, SplashColorPtr paper, std::string_view fault)
-        : SplashOutputDev(splashModeRGB8, 4, false, paper, true), plan(plan), context(context), fault(fault),
+    CheckedDraw(const ObservePage &plan, const DrawDeadline &deadline, PDFDoc &doc, std::string_view fault)
+        : plan(plan), deadline(deadline), doc(doc), fault(fault),
           cropDevice(transformedBounds(plan.cropBox, plan.matrix)),
           baseClip{0, 0, plan.width - 0.001, plan.height - 0.001},
           activeCrop{0, 0, std::min(cropDevice[2], baseClip[2]), std::min(cropDevice[3], baseClip[3])}
     {
-        setEnableFreeType(false);
-        setFontAntialias(false);
-        setVectorAntialias(false);
         requireDraw(cropDevice[0] == 0 && cropDevice[1] == 0 && cropDevice[2] > 0 && cropDevice[3] > 0
                     && std::ceil(cropDevice[2]) == plan.width && std::ceil(cropDevice[3]) == plan.height);
     }
 
-    bool upsideDown() override { return true; }
+    bool upsideDown() override { return fault != "checked-gfx"; }
+    bool useDrawChar() override { return true; }
+    bool interpretType3Chars() override { return true; }
 
     void run(Page &page)
     {
-        checkDrawDeadline(context);
-        page.displaySlice(this, dpi, dpi, 0, false, plan.cropRequested, plan.slice[0], plan.slice[1],
+        deadline.check();
+        const int sliceX = plan.slice[0] + (fault == "checked-dispatch" ? 1 : 0);
+        page.displaySlice(this, dpi, dpi, 0, false, plan.cropRequested, sliceX, plan.slice[1],
                           plan.slice[2], plan.slice[3], false, abortPlan, nullptr, skipAnnot, nullptr);
         const bool blank = plan.width == 1;
         requireDraw(ended && images == (blank ? 0 : 8) && culled == (blank ? 0 : 4),
@@ -94,32 +107,45 @@ public:
                         int x, int y, int width, int height, bool printing, bool (*abort)(void *),
                         void *abortData, bool (*annotation)(Annot *, void *), void *annotationData) override
     {
-        checkDrawDeadline(context);
-        requireDraw(!dispatched && h == dpi && v == dpi && addedRotation == 0 && !media && !printing
+        deadline.check();
+        requireUnallocated();
+        requireDraw(!dispatched && page && h == dpi && v == dpi && addedRotation == 0 && !media && !printing
                     && abort == abortPlan && !abortData && annotation == skipAnnot && !annotationData
                     && crop == plan.cropRequested && std::array{x, y, width, height} == plan.slice
                     && page->getNum() == plan.ordinal && page->getRef() == plan.reference
                     && page->getRotate() == plan.rotation && equalBits(box(page->getMediaBox()), plan.mediaBox)
-                    && equalBits(box(page->getCropBox()), plan.cropBox));
+                    && equalBits(box(page->getCropBox()), plan.cropBox), dispatchDenied);
         dispatched = true;
         return true;
     }
 
     void startPage(int ordinal, GfxState *state, XRef *xref) override
     {
-        checkDrawDeadline(context);
-        requireDraw(dispatched && !started && ordinal == plan.ordinal && state
+        deadline.check();
+        requireUnallocated();
+        requireDraw(dispatched && !splash && ordinal == plan.ordinal && state
                     && state->getHDPI() == dpi && state->getVDPI() == dpi && state->getRotate() == plan.rotation
                     && equalBits(Box{state->getX1(), state->getY1(), state->getX2(), state->getY2()}, plan.window)
                     && equalBits(std::array{state->getPageWidth(), state->getPageHeight()}, plan.extent)
                     && plan.extent[0] == plan.width && plan.extent[1] == plan.height
-                    && equalBits(matrixOf(state->getCTM()), plan.matrix));
-        SplashOutputDev::startPage(ordinal, state, xref);
-        started = true;
+                    && equalBits(matrixOf(state->getCTM()), plan.matrix), gfxDenied);
+
+        // The actual dispatch supplied this Gfx state. Only now may even
+        // Splash's startup bitmap and mask be constructed.
+        pageGeometry = plan.geometry();
+        factsPlanning = false;
+        drawArmed = true;
+        SplashColor paper{255, 255, 255};
+        splash.emplace(splashModeRGB8, 4, false, paper, true);
+        splash->setEnableFreeType(false);
+        splash->setFontAntialias(false);
+        splash->setVectorAntialias(false);
+        splash->startDoc(&doc);
+        splash->startPage(ordinal, state, xref);
         if (fault == "checked-matrix") {
             Matrix incorrect = plan.matrix;
             incorrect[4] += 1;
-            getSplash()->setMatrix(incorrect.data());
+            splash->getSplash()->setMatrix(incorrect.data());
         }
         checkMatrix(plan.matrix);
         checkSurface();
@@ -127,10 +153,25 @@ public:
         checkClip(baseClip, "Poppler checked initial bitmap clip disagreed.\n");
     }
 
+    void setDefaultCTM(const double *ctm) override
+    {
+        OutputDev::setDefaultCTM(ctm);
+        splash->setDefaultCTM(ctm);
+    }
+
+    void updateAll(GfxState *state) override { splash->updateAll(state); }
+    void saveState(GfxState *state) override { splash->saveState(state); }
+    void restoreState(GfxState *state) override { splash->restoreState(state); }
+
+    void updateCTM(GfxState *state, double a, double b, double c, double d, double e, double f) override
+    {
+        splash->updateCTM(state, a, b, c, d, e, f);
+    }
+
     void clip(GfxState *state) override
     {
-        checkDrawDeadline(context);
-        requireDraw(started && !clipped && !ended && plan.clipped);
+        deadline.check();
+        requireDraw(splash && !clipped && !ended && plan.clipped);
         checkMatrix(plan.matrix);
         const auto *path = state->getPath();
         requireDraw(path->getNumSubpaths() == 1);
@@ -142,9 +183,9 @@ public:
                                   std::array{plan.clipBox[xs[i]], plan.clipBox[ys[i]]}));
         }
         if (fault == "checked-clip-wrong") {
-            getSplash()->clipToRect(0, 0, plan.width - 1, plan.height);
+            splash->getSplash()->clipToRect(0, 0, plan.width - 1, plan.height);
         } else if (fault != "checked-clip-missing") {
-            SplashOutputDev::clip(state);
+            splash->clip(state);
         }
         checkClip(activeCrop);
         clipped = true;
@@ -153,8 +194,8 @@ public:
     void drawImage(GfxState *state, Object *ref, Stream *stream, int width, int height,
                    GfxImageColorMap *colors, bool interpolate, const int *mask, bool inlineImage) override
     {
-        checkDrawDeadline(context);
-        requireDraw(started && !ended && clipped == plan.clipped && plan.width > 1 && images < 8
+        deadline.check();
+        requireDraw(splash && !ended && clipped == plan.clipped && plan.width > 1 && images < 8
                     && ref && ref->isRef() && width == 1 && height == 1 && colors
                     && colors->getBits() == 8 && colors->getColorSpace()->getMode() == csDeviceRGB
                     && colors->getNumPixelComps() == 3 && !interpolate && !mask && !inlineImage);
@@ -201,7 +242,7 @@ public:
         }
         ++images;
         checkClip(activeCrop);
-        checkDrawDeadline(context);
+        deadline.check();
     }
 
     void drawVisibleImage(GfxState *state, Object *ref, Stream *stream, int width, int height,
@@ -216,16 +257,16 @@ public:
         const bool sideways = plan.rotation == 90 || plan.rotation == 270;
         imageGeometry = sideways ? std::array{imageHeight, imageWidth} : std::array{imageWidth, imageHeight};
         requireDraw(imageGeometry[0] >= 1 && imageGeometry[0] <= 25 && imageGeometry[1] >= 1 && imageGeometry[1] <= 25);
-        SplashOutputDev::drawImage(state, ref, stream, width, height, colors, interpolate, mask, inlineImage);
+        splash->drawImage(state, ref, stream, width, height, colors, interpolate, mask, inlineImage);
         imageGeometry = {};
         requireDraw(!imageBitmap);
     }
 
     void endPage() override
     {
-        requireDraw(started && !ended && clipped == plan.clipped);
+        requireDraw(splash && !ended && clipped == plan.clipped);
         checkBase();
-        SplashOutputDev::endPage();
+        splash->endPage();
         ended = true;
         checkBase();
     }
@@ -246,7 +287,7 @@ public:
         const auto size = std::snprintf(header.data(), header.size(), "P6\n%d %d\n255\n", plan.width, plan.height);
         requireDraw(size > 0 && std::size_t(size) < header.size());
         writeExact(header.data(), size);
-        const auto *bitmap = getBitmap();
+        const auto *bitmap = splash->getBitmap();
         for (int row = 0; row < plan.height; ++row) {
             checkBase();
             writeExact(bitmap->getDataPtr() + row * bitmap->getRowSize(), 3 * plan.width);
@@ -264,29 +305,29 @@ private:
 
     void writeExact(const void *data, int size)
     {
-        checkDrawDeadline(context);
+        deadline.check();
         requireDraw(write(STDOUT_FILENO, data, size) == size);
     }
 
     void checkSurface()
     {
-        const auto *bitmap = getBitmap();
+        const auto *bitmap = splash->getBitmap();
         requireDraw(bitmap && bitmap->getDataPtr() && bitmap->getAlphaPtr() && bitmap->getSeparationList()
                     && bitmap->getSeparationList()->empty() && bitmap->getWidth() == plan.width
                     && bitmap->getHeight() == plan.height && bitmap->getMode() == splashModeRGB8
                     && bitmap->getRowPad() == 4 && bitmap->getRowSize() == (3 * plan.width + 3) / 4 * 4
-                    && !getFontAntialias() && !getVectorAntialias() && !getSplash()->getVectorAntialias(),
+                    && !splash->getFontAntialias() && !splash->getVectorAntialias() && !splash->getSplash()->getVectorAntialias(),
                     "Poppler checked surface disagreed.\n");
     }
 
     void checkMatrix(const Matrix &expected)
     {
-        requireDraw(equalBits(matrixOf(getSplash()->getMatrix()), expected), "Poppler checked matrix disagreed.\n");
+        requireDraw(equalBits(matrixOf(splash->getSplash()->getMatrix()), expected), "Poppler checked matrix disagreed.\n");
     }
 
     void checkClip(const Box &expected, const char *diagnostic = "Poppler checked active clip disagreed.\n")
     {
-        auto *clip = getSplash()->getClip();
+        auto *clip = splash->getSplash()->getClip();
         requireDraw(clip && clip->getNumPaths() == 0
                     && equalBits(Box{clip->getXMin(), clip->getYMin(), clip->getXMax(), clip->getYMax()}, expected),
                     diagnostic);
@@ -294,18 +335,20 @@ private:
 
     void checkBase()
     {
-        checkDrawDeadline(context);
+        deadline.check();
         checkSurface();
         checkMatrix(plan.matrix);
         checkClip(activeCrop);
     }
 
     const ObservePage &plan;
-    const DrawContext &context;
+    const DrawDeadline &deadline;
+    PDFDoc &doc;
     const std::string_view fault;
     const Box cropDevice, baseClip, activeCrop;
     int images = 0, culled = 0;
-    bool dispatched = false, started = false, ended = false, clipped = false;
+    bool dispatched = false, ended = false, clipped = false;
+    std::optional<SplashOutputDev> splash;
 };
 
 [[noreturn]] void drawCheckedSet(std::string_view role, const DrawContext &context,
@@ -315,8 +358,9 @@ private:
     std::size_t offset = setBytes;
     unsigned setPixels = maxSetPixels, setRgb = maxSetRgb;
     unsigned finished = 0;
+    DrawDeadline deadline{context};
     for (std::size_t slot = 0; slot < sources.size(); ++slot) {
-        checkDrawDeadline(context);
+        deadline.check();
         const auto &source = retained[slot];
         auto activeSource = role == "checked-source" && slot == 1 ? "/facts-changed-source" : sources[slot];
         std::string dispatchBytes(source.size(), '\0');
@@ -331,7 +375,7 @@ private:
         requireDraw(doc.isOk() && unsigned(doc.getNumPages()) == pageCount);
         unsigned documentPixels = maxDocumentPixels, documentRgb = maxDocumentRgb;
         for (unsigned ordinal = 1; ordinal <= pageCount; ++ordinal) {
-            checkDrawDeadline(context);
+            deadline.check();
             requireDraw(offset + pageBytes <= approved.size());
             auto *page = doc.getPage(ordinal);
             requireDraw(page != nullptr && liveBitmaps == 0);
@@ -340,6 +384,7 @@ private:
             ObservePage replay;
             Frame replayFrame;
             rgbBitmaps = 0;
+            bitmapObjects = 0;
             initialMask = false;
             bitmapClears = 0;
             factsPlanning = true;
@@ -355,14 +400,8 @@ private:
 
             const auto fault = role == "checked-late" && finished == 1 ? "checked-matrix"sv
                 : finished == 0 && role != "checked-late" ? role : ""sv;
-            checkDrawDeadline(context);
-            factsPlanning = false;
-            drawArmed = true;
-            pageGeometry = replay.geometry();
             {
-                SplashColor paper{255, 255, 255};
-                CheckedDraw output(replay, context, paper, fault);
-                output.startDoc(&doc);
+                CheckedDraw output(replay, deadline, doc, fault);
                 output.run(*page);
                 output.writeP6();
             }
@@ -374,14 +413,14 @@ private:
                 requireDraw(std::raise(SIGTERM) == 0);
             }
             if (finished == 1 && role == "checked-deadline") {
-                DrawContext expired = context;
-                std::ranges::fill(std::span(expired).subspan<deadlineOffset, 8>(), 0);
-                checkDrawDeadline(expired);
+                // Advance beyond the fixture grant's two-minute lifetime.
+                // The next normal checkpoint still sees the original grant.
+                deadline.clockAdvance = 120'000;
             }
         }
         requireDraw(!doc.getPage(pageCount + 1));
     }
-    checkDrawDeadline(context);
+    deadline.check();
     requireDraw(offset == approved.size() && liveBitmaps == 0 && !imageBitmap && !drawArmed);
     if (role == "checked-final-cancel") {
         requireDraw(std::raise(SIGTERM) == 0);
@@ -389,6 +428,6 @@ private:
     if (role == "checked-extra") {
         requireDraw(write(STDOUT_FILENO, "!", 1) == 1);
     }
-    checkDrawDeadline(context);
+    deadline.check();
     _Exit(0);
 }

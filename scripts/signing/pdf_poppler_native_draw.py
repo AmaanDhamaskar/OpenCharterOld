@@ -26,6 +26,8 @@ NATIVE_DENIED = b"Poppler checked draw denied.\n"
 NATIVE_EXPIRED = b"Poppler checked draw expired.\n"
 NATIVE_MATRIX = b"Poppler checked matrix disagreed.\n"
 NATIVE_CLIP = b"Poppler checked active clip disagreed.\n"
+NATIVE_DISPATCH = b"Poppler checked dispatch denied with zero bitmap allocations.\n"
+NATIVE_GFX = b"Poppler checked Gfx state denied with zero bitmap allocations.\n"
 # Independent sample locations in PDF-space color order: BL, BR, TL, TR.
 SAMPLES = (
     (90, 14, 16, ((2, 2), (2, 13), (11, 2), (11, 13))),
@@ -128,6 +130,7 @@ def capture(sandbox, work, context, grant, role, status):
                 b"Poppler bitmap clear count disagreed.",
                 b"Poppler checked bitmap concurrency disagreed.",
                 b"Poppler checked bitmap dispatch disagreed.",
+                b"Poppler checked bitmap object allocated before live checks.",
                 b"Poppler checked bitmap geometry disagreed.",
                 b"Poppler checked bitmap release disagreed.",
                 b"Poppler checked image allocation disagreed.",
@@ -141,6 +144,8 @@ def capture(sandbox, work, context, grant, role, status):
                 b"Poppler checked image storage disagreed.",
                 NATIVE_DENIED.rstrip(),
                 NATIVE_EXPIRED.rstrip(),
+                NATIVE_DISPATCH.rstrip(),
+                NATIVE_GFX.rstrip(),
             }
             for line in lines:
                 if line in fixed:
@@ -192,6 +197,8 @@ def qualify_checked_draw(work, node, profile, sandbox, job):
 
     exercise(job, "checked-draw")
     for role, status, prefix, diagnostic in (
+        ("checked-dispatch", 31, 0, NATIVE_DISPATCH),
+        ("checked-gfx", 31, 0, NATIVE_GFX),
         ("checked-matrix", 31, 0, NATIVE_MATRIX),
         ("checked-clip-missing", 31, 0, NATIVE_CLIP),
         ("checked-clip-wrong", 31, 0, NATIVE_CLIP),
@@ -206,4 +213,6 @@ def qualify_checked_draw(work, node, profile, sandbox, job):
         with admitted_grant(work, node, profile) as (_, attempt):
             exercise(attempt, role, status, prefix, diagnostic)
     print("Poppler checked all five provisional P6 pages, color samples, crop edges and buffer releases.")
-    print("Poppler rejected replay, wrong matrix or clip, changed source, extra bytes, late failure, cancellation and expiry.")
+    print("Poppler rejected changed dispatch and Gfx state with zero bitmap allocations.")
+    print("Poppler rejected replay, wrong matrix or clip, changed source, extra bytes, late failure and cancellation.")
+    print("Poppler discarded page one when a normal checkpoint rejected the original expired grant.")

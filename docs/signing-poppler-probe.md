@@ -358,8 +358,10 @@ continue to test the acceptance-only handoff.
 The synthetic probe consumes a fresh T217 grant after T186 approves the entire
 frame. It retains the exact two admitted sources and ordered plan. Before each
 page allocation it checks the dispatch source and repeats the real Poppler plan
-for that page against the approved binary64 record. The live Splash device
-checks the actual dispatch and Gfx state, allocation result, RGB8 stride,
+for that page against the approved binary64 record. The output device checks
+the actual draw dispatch and live Gfx state before constructing Splash, including
+its startup bitmap and mask. Changed dispatch and Gfx controls require zero
+bitmap allocations. The probe checks the allocation result, RGB8 stride,
 matrix and active rectangular crop through the last pixel. Splash initializes
 its clip at width and height minus 0.001 device units. The probe checks the
 exact intersection of those native bounds with the approved crop after the
@@ -389,7 +391,10 @@ page at a time with the same T76 reader used by the standard renderer.
 Color samples independently identify each PDF-space corner at all rotations.
 Wrong or absent crop, wrong matrix, a changed second source, cancellation,
 expiry, extra output and a fault after the first page cause a terminal
-denial. Successful qualification returns fixed control diagnostics only.
+denial. The expiry control advances the monotonic clock after page one.
+The next normal checkpoint rejects the original grant and the coordinator
+discards the provisional page without decoding it. Successful qualification
+returns fixed control diagnostics only.
 The sandbox, grant and provisional captures are disposable.
 
 The synthetic checked draw and shared raster checker use AGPL-3.0-or-later
@@ -404,13 +409,14 @@ checks.
 
 ## Limits of qualification
 
-The checked allocation lane covers the synthetic page and its startup mask.
-The stock probe controls use ELF and malloc observations tied to the packaged
-or rebuilt ABI. The modified lane makes the bitmap decision directly from
+The original T210 checked allocation lane covers the synthetic page and its
+startup mask. The stock probe controls use ELF and malloc observations tied
+to the packaged or rebuilt ABI. T210 makes the bitmap decision directly from
 the allocation result before use, even when the planned dimensions are
-already 1 × 1. Other Splash bitmap uses remain outside this profile, including
-glyph caches, images, patterns, transparency, transfer and extraction,
-the secondary Splash constructor and antialiasing during page draw. This
+already 1 × 1. T211 adds the exact unmasked RGB8 fixture images described
+above. Glyph caches, other images, patterns, transparency, transfer and
+extraction, the secondary Splash constructor and antialiasing during page
+draw remain outside qualification. This
 qualification covers the bitmap surfaces, pixel and alpha storage and separation metadata.
 Parser, font and other internal allocations need their own bounds
 and failure qualification.
