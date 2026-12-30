@@ -48,6 +48,18 @@ type Scope = Fixture["scope"] & {
 };
 type Checkpoint = { count: number; head: string };
 type Receipt = { operationId: string; verifiers: Held["verifiers"] };
+type Disclosed = {
+  locked: Locked;
+  access: {
+    scope: Fixture["scope"];
+    checkedAt: string;
+    expiresAt: string;
+  };
+  receipt: Receipt;
+  review: Scope;
+  journal: Checkpoint & { companyId: string; envelopeId: string };
+  selection: unknown;
+};
 
 type Options = {
   container: string;
