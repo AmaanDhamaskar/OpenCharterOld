@@ -145,6 +145,80 @@ $denial_families$;
 rollback;
 
 begin;
+do $denial_rotation_requires_receipt$
+declare
+  f record;
+  prepared jsonb;
+  preparation opencharter_private.signing_code_verification_preparations;
+  candidate jsonb;
+  prior_retirement timestamptz;
+  before_rotation jsonb;
+  rotation_sql text;
+begin
+  select * into strict f from pg_temp.code_verify_fixture where name = 'prepare-signing';
+  prepared := pg_temp.verification_prepare(f.args, f.hint, f.claim);
+  select p.* into strict preparation
+  from opencharter_private.signing_code_verification_preparations as p
+  where (p.company_id, p.continuation_id) =
+    ((f.args->>'company')::uuid, (prepared->>'continuationId')::uuid);
+  candidate := pg_temp.signing_denial_result(prepared, 't212-receipt-guard')->'rotation';
+  select c.retired_at into strict prior_retirement
+  from opencharter_private.signing_code_entry_current as c
+  where (c.company_id, c.flow_id, c.generation) =
+    (preparation.company_id, preparation.flow_id, preparation.generation)
+    and c.retired_at is not null and c.pending is null;
+
+  -- Stage the exact challenge and meter effects once. Both updates below
+  -- run on the same preparation and candidate, with only the receipt added.
+  update opencharter_private.signing_guest_challenges as h
+  set failed_attempts = h.failed_attempts + 1
+  where (h.company_id, h.id, h.failed_attempts) =
+    (preparation.company_id, preparation.challenge_id, preparation.challenge_failures);
+  perform pg_temp.assert_signing_claim(found, 'stage the exact challenge increment');
+  perform pg_temp.assert_signing_claim(opencharter_private.meter_signing_guest_limit(
+    preparation.company_id, preparation.envelope_id, preparation.review_revision_id,
+    preparation.assignment_id, 'record_failure', preparation.operation_id) = 'allowed',
+    'stage the exact failure charge without the denial receipt');
+
+  rotation_sql := format($rotation$
+    update opencharter_private.signing_code_entry_current as c set
+      generation = c.generation + 1,
+      last_continue_sequence = greatest(c.last_continue_sequence, c.generation - 1),
+      issued_at_ms = %L, retry_expires_at_ms = %L,
+      verify_verifier = %L, resend_verifier = %L, continue_verifier = %L, logout_verifier = %L,
+      change_transaction_id = %L
+    where (c.company_id, c.flow_id, c.generation) = (%L, %L, %L)
+  $rotation$, candidate #>> '{context,issuedAt}', candidate #>> '{context,expiresAt}',
+    candidate->>'verify', candidate->>'resend', candidate->>'continue', candidate->>'logout',
+    preparation.transaction_id, preparation.company_id, preparation.flow_id, preparation.generation);
+
+  before_rotation := pg_temp.signing_denial_snapshot(f.args);
+  perform pg_temp.deny_signing_claim(rotation_sql, '23514',
+    'retired slot advance requires the matching denial receipt', 'Invalid signing code entry transition');
+  perform pg_temp.assert_signing_claim(pg_temp.signing_denial_snapshot(f.args) = before_rotation,
+    'rejected advance preserves the retired slot and staged failure effects');
+
+  insert into opencharter_private.signing_guest_code_receipts (
+    company_id, envelope_id, review_revision_id, assignment_id, purpose, attempt_id, challenge_id,
+    command, operation_id, guest_login, outcome
+  ) values (
+    preparation.company_id, preparation.envelope_id, preparation.review_revision_id, preparation.assignment_id,
+    preparation.purpose, null, preparation.challenge_id, 'verify_code', preparation.operation_id,
+    session_user, 'metered_denial'
+  );
+  execute rotation_sql;
+  perform pg_temp.assert_signing_claim(pg_temp.code_entry_read(f.args) =
+    f.hint || jsonb_build_object('current', candidate) and exists (
+      select 1 from opencharter_private.signing_code_entry_current as c
+      where (c.company_id, c.flow_id, c.generation) =
+        (preparation.company_id, preparation.flow_id, preparation.generation + 1)
+        and c.retired_at = prior_retirement and c.pending is null
+    ), 'the matching receipt permits the same advance with source retirement intact');
+end;
+$denial_rotation_requires_receipt$;
+rollback;
+
+begin;
 do $denial_budgets$
 declare
   f record;
