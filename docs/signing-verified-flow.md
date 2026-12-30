@@ -72,6 +72,58 @@ resolves the historical outcome. The caller discards the transient tab
 proofs and session bearer on uncertain commit even when recovery later
 finds a session. There is no replacement cookie or proof reply.
 
+## Verified flow storage
+
+[Migration 05680](../supabase/migrations/20261201005680_signing_verified_guest_flows.sql)
+keeps one immutable binding per company and flow. Its exact T195 admission
+supplies the original operation, authenticated login, challenge, source
+generation and slot expiry. Follow the original T162 flow and its T161 work
+to reconstruct the anchor and invitation. Use the saved source issue time
+with the original T162 bundle deadline for the T189 source, including after
+a T184 rotation or retirement. Read the challenge times from the exact T35
+row and the session verifier and timestamps from T36. The binding retains
+the finish transaction ID, original authority ceiling, verified generation,
+verification time and three distinct T189 verifiers. Session expiration
+and revocation preserve the binding and its parent history.
+
+In the T198 equal branch, keep the T196 preparation and its locks open.
+Recheck authority, both budgets, the completed comparison and the finish
+deadline. Consume the exact challenge, insert its T36 session, complete
+the required evidence and retire pending authority. The committed T195
+admission already fences the original pending generation and retained
+continuation. Keep the original T184 source available as history. Insert
+the plain T112 `session_created` receipt, then insert the T197 binding
+with that operation, session and exact authenticated login. This order lets
+the T112 guard see the new session and the T197 guard see the receipt.
+The T197 guard rechecks the live parent chain and the exact T196 preparation
+on the same backend and full top-level transaction. The preparation's
+independent authority ceiling and the live review deadline cap the session.
+The earlier verification deadlines govern both verification and issuance.
+Round the precise T36 database issuance time **up** to the first whole
+epoch millisecond, then check that it precedes those exclusive deadlines.
+Keep the session expiry within fifteen minutes of trusted verification time.
+
+Only after the binding succeeds may T198 close the preparation and force
+the deferred checks. Roll back the entire finish on any failure. Use the
+fixed T87 write boundary for native insert and constraint diagnostics as
+well as protected failures. The storage guard reports fixed contention
+and unavailable diagnostics. Until T198 supplies the finish, the existing
+T196 guard still prevents an incomplete commit.
+
+For the original response, load the exact receipt and binding on the
+qualified primary after T113 confirms commit. Match the company, flow,
+operation, login, transaction, scope, source and session to the original
+exchange. Independently read the T36 state and validate the T189 holder as
+specified below. For subsequent commands, resolve the historical binding
+by company and flow, then recheck live keys, session, authority and request
+scope under the ordered locks. The live session has its own exclusive
+lifetime, even when the original verification slot has elapsed. An
+expired or revoked session remains available as historical evidence.
+
+The new table uses forced RLS, explicit role revokes and append-only
+history guards. This migration adds no runtime grants, settings or
+dependencies. The repository's AGPL-3.0-or-later licence applies.
+
 ## Project the original verification response
 
 The broker accepts the one private T166 `verify` handoff for the original
