@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #633 at d80307c. Hosted run 52857359743 passed. Independent review assigned. Check T224 session scope and T230 command selection under fresh locks with T229 proofs and real isolated contention.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #633. The deadline test can miss equality. The committed signature guard lacks a consent denial case.
+
+- changes_requested — Fix 1 assigned at d80307c. Exercise the production time comparison deterministically and check consent denial for an already signed assignment with real committed history.
