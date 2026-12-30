@@ -393,8 +393,7 @@ describe("complete standard signing drawing", () => {
   ])(
     "requires affirmative writer preflight when the decision is $decision",
     async ({ approve }) => {
-      const { input, clearance, cancellation } =
-        await standardDrawingFixture();
+      const { input, clearance, cancellation } = await standardDrawingFixture();
       try {
         const job = createStandardSigningMarkDrawingJob(input);
         assert(job.success);
