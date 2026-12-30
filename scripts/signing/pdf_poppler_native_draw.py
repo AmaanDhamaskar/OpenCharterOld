@@ -20,10 +20,13 @@ from pdf_poppler_native_raster import check_fractional_edges, read_rgb
 
 
 WHITE = b"\xff\xff\xff"
+BLACK = b"\0\0\0"
 COLORS = (b"\xff\0\0", b"\0\xff\0", b"\0\0\xff", b"\xff\0\xff")
 FAILED = "Poppler checked raster or provisional cleanup disagreed."
 NATIVE_DENIED = b"Poppler checked draw denied.\n"
 NATIVE_EXPIRED = b"Poppler checked draw expired.\n"
+NATIVE_MATRIX = b"Poppler checked matrix disagreed.\n"
+NATIVE_CLIP = b"Poppler checked active clip disagreed.\n"
 # Independent sample locations in PDF-space color order: BL, BR, TL, TR.
 SAMPLES = (
     (90, 14, 16, ((2, 2), (2, 13), (11, 2), (11, 13))),
@@ -92,7 +95,15 @@ def checked_pixels(channel, work, pages):
                 for (x, y), color in zip(page.corners, COLORS, strict=True):
                     offset = 3 * (y * page.pixel_width + x)
                     demand(pixels[offset:offset + 3] == color)
-                demand(all(pixels[index:index + 3] in (*COLORS, WHITE) for index in range(0, len(pixels), 3)))
+                # Poppler's inclusive image scan can touch the leading
+                # boundary from outside the geometric crop. Interior pixels
+                # and trailing fractional padding must have no black marks.
+                for index in range(0, len(pixels), 3):
+                    sample = pixels[index:index + 3]
+                    y, x = divmod(index // 3, page.pixel_width)
+                    demand(sample in (*COLORS, WHITE) or (sample == BLACK and (x == 0 or y == 0)))
+                middle = 3 * ((page.pixel_height // 2) * page.pixel_width + page.pixel_width // 2)
+                demand(pixels[middle:middle + 3] == WHITE)
             else:
                 demand(pixels == WHITE)
             del pixels
@@ -123,6 +134,11 @@ def capture(sandbox, work, context, grant, role, status):
                 b"Poppler checked bitmap release disagreed.",
                 b"Poppler checked image allocation disagreed.",
                 b"Poppler checked image bytes disagreed.",
+                b"Poppler checked image matrix disagreed.",
+                b"Poppler checked image count disagreed.",
+                b"Poppler checked surface disagreed.",
+                NATIVE_MATRIX.rstrip(),
+                NATIVE_CLIP.rstrip(),
                 b"Poppler checked image storage disagreed.",
                 NATIVE_DENIED.rstrip(),
                 NATIVE_EXPIRED.rstrip(),
@@ -177,10 +193,10 @@ def qualify_checked_draw(work, node, profile, sandbox, job):
 
     exercise(job, "checked-draw")
     for role, status, prefix, diagnostic in (
-        ("checked-matrix", 31, 0, NATIVE_DENIED),
-        ("checked-clip-missing", 31, 0, NATIVE_DENIED),
-        ("checked-clip-wrong", 31, 0, NATIVE_DENIED),
-        ("checked-late", 31, first_size, NATIVE_DENIED),
+        ("checked-matrix", 31, 0, NATIVE_MATRIX),
+        ("checked-clip-missing", 31, 0, NATIVE_CLIP),
+        ("checked-clip-wrong", 31, 0, NATIVE_CLIP),
+        ("checked-late", 31, first_size, NATIVE_MATRIX),
         ("checked-source", 31, document_size, NATIVE_DENIED),
         ("checked-cancel", 26, first_size, b""),
         ("checked-final-cancel", 26, all_size, b""),

@@ -40,6 +40,9 @@
 #include <poppler/Stream.h>
 #include <poppler/splash/Splash.h>
 #include <poppler/splash/SplashBitmap.h>
+#ifdef POPPLER_CHECKED_DRAW
+#include <poppler/splash/SplashErrorCodes.h>
+#endif
 
 namespace {
 using namespace std::literals;

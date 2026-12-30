@@ -7,10 +7,10 @@ constexpr unsigned maxPageRgb = 3 * maxPagePixels;
 constexpr unsigned maxDocumentRgb = 3 * maxDocumentPixels;
 constexpr unsigned maxSetRgb = 3 * maxSetPixels;
 
-void requireDraw(bool condition)
+void requireDraw(bool condition, const char *diagnostic = drawDenied)
 {
     if (!condition) {
-        result(drawDenied, 31);
+        result(diagnostic, 31);
     }
 }
 
@@ -66,7 +66,7 @@ public:
         checkDrawDeadline(context);
         page.displaySlice(this, dpi, dpi, 0, false, plan.cropRequested, plan.slice[0], plan.slice[1],
                           plan.slice[2], plan.slice[3], false, abortPlan, nullptr, skipAnnot, nullptr);
-        requireDraw(ended && images == (plan.width == 1 ? 0 : 8));
+        requireDraw(ended && images == (plan.width == 1 ? 0 : 8), "Poppler checked image count disagreed.\n");
         checkBase();
     }
 
@@ -162,7 +162,7 @@ public:
         const Matrix expected{m[0] * w, m[1] * w, m[2] * h, m[3] * h,
                               m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]};
         // Gfx's multiply may normalize signed zero in the image CTM.
-        requireDraw(actual == expected);
+        requireDraw(actual == expected, "Poppler checked image matrix disagreed.\n");
         checkMatrix(actual);
         const auto imageBox = transformedBounds(Box{0, 0, 1, 1}, actual);
         const int imageWidth = int(std::floor(imageBox[2]) - std::floor(imageBox[0])) + 1;
@@ -232,19 +232,21 @@ private:
                     && bitmap->getSeparationList()->empty() && bitmap->getWidth() == plan.width
                     && bitmap->getHeight() == plan.height && bitmap->getMode() == splashModeRGB8
                     && bitmap->getRowPad() == 4 && bitmap->getRowSize() == (3 * plan.width + 3) / 4 * 4
-                    && !getFontAntialias() && !getVectorAntialias() && !getSplash()->getVectorAntialias());
+                    && !getFontAntialias() && !getVectorAntialias() && !getSplash()->getVectorAntialias(),
+                    "Poppler checked surface disagreed.\n");
     }
 
     void checkMatrix(const Matrix &expected)
     {
-        requireDraw(equalBits(matrixOf(getSplash()->getMatrix()), expected));
+        requireDraw(equalBits(matrixOf(getSplash()->getMatrix()), expected), "Poppler checked matrix disagreed.\n");
     }
 
     void checkClip(const Box &expected)
     {
         auto *clip = getSplash()->getClip();
         requireDraw(clip && clip->getNumPaths() == 0
-                    && equalBits(Box{clip->getXMin(), clip->getYMin(), clip->getXMax(), clip->getYMax()}, expected));
+                    && equalBits(Box{clip->getXMin(), clip->getYMin(), clip->getXMax(), clip->getYMax()}, expected),
+                    "Poppler checked active clip disagreed.\n");
     }
 
     void checkBase()

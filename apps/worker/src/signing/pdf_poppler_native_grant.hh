@@ -11,10 +11,14 @@ constexpr std::size_t grantLimit = 4096;
 constexpr char grantDenied[] = "Poppler draw grant denied with zero bitmap allocations.\n";
 using DrawContext = std::array<unsigned char, contextSize>;
 
+#ifdef POPPLER_CHECKED_DRAW
+bool checkedRole(std::string_view role);
+#endif
+
 bool grantRole(std::string_view role)
 {
 #ifdef POPPLER_CHECKED_DRAW
-    if (role.starts_with("checked-")) {
+    if (checkedRole(role)) {
         return true;
     }
 #endif
