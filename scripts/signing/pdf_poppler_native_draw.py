@@ -114,7 +114,8 @@ def capture(sandbox, work, context, grant, role, status):
     try:
         with delivery_mounts(work, context, grant) as mounts:
             observed = sandbox.execute(
-                role, ["/probe", role], output, message, seconds=15, file_limit=NATIVE_OUTPUT_LIMIT,
+                f"{role}-replay" if status == 30 else role, ["/probe", role], output, message,
+                seconds=15, file_limit=NATIVE_OUTPUT_LIMIT,
                 options=("--env", "LD_LIBRARY_PATH=/runtime", *mounts), include_stderr=True,
             )
         if observed != status:
