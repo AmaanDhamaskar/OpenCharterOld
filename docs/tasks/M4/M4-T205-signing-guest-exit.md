@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T205-signing-guest-exit |
 | Base | milestone/M4 |
 | Depends on | T120, T154, T166, T168, T181, T189, T190, T191, T192 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #601 at e6e151e. Hosted run 52688531487 passed. Independent review assigned. Check double activation with a held logout and persisted history after exit.
 
 - in_review — APPROVE. Round 2 on PR #601. Round 2 approved. One logout on overlapping clicks and neutral landing on history return. Server revocation and confirmed cookie expiry remain separate.
+
+- done — PR #601 squash-merged at 74d0800. Round 2 approved. One logout on overlapping clicks and neutral landing on history return. Server revocation and confirmed cookie expiry remain separate.
