@@ -81,6 +81,7 @@ export function createStandardSigningCandidateJob(
     return failure("processing_unavailable");
   }
   const { signal, workSignal, retirementSignal, isRevoked, complete } = owner;
+  const source = Object.freeze({ sourceSignal: signal, approval });
   const normalized = readData(input, "normalized");
   const review = readData(input, "review");
   const binding = Object.freeze({ normalized, review, signal });
@@ -241,11 +242,7 @@ export function createStandardSigningCandidateJob(
         retire();
         retirementSignal.removeEventListener("abort", retire);
         if (!candidate || isPdfJobAborted(retirementSignal)) return undefined;
-        return Object.freeze({
-          artifact: candidate,
-          sourceSignal: signal,
-          approval,
-        });
+        return Object.freeze({ artifact: candidate, ...source });
       }
 
       const handoff = Object.freeze({

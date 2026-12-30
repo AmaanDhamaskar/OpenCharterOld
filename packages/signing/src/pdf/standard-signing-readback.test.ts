@@ -267,7 +267,9 @@ describe("private standard candidate readback", () => {
       if (which === "changed") {
         const entries = Object.freeze(
           second.draft.entries.map((entry) =>
-            Object.freeze({ ...entry, value: "C" }),
+            entry.kind === "signature"
+              ? Object.freeze({ ...entry, value: "C" })
+              : entry,
           ),
         );
         submissions = Object.freeze([
