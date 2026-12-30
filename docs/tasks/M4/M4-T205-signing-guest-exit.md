@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T205-signing-guest-exit |
 | Base | milestone/M4 |
 | Depends on | T120, T154, T166, T168, T181, T189, T190, T191, T192 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #601. Missing trusted overlapping pointer test during a held exit request.
 
 - changes_requested — Fix 1 assigned at bc6f2cf. Exercise two trusted clicks on Exit during a held reply and document the intercepted history fixtures for guest exit.
+
+- in_review — PR #601 at e6e151e. Hosted run 52688531487 passed. Independent review assigned. Check double activation with a held logout and persisted history after exit.
