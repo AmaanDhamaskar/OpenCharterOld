@@ -207,6 +207,7 @@ const startupRequest = startup(
 function startFlow(
   options: {
     compare?: Parameters<typeof createGuestCodeTransaction>[1];
+    purpose?: "sign" | "view";
     timeoutMs?: number;
     signal?: AbortSignal;
     evidence?: SyntheticGuestQualification;
@@ -219,7 +220,7 @@ function startFlow(
   const sessionValues = withStrictParams(strictParams);
   const now = Date.now();
   const expected = {
-    scope,
+    scope: { ...scope, purpose: options.purpose ?? scope.purpose },
     challengeId,
     keyVersion: 1,
     expiresAt: now + 8_000,
@@ -1170,7 +1171,7 @@ describe("private guest verification recovery", () => {
               },
             } as const)
           : ({ verdict: "unequal" } as const);
-      const original = startFlow({ compare: () => verdict });
+      const original = startFlow({ compare: () => verdict, purpose });
       await original.committing(verdict);
       original.wire.reply(command("COMMIT"));
       original.wire.destroy();
