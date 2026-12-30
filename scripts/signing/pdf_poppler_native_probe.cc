@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Synthetic, process-local instrumentation for the pinned Debian Poppler ABI.
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cerrno>
 #include <cfenv>
 #include <cmath>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstdint>
@@ -12,6 +14,7 @@
 #include <dlfcn.h>
 #include <limits>
 #include <link.h>
+#include <span>
 #include <string>
 #include <string_view>
 #include <sys/auxv.h>
@@ -55,6 +58,7 @@ size_t expectedBytes[2]{};
 bool insideBitmap = false;
 bool injected = false;
 bool rgbFailed = false;
+bool factsPlanning = false;
 
 [[noreturn]] void result(const char *message, int status)
 {
@@ -197,6 +201,8 @@ Box box(const PDFRectangle *r)
 {
     return {r->x1, r->y1, r->x2, r->y2};
 }
+
+#include "pdf_poppler_native_facts.hh"
 
 bool checkSlice(const Expected &e, Page *page, double h, double v, int rotate, bool media, int x, int y, int w, int height, bool printing)
 {
@@ -358,6 +364,7 @@ extern "C" void *malloc(size_t size) noexcept
 
 SplashBitmap::SplashBitmap(int w, int h, int pad, SplashColorMode color, bool alpha, bool topDown, const Separations *separations)
 {
+    require(!factsPlanning, "Poppler facts attempted bitmap allocation.\n");
     require(realBitmap && !insideBitmap && topDown && !separations, "Poppler bitmap constructor disagreed.\n");
     if (color == splashModeMono1) {
         // The original Splash constructor starts with vector antialiasing enabled.
@@ -397,7 +404,10 @@ int main(int argc, char **argv)
 {
     require(argc == 2, "Poppler qualification role rejected.\n");
     const std::string_view role(argv[1]);
-    if (role == "clip") {
+    if (role == "facts" || role == "facts-descriptor-deny" || role == "facts-source-deny"
+        || role == "facts-cancel" || role == "facts-publish-cancel" || role == "facts-written-cancel") {
+        factsPlanning = true;
+    } else if (role == "clip") {
         qualificationMode = Mode::Clip;
     } else if (role == "deny") {
         qualificationMode = Mode::Deny;
@@ -417,6 +427,10 @@ int main(int argc, char **argv)
     checkFloatingPoint();
     setErrorCallback([](ErrorCategory, Goffset, const char *) { result("Poppler reported a diagnostic.\n", 1); });
     globalParams = std::make_unique<GlobalParams>();
+
+    if (factsPlanning) {
+        facts::qualify(role);
+    }
 
     const std::string pdf = fixture();
     PDFDoc doc(new MemStream(pdf.data(), 0, pdf.size(), Object(objNull)), {}, {},

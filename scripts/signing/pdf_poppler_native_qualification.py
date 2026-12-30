@@ -1,6 +1,7 @@
 """Qualify the signed T74 Poppler build on fixed PDFs in the T138 sandbox."""
 
 import argparse
+from contextlib import ExitStack
 import hashlib
 import os
 from pathlib import Path
@@ -15,6 +16,11 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pdf_inspector_qualification import (
     MIB, QualificationFailure, check_host, interrupted, require_bounded_curl,
+)
+from pdf_poppler_native_facts import admitted_job, archive_file, check_facts, fixture_header, stage_facts
+from pdf_poppler_native_runtime import (
+    check_profile_mismatch, check_runtime_mismatch, read_regular, runtime_manifest,
+    stage_runtime, verified_profile,
 )
 from pdf_qpdf_native_sandbox import DOCKER, bind_readonly, client_command, client_environment, disposable_sandbox
 from pdf_renderer_inputs import DEBIAN, fetch
@@ -67,10 +73,11 @@ def require(condition, message):
         raise QualificationFailure(message)
 
 
-def build(work, architecture, *, from_source=False):
+def build(work, architecture, node, *, from_source=False):
     require_bounded_curl(work)
     context = work / "context"
     context.mkdir()
+    fixture_header(work, node, context / "pdf_poppler_native_fixture_bytes.hh")
     revision, count, digest = DEBIAN[architecture]
     fetch(
         "https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts/"
@@ -92,7 +99,8 @@ def build(work, architecture, *, from_source=False):
         system = source_system(system)
         stages = """
 FROM system AS build
-COPY --chmod=0444 pdf_poppler_native_probe.cc pdf_poppler_native_build.sh /qualification/
+COPY --chmod=0444 pdf_poppler_native_probe.cc pdf_poppler_native_facts.hh pdf_poppler_native_build.sh /qualification/
+COPY --chmod=0444 pdf_poppler_native_fixture_bytes.hh /qualification/
 COPY --chmod=0444 pdf_poppler_native_source.sh pdf_poppler_native_flags.py /qualification/
 RUN --network=none install -d -o 65532 -g 65532 /out
 USER 65532:65532
@@ -110,6 +118,7 @@ COPY --from=build --chown=0:0 /out/ /
         stages = """
 FROM system AS build
 COPY pdf_poppler_native_probe.cc /probe.cc
+COPY --chmod=0444 pdf_poppler_native_facts.hh pdf_poppler_native_fixture_bytes.hh /
 COPY pdf_poppler_native_build.sh /build.sh
 RUN --network=none /bin/bash /build.sh
 
@@ -119,6 +128,8 @@ COPY --from=build /out/ /
     (context / "Dockerfile").write_text(system + stages, encoding="ascii")
     for name in ("pdf_poppler_native_probe.cc", "pdf_poppler_native_build.sh"):
         shutil.copyfile(SOURCE / name, context / name)
+    shutil.copyfile(SOURCE.parents[1] / "apps/worker/src/signing/pdf_poppler_native_facts.hh",
+                    context / "pdf_poppler_native_facts.hh")
     exported = work / "exported"
     # Buildx writes exported libraries in the client. Its file limit must fit a
     # library as well as the private build transcript.
@@ -182,7 +193,7 @@ COPY --from=build /out/ /
             if audit:
                 detail += f" Compiler evidence rejected ({audit[1].decode('ascii')})."
             raise QualificationFailure(f"Pinned Poppler build failed ({phase}).{detail}")
-    expected = {"runtime", "closure", "probe", "identity"}
+    expected = {"runtime", "runtime-digests", "closure", "probe", "identity"}
     if from_source:
         expected.add("source-identity")
     require(set(p.name for p in exported.iterdir()) == expected, "Poppler build export was unexpected.")
@@ -214,9 +225,7 @@ def source_system(system):
 {cleanup}""")
 
 
-def source_identity(exported, architecture):
-    with (exported / "source-identity").open("rb") as report:
-        raw = report.read(2049)
+def source_identity(raw, exported, architecture):
     pin = re.escape(f"Poppler source {VERSION} {TARGET[architecture]}; GNU C++ 14.2.0.".encode("ascii"))
     fields = (
         b"source-library", b"source-pdftoppm", b"fp-commands", b"fp-objects",
@@ -241,9 +250,8 @@ def source_identity(exported, architecture):
     print("Poppler clean rebuild produced identical core library and pdftoppm bytes.")
 
 
-def identities(exported, architecture, *, from_source=False):
-    with (exported / "identity").open("rb") as report:
-        raw = report.read(2049)
+def identities(records, exported, architecture, *, from_source):
+    raw = records["identity"]
     target = TARGET[architecture]
     loader = "ld-linux-x86-64.so.2" if architecture == "x86_64" else "ld-linux-aarch64.so.1"
     version = re.escape(VERSION.encode("ascii"))
@@ -255,7 +263,7 @@ def identities(exported, architecture, *, from_source=False):
     )
     require(len(raw) <= 2048 and re.fullmatch(pattern, raw), "Poppler public build identity was invalid.")
     if from_source:
-        source_identity(exported, architecture)
+        source_identity(records["source-identity"], exported, architecture)
     lines = raw.decode("ascii").splitlines()
     if not from_source:
         print(lines[0])
@@ -265,12 +273,31 @@ def identities(exported, architecture, *, from_source=False):
     print(f"Native package and library inventory SHA-256 {lines[-1].split()[0]}.")
 
 
-def exercise(work, exported):
-    archive = work / "offline.tar"
-    with tarfile.open(archive, "w") as image:
-        for name in ("runtime", "closure", "probe"):
-            image.add(exported / name, arcname=name)
-    with disposable_sandbox(work, archive) as sandbox:
+def exercise(work, exported, architecture, node, *, from_source):
+    limits = {"probe": 128 * MIB, "identity": 2048, "closure": 16384, "runtime-digests": 16384}
+    if from_source:
+        limits["source-identity"] = 2048
+    records = {
+        name: read_regular(exported / name, limit, "Poppler build record was invalid.")
+        for name, limit in limits.items()
+    }
+    loader, files = runtime_manifest(records, architecture, from_source)
+    profile = verified_profile(records, architecture, from_source)
+    identities(records, exported, architecture, from_source=from_source)
+    check_profile_mismatch(records, architecture, from_source)
+    inventory = hashlib.sha256(records["runtime-digests"]).hexdigest()
+    print(f"Native runtime manifest SHA-256 {inventory}.")
+    check_runtime_mismatch(work, exported / "runtime", loader, files)
+    with ExitStack() as stack:
+        archive = work / "offline.tar"
+        with tarfile.open(archive, "w") as image:
+            stage_runtime(image, exported / "runtime", loader, files)
+            archive_file(image, "probe", records["probe"], 0o555)
+            archive_file(image, "closure", records["closure"])
+            fixtures, accept = stack.enter_context(admitted_job(work, node, profile))
+            stage_facts(image, profile, fixtures)
+        sandbox = stack.enter_context(disposable_sandbox(work, archive))
+        check_facts(sandbox, work, accept)
         for role, status, expected in CONTROLS:
             output = work / "probe.log"
             extra = []
@@ -305,6 +332,8 @@ def main():
     args = parser.parse_args()
     try:
         architecture, _ = check_host(args.expected_architecture)
+        node = Path(os.environ.get("PDF_POPPLER_FIXTURE_NODE", ""))
+        require(node.is_absolute() and node.is_file(), "Pinned Node binary is required for Poppler facts fixtures.")
         parent = args.work_parent.resolve(strict=True)
         require(not parent.is_relative_to(SOURCE.parents[1]), "Scratch space must be outside the repository.")
         for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
@@ -312,9 +341,8 @@ def main():
         os.umask(0o077)
         with tempfile.TemporaryDirectory(prefix="opencharter-poppler-", dir=parent) as directory:
             work = Path(directory)
-            exported = build(work, architecture, from_source=args.from_source)
-            identities(exported, architecture, from_source=args.from_source)
-            exercise(work, exported)
+            exported = build(work, architecture, node, from_source=args.from_source)
+            exercise(work, exported, architecture, node, from_source=args.from_source)
     except QualificationFailure as error:
         print(error, file=sys.stderr)
         return 1
