@@ -689,7 +689,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M4-T209](M4/M4-T209-signing-poppler-facts.md) | Encode the actual Poppler planning observations before drawing | changes_requested | `task/M4-T209-signing-poppler-facts` | 1 | Fix 1 assigned at e3d8f9e. Remove the added header archive without using a guessed ABI. Verify exact runtime bytes and exercise cancellation during publication. |
 | [M4-T210](M4/M4-T210-signing-poppler-allocation.md) | Require explicit allocation success in the private Splash build | todo | `task/M4-T210-signing-poppler-allocation` | 0 | Allow separate bounded jobs for the modified build to preserve the original source and packaged checks. |
 | [M4-T211](M4/M4-T211-signing-poppler-draw.md) | Bind the checked set to the actual Splash draw | todo | `task/M4-T211-signing-poppler-draw` | 0 | Allow separate bounded jobs for the modified build to preserve the original source and packaged checks. |
-| [M4-T212](M4/M4-T212-signing-verify-denial.md) | Apply one unequal comparison and rotate only eligible retry proofs | todo | `task/M4-T212-signing-verify-denial` | 0 | Separate retry rotation and its metering from the commit guard and session branch. |
+| [M4-T212](M4/M4-T212-signing-verify-denial.md) | Apply one unequal comparison and rotate only eligible retry proofs | in_progress | `task/M4-T212-signing-verify-denial` | 0 | Implement the T194 unequal outcome under the T196 locks. Retain the deferred guard until T198. |
 
 ## Local verification environment
 

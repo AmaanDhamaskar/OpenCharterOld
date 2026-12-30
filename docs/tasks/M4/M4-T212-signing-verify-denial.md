@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T212-signing-verify-denial |
 | Base | milestone/M4 |
 | Depends on | T35, T42, T87, T88, T112, T155, T184, T194, T195, T196, T197 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate retry rotation and its metering from the commit guard and session branch.
+
+- in_progress — Implement the T194 unequal outcome under the T196 locks. Retain the deferred guard until T198.
