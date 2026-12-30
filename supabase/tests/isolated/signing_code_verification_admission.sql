@@ -52,7 +52,8 @@ declare
   verifier text;
 begin
   for target in select * from (values ('signing', 'signing'), ('viewer', 'viewer'),
-    ('racing', 'viewer'), ('source-expiry', 'viewer')) as targets(name, family)
+    ('racing', 'viewer'), ('source-expiry', 'viewer'), ('prepare-signing', 'signing'),
+    ('prepare-viewer', 'viewer'), ('prepare-racing', 'viewer')) as targets(name, family)
     order by (name = 'source-expiry'), name
   loop
     select * into strict source from pg_temp.code_entry_fixture as f where f.name = target.family;
@@ -114,7 +115,7 @@ begin
   for f in select * from pg_temp.code_verify_fixture order by name loop
     slot := slot + 1;
     flow := pg_temp.redemption_start((f.closure).company_id,
-      case f.name when 'signing' then 'signer' else 'viewer' end,
+      case when f.name in ('signing', 'prepare-signing') then 'signer' else 'viewer' end,
       slot, floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
     a := pg_temp.stage_code_dispatch((f.closure).company_id, rpad('t195entry-' || f.name, 43, 'A'),
       flow, case f.name when 'source-expiry' then interval '6 seconds' else interval '29 seconds' end);
@@ -161,7 +162,7 @@ declare
   invalid constant text := 'Invalid signing code entry transition';
   rejected constant text := 'Invalid signing initial code entry';
 begin
-  for f in select * from pg_temp.code_verify_fixture where name <> 'racing' order by name loop
+  for f in select * from pg_temp.code_verify_fixture where name not in ('racing', 'prepare-racing') order by name loop
     a := f.args;
     operation := gen_random_uuid();
 
