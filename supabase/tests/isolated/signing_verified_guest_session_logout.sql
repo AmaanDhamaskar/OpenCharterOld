@@ -70,6 +70,7 @@ declare
   company uuid;
   flow uuid;
   admission opencharter_private.signing_code_verification_admissions;
+  pending_hint jsonb;
 begin
   select * into strict target from pg_temp.guest_logout_target(fixture);
   company := (target.args->>'company')::uuid;
@@ -79,6 +80,45 @@ begin
   where (a.company_id, a.operation_id) = (company, target.verify_operation) and a.invalidated;
   select w.* into strict work from opencharter_private.signing_initial_code_work as w
   where (w.company_id, w.operation_id) = (company, target.code_operation);
+
+  -- Rebuild the exact retired hint from committed history. The invalid
+  -- admission and consumed challenge must fence even this matching hint.
+  select jsonb_build_object(
+    'binding', jsonb_build_object(
+      'companyId', f.company_id, 'origin', f.origin, 'family', f.family, 'flowId', f.flow_id,
+      'keyGeneration', f.key_generation, 'bindingGeneration', f.binding_generation,
+      'startedAt', f.started_at_ms, 'expiresAt', f.expires_at_ms,
+      'cookieVerifier', f.cookie_verifier, 'tabVerifier', f.tab_verifier),
+    'current', jsonb_build_object(
+      'context', jsonb_build_object(
+        'stage', 'code', 'flowId', f.flow_id, 'generation', c.generation,
+        'issuedAt', g.source_issued_at_ms, 'expiresAt', coalesce(c.retry_expires_at_ms, f.bundle_expires_at_ms),
+        'challenge', jsonb_build_object(
+          'scope', jsonb_build_object(
+            'companyId', v.company_id, 'envelopeId', v.envelope_id, 'reviewRevisionId', v.review_revision_id,
+            'assignmentId', v.assignment_id, 'purpose', v.purpose, 'attemptId', v.attempt_id),
+          'invitationId', v.issuance_id, 'invitationVerifier', v.verifier,
+          'invitationExpiresAt', floor(extract(epoch from v.expires_at) * 1000)::bigint,
+          'challengeId', h.id, 'issuedAt', floor(extract(epoch from h.issued_at) * 1000)::bigint,
+          'expiresAt', floor(extract(epoch from h.expires_at) * 1000)::bigint)),
+      'verify', case c.generation when 2 then f.verify_verifier else c.verify_verifier end,
+      'resend', case c.generation when 2 then f.resend_verifier else c.resend_verifier end,
+      'continue', case c.generation when 2 then f.continue_verifier else c.continue_verifier end,
+      'logout', case c.generation when 2 then f.logout_verifier else c.logout_verifier end),
+    'retained', null,
+    'correlation', jsonb_build_object(
+      'operationId', work.operation_id, 'issuanceCommandId', work.issuance_command_id,
+      'credentialKeyVersion', v.key_version))
+  into strict pending_hint
+  from opencharter_private.signing_verified_guest_flows as g
+  join opencharter_private.signing_guest_code_flows as f using (company_id, flow_id, challenge_id)
+  join opencharter_private.signing_code_entry_current as c
+    on (c.company_id, c.flow_id) = (g.company_id, g.flow_id)
+  join opencharter_private.signing_guest_challenges as h
+    on (h.company_id, h.id) = (g.company_id, g.challenge_id)
+  join opencharter_private.signing_guest_invitations as v
+    on (v.company_id, v.issuance_id, v.verifier) = (work.company_id, work.issuance_id, h.invitation_verifier)
+  where (g.company_id, g.flow_id) = (company, flow) and c.retired_at is not null and c.pending is null;
 
   begin
     perform opencharter_private.read_initial_signing_code_entry(
@@ -91,11 +131,23 @@ begin
   end;
 
   begin
+    perform opencharter_private.lock_initial_signing_code_entry(
+      company, target.args->>'origin', (target.args->>'proofKeyGeneration')::bigint, flow,
+      (target.args->>'credentialKeyVersion')::bigint, (target.args->>'principal')::uuid,
+      target.args->>'purpose', 'continue', null, (target.args->>'authority')::bigint, pending_hint);
+    raise exception 'Retained continuation survived isolated guest logout';
+  exception when check_violation then
+    if sqlerrm <> 'Invalid signing initial code entry' then
+      raise exception 'Retained continuation fence returned an unexpected outcome';
+    end if;
+  end;
+
+  begin
     perform opencharter_private.lock_admitted_signing_code_verification(
       company, target.args->>'origin', (target.args->>'proofKeyGeneration')::bigint, flow,
       (target.args->>'credentialKeyVersion')::bigint, (target.args->>'principal')::uuid,
       target.args->>'purpose', admission.challenge_id, (target.args->>'authority')::bigint,
-      '{}'::jsonb, admission.operation_id, admission.generation, admission.expires_at_ms);
+      pending_hint, admission.operation_id, admission.generation, admission.expires_at_ms);
     raise exception 'The isolated guest logout left verification authority';
   exception when check_violation then
     if sqlerrm <> 'Invalid signing initial code entry' then
@@ -146,5 +198,78 @@ begin
     raise exception 'Guest logout changed more than the exact session and verification admission';
   end if;
   perform pg_temp.assert_logout_fences(fixture);
+end;
+$$;
+
+create function pg_temp.assert_logout_session_active(fixture text)
+returns void language plpgsql as $$
+declare
+  args jsonb;
+begin
+  select t.args into strict args from pg_temp.guest_logout_target(fixture) as t;
+  if signing_verify_fixture.lock_session(args) #>> '{state,sessionState}' is distinct from 'active' then
+    raise exception 'Independent guest session did not remain active';
+  end if;
+end;
+$$;
+
+create function pg_temp.check_logout_then_rollback(fixture text, independent_flow text, expected jsonb)
+returns void language plpgsql as $$
+declare
+  target record;
+  other_flow record;
+  operation uuid := gen_random_uuid();
+  prepared jsonb;
+  verdict jsonb;
+  changed jsonb;
+  phase text;
+begin
+  select * into strict target from pg_temp.guest_logout_target(fixture);
+  select * into strict other_flow from pg_temp.guest_logout_target(independent_flow);
+  phase := 'crossed selectors';
+  perform pg_temp.assert_guest_logout_denied(target.args || jsonb_build_object('session', other_flow.args->'session'),
+    operation, null, true);
+  perform pg_temp.assert_guest_logout_denied(target.args, target.verify_operation, null, true);
+  phase := 'prepare';
+  prepared := pg_temp.prepare_guest_logout(target.args, operation);
+  verdict := prepared->'proofCheck' || '{"verified":true}';
+  if expected is null or prepared - 'proofCheck' - 'checkedAt' is distinct from expected then
+    raise exception 'The logout preparation differs from its committed state';
+  end if;
+
+  phase := 'crossed verdicts';
+  for changed in select v from (values
+    ('{"verified":false}'::jsonb), ('{"verified":"true"}'), ('{"stage":"code"}'), ('{"command":"open-notice"}'),
+    ('{"command":"logout"}'), ('{"unexpected":true}'),
+    (jsonb_build_object('operationId', gen_random_uuid())), (jsonb_build_object('backendPid', 0)),
+    (jsonb_build_object('xid', '0')), (jsonb_build_object('loginRole', 'anon')),
+    (jsonb_build_object('checkedAt', 0)), (jsonb_build_object('projection', repeat('0', 64)))
+  ) as wrong(v) loop
+    perform pg_temp.assert_guest_logout_denied(target.args, operation, verdict || changed);
+  end loop;
+  perform pg_temp.assert_guest_logout_denied(target.args, gen_random_uuid(), verdict);
+  perform pg_temp.assert_guest_logout_denied(other_flow.args, operation, verdict);
+  perform pg_temp.assert_guest_logout_denied(target.args ||
+    jsonb_build_object('authority', (target.args->>'authority')::bigint + 1), operation, verdict);
+
+  phase := 'changed authority';
+  begin
+    update public.memberships as m set role = m.role
+    where (m.company_id, m.id) = ((target.args->>'company')::uuid, target.authority_grant);
+    if not found then
+      raise exception 'The changed grant probe missed its row';
+    end if;
+    perform pg_temp.assert_guest_logout_denied(target.args, operation, verdict);
+    raise exception using errcode = 'OC211';
+  exception when sqlstate 'OC211' then
+    null;
+  end;
+
+  phase := 'positive finish';
+  perform pg_temp.check_guest_logout(fixture, operation, prepared);
+  perform pg_temp.assert_guest_logout_denied(target.args, operation, verdict);
+exception when insufficient_privilege then
+  raise exception 'Isolated % guest logout denied at phase %',
+    case fixture when 'signer retry' then 'signer' else 'viewer' end, phase using errcode = 'OC215';
 end;
 $$;

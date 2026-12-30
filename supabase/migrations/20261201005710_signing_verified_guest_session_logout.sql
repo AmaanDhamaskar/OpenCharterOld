@@ -146,6 +146,7 @@ begin
   -- A session logout changes no recipient, document or envelope disposition.
   -- Keep the original verification event and receipt as recorded.
   set constraints opencharter_private.signing_code_entry_current_no_pending_commit immediate;
+  set constraints opencharter_private.signing_code_entry_current_no_pending_commit deferred;
   if floor(extract(epoch from clock_timestamp()) * 1000)::bigint >= deadline_ms then
     raise check_violation;
   end if;
