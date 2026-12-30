@@ -169,9 +169,13 @@ The isolated harness uses an owner fixture and local socket `psql`
 sessions under `postgres`. The SQL observer reads only synthetic rows.
 The harness observes the original `COMMIT` command tag and an idle backend
 with no transaction. It does not read the driver's actual
-`ReadyForQuery` protocol frame. The T113 in-memory wire tests exercise the
-pinned driver with the T213 binary bind and exact command and readiness
-frames, including a lost recovery commit and a rollback tag. The hosted
+`ReadyForQuery` protocol frame. A separate synthetic wire exchange runs
+the T194 worker through T190. It supplies the locked SQL projections in
+memory, then loses the T113 original connection after a `COMMIT` tag
+without readiness. The worker's pinned request reaches the T113 recovery
+adapter, which checks the exact T213 binary bind on a fresh connection.
+Confirmed recovery, lost readiness and rollback all leave the original
+browser response unavailable. The hosted
 fixture provisions the disposable owner login for one synthetic company
 at a time. The separate T213 ACL suite qualifies the restricted recovery
 logins. The driver recovery entry remains synthetic-only. No application

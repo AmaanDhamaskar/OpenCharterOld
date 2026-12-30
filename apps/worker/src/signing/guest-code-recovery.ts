@@ -3,6 +3,7 @@
 import {
   receiptRecoveryFrame,
   recoveryOutcome,
+  type RecoverReceipt,
   type RecoveryRequest,
 } from "../../../../packages/signing/src/guest-verification/receipt-recovery.ts";
 import type { Guard } from "../../../../packages/signing/src/guest-verification/worker-contracts.ts";
@@ -98,4 +99,13 @@ export async function recoverGuestCodeReceipt(
       db.close();
     }
   }
+}
+
+export function createSyntheticGuestReceiptRecovery(
+  open: () => SyntheticGuestRecoveryConnection,
+): RecoverReceipt {
+  return async (request, guard) => {
+    guard.requireLive();
+    return recoverGuestCodeReceipt(open(), request, guard);
+  };
 }
