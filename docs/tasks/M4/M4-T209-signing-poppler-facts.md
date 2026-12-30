@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #597 at e3d8f9e. Hosted run 52658458836 passed. Independent review assigned. Check the immutable planning fixtures, actual Gfx facts, zero bitmap allocations and whole-set replay.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #597. The header archive adds a build input. Runtime inventory and frame publication need stronger checks.
+
+- changes_requested — Fix 1 assigned at e3d8f9e. Remove the added header archive without using a guessed ABI. Verify exact runtime bytes and exercise cancellation during publication.
