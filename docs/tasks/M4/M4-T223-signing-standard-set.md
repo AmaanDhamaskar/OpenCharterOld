@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T223-signing-standard-set |
 | Base | milestone/M4 |
 | Depends on | T29, T40, T54, T79, T86, T88, T116, T218, T219, T220 |
@@ -70,3 +70,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Under ORCHESTRATION §4, I reviewed the full diff and the underlying helpers after two fixes. The clearance path at streams.ts resumes an image read with only the signal check, and T145 brackets the entire inflate. I also traced readPdfLayout through the writer, readback and both seal-location calls. These paths can continue after authority changes or exceed the stated scan budget. I chose a focused rewrite because the lease, custody and five previous fixes passed review, and neither remaining issue is safe to waive. Keep PR #617 open and require another independent review.
 
 - changes_requested — Rewritten after round 3 and assigned at 2c3534a. Require live checks inside decoders and reserve each actual object scan.
+
+- in_review — PR #617 at 58a38c0. Hosted run 52787859476 passed. Independent review assigned. Review the rewritten scope covering live decoder checks and four exact object scans per candidate.
