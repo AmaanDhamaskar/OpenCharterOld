@@ -548,9 +548,13 @@ def qualify_standard_exports(cms, cli, reader, work, fixture, run, node_fixture)
             cms, cli, protected, reader, work, record["changed"], coverage, leaf, der,
         )
         other = slots[1 - index]["recovered"]["coverage"]
+        crossed = {
+            **coverage,
+            **{field: other[field] for field in ("coveredSha256", "tokenSha256", "fileSha256")},
+        }
         exported = pdf_bytes(record["recovered"]["pdf"])
-        require(not check_coverage(reader, work, exported, other, kind="filled"),
-                "Independent reader accepted evidence from another standard slot.")
+        require(not check_coverage(reader, work, exported, crossed, kind="filled"),
+                "Independent reader accepted digests from another standard slot.")
 
 
 def qualify(cms, prefix, javac, jre, jars, work):

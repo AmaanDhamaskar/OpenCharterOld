@@ -70,6 +70,7 @@ async function acceptSlot(slot: StagedSet["slots"][number]) {
       });
       const coverage = await verifyCandidatePdfSealCoverage(
         new PdfValueReader(pdf),
+        signal,
       );
       assert(!signal.aborted);
       assert.deepEqual(coverage, slot.coverage);
@@ -119,6 +120,9 @@ export async function standardExportFixture(
   const envelopeKey = Buffer.from(input.envelopeKey);
   const candidates: Candidate[] = [];
   const seals: Awaited<ReturnType<typeof sealExpectation>>[] = [];
+  function clearCandidates() {
+    for (const { pdf } of candidates) pdf.fill(0);
+  }
   try {
     assert.equal(attempt.history, input.history);
     assert.equal(attempt.history.signatures.length, 2);
@@ -149,6 +153,9 @@ export async function standardExportFixture(
       attempt,
       runtime,
       async (staged) => {
+        staged.retirementSignal.addEventListener("abort", clearCandidates, {
+          once: true,
+        });
         assert.equal(staged.attemptId, attempt.attemptId);
         assert.equal(staged.journalHead, attempt.journalHead);
         checkSlotOrder(
@@ -362,7 +369,7 @@ export async function standardExportFixture(
     return exportSet;
   } finally {
     envelopeKey.fill(0);
-    for (const { pdf } of candidates) pdf.fill(0);
+    clearCandidates();
     for (const { token, validatedDer } of seals) {
       token.fill(0);
       validatedDer.fill(0);

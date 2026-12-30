@@ -3,7 +3,7 @@
 import { Buffer } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, URL } from "node:url";
 import {
   candidateFixture,
   embedFixtures,
@@ -30,7 +30,9 @@ function issueStandard(digests) {
     throw new Error("Invalid synthetic issuance input.");
   }
   const [python, fixture, publicEvidence] = process.argv.slice(3);
-  const launcher = fileURLToPath(new URL("test-cms-receipt.py", import.meta.url));
+  const launcher = fileURLToPath(
+    new URL("test-cms-receipt.py", import.meta.url),
+  );
   const input = Buffer.from(digests.join(""), "hex");
   try {
     const result = spawnSync(

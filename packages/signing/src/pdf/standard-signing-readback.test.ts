@@ -5,10 +5,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import * as payloads from "../envelope-payloads.ts";
 import * as fieldSubmissions from "../field-submissions.ts";
-import {
-  createPdfDrawingCancellation,
-  readPdfDrawingCancellation,
-} from "./job-cancellation.ts";
+import { readPdfDrawingCancellation } from "./job-cancellation.ts";
 import * as layouts from "./layout.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import { releaseStandardReviewRenditionSet } from "./review-rendition-set.ts";
