@@ -7,6 +7,7 @@ import {
   readGuestSessionId,
 } from "../guest-credentials.ts";
 import * as pendingProofs from "./contracts.ts";
+import { createNoticeProofs } from "./notice-proofs.ts";
 import * as verified from "./verified-contracts.ts";
 
 const sessionWindow = 15 * 60 * 1000;
@@ -171,6 +172,28 @@ export function createVerifiedFlowProofs(
     }
   }
 
+  function readLiveSession(stored: unknown, live: unknown, now: number) {
+    const durable = verified.durable.parse(stored);
+    const state = currentState(live, durable, now);
+    if (state) return { state, durable };
+  }
+
+  function authenticateRequest(
+    { state, durable }: NonNullable<ReturnType<typeof readLiveSession>>,
+    input: unknown,
+    now: number,
+  ) {
+    const request = verified.sessionRequest.parse(input);
+    if (
+      request.origin === state.slot.anchor.origin &&
+      request.flowId === state.slot.anchor.flowId &&
+      matchesSession(state, request.cookie, now) &&
+      matchesTab(state, durable, request.tab)
+    ) {
+      return request;
+    }
+  }
+
   function matchesTab(
     identity: Identity,
     durable: verified.Durable,
@@ -325,21 +348,45 @@ export function createVerifiedFlowProofs(
       now: number,
     ) {
       try {
-        const durable = verified.durable.parse(stored);
-        const state = currentState(live, durable, now);
-        const request = verified.sessionRequest.parse(input);
+        const session = readLiveSession(stored, live, now);
         const operation = verified.command.parse(command);
+        if (!session) return false;
+        const request = authenticateRequest(session, input, now);
         return (
-          state !== undefined &&
-          request.origin === state.slot.anchor.origin &&
-          request.flowId === state.slot.anchor.flowId &&
-          matchesSession(state, request.cookie, now) &&
-          matchesTab(state, durable, request.tab) &&
-          matchesCommand(state, durable, operation, request.proof)
+          request !== undefined &&
+          matchesCommand(
+            session.state,
+            session.durable,
+            operation,
+            request.proof,
+          )
         );
       } catch {
         return false;
       }
     },
+
+    notice: createNoticeProofs({
+      readLiveSession,
+      authenticateRequest,
+      matchesOpenNotice({ state, durable }, proof) {
+        return matchesCommand(state, durable, "open-notice", proof);
+      },
+      scopeMac({ state, durable }, ...fields) {
+        return mac(
+          "command",
+          state.slot.anchor,
+          "gc1",
+          "notice-v1",
+          sessionFields(state),
+          state.issuedAt,
+          state.authorityExpiresAt,
+          durable.tabVerifier,
+          durable["open-notice"],
+          ...fields,
+        );
+      },
+      matches,
+    }),
   };
 }
