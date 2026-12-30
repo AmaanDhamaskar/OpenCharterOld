@@ -9,13 +9,19 @@ workspace state. [T88 service boundary](signing-service.md#request-and-authority
 [T109 deployment](signing-deployment.md)
 
 The trusted deployment supplies a canonical HTTPS Supabase origin, the exact
-issuer URI on that origin and the project's public API key. Supply a publishable
-key or the legacy public anon key. The fixed destination is
-`GET /auth/v1/user` on that origin. The adapter follows the pinned
-`auth-js` 2.120.0 `getUser(jwt)` request contract and reads the direct user
-object returned by Auth v2.200.0. It sends the same bearer once with the
-configured `apikey` through the existing standalone verified Supabase
-transport. TLS, redirects and network diagnostic checks use that transport.
+issuer URI on that origin and the project's public API key. Before creating
+the transport, the worker requires an `sb_publishable_` key or a canonical
+legacy HS256 JWT with an unambiguous `role: "anon"` claim. Other key types
+close admission before any request. The configured gateway checks the key's
+validity.
+[Supabase API key types](https://supabase.com/docs/guides/getting-started/api-keys#key-types) ·
+[Self-hosted legacy keys](https://supabase.com/docs/guides/self-hosting/self-hosted-auth-keys)
+
+The fixed destination is `GET /auth/v1/user` on that origin. The adapter
+follows the pinned `auth-js` 2.120.0 `getUser(jwt)` request contract and reads
+the direct user object returned by Auth v2.200.0. It sends the same bearer
+once with the configured `apikey` through the existing standalone verified
+Supabase transport. TLS, redirects and network diagnostic checks use that transport.
 A lookup has a five-second deadline covering the body and honors cancellation.
 [Client contract](https://github.com/supabase/supabase-js/blob/v2.120.0/packages/core/auth-js/src/GoTrueClient.ts) ·
 [Pinned Auth handler](https://github.com/supabase/auth/blob/v2.200.0/internal/api/user.go) ·

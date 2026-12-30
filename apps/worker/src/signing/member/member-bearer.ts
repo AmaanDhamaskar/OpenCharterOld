@@ -9,13 +9,7 @@ const maxLookupMs = 5_000;
 const profileSchema = z.strictObject({
   authOrigin: z.string().min(1).max(2_048),
   authIssuer: z.string().min(1).max(2_048),
-  publicApiKey: z
-    .string()
-    .min(1)
-    .max(4_096)
-    .refine(
-      (key) => !/[^A-Za-z0-9._-]/u.test(key) && !key.startsWith("sb_secret_"),
-    ),
+  publicApiKey: z.string().refine(isPublicApiKey),
 });
 const brokerEvidenceSchema = z.strictObject({
   userId: authId,
@@ -30,6 +24,9 @@ const headerSchema = z.object({
   b64: z.never().optional(),
   crit: z.never().optional(),
 });
+const legacyKeyHeader = headerSchema.extend({ alg: z.literal("HS256") });
+const legacyKeyClaims = z.object({ role: z.literal("anon") });
+const legacyKeyClaimFields = new Set(Object.keys(legacyKeyClaims.shape));
 const seconds = z.int().min(0).max(9_999_999_999);
 const claimsSchema = z.object({
   iss: z.string().min(1).max(2_048),
@@ -71,15 +68,33 @@ function decodeSegment(segment: string, maxLength: number) {
   return bytes;
 }
 
-function splitBearer(bearer: string) {
-  const segments = bearer.split(".");
+function decodeCompactJwt(value: string) {
+  const segments = value.split(".");
   if (segments.length !== 3) throw unavailable();
   const [header, payload, signature] = segments;
-  decodeSegment(signature, 2_048);
   return {
     header: decodeSegment(header, 2_048),
     payload: decodeSegment(payload, 16_384),
+    signature: decodeSegment(signature, 2_048),
   };
+}
+
+function isPublicApiKey(key: string): boolean {
+  if (key.length > 4_096) return false;
+  if (/^sb_publishable_[A-Za-z0-9_-]+$/u.test(key)) return true;
+
+  // Classify the legacy key locally. The gateway checks its validity.
+  try {
+    const { header, payload, signature } = decodeCompactJwt(key);
+    if (signature.length !== 32) return false;
+    legacyKeyHeader.parse(parseUniqueJson(decode.decode(header), headerFields));
+    legacyKeyClaims.parse(
+      parseUniqueJson(decode.decode(payload), legacyKeyClaimFields),
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function createMemberBearerVerifier(
@@ -112,7 +127,7 @@ export function createMemberBearerVerifier(
     return async (input, callerSignal) => {
       try {
         const { bearer, brokerSession } = requestSchema.parse(input);
-        const { header, payload } = splitBearer(bearer);
+        const { header, payload } = decodeCompactJwt(bearer);
         const stop = new AbortController();
         const signal = callerSignal
           ? AbortSignal.any([callerSignal, stop.signal])

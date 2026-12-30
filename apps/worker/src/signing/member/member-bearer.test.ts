@@ -38,6 +38,10 @@ function credential(
     ".",
   );
 }
+function legacyKey(payload: string, header = '{"alg":"HS256","typ":"JWT"}') {
+  const placeholderSignature = Buffer.alloc(32).toString("base64url");
+  return [encode(header), encode(payload), placeholderSignature].join(".");
+}
 function input(bearer = credential()) {
   return { bearer, brokerSession: { userId, sessionId } };
 }
@@ -103,6 +107,67 @@ describe("private signing member bearer", () => {
     );
     expect((await verify(input(optionalClaims)))?.tokenNotBeforeMs).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("accepts a legacy anon API key for the fixed lookup", async () => {
+    const publicApiKey = legacyKey(
+      JSON.stringify({ iss: "supabase", role: "anon", exp: claims.exp }),
+    );
+    const { verify, fetch, createFetch } = fixture({
+      ...profile,
+      publicApiKey,
+    });
+    const request = input();
+
+    expect(await verify(request)).toEqual({
+      userId,
+      sessionId,
+      tokenExpiresAtMs: now + 1_000,
+      tokenNotBeforeMs: null,
+    });
+    expect(createFetch).toHaveBeenCalledExactlyOnceWith(profile.authOrigin);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      issuer + "/user",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          apikey: publicApiKey,
+          authorization: "Bearer " + request.bearer,
+        }),
+      }),
+    );
+  });
+
+  it.each([
+    ["legacy service_role", legacyKey('{"role":"service_role"}')],
+    ["legacy authenticated", legacyKey('{"role":"authenticated"}')],
+    ["missing role", legacyKey("{}")],
+    ["non-string role", legacyKey('{"role":["anon"]}')],
+    ["duplicate role", legacyKey('{"role":"service_role","role":"anon"}')],
+    [
+      "escaped duplicate role",
+      legacyKey('{"role":"service_role","r\\u006fle":"anon"}'),
+    ],
+    ["case-ambiguous role", legacyKey('{"Role":"service_role","role":"anon"}')],
+    ["malformed claims", legacyKey("{")],
+    [
+      "unsupported legacy algorithm",
+      legacyKey('{"role":"anon"}', '{"alg":"none"}'),
+    ],
+    ["short legacy signature", legacyKey('{"role":"anon"}').slice(0, -1)],
+    ["noncanonical encoding", legacyKey('{"role":"anon"}') + "="],
+    ["unclassified opaque key", "synthetic-opaque-key"],
+    ["missing publishable suffix", "sb_publishable_"],
+    ["invalid publishable suffix", "sb_publishable_fixture.key"],
+    ["trailing newline", "sb_publishable_fixture\n"],
+    ["oversized key", "sb_publishable_" + "x".repeat(4_096)],
+  ])("denies %s before creating the transport", async (_name, publicApiKey) => {
+    const { verify, createFetch, fetch } = fixture({
+      ...profile,
+      publicApiKey,
+    });
+    expect(await verify(input())).toBeNull();
+    expect(createFetch).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it.each([
