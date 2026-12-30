@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 03f6d78. Bound each draft before T17 parsing and test the exact approval memory deficit separately from the outer check.
 
 - in_review — PR #611 at bb38400. Hosted run 52748207615 passed. Independent review assigned. Check supplied entry counts before T17 and the one-byte approval deficit. Equity browser query passed on retry.
+
+- in_review — APPROVE. Round 3 on PR #611. Round 3 approved. Independent slot readback, authenticated values, complete pixel checks and preflight memory regressions passed.
