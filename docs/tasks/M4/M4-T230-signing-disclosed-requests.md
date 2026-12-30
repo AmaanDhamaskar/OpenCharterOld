@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T230-signing-disclosed-requests |
 | Base | milestone/M4 |
 | Depends on | T120, T154, T166, T189, T192, T222, T229 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Admit only the specific proof-bearing requests selected after a committed notice.
+
+- in_progress — Admit one exact disclosed document or electronic consent request for subsequent live T229 worker checks.
