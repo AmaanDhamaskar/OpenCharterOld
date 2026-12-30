@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T206-signing-session-lock |
 | Base | milestone/M4 |
 | Depends on | T36, T87, T88, T112, T120, T141, T189, T192, T197, T198 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Check current session use against committed verification and live parents.
 
 - todo — Reconstruct the T189 source with its actual T212 deadline after a shortened retry.
+
+- in_progress — Resolve both verified families and the exact source lifetime under current authority in 05700. Check with the T198 and T199 fixtures.
