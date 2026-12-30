@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #605 at 2aea6d7. Hosted run 52696599039 passed. Independent review assigned. Check the scope of the receipt and draft join, aggregate preflight and private ownership.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #605. Require exact authenticated field records and affirmative writer sizing before standard candidate mask allocation.
+
+- changes_requested — Fix 1 assigned at 2aea6d7. Check each immutable draft against independently authenticated receipt evidence. Require affirmative preflight and cover omission, denial and same-scope value changes. Clarify history order.
