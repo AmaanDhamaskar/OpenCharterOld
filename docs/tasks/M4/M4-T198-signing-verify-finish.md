@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T198-signing-verify-finish |
 | Base | milestone/M4 |
 | Depends on | T10, T35, T36, T42, T87, T88, T112, T184, T189, T194, T195, T196, T197, T212 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #602 at e3adf55. Hosted run 52681555131 passed. Independent review assigned. Check atomic pairing, evidence, RLS and competing attempts. T199 covers isolated exchange. Production roles remain separate under T88.
 
 - in_review — APPROVE. Round 1 on PR #602. Round 1 approved. One confirmed session and verified journal event under contention. Denials close once with the exact receipt. Private access remains disabled.
+
+- done — PR #602 squash-merged at 9be8db5. Round 1 approved. One confirmed session and verified journal event under contention. Denials close once with the exact receipt. Private access remains disabled.
