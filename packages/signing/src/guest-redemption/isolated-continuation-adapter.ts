@@ -127,7 +127,9 @@ export function isolatedContinuationAdapter(
   const adapter: ContinuationAdapter = {
     readState: () => ({ ...config, now: controls.now?.() ?? Date.now() }),
     async readInitialEntry(selector, signal) {
-      const hint = await read(signal, (session) => readEntry(session, selector));
+      const hint = await read(signal, (session) =>
+        readEntry(session, selector),
+      );
       trace.hintRead = true;
       return hint;
     },
