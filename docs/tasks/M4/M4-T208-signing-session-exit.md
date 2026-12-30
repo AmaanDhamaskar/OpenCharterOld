@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T208-signing-session-exit |
 | Base | milestone/M4 |
 | Depends on | T13, T113, T120, T166, T189, T190, T192, T205, T206, T207 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #610 at f138c5d. Hosted run 52729170052 passed. Independent review assigned. Check the exact proof and transaction binding, expiry, uncertain commit and flow-specific cookies.
 
 - in_review — APPROVE. Round 1 on PR #610. Round 1 approved. Expire this flow’s two cookies after confirmed revocation. T221 covers the database exchange. HTTPS qualification remains open.
+
+- done — PR #610 squash-merged at 1e013fa. Round 1 approved. Expire this flow’s two cookies after confirmed revocation. T221 covers the database exchange. HTTPS qualification remains open.
