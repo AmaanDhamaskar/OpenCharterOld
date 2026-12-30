@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T220-signing-standard-readback |
 | Base | milestone/M4 |
 | Depends on | T40, T54, T86, T202, T203, T218, T219 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #611. The readback budget is checked after opening submissions. The changed-value test fails before checking the full approval binding.
 
 - changes_requested — Fix 1 assigned at abebf57. Reserve authentication memory before opening protected submissions and exercise a valid changed submission in another slot.
+
+- in_review — PR #611 at 03f6d78. Hosted run 52741356114 passed. Independent review assigned. Recheck the authentication allowance and valid changed submission under the original receipt.
