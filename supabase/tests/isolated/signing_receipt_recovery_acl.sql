@@ -29,8 +29,9 @@ do $acl$
 declare
   relations constant text[] := array['signing_receipt_recovery.workload', 'signing_receipt_recovery.read_context',
     'opencharter_private.signing_guest_code_receipts', 'signing_receipt_fixture.cases'];
-  denied_roles constant text[] := array['anon', 'authenticated', 'service_role', 'authenticator',
-    'oc_receipt_unrelated_worker', 'oc_receipt_guest_sign', 'oc_receipt_guest_view'];
+  routine_denied_roles constant text[] := array['anon', 'authenticated', 'service_role', 'authenticator',
+    'oc_receipt_unrelated_worker'];
+  denied_roles constant text[] := routine_denied_roles || array['oc_receipt_guest_sign', 'oc_receipt_guest_view'];
   table_rights constant text := 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN';
   column_rights constant text := 'SELECT, INSERT, UPDATE, REFERENCES';
   relation_name text;
@@ -51,6 +52,21 @@ begin
   select f.company_id, f.guest_login, pg_backend_pid(), pg_current_xact_id(), f.envelope_id,
     f.review_revision_id, f.assignment_id, f.purpose, f.challenge_id, f.operation_id
   from signing_receipt_fixture.cases as f where f.label in ('recovery-signing', 'recovery-viewer');
+
+  phase := 'routine ACL';
+  foreach role_name in array routine_denied_roles loop
+    -- The routine itself can return 42501 for the null frame. Check its ACL directly.
+    perform pg_temp.assert_recovery(
+      not has_function_privilege(role_name, 'signing_receipt_recovery.recover_sign(bytea)', 'EXECUTE'),
+      format('effective recover sign execute denial for %s', role_name));
+    perform pg_temp.assert_recovery(
+      not has_function_privilege(role_name, 'signing_receipt_recovery.recover_view(bytea)', 'EXECUTE'),
+      format('effective recover view execute denial for %s', role_name));
+    execute format('set local role %I', role_name);
+    perform pg_temp.reject_recovery_acl('select signing_receipt_recovery.recover_sign(null::bytea)');
+    perform pg_temp.reject_recovery_acl('select signing_receipt_recovery.recover_view(null::bytea)');
+    execute 'reset role';
+  end loop;
 
   foreach relation_name in array relations loop
     phase := 'owner';
@@ -74,12 +90,6 @@ begin
       perform pg_temp.reject_recovery_acl(format('insert into %s default values', relation_name));
       perform pg_temp.reject_recovery_acl(format('update %s set company_id = null', relation_name));
       perform pg_temp.reject_recovery_acl(format('delete from %s', relation_name));
-      if role_name in ('anon', 'authenticated', 'service_role', 'authenticator', 'oc_receipt_unrelated_worker') then
-        perform pg_temp.reject_recovery_acl(
-          'select signing_receipt_recovery.recover_sign(null)');
-        perform pg_temp.reject_recovery_acl(
-          'select signing_receipt_recovery.recover_view(null)');
-      end if;
       execute 'reset role';
     end loop;
 
