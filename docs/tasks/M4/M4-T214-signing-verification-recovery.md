@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T214-signing-verification-recovery |
 | Base | milestone/M4 |
 | Depends on | T88, T112, T113, T123, T190, T194, T198, T199, T213 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Resolve the single T194 uncertain commit through T213 on a fresh qualified primary connection. Keep the public outcome unavailable.
 
 - in_review — PR #622 at f738bcf. Hosted run 52794513547 passed. Independent review assigned. Verify exact historical scope and outcome handling after an uncertain commit. Check physical close, single comparison and fixed external denial.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #622. The worker and the T113 recovery driver were tested separately.
