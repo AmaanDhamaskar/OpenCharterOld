@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #599 at a5e4773. Automated cybersecurity screening interrupted round 1 after workspace rerun 162997824567 started. Await the same reviewer's read-only assessment of the published task and existing checks before merging.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #599. The independent review resumed read-only and requires a direct check of the T112 receipt prerequisite.
+
+- changes_requested — Fix 1 assigned at a5e4773. Prove on the rollback fixture that only the matching denial allows an otherwise eligible retired-slot advance. Isolate the receipt condition and assert unchanged state on denial.
