@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at bc6f2cf. Exercise two trusted clicks on Exit during a held reply and document the intercepted history fixtures for guest exit.
 
 - in_review — PR #601 at e6e151e. Hosted run 52688531487 passed. Independent review assigned. Check double activation with a held logout and persisted history after exit.
+
+- in_review — APPROVE. Round 2 on PR #601. Round 2 approved. One logout on overlapping clicks and neutral landing on history return. Server revocation and confirmed cookie expiry remain separate.
