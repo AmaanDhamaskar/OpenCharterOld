@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #622 at f738bcf. Hosted run 52794513547 passed. Independent review assigned. Verify exact historical scope and outcome handling after an uncertain commit. Check physical close, single comparison and fixed external denial.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #622. The worker and the T113 recovery driver were tested separately.
+
+- changes_requested — Fix 1 assigned at f738bcf. Exercise the T194 pinned recovery request with actual T113 commit evidence in a single synthetic exchange through the fixed browser failure. Preserve the isolated PostgreSQL tests.
