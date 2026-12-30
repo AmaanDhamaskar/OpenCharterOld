@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T238-signing-standard-preview-set |
 | Base | milestone/M4 |
 | Depends on | T17, T79, T86, T116, T145, T150, T188, T193, T202, T203, T231 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Verify every granted page of one eligible signer's draft using the current T231 checkpoint and T193, T202 and T203 jobs.
 
 - in_review — PR #632 at b231fc1. Hosted run 52848445328 passed. Independent review assigned. Check the complete signer preview, cumulative work limits, release bindings, draft replacement and revocation.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #632. Draft provenance, release freshness, bounded retirement and shared process limits need corrections.
