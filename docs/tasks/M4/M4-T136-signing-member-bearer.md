@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T136-signing-member-bearer |
 | Base | milestone/M4 |
 | Depends on | T87, T88, T109, T111 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #621. The public API key configuration accepts legacy elevated keys.
 
 - changes_requested — Fix 1 assigned at 9bb79d1. Only allow a publishable key or an unambiguous legacy anon key. Test synthetic acceptance and denial before creating any transport.
+
+- in_review — PR #621 at e4ae1f4. Hosted run 52798245322 passed. Independent review assigned. Check public key classification and rejection of elevated and ambiguous keys before transport creation.
