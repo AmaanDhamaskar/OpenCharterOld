@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #632 at b231fc1. Hosted run 52848445328 passed. Independent review assigned. Check the complete signer preview, cumulative work limits, release bindings, draft replacement and revocation.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #632. Draft provenance, release freshness, bounded retirement and shared process limits need corrections.
+
+- changes_requested — Fix 1 assigned at b231fc1. Bind drafts to authenticated T79, require independent single-use authorization, bound stalled work and share one reservation with T223. Clear retained display bytes and cover all cases.
