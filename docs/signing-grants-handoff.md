@@ -338,6 +338,67 @@ signing or partial signature set cannot supply completion evidence.
 Final artifact and receipt identities bind the completion link and
 proposal evidence. The original review stays immutable.
 
+### Validate linked source and party coverage
+
+[M4-T236](tasks/M4/M4-T236-signing-grant-coverage.md) adds the private
+`projectGrantSigningCoverage(coverage, assignment)` helper. Supply the
+complete T78 assignment input and two independently obtained coverage
+projections. Both repeat the company, envelope, immutable review UUID
+and number, purpose, mode, cutoff, issuer OCF ID and original
+stakeholder OCF ID. The selected projection holds the immutable
+review's sources, slot choices and party bindings. The authoritative
+projection holds the original two tenant-scoped source references and
+the complete tenant-scoped party, execution, contact and delivery
+bindings resolved for the exact instrument version at the cutoff.
+
+Map each party to the holder, issuer or another required role. Project
+the exact logical party ID, person ID and applicable organization ID.
+Use self authority for an individual acting for themselves. Use an
+appointment or delegation with its record ID, full UTC version and
+evidence document and version for an organizational representative.
+Each logical party ID binds one individual or one organization. An
+individual has one self binding. Multiple authorized representatives
+may sign for the same organization with distinct assignments and
+authority records. An issuer signatory requires organizational authority.
+The authoritative party projection supplies the instrument reference,
+authority expiry when applicable, exact T78 principal and a tenant-unique
+opaque mailbox binding identity. Resolve that identity from the protected
+records.
+The reviewed requirement and authoritative requirement must agree.
+Every original holder binding requires an instrument signature.
+
+The helper validates standard signing, exact source/version/slot
+correspondence and complete one-to-one party coverage. A required
+instrument signer needs both their own grant and their own signature
+field on that instrument. The corporate consent stays separate evidence.
+It may be evidence-only or explicitly included with the exact version
+and a reviewed document grant. Standard grant narrowing remains
+available for parties without fields on that document. The helper
+rejects privileged or ambiguous source and party projections and
+authority expiring at or before the cutoff.
+
+The output consists of frozen source and party tuples. Source order is
+instrument followed by corporate consent. Each source tuple contains
+kind, document ID, version ID and slot, with null for evidence-only
+consent. The party tuple order is role, party ID, person ID,
+organization ID, authority kind, authority record ID, authority
+version, authority evidence document ID, authority evidence version
+ID, contact record ID, contact revision ID, contact evidence version
+ID, assignment ID, delivery contact version ID and the instrument
+signature requirement. Party tuples sort by assignment UUID. The
+output contains opaque identifiers and no mailbox, contact contents,
+authority evidence bytes or private diagnostics.
+
+The private service must resolve and verify current source eligibility,
+release permission, execution requirements, appointment or delegation,
+contact evidence and mailbox control. It must authenticate the
+protected delivery copy and check the actual T71 originals and
+renditions, the full immutable review commitment, the send decision
+and each operation's eligibility. Coverage captures review geometry
+and supplies tuples for subsequent v2 encoding. This task adds no
+runtime settings or dependencies. It uses the existing MIT-licensed
+Zod package under the application’s AGPL-3.0-or-later licence.
+
 ## Stale inputs, replay and access
 
 - If the ledger revision changes before a new signing effect, completion
