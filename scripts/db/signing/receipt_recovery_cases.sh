@@ -27,7 +27,7 @@ select set_config('opencharter.signing_login_acl_manifest',
 SQL
     cat scripts/db/signing/login_acl.sql || exit 1
     printf '%s\n' 'rollback;'
-  } | sql receipt_login_check -v "login=$receipt_login" >"$work/receipt-login.out" 2>&1; then
+  } | sql receipt_login_check -f - -v "login=$receipt_login" >"$work/receipt-login.out" 2>&1; then
     sed -nE 's/^DETAIL:  (Signing login ACL phase [a-z-]+( SQLSTATE [0-9A-Z]{5})?)$/\1/p' \
       "$work/receipt-login.out" >&2
     fail 'The isolated receipt recovery login failed the T122 allowlist.'
@@ -145,12 +145,12 @@ wait "$writer_pid" || fail 'The interruption fixture did not release its company
 writer_pid=''
 
 sql receipt_lifecycle -v "sign_frame=$sign_frame" -v "view_frame=$view_frame" -v "rollback_frame=$rollback_frame" \
-  -f supabase/tests/isolated/signing_receipt_recovery.sql >"$work/receipt-lifecycle.out" 2>&1 || {
+  -f - <supabase/tests/isolated/signing_receipt_recovery.sql >"$work/receipt-lifecycle.out" 2>&1 || {
   sed -nE 's/^psql:.*:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Receipt lifecycle input line \1 SQLSTATE \2/p' \
     "$work/receipt-lifecycle.out" >&2
   fail 'The isolated receipt lifecycle or context qualification failed.'
 }
-sql receipt_acl -f supabase/tests/isolated/signing_receipt_recovery_acl.sql >"$work/receipt-acl.out" 2>&1 || {
+sql receipt_acl -f - <supabase/tests/isolated/signing_receipt_recovery_acl.sql >"$work/receipt-acl.out" 2>&1 || {
   sed -nE 's/^psql:.*:([0-9]+): ERROR:  ([0-9A-Z]{5}): .*$/Receipt ACL input line \1 SQLSTATE \2/p' \
     "$work/receipt-acl.out" >&2
   fail 'The isolated receipt recovery effective ACL or RLS qualification failed.'

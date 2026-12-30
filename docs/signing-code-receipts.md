@@ -135,10 +135,10 @@ or dependencies. The repository's AGPL-3.0-or-later licence applies.
 [M4-T213](tasks/M4/M4-T213-signing-receipt-recovery.md) qualifies
 `signing_receipt_recovery.recover_sign(bytea)` and `recover_view(bytea)`
 on the disposable PostgreSQL 17 primary. The worker retains the exact
-tuple from its original pinned verification. Each fixed entry accepts
-80 bytes containing five UUIDs in network byte order, in this order:
-envelope, review revision, assignment, challenge and operation. The
-installer provisions the authenticated login and company binding in
+tuple from its original pinned verification. The 80-byte frame contains
+the envelope, review revision, assignment, challenge and operation UUIDs
+in that order, each in network byte order. The installer provisions the
+authenticated login and company binding in
 `signing_receipt_recovery.workload`. The entry supplies the purpose
 and `verify_code` command. The initial sign and view purposes both
 require a null attempt.
@@ -177,5 +177,6 @@ races, cancellation and no duplicate effects. The recovery reader, ACLs
 and context are installer components exercised only on the disposable
 fixture. Qualification of the restricted insert role and deployment
 integration with the T113 driver, physical primary identity and T87
-logging profile remain separate activation prerequisites. The repository's
-AGPL-3.0-or-later licence applies. No dependencies were added.
+logging profile remain separate activation prerequisites. The component
+uses the existing PostgreSQL and psql toolchain under the repository's
+AGPL-3.0-or-later licence.

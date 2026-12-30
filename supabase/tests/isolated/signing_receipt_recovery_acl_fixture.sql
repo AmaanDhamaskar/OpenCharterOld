@@ -29,10 +29,38 @@ begin
     execute format('revoke all on all sequences in schema %I from public', item.nspname);
   end loop;
 
+  -- This lane uses scalar catalog routines and needs no catalog relation
+  -- grants. The initdb image can leave PUBLIC grants on catalog views that
+  -- have no recorded initial ACL, even with information_schema removed.
+  revoke all on all tables in schema pg_catalog from public;
+  revoke all on all sequences in schema pg_catalog from public;
+
   for item in
-    select p.oid::regprocedure as signature from pg_proc as p
+    select c.oid::regclass as relation_name, a.attname
+    from pg_attribute as a
+    join pg_class as c on c.oid = a.attrelid
+    where a.attnum > 0 and not a.attisdropped
+      and exists (select 1 from aclexplode(a.attacl) as acl where acl.grantee = 0)
+  loop
+    execute format('revoke all (%I) on table %s from public', item.attname, item.relation_name);
+  end loop;
+
+  for item in
+    select p.oid::regprocedure as signature
+    from pg_proc as p
     where p.pronamespace = 'pg_catalog'::regnamespace
-      and (p.oid >= 16384 or p.proname in ('lo_creat', 'lo_create', 'lo_from_bytea', 'lo_import'))
+      and (p.oid >= 16384 or p.proname in ('lo_creat', 'lo_create', 'lo_from_bytea', 'lo_import')
+        or exists (
+          select 1 from pg_depend as d where (d.classid, d.objid, d.refclassid) =
+            ('pg_proc'::regclass, p.oid, 'pg_extension'::regclass)
+        ) or not exists (
+          select 1 from aclexplode(coalesce(
+            (select i.initprivs from pg_init_privs as i
+              where (i.classoid, i.objoid, i.objsubid, i.privtype) = ('pg_proc'::regclass, p.oid, 0, 'i')),
+            acldefault('f', p.proowner)
+          )) as acl
+          where acl.grantee = 0 and acl.privilege_type = 'EXECUTE'
+        ))
   loop
     execute format('revoke execute on routine %s from public', item.signature);
   end loop;
