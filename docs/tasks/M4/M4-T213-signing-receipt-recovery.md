@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T213-signing-receipt-recovery |
 | Base | milestone/M4 |
 | Depends on | T42, T87, T88, T102, T112, T113, T122, T195, T197, T198, T199, T207 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #618 at 165c35d. Hosted run 52783145596 passed. Independent review assigned. Check both exact function signatures for all denied roles independently of runtime denial.
 
 - in_review — APPROVE. Round 2 on PR #618. Round 2 approved. Both restricted historical lookups and all five forbidden roles passed on disposable PostgreSQL.
+
+- done — PR #618 squash-merged at 4bcd0d9. Round 2 approved. Both restricted historical lookups and all five forbidden roles passed on disposable PostgreSQL.
