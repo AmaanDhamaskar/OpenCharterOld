@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { randomBytes, randomUUID } from "node:crypto";
+import crypto, { randomBytes, randomUUID } from "node:crypto";
+import { syncBuiltinESMExports } from "node:module";
 import { setTimeout as pause } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -12,6 +13,7 @@ import {
   type GuestCredentialScope,
 } from "../guest-credentials.ts";
 import { loadGuestProofs } from "../guest-proofs/worker.ts";
+import { runIsolatedVerification } from "../guest-verification/isolated-exchange.ts";
 import { respondToGuestStart } from "../guest-start/response.ts";
 import { loadGuestStartWorker } from "../guest-start/worker.ts";
 import { isolatedAdapter, type Observation } from "./isolated-adapter.ts";
@@ -29,6 +31,7 @@ const origin = "https://signing.example.test";
 const proofKeyGeneration = 7;
 const invitationKeyVersion = 1;
 const startKey = randomBytes(32);
+const landingKey = randomBytes(32);
 const invitationKey = randomBytes(32);
 const servicePrincipalId = randomUUID();
 const workerInstanceId = randomUUID();
@@ -46,11 +49,13 @@ type Tab = Awaited<ReturnType<typeof openTab>>;
 function configure<T>(load: () => T): T {
   process.env.APP_SIGNING_GUEST_KEY = invitationKey.toString("base64");
   process.env.APP_SIGNING_GUEST_PROOF_KEY = startKey.toString("base64");
+  process.env.APP_SIGNING_GUEST_LANDING_KEY = landingKey.toString("base64");
   try {
     return load();
   } finally {
     delete process.env.APP_SIGNING_GUEST_KEY;
     delete process.env.APP_SIGNING_GUEST_PROOF_KEY;
+    delete process.env.APP_SIGNING_GUEST_LANDING_KEY;
   }
 }
 
@@ -59,8 +64,12 @@ const observer = fixtureSession(container, "worker_observer");
 const credentials = configure(() => loadGuestCredentials(invitationKeyVersion));
 let phase = "fixture setup";
 
-async function eligible(family: Family) {
-  const company = values("Fictional redeem worker " + family);
+async function eligible(family: Family, scenario?: string) {
+  const company = values(
+    scenario
+      ? "Fictional verify worker " + scenario
+      : "Fictional redeem worker " + family,
+  );
   return observer.row<Intent[]>(`
     select jsonb_agg(jsonb_build_object('scope', jsonb_build_object(
       'companyId', i.company_id, 'envelopeId', i.envelope_id, 'reviewRevisionId', i.review_revision_id,
@@ -545,6 +554,52 @@ function gate() {
   return { open, wait };
 }
 
+// Observe only the one synthetic T13 code drawn by the existing first-code
+// worker. The real random source and production custody remain in use.
+async function issueForVerification(family: Family, scenario: string) {
+  const [intent] = await eligible(family, scenario);
+  requireFixture(intent);
+  const delivered = await deliverInvitation(intent, family);
+  const tab = await openTab(intent.scope.companyId, family);
+  const redemption = operation("worker_verify_issuance", delivered);
+  const input = handoff(tab, delivered);
+  const randomInt = crypto.randomInt;
+  let code: string | undefined;
+  let response: Response;
+  try {
+    crypto.randomInt = (maximum: number) => {
+      requireFixture(maximum === 100_000_000 && code === undefined);
+      const sample = randomInt(maximum);
+      code = String(sample).padStart(8, "0");
+      return sample;
+    };
+    syncBuiltinESMExports();
+    response = await redemption.complete(input);
+  } finally {
+    crypto.randomInt = randomInt;
+    syncBuiltinESMExports();
+  }
+  requireFixture(code && response.status === 200);
+  const saved = await committed(delivered, tab, redemption.observation);
+  const { tab: entry } = codeEntryReply.parse({
+    expiresAt: Date.now(),
+    tab: await response.json(),
+  });
+  const { context } = saved.current;
+  requireFixture(
+    entry.flowId === tab.flowId &&
+      entry.challengeId === context.challenge.challengeId,
+  );
+  return {
+    scope: intent.scope,
+    entry,
+    code,
+    cookie: tab.cookie,
+    tabProof: tab.proof,
+    bundleExpiresAt: context.expiresAt,
+  };
+}
+
 async function run() {
   const [signer] = await eligible("signer");
   const [viewer, lost] = await eligible("viewer");
@@ -734,6 +789,17 @@ async function run() {
 
 try {
   await run();
+  phase = "guest verification exchange";
+  await runIsolatedVerification({
+    container,
+    observer,
+    origin,
+    proofKeyGeneration,
+    credentialKeyVersion: invitationKeyVersion,
+    servicePrincipalId,
+    configure,
+    issue: issueForVerification,
+  });
 } catch (error) {
   const location =
     error instanceof Error
@@ -747,5 +813,6 @@ try {
 } finally {
   await observer.close();
   startKey.fill(0);
+  landingKey.fill(0);
   invitationKey.fill(0);
 }

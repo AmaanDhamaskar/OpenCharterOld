@@ -97,7 +97,12 @@ export function fixtureSession(container: string, applicationName: string) {
     },
     async row<Value>(statement: string, guard?: () => void): Promise<Value> {
       const result = await send(statement, guard);
-      requireFixture(result.state === "00000" && !result.body.includes("\n"));
+      if (result.state !== "00000") {
+        throw new Error("Isolated fixture database query failed.", {
+          cause: result.state,
+        });
+      }
+      requireFixture(!result.body.includes("\n"));
       return JSON.parse(result.body) as Value;
     },
     async denied(statement: string) {
@@ -117,6 +122,13 @@ export function fixtureSession(container: string, applicationName: string) {
 }
 
 export type FixtureSession = ReturnType<typeof fixtureSession>;
+
+export function fixtureSqlState(error: unknown) {
+  const state = error instanceof Error ? error.cause : undefined;
+  return typeof state === "string" && /^[0-9A-Z]{5}$/.test(state)
+    ? state
+    : undefined;
+}
 
 type Value = string | number | boolean | null | object;
 
