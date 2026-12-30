@@ -391,6 +391,7 @@ export async function standardDrawingFixture({
   return {
     input: bindReview(reviewInput),
     cancellation,
+    keyVersion,
     fresh,
     changedGrant,
     openIndependent,

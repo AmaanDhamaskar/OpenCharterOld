@@ -5,10 +5,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import * as payloads from "../envelope-payloads.ts";
 import * as fieldSubmissions from "../field-submissions.ts";
-import {
-  createPdfDrawingCancellation,
-  readPdfDrawingCancellation,
-} from "./job-cancellation.ts";
+import { readPdfDrawingCancellation } from "./job-cancellation.ts";
 import * as layouts from "./layout.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import { releaseStandardReviewRenditionSet } from "./review-rendition-set.ts";
@@ -33,6 +30,17 @@ import {
   readCheckedStandardSigningCandidate,
 } from "./standard-signing-readback.ts";
 import {
+  budget,
+  digest,
+  firstPage,
+  observe,
+  otherSlot,
+  secondPage,
+  slotPixels,
+  standardSetFixture,
+  wholeSetPixels,
+} from "./standard-signing-set.fixture.ts";
+import {
   readStagedStandardSigningSet,
   reserveStandardSigningPdfWorkingBytes,
   stageStandardSigningSet,
@@ -40,17 +48,6 @@ import {
 import { PDF_FLATE_FIXED_WORKING_BYTES } from "./streams.ts";
 import { PdfValueReader } from "./values.ts";
 
-const budget = {
-  remainingSetBytes: pdfProcessingLimits.bytesPerSet,
-  remainingSetPages: pdfProcessingLimits.pagesPerSet,
-  remainingSetObjects: 500,
-  remainingSetStreams: 500,
-  remainingSetStreamBytes: pdfProcessingLimits.bytesPerSet,
-  remainingSetOperators: 5_000,
-  remainingWorkingBytes: 32 * 1024 * 1024,
-};
-const slotPixels = 500 * 602 + 801 * 610;
-const wholeSetPixels = slotPixels + 40 * 40;
 const mismatch = { success: false, code: "review_mismatch" };
 const unavailable = { success: false, code: "processing_unavailable" };
 const verificationFailed = { success: false, code: "verification_failed" };
@@ -89,94 +86,6 @@ async function write(fixture: Fixture, slot = 1) {
   });
   assert(handoff.success);
   return { handoff, selection };
-}
-
-// Independent stencil vectors from the fixture font and placement. No
-// drawing commands, parsed masks or writer stencils drive the observations.
-const firstPage = [
-  [30, 4, 4, 38, masks.sign],
-  [31, 51, 4, 12, masks.other],
-  [34, 4, 41, 38, masks.text],
-  [36, 154, 4, 24, masks.true],
-] as const;
-const secondPage = [
-  [33, 4, 4, 129, masks.date],
-  [35, 165, 309, 25, masks.initials],
-] as const;
-const otherSlot = [[32, 4, 4, 24, masks.false]] as const;
-
-function digest(bytes: Uint8Array) {
-  return createHash("sha256").update(bytes).digest("hex");
-}
-
-function observe(
-  request: SigningMarkRenderRequest,
-  { omitSecondDirector = false, emptyPage = false } = {},
-) {
-  const { width, height } = request;
-  const background = new Uint8Array(4 * width * height).fill(255);
-  const marked = background.slice();
-  const vectors =
-    request.documentSlot === 2
-      ? otherSlot
-      : request.pageNumber === 1
-        ? firstPage
-        : emptyPage
-          ? []
-          : secondPage;
-  const marks = [];
-  for (const [field, left, top, columns, ink] of vectors) {
-    if (field === 31 && omitSecondDirector) continue;
-    const mask = Buffer.from(ink, "base64");
-    const rowBytes = Math.ceil(columns / 8);
-    const footprint = new Uint8Array(4 * columns * 24).fill(255);
-    for (let y = 0; y < 24; y++) {
-      for (let x = 0; x < columns; x++) {
-        if ((mask[y * rowBytes + (x >> 3)] & (128 >> (x % 8))) === 0) continue;
-        const offset = 4 * ((top + y) * width + left + x);
-        marked.fill(0, offset, offset + 3);
-        const local = 4 * (y * columns + x);
-        footprint.fill(0, local, local + 3);
-      }
-    }
-    marks.push({ fieldId: id(field), markSha256: digest(footprint) });
-  }
-  function observed(surface: SigningMarkRenderRequest["marked"]) {
-    return {
-      ...surface,
-      job: request.job,
-      runtime: request.runtime,
-      mode: request.mode,
-      documentSlot: request.documentSlot,
-      documentId: request.documentId,
-      documentVersionId: request.documentVersionId,
-      pageNumber: request.pageNumber,
-      widthMillionths: request.widthMillionths,
-      heightMillionths: request.heightMillionths,
-      width,
-      height,
-      dpi: 144,
-      format: "rgba8",
-      rowOrder: "top-down",
-      alpha: "opaque",
-    };
-  }
-  return {
-    background,
-    marked,
-    observation: {
-      request,
-      backgroundObserved: observed(request.background),
-      markedObserved: observed(request.marked),
-      backgroundRgba: background.buffer,
-      markedRgba: marked.buffer,
-    },
-    expected: {
-      backgroundSha256: digest(background),
-      pageSha256: digest(marked),
-      marks,
-    },
-  };
 }
 
 type Selection = {
@@ -775,57 +684,15 @@ describe("private standard candidate readback", () => {
 type SetOptions = Parameters<typeof stageStandardSigningSet>[1];
 
 async function setFixture() {
-  const fixture = await standardDrawingFixture({
-    routing: "serial",
-    reverse: true,
-  });
-  const owner = createPdfDrawingCancellation();
-  const slots = Object.freeze(
-    [1, 2].map((documentSlot) =>
-      Object.freeze({
-        documentSlot,
-        documentId: id(documentSlot - 1),
-        documentVersionId: id(documentSlot + 9),
-      }),
-    ),
-  );
-  const { input } = fixture;
-  const attempt = Object.freeze({
-    attemptId: id(400),
-    companyId: input.reviewInput.review.companyId,
-    envelopeId: input.reviewInput.review.envelopeId,
-    reviewRevisionId: input.reviewInput.review.reviewRevisionId,
-    journalHead: "a".repeat(64),
-    history: input.history,
-    reviewCommitment: input.history.signatures[0].signature.reviewCommitment,
-    deadline: performance.now() + 15_000,
-    owner: owner.signal,
-    slots,
-  });
-  const runtime = Object.freeze({});
-  const render = vi.fn(
-    async (request: SigningMarkRenderRequest) => observe(request).observation,
-  );
-  type SetSelection = Parameters<SetOptions["open"]>[0];
-  const open = vi.fn(async ({ signal, reopen }: SetSelection) => ({
-    attempt,
-    input: await fixture.openIndependent(signal, undefined, reopen),
-  }));
-  const options = {
-    attempt,
-    slots,
-    runtime,
-    current: () => ({ attempt, runtime }),
-    budget: { ...budget, remainingSetPages: 15 },
-    remainingClearanceBytes: 4 * pdfProcessingLimits.bytesPerSet,
-    remainingRenderPages: 18,
-    remainingPixels: 14 * wholeSetPixels,
-    reservedProcessBytes: 128 * 1024 * 1024,
-    open,
-    clearance: fixture.clearance.render,
+  const fixture = await standardSetFixture();
+  const render = vi.fn(fixture.render);
+  const open = vi.fn(fixture.open);
+  return {
+    ...fixture,
     render,
+    open,
+    options: { ...fixture.options, render, open },
   };
-  return { attempt, fixture, options, owner, render, open, runtime, slots };
 }
 
 describe("private standard signing set", () => {

@@ -7,6 +7,7 @@
 #include "cms-qualification.h"
 
 #include <stdio.h>
+#include <string.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -54,8 +55,8 @@ static int is_hex_password(const char password[OC_BUNDLE_PASSWORD_BYTES + 1])
 
 int main(int argc, char **argv)
 {
-    (void)argv;
-    unsigned char digest[OC_PDF_SEAL_DIGEST_BYTES];
+    const int standard = argc == 2 && strcmp(argv[1], "standard") == 0;
+    unsigned char digests[2][OC_PDF_SEAL_DIGEST_BYTES];
     unsigned char pin[OC_SEAL_FINGERPRINT_BYTES];
     char password[OC_BUNDLE_PASSWORD_BYTES + 1] = {0};
     struct oc_certificate_bundle bundle = {0};
@@ -68,10 +69,13 @@ int main(int argc, char **argv)
     unsigned int pin_length;
     int ok = 0;
 
-    if (argc != 1 || prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0 ||
+    if ((argc != 1 && !standard) || prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0 ||
         !fifo(STDIN_FILENO) || !fifo(STDOUT_FILENO) ||
         !OPENSSL_init_crypto(OPENSSL_INIT_NO_LOAD_CONFIG, NULL) ||
-        fread(digest, 1, sizeof(digest), stdin) != sizeof(digest) ||
+        fread(digests[0], 1, sizeof(digests[0]), stdin) != sizeof(digests[0]) ||
+        (standard &&
+         (fread(digests[1], 1, sizeof(digests[1]), stdin) != sizeof(digests[1]) ||
+          CRYPTO_memcmp(digests[0], digests[1], sizeof(digests[0])) == 0)) ||
         fread(password, 1, sizeof(password) - 1, stdin) != sizeof(password) - 1 ||
         fgetc(stdin) != EOF || ferror(stdin) ||
         !is_hex_password(password))
@@ -93,8 +97,9 @@ int main(int argc, char **argv)
 
     for (size_t index = 0; index < 2; index++) {
         fixture_time = CHECK_TIME + (time_t)index;
+        const unsigned char *digest = digests[standard ? index : 0];
         if (!oc_qualify_detached_seal(&bundle, fixture_time, OC_PDF_SEAL_V1,
-                                     pin, sizeof(pin), digest, sizeof(digest),
+                                     pin, sizeof(pin), digest, sizeof(digests[0]),
                                      &seals[index]))
             goto done;
     }
@@ -112,7 +117,7 @@ int main(int argc, char **argv)
     EVP_PKEY_free(key);
     key = NULL;
     OPENSSL_cleanse(password, sizeof(password));
-    OPENSSL_cleanse(digest, sizeof(digest));
+    OPENSSL_cleanse(digests, sizeof(digests));
 
     ok = pem_length > 0 && frame(public_certificate, (size_t)pem_length) &&
          frame(seals[0].der, seals[0].length) && frame(seals[1].der, seals[1].length) &&
@@ -125,7 +130,7 @@ done:
     EVP_PKEY_free(key);
     oc_certificate_bundle_clear(&bundle);
     OPENSSL_cleanse(password, sizeof(password));
-    OPENSSL_cleanse(digest, sizeof(digest));
+    OPENSSL_cleanse(digests, sizeof(digests));
     OPENSSL_cleanse(seals, sizeof(seals));
     ERR_clear_error();
     return ok ? 0 : 1;
