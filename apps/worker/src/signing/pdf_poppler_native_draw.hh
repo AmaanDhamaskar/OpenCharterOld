@@ -66,7 +66,9 @@ class CheckedDraw final : public SplashOutputDev {
 public:
     CheckedDraw(const ObservePage &plan, const DrawContext &context, SplashColorPtr paper, std::string_view fault)
         : SplashOutputDev(splashModeRGB8, 4, false, paper, true), plan(plan), context(context), fault(fault),
-          cropDevice(transformedBounds(plan.cropBox, plan.matrix))
+          cropDevice(transformedBounds(plan.cropBox, plan.matrix)),
+          baseClip{0, 0, plan.width - 0.001, plan.height - 0.001},
+          activeCrop{0, 0, std::min(cropDevice[2], baseClip[2]), std::min(cropDevice[3], baseClip[3])}
     {
         setEnableFreeType(false);
         setFontAntialias(false);
@@ -82,7 +84,9 @@ public:
         checkDrawDeadline(context);
         page.displaySlice(this, dpi, dpi, 0, false, plan.cropRequested, plan.slice[0], plan.slice[1],
                           plan.slice[2], plan.slice[3], false, abortPlan, nullptr, skipAnnot, nullptr);
-        requireDraw(ended && images == (plan.width == 1 ? 0 : 8), "Poppler checked image count disagreed.\n");
+        const bool blank = plan.width == 1;
+        requireDraw(ended && images == (blank ? 0 : 8) && culled == (blank ? 0 : 4),
+                    "Poppler checked image count disagreed.\n");
         checkBase();
     }
 
@@ -119,7 +123,8 @@ public:
         }
         checkMatrix(plan.matrix);
         checkSurface();
-        checkClip(Box{0, 0, double(plan.width), double(plan.height)});
+        // SplashState seeds its clip just inside the integer bitmap edge.
+        checkClip(baseClip, "Poppler checked initial bitmap clip disagreed.\n");
     }
 
     void clip(GfxState *state) override
@@ -141,7 +146,7 @@ public:
         } else if (fault != "checked-clip-missing") {
             SplashOutputDev::clip(state);
         }
-        checkClip(cropDevice);
+        checkClip(activeCrop);
         clipped = true;
     }
 
@@ -154,10 +159,13 @@ public:
                     && colors->getBits() == 8 && colors->getColorSpace()->getMode() == csDeviceRGB
                     && colors->getNumPixelComps() == 3 && !interpolate && !mask && !inlineImage);
         checkSurface();
-        checkClip(cropDevice);
+        checkClip(activeCrop);
         const Matrix actual = matrixOf(state->getCTM());
         Box nominal;
         std::ranges::transform(plan.cropBox, nominal.begin(), [](double value) { return std::round(value * 8) / 8; });
+        Box lexicalCrop;
+        std::ranges::transform(nominal, lexicalCrop.begin(), fixtureOperand);
+        requireDraw(equalBits(lexicalCrop, plan.cropBox));
         const auto [left, bottom, right, top] = nominal;
         constexpr double inset = 0.5;
         const std::array<Box, 8> marks{{
@@ -179,6 +187,27 @@ public:
         // Gfx's multiply may normalize signed zero in the image CTM.
         requireDraw(actual == expected, "Poppler checked image matrix disagreed.\n");
         checkMatrix(actual);
+
+        // The reviewed fixture crop and image operands are exact eighths.
+        // An edge-only contact has zero area in PDF space, even if the
+        // lexer rounds an operand to an adjacent binary64 value. Splash's
+        // floor/floor-plus-one image bounds can otherwise paint that edge.
+        const auto [markX, markY, markWidth, markHeight] = marks[images];
+        if (markX + markWidth <= left || markY + markHeight <= bottom || markX >= right || markY >= top) {
+            stream->close();
+            ++culled;
+        } else {
+            drawVisibleImage(state, ref, stream, width, height, colors, interpolate, mask, inlineImage, actual);
+        }
+        ++images;
+        checkClip(activeCrop);
+        checkDrawDeadline(context);
+    }
+
+    void drawVisibleImage(GfxState *state, Object *ref, Stream *stream, int width, int height,
+                          GfxImageColorMap *colors, bool interpolate, const int *mask, bool inlineImage,
+                          const Matrix &actual)
+    {
         const Matrix imageMatrix{actual[0], actual[1], -actual[2], -actual[3],
                                  actual[2] + actual[4], actual[3] + actual[5]};
         const auto imageBox = transformedBounds(Box{0, 0, 1, 1}, imageMatrix);
@@ -190,9 +219,6 @@ public:
         SplashOutputDev::drawImage(state, ref, stream, width, height, colors, interpolate, mask, inlineImage);
         imageGeometry = {};
         requireDraw(!imageBitmap);
-        ++images;
-        checkClip(cropDevice);
-        checkDrawDeadline(context);
     }
 
     void endPage() override
@@ -258,12 +284,12 @@ private:
         requireDraw(equalBits(matrixOf(getSplash()->getMatrix()), expected), "Poppler checked matrix disagreed.\n");
     }
 
-    void checkClip(const Box &expected)
+    void checkClip(const Box &expected, const char *diagnostic = "Poppler checked active clip disagreed.\n")
     {
         auto *clip = getSplash()->getClip();
         requireDraw(clip && clip->getNumPaths() == 0
                     && equalBits(Box{clip->getXMin(), clip->getYMin(), clip->getXMax(), clip->getYMax()}, expected),
-                    "Poppler checked active clip disagreed.\n");
+                    diagnostic);
     }
 
     void checkBase()
@@ -271,14 +297,14 @@ private:
         checkDrawDeadline(context);
         checkSurface();
         checkMatrix(plan.matrix);
-        checkClip(cropDevice);
+        checkClip(activeCrop);
     }
 
     const ObservePage &plan;
     const DrawContext &context;
     const std::string_view fault;
-    const Box cropDevice;
-    int images = 0;
+    const Box cropDevice, baseClip, activeCrop;
+    int images = 0, culled = 0;
     bool dispatched = false, started = false, ended = false, clipped = false;
 };
 

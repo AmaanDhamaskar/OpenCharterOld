@@ -353,15 +353,27 @@ to the exact T217 surface sizes. It checks the pinned source edits, strict
 compiler profile, two clean builds and complete pinned manifest for each
 architecture before T61 admits any fixtures. Both earlier draw-grant lanes
 continue to test the acceptance-only handoff.
-[Independent checked draw measurements](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52708441311)
 
 The synthetic probe consumes a fresh T217 grant after T186 approves the entire
 frame. It retains the exact two admitted sources and ordered plan. Before each
 page allocation it checks the dispatch source and repeats the real Poppler plan
 for that page against the approved binary64 record. The live Splash device
 checks the actual dispatch and Gfx state, allocation result, RGB8 stride,
-matrix and exact rectangular crop through the last pixel. The T76 reader
-independently requires a white trailing row or column on fractional edges. The probe uses a white background, top-down RGB, 144 DPI and
+matrix and active rectangular crop through the last pixel. Splash initializes
+its clip at width and height minus 0.001 device units. The probe checks the
+exact intersection of those native bounds with the approved crop after the
+real clip callback and throughout the draw.
+[Upstream SplashState](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/splash/SplashState.cc)
+
+Splash rounds image bounds down at the lower edge and up to the next integer
+at the upper edge. The private probe binds each fixture image to its exact
+eighth-point operands and checks the corresponding live binary64 transform.
+It culls an image only when its exact PDF-space rectangle has no positive-area
+intersection with the approved visible crop. Every positively intersecting
+image follows the actual Splash draw and the native clip stays active. The
+T76 reader independently rejects nonwhite trailing fractional pixels and
+the palette check rejects any outside marker ink.
+[Upstream Splash image bounds](https://github.com/tsdgeos/poppler_mirror/blob/7b620e866b6729ceffb5ecb0298e9acc968e1c1f/splash/Splash.cc) The probe uses a white background, top-down RGB, 144 DPI and
 a callback that denies annotation drawing. Font loading, font and vector
 antialiasing during page draw are disabled.
 

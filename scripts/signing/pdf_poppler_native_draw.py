@@ -134,6 +134,7 @@ def capture(sandbox, work, context, grant, role, status):
                 b"Poppler checked image matrix disagreed.",
                 b"Poppler checked image count disagreed.",
                 b"Poppler checked surface disagreed.",
+                b"Poppler checked initial bitmap clip disagreed.",
                 NATIVE_MATRIX.rstrip(),
                 NATIVE_CLIP.rstrip(),
                 b"Poppler checked image storage disagreed.",
