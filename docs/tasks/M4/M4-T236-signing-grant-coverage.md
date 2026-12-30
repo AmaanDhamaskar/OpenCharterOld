@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T236-signing-grant-coverage |
 | Base | milestone/M4 |
 | Depends on | T16, T22, T78, T79, T89 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Enforce each authoritative party's own signature coverage before encoding a grant review.
 
 - in_progress — Resolve the complete grant signatory set and require each necessary signature on the exact instrument version under ADR 0060.
+
+- in_review — PR #631 at df6f1c7. Hosted run 52844478554 passed. Independent review assigned. Review authoritative party coverage and signature fields on the instrument’s exact version.
