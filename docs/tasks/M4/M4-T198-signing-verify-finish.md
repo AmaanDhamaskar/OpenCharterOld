@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T198-signing-verify-finish |
 | Base | milestone/M4 |
 | Depends on | T10, T35, T36, T42, T87, T88, T112, T184, T189, T194, T195, T196, T197, T212 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Use the T212 denial writer and complete the common guard and equality path after both T197 and T212.
 
 - todo — Require the T10 verification event in the same commit as the exact T197 session binding.
+
+- in_progress — Use T212, T197 and T10 under the T196 locks. Require paired finish evidence before commit for both receipt outcomes.
