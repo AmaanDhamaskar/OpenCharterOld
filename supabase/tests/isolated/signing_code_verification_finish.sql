@@ -448,7 +448,3 @@ begin
     'the aborted duplicate transaction leaves no credential receipt or journal changes');
 end;
 $finish_verify_aborted$;
-
--- Only the disposable harness sees this synthetic, already admitted input.
-create table opencharter_private.signing_finish_race_fixture as
-select args, hint, claim from pg_temp.code_verify_fixture where name = 'verified-first-slot';

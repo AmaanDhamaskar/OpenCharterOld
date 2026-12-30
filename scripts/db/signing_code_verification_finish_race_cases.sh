@@ -5,17 +5,78 @@ finish_prepare_helpers=$(sed '/^begin;$/,$d' supabase/tests/isolated/signing_cod
 finish_helpers=$(sed '/^create function pg_temp.verification_finish_snapshot/,$d' \
   supabase/tests/isolated/signing_code_verification_finish.sql)
 
+finish_race_helpers=$(cat <<'SQL'
+-- Reconstruct the first-slot hint from the committed synthetic T195 state.
+-- The real T196 command independently locks these rows and checks the hint.
+create function pg_temp.signing_finish_race_fixture()
+returns table (args jsonb, hint jsonb, claim jsonb)
+language sql stable as $$
+  select
+    jsonb_build_object('company', f.company_id, 'origin', f.origin, 'flow', f.flow_id,
+      'proofKeyGeneration', f.key_generation, 'keyVersion', v.key_version,
+      'principal', w.service_principal_id, 'purpose', v.purpose, 'challenge', h.id),
+    jsonb_build_object(
+      'binding', jsonb_build_object(
+        'companyId', f.company_id, 'origin', f.origin, 'family', f.family, 'flowId', f.flow_id,
+        'keyGeneration', f.key_generation, 'bindingGeneration', f.binding_generation,
+        'startedAt', f.started_at_ms, 'expiresAt', f.expires_at_ms,
+        'cookieVerifier', f.cookie_verifier, 'tabVerifier', f.tab_verifier
+      ),
+      'current', jsonb_build_object(
+        'context', jsonb_build_object(
+          'stage', 'code', 'flowId', f.flow_id, 'generation', a.generation,
+          'issuedAt', floor(extract(epoch from h.issued_at) * 1000)::bigint,
+          'expiresAt', f.bundle_expires_at_ms,
+          'challenge', jsonb_build_object(
+            'scope', jsonb_build_object(
+              'companyId', v.company_id, 'envelopeId', v.envelope_id, 'reviewRevisionId', v.review_revision_id,
+              'assignmentId', v.assignment_id, 'purpose', v.purpose, 'attemptId', v.attempt_id
+            ),
+            'invitationId', v.issuance_id, 'invitationVerifier', v.verifier,
+            'invitationExpiresAt', floor(extract(epoch from v.expires_at) * 1000)::bigint,
+            'challengeId', h.id, 'issuedAt', floor(extract(epoch from h.issued_at) * 1000)::bigint,
+            'expiresAt', floor(extract(epoch from h.expires_at) * 1000)::bigint
+          )
+        ),
+        'verify', f.verify_verifier, 'resend', f.resend_verifier,
+        'continue', f.continue_verifier, 'logout', f.logout_verifier
+      ),
+      'retained', null,
+      'correlation', jsonb_build_object(
+        'operationId', w.operation_id, 'issuanceCommandId', w.issuance_command_id, 'credentialKeyVersion', v.key_version
+      )
+    ),
+    jsonb_build_object(
+      'companyId', a.company_id, 'origin', f.origin, 'flowId', a.flow_id,
+      'challengeId', a.challenge_id, 'generation', a.generation, 'operationId', a.operation_id, 'expiresAt', a.expires_at_ms
+    )
+  from opencharter_private.signing_code_verification_admissions as a
+  join opencharter_private.signing_guest_code_flows as f using (company_id, flow_id, challenge_id)
+  join opencharter_private.signing_initial_code_work as w
+    on (w.company_id, w.challenge_id, w.operation_id) = (f.company_id, f.challenge_id, f.code_operation_id)
+  join opencharter_private.signing_guest_challenges as h
+    on (h.company_id, h.id, h.initial_code_operation_id) = (w.company_id, w.challenge_id, w.operation_id)
+  join opencharter_private.signing_guest_invitations as v
+    on (v.company_id, v.verifier, v.issuance_id, v.initial_intent_operation_id, v.initial_closure_command_id) =
+      (h.company_id, h.invitation_verifier, w.issuance_id, w.intent_operation_id, w.closure_command_id)
+  where v.verifier = rpad('t195entry-verified-first-slot', 43, 'A') and a.generation = 2;
+$$;
+SQL
+)
+
 start_writer signing_finish_winner "
 $finish_prepare_helpers
 $finish_helpers
+$finish_race_helpers
 select 1 from public.companies as c
-join opencharter_private.signing_finish_race_fixture as f on c.id = (f.args->>'company')::uuid
+join pg_temp.signing_finish_race_fixture() as f on c.id = (f.args->>'company')::uuid
 for update of c;" 'The verification finish winner did not acquire the company lock.'
 
 verification_finish_waiter() {
   sql signing_finish_waiter 3>&- >/dev/null 2>&1 <<SQL
 $finish_prepare_helpers
 $finish_helpers
+$finish_race_helpers
 begin;
 do \$finish_waiter\$
 declare
@@ -24,7 +85,7 @@ declare
   detail text;
   hint text;
 begin
-  select * into strict f from opencharter_private.signing_finish_race_fixture;
+  select * into strict f from pg_temp.signing_finish_race_fixture();
   begin
     prepared := pg_temp.verification_prepare(f.args, f.hint, f.claim);
     perform pg_temp.verification_finish_apply(prepared, f.hint, pg_temp.verification_equal_result(prepared, 't198-waiter'));
@@ -59,7 +120,7 @@ declare
   prepared jsonb;
   reply jsonb;
 begin
-  select * into strict f from opencharter_private.signing_finish_race_fixture;
+  select * into strict f from pg_temp.signing_finish_race_fixture();
   prepared := pg_temp.verification_prepare(f.args, f.hint, f.claim);
   reply := pg_temp.verification_finish_apply(prepared, f.hint, pg_temp.verification_equal_result(prepared, 't198-winner'));
   if reply #>> '{receipt,outcome}' is distinct from 'session_created' then
@@ -76,16 +137,17 @@ writer_pid=''
 wait "$contender_pid" || fail 'The isolated verification finish waiter did not reject the duplicate.'
 contender_pid=''
 
-sql signing_finish_observer >/dev/null 2>&1 <<'SQL' || fail 'The isolated verification finish did not preserve one committed outcome.'
+sql signing_finish_observer >/dev/null 2>&1 <<SQL || fail 'The isolated verification finish did not preserve one committed outcome.'
+$finish_race_helpers
 begin;
-do $finish_observe$
+do \$finish_observe\$
 declare
   f record;
   prepared opencharter_private.signing_code_verification_preparations;
   binding opencharter_private.signing_verified_guest_flows;
   completed opencharter_private.signing_code_verification_finishes;
 begin
-  select * into strict f from opencharter_private.signing_finish_race_fixture;
+  select * into strict f from pg_temp.signing_finish_race_fixture();
   select p.* into strict prepared from opencharter_private.signing_code_verification_preparations as p
   where (p.company_id, p.operation_id) = ((f.args->>'company')::uuid, (f.claim->>'operationId')::uuid);
   select b.* into strict binding from opencharter_private.signing_verified_guest_flows as b
@@ -133,7 +195,7 @@ begin
     raise exception 'Session revocation did not retain verification evidence';
   end if;
 end;
-$finish_observe$;
+\$finish_observe\$;
 rollback;
 SQL
 
