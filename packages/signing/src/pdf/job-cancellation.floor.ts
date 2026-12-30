@@ -92,7 +92,9 @@ test("checks current authority after silent cleanup", () => {
   assert.equal(isPdfJobAborted(owner.signal), true);
   assert.equal(job.claim(unexpected), false);
   assert.equal(job.complete(unexpected), false);
+  assert.equal(job.retirementSignal.aborted, false);
   owner.revoke();
+  assert.equal(job.retirementSignal.aborted, true);
   assert.equal(cleanups, 1);
   assert.equal(events, 0);
 });

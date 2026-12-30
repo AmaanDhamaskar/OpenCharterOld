@@ -10,6 +10,7 @@ type DrawingCancellation = Readonly<{
   signal: AbortSignal;
   workSignal: AbortSignal;
   renderSignal: AbortSignal;
+  retirementSignal: AbortSignal;
   isRevoked: () => boolean;
   claim: (cleanup: () => void) => boolean;
   revoke: () => void;
@@ -23,8 +24,10 @@ export function createPdfDrawingCancellation() {
   const controller = new AbortController();
   const work = new AbortController();
   const renderer = new AbortController();
+  const retirement = new AbortController();
   const { signal } = controller;
   let ended = false;
+  let revoked = false;
   let claimed = false;
   let cleanup: (() => void) | undefined;
 
@@ -35,11 +38,18 @@ export function createPdfDrawingCancellation() {
   }
 
   function revoke() {
-    if (ended) return;
+    if (revoked) return;
+    revoked = true;
+    const wasActive = !ended;
     ended = true;
-    clearOwned();
-    abort.call(work);
-    abort.call(renderer);
+    if (wasActive) {
+      clearOwned();
+      abort.call(work);
+      abort.call(renderer);
+    }
+    // A successful handoff retires silently but can still be invalidated.
+    abort.call(retirement);
+    if (!wasActive) return;
     try {
       abort.call(controller);
     } catch {
@@ -64,6 +74,7 @@ export function createPdfDrawingCancellation() {
       signal,
       workSignal: work.signal,
       renderSignal: renderer.signal,
+      retirementSignal: retirement.signal,
       isRevoked: () => ended,
       claim(clear: () => void) {
         if (ended || claimed) return false;

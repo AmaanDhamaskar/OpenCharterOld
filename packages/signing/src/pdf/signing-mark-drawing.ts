@@ -499,6 +499,14 @@ function bindDrawingJob(
     return undefined;
   }
 
+  function readForReadback() {
+    const candidate = read();
+    if (candidate) {
+      return Object.freeze({ drawing: candidate, stencils: staged });
+    }
+    return undefined;
+  }
+
   async function build(options: DrawingOptions = {}, usage?: CheckUsage) {
     if (started) return failure("processing_unavailable");
     started = true;
@@ -550,7 +558,12 @@ function bindDrawingJob(
 
       drawing = candidate;
       released = true;
-      return Object.freeze({ success: true as const, read });
+      return Object.freeze({
+        success: true as const,
+        read,
+        readForReadback,
+        clear: clearDrawing,
+      });
     } catch {
       return failure("processing_unavailable");
     } finally {
