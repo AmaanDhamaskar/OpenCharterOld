@@ -636,6 +636,48 @@ recorded human decisions, issuance and publication have separate gates.
 This stage adds no dependencies or settings. The AGPL-3.0-or-later code and
 tests retain the existing writer and Spleen BSD-2-Clause notices.
 
+### Private checked standard sets
+
+[M4-T223](tasks/M4/M4-T223-signing-standard-set.md) stages the full ordered
+standard set for one frozen finalization attempt. The locked service supplies
+an immutable attempt identity, owner, monotonic deadline, frozen journal head
+and complete T116 history, T79 commitment and ordered source versions. It
+loads the independently authorized inputs for writing and readback under that
+same fence and reports its current attempt and qualified runtime at each
+handoff. Each slot rechecks the exact review and receipt history and
+authenticates its own T218 submission evidence. A private comparison requires
+the same approved values across the complete set. T219 freezes each slot
+once and T220 independently reads the exact candidate, blank token, coverage
+and checked pixels. The set consumes only the private result of that check.
+
+The residual budget covers candidate bytes, pages, objects, streams, stream
+bytes and operators. It also charges both full-set clearance passes for every
+slot and every independent comparison of two full pages. Only one slot
+writes or checks at a time. Staged PDF and digest evidence continues to consume
+working space. Charge resident frame and driver copies, authenticated input
+loads and renderer transfer occupancies before assigning the residual allowance
+to the job. Enforce the T29 per-stage limits and the T88 one-frame transfer
+limits when loading data. The transfer and verification process ceiling is
+384 MiB, including the caller's reserved allocations. Rendering stays inside
+its separate qualified sandbox.
+
+No slot result becomes available before the entire set checks. The complete
+handoff is single use and remains subject to the attempt owner, both owners
+of every slot, the live deadline and the qualified runtime. On failure or
+retirement the staging job discards every pending PDF and its evidence. A
+private consumer must observe retirement and recheck liveness through use.
+
+The locked service still authenticates the journal head, resolves complete
+review and receipt rows, checks live authority and the finalization fence
+under locks, and enforces input and process limits during transfer. The
+actual isolated renderer must independently attest the requested PDF bytes,
+page and pixel format under the pinned runtime and qualify on both supported
+architectures. The approved issuer verifies the current exact attempt, slot,
+manifest, covered digest and pinned certificate. Final publication rechecks the
+live decision and verifies the complete issuance and artifact set under fresh
+locks before atomically recording completion. The stage adds no settings or
+dependencies. The AGPL-3.0-or-later code and Spleen BSD-2-Clause notices apply.
+
 ## Preview, finalization and export
 
 - **Individual preview.** In standard mode use the isolated qualified authoring

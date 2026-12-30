@@ -5,6 +5,10 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import * as payloads from "../envelope-payloads.ts";
 import * as fieldSubmissions from "../field-submissions.ts";
+import {
+  createPdfDrawingCancellation,
+  readPdfDrawingCancellation,
+} from "./job-cancellation.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import { PDF_SEAL_TOKEN_LENGTH } from "./seal-reservation.ts";
 import { readSigningFieldBackgrounds } from "./signing-field-clearance.ts";
@@ -24,6 +28,10 @@ import {
   checkStandardSigningCandidate,
   readCheckedStandardSigningCandidate,
 } from "./standard-signing-readback.ts";
+import {
+  readStagedStandardSigningSet,
+  stageStandardSigningSet,
+} from "./standard-signing-set.ts";
 
 const budget = {
   remainingSetBytes: pdfProcessingLimits.bytesPerSet,
@@ -750,4 +758,281 @@ describe("private standard candidate readback", () => {
       expect(independent.owner.signal.aborted).toBe(true);
     },
   );
+});
+
+type SetOptions = Parameters<typeof stageStandardSigningSet>[1];
+
+async function setFixture() {
+  const fixture = await standardDrawingFixture({
+    routing: "serial",
+    reverse: true,
+  });
+  const owner = createPdfDrawingCancellation();
+  const slots = Object.freeze(
+    [1, 2].map((documentSlot) =>
+      Object.freeze({
+        documentSlot,
+        documentId: id(documentSlot - 1),
+        documentVersionId: id(documentSlot + 9),
+      }),
+    ),
+  );
+  const { input } = fixture;
+  const attempt = Object.freeze({
+    attemptId: id(400),
+    ...input.reviewInput.review,
+    journalHead: "a".repeat(64),
+    history: input.history,
+    reviewCommitment: input.history.signatures[0].signature.reviewCommitment,
+    deadline: performance.now() + 15_000,
+    owner: owner.signal,
+    slots,
+  });
+  const runtime = Object.freeze({});
+  const render = vi.fn(async (request: SigningMarkRenderRequest) =>
+    observe(request).observation,
+  );
+  const open = vi.fn(async ({ signal }: Parameters<SetOptions["open"]>[0]) => ({
+    attempt,
+    input: await fixture.openIndependent(signal),
+  }));
+  const options = {
+    attempt,
+    slots,
+    runtime,
+    current: () => ({ attempt, runtime }),
+    budget,
+    remainingClearanceBytes: 4 * pdfProcessingLimits.bytesPerSet,
+    remainingRenderPages: 15,
+    remainingRenderPixels: 10 * wholeSetPixels,
+    reservedProcessBytes: 128 * 1024 * 1024,
+    open,
+    clearance: fixture.clearance.render,
+    render,
+  };
+  return { attempt, fixture, options, owner, render, open, runtime, slots };
+}
+
+describe("private standard signing set", () => {
+  it("checks two directors and two ordered documents before exposing a single-use set", async () => {
+    const { owner, options, attempt, runtime, slots, render, open } =
+      await setFixture();
+    const clearance = vi.fn(
+      async (...args: Parameters<SetOptions["clearance"]>) => {
+        expect(args[2]).toBe(runtime);
+        return options.clearance(args[0]);
+      },
+    );
+    try {
+      const result = await stageStandardSigningSet(writer, {
+        ...options,
+        clearance,
+      });
+      assert(result.success, result.success ? undefined : result.code);
+      expect(result).toEqual({ success: true });
+      expect(await stageStandardSigningSet(writer, options)).toEqual(
+        unavailable,
+      );
+      expect(
+        readStagedStandardSigningSet({ success: true }, attempt, runtime),
+      ).toBeUndefined();
+
+      const evidence = readStagedStandardSigningSet(result, attempt, runtime);
+      assert(evidence);
+      expect(evidence.attemptId).toBe(attempt.attemptId);
+      expect(evidence.journalHead).toBe(attempt.journalHead);
+      expect(evidence.slots.map(({ pixels }) => pixels.documentSlot)).toEqual([
+        1, 2,
+      ]);
+      expect(open.mock.calls).toHaveLength(4);
+      expect(clearance).toHaveBeenCalledTimes(12);
+      expect(render).toHaveBeenCalledTimes(3);
+      for (const [index, checked] of evidence.slots.entries()) {
+        const slot = slots[index];
+        const pages = render.mock.calls
+          .map(([request]) => request)
+          .filter(({ documentSlot }) => documentSlot === slot.documentSlot);
+        expect(checked.pixels).toMatchObject({
+          ...slot,
+          pages: pages.map((request) => observe(request).expected),
+        });
+        expect(pages.every(({ marked }) => marked.pdf === checked.pdf)).toBe(
+          true,
+        );
+        const bytes = Buffer.from(await checked.pdf.arrayBuffer());
+        expect(checked.coverage.fileSha256).toBe(digest(bytes));
+        const { reservation } = checked.coverage;
+        const token = bytes.subarray(reservation.start, reservation.end);
+        expect(token.toString()).toBe(
+          `<${"0".repeat(PDF_SEAL_TOKEN_LENGTH - 2)}>`,
+        );
+        expect(checked.coverage.tokenSha256).toBe(digest(token));
+      }
+      expect(
+        readStagedStandardSigningSet(result, attempt, runtime),
+      ).toBeUndefined();
+      expect(evidence.isCurrent()).toBe(true);
+      const first = open.mock.calls[0][0];
+      const source = readPdfDrawingCancellation(first.signal);
+      assert(source);
+      source.revoke();
+      expect(evidence.retirementSignal.aborted).toBe(true);
+      expect(evidence.isCurrent()).toBe(false);
+    } finally {
+      owner.revoke();
+    }
+  });
+
+  it.each([
+    "missing",
+    "extra",
+    "duplicate",
+    "reordered",
+    "substituted",
+  ] as const)(
+    "denies a %s slot before opening a rendition",
+    async (change) => {
+      const { options, slots, open } = await setFixture();
+      const [first, second] = slots;
+      const third = {
+        ...second,
+        documentSlot: 3,
+        documentId: id(2),
+        documentVersionId: id(12),
+      };
+      const requested = {
+        missing: [first],
+        extra: [first, second, third],
+        duplicate: [first, { ...first, documentSlot: 2 }],
+        reordered: [second, first],
+        substituted: [first, { ...second, documentVersionId: id(412) }],
+      };
+      expect(
+        await stageStandardSigningSet(writer, {
+          ...options,
+          slots: requested[change],
+        }),
+      ).toEqual(mismatch);
+      expect(open).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["receipt", "review", "attempt", "approval"] as const)(
+    "discards the entire set after a changed %s in the second slot",
+    async (change) => {
+      const { options, attempt, fixture, owner, render } = await setFixture();
+      const opened: AbortSignal[] = [];
+      const result = await stageStandardSigningSet(writer, {
+        ...options,
+        async open(selection) {
+          const { signal, slot } = selection;
+          opened.push(signal);
+          const changed = slot.documentSlot === 2;
+          const input = await fixture.openIndependent(
+            signal,
+            changed && change === "approval" ? "C" : undefined,
+          );
+          if (!changed) return { attempt, input };
+          if (change === "attempt") {
+            return {
+              attempt: Object.freeze({ ...attempt, attemptId: id(401) }),
+              input,
+            };
+          }
+          if (change === "receipt") {
+            return {
+              attempt,
+              input: Object.freeze({
+                ...input,
+                history: Object.freeze({ ...input.history, journalCount: 5 }),
+              }),
+            };
+          }
+          if (change === "review") {
+            const altered = fixture.changedGrant();
+            return {
+              attempt,
+              input: Object.freeze({
+                ...altered,
+                normalized: input.normalized,
+                signal,
+              }),
+            };
+          }
+          return { attempt, input };
+        },
+      });
+      expect(result).toEqual(mismatch);
+      expect(render).toHaveBeenCalledTimes(2);
+      expect(owner.signal.aborted).toBe(true);
+      expect(
+        opened.every(
+          (signal) => readPdfDrawingCancellation(signal)?.retirementSignal.aborted,
+        ),
+      ).toBe(true);
+    },
+  );
+
+  it.each(["pages", "pixels", "objects", "process"] as const)(
+    "enforces the aggregate %s allowance",
+    async (limit) => {
+      const { options, owner, render } = await setFixture();
+      const bounds = {
+        pages: { remainingRenderPages: options.remainingRenderPages - 1 },
+        pixels: { remainingRenderPixels: options.remainingRenderPixels - 1 },
+        objects: { budget: { ...budget, remainingSetObjects: 20 } },
+        process: { reservedProcessBytes: 384 * 1024 * 1024 },
+      };
+      expect(
+        await stageStandardSigningSet(writer, { ...options, ...bounds[limit] }),
+      ).toEqual({ success: false, code: "processing_limit" });
+      expect(render.mock.calls.length).toBeLessThan(3);
+      expect(owner.signal.aborted).toBe(true);
+    },
+  );
+
+  it.each(["cancel", "runtime", "deadline"] as const)(
+    "rejects late %s even after checking the first slot",
+    async (change) => {
+      const { options, attempt, runtime, owner } = await setFixture();
+      let qualified = runtime;
+      const clock =
+        change === "deadline" ? vi.spyOn(performance, "now") : undefined;
+      try {
+        const result = await stageStandardSigningSet(writer, {
+          ...options,
+          current: () => ({ attempt, runtime: qualified }),
+          async render(request) {
+            const observation = observe(request).observation;
+            if (request.documentSlot === 2) {
+              if (change === "cancel") owner.revoke();
+              if (change === "runtime") qualified = Object.freeze({});
+              if (change === "deadline") {
+                clock?.mockReturnValue(attempt.deadline);
+              }
+            }
+            return observation;
+          },
+        });
+        expect(result).toEqual(unavailable);
+        expect(owner.signal.aborted).toBe(true);
+      } finally {
+        clock?.mockRestore();
+        owner.revoke();
+      }
+    },
+  );
+
+  it("retires the whole unread set when either drawing owner retires", async () => {
+    const { options, attempt, runtime, open } = await setFixture();
+    const result = await stageStandardSigningSet(writer, options);
+    assert(result.success);
+    const checked = open.mock.calls[1][0];
+    const owner = readPdfDrawingCancellation(checked.signal);
+    assert(owner);
+    owner.revoke();
+    expect(
+      readStagedStandardSigningSet(result, attempt, runtime),
+    ).toBeUndefined();
+  });
 });

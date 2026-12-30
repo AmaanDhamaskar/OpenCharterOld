@@ -90,7 +90,7 @@ const budgetSchema = z.strictObject({
 
 const checkedSlots = new WeakMap<
   object,
-  (runtime: object) => SlotEvidence | undefined
+  (runtime: object, take?: boolean) => SlotEvidence | undefined
 >();
 
 function failure(code: FailureCode) {
@@ -365,12 +365,18 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
     });
     pages.length = 0;
     const result = Object.freeze({ success: true as const });
-    checkedSlots.set(result, (currentRuntime) => {
+    checkedSlots.set(result, (currentRuntime, take) => {
       if (currentRuntime !== runtime || !isLive()) {
         owner.revoke();
         return undefined;
       }
-      return evidence;
+      const checked = evidence;
+      if (take) {
+        checkedSlots.delete(result);
+        owner.workSignal.removeEventListener("abort", clear);
+        clear();
+      }
+      return checked;
     });
     return result;
   } catch (error) {
@@ -388,4 +394,9 @@ async function checkOwnedSigningMarkPixels(pair: Pair, options: Options) {
 /** Read only live, complete slot digests for the exact private runtime. */
 export function readCheckedSigningMarkPixels(result: object, runtime: object) {
   return checkedSlots.get(result)?.(runtime);
+}
+
+/** Release the per-slot pixel job when its evidence enters the private set. */
+export function takeCheckedSigningMarkPixels(result: object, runtime: object) {
+  return checkedSlots.get(result)?.(runtime, true);
 }

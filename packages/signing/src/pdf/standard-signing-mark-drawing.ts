@@ -45,6 +45,21 @@ type DraftInput = Readonly<{
   fields: object;
 }>;
 
+export type StandardSigningSlot = Readonly<{
+  documentSlot: number;
+  documentId: string;
+  documentVersionId: string;
+}>;
+
+export type FrozenStandardSigningReview = Readonly<{
+  companyId: string;
+  envelopeId: string;
+  reviewRevisionId: string;
+  reviewCommitment: string;
+  history: unknown;
+  slots: readonly StandardSigningSlot[];
+}>;
+
 const bindingKeys = [
   "normalized",
   "review",
@@ -69,6 +84,78 @@ function failure(
     | "standard_signatures_required",
 ) {
   return Object.freeze({ success: false as const, code });
+}
+
+function matchesFrozenHistory(history: object, frozen: unknown) {
+  if (
+    !isRecord(frozen) ||
+    !Object.isFrozen(frozen) ||
+    Reflect.ownKeys(frozen).length !== 2 ||
+    readData(history, "journalCount") !== readData(frozen, "journalCount")
+  ) {
+    return false;
+  }
+  const facts = readData(history, "signatures") as readonly object[];
+  const expected = readData(frozen, "signatures");
+  if (
+    types.isProxy(expected) ||
+    !Array.isArray(expected) ||
+    Object.getPrototypeOf(expected) !== Array.prototype ||
+    !Object.isFrozen(expected) ||
+    expected.length !== facts.length ||
+    Reflect.ownKeys(expected).length !== facts.length + 1
+  ) {
+    return false;
+  }
+  return facts.every((fact, index) => {
+    const pinned = readData(expected, String(index));
+    return (
+      isRecord(pinned) &&
+      Object.isFrozen(pinned) &&
+      Reflect.ownKeys(pinned).length === 2 &&
+      ["consent", "signature"].every((kind) => {
+        const actual = readData(fact, kind) as object;
+        const receipt = readData(pinned, kind);
+        const keys = Object.keys(actual);
+        return (
+          isRecord(receipt) &&
+          Object.isFrozen(receipt) &&
+          Reflect.ownKeys(receipt).length === keys.length &&
+          keys.every((key) => readData(actual, key) === readData(receipt, key))
+        );
+      })
+    );
+  });
+}
+
+function matchesFrozenReview(
+  assignment: VerifiedAssignment,
+  history: object,
+  frozen: FrozenStandardSigningReview,
+) {
+  const { companyId, envelopeId, reviewRevisionId } = assignment.context;
+  const signatures = readData(history, "signatures") as readonly object[];
+  const first = signatures[0];
+  const signature = first && readData(first, "signature");
+  return (
+    companyId === frozen.companyId &&
+    envelopeId === frozen.envelopeId &&
+    reviewRevisionId === frozen.reviewRevisionId &&
+    isRecord(signature) &&
+    readData(signature, "reviewCommitment") === frozen.reviewCommitment &&
+    assignment.documents.length === frozen.slots.length &&
+    assignment.documents.every(
+      ({ documentSlot, documentId, documentVersionId }, index) => {
+        const slot = frozen.slots[index];
+        return (
+          documentSlot === slot.documentSlot &&
+          documentId === slot.documentId &&
+          documentVersionId === slot.documentVersionId
+        );
+      },
+    ) &&
+    matchesFrozenHistory(history, frozen.history)
+  );
 }
 
 function renditionSlots(reviewInput: object, assignment: VerifiedAssignment) {
@@ -301,6 +388,7 @@ export function readStandardSigningMarkApproval(job: object) {
 export function createStandardSigningMarkDrawingJob(
   input: Input,
   reserveApprovalWorkingBytes?: (bytes: number) => boolean,
+  frozen?: FrozenStandardSigningReview,
 ) {
   try {
     if (
@@ -329,7 +417,12 @@ export function createStandardSigningMarkDrawingJob(
     const assignment = readReviewAssignmentProjection(
       readData(reviewInput, "assignment"),
     );
-    if (!assignment) return failure("review_mismatch");
+    if (
+      !assignment ||
+      (frozen && !matchesFrozenReview(assignment, history, frozen))
+    ) {
+      return failure("review_mismatch");
+    }
     const slots = renditionSlots(reviewInput, assignment);
     const keyVersion = slots[0]?.keyVersion;
     if (typeof keyVersion !== "number") return failure("review_mismatch");

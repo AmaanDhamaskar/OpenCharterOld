@@ -369,24 +369,32 @@ export async function standardDrawingFixture({
     });
   }
 
+  async function openIndependent(
+    signal: AbortSignal,
+    secondDirectorValue?: string,
+  ) {
+    const submittedDrafts =
+      secondDirectorValue === undefined
+        ? drafts
+        : [drafts[0], otherDraft(secondDirectorValue)];
+    return Object.freeze({
+      ...bindReview(reviewInput, submittedDrafts),
+      normalized: await reopen(signal),
+      signal,
+    });
+  }
+
   return {
     input: bindReview(reviewInput),
     cancellation,
     fresh,
     changedGrant,
+    openIndependent,
     async independent(secondDirectorValue?: string) {
       const owner = createPdfDrawingCancellation();
-      const submittedDrafts =
-        secondDirectorValue === undefined
-          ? drafts
-          : [drafts[0], otherDraft(secondDirectorValue)];
       return {
         owner,
-        input: Object.freeze({
-          ...bindReview(reviewInput, submittedDrafts),
-          normalized: await reopen(owner.signal),
-          signal: owner.signal,
-        }),
+        input: await openIndependent(owner.signal, secondDirectorValue),
       };
     },
     clearance: {

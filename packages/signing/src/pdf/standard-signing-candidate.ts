@@ -24,6 +24,7 @@ import {
 import {
   createStandardSigningMarkDrawingJob,
   readStandardSigningMarkApproval,
+  type FrozenStandardSigningReview,
 } from "./standard-signing-mark-drawing.ts";
 
 type Input = Parameters<typeof createStandardSigningMarkDrawingJob>[0];
@@ -70,8 +71,19 @@ function failure(code: SigningMarkWriterError["code"]) {
 export function createStandardSigningCandidateJob(
   writer: Writer,
   input: Input,
+  constraints?: Readonly<{
+    frozen: FrozenStandardSigningReview;
+    reserveApprovalWorkingBytes: (bytes: number) => boolean;
+    approve: (binding: string) => boolean;
+    measureCandidate: (bytes: number) => void;
+    requireCurrent: () => void;
+  }>,
 ) {
-  const created = createStandardSigningMarkDrawingJob(input);
+  const created = createStandardSigningMarkDrawingJob(
+    input,
+    constraints?.reserveApprovalWorkingBytes,
+    constraints?.frozen,
+  );
   if (!created.success) return created;
   const drawing = created;
   const owner = readPdfDrawingCancellation(readData(input, "signal"));
@@ -79,6 +91,10 @@ export function createStandardSigningCandidateJob(
   if (!owner || owner.isRevoked() || !approval) {
     drawing.invalidate();
     return failure("processing_unavailable");
+  }
+  if (constraints && !constraints.approve(approval)) {
+    drawing.invalidate();
+    return failure("review_mismatch");
   }
   const { signal, workSignal, retirementSignal, isRevoked, complete } = owner;
   const source = Object.freeze({ sourceSignal: signal, approval });
@@ -88,6 +104,7 @@ export function createStandardSigningCandidateJob(
   let started = false;
 
   function requireActive() {
+    constraints?.requireCurrent();
     if (isRevoked()) {
       throw new SigningMarkWriterError("processing_unavailable");
     }
@@ -172,6 +189,7 @@ export function createStandardSigningCandidateJob(
       if (!staged.success) return staged;
       guard();
       if (!sizing) return failure("verification_failed");
+      constraints?.measureCandidate(sizing.exactBytes);
       const slot = staged.read()?.documents[index];
       guard();
       if (

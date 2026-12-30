@@ -28,6 +28,7 @@ import type { SigningMarkDrawingUsage } from "./signing-mark-drawing.ts";
 import {
   checkStandardSigningMarkPixels,
   readCheckedSigningMarkPixels,
+  takeCheckedSigningMarkPixels,
 } from "./signing-mark-pixels.ts";
 import {
   checkMarkedPdfProfile,
@@ -41,6 +42,7 @@ import { readStandardSigningCandidateForReadback } from "./standard-signing-cand
 import {
   createStandardSigningMarkDrawingJob,
   readStandardSigningMarkApproval,
+  type FrozenStandardSigningReview,
 } from "./standard-signing-mark-drawing.ts";
 import { pdfStreamLimits } from "./streams.ts";
 import { PdfValueReader } from "./values.ts";
@@ -60,6 +62,8 @@ type Options = Omit<PixelOptions, "budget"> &
     remainingRenderPages: number;
     remainingRenderPixels: number;
     clearance: RenderUnmarkedSigningPage;
+    frozen?: FrozenStandardSigningReview;
+    requireCurrent?: () => void;
   }>;
 
 type FailureCode =
@@ -94,11 +98,12 @@ type CheckedCandidate = Readonly<{
   pixels: Pixels;
   usage: Usage;
   retirementSignal: AbortSignal;
+  sourceRetirementSignal: AbortSignal;
 }>;
 
 const checkedCandidates = new WeakMap<
   object,
-  (runtime: object) => CheckedCandidate | undefined
+  (runtime: object, take?: boolean) => CheckedCandidate | undefined
 >();
 
 function failure(code: FailureCode) {
@@ -235,19 +240,17 @@ export async function checkStandardSigningCandidate(
       Math.ceil(deadline - performance.now()),
     );
     const timer = setTimeout(revoke, timeout);
-    workSignal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        clearReader();
-        retirementSignal.removeEventListener("abort", revoke);
-        checkedCandidates.delete(result);
-      },
-      { once: true },
-    );
+    function cleanup() {
+      clearTimeout(timer);
+      clearReader();
+      retirementSignal.removeEventListener("abort", revoke);
+      checkedCandidates.delete(result);
+    }
+    workSignal.addEventListener("abort", cleanup, { once: true });
     retirementSignal.addEventListener("abort", revoke, { once: true });
 
     function requireActive() {
+      options.requireCurrent?.();
       if (
         isRevoked() ||
         isPdfJobAborted(retirementSignal) ||
@@ -359,10 +362,14 @@ export async function checkStandardSigningCandidate(
 
     requireActive();
     let approvalBytes = 0;
-    const drawing = createStandardSigningMarkDrawingJob(input, (bytes) => {
-      approvalBytes = bytes;
-      return bytes <= approvalAllowance;
-    });
+    const drawing = createStandardSigningMarkDrawingJob(
+      input,
+      (bytes) => {
+        approvalBytes = bytes;
+        return bytes <= approvalAllowance;
+      },
+      options.frozen,
+    );
     if (!drawing.success) return drawing;
     requireActive();
     if (readStandardSigningMarkApproval(drawing) !== approval) {
@@ -494,17 +501,24 @@ export async function checkStandardSigningCandidate(
     if (!pixels.success) return pixels;
     requireCurrent();
 
-    checkedCandidates.set(result, (runtime) => {
+    checkedCandidates.set(result, (runtime, take) => {
       try {
         requireCurrent();
-        const proof = readCheckedSigningMarkPixels(pixels, runtime);
-        if (proof) {
+        const proof = take
+          ? takeCheckedSigningMarkPixels(pixels, runtime)
+          : readCheckedSigningMarkPixels(pixels, runtime);
+        if (proof && (!take || current.complete(requireCurrent))) {
+          if (take) {
+            workSignal.removeEventListener("abort", cleanup);
+            cleanup();
+          }
           return Object.freeze({
             pdf,
             coverage,
             pixels: proof,
             usage,
             retirementSignal: current.retirementSignal,
+            sourceRetirementSignal: retirementSignal,
           });
         }
       } catch {
@@ -545,4 +559,12 @@ export function readCheckedStandardSigningCandidate(
   runtime: object,
 ) {
   return checkedCandidates.get(result)?.(runtime);
+}
+
+/** Consume a genuine checked candidate and detach its settled per-slot work. */
+export function takeCheckedStandardSigningCandidate(
+  result: object,
+  runtime: object,
+) {
+  return checkedCandidates.get(result)?.(runtime, true);
 }
