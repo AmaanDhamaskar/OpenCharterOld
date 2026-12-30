@@ -46,33 +46,42 @@ CORE = {
 COMMAND = re.compile(r"^\[\d+/\d+\] (/usr/bin/g\+\+ .*)$")
 
 
-def require(condition):
+class EvidenceFailure(ValueError):
+    """A fixed category for a compiler-evidence denial."""
+
+
+def require(condition, category):
     if not condition:
-        raise ValueError("Compiled Poppler flags or objects disagreed.")
+        raise EvidenceFailure(category)
 
 
 def qualify(words, architecture, work):
-    require(words[0] == COMPILER)
+    require(words[0] == COMPILER, "compiler")
     machine = MACHINE[architecture]
-    require(set(filter(lambda word: word.startswith("-m"), words)) == machine)
-    require(STRICT <= set(words))
-    require(all(not word.startswith("-f") or word in CODEGEN for word in words))
-    require({word for word in words if word.startswith("-O")} == {"-O2"})
-    require(not any(word.startswith(("@", "-X", "-Wp,", "-Wa,", "-specs", "--specs")) for word in words))
-    require(words.count("-include") == 1 and words[words.index("-include") + 1] == str(work / "strict-fp.h"))
-    require(words.count("-c") == 1 and words.count("-o") == 1)
+    require({word for word in words if word.startswith("-m")} == machine, "native target")
+    require(STRICT <= set(words), "required floating-point flags")
+    require(all(not word.startswith("-f") or word in CODEGEN for word in words), "code generation flags")
+    require({word for word in words if word.startswith("-O")} == {"-O2"}, "optimization level")
+    require(not any(word.startswith(("@", "-X", "-Wp,", "-Wa,", "-specs", "--specs")) for word in words),
+            "delegated flags")
+    require(words.count("-include") == 1 and words[words.index("-include") + 1] == str(work / "strict-fp.h"),
+            "floating-point guard")
+    require(words.count("-c") == 1 and words.count("-o") == 1, "compile command")
 
     source_root = work / "source"
     object_root = work / "compiled"
-    source = Path(words[words.index("-c") + 1]).resolve(strict=True).relative_to(source_root)
-    obj = (object_root / words[words.index("-o") + 1]).resolve(strict=True)
-    require(obj.is_relative_to(object_root) and obj.is_file() and obj.stat().st_size > 0)
+    try:
+        source = Path(words[words.index("-c") + 1]).resolve(strict=True).relative_to(source_root)
+        obj = (object_root / words[words.index("-o") + 1]).resolve(strict=True)
+    except (OSError, ValueError) as error:
+        raise EvidenceFailure("compiler input or output path") from error
+    require(obj.is_relative_to(object_root) and obj.is_file() and obj.stat().st_size > 0, "compiler output")
     return source.as_posix(), obj
 
 
 def evidence(log, architecture, work):
     required = CORE | {f"splash/{path.name}" for path in (work / "source/splash").glob("*.cc")}
-    require({"splash/Splash.cc", "splash/SplashBitmap.cc", "splash/SplashState.cc"} <= required)
+    require({"splash/Splash.cc", "splash/SplashBitmap.cc", "splash/SplashState.cc"} <= required, "Splash sources")
     commands = {}
     objects = {}
     for line in log:
@@ -83,10 +92,10 @@ def evidence(log, architecture, work):
         if "-c" not in words:
             continue
         source, obj = qualify(words, architecture, work)
-        require(source not in commands and obj not in objects.values())
+        require(source not in commands and obj not in objects.values(), "duplicate commands")
         commands[source] = shlex.join(words)
         objects[source] = obj
-    require(required <= commands.keys())
+    require(required <= commands.keys(), "required commands")
 
     command_hash = hashlib.sha256()
     object_hash = hashlib.sha256()
@@ -102,9 +111,11 @@ if __name__ == "__main__":
     try:
         target, root = sys.argv[1:]
         work = Path(root)
-        with (work / "compile.log").open(encoding="ascii") as log:
+        with (work / "compile.log").open(encoding="utf-8", errors="replace") as log:
             commands, objects = evidence(log, target, work)
+    except EvidenceFailure as error:
+        sys.exit(f"Poppler compiler evidence rejected ({error}).")
     except (IndexError, KeyError, OSError, ValueError):
-        sys.exit("Poppler compiler evidence rejected.")
+        sys.exit("Poppler compiler evidence rejected (malformed transcript).")
     print(f"{commands}  fp-commands")
     print(f"{objects}  fp-objects")

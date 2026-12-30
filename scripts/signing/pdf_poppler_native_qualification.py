@@ -172,6 +172,15 @@ COPY --from=build /out/ /
             started = re.search(rb"(?m)^#[0-9]+ [0-9.]+ Poppler source build commands started: ([0-9]{1,4})\.$", raw)
             if started:
                 detail += f" Build commands started {int(started[1])}."
+            audit = re.search(
+                rb"(?m)^#[0-9]+ [0-9.]+ Poppler compiler evidence rejected "
+                rb"\((compiler|native target|required floating-point flags|code generation flags|"
+                rb"optimization level|delegated flags|floating-point guard|compile command|"
+                rb"compiler input or output path|compiler output|Splash sources|duplicate commands|"
+                rb"required commands|malformed transcript)\)\.$", raw,
+            )
+            if audit:
+                detail += f" Compiler evidence rejected ({audit[1].decode('ascii')})."
             raise QualificationFailure(f"Pinned Poppler build failed ({phase}).{detail}")
     expected = {"runtime", "closure", "probe", "identity"}
     if from_source:
