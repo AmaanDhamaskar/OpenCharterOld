@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T225-signing-notice-worker |
 | Base | milestone/M4 |
 | Depends on | T113, T120, T189, T192, T206, T208, T222, T224, T229, T231 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Deliver fresh T229 command proofs separately from the display after the original confirmed audit.
 
 - todo — Verify T231 history before the notice audit. Return fresh T229 command proofs separately from the display.
+
+- in_progress — Use the T224 contract with independent T231 progress, T229 proofs and the original verified transaction. Return the notice only after confirmed commit.
