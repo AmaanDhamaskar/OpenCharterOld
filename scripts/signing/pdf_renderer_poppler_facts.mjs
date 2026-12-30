@@ -171,6 +171,27 @@ async function qualify(fixtures, profile, grant, control) {
       if (!accepted.success || signal.aborted || !active(grant)) {
         return null;
       }
+      assert.deepEqual(
+        accepted.documents.map(({ pages }) =>
+          pages.map(({ rotation, pixelWidth, pixelHeight, flags }) => [
+            rotation,
+            pixelWidth,
+            pixelHeight,
+            flags,
+          ]),
+        ),
+        [
+          [
+            [90, 14, 16, 7],
+            [0, 14, 13, 7],
+            [0, 1, 1, 7],
+          ],
+          [
+            [180, 24, 11, 7],
+            [270, 8, 8, 3],
+          ],
+        ],
+      );
       const exact = approvedFrame(accepted, length);
       assert(exact.equals(frame));
       return Buffer.concat([grant.bytes, exact]);

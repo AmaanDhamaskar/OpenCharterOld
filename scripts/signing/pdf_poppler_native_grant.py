@@ -193,6 +193,7 @@ def qualify_draw_job(sandbox, work, job):
     controls = (
         ("grant-context", changed(record, 8)),
         ("grant-profile", changed(record, 48)),
+        ("grant-settings", changed(record, 80)),
         ("grant-frame", changed(record, len(record) - 5)),
         ("grant-short", record[:-1]),
         ("grant-surplus", record + b"\0"),
@@ -223,7 +224,7 @@ def qualify_draw_job(sandbox, work, job):
          b"Poppler facts cancelled with zero bitmap allocations.\n"),
     ):
         deliver(sandbox, work, name, changed(record, 8), role=role, status=status, expected=expected)
-    print("Poppler native handoff denied wrong context, profile, frame, source, lengths, cancellation and expiry.")
+    print("Poppler native handoff denied wrong context, profile, settings, frame, source, lengths, cancellation and expiry.")
     return frame
 
 
@@ -236,6 +237,7 @@ def qualify_bridge_denials(work, node, profile, frame):
         ("cancelled", frame),
         ("accept", changed(frame, second_slot + 5)),
         ("accept", changed(frame, 10)),
+        ("accept", frame[:43] + frame[second_slot:] + frame[43:second_slot]),
         ("accept", frame[:-1]),
         ("accept", frame + b"\0"),
     )

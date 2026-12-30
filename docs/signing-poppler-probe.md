@@ -287,6 +287,7 @@ build on native x86-64 and arm64. Use the matching PDF Inspector step with
 `--draw-grant` and, for the checked source lane, `--allocation-profile`.
 The original T209 fixtures, ordered replay and T210 allocation denials
 continue in their original jobs.
+[Independent native profile measurements](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52691842312)
 
 The ordered colored fixture set has two PDFs with five pages. Four larger
 pages use translated crop boxes and the four rotations. Each larger page

@@ -51,10 +51,17 @@ PROFILE_PINS = {
         "rebuilt": "08d8ccd10cb1cce2ba09ba14ec49240d8b99a9b84ea1cb8cad3c2c46f11d3956",
     },
 }
-# New probes remain unable to stage a job until each native measurement is pinned.
+# Both architectures were measured before a draw-grant job could be staged.
+# https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52691842312
 DRAW_PROFILE_PINS = {
-    "x86_64": {},
-    "aarch64": {},
+    "x86_64": {
+        "packaged": "38f98e6edd3382a33f5c832bb9da9e008c864bdc97b76e91c8716a422fcfc833",
+        "allocation": "303ae32a7de9b9de87be329837311cd6675e6f43e87c7f02050d0d0112e86581",
+    },
+    "aarch64": {
+        "packaged": "2d0a4208e14b4c8df846a3e956a11bea26d5ce487a08f63618b043019b556b5a",
+        "allocation": "5a86a0ea2773cee3be86fff2238946991cc2f1371f8381f51f9bdf5915fe5939",
+    },
 }
 INVALID_PROFILE = "Poppler complete native profile disagreed or was unpinned."
 INVALID_RUNTIME = "Poppler staged runtime bytes disagreed with the native manifest."
@@ -115,7 +122,7 @@ def profile_digest(records, architecture, allocation=False, draw_grant=False):
 def verified_profile(records, architecture, from_source, allocation=False, draw_grant=False):
     lane = "rebuilt" if from_source else "packaged"
     if draw_grant:
-        expected = DRAW_PROFILE_PINS.get(architecture, {}).get(lane)
+        expected = DRAW_PROFILE_PINS.get(architecture, {}).get("allocation" if allocation else lane)
     else:
         expected = ALLOCATION_PROFILE_PINS.get(architecture) if allocation else PROFILE_PINS.get(architecture, {}).get(lane)
     profile = profile_digest(records, architecture, allocation, draw_grant)
