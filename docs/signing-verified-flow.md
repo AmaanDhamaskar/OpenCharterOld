@@ -79,9 +79,9 @@ keeps one immutable binding per company and flow. Its exact T195 admission
 supplies the original operation, authenticated login, challenge, source
 generation and slot expiry. Follow the original T162 flow and its T161 work
 to reconstruct the anchor and invitation. Use the saved source issue time
-with the original T162 bundle deadline for the T189 source, including after
-a T184 rotation or retirement. Read the challenge times from the exact T35
-row and the session verifier and timestamps from T36. The binding retains
+and the T212 retry deadline when present. Otherwise use the original T162
+bundle deadline. Read the challenge times from the exact T35 row and the
+session verifier and timestamps from T36. The binding retains
 the finish transaction ID, original authority ceiling, verified generation,
 verification time and three distinct T189 verifiers. Session expiration
 and revocation preserve the binding and its parent history.
@@ -213,23 +213,44 @@ T189 configuration and dependencies under AGPL-3.0-or-later.
 Select the command on the worker route. Before calling `verify`, match
 the dedicated session cookie name to the flow and validate the admitted
 HTTPS request using the [T120 broker rules](signing-browser-requests.md).
-The `gs1` locator guides a company-scoped lookup. Supply the independently
-loaded current verified flow state, exact session row and live parent states
-from the ordered locks. Use the original private slot, verification time and
-verified generation and the T36 database-stamped issuance time. Convert a
-fractional database issuance time to the first whole epoch millisecond at or
-after that timestamp. The issuance must fit the original verification
-window. The verified flow, redeemed invitation, consumed challenge and live
-session must all remain eligible.
+
+[Migration 05700](../supabase/migrations/20261201005700_signing_verified_guest_session_lock.sql)
+adds the private invoker `lock_verified_signing_guest_session`. On the
+qualified Read Committed connection, bind the configured company and HTTPS
+origin, the active proof generation and credential key version, the
+authenticated workload principal and current exclusive authority deadline,
+the original sign or view purpose, and the T192 command. Use the exact flow ID
+and T36 session locator parsed in the worker. The SQL commands are
+`open-notice` and `session-logout`. Pass `logout` to the T189 helper for the
+latter. Cookies, codes and presented tab and command proof secrets stay in
+worker custody.
+
+The company lock comes first. T141 and T77 acquire the exact membership
+versions, accounts, sources, envelope and review in the T51 order. The
+function then locks the assignment, invitation, challenge, T36 session and
+flow rows. A fresh statement checks the committed T197 binding and T198
+finish against the exact T112 success receipt under the authenticated
+database login. It requires the original reviewed stage, the redeemed
+invitation, the consumed challenge and the unrevoked session. The
+result contains the fresh database `checkedAt` and the T189 `state` and
+`durable` projections. The original private slot includes the historical
+T162 or shorter T212 source deadline. The T36 database issuance time
+rounds up to the first whole epoch millisecond and must fit the original
+verification window. Current eligibility uses the earliest live session,
+review, saved authority and current workload deadline, checked after all
+lock waits. A lookup makes no changes to credentials or signing history.
 
 The helper checks the exact flow, session credential, tab and command proofs
 and the current exclusive session and live authority deadlines. A session
 can remain usable beyond the original invitation, challenge and pending flow
 deadlines. Use never extends its lifetime. A true proof check is one input
 to the caller's independent authorization, live grant and resource checks.
-Commit the required audit or exact logout revocation before responding.
-Qualify the live worker, database, ingress and browser paths before enabling
-session use.
+Keep the locks through that decision and commit the required audit or exact
+logout revocation before responding. Honor the exclusive deadline at
+submission. The lookup remains private with no runtime grants. Qualify the
+T88 least-privilege roles and exact row access, the T87 fixed diagnostic,
+bind and output protections, the T113 physical transaction and the ingress
+and browser paths before enabling session use.
 
 Provision `APP_SIGNING_GUEST_PROOF_KEY` and `APP_SIGNING_GUEST_KEY` as
 separate canonical base64 secrets with 32 random bytes each. Coordinate

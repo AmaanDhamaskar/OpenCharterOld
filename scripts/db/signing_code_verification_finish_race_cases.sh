@@ -119,13 +119,20 @@ declare
   f record;
   prepared jsonb;
   reply jsonb;
+  candidate jsonb;
 begin
   select * into strict f from pg_temp.signing_finish_race_fixture();
   prepared := pg_temp.verification_prepare(f.args, f.hint, f.claim);
-  reply := pg_temp.verification_finish_apply(prepared, f.hint, pg_temp.verification_equal_result(prepared, 't198-winner'));
+  -- Keep the real T36 session live when T206 checks the expired source.
+  candidate := jsonb_set(pg_temp.verification_equal_result(prepared, 't198-winner'),
+    '{session,expiresAt}', to_jsonb((prepared->>'checkedAt')::bigint + 120000));
+  reply := pg_temp.verification_finish_apply(prepared, f.hint, candidate);
   if reply #>> '{receipt,outcome}' is distinct from 'session_created' then
     raise exception 'The first verification did not produce an exact success';
   end if;
+  perform signing_verify_fixture.assert_session_denied(f.args || jsonb_build_object(
+    'credentialKeyVersion', f.args->'keyVersion', 'command', 'open-notice',
+    'session', candidate #> '{session,id}', 'authority', (candidate #>> '{session,expiresAt}')::bigint));
 end;
 $finish_winner$;
 commit;

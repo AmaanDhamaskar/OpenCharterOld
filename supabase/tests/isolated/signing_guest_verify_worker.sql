@@ -77,7 +77,7 @@ returns jsonb language sql stable as $$
     and r.attempt_id is null and r.purpose = p.purpose;
 $$;
 
-create function signing_verify_fixture.active(
+create function signing_verify_fixture.expected_active(
   p_company uuid, p_operation uuid, p_authority_ms bigint
 )
 returns jsonb language sql volatile as $$
@@ -101,7 +101,8 @@ returns jsonb language sql volatile as $$
         'expiresAt', floor(extract(epoch from s.expires_at) * 1000)::bigint),
       'generation', g.verified_generation, 'verifiedAt', g.verified_at_ms,
       'issuedAt', ceil(extract(epoch from s.issued_at) * 1000)::bigint,
-      'authorityExpiresAt', least(p_authority_ms, floor(extract(epoch from eligible.expires_at) * 1000)::bigint),
+      'authorityExpiresAt', least(p_authority_ms, g.authority_expires_at_ms,
+        floor(extract(epoch from eligible.expires_at) * 1000)::bigint),
       'flowState', 'verified', 'invitationState', 'redeemed', 'challengeState', 'consumed',
       'sessionState', 'active'),
     'durable', jsonb_build_object(
@@ -138,4 +139,156 @@ returns jsonb language sql volatile as $$
     and v.consumed_at is not null and h.consumed_at is not null
     and num_nonnulls(v.revoked_at, v.superseded_at, h.revoked_at, s.revoked_at) = 0
     and s.expires_at > clock_timestamp();
+$$;
+
+create function signing_verify_fixture.lock_session(args jsonb)
+returns jsonb language sql volatile as $$
+  select opencharter_private.lock_verified_signing_guest_session(
+    (args->>'company')::uuid, args->>'origin', (args->>'proofKeyGeneration')::bigint,
+    (args->>'flow')::uuid, (args->>'credentialKeyVersion')::bigint, (args->>'principal')::uuid,
+    args->>'purpose', args->>'command', (args->>'session')::uuid, (args->>'authority')::bigint);
+$$;
+
+create function signing_verify_fixture.session_snapshot(p_company uuid, p_operation uuid)
+returns jsonb language sql stable as $$
+  select jsonb_build_array(to_jsonb(s), to_jsonb(h), to_jsonb(v), to_jsonb(g),
+    to_jsonb(c), to_jsonb(r), to_jsonb(x), to_jsonb(a),
+    (select jsonb_agg(to_jsonb(e) order by e.sequence)
+      from opencharter_private.signing_events as e
+      where (e.company_id, e.envelope_id) = (g.company_id, g.envelope_id)))
+  from opencharter_private.signing_verified_guest_flows as g
+  join opencharter_private.signing_guest_sessions as s
+    on (s.company_id, s.id) = (g.company_id, g.session_id)
+  join opencharter_private.signing_guest_challenges as h
+    on (h.company_id, h.id) = (s.company_id, s.challenge_id)
+  join opencharter_private.signing_guest_invitations as v
+    on (v.company_id, v.verifier) = (h.company_id, h.invitation_verifier)
+  join opencharter_private.signing_code_entry_current as c
+    on (c.company_id, c.flow_id) = (g.company_id, g.flow_id)
+  join opencharter_private.signing_guest_code_receipts as r
+    on (r.company_id, r.operation_id) = (g.company_id, g.operation_id)
+  join opencharter_private.signing_code_verification_finishes as x
+    on (x.company_id, x.operation_id) = (g.company_id, g.operation_id)
+  join opencharter_private.signing_code_verification_admissions as a
+    on (a.company_id, a.operation_id) = (g.company_id, g.operation_id)
+  where (g.company_id, g.operation_id) = (p_company, p_operation);
+$$;
+
+create function signing_verify_fixture.assert_session_denied(args jsonb)
+returns void language plpgsql as $$
+declare
+  detail text;
+  hint text;
+begin
+  perform signing_verify_fixture.lock_session(args);
+  raise exception 'The isolated verified session accepted a denied case';
+exception when insufficient_privilege then
+  get stacked diagnostics detail = pg_exception_detail, hint = pg_exception_hint;
+  if (sqlerrm, detail, hint) is distinct from ('Signing verified guest session unavailable', '', '') then
+    raise exception 'The isolated verified session denial did not use fixed diagnostics';
+  end if;
+end;
+$$;
+
+-- Use the locked projection for the real T199 signer retry and viewer
+-- browser proof checks. Compare against the independent committed-row oracle.
+create function signing_verify_fixture.active(
+  p_company uuid, p_operation uuid, p_authority_ms bigint
+)
+returns jsonb language plpgsql volatile as $$
+declare
+  target record;
+  args jsonb;
+  checked jsonb;
+  expected jsonb;
+  before_lookup jsonb;
+  changed jsonb;
+  disposition text;
+begin
+  select g.session_id, g.flow_id, p.envelope_id, p.challenge_id, p.invitation_id, p.purpose,
+    p.service_principal_id, p.credential_key_version, p.proof_key_generation, f.origin,
+    i.authorizing_membership_id
+  into strict target
+  from opencharter_private.signing_verified_guest_flows as g
+  join opencharter_private.signing_code_verification_preparations as p using (company_id, operation_id)
+  join opencharter_private.signing_guest_code_flows as f
+    on (f.company_id, f.flow_id) = (g.company_id, g.flow_id)
+  join opencharter_private.signing_initial_code_work as w
+    on (w.company_id, w.operation_id) = (f.company_id, f.code_operation_id)
+  join opencharter_private.signing_invitation_intents as i
+    on (i.company_id, i.operation_id) = (w.company_id, w.intent_operation_id)
+  where (g.company_id, g.operation_id) = (p_company, p_operation);
+
+  args := jsonb_build_object(
+    'company', p_company, 'origin', target.origin, 'proofKeyGeneration', target.proof_key_generation,
+    'flow', target.flow_id, 'credentialKeyVersion', target.credential_key_version, 'principal', target.service_principal_id,
+    'purpose', target.purpose, 'command', 'open-notice', 'session', target.session_id, 'authority', p_authority_ms);
+  before_lookup := signing_verify_fixture.session_snapshot(p_company, p_operation);
+  checked := signing_verify_fixture.lock_session(args);
+  expected := signing_verify_fixture.expected_active(p_company, p_operation, p_authority_ms);
+  if before_lookup is null or expected is null or checked - 'checkedAt' is distinct from expected
+    or (checked->>'checkedAt')::bigint < (expected #>> '{state,issuedAt}')::bigint
+    or signing_verify_fixture.lock_session(args || '{"command":"session-logout"}') - 'checkedAt'
+      is distinct from expected
+  then
+    raise exception 'The isolated verified session projection differs from committed state';
+  end if;
+
+  for changed in select v from (values
+    (jsonb_build_object('company', gen_random_uuid())),
+    (jsonb_build_object('origin', 'https://other.example.invalid')),
+    (jsonb_build_object('proofKeyGeneration', target.proof_key_generation + 1)),
+    (jsonb_build_object('flow', gen_random_uuid())),
+    (jsonb_build_object('credentialKeyVersion', target.credential_key_version + 1)),
+    (jsonb_build_object('principal', gen_random_uuid())),
+    (jsonb_build_object('purpose', case target.purpose when 'sign' then 'view' else 'sign' end)),
+    ('{"purpose":"final-confirmation"}'::jsonb),
+    ('{"command":"logout"}'::jsonb),
+    ('{"command":"verify"}'::jsonb),
+    (jsonb_build_object('session', gen_random_uuid())),
+    (jsonb_build_object('authority', floor(extract(epoch from clock_timestamp()) * 1000)::bigint))
+  ) as mismatch(v)
+  loop
+    perform signing_verify_fixture.assert_session_denied(args || changed);
+  end loop;
+
+  foreach disposition in array array['session', 'challenge', 'invitation', 'supersession', 'stage', 'grant'] loop
+    begin
+      case disposition
+        when 'session' then
+          update opencharter_private.signing_guest_sessions set revoked_at = clock_timestamp()
+          where (company_id, id) = (p_company, target.session_id);
+        when 'challenge' then
+          update opencharter_private.signing_guest_challenges set revoked_at = clock_timestamp()
+          where (company_id, id) = (p_company, target.challenge_id);
+        when 'invitation' then
+          update opencharter_private.signing_guest_invitations set revoked_at = clock_timestamp()
+          where (company_id, issuance_id) = (p_company, target.invitation_id);
+        when 'supersession' then
+          update opencharter_private.signing_guest_invitations set superseded_at = clock_timestamp()
+          where (company_id, issuance_id) = (p_company, target.invitation_id);
+        when 'stage' then
+          update opencharter_private.signing_envelopes set state = 'sent'
+          where (company_id, id) = (p_company, target.envelope_id);
+        when 'grant' then
+          update public.memberships set role = role where (company_id, id) = (p_company, target.authorizing_membership_id);
+      end case;
+      if not found then
+        raise exception 'The isolated verified session mutation missed its row';
+      end if;
+      perform signing_verify_fixture.assert_session_denied(args);
+      raise exception 'Roll back the isolated verified session mutation' using errcode = 'OC206';
+    exception when sqlstate 'OC206' then
+      null;
+    end;
+  end loop;
+
+  -- All probe writes were rolled back, and session lookup itself is effect-free.
+  if signing_verify_fixture.session_snapshot(p_company, p_operation) is distinct from before_lookup
+    or signing_verify_fixture.lock_session(args) - 'checkedAt' is distinct from expected
+  then
+    raise exception 'The isolated verified session changed journal or credential state';
+  end if;
+  return checked - 'checkedAt';
+end;
 $$;
