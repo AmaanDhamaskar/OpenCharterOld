@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #606 at 8ff7b07. Hosted run 52701702601 passed. Independent review assigned. Verify current authority after lock waits and the independent lifetime of both guest families.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #606. T195 can invalidate the pending admission after successful verification. The T36 session has an independent lifetime.
+
+- changes_requested — Fix 1 assigned at 8ff7b07. Commit the actual historical retirement before lookup. Preserve exact committed binding and all current revocation checks. Update fixture projections where needed.
