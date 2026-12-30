@@ -107,8 +107,8 @@ Run **Qualify the verified, repeatable offline Poppler allocation build** with
 `--allocation-profile` on the same native runners. This lane starts from T201's
 verified Debian archives and patched tree. Before either clean compile, it
 checks the digest of the reviewed modification script. The script verifies the
-original and modified bytes of `poppler/SplashOutputDev.cc` and `splash/Splash.cc`
-and the digest of the original OpenCharter allocation helper. It requires a
+original and modified bytes of `poppler/SplashOutputDev.cc`, `splash/Splash.cc`
+and `splash/SplashBitmap.cc` and the digest of the original OpenCharter allocation helper. It requires a
 single match at each edit site. The two clean builds must agree on modified
 source, compile and object evidence, core and CLI bytes. The separate complete
 profile includes the probe, verified source modification record, rebuilt core
@@ -130,7 +130,8 @@ pixel extraction follows denial.
 The original T187 live geometry, initial reuse and resized pixel controls run
 in this lane. Tests inject failure for the initial RGB bitmap object, RGB and
 alpha storage, the mask object and storage, and the resized bitmap object, RGB
-and alpha storage. Controls substitute valid storage with the wrong dimensions
+and alpha storage. Each site also exercises failure of its separation metadata
+allocation. Controls substitute valid storage with the wrong dimensions
 or stride and pass out-of-bounds, nonfinite and zero dimensions to the real
 `startPage` preflight. They require a fixed fault observation and the source
 build's fixed failure result. The test interposer supplies and observes the
@@ -269,8 +270,8 @@ the allocation result before use, even when the planned dimensions are
 already 1 × 1. Other Splash bitmap uses remain outside this profile, including
 glyph caches, images, patterns, transparency, transfer and extraction,
 the secondary Splash constructor and antialiasing during page draw. This
-qualification covers the bitmap surfaces and their pixel and alpha storage.
-Parser, font and other internal metadata allocations need their own bounds
+qualification covers the bitmap surfaces, pixel and alpha storage and separation metadata.
+Parser, font and other internal allocations need their own bounds
 and failure qualification.
 
 The release path still needs a whole-set handoff from an accepted plan to

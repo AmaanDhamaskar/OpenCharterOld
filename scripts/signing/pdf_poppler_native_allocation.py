@@ -7,11 +7,15 @@ import sys
 
 
 HEADER = "pdf_poppler_native_allocation.hh"
-HEADER_PIN = "378429752f76f5e9d633956a11ae38879b1b6c81a8a4746935cfe0d0389f46ff"
+HEADER_PIN = "fd4d5713add420aba0811abb122172917314106597d8f9554ede0fd9149d4c13"
 FILES = {
     "poppler/SplashOutputDev.cc": (
         "f551d09a1dce5dda5787cc66305714259a0ba24766a765cbbcd9af27cc0cd741",
-        "1cf1ede39bcb54c8d4af61b2368d14c7b98a32b12758fe28b874f5625fb5f7bb",
+        "f16cb189be124f9597ba2182412cc82d61a2ae3d9146fcc3ba9c845e5114e129",
+    ),
+    "splash/SplashBitmap.cc": (
+        "206d9f4a6e5bb9054e7ef769d3b0fa3e9332b0f2c65ba062fe40f922d80ef7f0",
+        "8fd89a015edf46c5c3f89a44a34e584d3985177f61ee7cd36597f152ebc22302",
     ),
     "splash/Splash.cc": (
         "dbf3dcafa042348499ccefba4dd586979b7080ffa7064901a7ecebfc4c9fe27c",
@@ -69,11 +73,14 @@ def start_page(body):
         opencharter_allocation::deny();
     }
 
+    if (!bitmap) {
+        opencharter_allocation::deny();
+    }
+    opencharter_allocation::checkPage(bitmap, bitmap->getWidth(), bitmap->getHeight(), bitmapRowPad, colorMode, bitmapTopDown);
     SplashBitmap *next = bitmap;
-    if (!next || w != next->getWidth() || h != next->getHeight()) {
+    if (w != bitmap->getWidth() || h != bitmap->getHeight()) {
         next = opencharter_allocation::makePage(w, h, bitmapRowPad, colorMode, bitmapTopDown);
     }
-    opencharter_allocation::checkPage(next, w, h, bitmapRowPad, colorMode, bitmapTopDown);
 """,
     )
     return replace_span(
@@ -98,6 +105,24 @@ def splash(source):
     )
 
 
+def splash_bitmap(source):
+    return replace_span(
+        source, "    separationList = new std::vector", "    if (separationListA != nullptr)", """    using BitmapSeparations = std::vector<std::unique_ptr<GfxSeparationColorSpace>>;
+    separationList = new (std::nothrow) BitmapSeparations;
+    if (!separationList) {
+        opencharter_allocation::deny();
+    }
+""",
+    )
+
+
+EDITS = {
+    "poppler/SplashOutputDev.cc": output_device,
+    "splash/SplashBitmap.cc": splash_bitmap,
+    "splash/Splash.cc": splash,
+}
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -109,8 +134,7 @@ def transform(name, original):
     config = "#include <config.h>\n"
     offset = locate(source, config) + len(config)
     source = source[:offset] + f'#include "{HEADER}"\n\n' + source[offset:]
-    edit = output_device if name == "poppler/SplashOutputDev.cc" else splash
-    updated = edit(source).encode("utf-8")
+    updated = EDITS[name](source).encode("utf-8")
     check(digest(updated) == after)
     return updated
 
@@ -123,7 +147,7 @@ def patch(source, helpers):
         (source / name).write_bytes(contents)
     with (source / HEADER).open("xb") as target:
         target.write(header)
-    print(f"378429752f76f5e9d633956a11ae38879b1b6c81a8a4746935cfe0d0389f46ff  {HEADER}")
+    print(f"{HEADER_PIN}  {HEADER}")
     for name, (_, after) in FILES.items():
         print(f"{after}  {name}")
 

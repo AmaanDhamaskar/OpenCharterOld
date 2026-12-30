@@ -65,7 +65,7 @@ bool factsPlanning = false;
 
 #ifdef POPPLER_ALLOCATION_CONTROL
 enum class BitmapSite { Initial, Mask, Resize };
-enum class Storage { Object, Pixels, Alpha, WrongStride, WrongDimensions, OutsideBounds, Nonfinite, Zero };
+enum class Storage { Object, Pixels, Alpha, Metadata, WrongStride, WrongDimensions, OutsideBounds, Nonfinite, Zero };
 struct AllocationDenial {
     std::string_view role;
     BitmapSite site;
@@ -73,11 +73,14 @@ struct AllocationDenial {
 };
 constexpr std::array allocationDenials{
     AllocationDenial{"initial-object-failure", BitmapSite::Initial, Storage::Object},
+    AllocationDenial{"initial-metadata-failure", BitmapSite::Initial, Storage::Metadata},
     AllocationDenial{"initial-rgb-failure", BitmapSite::Initial, Storage::Pixels},
     AllocationDenial{"initial-alpha-failure", BitmapSite::Initial, Storage::Alpha},
     AllocationDenial{"mask-object-failure", BitmapSite::Mask, Storage::Object},
+    AllocationDenial{"mask-metadata-failure", BitmapSite::Mask, Storage::Metadata},
     AllocationDenial{"mask-storage-failure", BitmapSite::Mask, Storage::Pixels},
     AllocationDenial{"resize-object-failure", BitmapSite::Resize, Storage::Object},
+    AllocationDenial{"resize-metadata-failure", BitmapSite::Resize, Storage::Metadata},
     AllocationDenial{"resize-rgb-failure", BitmapSite::Resize, Storage::Pixels},
     AllocationDenial{"resize-alpha-failure", BitmapSite::Resize, Storage::Alpha},
     AllocationDenial{"wrong-stride", BitmapSite::Initial, Storage::WrongStride},
@@ -362,6 +365,7 @@ public:
             GfxState invalid(dpi, dpi, &box, 0, true);
             observeFault();
             SplashOutputDev::startPage(ordinal, &invalid, xref);
+            result("Poppler continued after a bitmap fault.\n", 1);
         }
 #endif
         SplashOutputDev::startPage(ordinal, state, xref);
@@ -418,7 +422,13 @@ extern "C" void *__libc_malloc(size_t) noexcept;
 #ifdef POPPLER_ALLOCATION_CONTROL
 void *operator new(size_t size, const std::nothrow_t &) noexcept
 {
-    if (drawArmed && size == sizeof(SplashBitmap)) {
+    if (insideBitmap && size == sizeof(Separations) && faultAt(bitmapSite, Storage::Metadata)) {
+        require(!injected && allocations == (bitmapSite == BitmapSite::Mask ? 1 : 2),
+                "Poppler synthetic bitmap fault disagreed.\n");
+        observeFault();
+        return nullptr;
+    }
+    if (drawArmed && !insideBitmap && size == sizeof(SplashBitmap)) {
         require(!injected, "Poppler continued after a bitmap fault.\n");
         const BitmapSite site = rgbBitmaps == 0 ? BitmapSite::Initial : (initialMask ? BitmapSite::Resize : BitmapSite::Mask);
         if (faultAt(site, Storage::Object)) {

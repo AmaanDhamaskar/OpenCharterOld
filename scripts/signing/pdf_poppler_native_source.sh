@@ -76,7 +76,7 @@ PINS
 
   if "$allocation"; then
     phase='allocation source'
-    printf '%s  %s\n' 'f3030944ffd19b163736c7ddef42958787d571d40bf73c1e99f1115bd62b93c6' /qualification/pdf_poppler_native_allocation.py \
+    printf '%s  %s\n' '2d09c8b1518845310cd8c1485f2552538f16636bfa711d711e9d0dbf9ab9e30b' /qualification/pdf_poppler_native_allocation.py \
       | sha256sum --check --status --strict
     python3 -IB /qualification/pdf_poppler_native_allocation.py "$src" \
       /qualification/pdf_poppler_native_allocation.hh > "$work/$build-allocation"

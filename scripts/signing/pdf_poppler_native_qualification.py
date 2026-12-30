@@ -41,11 +41,14 @@ ALLOCATION_FAILURE = b"Poppler bitmap allocation rejected."
 ALLOCATION_FAULT = b"Poppler synthetic bitmap fault observed."
 ALLOCATION_CONTROLS = (
     ("initial-object-failure", False),
+    ("initial-metadata-failure", False),
     ("initial-rgb-failure", True),
     ("initial-alpha-failure", True),
     ("mask-object-failure", False),
+    ("mask-metadata-failure", False),
     ("mask-storage-failure", True),
     ("resize-object-failure", False),
+    ("resize-metadata-failure", False),
     ("resize-rgb-failure", True),
     ("resize-alpha-failure", True),
     ("wrong-stride", False),

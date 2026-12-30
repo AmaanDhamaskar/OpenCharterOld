@@ -33,7 +33,7 @@ inline int dimension(double extent)
 
 inline void checkStorage(const SplashBitmap *bitmap, int width, int height, int pad, int stride, SplashColorMode mode, bool alpha)
 {
-    if (!bitmap || !bitmap->getDataPtr() || bool(bitmap->getAlphaPtr()) != alpha
+    if (!bitmap || !bitmap->getDataPtr() || !bitmap->getSeparationList() || bool(bitmap->getAlphaPtr()) != alpha
         || bitmap->getWidth() != width || bitmap->getHeight() != height
         || bitmap->getRowPad() != pad || bitmap->getRowSize() != stride || bitmap->getMode() != mode) {
         deny();
