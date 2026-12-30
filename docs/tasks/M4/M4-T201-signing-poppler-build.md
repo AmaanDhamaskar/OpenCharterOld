@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T201-signing-poppler-build |
 | Base | milestone/M4 |
 | Depends on | T74, T82, T114, T128, T186, T187 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Establish a qualified build before introducing allocation checks into the renderer.
 
 - in_progress — Build the pinned Poppler source in the isolated native harness on both architectures. Verify the exact loaded library and preserve T187 controls.
+
+- in_review — PR #595 at 034442a. Hosted run 52650244776 passed. Independent review assigned. Check build reproducibility, source pins, actual flags, runtime linkage and arm64 direct dependency differences.
