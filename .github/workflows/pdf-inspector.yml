@@ -162,6 +162,22 @@ jobs:
             architecture: aarch64
             profile: allocation
             option: --allocation-profile
+          - runner: ubuntu-24.04
+            architecture: x86_64
+            profile: packaged draw grant
+            option: --draw-grant
+          - runner: ubuntu-24.04-arm
+            architecture: aarch64
+            profile: packaged draw grant
+            option: --draw-grant
+          - runner: ubuntu-24.04
+            architecture: x86_64
+            profile: allocation draw grant
+            option: --allocation-profile --draw-grant
+          - runner: ubuntu-24.04-arm
+            architecture: aarch64
+            profile: allocation draw grant
+            option: --allocation-profile --draw-grant
     name: Poppler ${{ matrix.profile }} (${{ matrix.architecture }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 27
@@ -190,6 +206,7 @@ jobs:
           PROFILE_OPTION: ${{ matrix.option }}
         run: |
           env -i PATH=/usr/bin:/bin "$CPYTHON" -IBS scripts/signing/pdf_poppler_native_flags_tests.py
+          read -r -a profile_options <<< "$PROFILE_OPTION"
           exec env -i PATH=/usr/bin:/bin PDF_POPPLER_FIXTURE_NODE="$(command -v node)" \
             "$CPYTHON" -IBS scripts/signing/pdf_poppler_native_qualification.py \
-            "$PROFILE_OPTION" --work-parent "$RUNNER_TEMP" --expected-architecture "$ARCHITECTURE"
+            "${profile_options[@]}" --work-parent "$RUNNER_TEMP" --expected-architecture "$ARCHITECTURE"

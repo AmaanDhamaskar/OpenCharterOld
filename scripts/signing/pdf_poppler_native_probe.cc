@@ -11,6 +11,9 @@
 #include <cstdlib>
 #include <cstdint>
 #include <cstring>
+#ifdef POPPLER_DRAW_GRANT_CONTROL
+#include <ctime>
+#endif
 #include <dlfcn.h>
 #include <limits>
 #ifdef POPPLER_ALLOCATION_CONTROL
@@ -615,7 +618,11 @@ int main(int argc, char **argv)
     const std::string_view role(argv[1]);
 #endif
     if (role == "facts" || role == "facts-descriptor-deny" || role == "facts-source-deny"
-        || role == "facts-cancel" || role == "facts-publish-cancel" || role == "facts-written-cancel") {
+        || role == "facts-cancel" || role == "facts-publish-cancel" || role == "facts-written-cancel"
+#ifdef POPPLER_DRAW_GRANT_CONTROL
+        || facts::grantRole(role)
+#endif
+    ) {
         factsPlanning = true;
     } else if (role == "clip") {
         qualificationMode = Mode::Clip;

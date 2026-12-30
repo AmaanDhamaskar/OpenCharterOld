@@ -73,6 +73,10 @@ unsigned readInteger(std::span<const unsigned char> bytes)
     return value;
 }
 
+#ifdef POPPLER_DRAW_GRANT_CONTROL
+#include "pdf_poppler_native_grant.hh"
+#endif
+
 class Frame {
 public:
     void integer(Bits value, std::size_t length)
@@ -107,6 +111,13 @@ public:
     [[noreturn]] void finish(std::size_t pageCount, std::string_view role) const
     {
         require(used == setBytes + sources.size() * documentBytes + pageCount * pageBytes, invalidPlan);
+#ifdef POPPLER_DRAW_GRANT_CONTROL
+        if (grantRole(role)) {
+            publishing = 1;
+            requireActive();
+            acceptGrant(std::span(bytes).first(used));
+        }
+#endif
         publishing = 1;
         requireActive();
         const auto split = used / 2;
@@ -291,6 +302,11 @@ void observe(Page &page, ObservePage &output)
     int totalPages = 0;
     unsigned totalBytes = 0, totalPixels = 0;
     for (std::size_t slot = 0; slot < sources.size(); ++slot) {
+#ifdef POPPLER_DRAW_GRANT_CONTROL
+        if (role == "draw-grant-cancel" && slot == 1) {
+            require(std::raise(SIGTERM) == 0, invalidJob);
+        }
+#endif
         if (role == "facts-cancel" && slot == 1) {
             require(std::raise(SIGTERM) == 0, invalidJob);
         }
@@ -306,6 +322,11 @@ void observe(Page &page, ObservePage &output)
         const std::string source = [&] {
             std::string bytes(length, '\0');
             const char *path = role == "facts-source-deny" && slot == 1 ? "/facts-changed-source" : sources[slot];
+#ifdef POPPLER_DRAW_GRANT_CONTROL
+            if (role == "draw-grant-source-deny" && slot == 1) {
+                path = "/facts-changed-source";
+            }
+#endif
             readExact(path, {reinterpret_cast<unsigned char *>(bytes.data()), bytes.size()});
             return bytes;
         }();

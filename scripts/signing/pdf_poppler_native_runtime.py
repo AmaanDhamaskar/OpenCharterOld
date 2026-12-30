@@ -51,6 +51,11 @@ PROFILE_PINS = {
         "rebuilt": "08d8ccd10cb1cce2ba09ba14ec49240d8b99a9b84ea1cb8cad3c2c46f11d3956",
     },
 }
+# New probes remain unable to stage a job until each native measurement is pinned.
+DRAW_PROFILE_PINS = {
+    "x86_64": {},
+    "aarch64": {},
+}
 INVALID_PROFILE = "Poppler complete native profile disagreed or was unpinned."
 INVALID_RUNTIME = "Poppler staged runtime bytes disagreed with the native manifest."
 INVALID_MANIFEST = "Poppler native runtime manifest disagreed."
@@ -95,32 +100,37 @@ def runtime_manifest(records, architecture, from_source, allocation=False):
     return loader, files
 
 
-def profile_digest(records, architecture, allocation=False):
+def profile_digest(records, architecture, allocation=False, draw_grant=False):
     digest = hashlib.sha256(b"opencharter-poppler-facts-v1\0dpi=144;crop;top-down\0")
     digest.update(architecture.encode("ascii") + b"\0")
     if allocation:
         digest.update(b"opencharter-poppler-allocation-v1\0")
+    if draw_grant:
+        digest.update(b"opencharter-poppler-draw-grant-v1\0")
     for name, contents in records.items():
         digest.update(name.encode("ascii") + b"\0" + hashlib.sha256(contents).digest())
     return digest.digest()
 
 
-def verified_profile(records, architecture, from_source, allocation=False):
+def verified_profile(records, architecture, from_source, allocation=False, draw_grant=False):
     lane = "rebuilt" if from_source else "packaged"
-    expected = ALLOCATION_PROFILE_PINS.get(architecture) if allocation else PROFILE_PINS.get(architecture, {}).get(lane)
-    profile = profile_digest(records, architecture, allocation)
+    if draw_grant:
+        expected = DRAW_PROFILE_PINS.get(architecture, {}).get(lane)
+    else:
+        expected = ALLOCATION_PROFILE_PINS.get(architecture) if allocation else PROFILE_PINS.get(architecture, {}).get(lane)
+    profile = profile_digest(records, architecture, allocation, draw_grant)
     if profile.hex() != expected:
         raise QualificationFailure(INVALID_PROFILE)
     return profile
 
 
-def check_profile_mismatch(records, architecture, from_source, allocation=False):
+def check_profile_mismatch(records, architecture, from_source, allocation=False, draw_grant=False):
     probe = records["probe"]
     changed_probe = probe[:-1] + bytes([probe[-1] ^ 1])
     changed_records = records | {"probe": changed_probe}
     runtime_manifest(changed_records, architecture, from_source, allocation)
     try:
-        verified_profile(changed_records, architecture, from_source, allocation)
+        verified_profile(changed_records, architecture, from_source, allocation, draw_grant)
     except QualificationFailure as error:
         if str(error) != INVALID_PROFILE:
             raise

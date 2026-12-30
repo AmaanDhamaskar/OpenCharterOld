@@ -7,6 +7,13 @@ import { checkDocumentGrants } from "../../packages/signing/src/document-grants.
 import { checkPdfRendererCoordinates } from "../../packages/signing/src/pdf/renderer-coordinate-replay.ts";
 import { checkPdfRendererDraw } from "../../packages/signing/src/pdf/renderer-draw-replay.ts";
 import { admitPdfSourceSet } from "../../packages/signing/src/pdf/source-admission.ts";
+import {
+  active,
+  approvedFrame,
+  grantFixtures,
+  grantPageCounts,
+  readGrantContext,
+} from "./pdf_renderer_poppler_grant.mjs";
 
 const objects = [
   [
@@ -65,21 +72,22 @@ async function readFrame(length) {
   const frame = Buffer.alloc(length);
   let offset = 0;
   for await (const chunk of process.stdin) {
-    assert(chunk.length <= length - offset);
+    if (chunk.length > length - offset) {
+      return null;
+    }
     chunk.copy(frame, offset);
     offset += chunk.length;
   }
-  assert.equal(offset, length);
-  return frame;
+  return offset === length ? frame : null;
 }
 
-async function qualify(fixtures, profile) {
+async function qualify(fixtures, profile, grant, control) {
   const recipientId = id(9);
   const documents = fixtures.map((bytes, slot) => ({
     documentId: id(slot + 1),
     documentVersionId: id(slot + 3),
     byteLength: bytes.length,
-    pageCount: pagesPerDocument,
+    pageCount: grant ? grantPageCounts[slot] : pagesPerDocument,
   }));
   const checked = checkDocumentGrants({
     mode: "standard",
@@ -127,11 +135,55 @@ async function qualify(fixtures, profile) {
     admittedBytes.push(Buffer.from(await document.copyBytes()));
   }
   process.stdout.write(Buffer.concat(admittedBytes));
-  const frame = await readFrame(
+  const length =
     setBytes +
-      admission.documents.length * documentBytes +
-      admission.totalPages * pageBytes,
-  );
+    admission.documents.length * documentBytes +
+    admission.totalPages * pageBytes;
+  const frame = await readFrame(length);
+  if (grant) {
+    const approved = async () => {
+      if (!frame || !active(grant)) {
+        return null;
+      }
+      if (control === "late") {
+        frame.writeDoubleBE(1, frame.length - pageBytes + 136);
+        const coordinates = await checkPdfRendererCoordinates(
+          frame,
+          profile,
+          admission,
+          review,
+          signal,
+        );
+        assert(coordinates.success);
+      }
+      if (control === "cancelled") {
+        job.abort();
+      }
+      const accepted = await checkPdfRendererDraw(
+        frame,
+        profile,
+        admission,
+        control === "wrong-review" ? { ...review } : review,
+        control === "wrong-signal"
+          ? new globalThis.AbortController().signal
+          : signal,
+      );
+      if (!accepted.success || signal.aborted || !active(grant)) {
+        return null;
+      }
+      const exact = approvedFrame(accepted, length);
+      assert(exact.equals(frame));
+      return Buffer.concat([grant.bytes, exact]);
+    };
+    const approval = await approved();
+    if (!approval) {
+      process.exitCode = 2;
+      return;
+    }
+    process.stdout.write(approval);
+    return;
+  }
+  assert(frame);
   const compare = (bytes) =>
     checkPdfRendererDraw(bytes, profile, admission, review, signal);
   const accepted = await compare(frame);
@@ -200,13 +252,25 @@ async function qualify(fixtures, profile) {
 }
 
 try {
-  const [profile] = process.argv.slice(2);
+  const [profile, encodedContext, control] = process.argv.slice(2);
   const fixtures = objects.map(fixturePdf);
-  assert(process.argv.length === 3);
-  if (profile === "--fixtures") {
+  if (profile === "--grant-fixtures") {
+    assert(process.argv.length === 3);
+    process.stdout.write(Buffer.concat(grantFixtures));
+  } else if (profile === "--grant") {
+    assert(process.argv.length === 5);
+    assert(
+      ["accept", "late", "cancelled", "wrong-review", "wrong-signal"].includes(
+        control,
+      ),
+    );
+    const context = readGrantContext(encodedContext);
+    await qualify(grantFixtures, context.profile, context, control);
+  } else if (profile === "--fixtures") {
+    assert(process.argv.length === 3);
     process.stdout.write(Buffer.concat(fixtures));
   } else {
-    assert(/^[0-9a-f]{64}$/.test(profile));
+    assert(process.argv.length === 3 && /^[0-9a-f]{64}$/.test(profile));
     await qualify(fixtures, profile);
     process.stdout.write(
       "Poppler ordered facts passed independent draw replay.\n",
