@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M4-T232-signing-standard-export-proof |
 | Base | milestone/M4 |
 | Depends on | T37, T40, T41, T46, T58, T62, T63, T81, T218, T219, T220, T223 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Run the real independent PDF and seal checks on the two marked standard slots used in the exit test.
 
 - in_progress — Verify encrypted standard exports from both T223 marked PDFs with T81 disposable CMS and independent PDFBox checks.
+
+- in_review — PR #630 at 72222b0. Hosted run 52838988411 passed. Independent review assigned. Verify disposable two-director T223 standard exports with T37 CMS and T62 PDFBox checks.
