@@ -108,7 +108,9 @@ begin
 end;
 $$;
 
-create function pg_temp.verified_flow_success(fixture_name text, authority_control boolean default false)
+create function pg_temp.verified_flow_success(
+  fixture_name text, authority_control boolean default false, delay_binding boolean default false
+)
 returns void language plpgsql as $$
 declare
   f record;
@@ -120,6 +122,8 @@ declare
   verified_at_ms bigint;
   authority_ms bigint;
   expires_at_ms bigint;
+  finish_before_ms bigint;
+  delayed_at_ms bigint;
   operation uuid;
   company uuid;
   flow uuid;
@@ -129,7 +133,7 @@ declare
 begin
   select * into strict f from pg_temp.code_verify_fixture where name = fixture_name;
   select * into strict other from pg_temp.code_verify_fixture
-    where name in ('prepare-signing', 'prepare-viewer') and name <> fixture_name;
+    where name = case fixture_name when 'prepare-signing' then 'prepare-viewer' else 'prepare-signing' end;
   company := (f.args->>'company')::uuid;
   flow := (f.args->>'flow')::uuid;
   operation := (f.claim->>'operationId')::uuid;
@@ -161,6 +165,35 @@ begin
     perform pg_temp.verified_flow_session(candidate, expires_at_ms);
     perform pg_temp.verified_flow_receipt(f.args, operation, 'session_created');
     perform pg_temp.deny_signing_claim(insert_call, '23514', 'verified flow rejects a session beyond live authority', rejected);
+    return;
+  end if;
+
+  if delay_binding then
+    finish_before_ms := (prepared->>'finishBefore')::bigint;
+    perform pg_temp.verified_flow_session(candidate, expires_at_ms);
+    perform pg_temp.verified_flow_receipt(f.args, operation, 'session_created');
+    -- Verify that these same writes satisfy the binding guard before the deadline.
+    begin
+      execute insert_call;
+      raise exception 'Roll back timely binding control' using errcode = 'OC200';
+    exception when sqlstate 'OC200' then null;
+    end;
+
+    perform pg_sleep_until(to_timestamp(finish_before_ms / 1000.0));
+    delayed_at_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+    perform pg_temp.assert_signing_claim(delayed_at_ms >= finish_before_ms
+      and delayed_at_ms < least((f.claim->>'expiresAt')::bigint, authority_ms)
+      and exists (
+        select 1 from opencharter_private.signing_guest_challenges as h
+        join opencharter_private.signing_guest_sessions as s
+          on (s.company_id, s.challenge_id) = (h.company_id, h.id)
+        where (h.company_id, h.id, s.id) = (company, (f.args->>'challenge')::uuid, session_id)
+          and h.revoked_at is null and s.revoked_at is null
+          and ceil(extract(epoch from s.issued_at) * 1000)::bigint < finish_before_ms
+          and delayed_at_ms < least(floor(extract(epoch from h.expires_at) * 1000)::bigint,
+            floor(extract(epoch from s.expires_at) * 1000)::bigint)
+      ), 'T196 deadline elapsed after session issuance and before the live credentials expire');
+    perform pg_temp.deny_signing_claim(insert_call, '23514', 'verified flow rejects an elapsed T196 deadline', rejected);
     return;
   end if;
 
@@ -245,12 +278,18 @@ begin
     join opencharter_private.signing_guest_sessions as s on (s.company_id, s.id) = (g.company_id, g.session_id)
     join opencharter_private.signing_code_verification_admissions as a
       on (a.company_id, a.flow_id, a.generation) = (g.company_id, g.flow_id, g.source_generation)
-    join opencharter_private.signing_code_entry_current as c on (c.company_id, c.flow_id) = (g.company_id, g.flow_id)
+    join opencharter_private.signing_code_entry_current as c
+      on (c.company_id, c.flow_id, c.generation) = (g.company_id, g.flow_id, g.source_generation)
+    join opencharter_private.signing_guest_challenges as h on (h.company_id, h.id) = (g.company_id, g.challenge_id)
     where (g.company_id, g.flow_id) = (company, flow) and to_jsonb(g) = candidate
-      and c.retired_at is not null and c.pending is null and g.source_generation > 2
+      and c.retired_at is not null and c.pending is null
+      and case fixture_name when 'verified-first-slot' then
+        g.source_generation = 2 and g.verified_generation = 3 and c.issued_at_ms is null
+          and g.source_issued_at_ms = floor(extract(epoch from h.issued_at) * 1000)::bigint
+      else g.source_generation > 2 and g.source_issued_at_ms = c.issued_at_ms end
       and a.expires_at_ms = (f.claim->>'expiresAt')::bigint and s.revoked_at is not null
       and (fixture_name <> 'prepare-signing' or s.revoked_at >= s.expires_at)
-  ), 'exact rotated proof source and historical binding survive session expiry and revocation');
+  ), 'exact proof source and historical binding survive session expiry and revocation');
   perform pg_temp.verified_flow_access(candidate, (other.args->>'company')::uuid);
   perform pg_temp.deny_signing_claim('set constraints opencharter_private.signing_code_verification_requires_finish immediate',
     '23514', 'writing the binding cannot bypass the T196 finish guard', 'Incomplete signing code verification');
@@ -269,11 +308,21 @@ begin;
 select pg_temp.verified_flow_success('prepare-viewer', true) is null as limited_viewer \gset
 rollback;
 
+begin;
+select pg_temp.verified_flow_success('verified-first-slot') is null as verified_first_slot \gset
+rollback;
+
+begin;
+select pg_temp.verified_flow_success('prepare-viewer', delay_binding => true) is null as late_binding \gset
+rollback;
+
 do $verify_rollback$
 declare
   f record;
 begin
-  for f in select * from pg_temp.code_verify_fixture where name in ('prepare-signing', 'prepare-viewer') loop
+  for f in select * from pg_temp.code_verify_fixture
+    where name in ('prepare-signing', 'prepare-viewer', 'verified-first-slot')
+  loop
     perform pg_temp.assert_signing_claim(not exists (
       select 1 from opencharter_private.signing_verified_guest_flows as g
       where (g.company_id, g.flow_id) = ((f.args->>'company')::uuid, (f.args->>'flow')::uuid)

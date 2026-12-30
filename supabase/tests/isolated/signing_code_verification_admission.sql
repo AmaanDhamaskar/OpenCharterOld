@@ -53,7 +53,8 @@ declare
 begin
   for target in select * from (values ('signing', 'signing'), ('viewer', 'viewer'),
     ('racing', 'viewer'), ('source-expiry', 'viewer'), ('prepare-signing', 'signing'),
-    ('prepare-viewer', 'viewer'), ('prepare-racing', 'viewer')) as targets(name, family)
+    ('prepare-viewer', 'viewer'), ('prepare-racing', 'viewer'),
+    ('verified-first-slot', 'viewer')) as targets(name, family)
     order by (name = 'source-expiry'), name
   loop
     select * into strict source from pg_temp.code_entry_fixture as f where f.name = target.family;
@@ -136,12 +137,16 @@ declare
 begin
   for f in select * from pg_temp.code_verify_fixture order by name loop
     original_hint := pg_temp.code_entry_read(f.args);
-    operation := gen_random_uuid();
-    locked := pg_temp.code_rotation_prepare(f.args, original_hint, 'continue', operation, 1);
-    candidate := pg_temp.code_rotation_candidate(locked, 't195-' || f.name);
-    perform pg_temp.code_rotation_finish(f.args, original_hint, 'continue', operation, 1,
-      locked->'proofCheck' || '{"verified":true}'::jsonb, candidate);
-    update pg_temp.code_verify_fixture as v set hint = original_hint || candidate,
+    -- Preserve the actual first code-entry slot for the T197 history check.
+    if f.name <> 'verified-first-slot' then
+      operation := gen_random_uuid();
+      locked := pg_temp.code_rotation_prepare(f.args, original_hint, 'continue', operation, 1);
+      candidate := pg_temp.code_rotation_candidate(locked, 't195-' || f.name);
+      perform pg_temp.code_rotation_finish(f.args, original_hint, 'continue', operation, 1,
+        locked->'proofCheck' || '{"verified":true}'::jsonb, candidate);
+      original_hint := original_hint || candidate;
+    end if;
+    update pg_temp.code_verify_fixture as v set hint = original_hint,
       snapshot = pg_temp.verification_admission_snapshot(f.args)
     where v.name = f.name;
   end loop;
@@ -158,6 +163,7 @@ declare
   first_operation uuid;
   locked jsonb;
   tentative jsonb;
+  expected_generation bigint;
   command text;
   invalid constant text := 'Invalid signing code entry transition';
   rejected constant text := 'Invalid signing initial code entry';
@@ -165,6 +171,7 @@ begin
   for f in select * from pg_temp.code_verify_fixture where name not in ('racing', 'prepare-racing') order by name loop
     a := f.args;
     operation := gen_random_uuid();
+    expected_generation := case f.name when 'verified-first-slot' then 2 else 3 end;
 
     perform pg_temp.deny_signing_claim(format('select pg_temp.verification_admission_finish(%L, %L, %L)',
       a, f.hint #- '{current,context,generation}', operation), '23514', 'verify admission rejects stale generation',
@@ -188,9 +195,9 @@ begin
       null;
     end;
     perform pg_temp.assert_signing_claim(pg_temp.code_entry_read(a) = f.hint,
-      'rollback preserves the live rotated generation and retained source');
+      'rollback preserves the live generation and retained source');
     perform pg_temp.deny_signing_claim(format('select pg_temp.verification_admission_confirm(%L, %L, %L)',
-      a, f.hint || '{"retained":null}'::jsonb, jsonb_build_object('operationId', operation, 'generation', 3,
+      a, f.hint || '{"retained":null}'::jsonb, jsonb_build_object('operationId', operation, 'generation', expected_generation,
         'expiresAt', f.hint #> '{current,context,challenge,expiresAt}')),
       '23514', 'a rolled back admission has no comparison authority', rejected);
     perform pg_temp.assert_signing_claim(pg_temp.verification_admission_snapshot(a) = f.snapshot,
@@ -204,7 +211,7 @@ begin
     tentative := pg_temp.verification_admission_finish(a, f.hint, operation);
     perform pg_temp.assert_signing_claim(tentative = jsonb_build_object(
       'companyId', a->'company', 'origin', a->'origin', 'flowId', a->'flow', 'challengeId', a->'challenge',
-      'generation', 3, 'operationId', operation, 'expiresAt', least(
+      'generation', expected_generation, 'operationId', operation, 'expiresAt', least(
         (f.hint #>> '{current,context,challenge,expiresAt}')::bigint,
         (f.hint #>> '{current,context,expiresAt}')::bigint,
         (a->>'liveUntil')::bigint)),
