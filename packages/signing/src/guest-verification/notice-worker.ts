@@ -48,11 +48,10 @@ export function loadGuestNoticeWorker(
     keyGeneration: settings.proofKeyGeneration,
   }).verifiedFlow(settings.credentialKeyVersion);
 
-  return async (input: unknown, options: Options) => {
-    if (!takeAdmittedOpenNotice(input)) return unavailable();
-    let request: Readonly<SessionRequest> | undefined = input.request;
-    input = undefined;
-
+  async function complete(
+    request: Readonly<SessionRequest> | undefined,
+    options: Options,
+  ) {
     const { trustedNow, requestExpiresAt, signal } = options;
     const watch = watchRequest(trustedNow, requestExpiresAt, signal);
     const custody: {
@@ -74,6 +73,7 @@ export function loadGuestNoticeWorker(
 
     try {
       const startedAt = watch.requireLive();
+      requireEvidence(request);
       const { flowId } = request;
       const sessionId = readGuestSessionId(request.cookie);
       requireEvidence(sessionId && request.origin === origin);
@@ -285,5 +285,10 @@ export function loadGuestNoticeWorker(
       watch.signal.removeEventListener("abort", discard);
       watch.dispose();
     }
-  };
+  }
+
+  return (input: unknown, options: Options) =>
+    takeAdmittedOpenNotice(input)
+      ? complete(input.request, options)
+      : Promise.resolve(unavailable());
 }

@@ -48,6 +48,7 @@ const faults = [
   "late abort",
 ] as const;
 type Fault = (typeof faults)[number];
+type Receipt = { operationId: string; verifiers: unknown };
 
 function utc(now: number) {
   return new Date(now).toISOString().replace("Z", "456Z");
@@ -167,7 +168,7 @@ function setup(
   const admit = () => browser.broker.readGuestCommand(observation, now);
   const phases: string[] = [];
   let privateInputsOnly = true;
-  let audit: { operationId: string; verifiers: unknown } | undefined;
+  let audit: Receipt | undefined;
   const adapter: NoticeAdapter = {
     async runLocked(selector, use, guard) {
       phases.push("lookup");
@@ -202,9 +203,7 @@ function setup(
         responseExpiresAt: requestExpiresAt,
         projection: "a".repeat(64),
       };
-      let tentative:
-        | { operationId: string; verifiers: unknown }
-        | undefined;
+      let tentative: Receipt | undefined;
       await use(physical, {
         async prepare() {
           phases.push("prepare");

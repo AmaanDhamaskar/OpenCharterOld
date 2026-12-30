@@ -27,9 +27,7 @@ export function takeAdmittedOpenNotice(
   input: unknown,
 ): input is OpenNoticeHandoff {
   return (
-    input !== null &&
-    typeof input === "object" &&
-    admittedNotices.delete(input)
+    input !== null && typeof input === "object" && admittedNotices.delete(input)
   );
 }
 
