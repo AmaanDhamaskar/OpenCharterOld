@@ -475,6 +475,60 @@ current consent, authority and signature confirmation. This change adds no
 dependencies or configuration. The code and tests use AGPL-3.0-or-later and
 retain the existing writer and Spleen notices.
 
+### Private complete standard drawing
+
+[M4-T218](tasks/M4/M4-T218-signing-standard-drawing.md) prepares one drawing
+for a standard candidate. Call the server-side
+`createStandardSigningMarkDrawingJob` with the frozen binding and original
+checked review, the T145 reopened set, its owned cancellation signal, the
+independently loaded T79 review and T04 stored commitment, and the complete
+T116 history. The job derives `standard-signatures-committed` itself and
+matches the T145 attested commitments, scope, document and version order,
+page counts and grants against the same verified review. The standard job
+only accepts a reopened standard signing set.
+
+Under the private service's envelope and review locks, resolve the approved
+send and exact authority and verify the journal checkpoint and complete
+committed prefix. Join each signed receipt to its committed event,
+assignment, verified signer, contact version and protected signature
+evidence. Join its exact earlier consent receipt and evidence to the
+reviewed notice and explicit decision. Verify the recorded individual
+confirmation, the exact reviewed and displayed draft, the granted document
+versions and any linked director, appointment and contact facts. Open the
+standard protected field submission through the authenticated envelope
+payload lane, using the company, envelope, revision, resource, key version
+and purpose resolved from that committed evidence. Verify that the opened
+submission is the exact approved T17 field record before passing a frozen
+`{ signature, draft }` projection for each receipt. The `signature`
+descriptor includes its consent receipt and evidence references. Keep
+plaintext, keys and these projections inside the trusted job. Supply the
+history and authenticated submissions independently, following the
+[T116 service checks](signing-stages.md#checks-for-the-integrating-service).
+
+The job revalidates each draft against its joined assignment and the checked
+review. T150 clears every field against the same reopened backgrounds, and
+T134 preflights and packs the complete field set. The order of the receipt
+history and submission array has no effect on mask names, positions or
+operation order. Each slot includes all measured pages, even pages without
+marks. Include each authorized value exactly, including an unchecked box.
+Pass the remaining cumulative mask, object, operator and stream-byte
+allowances. The T188 writer preflight callback receives the full geometry,
+per-slot drawing counts and retained staging bytes before mask allocation.
+Use those facts with the T193 sizing helper and the original backgrounds to
+preflight the complete candidate under its own artifact and set allowances.
+
+Revoke the original owner on an edit, authority change, deadline or
+cancellation. The writer reads the projection once and retains exclusive
+custody within the live owner. Revocation and failure clear staged masks,
+including bytes already handed to the writer. Use fresh authorized inputs
+and a fresh reopened set for a retry. This drawing stage does not supply
+authorization for candidate reservation, signing or release. Those actions
+require their own current checks and recorded decisions.
+
+No dependencies, configuration or persisted evidence are added. The code
+and synthetic tests use AGPL-3.0-or-later and retain the existing Spleen
+BSD-2-Clause notices and distribution requirements.
+
 ## Preview, finalization and export
 
 - **Individual preview.** In standard mode use the isolated qualified authoring

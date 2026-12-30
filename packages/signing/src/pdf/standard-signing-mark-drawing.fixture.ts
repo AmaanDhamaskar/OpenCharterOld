@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
+import { sealEnvelopePayload } from "../envelope-payloads.ts";
+import {
+  digest,
+  fixture as commitmentFixture,
+} from "../review-commitment.fixture.ts";
+import { computeReviewCommitment } from "../review-commitment.ts";
+import { encodeStandardPdfFrame } from "../standard-pdf-frame.ts";
+import { inspectorControlSet } from "./inspector-handoff-fixtures.ts";
+import { createPdfDrawingCancellation } from "./job-cancellation.ts";
+import { pdfProcessingLimits } from "./limits.ts";
+import { openStandardReviewRenditionSet } from "./review-rendition-set.ts";
+import { readReviewRenditionSlot } from "./review-rendition.ts";
+import { freezeDrawingReview } from "./signing-mark-drawing.fixture.ts";
+import {
+  clearanceBudget,
+  drawingDraft,
+  fixture as normalizedFixture,
+  id,
+  raster,
+  whiteRender,
+} from "./signing-mark-preview.fixture.ts";
+
+type NormalizedFixture = Awaited<ReturnType<typeof normalizedFixture>>;
+type Review = NormalizedFixture["review"];
+
+const key = new Uint8Array(32).fill(42);
+const mode = "standard";
+const keyVersion = 9;
+const reviewRevisionNumber = 4;
+const purpose = "signing";
+
+function encrypt(
+  scope: NormalizedFixture["reviewScope"],
+  resourceId: string,
+  purpose: "input-pdf" | "normalized-pdf",
+  bytes: Uint8Array,
+) {
+  const payload = sealEnvelopePayload(
+    key,
+    { ...scope, resourceId, purpose, mode, keyVersion },
+    bytes,
+  );
+  return encodeStandardPdfFrame(
+    payload,
+    purpose,
+    pdfProcessingLimits.bytesPerSet,
+  );
+}
+
+function projectGrants(review: Review, context: object) {
+  return review.grants.map(({ recipientId, ...grant }) => ({
+    ...context,
+    assignmentId: recipientId,
+    ...grant,
+  }));
+}
+
+async function prepareReviewInput(request: NormalizedFixture) {
+  const { review, reviewScope, normalized } = request;
+  const { plan } = review;
+  const identity = { ...reviewScope, mode, reviewRevisionNumber };
+  const context = { ...identity, purpose };
+  const template = commitmentFixture();
+  const originals = inspectorControlSet({ mode: "sealed" }).bytes;
+  const documents = normalized.documents.map((document, index) => ({
+    ...context,
+    documentSlot: index + 1,
+    documentId: document.documentId,
+    documentVersionId: document.documentVersionId,
+    pageCount: document.pageCount,
+  }));
+  const artifactPairs = await Promise.all(
+    documents.map(async (document, index) => {
+      const original = Uint8Array.from(originals[index]);
+      const rendition = new Uint8Array(
+        await normalized.documents[index].pdf.arrayBuffer(),
+      );
+      return (["input-pdf", "normalized-pdf"] as const).map(
+        (artifactPurpose, kind) => {
+          const resourceId = id(200 + 2 * index + kind);
+          const bytes = kind === 0 ? original : rendition;
+          const frame = encrypt(
+            reviewScope,
+            resourceId,
+            artifactPurpose,
+            bytes,
+          );
+          return {
+            ...context,
+            documentId: document.documentId,
+            documentVersionId: document.documentVersionId,
+            documentSlot: document.documentSlot,
+            artifactPurpose,
+            resourceId,
+            ciphertextVersionId: id(220 + 2 * index + kind),
+            sealedUploadId: null,
+            keyVersion,
+            frame,
+            frameSha256: digest(frame),
+          };
+        },
+      );
+    }),
+  );
+  const assignments = plan.recipients.map(
+    ({ id: assignmentId, role }, index) => ({
+      ...template.assignment.assignments[index],
+      ...context,
+      assignmentId,
+      role,
+      routing: plan.routing.kind,
+      serialSlot:
+        plan.routing.kind === "serial"
+          ? plan.routing.recipientIds.indexOf(assignmentId) + 1
+          : null,
+    }),
+  );
+  const fields = plan.fields.map((field, index) => {
+    const document = documents.find(
+      ({ documentId }) => documentId === field.documentId,
+    );
+    assert(document);
+    return {
+      ...identity,
+      fieldId: field.id,
+      fieldSlot: index + 1,
+      assignmentId: field.recipientId,
+      documentId: field.documentId,
+      documentVersionId: document.documentVersionId,
+      recipientRole: "signer",
+      kind: field.kind,
+      pageCount: document.pageCount,
+      pageNumber: field.page,
+      ...field.rect,
+    };
+  });
+  const reviewInput = {
+    ...template,
+    envelope: {
+      ...template.envelope,
+      companyId: reviewScope.companyId,
+      envelopeId: reviewScope.envelopeId,
+      mode,
+      keyVersion,
+      purpose,
+    },
+    review: { ...identity, sealedKeyParameters: null },
+    terms: { ...template.terms, ...context },
+    retentionPolicy: {
+      companyId: reviewScope.companyId,
+      mode,
+      purpose,
+      version: 3,
+      retentionDays: 30,
+    },
+    artifacts: artifactPairs.flat(),
+    assignment: {
+      context,
+      review,
+      assignments,
+      documents,
+      grants: projectGrants(review, identity),
+      fields,
+    },
+  };
+  const renditions = artifactPairs.map(([, rendition]) => rendition);
+  const slots = renditions.map(({ frame, frameSha256, ...artifact }, index) =>
+    readReviewRenditionSlot({
+      ...artifact,
+      sealedKeyParameters: null,
+      pageCount: documents[index].pageCount,
+      frameByteLength: frame.byteLength,
+      frameSha256: frameSha256.toString("hex"),
+    }),
+  );
+  return {
+    identity,
+    reviewInput,
+    slots,
+    frames: renditions.map(({ frame }) => frame),
+  };
+}
+
+export async function standardDrawingFixture({
+  routing = "parallel",
+  reverse = false,
+  differentFrame = false,
+}: Readonly<{
+  routing?: "serial" | "parallel";
+  reverse?: boolean;
+  differentFrame?: boolean;
+}> = {}) {
+  const cancellation = createPdfDrawingCancellation();
+  const { signal } = cancellation;
+  const request = await normalizedFixture(
+    "serial",
+    undefined,
+    signal,
+    raster,
+    (review) => {
+      const { plan } = review;
+      assert(plan.routing.kind === "serial");
+      if (reverse) plan.routing.recipientIds.reverse();
+      if (routing === "parallel") plan.routing = { kind: "parallel" };
+      freezeDrawingReview(review);
+    },
+  );
+  const { review, normalized: fresh } = request;
+  const { identity, reviewInput, slots, frames } =
+    await prepareReviewInput(request);
+  if (differentFrame) {
+    frames[0] = encrypt(
+      request.reviewScope,
+      slots[0].resourceId,
+      "normalized-pdf",
+      new Uint8Array(await fresh.documents[0].pdf.arrayBuffer()),
+    );
+    slots[0] = readReviewRenditionSlot({
+      ...slots[0],
+      frameSha256: digest(frames[0]).toString("hex"),
+    });
+  }
+  const normalized = await openStandardReviewRenditionSet(
+    {
+      review,
+      verifiedAssignment: {
+        context: reviewInput.assignment.context,
+        grantReview: review,
+      },
+      expectedSlots: slots,
+      signal,
+    },
+    async ({ documentSlot }, open) =>
+      open({ ...slots[documentSlot - 1] }, frames[documentSlot - 1], key),
+  );
+  const other = { ...request.assignment, recipientId: request.other };
+  const drafts = [
+    drawingDraft(request, request.assignment, request.draft),
+    drawingDraft(request, other, {
+      ...other,
+      entries: [{ fieldId: id(31), kind: "signature", value: "B" }],
+    }),
+  ];
+  const order =
+    review.plan.routing.kind === "serial"
+      ? review.plan.routing.recipientIds
+      : drafts.map(({ recipientId }) => recipientId);
+  if (routing === "parallel" && reverse) order.reverse();
+
+  function bindReview(input: typeof reviewInput) {
+    const commitment = computeReviewCommitment(input);
+    assert(commitment.success);
+    const storedReview = Object.freeze({
+      ...identity,
+      reviewCommitment: commitment.commitment,
+    });
+    const reviewCommitment = Buffer.from(storedReview.reviewCommitment).toString(
+      "hex",
+    );
+    const signatures = order.map((assignmentId, index) => {
+      const signer = input.assignment.assignments.find(
+        (row) => row.assignmentId === assignmentId,
+      );
+      assert(signer);
+      const scope = {
+        ...input.assignment.context,
+        assignmentId,
+        signerPrincipalId: signer.principalId,
+        contactVersionId: signer.contactVersionId,
+        reviewCommitment,
+      };
+      const consent = Object.freeze({
+        ...scope,
+        type: "consented",
+        consentVersion: 1,
+        receiptId: id(300 + index),
+        evidenceId: id(310 + index),
+        sequence: 2 * index + 1,
+      });
+      const signature = Object.freeze({
+        ...scope,
+        type: "signed",
+        receiptId: id(320 + index),
+        evidenceId: id(330 + index),
+        sequence: 2 * index + 2,
+        consentReceiptId: consent.receiptId,
+        consentEvidenceId: consent.evidenceId,
+      });
+      return Object.freeze({ consent, signature });
+    });
+    const history = Object.freeze({
+      journalCount: 4,
+      signatures: Object.freeze(signatures),
+    });
+    const submissions = Object.freeze(
+      drafts.map((draft) => {
+        const fact = signatures.find(
+          ({ signature }) => signature.assignmentId === draft.recipientId,
+        );
+        assert(fact);
+        return Object.freeze({
+          signature: Object.freeze({ ...fact.signature }),
+          draft,
+        });
+      }),
+    );
+    return Object.freeze({
+      normalized,
+      review,
+      signal,
+      reviewInput: input,
+      storedReview,
+      history,
+      submissions,
+    });
+  }
+
+  function changedGrant() {
+    const grants = review.grants.map((row, index) => ({
+      ...row,
+      access: index === 0 ? ("preview-only" as const) : row.access,
+    }));
+    const changed = { ...review, grants };
+    return bindReview({
+      ...reviewInput,
+      assignment: {
+        ...reviewInput.assignment,
+        review: changed,
+        grants: projectGrants(changed, identity),
+      },
+    });
+  }
+
+  return {
+    input: bindReview(reviewInput),
+    cancellation,
+    fresh,
+    changedGrant,
+    clearance: {
+      budget: clearanceBudget,
+      render: async (request: Parameters<typeof whiteRender>[0]) =>
+        whiteRender(request),
+    },
+  };
+}

@@ -33,6 +33,7 @@ type SetBinding = Readonly<{
   signal: AbortSignal;
   review: unknown;
   reviewState: string;
+  slots: readonly Slot[];
   backgrounds: readonly Readonly<{
     pdf: Blob;
     images: readonly Blob[];
@@ -239,6 +240,26 @@ export function readReopenedPdfBackgroundsForReview(
   return binding && binding.signal === signal ? binding.backgrounds : undefined;
 }
 
+/** Match all authenticated slot commitments and grants to the verified review. */
+export function matchesStandardReopenedSigningReview(
+  input: unknown,
+  review: unknown,
+  signal: AbortSignal,
+  verified: CheckedReview,
+  slots: readonly Slot[],
+) {
+  if (input === null || typeof input !== "object") return false;
+  const binding = reopenedSets.get(input);
+  const checked = readReopenedPdfSetForReview(input, review, "standard");
+  return (
+    binding !== undefined &&
+    binding.signal === signal &&
+    checked !== undefined &&
+    comparableReview(checked.review) === comparableReview(verified) &&
+    JSON.stringify(binding.slots) === JSON.stringify(slots)
+  );
+}
+
 /** Open in review order and register only after every exact slot succeeds. */
 async function openSet(
   mode: Slot["mode"],
@@ -379,6 +400,7 @@ async function openSet(
         signal,
         review,
         reviewState,
+        slots: Object.freeze(slots),
         backgrounds: Object.freeze(backgrounds),
         reviewScope: Object.freeze({
           companyId,

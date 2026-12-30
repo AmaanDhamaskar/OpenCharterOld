@@ -33,14 +33,18 @@ type FailureCode =
   | "unsupported_glyph"
   | "processing_unavailable";
 
-type MarkRequest = Readonly<{
+type MarkSetRequest = Readonly<{
   normalized: unknown;
   review: unknown;
-  assignment: Parameters<typeof validateFieldSubmission>[1];
-  draft: unknown;
   maxMaskBytes?: number;
   signal?: AbortSignal;
 }>;
+
+type MarkRequest = MarkSetRequest &
+  Readonly<{
+    assignment: Parameters<typeof validateFieldSubmission>[1];
+    draft: unknown;
+  }>;
 
 type Lane = NonNullable<Parameters<typeof readPdfFieldSetForReview>[2]>;
 
@@ -157,6 +161,15 @@ function stencilGeometry(
 type Geometry = ReturnType<typeof stencilGeometry>;
 type Stencil = Readonly<Geometry & { bytes: Uint8Array<ArrayBuffer> }>;
 type Preflight = (geometry: readonly Geometry[]) => boolean;
+type Draft = Extract<
+  ReturnType<typeof validateFieldSubmission>,
+  { success: true }
+>["draft"];
+type ReadDrafts = (
+  review: Parameters<typeof validateFieldSubmission>[0],
+) =>
+  | Readonly<{ success: true; drafts: readonly Draft[] }>
+  | Readonly<{ success: false; code: FailureCode }>;
 
 function paintCheckbox({ bytes, rowBytes }: Stencil, checked: boolean) {
   // The first and last two pixels of each interior row are the vertical edges.
@@ -207,27 +220,64 @@ export function buildSigningMarkStencils(
   request: MarkRequest,
   preflight?: Preflight,
 ) {
-  return buildStencils(request, "normalized-or-sealed", preflight);
+  return buildSingleSignerStencils(request, "normalized-or-sealed", preflight);
 }
 
 export function buildStandardReopenedSigningMarkStencils(
   request: MarkRequest,
   preflight?: Preflight,
 ) {
-  return buildStencils(request, "standard", preflight);
+  return buildSingleSignerStencils(request, "standard", preflight);
+}
+
+/** Project the complete receipt-checked standard drafts in whole-plan order. */
+export function buildStandardReopenedSigningMarkSetStencils(
+  request: MarkSetRequest,
+  drafts: readonly Draft[],
+  preflight: Preflight,
+) {
+  return buildStencils(
+    request,
+    "standard",
+    () => ({ success: true, drafts }),
+    preflight,
+    true,
+  );
+}
+
+function buildSingleSignerStencils(
+  request: MarkRequest,
+  lane: Lane,
+  preflight?: Preflight,
+) {
+  return buildStencils(
+    request,
+    lane,
+    (review) => {
+      const validated = validateFieldSubmission(
+        review,
+        request.assignment,
+        request.draft,
+      );
+      return validated.success
+        ? { success: true, drafts: [validated.draft] }
+        : validated;
+    },
+    preflight,
+  );
 }
 
 function buildStencils(
   {
     normalized,
     review,
-    assignment,
-    draft,
     maxMaskBytes = pdfProcessingLimits.bytesPerSet,
     signal,
-  }: MarkRequest,
+  }: MarkSetRequest,
   lane: Lane,
+  readDrafts: ReadDrafts,
   preflight?: Preflight,
+  complete = false,
 ) {
   const stencils: Stencil[] = [];
   let released = false;
@@ -236,11 +286,10 @@ function buildStencils(
     if (!layout.success) return layout;
     const checked = readPdfFieldSetForReview(normalized, review, lane);
     if (!checked?.reviewScope) return failure("review_mismatch");
-    const validated = validateFieldSubmission(
-      { ...checked.reviewScope, plan: checked.review.plan },
-      assignment,
-      draft,
-    );
+    const validated = readDrafts({
+      ...checked.reviewScope,
+      plan: checked.review.plan,
+    });
     if (isPdfJobAborted(signal)) return failure("processing_unavailable");
     if (!validated.success) return failure(validated.code);
     // Snapshotting decoded entries may run caller code on a non-plain input.
@@ -251,23 +300,46 @@ function buildStencils(
       return failure("processing_limit");
     }
 
-    const entries = new Map(
-      validated.draft.entries.map((entry) => [entry.fieldId, entry]),
-    );
+    const entries = new Map<
+      string,
+      Readonly<{ recipientId: string; entry: Draft["entries"][number] }>
+    >();
+    if (
+      complete &&
+      validated.drafts.length !== checked.review.plan.recipients.length
+    ) {
+      return failure("review_mismatch");
+    }
+    for (const draft of validated.drafts) {
+      if (
+        draft.companyId !== checked.reviewScope.companyId ||
+        draft.envelopeId !== checked.reviewScope.envelopeId ||
+        draft.reviewRevisionId !== checked.reviewScope.reviewRevisionId
+      ) {
+        return failure("review_mismatch");
+      }
+      for (const entry of draft.entries) {
+        if (entries.has(entry.fieldId)) return failure("review_mismatch");
+        entries.set(entry.fieldId, { recipientId: draft.recipientId, entry });
+      }
+    }
+    if (complete && entries.size !== layout.fields.length) {
+      return failure("review_mismatch");
+    }
     const slotBytes = checked.normalized.documents.map(() => 0);
     const byteLimit = Math.min(maxMaskBytes, pdfProcessingLimits.bytesPerSet);
     const pending = [];
     let totalBytes = 0;
     for (const [reviewedOrdinal, field] of layout.fields.entries()) {
-      const entry = entries.get(field.id);
-      if (!entry) continue;
+      const owned = entries.get(field.id);
+      if (!owned) continue;
       if (
-        field.recipientId !== validated.draft.recipientId ||
-        field.kind !== entry.kind
+        field.recipientId !== owned.recipientId ||
+        field.kind !== owned.entry.kind
       ) {
         return failure("review_mismatch");
       }
-      const { value } = entry;
+      const { value } = owned.entry;
       let width = height;
       if (typeof value === "string") {
         let columns = 0;
@@ -302,7 +374,10 @@ function buildStencils(
     }
     if (pending.length !== entries.size) return failure("review_mismatch");
 
-    if (preflight && !preflight(pending.map(({ geometry }) => geometry))) {
+    if (
+      preflight &&
+      !preflight(Object.freeze(pending.map(({ geometry }) => geometry)))
+    ) {
       return failure("processing_limit");
     }
 

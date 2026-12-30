@@ -19,6 +19,7 @@ import {
 } from "./signing-field-clearance.ts";
 import {
   buildSigningMarkStencils,
+  buildStandardReopenedSigningMarkSetStencils,
   buildStandardReopenedSigningMarkStencils,
 } from "./signing-mark-stencils.ts";
 import { pdfSourceOperatorLimits } from "./source-operators.ts";
@@ -67,20 +68,25 @@ export type SigningMarkDrawingUsage = Readonly<{
 type CheckUsage = (
   documents: ReadonlyMap<number, SigningMarkDrawingUsage>,
   stagedBytes: number,
+  geometry: readonly Geometry[],
 ) => boolean;
+type ProjectMarks = (
+  limits: DrawingBudget,
+  preflight: Preflight,
+) => ReturnType<typeof buildSigningMarkStencils>;
 type Assignment = Parameters<typeof validateFieldSubmission>[1];
 type Draft = Extract<
   ReturnType<typeof validateFieldSubmission>,
   { success: true }
 >["draft"];
 
-type DrawingBinding = Readonly<{
+type DrawingSource = Readonly<{
   normalized: unknown;
   review: unknown;
-  assignment: Assignment;
-  draft: unknown;
   signal: AbortSignal;
 }>;
+type DrawingBinding = DrawingSource &
+  Readonly<{ assignment: Assignment; draft: unknown }>;
 
 type DrawingOptions = Readonly<{
   budget?: DrawingBudget;
@@ -90,6 +96,7 @@ type DrawingOptions = Readonly<{
   }>;
 }>;
 
+const sourceKeys = ["normalized", "review", "signal"] as const;
 const bindingKeys = [
   "normalized",
   "review",
@@ -226,7 +233,9 @@ function fitsDrawing(
   }
   // Streams include the packed masks and ASCII commands. Charge another
   // byte per command character for the full retained UTF-16 staging size.
-  return checkUsage?.(documents, streamBytes + operationBytes) ?? true;
+  return (
+    checkUsage?.(documents, streamBytes + operationBytes, geometry) ?? true
+  );
 }
 
 function createDrawing(
@@ -435,13 +444,78 @@ function createDrawingJob(input: DrawingBinding, lane: Lane) {
     const clearance = readSigningFieldClearance(bound, lane);
     if (isPdfJobAborted(signal)) return failure("processing_unavailable");
     if (clearance === undefined) return failure("review_mismatch");
+    const grants = new Set(
+      checked.review.grants
+        .filter(({ recipientId }) => recipientId === signer.recipientId)
+        .map(({ documentId }) => documentId),
+    );
+    const project =
+      lane === "standard"
+        ? buildStandardReopenedSigningMarkStencils
+        : buildSigningMarkStencils;
     return bindDrawingJob(
       bound,
       lane,
       checked,
-      signer,
-      validated.draft,
+      grants,
       cancellation,
+      (limits, preflight) =>
+        project(
+          {
+            ...bound,
+            assignment: signer,
+            draft: validated.draft,
+            maxMaskBytes: limits.remainingMaskBytes,
+          },
+          preflight,
+        ),
+    );
+  } catch {
+    return failure("processing_unavailable");
+  }
+}
+
+/** Internal drawing engine for drafts bound by the standard receipt job. */
+export function bindStandardSigningMarkSetDrawing(
+  input: DrawingSource,
+  drafts: readonly Draft[],
+) {
+  try {
+    const binding = fixedData(input, sourceKeys);
+    if (!binding) return failure("review_mismatch");
+    const { normalized, review } = binding;
+    const cancellation = readPdfDrawingCancellation(binding.signal);
+    if (!cancellation) return failure("review_mismatch");
+    const { signal } = cancellation;
+    if (cancellation.isRevoked()) return failure("processing_unavailable");
+    const lane = "standard";
+    const bound = Object.freeze({ normalized, review, signal });
+    const checked = readPdfFieldSetForReview(normalized, review, lane);
+    if (
+      !checked?.reviewScope ||
+      checked.review.plan.purpose !== "signing" ||
+      !isImmutableReview(review, checked.review) ||
+      readSigningFieldClearance(bound, lane) === undefined
+    ) {
+      return failure("review_mismatch");
+    }
+    if (cancellation.isRevoked()) return failure("processing_unavailable");
+
+    const documents = new Set(
+      checked.normalized.documents.map(({ documentId }) => documentId),
+    );
+    return bindDrawingJob(
+      bound,
+      lane,
+      checked,
+      documents,
+      cancellation,
+      (limits, preflight) =>
+        buildStandardReopenedSigningMarkSetStencils(
+          { ...bound, maxMaskBytes: limits.remainingMaskBytes },
+          drafts,
+          preflight,
+        ),
     );
   } catch {
     return failure("processing_unavailable");
@@ -449,18 +523,13 @@ function createDrawingJob(input: DrawingBinding, lane: Lane) {
 }
 
 function bindDrawingJob(
-  bound: Pick<DrawingBinding, "normalized" | "review" | "signal">,
+  bound: DrawingSource,
   lane: Lane,
   checked: CheckedSet,
-  signer: Readonly<Assignment>,
-  draft: Draft,
+  grants: ReadonlySet<string>,
   cancellation: Cancellation,
+  project: ProjectMarks,
 ) {
-  const grants = new Set(
-    checked.review.grants
-      .filter((grant) => grant.recipientId === signer.recipientId)
-      .map(({ documentId }) => documentId),
-  );
   let started = false;
   let staged: Stencils = [];
   let drawing: ReturnType<typeof createDrawing> | undefined;
@@ -533,19 +602,8 @@ function bindDrawingJob(
         if (!result.success) return result;
       }
 
-      // Use only the private signer coordinates and T17's ordered draft.
-      const project =
-        lane === "standard"
-          ? buildStandardReopenedSigningMarkStencils
-          : buildSigningMarkStencils;
-      const marks = project(
-        {
-          ...bound,
-          assignment: signer,
-          draft,
-          maxMaskBytes: limits.data.remainingMaskBytes,
-        },
-        (geometry) => fitsDrawing(geometry, limits.data, usage),
+      const marks = project(limits.data, (geometry) =>
+        fitsDrawing(geometry, limits.data, usage),
       );
       if (!marks.success) return marks;
       staged = marks.stencils;
