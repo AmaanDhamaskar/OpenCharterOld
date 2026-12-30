@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T221-signing-logout-integration |
 | Base | milestone/M4 |
 | Depends on | T166, T177, T185, T192, T199, T205, T207, T208, T215, T216 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Exercise the committed T207 and T215 exits including the independent same-company session control requested in T207.
+
+- in_progress — Exercise all guest logout stages and demonstrate same-company isolation across actual committed transactions on disposable PostgreSQL.
