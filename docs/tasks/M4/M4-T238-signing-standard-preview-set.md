@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #632 at e0d6302. Hosted run 52857061182 passed. Independent review assigned. Verify authenticated geometry, independent single-use receipts, cancellation and shared resource limits.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #632. A stalled resource adapter can strand the shared preview and finalization reservation past cancellation.
+
+- changes_requested — Fix 2 assigned at e0d6302. Bound resource shutdown and require confirmation of cleanup before reuse. Test that confirmed retirement admits a new set despite a pending adapter promise, without overlapping live resources.
