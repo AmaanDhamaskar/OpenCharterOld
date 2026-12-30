@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T89-signing-grant-contract |
 | Base | milestone/M4 |
 | Depends on | T11, T16, T27, T52, T66, T79, T88, T95 |
@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #623. The reservation check also covers later references to a posted award.
 
 - changes_requested — Fix 2 assigned at f8d72f7. Limit collisions to identifiers the batch creates. Preserve linked candidate checks and document a valid later award lifecycle operation.
+
+- in_review — PR #623 at 3eedb99. Hosted run 52820619115 passed. Independent review assigned. Review the full grant contract including the distinction between OCF issuance and a later reference.
