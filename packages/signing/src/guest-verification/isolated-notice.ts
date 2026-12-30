@@ -69,6 +69,24 @@ type Options = {
   }>;
 };
 
+async function assertDisclosedDenied(db: FixtureSession, call: string) {
+  await db.tag(
+    `do $denial$
+      declare detail text; hint text;
+      begin
+        perform ${call};
+        raise exception 'Unexpected disclosed command success';
+      exception when insufficient_privilege then
+        get stacked diagnostics detail = pg_exception_detail, hint = pg_exception_hint;
+        if (sqlerrm, detail, hint) is distinct from ('Signing disclosed guest command unavailable', '', '') then
+          raise exception 'Unexpected disclosed command diagnostic';
+        end if;
+      end;
+    $denial$;`,
+    "DO",
+  );
+}
+
 export async function recordIsolatedNotice(options: Options) {
   const {
     container,
@@ -95,6 +113,12 @@ export async function recordIsolatedNotice(options: Options) {
   );
   const liveArgs = values(sessionId, options.authorityExpiresAt);
   const noticeArgs = `${sessionArgs}, ${liveArgs}, ${values(responseExpiresAt, operationId)}`;
+  const disclosedCall = (command: object) =>
+    `opencharter_private.lock_disclosed_signing_guest_command(
+      ${sessionArgs}, ${liveArgs}, ${values(responseExpiresAt, command)}::jsonb)`;
+  const firstPreview = { command: "preview", ordinal: 1 };
+  const secondDownload = { command: "download", ordinal: 2 };
+  const acceptConsent = { command: "consent", version: 1, accepted: true };
   const snapshot = () =>
     observer.row<unknown>(`
     select signing_verify_fixture.session_snapshot(${values(companyId, verificationOperationId)});
@@ -104,6 +128,7 @@ export async function recordIsolatedNotice(options: Options) {
   const writer = fixtureSession(container, "guest_notice_writer");
   let held: Held | undefined;
   try {
+    await assertDisclosedDenied(writer, disclosedCall(firstPreview));
     await writer.tag("begin;", "BEGIN");
     const prepared = await writer.row<Prepared>(`
       select opencharter_private.prepare_verified_signing_guest_notice(${noticeArgs});
@@ -243,6 +268,7 @@ export async function recordIsolatedNotice(options: Options) {
             ${count}, decode('${head}', 'hex'), decode('${checked.commitment}', 'hex'))), 'null'::jsonb);
     `);
     requireFixture((await audit()) === null && same(await snapshot(), before));
+    await assertDisclosedDenied(writer, disclosedCall(firstPreview));
     await writer.tag("commit;", "COMMIT");
     const receipt = await audit();
     requireFixture(
@@ -252,20 +278,73 @@ export async function recordIsolatedNotice(options: Options) {
     );
 
     await writer.tag("begin;", "BEGIN");
-    const fresh = await writer.row<{ locked: Locked; checkedAt: string }>(`
-      with locked as materialized (
-        select opencharter_private.lock_verified_signing_guest_session(
-          ${sessionArgs}, 'open-notice', ${liveArgs}) as projection
-      )
-      select jsonb_build_object('locked', projection, 'checkedAt',
-        to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
-      from locked;
-    `);
-    const freshCurrent = {
-      ...current,
-      locked: fresh.locked,
-      access: { ...access, checkedAt: fresh.checkedAt },
+    const selectCommand = (command: object) =>
+      writer.row<Disclosed>(`select ${disclosedCall(command)};`);
+    const fresh = await selectCommand(firstPreview);
+    const assertDocument = (
+      projection: Disclosed,
+      target: { command: string; ordinal: number },
+      slot: number,
+    ) => {
+      const grant = reviewed.documents[target.ordinal - 1];
+      const artifact = review.artifacts.find(
+        (row) =>
+          row.documentVersionId === grant.documentVersionId &&
+          row.artifactPurpose === "normalized-pdf",
+      );
+      requireFixture(
+        artifact &&
+          artifact.documentSlot === slot &&
+          same(projection.receipt, receipt) &&
+          same(projection.review, reviewed) &&
+          same(projection.journal, anchor) &&
+          same(projection.access.scope, scope) &&
+          projection.access.expiresAt === checked.notice.expiresAt &&
+          /\.\d{6}Z$/.test(projection.access.checkedAt) &&
+          same(projection.selection, {
+            ...target,
+            document: { ...grant, slot },
+            rendition: {
+              artifactPurpose: "normalized-pdf",
+              resourceId: artifact.resourceId,
+              ciphertextVersionId: artifact.ciphertextVersionId,
+              frameSha256: artifact.frameSha256.toString("hex"),
+              keyVersion: artifact.keyVersion,
+            },
+          }),
+      );
     };
+    assertDocument(fresh, firstPreview, 1);
+    const downloaded = await selectCommand(secondDownload);
+    assertDocument(downloaded, secondDownload, 3);
+    await assertDisclosedDenied(
+      writer,
+      disclosedCall({ ...firstPreview, ordinal: 3 }),
+    );
+    await assertDisclosedDenied(
+      writer,
+      disclosedCall({ ...secondDownload, ordinal: 1 }),
+    );
+    let consentSelection: Disclosed | undefined;
+    if (purpose === "sign") {
+      consentSelection = await selectCommand(acceptConsent);
+      requireFixture(
+        same(consentSelection.receipt, receipt) &&
+          same(consentSelection.journal, anchor) &&
+          same(consentSelection.selection, {
+            ...acceptConsent,
+            documents: reviewed.documents,
+          }),
+      );
+    } else {
+      await assertDisclosedDenied(writer, disclosedCall(acceptConsent));
+    }
+    const currentFrom = (projection: Disclosed) => ({
+      ...current,
+      locked: projection.locked,
+      access: projection.access,
+    });
+    const freshCurrent = currentFrom(fresh);
     const presented = held.takeTransient(receipt, freshCurrent, Date.now());
     requireFixture(
       presented &&
@@ -277,10 +356,15 @@ export async function recordIsolatedNotice(options: Options) {
     const download = presented.proofs.documents[1].download;
     const consent = presented.proofs.consent;
     requireFixture(presented.proofs.documents[0].download === null && download);
-    const verifies = (proof: string, target: object, stored = receipt) =>
+    const verifies = (
+      proof: string,
+      target: object,
+      stored = fresh.receipt,
+      live = freshCurrent,
+    ) =>
       verified.notice.verify(
         stored,
-        freshCurrent,
+        live,
         { ...request, proof },
         target,
         Date.now(),
@@ -288,7 +372,12 @@ export async function recordIsolatedNotice(options: Options) {
       );
     requireFixture(
       verifies(preview, { command: "preview", ordinal: 1 }) &&
-        verifies(download, { command: "download", ordinal: 2 }) &&
+        verifies(
+          download,
+          secondDownload,
+          downloaded.receipt,
+          currentFrom(downloaded),
+        ) &&
         !verifies(preview, { command: "download", ordinal: 1 }) &&
         !verifies(download, { command: "download", ordinal: 1 }) &&
         !verifies(preview, { command: "preview", ordinal: 2 }) &&
@@ -298,10 +387,18 @@ export async function recordIsolatedNotice(options: Options) {
           { ...receipt, operationId: randomUUID() },
         ) &&
         (purpose === "sign"
-          ? consent && verifies(consent, { command: "consent" })
+          ? consent &&
+            consentSelection &&
+            verifies(
+              consent,
+              { command: "consent" },
+              consentSelection.receipt,
+              currentFrom(consentSelection),
+            )
           : consent === null && !verifies(preview, { command: "consent" })),
     );
-    await writer.tag("rollback;", "ROLLBACK");
+    await writer.tag("commit;", "COMMIT");
+    requireFixture(same(await snapshot(), before));
     try {
       await writer.row(`
         select opencharter_private.prepare_verified_signing_guest_notice(${noticeArgs});

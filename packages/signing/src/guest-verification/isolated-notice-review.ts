@@ -286,7 +286,7 @@ export async function seedIsolatedNoticeReview(
   name: string,
   signing: boolean,
 ) {
-  const input = fixture("standard", signing ? "signing" : "secure-send");
+  const input = fixture("standard", signing ? "signing" : "secure-send", 3);
   const companyId = randomUUID();
   const userId = randomUUID();
   const { envelopeId, purpose, mode } = input.envelope;
@@ -333,7 +333,9 @@ export async function seedIsolatedNoticeReview(
     ...input.terms,
     companyId,
     reviewer,
-    expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000)
+      .toISOString()
+      .replace("Z", "457Z"),
   };
   if (input.retentionPolicy) input.retentionPolicy.companyId = companyId;
   const { assignments, documents, fields, grants, context } = input.assignment;
@@ -347,17 +349,36 @@ export async function seedIsolatedNoticeReview(
   ]) {
     row.companyId = companyId;
   }
-  for (const grant of grants) {
+  documents.reverse();
+  for (const [index, document] of documents.entries()) {
+    document.documentSlot = index + 1;
+  }
+  for (const artifact of input.artifacts) {
+    const document = documents.find(
+      (row) => row.documentId === artifact.documentId,
+    );
+    requireFixture(document);
+    artifact.documentSlot = document.documentSlot;
+  }
+  const filteredGrants = grants
+    .filter(
+      (grant) =>
+        grant.assignmentId !== assignments[0].assignmentId ||
+        grant.documentId !== documents[1].documentId,
+    )
+    .reverse();
+  for (const grant of filteredGrants) {
     grant.access =
       grant.documentId === documents[0].documentId
         ? permissions[0]
         : permissions[1];
   }
+  input.assignment.grants = filteredGrants;
   input.assignment.review = plan(
     context,
     assignments,
     documents,
-    grants,
+    filteredGrants,
     fields,
   );
   const computed = computeReviewCommitment(input);
@@ -407,7 +428,7 @@ export async function seedIsolatedNoticeReview(
   ]);
   await insert(db, "signing_envelope_recipients", assignments);
   await insert(db, "signing_envelope_documents", documents);
-  await insert(db, "signing_envelope_document_grants", grants);
+  await insert(db, "signing_envelope_document_grants", filteredGrants);
   await insert(db, "signing_envelope_fields", fields);
   await insert(
     db,
