@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T209-signing-poppler-facts |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T94, T114, T127, T128, T186, T187, T200, T201 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Connect the pinned source build to the independent TypeScript replay.
 
 - todo — Use the existing Inspector pins for T186 in the Poppler source job.
+
+- in_progress — Bind the offline Poppler planning observations to T186 and verify the complete ordered synthetic set before allocating a bitmap.
