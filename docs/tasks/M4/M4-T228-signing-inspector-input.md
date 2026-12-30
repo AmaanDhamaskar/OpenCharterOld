@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #625 at bc59617. Hosted run 52820922009 passed. Independent review assigned. Check bounded synthetic IPC and native agreement. T82 staging remains denied.
 
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #625. Clock sampling can shorten the deadline. The controls leave cancellation and short reads ambiguous.
+
+- changes_requested — Fix 1 assigned at bc59617. Use the same absolute monotonic instant throughout, isolate cancellation from EOF and observe an actual short native read. Clarify descriptor ownership.
