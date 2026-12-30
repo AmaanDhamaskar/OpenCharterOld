@@ -98,7 +98,7 @@ separate signature approval for the final envelope content and all
 signers, recheck current authority and evidence, and enforce idempotency
 before dispatch. A posting approval remains evidence of ledger entry.
 
-The proposed [M4 Equity signing handoffs](signing-grants-handoff.md) attach
+The [M4 Equity signing handoffs](signing-grants-handoff.md) attach
 signed evidence to this original posted award and define the separate
 pending-grant submission path. See [ADR 0060](decisions/0060-signing-grant-handoffs.md).
 

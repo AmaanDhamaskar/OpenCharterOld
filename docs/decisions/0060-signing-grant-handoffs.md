@@ -2,9 +2,9 @@
 
 | Field      | Value                                                  |
 | ---------- | ------------------------------------------------------ |
-| Status     | proposed                                               |
+| Status | accepted |
 | Date       | 2026-12-30                                             |
-| Decided by | Orchestrator review pending                            |
+| Decided by | Orchestrator after [M4-T89 review](../reviews/tasks/M4-T89.md) |
 | Task       | [M4-T89](../tasks/M4/M4-T89-signing-grant-contract.md) |
 
 ## Context

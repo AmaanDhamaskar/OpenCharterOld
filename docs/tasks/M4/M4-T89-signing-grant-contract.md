@@ -63,3 +63,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — APPROVE. Round 3 on PR #623. Round 3 approved. Posted evidence and pending standard grant candidates remain separate. OCF reservations distinguish identity creation from later references. Implementation pending.
 
 - done — PR #623 squash-merged at 3f19265. Round 3 approved. Posted evidence and pending standard grant candidates remain separate. OCF reservations distinguish identity creation from later references. Implementation pending.
+
+- done — Accepted ADR 0060 on 2026-12-30 after round 3 approval. A posted award can gain supplemental evidence. A pending grant still needs a separate human submission and Equity decision before posting.

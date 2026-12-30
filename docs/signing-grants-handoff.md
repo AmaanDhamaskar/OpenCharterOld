@@ -1,6 +1,6 @@
 # Two Equity signing handoffs
 
-[ADR 0060](decisions/0060-signing-grant-handoffs.md) proposes two linked
+[ADR 0060](decisions/0060-signing-grant-handoffs.md) specifies two linked
 standard signing profiles under [ADR 0027](decisions/0027-signing-boundaries.md).
 Completion on a posted grant attaches evidence to its original issuance.
 Completion on a pending grant makes one candidate available for an explicit
