@@ -10,7 +10,12 @@ import {
 } from "./job-cancellation.ts";
 import { readPdfLayout } from "./layout.ts";
 import { pdfProcessingLimits } from "./limits.ts";
-import { checkSigningFieldClearance } from "./signing-field-clearance.ts";
+import { readPdfSealStructure } from "./seal-location.ts";
+import {
+  checkSigningFieldClearance,
+  readSigningFieldBackgrounds,
+} from "./signing-field-clearance.ts";
+import { createSigningMarkDrawingJob } from "./signing-mark-drawing.ts";
 import {
   drawingDraft,
   drawingFixture,
@@ -21,6 +26,7 @@ import {
   masks,
   writer,
 } from "./signing-mark-preview.fixture.ts";
+import { checkMarkedPdfProfile } from "./signing-mark-readback-profile.ts";
 import {
   createSigningMarkPreviewWriter,
   createStandardReopenedSigningMarkPreviewWriter,
@@ -512,8 +518,31 @@ describe("exact private marked PDF writer", () => {
     }
   });
 
-  it("freezes the exact authored pages under the T54 profile", async () => {
+  it("freezes and independently checks the exact T54 profile", async () => {
     const request = await drawingFixture("serial");
+    const independent = await drawingFixture("serial");
+    const drawingJob = createSigningMarkDrawingJob(binding(independent));
+    assert(drawingJob.success);
+    const handoff = await drawingJob.build({
+      clearance: independent.clearance,
+    });
+    assert(handoff.success);
+    const evidence = handoff.readForReadback();
+    assert(evidence);
+    const background = readSigningFieldBackgrounds(
+      independent.normalized,
+      independent.review,
+      independent.signal,
+      "normalized-or-sealed",
+    )?.[0];
+    assert(background);
+    const profile = {
+      document: independent.normalized.documents[0],
+      drawing: evidence.drawing.documents[0],
+      stencils: evidence.stencils,
+      background,
+      blankSeal: true,
+    };
     let document: CantooPdfLib.PDFDocument | undefined;
     let frozen: Awaited<ReturnType<typeof freezePdfBlankCandidate>> | undefined;
     let originalPdf: Blob | undefined;
@@ -560,8 +589,31 @@ describe("exact private marked PDF writer", () => {
       expect((await inspect(frozen.pdf)).pages).toEqual(
         (await inspect(originalPdf)).pages,
       );
+
+      const bytes = new Uint8Array(await frozen.pdf.arrayBuffer());
+      const canonical = new PdfValueReader(bytes);
+      let padding: number;
+      try {
+        const { range } = readPdfSealStructure(readPdfLayout(canonical));
+        padding = range.items[0].end;
+        await checkMarkedPdfProfile(canonical, profile, () => {});
+      } finally {
+        canonical.clearPdfBytes();
+      }
+
+      expect(bytes[padding]).toBe(0x20);
+      bytes[padding] = 0x09;
+      const alternate = new PdfValueReader(bytes);
+      try {
+        await expect(
+          checkMarkedPdfProfile(alternate, profile, () => {}),
+        ).rejects.toThrow("verification_failed");
+      } finally {
+        alternate.clearPdfBytes();
+      }
     } finally {
       capture.mockRestore();
+      independent.cancellation.revoke();
     }
   });
 });

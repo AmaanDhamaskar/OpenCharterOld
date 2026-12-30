@@ -4,8 +4,10 @@ import assert from "node:assert/strict";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { inspectorControlSet } from "./inspector-handoff-fixtures.ts";
 import { createPdfDrawingCancellation } from "./job-cancellation.ts";
+import { readPdfLayout } from "./layout.ts";
 import { pdfProcessingLimits } from "./limits.ts";
 import { freezeNormalizedPdfSet } from "./normalized-freeze.ts";
+import { readPdfSealLocation } from "./seal-location.ts";
 import { createBlankSealReservation } from "./seal-reservation.ts";
 import { readSigningFieldBackgrounds } from "./signing-field-clearance.ts";
 import { createSigningMarkDrawingJob } from "./signing-mark-drawing.ts";
@@ -154,6 +156,39 @@ describe("private signed field preview readback", () => {
     expect(owner.signal.aborted).toBe(true);
   });
 
+  it("rejects a comment added after a genuine writer's object header", async () => {
+    class CommentedObject extends writer.PDFWriter {
+      override async serializeToBuffer() {
+        const bytes = await super.serializeToBuffer();
+        const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length);
+        const header = "1 0 obj\n<<\n";
+        const start = view.indexOf(header);
+        const end = view.indexOf("\n>>\nendobj", start);
+        assert(start >= 0 && end > start);
+        const value = view.toString("ascii", start + header.length, end);
+        const amended = Buffer.from(`1 0 obj\n%\n<<${value}`);
+        // Keep the object and xref offsets unchanged by moving two newlines.
+        assert.equal(amended.length, end + 1 - start);
+        view.set(amended, start);
+        requireLayout(view.toString("latin1"));
+        return bytes;
+      }
+    }
+    const source = await drawingFixture();
+    const preview = await write(source, {
+      ...writer,
+      PDFWriter: CommentedObject,
+    });
+    const { binding, owner } = await fresh(source);
+    expect(
+      await checkSigningMarkPreview(preview, binding, {
+        budget,
+        clearance: source.clearance,
+      }),
+    ).toEqual({ success: false, code: "verification_failed" });
+    expect(owner.signal.aborted).toBe(true);
+  });
+
   it.each(["draft", "signer", "review", "set", "retired owner"] as const)(
     "rejects a crossed %s",
     async (crossed) => {
@@ -284,6 +319,15 @@ function classicPdf(objects: readonly string[]) {
   );
 }
 
+function requireLayout(pdf: string) {
+  const reader = new PdfValueReader(Buffer.from(pdf, "latin1"));
+  try {
+    readPdfLayout(reader);
+  } finally {
+    reader.clearPdfBytes();
+  }
+}
+
 function raw(payload: string, dictionary = "") {
   return `<< /Length ${payload.length} ${dictionary} >>\nstream\n${payload}\nendstream`;
 }
@@ -397,9 +441,8 @@ describe("independent closed PDF fixture", () => {
     const provisional = classicPdf(reserved);
     const start = provisional.indexOf(token);
     const end = start + token.length;
-    const covered = [0, start, end, provisional.length - end]
-      .map((value) => String(value).padEnd(8))
-      .join(" ");
+    const offsets = [0, start, end, provisional.length - end];
+    const covered = offsets.map((value) => String(value).padEnd(8)).join(" ");
     const pdf = provisional.replace(range, covered);
     expect(await check(pdf, true)).toBe(true);
     await expect(check(pdf)).rejects.toThrow("verification_failed");
@@ -409,6 +452,46 @@ describe("independent closed PDF fixture", () => {
     await expect(check(provisional, true)).rejects.toThrow(
       "verification_failed",
     );
+
+    // Reallocate a space between operands or replace a space with a tab.
+    // Neither changes the four offsets or the reservation's position.
+    const alternateWidths = offsets
+      .map((value, index) => String(value).padEnd([7, 9, 8, 8][index]))
+      .join(" ");
+    for (const alternate of [alternateWidths, covered.replace(" ", "\t")]) {
+      const changed = provisional.replace(range, alternate);
+      const reader = new PdfValueReader(Buffer.from(changed, "latin1"));
+      try {
+        expect(readPdfSealLocation(reader).byteRange).toEqual(offsets);
+      } finally {
+        reader.clearPdfBytes();
+      }
+      await expect(check(changed, true)).rejects.toThrow("verification_failed");
+    }
+  });
+
+  it("rejects an extra comment between an object header and its value", async () => {
+    const changed = [...objects];
+    changed[2] = "% extra\n" + changed[2];
+    const pdf = classicPdf(changed);
+    requireLayout(pdf);
+    await expect(check(pdf)).rejects.toThrow("verification_failed");
+  });
+
+  it.each([
+    ["object separator", "endobj\n\n2 0 obj", "endobj \n2 0 obj"],
+    ["stream start", ">>\nstream\n", ">>\rstream\n"],
+    ["stream end", "endstream\nendobj", "endstream\rendobj"],
+    ["xref row", "65535 f \n", "65535 f\r\n"],
+    ["trailer start", "\ntrailer\n<<", "\ntrailer\r<<"],
+    ["trailer end", ">>\n\nstartxref", ">>\r\nstartxref"],
+    ["file end", "%%EOF", "%%EOF\n"],
+  ] as const)("rejects alternate %s framing", async (_case, before, after) => {
+    const pdf = classicPdf(objects);
+    expect(pdf).toContain(before);
+    const changed = pdf.replace(before, after);
+    requireLayout(changed);
+    await expect(check(changed)).rejects.toThrow("verification_failed");
   });
 
   it.each([

@@ -2,7 +2,7 @@
 
 import type { readPdfFieldSetForReview } from "./field-coordinates.ts";
 import { readPdfLayout, type PdfLayout } from "./layout.ts";
-import { readDirectUnsigned } from "./layout-syntax.ts";
+import { pdfProcessingLimits } from "./limits.ts";
 import {
   pdfGeometryPixelsPerDocument,
   readPdfDocumentGeometry,
@@ -59,6 +59,16 @@ function sameAscii(reader: PdfValueReader, start: number, expected: string) {
   for (let index = 0; index < expected.length; index++) {
     if (reader.byteAt(start + index) !== expected.charCodeAt(index)) invalid();
   }
+}
+
+function requireAsciiSpan(
+  reader: PdfValueReader,
+  start: number,
+  end: number,
+  expected: string,
+) {
+  if (end - start !== expected.length) invalid();
+  sameAscii(reader, start, expected);
 }
 
 function fields(
@@ -252,9 +262,9 @@ function requireBlankSeal(
     reservation.end,
     layout.byteLength - reservation.end,
   ];
-  for (const [index, operand] of range.items.entries()) {
-    if (readDirectUnsigned(reader, operand) !== positions[index]) invalid();
-  }
+  const width = String(pdfProcessingLimits.standardBytesPerArtifact).length;
+  const operands = positions.map((offset) => String(offset).padEnd(width));
+  requireAsciiSpan(reader, range.start, range.end, `[ ${operands.join(" ")} ]`);
   const blank = createBlankSealReservation();
   sameBytes(reader, reservation.start, blank);
 }
@@ -262,18 +272,46 @@ function requireBlankSeal(
 function requireFraming(reader: PdfValueReader, layout: PdfLayout) {
   sameAscii(reader, 0, "%PDF-1.7\n%");
   sameBytes(reader, 10, Uint8Array.of(129, 129, 129, 129, 10, 10));
-  if (layout.objects.get(1)?.start !== 16) invalid();
-  const xref = `xref\n0 ${layout.objects.size + 1}\n`;
+  const xref = `xref\n0 ${layout.objects.size + 1}\n0000000000 65535 f \n`;
   sameAscii(reader, layout.xrefStart, xref);
-  const rows = layout.objects.size + 1;
-  const trailer = layout.xrefStart + xref.length + 20 * rows;
-  sameAscii(reader, trailer, "\ntrailer\n");
+  let xrefRow = layout.xrefStart + xref.length;
+  let next = 16;
   let number = 0;
-  for (const object of layout.objects.values()) {
-    if (object.objectNumber !== ++number) invalid();
-    requirePlainValue(reader, object.value);
+  for (const {
+    objectNumber,
+    start,
+    end,
+    value,
+    stream,
+  } of layout.objects.values()) {
+    if (objectNumber !== ++number || start !== next) invalid();
+    requireAsciiSpan(reader, start, value.start, `${number} 0 obj\n`);
+    requirePlainValue(reader, value);
+    if (stream) {
+      requireAsciiSpan(reader, value.end, stream.start, "\nstream\n");
+      requireAsciiSpan(reader, stream.end, end, "\nendstream\nendobj");
+    } else {
+      requireAsciiSpan(reader, value.end, end, "\nendobj");
+    }
+
+    sameAscii(reader, end, "\n\n");
+    next = end + 2;
+    const offset = String(start).padStart(10, "0");
+    const row = `${offset} 00000 n \n`;
+    sameAscii(reader, xrefRow, row);
+    xrefRow += row.length;
   }
-  requirePlainValue(reader, layout.trailer);
+  if (next !== layout.xrefStart) invalid();
+
+  const { trailer } = layout;
+  requireAsciiSpan(reader, xrefRow, trailer.start, "\ntrailer\n");
+  requirePlainValue(reader, trailer);
+  requireAsciiSpan(
+    reader,
+    trailer.end,
+    layout.byteLength,
+    `\n\nstartxref\n${layout.xrefStart}\n%%EOF`,
+  );
 }
 
 function requirePlainValue(reader: PdfValueReader, { start, end }: Span) {
