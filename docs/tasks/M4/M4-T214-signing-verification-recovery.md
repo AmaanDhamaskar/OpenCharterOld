@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T214-signing-verification-recovery |
 | Base | milestone/M4 |
 | Depends on | T88, T112, T113, T123, T190, T194, T198, T199, T213 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #622. The worker and the T113 recovery driver were tested separately.
 
 - changes_requested — Fix 1 assigned at f738bcf. Exercise the T194 pinned recovery request with actual T113 commit evidence in a single synthetic exchange through the fixed browser failure. Preserve the isolated PostgreSQL tests.
+
+- in_review — PR #622 at 12a3503. Hosted run 52803796344 passed. Independent review assigned. Check one T194 through T113 exchange under commit uncertainty and the original generic failure.
