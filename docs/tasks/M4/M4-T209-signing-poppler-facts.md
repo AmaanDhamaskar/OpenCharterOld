@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #597 at 62d77ac. Hosted run 52665260257 passed. Independent review assigned. Round 2 checks pinned manifests and exact fixtures without a new dependency and cancellation through frame publication.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #597. The complete T114 profile needs an independent pin covering the probe and identity records.
+
+- changes_requested — Fix 2 assigned at 62d77ac. Pin the four complete measured profiles before staging and test an altered executable or identity with unchanged runtime manifest.
