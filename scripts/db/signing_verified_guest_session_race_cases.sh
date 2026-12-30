@@ -8,7 +8,7 @@ language sql stable as $$
     'company', g.company_id, 'origin', f.origin, 'proofKeyGeneration', p.proof_key_generation,
     'flow', g.flow_id, 'credentialKeyVersion', p.credential_key_version, 'principal', p.service_principal_id,
     'purpose', p.purpose, 'command', 'open-notice', 'session', g.session_id, 'authority', p.authority_expires_at_ms),
-    greatest(a.expires_at_ms, floor(extract(epoch from v.expires_at) * 1000)::bigint,
+    greatest(a.expires_at_ms, f.bundle_expires_at_ms, floor(extract(epoch from v.expires_at) * 1000)::bigint,
       floor(extract(epoch from h.expires_at) * 1000)::bigint),
     (extract(epoch from s.expires_at) * 1000)::bigint
   from opencharter_private.signing_verified_guest_flows as g
@@ -29,7 +29,8 @@ $$;
 SQL
 )
 
-sql signing_session_historical >/dev/null 2>&1 <<SQL || fail 'The verified session did not survive the historical invitation, challenge and verification slot deadlines.'
+if ! sql signing_session_historical >"$work/verified-session-historical.out" 2>&1 <<SQL
+\set VERBOSITY verbose
 begin;
 $verified_session_fixture
 do \$historical\$
@@ -39,19 +40,24 @@ declare
 begin
   select * into strict target from pg_temp.verified_session_target();
   if target.historical_until >= target.session_until then
-    raise exception 'The isolated verification did not leave a live independent session';
+    raise exception 'The isolated verification did not leave a live independent session' using errcode = 'OC207';
   end if;
   perform pg_sleep_until(to_timestamp(target.historical_until / 1000.0));
   checked := signing_verify_fixture.lock_session(target.args);
   if (checked->>'checkedAt')::bigint < target.historical_until
     or (checked #>> '{state,session,expiresAt}')::bigint is distinct from target.session_until
   then
-    raise exception 'The isolated session did not outlast its historical deadlines';
+    raise exception 'The isolated session did not outlast its historical deadlines' using errcode = 'OC208';
   end if;
 end;
 \$historical\$;
 rollback;
 SQL
+then
+  sed -nE 's/^(psql:<stdin>:[0-9]+: )?ERROR:  ([A-Z0-9]{5}): .*$/Verified session historical probe SQLSTATE \2/p' \
+    "$work/verified-session-historical.out" >&2
+  fail 'The verified session did not survive the historical invitation, challenge and verification slot deadlines.'
+fi
 
 start_writer signing_session_locker "
 $verified_session_fixture

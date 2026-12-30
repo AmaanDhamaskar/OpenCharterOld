@@ -1,14 +1,18 @@
 -- Reuse T163 issuance for synthetic committed and tentative work.
-create function pg_temp.stage_code_dispatch(p_company uuid, p_verifier text, p_flow uuid, p_window interval)
+create function pg_temp.stage_code_dispatch(
+  p_company uuid, p_verifier text, p_flow uuid, p_window interval, p_authority_window interval default null
+)
 returns jsonb language plpgsql as $$
 declare
   a jsonb := pg_temp.first_code_input(p_company, p_verifier, p_flow);
   p jsonb;
   i jsonb;
   deadline timestamptz;
+  authority_until_ms bigint := coalesce(
+    floor(extract(epoch from (clock_timestamp() + p_authority_window)) * 1000)::bigint, 9007199254740991);
 begin
   a := a || jsonb_build_object('custodyExpiry', clock_timestamp() + p_window);
-  p := pg_temp.first_code_prepare(a);
+  p := pg_temp.first_code_prepare(a, authority_until_ms);
   i := pg_temp.first_code_issue(a, p);
   perform pg_temp.first_code_finish(a, p, pg_temp.first_code_bundle(a, i));
   select w.dispatch_deadline into strict deadline from opencharter_private.signing_initial_code_work as w

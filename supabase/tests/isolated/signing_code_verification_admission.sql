@@ -121,7 +121,8 @@ begin
       case when f.name in ('signing', 'prepare-signing') then 'signer' else 'viewer' end,
       slot, floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
     a := pg_temp.stage_code_dispatch((f.closure).company_id, rpad('t195entry-' || f.name, 43, 'A'),
-      flow, case f.name when 'source-expiry' then interval '6 seconds' else interval '29 seconds' end);
+      flow, case f.name when 'source-expiry' then interval '6 seconds' else interval '29 seconds' end,
+      case f.name when 'verified-first-slot' then interval '45 seconds' end);
     update pg_temp.code_verify_fixture as v set args = a where v.name = f.name;
   end loop;
 end;
