@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T89-signing-grant-contract |
 | Base | milestone/M4 |
 | Depends on | T11, T16, T27, T52, T66, T79, T88, T95 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Trace posted awards and pending proposals separately through the exact Equity operations and reviewed signing evidence.
 
 - in_review — PR #623 at f39f5f1. Hosted run 52804675911 passed. Independent review assigned. Check both grant paths against the M2 packet and posting operations, the T79 review and the human approval rules.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #623. Require instrument signatures, an atomic approval check and a defined stale predecessor path.
