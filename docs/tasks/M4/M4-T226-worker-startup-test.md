@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T226-worker-startup-test |
 | Base | milestone/M4 |
 | Depends on | T80, T151 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T151 and T216 needed unrelated worker startup retries. Preserve the production timing checks.
+
+- in_progress — Give the real worker startup checks bounded time for readiness and shutdown without changing production behavior.
