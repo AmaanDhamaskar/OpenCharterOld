@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T209-signing-poppler-facts |
 | Base | milestone/M4 |
 | Depends on | T61, T74, T94, T114, T127, T128, T186, T187, T200, T201 |
@@ -62,3 +62,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #597 at d544cb7. Hosted run 52671451479 passed. Independent review assigned. Round 3 checks all four complete profiles and the independent probe mismatch control.
 
 - in_review — APPROVE. Round 3 on PR #597. Round 3 approved. All four native profiles independently pinned. Fixture identity and T61 traversal establish completeness. T82 remains closed.
+
+- done — PR #597 squash-merged at 0c31937. Round 3 approved. All four native profiles independently pinned. Fixture identity and T61 traversal establish completeness. T82 remains closed.
