@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T203-signing-mark-pixels |
 | Base | milestone/M4 |
 | Depends on | T86, T92, T145, T150, T188, T193, T202 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use the T202 checked pair to verify all rendered pixels before display.
 
 - in_review — PR #598 at 3fa6bd4. Hosted run 52665430638 passed. Independent review assigned. Check every RGBA channel, live runtime binding, cancellation and remaining allowances.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #598. The RGBA buffers and their provenance can come from separate observation snapshots.
