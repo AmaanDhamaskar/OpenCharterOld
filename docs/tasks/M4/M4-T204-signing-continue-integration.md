@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T204-signing-continue-integration |
 | Base | milestone/M4 |
 | Depends on | T155, T166, T176, T177, T181, T183, T184, T185, T195 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Follow T185 with both original tab recovery and irreversible retirement under the SQL locks.
+
+- in_progress — Exercise original-tab recovery after reply loss and a second committed rotation in the network-free T177 harness.
