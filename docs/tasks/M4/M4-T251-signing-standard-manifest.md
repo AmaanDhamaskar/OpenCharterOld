@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M4-T251-signing-standard-manifest |
 | Base | milestone/M4 |
 | Depends on | T41, T64, T79, T95, T116, T151, T223, T231, T232, T237 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — REQUEST_CHANGES. Round 1 on PR #647. Original artifact identities, exact certificate evidence and bounded journal reads need changes.
 
 - changes_requested — Fix 1 assigned at 3d1edb2. Cover all original artifact identifiers, exact scoped qualification and an owned bounded journal.
+
+- in_review — PR #647 at d8ca844. Hosted run 52935165644 passed. Independent review assigned. Round 2 covers original input identity, exact retained certificate evidence and a bounded journal.
