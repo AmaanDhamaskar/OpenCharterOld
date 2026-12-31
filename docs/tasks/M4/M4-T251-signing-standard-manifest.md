@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T251-signing-standard-manifest |
 | Base | milestone/M4 |
 | Depends on | T41, T64, T79, T95, T116, T151, T223, T231, T232, T237 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Replace the simulated T232 manifest with an independently verifiable standard commitment.
+
+- in_progress — Implement and independently check the manifest for a complete standard candidate set and frozen signing history. Keep T223 private and preserve T232.
