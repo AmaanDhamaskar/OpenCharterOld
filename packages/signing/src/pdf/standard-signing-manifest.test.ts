@@ -13,6 +13,10 @@ import {
   readSealQualificationReport,
   type CheckedSealQualificationReport,
 } from "../activation/qualification-report.ts";
+import {
+  checkStandardSealManifest,
+  readCheckedStandardSealManifest,
+} from "../activation/standard-seal-manifest.ts";
 import { sealEnvelopePayload } from "../envelope-payloads.ts";
 import { authority } from "../review-commitment.fixture.ts";
 import {
@@ -291,7 +295,7 @@ it.each(["serial", "parallel"] as const)(
     const checks = { afterRetirement: (): unknown => undefined };
     let completed = false;
     try {
-      const consumed = await readStagedStandardSigningSet(
+      const consumed = await checkStandardSealManifest(
         result,
         attempt,
         runtime,
@@ -447,9 +451,10 @@ it.each(["serial", "parallel"] as const)(
             ],
             slots,
           ];
-          expect(measured.manifestSha256).toBe(
-            digest(Buffer.from(JSON.stringify(canonical), "utf8")),
+          const storedCommitment = digest(
+            Buffer.from(JSON.stringify(canonical), "utf8"),
           );
+          expect(measured.manifestSha256).toBe(storedCommitment);
 
           const compute = (patch: Partial<ManifestRecords>) =>
             computeStandardSigningManifest(lease, { ...records, ...patch });
@@ -628,10 +633,18 @@ it.each(["serial", "parallel"] as const)(
             expect(calls).toBe(2);
           }
           completed = true;
+          return { records, storedCommitment };
         },
       );
       expect(completed).toBe(true);
-      expect(consumed).toBe(routing === "serial");
+      if (routing === "serial") {
+        assert(consumed);
+        expect(readCheckedStandardSealManifest({ ...consumed })).toBeNull();
+        const manifest = readCheckedStandardSealManifest(consumed);
+        expect(manifest?.slots).toEqual([1, 2]);
+      } else {
+        expect(consumed).toBeNull();
+      }
       expect(checks.afterRetirement()).toEqual(invalid);
     } finally {
       owner.revoke();
