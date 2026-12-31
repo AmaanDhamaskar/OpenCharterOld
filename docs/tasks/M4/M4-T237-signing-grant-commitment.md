@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T237-signing-grant-commitment |
 | Base | milestone/M4 |
 | Depends on | T71, T77, T78, T79, T89, T236 |
@@ -63,3 +63,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #636 at 807308f. Hosted run 52899923750 passed. Independent review assigned. Verify separate OCF and database namespaces, both link profiles and the original v1 controls after the Supabase startup rerun.
 
 - in_review — APPROVE. Round 3 on PR #636. Round 3 approved. Both grant profiles preserve typed OCF and row identities and all five v1 vectors. Live signing and Equity approvals remain separate.
+
+- done — PR #636 squash-merged at 277c0bc. Round 3 approved. Both grant profiles preserve typed OCF and row identities and all five v1 vectors. Live signing and Equity approvals remain separate.
