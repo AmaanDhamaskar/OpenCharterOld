@@ -36,6 +36,7 @@ if ! cmp -s "$scratch/release.log" <(printf '%s\n' 'Release staging blocked: Pil
   exit 1
 fi
 printf '%s\n' 'Release staging refused the synthetic-only Pillow lock before downloading inputs.'
+TMPDIR=$scratch "$cpython" -IB "$source_dir/pdf_renderer_input_controls.py"
 "$cpython" -IB "$source_dir/pdf_renderer_inputs.py" "$scratch/context" "$architecture"
 if ! timeout --kill-after=10s 360s prlimit --fsize=2097152:2097152 -- \
     docker build --progress=plain --file "$scratch/context/pdf_renderer.Dockerfile" --iidfile "$scratch/iid" \
