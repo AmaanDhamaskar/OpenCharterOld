@@ -2,8 +2,10 @@
 
 import assert from "node:assert/strict";
 import { Blob, Buffer } from "node:buffer";
+import { createHash } from "node:crypto";
 import process from "node:process";
 import { checkDocumentGrants } from "../../packages/signing/src/document-grants.ts";
+import { createPdfInspectorHandoff } from "../../packages/signing/src/pdf/inspector-handoff.ts";
 import { checkPdfRendererCoordinates } from "../../packages/signing/src/pdf/renderer-coordinate-replay.ts";
 import { checkPdfRendererDraw } from "../../packages/signing/src/pdf/renderer-draw-replay.ts";
 import { admitPdfSourceSet } from "../../packages/signing/src/pdf/source-admission.ts";
@@ -81,7 +83,31 @@ async function readFrame(length) {
   return offset === length ? frame : null;
 }
 
-async function qualify(fixtures, profile, grant, control) {
+async function inspectorFrames(admission, projection, review, signal, fixtures) {
+  const handoff = createPdfInspectorHandoff(
+    admission,
+    projection,
+    review,
+    signal,
+  );
+  const records = [];
+  let length = 0;
+  for (const [slot, snapshot] of fixtures.entries()) {
+    const frame = await handoff.nextFrame(slot);
+    const descriptor = Buffer.alloc(40);
+    descriptor.writeUInt32BE(frame.length);
+    descriptor.writeUInt32BE(snapshot.length, 4);
+    createHash("sha256").update(snapshot).digest().copy(descriptor, 8);
+    length += descriptor.length + frame.length;
+    assert(length <= 64 * 1024);
+    records.push(descriptor, frame);
+  }
+  const size = Buffer.alloc(4);
+  size.writeUInt32BE(length);
+  return Buffer.concat([size, ...records]);
+}
+
+async function qualify(fixtures, profile, grant, control, inspected = false) {
   const recipientId = id(9);
   const documents = fixtures.map((bytes, slot) => ({
     documentId: id(slot + 1),
@@ -118,8 +144,9 @@ async function qualify(fixtures, profile, grant, control) {
   const { review } = checked;
   const job = new globalThis.AbortController();
   const { signal } = job;
+  const projection = { mode: "standard", stage: "input", documents };
   const admission = await admitPdfSourceSet(
-    { mode: "standard", stage: "input", documents },
+    projection,
     review,
     documents.map(({ documentId, documentVersionId }, slot) => ({
       documentId,
@@ -133,6 +160,11 @@ async function qualify(fixtures, profile, grant, control) {
   const admittedBytes = [];
   for (const document of admission.documents) {
     admittedBytes.push(Buffer.from(await document.copyBytes()));
+  }
+  if (inspected) {
+    admittedBytes.push(
+      await inspectorFrames(admission, projection, review, signal, fixtures),
+    );
   }
   process.stdout.write(Buffer.concat(admittedBytes));
   const length =
@@ -278,7 +310,7 @@ try {
   if (profile === "--grant-fixtures") {
     assert(process.argv.length === 3);
     process.stdout.write(Buffer.concat(grantFixtures));
-  } else if (profile === "--grant") {
+  } else if (profile === "--grant" || profile === "--inspected-grant") {
     assert(process.argv.length === 5);
     assert(
       ["accept", "late", "cancelled", "wrong-review", "wrong-signal"].includes(
@@ -286,7 +318,13 @@ try {
       ),
     );
     const context = readGrantContext(encodedContext);
-    await qualify(grantFixtures, context.profile, context, control);
+    await qualify(
+      grantFixtures,
+      context.profile,
+      context,
+      control,
+      profile === "--inspected-grant",
+    );
   } else if (profile === "--fixtures") {
     assert(process.argv.length === 3);
     process.stdout.write(Buffer.concat(fixtures));

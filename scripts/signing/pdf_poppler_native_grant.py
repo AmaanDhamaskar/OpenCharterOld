@@ -54,8 +54,10 @@ def now_ms():
     return time.monotonic_ns() // 1_000_000
 
 
-def new_context(profile, deadline):
-    return CONTEXT.pack(b"OCPDRAW\x01", os.urandom(32), deadline, profile, SETTINGS)
+def new_context(profile, deadline, job_id=None):
+    if job_id is None:
+        job_id = os.urandom(32)
+    return CONTEXT.pack(b"OCPDRAW\x01", job_id, deadline, profile, SETTINGS)
 
 
 class DrawJob:
@@ -84,11 +86,37 @@ class DrawJob:
         return True
 
 
+def bridge_input(output, child, inspection):
+    expected = SOURCE_BYTES + (4 if inspection else 0)
+    limit = SOURCE_BYTES + 4 + inspection.INPUT_LIMIT if inspection else SOURCE_BYTES
+    start_deadline = time.monotonic() + 20
+    while True:
+        record = os.pread(output.fileno(), limit + 1, 0)
+        require(child.poll() is None and time.monotonic() < start_deadline, BRIDGE_FAILURE)
+        require(len(record) <= limit, BRIDGE_FAILURE)
+        if len(record) >= expected:
+            if inspection:
+                length = struct.unpack_from(">I", record, SOURCE_BYTES)[0]
+                require(0 < length <= inspection.INPUT_LIMIT, BRIDGE_FAILURE)
+                expected = SOURCE_BYTES + 4 + length
+            if len(record) >= expected:
+                require(len(record) == expected, BRIDGE_FAILURE)
+                return record[:SOURCE_BYTES], record[SOURCE_BYTES + 4:], expected
+        time.sleep(0.05)
+
+
 @contextmanager
-def admitted_grant(work, node, profile, control="accept", *, stale=False):
-    deadline = 0 if stale else now_ms() + 120_000
-    context = new_context(profile, deadline)
-    command = client_command([node, BRIDGE, "--grant", context.hex(), control], BRIDGE_OUTPUT_LIMIT)
+def admitted_grant(work, node, profile, control="accept", *, stale=False, inspection=None):
+    if inspection is None:
+        deadline = 0 if stale else now_ms() + 120_000
+        context = new_context(profile, deadline)
+        role, output_limit = "--grant", BRIDGE_OUTPUT_LIMIT
+    else:
+        require(not stale, BRIDGE_FAILURE)
+        context, deadline = inspection.context(profile)
+        role = "--inspected-grant"
+        output_limit = BRIDGE_OUTPUT_LIMIT + 4 + inspection.INPUT_LIMIT
+    command = client_command([node, BRIDGE, role, context.hex(), control], output_limit)
     with tempfile.TemporaryFile(dir=work) as output:
         try:
             with subprocess.Popen(
@@ -96,14 +124,7 @@ def admitted_grant(work, node, profile, control="accept", *, stale=False):
                 stdout=output, stderr=subprocess.DEVNULL, preexec_fn=disable_network,
             ) as child:
                 try:
-                    start_deadline = time.monotonic() + 20
-                    while True:
-                        admitted = os.pread(output.fileno(), SOURCE_BYTES + 1, 0)
-                        require(child.poll() is None and time.monotonic() < start_deadline, BRIDGE_FAILURE)
-                        if len(admitted) == SOURCE_BYTES:
-                            break
-                        require(len(admitted) < SOURCE_BYTES, BRIDGE_FAILURE)
-                        time.sleep(0.05)
+                    admitted, frames, record_end = bridge_input(output, child, inspection)
                     # Independent input pins apply to the bytes returned by T61,
                     # as well as those compiled into the native plan executable.
                     first, _ = pinned_sources(admitted, SLOTS)
@@ -115,8 +136,14 @@ def admitted_grant(work, node, profile, control="accept", *, stale=False):
 
                     def approve(frame):
                         require(len(frame) <= FRAME_BYTES + 1, BRIDGE_FAILURE)
+                        if inspection is not None:
+                            checked = inspection.check(context, admitted, frames)
+                            require(child.poll() is None and not os.pread(output.fileno(), 1, record_end),
+                                    BRIDGE_FAILURE)
+                            if not checked or now_ms() >= deadline:
+                                return None
                         child.communicate(frame, timeout=20)
-                        record = os.pread(output.fileno(), CONTEXT.size + FRAME_BYTES + 1, SOURCE_BYTES)
+                        record = os.pread(output.fileno(), CONTEXT.size + FRAME_BYTES + 1, record_end)
                         if child.returncode == 2 and not record:
                             return None
                         require(child.returncode == 0 and len(record) == CONTEXT.size + FRAME_BYTES, BRIDGE_FAILURE)

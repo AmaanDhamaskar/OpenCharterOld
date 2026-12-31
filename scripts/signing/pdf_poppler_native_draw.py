@@ -11,7 +11,7 @@ from typing import NamedTuple
 
 from pdf_inspector_qualification import QualificationFailure
 from pdf_poppler_native_grant import (
-    DENIED, FRAME_BYTES, NATIVE_OUTPUT_LIMIT, SLOTS, admitted_grant, delivery_mounts,
+    DENIED, FRAME_BYTES, NATIVE_OUTPUT_LIMIT, SLOTS, delivery_mounts,
     denied_dispatch, native_context, now_ms, require, run_probe,
 )
 
@@ -35,6 +35,15 @@ SAMPLES = (
     (0, 1, 1, ()),
     (180, 24, 11, ((21, 2), (2, 2), (21, 8), (2, 8))),
     (270, 8, 8, ((6, 6), (6, 2), (2, 6), (2, 2))),
+)
+# Inclusive pixel rectangles independently fixed by the fixture crop,
+# rotation and Splash image bounds. The remaining pixels must be white.
+MARKERS = (
+    ((1, 1, 3, 3), (1, 12, 3, 14), (10, 1, 12, 3), (10, 12, 12, 14)),
+    ((1, 9, 3, 11), (10, 9, 12, 11), (1, 1, 3, 3), (10, 1, 12, 3)),
+    (),
+    ((20, 1, 22, 3), (1, 1, 3, 3), (20, 7, 22, 9), (1, 7, 3, 9)),
+    ((5, 5, 7, 7), (5, 1, 7, 3), (1, 5, 3, 7), (1, 1, 3, 3)),
 )
 
 
@@ -81,11 +90,21 @@ def pages_for(frame):
     return pages
 
 
+def expected_pixels(page, markers):
+    pixels = bytearray(WHITE * (page.pixel_width * page.pixel_height))
+    for (left, top, right, bottom), color in zip(markers, COLORS[:len(markers)], strict=True):
+        row = color * (right - left + 1)
+        for y in range(top, bottom + 1):
+            offset = 3 * (y * page.pixel_width + left)
+            pixels[offset:offset + len(row)] = row
+    return pixels
+
+
 def checked_pixels(channel, work, pages):
     # No P6 is accepted until the sandbox exits successfully and its entire
     # provisional output has the exact approved size.
     demand(os.fstat(channel.fileno()).st_size == sum(page.p6_size() for page in pages))
-    for page in pages:
+    for page, markers in zip(pages, MARKERS, strict=True):
         with tempfile.TemporaryFile(dir=work) as output:
             provisional = channel.read(page.p6_size())
             demand(output.write(provisional) == page.p6_size())
@@ -105,6 +124,7 @@ def checked_pixels(channel, work, pages):
                 demand(pixels[middle:middle + 3] == WHITE)
             else:
                 demand(pixels == WHITE)
+            demand(pixels == expected_pixels(page, markers), "Poppler exact RGB raster disagreed.")
             del pixels
     demand(channel.read(1) == b"")
 
@@ -159,7 +179,7 @@ def capture(sandbox, work, context, grant, role, status):
         output.unlink(missing_ok=True)
 
 
-def qualify_checked_draw(work, node, profile, sandbox, job):
+def qualify_checked_draw(work, sandbox, job, open_attempt):
     frame = run_probe(sandbox, work, "checked-plan", "facts", 0)
     pages = pages_for(frame)
     first_size = pages[0].p6_size()
@@ -210,9 +230,10 @@ def qualify_checked_draw(work, node, profile, sandbox, job):
         ("checked-extra", 0, all_size, b""),
     ):
         # Each negative draw gets a fresh, genuinely approved whole set.
-        with admitted_grant(work, node, profile) as (_, attempt):
+        with open_attempt() as (_, attempt):
             exercise(attempt, role, status, prefix, diagnostic)
-    print("Poppler checked all five provisional P6 pages, color samples, crop edges and buffer releases.")
+    print("Poppler checked all five provisional P6 pages, exact RGB pixels, crop edges and buffer releases.")
     print("Poppler rejected changed dispatch and Gfx state with zero bitmap allocations.")
     print("Poppler rejected replay, wrong matrix or clip, changed source, extra bytes, late failure and cancellation.")
     print("Poppler discarded page one when a normal checkpoint rejected the original expired grant.")
+    return frame

@@ -22,6 +22,9 @@ from pdf_poppler_native_facts import admitted_job, archive_file, check_facts, fi
 from pdf_poppler_native_grant import (
     SLOTS as GRANT_SLOTS, admitted_grant, qualify_bridge_denials, qualify_draw_job,
 )
+from pdf_poppler_native_inspected_draw import (
+    Inspection, inspected_draw_runtime, qualify_inspection_denials,
+)
 from pdf_poppler_native_runtime import (
     check_profile_mismatch, check_runtime_mismatch, profile_digest, read_regular,
     runtime_manifest, stage_runtime, verified_profile,
@@ -382,20 +385,29 @@ def exercise(work, exported, architecture, node, *, from_source, allocation, dra
     print(f"Native runtime manifest SHA-256 {inventory}.")
     check_runtime_mismatch(work, exported / "runtime", loader, files)
     with ExitStack() as stack:
+        inspector = None
+        if checked_draw:
+            inspector = stack.enter_context(inspected_draw_runtime(work / "inspector", architecture, node))
+
+        def open_attempt():
+            inspection = None if inspector is None else Inspection(*inspector, "accept")
+            return admitted_grant(work, node, profile, inspection=inspection)
+
         archive = work / "offline.tar"
         with tarfile.open(archive, "w") as image:
             stage_runtime(image, exported / "runtime", loader, files)
             archive_file(image, "probe", records["probe"], 0o555)
             archive_file(image, "closure", records["closure"])
             if draw_grant:
-                fixtures, job = stack.enter_context(admitted_grant(work, node, profile))
+                fixtures, job = stack.enter_context(open_attempt())
                 stage_facts(image, profile, fixtures, GRANT_SLOTS)
             else:
                 fixtures, accept = stack.enter_context(admitted_job(work, node, profile))
                 stage_facts(image, profile, fixtures)
         sandbox = stack.enter_context(disposable_sandbox(work, archive))
         if checked_draw:
-            qualify_checked_draw(work, node, profile, sandbox, job)
+            frame = qualify_checked_draw(work, sandbox, job, open_attempt)
+            qualify_inspection_denials(work, node, profile, inspector, frame)
             return
         if draw_grant:
             frame = qualify_draw_job(sandbox, work, job)
@@ -446,7 +458,7 @@ def main():
     profile.add_argument("--from-source", action="store_true", help="Qualify the signed T114 source build.")
     profile.add_argument("--allocation-profile", action="store_true", help="Qualify the private T210 allocation build.")
     parser.add_argument("--draw-grant", action="store_true", help="Qualify a single private acceptance-only handoff.")
-    parser.add_argument("--checked-draw", action="store_true", help="Qualify the checked T211 allocation and draw build.")
+    parser.add_argument("--checked-draw", action="store_true", help="Qualify independent inspection and the checked T211 draw.")
     parser.add_argument("--work-parent", type=Path, required=True)
     parser.add_argument("--expected-architecture", choices=TARGET, required=True)
     args = parser.parse_args()

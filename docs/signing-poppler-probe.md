@@ -346,8 +346,8 @@ build inputs. The workflow does not publish qualification artifacts.
 
 ## Reproduce the checked draw
 
-Run the **Qualify the verified, repeatable offline Poppler checked draw build**
-step with `--checked-draw` on native Linux x86-64 and arm64. The separate lane
+Run the **Qualify the verified, repeatable offline Poppler inspected checked draw
+build** step with `--checked-draw` on native Linux x86-64 and arm64. The separate lane
 requires the original T210 source checks before it extends the bitmap allowlist
 to the exact T217 surface sizes. It checks the pinned source edits, strict
 compiler profile, two clean builds and complete pinned manifest for each
@@ -355,8 +355,42 @@ architecture before T61 admits any fixtures. Both earlier draw-grant lanes
 continue to test the acceptance-only handoff.
 [Independent checked draw measurements](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/52726067814)
 
-The synthetic probe consumes a fresh T217 grant after T186 approves the entire
-frame. It retains the exact two admitted sources and ordered plan. Before each
+[M4-T244](tasks/M4/M4-T244-signing-inspected-draw.md) adds independent inspection
+of each T217 attempt before the bridge receives the Poppler plan for T186
+approval. The same T61 admission supplies the source bytes and the T94
+records, under the original review and cancellation signal. The coordinator
+checks the two ordered descriptors against the fixture pins and matches the
+actual T94 source bytes to the admitted copies.
+
+The separate T138 inspector sandbox runs the T228 supervisor, site-free
+CPython preflight (T139 and T149), and pinned qpdf 12.4.4 (T164 through T200).
+The supervisor passes the two original T94 records over the bounded private
+pipes. It waits for both exact EOFs, every ordered result and both zero exit
+statuses before returning the 32-byte job receipt. The coordinator matches
+that receipt and the daemon-confirmed process status before it sends the
+plan for replay. The fresh job identifier binds both measured native
+profiles, the ordered sizes, digests and page counts, draw settings and the
+shared monotonic deadline. Closing the T228 cancellation pipe wakes both
+inspector children and retires the attempt without a receipt. A missing or
+different receipt consumes the attempt before planning approval. The
+coordinator closes the waiting bridge on denial.
+
+On each architecture the joined lane exercises a second-slot projection
+disagreement, reordered sources, a changed source digest, a completed
+inspection for another job, an inspector failure, cancellation with input
+still open and expiry with EOF pending. Each requires an empty grant path
+and denies a second dispatch. The inspector filesystem is read-only and the
+runtime has no network, checkout, credentials or writable root. Its
+128 MiB memory, one CPU, 16 processes and 5 CPU seconds limits are shared
+by the supervisor and its two children. The original T228 tests separately
+retain their fragmentation, backpressure and child teardown controls.
+The coordinator caps the joined T94 intake at 64 KiB and the private
+receipt capture at 16 KiB, requiring exactly 32 bytes for success. The
+existing Poppler 4 KiB provisional raster cap and per-page limits apply.
+Both disposable images and private captures are removed.
+
+The synthetic probe consumes the fresh T217 grant after T186 approves the
+entire frame. It retains the exact two admitted sources and ordered plan. Before each
 page allocation it checks the dispatch source and repeats the real Poppler plan
 for that page against the approved binary64 record. The output device checks
 the actual draw dispatch and live Gfx state before constructing Splash, including
@@ -389,6 +423,8 @@ each PDF and the set. The coordinator waits for a successful terminal status,
 consumed native state and exact total capture size. It checks one provisional
 page at a time with the same T76 reader used by the standard renderer.
 Color samples independently identify each PDF-space corner at all rotations.
+The exact RGB check requires every marker rectangle and every white pixel
+on all five pages.
 Wrong or absent crop, wrong matrix, a changed second source, cancellation,
 expiry, extra output and a fault after the first page cause a terminal
 denial. The expiry control advances the monotonic clock after page one.
@@ -397,15 +433,20 @@ discards the provisional page without decoding it. Successful qualification
 returns fixed control diagnostics only.
 The sandbox, grant and provisional captures are disposable.
 
-The synthetic checked draw and shared raster checker use AGPL-3.0-or-later
-and the existing pinned dependencies. Retain the exact source edits, Debian
-sources, per-architecture build inputs and corresponding source and notices
-described below before distribution. The qualification publishes no artifacts.
-T82 remains closed. Production still requires independent T200 agreement for
-the complete set, a trusted and authenticated service transport with revocation,
-a separately constrained parser and rendering process, checked font and CMap
-inputs, broader operation and allocation limits, and the remaining T114 release
-checks.
+The synthetic coordinator, checked draw and shared raster checker use
+AGPL-3.0-or-later. The independent inspection image uses the existing
+Apache-2.0 qpdf, zlib and PSF-licensed CPython inputs, with their component
+notices. Retain the exact qpdf archive, CPython and system library inputs
+and notices identified by T228, plus the Poppler source edits, Debian
+sources, per-architecture build inputs, notices and applicable corresponding
+source below. The qualification publishes no artifacts.
+[Inspector inputs and release gates](signing-inspector-release.md#native-inputs-and-licences)
+
+T82 staging remains denied and the production approval list remains empty.
+Deployment still requires an authenticated and revocable service transport,
+verified process isolation and resource limits, full warning equivalence,
+checked font and CMap inputs and all remaining T114 checks. T244 covers the
+two synthetic T217 sources only.
 
 ## Limits of qualification
 

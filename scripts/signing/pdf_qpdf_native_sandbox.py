@@ -192,7 +192,7 @@ class Sandbox:
             raise QualificationFailure(capture_failure) from error
         return status
 
-    def execute_piped(self, role, command, data, failure, *, options=(), seconds=25):
+    def execute_piped(self, role, command, data, failure, *, options=(), seconds=25, output=None):
         container = self.create(
             role, command, failure, options, 16384,
             ["--interactive", "--log-driver", "none"],
@@ -209,7 +209,7 @@ class Sandbox:
             attached = subprocess.run(
                 client_command([DOCKER, "container", "start", "--attach", "--interactive", container], 16384),
                 cwd=self.work, env=client_environment(self.work), input=data,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                stdout=output if output is not None else subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 timeout=remaining(), check=False, start_new_session=True,
             )
         except subprocess.TimeoutExpired as error:

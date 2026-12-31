@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import os
 from select import POLLERR, POLLHUP, POLLIN, POLLNVAL, POLLOUT, poll
 import signal
-from struct import Struct
+from struct import Struct, error as StructError
 import sys
 from time import monotonic_ns
 
@@ -20,6 +20,8 @@ FIXTURE_LIMIT = 64 * 1024
 JOB_HEADER = Struct(">8s32sH")
 SLOT = Struct(">HI32s")
 FIXTURE_SLOT = Struct(">II32s")
+DRAW_INSPECTION = Struct(">32sQ")
+PROJECTION_DIGEST_OFFSET = Struct(">8sHHIHHI").size
 MAGIC = b"OCNPIP1\0"
 INPUT, PROJECTION, CANCEL, RESULT, PULL = range(3, 8)
 SHORT_READ_ACK = b"\xff"
@@ -177,6 +179,9 @@ def preflight(deadline, fault):
         del result
         if ordinal + 1 == count:
             require(io.bounded(INPUT, 0) == b"")
+        if fault == "late-disagreement" and ordinal + 1 == count:
+            offset = PROJECTION_DIGEST_OFFSET
+            projection = projection[:offset] + bytes([projection[offset] ^ 1]) + projection[offset + 1:]
         io.write(PROJECTION, projection)
         del projection
     if fault == "extra-projection":
@@ -288,17 +293,19 @@ def fill(fd):
             return
 
 
-def qualify(slots, wires, control):
-    # Timeout cases start with the same deadline in all processes. In all
-    # cases the parent's own cancellation and cleanup survive child blockage.
-    deadline = monotonic_ns() + (SECOND if control.block else 5 * SECOND)
+def qualify(slots, wires, control, *, job_id=None, deadline=None):
+    # The joined draw supplies its own job and absolute monotonic deadline.
+    # Standalone controls retain their original deadlines.
+    if deadline is None:
+        deadline = monotonic_ns() + (SECOND if control.block else 5 * SECOND)
+    if job_id is None:
+        job_id = os.urandom(32)
     io = PipeIO(deadline)
     job = JobProcesses()
     result = b""
     credits = 0
     statuses = ()
     expired = False
-    job_id = os.urandom(32)
     try:
         frame_in, frame_out = job.pipe()
         flight_in, flight_out = job.pipe()
@@ -368,7 +375,7 @@ def qualify(slots, wires, control):
     finally:
         job.retire()
     accepted = not _interrupted and not expired and result == job_id and statuses == (0, 0)
-    return accepted, credits, len(result), statuses, expired
+    return accepted, credits, result, statuses, expired
 
 
 def fixture_slots(raw):
@@ -421,7 +428,7 @@ def check_controls():
     # Native completes the set, then the supervisor denies the nonzero
     # preflight exit even if the private native result reached the pipe.
     accepted, credits, result, statuses, expired = qualify(slots, wires, Control(fault="late-exit"))
-    if accepted or credits != 2 or result != 32 or statuses != (0, 1) or expired:
+    if accepted or credits != 2 or len(result) != 32 or statuses != (0, 1) or expired:
         raise ControlFailed(21)
     accepted, credits, result, statuses, expired = qualify(slots, wires, Control(fault="closed-result"))
     if accepted or credits != 2 or result or statuses != (1, 0) or expired:
@@ -430,6 +437,49 @@ def check_controls():
         accepted, credits, result, _, expired = qualify(slots, wires, Control(block=side))
         if accepted or credits != 2 or result or not expired:
             raise ControlFailed(index)
+
+
+def inspect_draw(fault):
+    require(sys.flags.isolated and sys.flags.no_site and os.getuid() == os.geteuid() == 65532)
+    signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+    os.set_blocking(0, False)
+    intake = PipeIO(monotonic_ns() + 3 * SECOND)
+    raw = intake.bounded(0, DRAW_INSPECTION.size + FIXTURE_LIMIT)
+    job_id, deadline = DRAW_INSPECTION.unpack_from(raw)
+    slots, wires = fixture_slots(memoryview(raw)[DRAW_INSPECTION.size:])
+    control = Control(split=True)
+    if fault == "wrong-job":
+        job_id = bytes([job_id[0] ^ 1]) + job_id[1:]
+    elif fault == "source-order":
+        wires.reverse()
+    elif fault == "source-digest":
+        wires[1] = wires[1][:-1].tobytes() + bytes([wires[1][-1] ^ 1])
+    elif fault == "late-disagreement":
+        control = Control(fault=fault)
+    elif fault == "failed-inspection":
+        control = Control(fault="native-exit")
+    elif fault == "cancel":
+        control = Control(cancel=True)
+    elif fault == "deadline":
+        control = Control(block="trailing")
+    else:
+        require(fault == "accept")
+    accepted, credits, receipt, statuses, expired = qualify(
+        slots, wires, control, job_id=job_id, deadline=deadline,
+    )
+    if fault in ("accept", "wrong-job"):
+        require(accepted and credits == len(slots))
+        # The private receipt is the exact value from T200. The coordinator
+        # still compares it to its original job before sending any plan.
+        require(os.write(1, receipt) == len(receipt))
+        return 0
+
+    require(not accepted and not receipt and expired == (fault == "deadline"))
+    if fault in ("late-disagreement", "cancel", "deadline"):
+        require(credits == len(slots))
+    if fault == "cancel":
+        require(statuses == (1, 1))
+    return 2
 
 
 def interrupted(_number, _frame):
@@ -443,9 +493,11 @@ if __name__ == "__main__":
     try:
         if len(sys.argv) == 4 and sys.argv[1] == "preflight":
             sys.exit(preflight(int(sys.argv[2]), sys.argv[3]))
+        if len(sys.argv) == 3 and sys.argv[1] == "inspected-draw":
+            sys.exit(inspect_draw(sys.argv[2]))
         require(len(sys.argv) == 1)
         check_controls()
     except ControlFailed as error:
         sys.exit(error.code)
-    except (Denied, OSError, ValueError, MemoryError):
+    except (Denied, OSError, ValueError, MemoryError, StructError):
         sys.exit(1)
