@@ -4,7 +4,41 @@ import {
   values,
   type FixtureSession,
 } from "../guest-redemption/isolated-session.ts";
+import type { SigningEvent } from "../signing-events.ts";
 import type { Options } from "./isolated-notice.ts";
+
+/** Read the stored anchor independently from the exact T10 prefix. */
+export async function readIsolatedJournal(
+  db: FixtureSession,
+  scope: Options["scope"],
+) {
+  const { companyId, envelopeId } = scope;
+  const envelope = values(companyId, envelopeId);
+  const anchor = await db.row<{
+    companyId: string;
+    envelopeId: string;
+    head: string;
+    count: number;
+  }>(`
+    select jsonb_build_object('companyId', company_id, 'envelopeId', id,
+      'head', encode(journal_head_digest, 'hex'), 'count', journal_head_sequence)
+    from opencharter_private.signing_envelopes where (company_id, id) = (${envelope});
+  `);
+  const entries = await db.row<
+    { event: SigningEvent; digest: string }[]
+  >(`
+    select jsonb_agg(jsonb_build_object('digest', encode(event_digest, 'hex'),
+      'event', jsonb_build_object('version', version, 'companyId', company_id,
+        'envelopeId', envelope_id, 'reviewRevisionId', review_revision_id, 'sequence', sequence,
+        'occurredAt', to_char(occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'type', event_type, 'principalKind', principal_kind, 'principalId', principal_id,
+        'sourceCommitment', encode(source_commitment, 'hex'), 'evidenceId', evidence_id,
+        'previousDigest', encode(previous_digest, 'hex'))) order by sequence)
+    from opencharter_private.signing_events where (company_id, envelope_id) = (${envelope})
+      and sequence <= ${anchor.count};
+  `);
+  return { anchor, entries };
+}
 
 /** Independently read the committed T116 projection for the T231 verifier. */
 export async function readStandardSignatureHistory(

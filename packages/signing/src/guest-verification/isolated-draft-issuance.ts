@@ -307,6 +307,7 @@ async function exercise(
   const { draft } = options.verified;
   let phase = "original consent exchange";
   try {
+    await options.signatureChecks?.beforeSignature();
     const releases =
       draftTest === "signature" ? await options.loadPreviews?.(db) : undefined;
     const bootstrap = await readCurrent(options, original.responseExpiresAt);

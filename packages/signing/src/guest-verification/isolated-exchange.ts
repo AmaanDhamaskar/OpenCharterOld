@@ -29,6 +29,7 @@ import {
   recordIsolatedNotice,
   type PendingConsent,
 } from "./isolated-notice.ts";
+import { readIsolatedJournal } from "./isolated-standard-signature-history.ts";
 import { respondToGuestVerification } from "./response.ts";
 import type { Pending } from "./worker-contracts.ts";
 import { loadGuestVerificationWorker } from "./worker.ts";
@@ -75,6 +76,11 @@ type Options = {
     guests: Fixture[];
     assertLaterSerialInviteDenied?: () => Promise<void>;
     checkReceiptPredecessor?: (priorCommitted: boolean) => Promise<void>;
+    raceRollback?: NonNullable<
+      Parameters<typeof recordIsolatedNotice>[0]["signatureChecks"]
+    >["raceRollback"];
+    issueNext?: () => Promise<Fixture>;
+    assertComplete?: () => Promise<void>;
   }>;
   issueLogout: (family: Family, scenario: string) => Promise<Fixture[]>;
   openTab: Parameters<typeof runIsolatedLogout>[0]["openTab"];
@@ -198,32 +204,8 @@ async function expectCounts(
 }
 
 async function verifyJournal(observer: FixtureSession, fixture: Fixture) {
-  const { companyId, envelopeId, assignmentId, reviewRevisionId } =
-    fixture.scope;
-  const scope = values(companyId, envelopeId);
-  const anchor = await observer.row<{
-    companyId: string;
-    envelopeId: string;
-    head: string;
-    count: number;
-  }>(`
-    select jsonb_build_object('companyId', company_id, 'envelopeId', id,
-      'head', encode(journal_head_digest, 'hex'), 'count', journal_head_sequence)
-    from opencharter_private.signing_envelopes where (company_id, id) = (${scope});
-  `);
-  const entries = await observer.row<
-    { event: SigningEvent; digest: string }[]
-  >(`
-    select jsonb_agg(jsonb_build_object('digest', encode(event_digest, 'hex'),
-      'event', jsonb_build_object('version', version, 'companyId', company_id,
-        'envelopeId', envelope_id, 'reviewRevisionId', review_revision_id, 'sequence', sequence,
-        'occurredAt', to_char(occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-        'type', event_type, 'principalKind', principal_kind, 'principalId', principal_id,
-        'sourceCommitment', encode(source_commitment, 'hex'), 'evidenceId', evidence_id,
-        'previousDigest', encode(previous_digest, 'hex'))) order by sequence)
-    from opencharter_private.signing_events where (company_id, envelope_id) = (${scope})
-      and sequence <= ${anchor.count};
-  `);
+  const { assignmentId, reviewRevisionId } = fixture.scope;
+  const { anchor, entries } = await readIsolatedJournal(observer, fixture.scope);
   const events = entries.map(({ event }) => event);
   const verified = events.find(
     (event) =>
@@ -586,6 +568,9 @@ export async function runIsolatedVerification(options: Options) {
         supplied: Fixture,
         previousConsent?: PendingConsent,
         draftTest?: Parameters<typeof recordIsolatedNotice>[0]["draftTest"],
+        signatureChecks?: Parameters<
+          typeof recordIsolatedNotice
+        >[0]["signatureChecks"],
       ) {
         const guest = await setup(family, name, supplied);
         const { fixture, settings } = guest;
@@ -624,6 +609,7 @@ export async function runIsolatedVerification(options: Options) {
           documentRelease: options.documentRelease,
           draftTest,
           signatureDrawing: fixture.signatureDrawing,
+          signatureChecks,
           configure,
           admitDraft: (path, proof, body) =>
             command(browser, origin, path, body, tab.cookie, tab.proof, proof),
@@ -699,10 +685,14 @@ export async function runIsolatedVerification(options: Options) {
         const serial = await options.issueNotice("signer", serialName, true);
         requireFixture(
           serial.assertLaterSerialInviteDenied &&
-            serial.checkReceiptPredecessor,
+            serial.checkReceiptPredecessor &&
+            serial.raceRollback &&
+            serial.issueNext &&
+            serial.assertComplete,
         );
         await serial.assertLaterSerialInviteDenied();
         await serial.checkReceiptPredecessor(false);
+        const recoveries: (() => Promise<void>)[] = [];
         requireFixture(
           await recordNotice(
             "signer",
@@ -710,11 +700,34 @@ export async function runIsolatedVerification(options: Options) {
             serial.guests[0],
             undefined,
             "signature",
+            {
+              beforeSignature: serial.assertLaterSerialInviteDenied,
+              raceRollback: serial.raceRollback,
+              keepRecovery: (recover) => recoveries.push(recover),
+            },
           ),
         );
         await serial.checkReceiptPredecessor(true);
+        const next = await serial.issueNext();
+        requireFixture(
+          next.entry.flowId !== serial.guests[0].entry.flowId &&
+            next.entry.challengeId !== serial.guests[0].entry.challengeId &&
+            next.scope.assignmentId !== serial.guests[0].scope.assignmentId,
+        );
+        requireFixture(
+          await recordNotice("signer", serialName, next, undefined, "signature"),
+        );
+        await serial.assertComplete();
+        requireFixture(recoveries.length === 1);
+        await recoveries[0]();
+        for (const signed of [serial.guests[0], next]) {
+          const guest = await setup("signer", serialName, signed);
+          const before = await readCounts(observer, signed);
+          await unavailable((await guest.verify(signed.entry, true)).response);
+          requireFixture(same(await readCounts(observer, signed), before));
+        }
         process.stdout.write(
-          "Committed standard signatures under split guest roles and checked parallel consent pairs, director contacts and serial predecessors.\n",
+          "Committed both ordered signer journeys under split guest roles and verified rollback, the complete T231 prefix, receipt recovery, parallel cases and director contact.\n",
         );
         return;
       }

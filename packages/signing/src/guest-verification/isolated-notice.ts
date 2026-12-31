@@ -106,6 +106,11 @@ export type Options = {
   splitCommitRoles?: boolean;
   draftTest?: DraftFixture["draftTest"];
   signatureDrawing?: DraftFixture["signatureDrawing"];
+  signatureChecks?: {
+    beforeSignature: () => Promise<void>;
+    raceRollback: (rollback: () => Promise<void>) => Promise<void>;
+    keepRecovery: (recover: () => Promise<void>) => void;
+  };
   configure?: DraftFixture["configure"];
   admitDraft?: DraftFixture["admitDraft"];
   admitDocument?: (

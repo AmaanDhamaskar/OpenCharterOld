@@ -133,6 +133,48 @@ on another tenant's uncommitted command. It holds that transaction through
 the full lease window, rolls it back and verifies that the waiter rejects
 the expired claim and can retry the same command with a fresh lease.
 
+## Ordered signature progression
+
+T250 applies the same serial eligibility check to initial claim admission,
+credential issuance and dispatch. Under the existing T51 and T141 locks, it
+selects the current reviewed assignment and matches the complete predecessor
+prefix. Each predecessor supplies a T249 signature, its earlier T234 consent,
+the linked T10 events and the exact evidence and assignment. The receipt
+sequence must follow the reviewed T116 order, and the consent and signature
+must come from earlier transactions. The first signer has an empty prefix.
+The next signer becomes eligible only after every preceding signature commits.
+
+On the qualified private connection, lock the company before independently
+authenticating the T79 review, T10 checkpoint and T116 receipts. Run T231 on
+that snapshot. Only an individual-signing result that selects the intent's
+assignment may proceed. Bind the closed result to the same physical
+transaction with `set_config('opencharter.signing_invitation_progress', …, true)`.
+Supply the `operationId`, `assignmentId`, `stage`, `review`, `journal` and
+`signatures` from the verified scope and result. The `transaction` object
+contains the current `xid` as text, `backendPid`, `loginRole` and
+`executionRole`. The private executor owns this transient frame. T141
+compares it with the locked database facts and rejects missing, stale or
+partial progress. A new transaction must run a fresh verification.
+
+Keep the separate checks for preparation, dispatch recovery, live custody
+and the first SMTP call. Each guest command separately checks its current
+authorization, original notice, account or credential state, expiry, review
+and document grant as applicable. Revocation or supersession stops further
+effects. After signing, recovery under current T206 authority returns the
+exact retained T249 receipt and its original checkpoint even after later
+signatures advance the stage. Completion, sealed candidates, approval
+closure and ledger effects each require their own authorized transaction.
+
+The disposable PostgreSQL exchange uses synthetic data and the T266 split
+guest roles. Both signers use invitations, codes, verified notices, separate
+consent and signature commands. It observes the next claim waiting on an
+uncommitted signature, rolls back the signature and verifies denial. After
+separate commits, it verifies the exact two signed receipt pairs, one
+invitation lifecycle per assignment and recovery of the earlier receipt.
+
+The migration adds no deployment settings or dependencies. The existing
+AGPL-3.0-or-later licence applies.
+
 ## Recording the first dispatch attempt
 
 T147 records one immutable T98 `attempted` marker per tenant and initial

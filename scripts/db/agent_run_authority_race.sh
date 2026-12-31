@@ -395,6 +395,7 @@ elif [[ "$suite" == --signing-invitation-claims ]]; then
     cat supabase/migrations/20261201005775_signing_draft_issuance.sql || exit 1
     cat supabase/migrations/20261201005776_signing_guest_commit_roles.sql || exit 1
     cat supabase/migrations/20261201005780_signing_standard_receipts.sql || exit 1
+    cat supabase/migrations/20261201005790_signing_serial_progression.sql || exit 1
     cat supabase/tests/signing_pending_guest_logout.sql || exit 1
     cat supabase/tests/isolated/signing_pending_guest_logout.sql || exit 1
     cat supabase/tests/isolated/signing_receipt_recovery_fixture.sql || exit 1

@@ -93,6 +93,27 @@ begin
 end;
 $$;
 
+-- T141's synthetic first-slot controls have no signature history. The isolated
+-- guest exchange independently runs T231 against the real review and journal.
+create function pg_temp.bind_first_serial_invitation_fixture(p_company uuid, p_intent uuid)
+returns void language sql as $
+  select set_config('opencharter.signing_invitation_progress', jsonb_build_object(
+    'operationId', i.operation_id, 'assignmentId', i.assignment_id, 'stage', 'individual-signing',
+    'transaction', jsonb_build_object('xid', pg_current_xact_id()::text, 'backendPid', pg_backend_pid(),
+      'loginRole', session_user, 'executionRole', current_user),
+    'review', jsonb_build_object('reviewRevisionId', i.review_revision_id,
+      'reviewRevisionNumber', i.review_revision_number, 'purpose', i.purpose, 'mode', i.mode,
+      'reviewCommitment', encode(r.review_commitment, 'hex')),
+    'journal', jsonb_build_object('companyId', i.company_id, 'envelopeId', i.envelope_id,
+      'count', e.journal_head_sequence, 'head', encode(e.journal_head_digest, 'hex')),
+    'signatures', '[]'::jsonb)::text, true)
+  from opencharter_private.signing_invitation_intents as i
+  join opencharter_private.signing_envelopes as e on (e.company_id, e.id) = (i.company_id, i.envelope_id)
+  join opencharter_private.signing_envelope_reviews as r
+    on (r.company_id, r.envelope_id, r.id) = (i.company_id, i.envelope_id, i.review_revision_id)
+  where (i.company_id, i.operation_id) = (p_company, p_intent)
+$;
+
 do $fixture$
 declare
   home constant uuid := 'c1290000-0000-4000-8000-000000000001';
@@ -173,6 +194,7 @@ begin
       authorizer, reviewer, null, 'signing', 'parallel', regular_expiry, 'reject'
     ) is null, 'positive decisions bind each assignment and a rejection creates no claimable intent');
 
+  perform pg_temp.bind_first_serial_invitation_fixture(home, serial_work[1]);
   for active_intent in
     select i.* from opencharter_private.signing_invitation_intents as i
     where (i.company_id, i.operation_id) in ((home, home_work[1]), (home, serial_work[1]), (away, away_work[1]))

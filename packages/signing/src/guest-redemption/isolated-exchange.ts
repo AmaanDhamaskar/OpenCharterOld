@@ -26,6 +26,12 @@ import {
   redeemHandoff,
   type RedeemHandoff,
 } from "./contracts.ts";
+import {
+  assertInvalidSerialProgress,
+  assertLaterClaimAfterSignatureRollback,
+  bindSerialInvitation,
+  readSerialProgress,
+} from "./isolated-serial-progression.ts";
 import { fixtureSession, requireFixture, values } from "./isolated-session.ts";
 import { respondToGuestRedemption } from "./response.ts";
 import { loadGuestRedemptionWorker } from "./worker.ts";
@@ -44,6 +50,7 @@ type Family = "signer" | "viewer";
 type Intent = {
   scope: Scope;
   mode: "standard" | "sealed";
+  routing: "serial" | "parallel";
   operationId: string;
   reviewExpiresAt: number;
 };
@@ -78,7 +85,7 @@ async function eligible(family: Family, scenario?: string, suite = "verify") {
     select jsonb_agg(jsonb_build_object('scope', jsonb_build_object(
       'companyId', i.company_id, 'envelopeId', i.envelope_id, 'reviewRevisionId', i.review_revision_id,
       'assignmentId', i.assignment_id, 'purpose', i.credential_purpose, 'attemptId', null),
-      'mode', i.mode, 'operationId', i.operation_id,
+      'mode', i.mode, 'routing', a.routing, 'operationId', i.operation_id,
       'reviewExpiresAt', floor(extract(epoch from t.expires_at) * 1000)::bigint)
       order by a.serial_slot nulls last, i.assignment_id)
     from opencharter_private.signing_invitation_intents as i
@@ -109,6 +116,7 @@ async function deliverInvitation(intent: Intent, family: Family) {
     1,
   );
   await observer.tag("begin;", "BEGIN");
+  if (intent.routing === "serial") await bindSerialInvitation(observer, intent);
   await observer.tag(
     `select opencharter_private.append_signing_invitation_claim(${claim});`,
     "",
@@ -148,13 +156,16 @@ async function deliverInvitation(intent: Intent, family: Family) {
     1,
     1,
   );
-  // The dispatch statement is now a separate committed transaction.
+  // Dispatch uses fresh eligibility in a separate transaction.
+  await observer.tag("begin;", "BEGIN");
+  if (intent.routing === "serial") await bindSerialInvitation(observer, intent);
   await observer.row(`
     select to_jsonb(opencharter_private.record_initial_signing_invitation_dispatch(
       ${dispatch}, c.dispatch_deadline, ${values(dispatchId)}))
     from opencharter_private.signing_invitation_closures as c
     where (c.company_id, c.closure_command_id) = (${values(companyId, closureId)});
   `);
+  await observer.tag("commit;", "COMMIT");
   return { intent, invitation, expiresAt, issuanceId, dispatchId, closureId };
 }
 
@@ -898,6 +909,16 @@ async function verifyGuests(
       });
       const guests = [await issue(first)];
       if (serial) {
+        const claimLater = () => {
+          const claim = values(
+            second.scope.companyId,
+            second.operationId,
+            randomUUID(),
+            workerInstanceId,
+            1,
+          );
+          return `select opencharter_private.append_signing_invitation_claim(${claim});`;
+        };
         return {
           guests,
           checkReceiptPredecessor: (priorCommitted: boolean) =>
@@ -907,17 +928,52 @@ async function verifyGuests(
               priorCommitted,
             ),
           async assertLaterSerialInviteDenied() {
-            // T141 blocks the real initial claim before a later signer can
-            // obtain a verified session on this serial review.
-            const claim = values(
-              second.scope.companyId,
-              second.operationId,
-              randomUUID(),
-              workerInstanceId,
-              1,
+            const progress = await readSerialProgress(observer, first.scope);
+            requireFixture(
+              progress.success &&
+                progress.stage.stage === "individual-signing" &&
+                isDeepStrictEqual(progress.stage.eligibleAssignmentIds, [
+                  first.scope.assignmentId,
+                ]),
             );
-            await observer.denied(
-              `select opencharter_private.append_signing_invitation_claim(${claim});`,
+            await observer.denied(claimLater());
+          },
+          raceRollback: (rollback: () => Promise<void>) =>
+            assertLaterClaimAfterSignatureRollback(
+              container,
+              observer,
+              claimLater(),
+              rollback,
+            ),
+          async issueNext() {
+            await assertInvalidSerialProgress(observer, second, first);
+            return issue(second);
+          },
+          async assertComplete() {
+            const progress = await readSerialProgress(observer, second.scope);
+            requireFixture(
+              progress.success &&
+                progress.stage.stage === "standard-signatures-committed" &&
+                progress.pendingConsents.length === 0 &&
+                isDeepStrictEqual(
+                  progress.signatures.map(({ assignmentId }) => assignmentId),
+                  [first.scope.assignmentId, second.scope.assignmentId],
+                ) &&
+                progress.signatures[0].signature.sequence <
+                  progress.signatures[1].consent.sequence,
+            );
+            await observer.denied(claimLater());
+            requireFixture(
+              await observer.row<boolean>(`
+                select to_jsonb(
+                  (select count(*) from opencharter_private.signing_invitation_claims
+                    where company_id = ${values(second.scope.companyId)}) = 2
+                  and (select count(*) from opencharter_private.signing_invitation_closures
+                    where company_id = ${values(second.scope.companyId)}) = 2
+                  and (select count(*) from opencharter_private.signing_invitation_dispatch_attempts
+                    where company_id = ${values(second.scope.companyId)}) = 2
+                );
+              `),
             );
           },
         };
