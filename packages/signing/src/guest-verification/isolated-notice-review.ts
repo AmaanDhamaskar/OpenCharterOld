@@ -456,14 +456,12 @@ async function seedGovernanceLink(
       "INSERT 0 1",
     );
   }
-  for (const {
-    personId,
-    appointmentId,
-    appointmentUpdatedAt,
-  } of requirements.requiredDirectors) {
+  for (const [index, director] of requirements.requiredDirectors.entries()) {
+    const { personId, appointmentId, appointmentUpdatedAt } = director;
+    const name = "Fictional Director " + (index + 1);
     await db.tag(
       `insert into public.people (company_id, id, name, created_at, updated_at, created_by)
-        values (${values(companyId, personId, "Fictional Director")},
+        values (${values(companyId, personId, name)},
           ${values(appointmentUpdatedAt)}::timestamptz, ${values(appointmentUpdatedAt)}::timestamptz, ${values(userId)});`,
       "INSERT 0 1",
     );

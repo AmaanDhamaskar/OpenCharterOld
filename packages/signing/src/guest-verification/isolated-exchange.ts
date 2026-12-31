@@ -674,6 +674,7 @@ export async function runIsolatedVerification(options: Options) {
 
       if (options.standardSignature) {
         const name = "signer committed standard signature";
+        scenario = name;
         const { guests } = await options.issueNotice("signer", name, false);
         requireFixture(guests.length === 2);
         for (const guest of guests) {
@@ -682,6 +683,7 @@ export async function runIsolatedVerification(options: Options) {
           );
         }
         const other = "other tenant committed standard signature";
+        scenario = other;
         const otherReview = await options.issueNotice("signer", other, false);
         requireFixture(
           await recordNotice(
@@ -692,11 +694,9 @@ export async function runIsolatedVerification(options: Options) {
             "signature",
           ),
         );
-        const serial = await options.issueNotice(
-          "signer",
-          "receipt serial",
-          true,
-        );
+        const serialName = "receipt serial";
+        scenario = serialName;
+        const serial = await options.issueNotice("signer", serialName, true);
         requireFixture(
           serial.assertLaterSerialInviteDenied &&
             serial.checkReceiptPredecessor,
@@ -706,7 +706,7 @@ export async function runIsolatedVerification(options: Options) {
         requireFixture(
           await recordNotice(
             "signer",
-            "receipt serial",
+            serialName,
             serial.guests[0],
             undefined,
             "signature",
