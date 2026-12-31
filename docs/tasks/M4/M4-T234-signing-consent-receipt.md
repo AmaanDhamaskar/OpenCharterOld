@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T234-signing-consent-receipt |
 | Base | milestone/M4 |
 | Depends on | T10, T77, T79, T87, T88, T116, T224, T229, T230, T231, T233 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Bind consent to the exact disclosed set and verified signer in the journal.
+
+- in_progress — Use T233 in migration 05750 to commit the exact electronic consent receipt with T10. Extend isolated committed fixtures and test both routing modes, races and RLS.
