@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #636 at 7dbdb2b. Hosted run 52893903607 passed. Independent review assigned. Verify the M2 OCF string limit, coherent v2 mutations, independent v1 vectors and fail-closed grant consumers.
 
 - changes_requested — REQUEST_CHANGES. Round 2 on PR #636. OCF IDs can match the text of unrelated database UUIDs. The shared uniqueness check rejects a valid posted grant.
+
+- changes_requested — Fix 2 assigned at 7dbdb2b. Validate each identity in its own M2 namespace, with regression cases for shared text, distinct meanings and invalid within-namespace collisions.
