@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M4-T237-signing-grant-commitment |
 | Base | milestone/M4 |
 | Depends on | T71, T77, T78, T79, T89, T236 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Encode ADR 0060 without enabling effects on the basis of a digest alone.
+
+- in_progress — Bind both grant origins to their exact T236 parties and T79 v2 review bytes. Preserve existing v1 consumers and reject unsupported effects.
