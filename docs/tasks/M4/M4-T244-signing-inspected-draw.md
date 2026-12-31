@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at b922e15. Bind cancellation to the coordinator’s single grant decision and exercise cancellation after the last supervisor check before exit.
 
 - in_review — PR #655 at c27c1c2. Hosted run 52993217330 passed. Independent review assigned. Both architectures passed ten refusals including a cancelled supervisor that exited zero. Pinned Ubuntu notice fallback tested.
+
+- in_review — APPROVE. Round 3 on PR #655. Round 3 approved. Both native architectures verified all five RGB pages and ten denials. T82 staging remains blocked.
