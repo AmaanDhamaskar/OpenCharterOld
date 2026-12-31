@@ -135,9 +135,10 @@ Submit that verdict and the T248 durable token to
 `apply_signing_draft_issuance`. Use the original consent handoff's request
 ID and exclusive bound for the field-plan proof. Each later issuance uses
 the initiating admitted command's `reply` and binds its new transaction.
-The confirmation binds the fresh draft version and the exclusive checked
-page-set deadline. The page and value bindings stay in the scoped T248
-verifiers.
+The confirmation token carries the fresh draft version and the exclusive
+checked page-set deadline from T248. The writer matches both against the
+requested draft before spending the submission proof. The page and value
+bindings stay in the scoped T248 verifiers.
 
 The writer takes the company row and exact applicable membership locks in
 T51 order via T206. It checks current versions and authority, current
@@ -148,19 +149,24 @@ exact active predecessor in the same transaction. The restricted
 append-only audit stores private transition, request, consent and draft
 identifiers, role and transaction identity, and the acceptance deadlines.
 The current slot stores only its associated scoped verifiers and times.
+The protected write validates the executor and checks the resulting slot.
+The deferred commit guard checks the physical transaction, authenticated
+login and exclusive deadline using the transition row. It can finish
+under the execute-only login after the protected writer returns.
 Retiring the slot removes the verifiers and preserves transition history.
 The writer accepts one bootstrap for each committed consent and one
 transition for each predecessor.
 
 Discard tentative custody on cancellation or rollback. For a committed
 slot, the private worker retires the exact issuance on terminal
-cancellation, editing, replacement or known revocation with
-`retire_signing_draft_issuance`. The edit retires the version even when
-the same values are restored. Use the exact original session, predecessor
-and authenticated workload on a fresh cleanup exchange. Authority
-changes close every subsequent locked lookup immediately. The worker
-uses retirement to remove the unreachable slot. A stale cleanup request
-cannot retire a successor. Leave the deadline constraint deferred and
+cancellation, editing, replacement or known revocation. Use the T248
+holder's `retireCommitted` with the original commit acknowledgement.
+The private adapter sends its scoped cleanup request to
+`retire_signing_draft_issuance` on a fresh exchange for the same session
+and authenticated workload. The edit retires the version even when the
+same values are restored. Authority changes close subsequent locked
+lookups immediately. Cleanup removes the unreachable slot and records
+the terminal event. A stale cleanup leaves any successor intact. Leave the deadline constraint deferred and
 submit the original `COMMIT` next. The qualified T87 boundary uses
 fixed private SQL diagnostics.
 
@@ -193,9 +199,11 @@ have separate gates.
 
 The disposable T241 harness uses committed synthetic consent records
 through T235, real T248 request handoffs, and synthetic T238 page
-descriptors. It exercises stale and competing rotations, exact draft
-and page matching, rollback, cancellation, edits, late commit, lost
-acknowledgement and forced RLS. Use the existing T120, T13 and T154 key
+descriptors. It exercises stale and competing rotations, crossed draft
+versions and deadlines, committed terminal retirement, a distinct login
+and executor, late commit, lost acknowledgement and forced RLS. It
+verifies that a rollback restores the confirmation proof and that a
+committed consume retires it exactly once. Use the existing T120, T13 and T154 key
 configuration. The migration adds no configuration or dependencies.
 The code is AGPL-3.0-or-later and uses built-in Node crypto and the
 existing MIT-licensed Zod dependency.

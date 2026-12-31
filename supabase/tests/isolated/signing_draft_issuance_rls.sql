@@ -23,8 +23,10 @@ begin
   if (select count(*) from opencharter_private.signing_draft_issuances) <> 2
     or cardinality(targets) is distinct from 2
     or cardinality(browsers) is distinct from 2
-    or (select count(*) from opencharter_private.signing_draft_transitions) <> 8
-    or (select count(*) from opencharter_private.signing_draft_transitions where action = 'edit') <> 1
+    or (select count(*) from opencharter_private.signing_draft_transitions) <> 19
+    or (select array_agg(action order by action) from opencharter_private.signing_draft_transitions
+      where action in ('cancel', 'consume', 'edit', 'replace', 'revoke'))
+      is distinct from array['cancel', 'consume', 'edit', 'replace', 'revoke']
   then
     raise exception 'Signing draft RLS needs both committed progression controls';
   end if;
@@ -142,7 +144,7 @@ begin
 
   probe := 'owner-recheck';
   if (select count(*) from opencharter_private.signing_draft_issuances) <> 2
-    or (select count(*) from opencharter_private.signing_draft_transitions) <> 8
+    or (select count(*) from opencharter_private.signing_draft_transitions) <> 19
   then
     raise exception 'Owner controls changed after draft RLS probes';
   end if;

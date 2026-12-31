@@ -28,7 +28,8 @@ type Held = NonNullable<ReturnType<DraftProofs["preparePlan"]>>;
 type Token = Held["durable"];
 type Active = { draftVersion: string | null; token: Token };
 type Disclosure = ReturnType<typeof committedNoticeAudit.parse>;
-type Variant = "complete" | "lost-reply" | "edit" | "denied";
+type RetirementReason = Parameters<Held["retireCommitted"]>[1];
+type Variant = RetirementReason | "complete" | "lost-reply" | "denied";
 export type DraftFixture = {
   draftTest: Variant;
   configure: <T>(load: () => T) => T;
@@ -167,8 +168,7 @@ function verdict(
   options: Options,
   projection: Projection,
   issued: Token,
-  draftVersion: string | null = null,
-  draftExpiresAt: number | null = null,
+  checkedDraft = issued.checkedDraft,
 ) {
   return {
     verified: true,
@@ -185,14 +185,73 @@ function verdict(
     consentOperationId: projection.consent.operationId,
     consentTransaction: projection.consent.transaction,
     predecessorOperationId: projection.active?.token.operationId ?? null,
-    draftVersion,
-    draftExpiresAt,
+    draftVersion: checkedDraft?.version ?? null,
+    draftExpiresAt: checkedDraft?.expiresAt ?? null,
     token: issued,
   };
 }
 
 function apply(options: Options, check: object, deadline: number) {
   return `select ${prefix}apply_signing_draft_issuance(${args(options)}, ${deadline}, ${values(check)}::jsonb);`;
+}
+
+const acknowledged = (token: Token) => ({
+  source: "original",
+  commandTag: "COMMIT",
+  readyStatus: "I",
+  token,
+});
+
+async function retireCommitted(
+  options: Options,
+  db: FixtureSession,
+  held: Held,
+  reason: RetirementReason,
+  stale = false,
+) {
+  const { companyId } = options.scope;
+  const { flowId, servicePrincipalId, sessionId } = options;
+  const retirement = held.retireCommitted(
+    acknowledged(held.durable),
+    reason,
+    Date.now(),
+    async (request) => {
+      const command = values(
+        companyId,
+        flowId,
+        servicePrincipalId,
+        sessionId,
+        request.predecessorOperationId,
+        request.operationId,
+        request.requestId,
+        request.reason,
+        request.deadline,
+      );
+      const statement = `do $ begin perform ${prefix}retire_signing_draft_issuance(${command}); end; $;`;
+      if (stale) {
+        await db.denied(statement, "42501");
+        return;
+      }
+      await begin(db);
+      await db.tag(statement, "DO");
+      await commit(db);
+      const committed = await options.observer.row<boolean>(`
+        select to_jsonb(
+          not exists (select 1 from ${prefix}signing_draft_issuances
+            where (company_id, flow_id) = (${values(companyId, flowId)}))
+          and (select count(*) from ${prefix}signing_draft_transitions
+            where (company_id, flow_id, predecessor_operation_id) =
+              (${values(companyId, flowId, request.predecessorOperationId)})) = 1
+          and exists (select 1 from ${prefix}signing_draft_transitions
+            where (company_id, flow_id, operation_id, request_id, action) =
+              (${values(companyId, flowId, request.operationId, request.requestId, reason)}))
+        );
+      `);
+      requireFixture(committed);
+    },
+  );
+  requireFixture(retirement);
+  await retirement;
 }
 
 async function committedProof(
@@ -208,12 +267,7 @@ async function committedProof(
   );
   const { active } = projection;
   requireFixture(active && same(active.token, held.durable));
-  const ack = {
-    source: "original",
-    commandTag: "COMMIT",
-    readyStatus: "I",
-    token: active.token,
-  };
+  const ack = acknowledged(active.token);
   const proof = held.takeTransient(ack, input, Date.now());
   requireFixture(proof && !held.takeTransient(ack, input, Date.now()));
   return proof.proof;
@@ -268,6 +322,7 @@ async function exercise(
       `select coalesce(${prefix}read_signing_draft_issuance(${scope}), 'null'::jsonb);`,
     );
     requireFixture(uncommitted === null);
+    await db.tag("set local role oc_draft_commit_login;", "SET");
     await db.tag("commit;", "COMMIT", original.requireLive);
 
     if (draftTest === "lost-reply") {
@@ -294,6 +349,25 @@ async function exercise(
       );
       return;
     }
+    if (draftTest === "revoke") {
+      phase = "durable retirement after authority loss";
+      const { companyId, envelopeId, reviewRevisionId } = options.scope;
+      await observer.tag(
+        `
+        update public.memberships as m set updated_at = clock_timestamp()
+        from ${prefix}signing_review_terms as t
+        where (m.company_id, m.id) = (t.company_id, t.reviewer_membership_id)
+          and (t.company_id, t.envelope_id, t.review_revision_id) =
+            (${values(companyId, envelopeId, reviewRevisionId)});
+      `,
+        "UPDATE 1",
+      );
+      await assertDraftIneligible(options, db);
+      await retireCommitted(options, db, held, "revoke");
+      await assertDraftIneligible(options, db);
+      return;
+    }
+
     const planProof = await committedProof(
       options,
       held,
@@ -305,7 +379,8 @@ async function exercise(
     });
 
     phase = "exact predecessor and concurrent rotation";
-    const next = exchange();
+    const controller = new AbortController();
+    const next = { ...exchange(), signal: controller.signal };
     const planned = await readCurrent(options, next.responseExpiresAt);
     const predecessor = planned.projection.active?.token;
     requireFixture(predecessor && predecessor.command === "field-plan");
@@ -357,6 +432,7 @@ async function exercise(
       await db.row(
         apply(options, rotate(late.candidate), short.responseExpiresAt),
       );
+      await db.tag("set local role oc_draft_commit_login;", "SET");
       await setTimeout(Math.max(0, short.responseExpiresAt - Date.now() + 20));
       await db.denied("commit;", "42501");
       late.candidate.discard();
@@ -408,6 +484,26 @@ async function exercise(
     } finally {
       await loser.close();
     }
+    phase = "stale cleanup leaves a committed successor intact";
+    await retireCommitted(options, db, held, "replace", true);
+    if (draftTest === "cancel") {
+      phase = "durable retirement after cancellation";
+      controller.abort();
+      const cancelled = await readCurrent(options, next.responseExpiresAt);
+      requireFixture(
+        same(cancelled.projection.active?.token, winner.candidate.durable),
+      );
+      requireFixture(
+        !winner.candidate.takeTransient(
+          acknowledged(winner.candidate.durable),
+          cancelled.input,
+          Date.now(),
+        ),
+      );
+      await retireCommitted(options, db, winner.candidate, "cancel");
+      return;
+    }
+
     const submitProof = await committedProof(
       options,
       winner.candidate,
@@ -510,13 +606,34 @@ async function exercise(
       Date.now(),
     );
     requireFixture(affirmation);
-    const affirmationCheck = verdict(
-      options,
-      projection,
-      affirmation.durable,
-      pageSet.version,
-      pageSet.expiresAt,
+    const affirmationCheck = verdict(options, projection, affirmation.durable);
+    const { checkedDraft } = affirmation.durable;
+    requireFixture(
+      checkedDraft &&
+        same(checkedDraft, {
+          version: pageSet.version,
+          expiresAt: pageSet.expiresAt,
+        }),
     );
+    for (const crossed of [
+      { ...checkedDraft, version: randomUUID() },
+      { ...checkedDraft, expiresAt: checkedDraft.expiresAt + 1 },
+    ]) {
+      await db.tag("savepoint crossed_draft;", "SAVEPOINT");
+      await db.denied(
+        apply(
+          options,
+          verdict(options, projection, affirmation.durable, crossed),
+          submit.responseExpiresAt,
+        ),
+        "42501",
+      );
+      await db.tag("rollback to crossed_draft;", "ROLLBACK");
+      const remaining = await db.row<Active>(
+        `select ${prefix}read_signing_draft_issuance(${scope});`,
+      );
+      requireFixture(same(remaining, projection.active));
+    }
     await db.row(apply(options, affirmationCheck, submit.responseExpiresAt));
     await commit(db);
     const confirmationProof = await committedProof(
@@ -565,71 +682,93 @@ async function exercise(
       `select ${prefix}lock_signing_draft_confirmation(
         ${args(options)}, ${confirm.responseExpiresAt}, ${values(active.token.operationId, version)});`;
     await db.denied(lookup(randomUUID()), "42501");
-    if (draftTest === "edit") {
-      const retirement = values(
-        options.scope.companyId,
-        flowId,
-        options.servicePrincipalId,
-        options.sessionId,
-        active.token.operationId,
-        randomUUID(),
-        randomUUID(),
-        "edit",
-        Date.now() + 3000,
-      );
-      await db.tag(
-        `do $$ begin perform ${prefix}retire_signing_draft_issuance(${retirement}); end; $$;`,
-        "DO",
-      );
+    if (draftTest === "edit" || draftTest === "replace") {
+      await retireCommitted(options, db, affirmation, draftTest);
       await db.denied(lookup(pageSet.version), "42501");
-      const edited = await readCurrent(
+      const retired = await readCurrent(
         options,
         confirm.responseExpiresAt,
         pageSet,
       );
       requireFixture(
-        edited.projection.active === null &&
+        retired.projection.active === null &&
           !draft.authorize(
             admit("confirm-draft", confirmationProof, { confirmed: true }),
-            edited.input,
-            edited.projection.active,
+            retired.input,
+            retired.projection.active,
             Date.now(),
             confirm,
           ),
       );
       return;
     }
-    await begin(db);
-    const consumption = {
-      ...verdict(
-        options,
-        final.projection,
-        active.token,
-        pageSet.version,
-        confirmed.deadline,
-      ),
-      action: "consume",
-      command: confirmed.command,
-      operationId: randomUUID(),
-      requestId: randomUUID(),
-      transaction: await physical(db),
-      responseExpiresAt: confirm.responseExpiresAt,
-      verifiedAt: Date.now(),
-      token: null,
+
+    const beginConsumption = async () => {
+      const checked = authorizeConfirmation();
+      requireFixture(
+        checked?.command === "confirm-draft" &&
+          checked.draftVersion === pageSet.version &&
+          Date.now() < checked.deadline,
+      );
+      await begin(db);
+      const consumption = {
+        ...verdict(options, final.projection, active.token),
+        action: "consume",
+        command: checked.command,
+        operationId: randomUUID(),
+        requestId: randomUUID(),
+        transaction: await physical(db),
+        responseExpiresAt: confirm.responseExpiresAt,
+        verifiedAt: Date.now(),
+        token: null,
+      };
+      requireFixture(
+        same(
+          (await db.row<Projection>(lookup(pageSet.version))).active,
+          active,
+        ),
+      );
+      await db.row(apply(options, consumption, confirm.responseExpiresAt));
+      return consumption;
     };
-    requireFixture(
-      same((await db.row<Projection>(lookup(pageSet.version))).active, active),
-    );
-    await db.row(apply(options, consumption, confirm.responseExpiresAt));
-    await db.tag("savepoint consumed;", "SAVEPOINT");
-    await db.denied(
-      apply(options, consumption, confirm.responseExpiresAt),
-      "42501",
-    );
-    await db.tag("rollback to consumed;", "ROLLBACK");
+
+    // The effect transaction can roll back and restore exactly the same proof.
+    await beginConsumption();
     await rollback(db);
     requireFixture(
       same((await db.row<Projection>(lookup(pageSet.version))).active, active),
+    );
+    phase = "committed one-use confirmation";
+    const consumed = await beginConsumption();
+    await commit(db);
+
+    const readConsumption = () => observer.row<boolean>(`
+      select to_jsonb(
+        not exists (select 1 from ${prefix}signing_draft_issuances where (company_id, flow_id) = (${scope}))
+        and (select count(*) from ${prefix}signing_draft_transitions
+          where (company_id, flow_id, action) = (${scope}, 'consume')) = 1
+        and exists (select 1 from ${prefix}signing_draft_transitions
+          where (company_id, flow_id, operation_id, request_id, predecessor_operation_id, draft_version) =
+            (${scope}, ${values(consumed.operationId, consumed.requestId, active.token.operationId, pageSet.version)}))
+      );
+    `);
+    requireFixture(await readConsumption());
+    await db.denied(lookup(pageSet.version), "42501");
+    await db.denied(
+      apply(options, consumed, confirm.responseExpiresAt),
+      "42501",
+    );
+    const spent = await readCurrent(options, confirm.responseExpiresAt, pageSet);
+    requireFixture(
+      spent.projection.active === null &&
+        !draft.authorize(
+          admit("confirm-draft", confirmationProof, { confirmed: true }),
+          spent.input,
+          spent.projection.active,
+          Date.now(),
+          confirm,
+        ) &&
+        (await readConsumption()),
     );
   } catch (error) {
     const state = fixtureSqlState(error);

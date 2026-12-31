@@ -678,13 +678,56 @@ export async function runIsolatedVerification(options: Options) {
         const lostName = "signer lost draft reply";
         const lost = await options.issueNotice("signer", lostName, false);
         requireFixture(lost.guests.length === 2);
-        await recordNotice(
+        const lostConsent = await recordNotice(
           "signer",
           lostName,
           lost.guests[0],
           undefined,
           "lost-reply",
         );
+        requireFixture(lostConsent);
+        await recordNotice(
+          "signer",
+          lostName,
+          lost.guests[1],
+          lostConsent,
+          "replace",
+        );
+
+        const terminalName = "cancelled and revoked drafts";
+        const terminal = await options.issueNotice(
+          "signer",
+          terminalName,
+          false,
+        );
+        requireFixture(terminal.guests.length === 2);
+        const cancelled = await recordNotice(
+          "signer",
+          terminalName,
+          terminal.guests[0],
+          undefined,
+          "cancel",
+        );
+        requireFixture(cancelled);
+        await recordNotice(
+          "signer",
+          terminalName,
+          terminal.guests[1],
+          cancelled,
+          "revoke",
+        );
+
+        const otherName = "other tenant lost draft reply";
+        const other = await options.issueNotice("signer", otherName, false);
+        requireFixture(other.guests.length === 2);
+        await recordNotice(
+          "signer",
+          otherName,
+          other.guests[0],
+          undefined,
+          "lost-reply",
+        );
+
         const sealedName = "sealed draft denial";
         const sealed = await options.issueNotice(
           "signer",

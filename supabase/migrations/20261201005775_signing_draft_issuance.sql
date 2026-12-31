@@ -10,6 +10,7 @@ create table opencharter_private.signing_draft_transitions (
     'field-plan', 'submit-draft', 'confirm-draft', 'consume', 'edit', 'cancel', 'replace', 'revoke'
   )),
   draft_version uuid,
+  draft_expires_at_ms bigint,
   service_principal_id uuid not null,
   login_role name not null,
   execution_role name not null,
@@ -21,6 +22,7 @@ create table opencharter_private.signing_draft_transitions (
   deadline_ms bigint not null,
   check (recorded_at_ms < deadline_ms and deadline_ms <= least(workload_expires_at_ms, response_expires_at_ms)),
   check ((action = 'field-plan') = (predecessor_operation_id is null)),
+  check ((draft_version is null) = (draft_expires_at_ms is null)),
   check (action not in ('confirm-draft', 'consume') or draft_version is not null),
   check (action not in ('field-plan', 'submit-draft') or draft_version is null),
   primary key (company_id, flow_id, operation_id),
@@ -87,6 +89,8 @@ as $$
     'draftVersion', t.draft_version,
     'token', jsonb_build_object('operationId', t.operation_id, 'requestId', t.request_id,
       'command', t.action, 'issuedAt', a.issued_at_ms, 'expiresAt', a.expires_at_ms,
+      'checkedDraft', case when t.draft_version is not null then
+        jsonb_build_object('version', t.draft_version, 'expiresAt', t.draft_expires_at_ms) end,
       'responseExpiresAt', t.response_expires_at_ms, 'verifier', a.verifier, 'binding', a.binding,
       'transaction', jsonb_build_object('xid', t.transaction_id::text,
         'loginRole', t.login_role, 'backendPid', t.backend_pid)))
@@ -197,8 +201,9 @@ exception
 end;
 $$;
 
--- The accepting connection leaves the check queued and submits COMMIT
--- next. The same company lock fences any competing authority change.
+-- The protected writer checks its executor and the slot before returning.
+-- At COMMIT the guest login is back in effect. Only transition data and
+-- physical transaction metadata may be used by this deferred check.
 create function opencharter_private.check_signing_draft_commit()
 returns trigger
 language plpgsql volatile security invoker
@@ -208,12 +213,8 @@ declare
   checked_ms bigint := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
 begin
   if checked_ms < new.recorded_at_ms or checked_ms >= new.deadline_ms
-    or (new.login_role, new.execution_role, new.backend_pid, new.transaction_id)
-      is distinct from (session_user, current_user, pg_backend_pid(), pg_current_xact_id_if_assigned())
-    or (new.action in ('field-plan', 'submit-draft', 'confirm-draft') and not exists (
-      select 1 from opencharter_private.signing_draft_issuances as a
-      where (a.company_id, a.flow_id, a.operation_id) = (new.company_id, new.flow_id, new.operation_id)
-    ))
+    or (new.login_role, new.backend_pid, new.transaction_id)
+      is distinct from (session_user, pg_backend_pid(), pg_current_xact_id_if_assigned())
   then
     raise check_violation;
   end if;
@@ -247,6 +248,8 @@ declare
   action text := p_verdict->>'action';
   token jsonb := p_verdict->'token';
   prior jsonb;
+  active jsonb;
+  checked_draft jsonb;
   transition opencharter_private.signing_draft_transitions;
   verified_at bigint;
   checked_ms bigint;
@@ -278,6 +281,9 @@ begin
   issuing := action <> 'consume';
   prior := live #> '{active,token}';
   draft_deadline := (p_verdict->>'draftExpiresAt')::bigint;
+  checked_draft := case when action in ('confirm-draft', 'consume') then
+    jsonb_build_object('version', p_verdict->>'draftVersion', 'expiresAt', draft_deadline)
+    else 'null'::jsonb end;
 
   if p_verdict->'transaction' is distinct from physical
     or p_verdict->>'executionRole' is distinct from current_user::text
@@ -305,7 +311,7 @@ begin
       p_verdict->>'draftVersion' is null or (p_verdict->>'draftVersion') collate "C" !~
         '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
       or draft_deadline is null or draft_deadline <= checked_ms))
-    or (action = 'consume' and p_verdict->>'draftVersion' is distinct from live #>> '{active,draftVersion}')
+    or (action = 'consume' and checked_draft is distinct from prior->'checkedDraft')
   then
     raise check_violation;
   end if;
@@ -314,7 +320,8 @@ begin
     if token is distinct from jsonb_build_object(
       'operationId', p_verdict->>'operationId', 'requestId', p_verdict->>'requestId', 'transaction', physical,
       'responseExpiresAt', p_response_deadline, 'command', action, 'issuedAt', verified_at,
-      'expiresAt', token_deadline, 'verifier', token->>'verifier', 'binding', token->>'binding')
+      'expiresAt', token_deadline, 'checkedDraft', checked_draft,
+      'verifier', token->>'verifier', 'binding', token->>'binding')
       or token->>'binding' is null or token->>'verifier' is null
       or token_deadline is null or token_deadline > least(
         p_workload_deadline, (live #>> '{locked,state,authorityExpiresAt}')::bigint,
@@ -336,7 +343,8 @@ begin
   transition.consent_receipt_id := (live #>> '{consent,receiptId}')::uuid;
   transition.predecessor_operation_id := (prior->>'operationId')::uuid;
   transition.action := action;
-  transition.draft_version := (p_verdict->>'draftVersion')::uuid;
+  transition.draft_version := (checked_draft->>'version')::uuid;
+  transition.draft_expires_at_ms := (checked_draft->>'expiresAt')::bigint;
   transition.service_principal_id := p_principal;
   transition.login_role := session_user;
   transition.execution_role := current_user;
@@ -364,8 +372,13 @@ begin
       (company_id, flow_id, operation_id, issued_at_ms, expires_at_ms, verifier, binding)
     values (p_company, p_flow, transition.operation_id, verified_at, token_deadline, token->>'verifier', token->>'binding');
   end if;
-  return jsonb_build_object('operationId', transition.operation_id, 'active',
-    opencharter_private.read_signing_draft_issuance(p_company, p_flow));
+  active := opencharter_private.read_signing_draft_issuance(p_company, p_flow);
+  if (issuing and active->'token' is distinct from token)
+    or (not issuing and active is not null)
+  then
+    raise check_violation;
+  end if;
+  return jsonb_build_object('operationId', transition.operation_id, 'active', active);
 exception
   when lock_not_available or deadlock_detected or serialization_failure or query_canceled then
     raise exception 'Signing draft issuance contention' using errcode = '40001';
@@ -445,10 +458,10 @@ begin
   set constraints opencharter_private.signing_draft_transitions_check_commit deferred;
   insert into opencharter_private.signing_draft_transitions (
     company_id, flow_id, operation_id, request_id, consent_receipt_id, predecessor_operation_id, action,
-    draft_version, service_principal_id, login_role, execution_role, backend_pid, transaction_id,
-    recorded_at_ms, workload_expires_at_ms, response_expires_at_ms, deadline_ms
+    draft_version, draft_expires_at_ms, service_principal_id, login_role, execution_role, backend_pid,
+    transaction_id, recorded_at_ms, workload_expires_at_ms, response_expires_at_ms, deadline_ms
   ) values (p_company, p_flow, p_operation, p_request, prior.consent_receipt_id, p_predecessor, p_reason,
-    prior.draft_version, p_principal, session_user, current_user, pg_backend_pid(), pg_current_xact_id(),
+    prior.draft_version, prior.draft_expires_at_ms, p_principal, session_user, current_user, pg_backend_pid(), pg_current_xact_id(),
     checked_ms, p_deadline, p_deadline, p_deadline);
   delete from opencharter_private.signing_draft_issuances as a
     where (a.company_id, a.flow_id, a.operation_id) = (p_company, p_flow, p_predecessor);
