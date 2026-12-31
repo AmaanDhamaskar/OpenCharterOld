@@ -794,11 +794,12 @@ async function run() {
 }
 
 async function verifyGuests(
-  mode: "verification" | "notice" | "document-release",
+  mode: "verification" | "notice" | "document-release" | "draft-issuance",
 ) {
   await runIsolatedVerification({
     noticeOnly: mode !== "verification",
     documentRelease: mode === "document-release",
+    draftIssuance: mode === "draft-issuance",
     container,
     observer,
     origin,
@@ -859,7 +860,10 @@ async function verifyGuests(
 }
 
 try {
-  if (process.argv[3] === "--document-release") {
+  if (process.argv[3] === "--draft-issuance") {
+    phase = "committed draft issuance";
+    await verifyGuests("draft-issuance");
+  } else if (process.argv[3] === "--document-release") {
     phase = "committed document release";
     await verifyGuests("document-release");
   } else if (process.argv[3] === "--notice") {

@@ -18,6 +18,10 @@ import {
   checkIsolatedDocumentPreparation,
   type DocumentCommand,
 } from "./isolated-document-preparation.ts";
+import {
+  assertDraftIneligible,
+  recordDraftConsent,
+} from "./isolated-draft-issuance.ts";
 import type { command, Fixture } from "./isolated-exchange.ts";
 import {
   acceptance,
@@ -94,6 +98,9 @@ export type Options = {
   verified: Verified;
   previousConsent?: PendingConsent;
   documentRelease?: boolean;
+  draftTest?: Parameters<typeof recordDraftConsent>[0]["draftTest"];
+  configure?: Parameters<typeof recordDraftConsent>[0]["configure"];
+  admitDraft?: Parameters<typeof recordDraftConsent>[0]["admitDraft"];
   admitDocument?: (
     selection: DocumentCommand,
     proof: string,
@@ -510,6 +517,9 @@ export async function recordIsolatedNotice(options: Options) {
         `opencharter_private.prepare_signing_electronic_consent(${args})`,
       );
       requireFixture(same(await snapshot(), before));
+      if (options.draftTest === "denied") {
+        await assertDraftIneligible(options, writer);
+      }
       await prepareDocument(
         { command: "download", ordinal: 2 },
         download,
@@ -528,6 +538,20 @@ export async function recordIsolatedNotice(options: Options) {
       contactVersionId: signer.contactVersionId,
       verificationOperationId,
     };
+    if (options.draftTest && options.draftTest !== "denied") {
+      const { draftTest, configure, admitDraft } = options;
+      requireFixture(!sealed && configure && admitDraft);
+      const reply = await recordDraftConsent(
+        { ...options, draftTest, configure, admitDraft },
+        consent,
+      );
+      return {
+        assignmentId,
+        evidenceId: reply.evidenceId,
+        sequence: reply.journal.count,
+        occurredAt: reply.occurredAt,
+      };
+    }
     const reply = await recordIsolatedConsent({
       container,
       observer,
@@ -670,6 +694,9 @@ export async function recordIsolatedNotice(options: Options) {
         requireFixture(receiptMatches);
       },
     });
+    if (options.draftTest === "denied") {
+      await assertDraftIneligible(options, writer);
+    }
     if (sealed) {
       await prepareDocument(secondDownload, download, preview);
     } else {

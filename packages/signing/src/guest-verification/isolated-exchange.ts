@@ -51,6 +51,7 @@ export type Fixture = {
 type Options = {
   noticeOnly: boolean;
   documentRelease: boolean;
+  draftIssuance: boolean;
   container: string;
   observer: FixtureSession;
   origin: string;
@@ -576,6 +577,7 @@ export async function runIsolatedVerification(options: Options) {
         name: string,
         supplied: Fixture,
         previousConsent?: PendingConsent,
+        draftTest?: Parameters<typeof recordIsolatedNotice>[0]["draftTest"],
       ) {
         const guest = await setup(family, name, supplied);
         const { fixture, settings } = guest;
@@ -612,8 +614,12 @@ export async function runIsolatedVerification(options: Options) {
           verified: guest.verified,
           previousConsent,
           documentRelease: options.documentRelease,
+          draftTest,
+          configure,
+          admitDraft: (path, proof, body) =>
+            command(browser, origin, path, body, tab.cookie, tab.proof, proof),
           admitDocument:
-            family === "viewer" || previousConsent
+            !draftTest && (family === "viewer" || previousConsent)
               ? (selection, proof) =>
                   command(
                     browser,
@@ -654,6 +660,60 @@ export async function runIsolatedVerification(options: Options) {
           firstConsent,
         );
         requireFixture(secondConsent);
+      }
+
+      if (options.draftIssuance) {
+        const name = "signer committed draft";
+        const { guests } = await options.issueNotice("signer", name, false);
+        requireFixture(guests.length === 2);
+        const first = await recordNotice(
+          "signer",
+          name,
+          guests[0],
+          undefined,
+          "complete",
+        );
+        requireFixture(first);
+        await recordNotice("signer", name, guests[1], first, "edit");
+        const lostName = "signer lost draft reply";
+        const lost = await options.issueNotice("signer", lostName, false);
+        requireFixture(lost.guests.length === 2);
+        await recordNotice(
+          "signer",
+          lostName,
+          lost.guests[0],
+          undefined,
+          "lost-reply",
+        );
+        const sealedName = "sealed draft denial";
+        const sealed = await options.issueNotice(
+          "signer",
+          sealedName,
+          false,
+          "sealed",
+        );
+        requireFixture(sealed.guests.length === 2);
+        await recordNotice(
+          "signer",
+          sealedName,
+          sealed.guests[0],
+          undefined,
+          "denied",
+        );
+        const viewerName = "viewer draft denial";
+        const viewer = await options.issueNotice("viewer", viewerName, false);
+        requireFixture(viewer.guests.length === 1);
+        await recordNotice(
+          "viewer",
+          viewerName,
+          viewer.guests[0],
+          undefined,
+          "denied",
+        );
+        process.stdout.write(
+          "Verified committed standard draft progression, exact confirmation, and sealed and viewer denial.\n",
+        );
+        return;
       }
 
       if (options.documentRelease) {

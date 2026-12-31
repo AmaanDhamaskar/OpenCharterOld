@@ -113,18 +113,54 @@ ineligible for these commands.
    the full page set and only returns a proof verdict for the affirmatively
    selected draft version.
 
-The future private issuance writer stores an operation ID, request
-correlation ID, physical transaction, command, issue and expiration times,
-response deadline, and the two scoped HMAC verifiers in `durable`. Bind them
-to the exact tenant, flow, session, assignment and active predecessor and
-draft version where applicable. Keep proof secrets and open values in
-transient credential and draft custody. Record restricted audits for each
-operation. Serialize admission, retirement and spending under the original
-locks so another copy of a request cannot apply the operation or rotate the
-current proof twice. Retire the applicable slot on any replacement, edit,
-logout, revocation or cancellation. A new submission receives a new draft
-identity even when the approved values match. A later edit flow must
-independently retire the server-side draft before using another proof.
+## Commit and retire the current issuance
+
+[Migration 05775](../supabase/migrations/20261201005775_signing_draft_issuance.sql)
+adds the private invoker storage boundary. Work on an authenticated T113
+connection at Read Committed. Independently read the committed T224 and
+T234 records, T206 state, approved T04/T79 review, ordered grants and
+T10/T116 history. Acquire the full chain and verify it with T248 outside
+the accepting transaction's locks. The reviewed scope and authenticated
+journal must agree with the independent projection. An intervening
+change requires fresh authorization.
+
+Assign a new operation to the exact worker-owned request and obtain the
+accepting connection's physical transaction identity. The T248 verdict
+identifies the admitted command, expected predecessor, original consent
+operation and physical transaction, active projection digest, current
+authenticated login and execution role, workload and response deadline.
+Submit that verdict and the T248 durable token to
+`apply_signing_draft_issuance`. Use the original consent handoff's request
+ID and exclusive bound for the field-plan proof. Each later issuance uses
+the initiating admitted command's `reply` and binds its new transaction.
+The confirmation binds the fresh draft version and the exclusive checked
+page-set deadline. The page and value bindings stay in the scoped T248
+verifiers.
+
+The writer takes the company row and exact applicable membership locks in
+T51 order via T206. It checks current versions and authority, current
+approved standard-signer review, live scoped session and committed
+disclosure in fresh statements, then matches the pending consent and
+current journal to the independently verified verdict. It replaces the
+exact active predecessor in the same transaction. The restricted
+append-only audit stores private transition, request, consent and draft
+identifiers, role and transaction identity, and the acceptance deadlines.
+The current slot stores only its associated scoped verifiers and times.
+Retiring the slot removes the verifiers and preserves transition history.
+The writer accepts one bootstrap for each committed consent and one
+transition for each predecessor.
+
+Discard tentative custody on cancellation or rollback. For a committed
+slot, the private worker retires the exact issuance on terminal
+cancellation, editing, replacement or known revocation with
+`retire_signing_draft_issuance`. The edit retires the version even when
+the same values are restored. Use the exact original session, predecessor
+and authenticated workload on a fresh cleanup exchange. Authority
+changes close every subsequent locked lookup immediately. The worker
+uses retirement to remove the unreachable slot. A stale cleanup request
+cannot retire a successor. Leave the deadline constraint deferred and
+submit the original `COMMIT` next. The qualified T87 boundary uses
+fixed private SQL diagnostics.
 
 After an issuance commit, require the exact T113 tag and idle state for
 the original qualified transaction. Independently load the committed
@@ -141,13 +177,23 @@ the fixed unavailable result on any denial. Discard the holder on
 rollback, ambiguous outcome, cancellation or loss of the exact reply.
 Historical recovery may establish state for the service's records.
 
-These helpers provide private admission, scoped verification and one-use
-issuance custody. Storage, the qualified worker and broker integration,
-browser actions and renderer integration, and a separately authorized
-transaction for any signature effect require their own qualification.
-Exercise races, replay, edits and restoration, real browser display in
-both routing modes, correlation loss and expiry during those suites.
-Existing notice and logout continue through their established paths.
-The configuration uses the existing T120, T13 and T154 keys. The code is
-AGPL-3.0-or-later and uses built-in Node crypto and the existing
-MIT-licensed Zod dependency.
+## Rendering and the separate signature transaction
+
+T238 owns the checked renderer, lease and page releases. T239 owns
+display readiness and the deliberate confirmation control. For T249,
+independently authorize that confirmation with T248 and lock the exact
+committed operation and private version using
+`lock_signing_draft_confirmation`. The `consume` verdict removes that
+proof once in the same transaction as the future signature receipt so a
+rollback restores both. T255 records only private proof transitions.
+The qualified production adapter, browser delivery and signature effect
+have separate gates.
+
+The disposable T241 harness uses committed synthetic consent records
+through T235, real T248 request handoffs, and synthetic T238 page
+descriptors. It exercises stale and competing rotations, exact draft
+and page matching, rollback, cancellation, edits, late commit, lost
+acknowledgement and forced RLS. Use the existing T120, T13 and T154 key
+configuration. The migration adds no configuration or dependencies.
+The code is AGPL-3.0-or-later and uses built-in Node crypto and the
+existing MIT-licensed Zod dependency.
