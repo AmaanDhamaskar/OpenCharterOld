@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T252-signing-prepared-frames |
 | Base | milestone/M4 |
 | Depends on | T71, T79, T88, T144, T145, T231, T237, T240, T241, T242 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 077296d. Require confirmed cleanup and current custody through every sensitive step. Cover cancellation and failed retirement.
 
 - in_review — PR #650 at 7fc6ba9. Hosted run 52952090287 passed. Independent review assigned. Checks late handoff cleanup, reader retirement before reuse and live custody before opening protected inputs.
+
+- changes_requested — REQUEST_CHANGES. Round 2 on PR #650. Cancellation can release the process during a plaintext copy. The copy can also start after expiry.
