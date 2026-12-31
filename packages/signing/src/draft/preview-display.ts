@@ -68,18 +68,18 @@ type VisibleReview = Page &
     values: readonly Entry[];
   }>;
 
-const digest = z.string().length(64).regex(/^[0-9a-f]+$/);
+const digest = z.string().regex(/^[0-9a-f]{64}$/);
 const counter = z.int().positive().max(Number.MAX_SAFE_INTEGER - 1);
 const presented = z.strictObject({
   v: z.literal(1),
   type: z.literal("presented"),
-  jobId: z.string().length(32).regex(/^[0-9a-f]+$/),
+  jobId: z.string().regex(/^[0-9a-f]{32}$/),
   challenge: digest,
   seq: counter,
   bindingDigest: digest,
   resultSetDigest: digest,
-  slot: z.int().min(0).max(pdfProcessingLimits.documents - 1),
-  page: z.int().min(0).max(pdfProcessingLimits.pagesPerDocument - 1),
+  slot: z.int().min(0).lt(pdfProcessingLimits.documents),
+  page: z.int().min(0).lt(pdfProcessingLimits.pagesPerDocument),
   viewId: counter,
   pixelDigest: digest,
 });

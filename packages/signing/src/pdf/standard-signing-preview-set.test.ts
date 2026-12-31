@@ -1090,7 +1090,7 @@ describe("current guest draft display", () => {
     "lease-cancellation",
     "frame-teardown",
     "clear",
-  ] as const)("rechecks and retires checked display at use (%s)", async (change) => {
+  ] as const)("retires display at use (%s)", async (change) => {
     await withDisplay(
       (
         {
