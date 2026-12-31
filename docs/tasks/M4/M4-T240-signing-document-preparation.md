@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M4-T240-signing-document-preparation |
 | Base | milestone/M4 |
 | Depends on | T71, T79, T87, T88, T113, T224, T229, T230, T231, T233, T234 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Pin one short committed internal preparation under T233. Check the complete T71 measurements, T229 and T231 verdict and the exact requested slot. No guest document transfer yet.
 
 - in_review — PR #641 at d6d8e72. Hosted run 52892933493 passed. Independent review assigned. Verify original physical exchange, exact permissions and frame measurements, RLS, reservation expiry, no release or journal mutation and fresh request recovery.
+
+- changes_requested — REQUEST_CHANGES. Round 1 on PR #641. Clarify T88 lock duration and prove real proof checks, stale verdict denial, sealed measurements and complete grant-independent artifact coverage.
