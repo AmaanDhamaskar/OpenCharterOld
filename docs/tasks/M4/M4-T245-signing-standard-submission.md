@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T245-signing-standard-submission |
 | Base | milestone/M4 |
 | Depends on | T07, T15, T17, T43, T44, T79, T116, T218, T231, T234, T238, T239 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #644 at c2d9087. Hosted run 52920649851 passed. Independent review assigned. Verify both deadlines at the same final monotonic sample, T92 deadline equality and preservation of independent retirement checks.
 
 - in_review — APPROVE. Round 3 on PR #644. Round 3 approved. One monotonic reading after both live checks enforces both display deadlines. Separate retirement and cancellation cases passed.
+
+- done — PR #644 squash-merged at 3e45a2e. Round 3 approved. One monotonic reading after both live checks enforces both display deadlines. Separate retirement and cancellation cases passed.
