@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M4 |
-| State | in_review |
+| State | done |
 | Branch | task/M4-T241-signing-document-receipt |
 | Base | milestone/M4 |
 | Depends on | T10, T71, T79, T87, T88, T113, T231, T233, T240 |
@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #643 at f82c106. Hosted run 52914839163 passed. Independent review assigned. Check actual sealed transfer, crossed slot denial, deferred rollback of the receipt and T10 event at late commit and independent standard cases.
 
 - in_review — APPROVE. Round 2 on PR #643. Round 2 approved. Verified one committed T10 event per release, late commit rollback and exact sealed slot. Standard rendering and opening use synthetic outputs.
+
+- done — PR #643 squash-merged at 6b79619. Round 2 approved. Verified one committed T10 event per release, late commit rollback and exact sealed slot. Standard rendering and opening use synthetic outputs.
