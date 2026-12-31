@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use the T224 contract with independent T231 progress, T229 proofs and the original verified transaction. Return the notice only after confirmed commit.
 
 - in_review — PR #634 at f106ac0. Hosted run 52860937376 passed. Independent review assigned. Confirm original T224 commit and fresh T231 authority before the notice and T229 proofs leave worker custody. Invitation lease timeout passed on rerun.
+
+- in_review — APPROVE. Round 1 on PR #634. Round 1 approved. Original audit, fresh authority and journal checks precede private notice release. T247 tracks the invitation suite timeout.
