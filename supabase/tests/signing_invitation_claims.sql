@@ -96,8 +96,9 @@ $$;
 -- T141's synthetic first-slot controls have no signature history. The isolated
 -- guest exchange independently runs T231 against the real review and journal.
 create function pg_temp.bind_first_serial_invitation_fixture(p_company uuid, p_intent uuid)
-returns void language sql as $
-  select set_config('opencharter.signing_invitation_progress', jsonb_build_object(
+returns void language plpgsql as $fixture_progress$
+begin
+  perform set_config('opencharter.signing_invitation_progress', jsonb_build_object(
     'operationId', i.operation_id, 'assignmentId', i.assignment_id, 'stage', 'individual-signing',
     'transaction', jsonb_build_object('xid', pg_current_xact_id()::text, 'backendPid', pg_backend_pid(),
       'loginRole', session_user, 'executionRole', current_user),
@@ -111,8 +112,9 @@ returns void language sql as $
   join opencharter_private.signing_envelopes as e on (e.company_id, e.id) = (i.company_id, i.envelope_id)
   join opencharter_private.signing_envelope_reviews as r
     on (r.company_id, r.envelope_id, r.id) = (i.company_id, i.envelope_id, i.review_revision_id)
-  where (i.company_id, i.operation_id) = (p_company, p_intent)
-$;
+  where (i.company_id, i.operation_id) = (p_company, p_intent);
+end;
+$fixture_progress$;
 
 do $fixture$
 declare
